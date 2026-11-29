@@ -58,7 +58,11 @@ final class ModelOpenRealHostPatchVerificationTest {
     private static final String SHADER_PKG = "com/live2d/graphics3d/shader/";
     private static final String UTIL_PKG = "com/live2d/util/";
     private static final String STUB_PACKAGE_PREFIX = "org.jdom.";
-    private static final int MIN_DYNAMIC_TARGETS_PER_JAR = 5;
+    private static final String SYSTEM_OWNER = "java/lang/System";
+    private static final String GC_METHOD_NAME = "gc";
+    private static final String VOID_DESC = "()V";
+    private static final int EXPECTED_MODELING_OPEN_GC_CALLS = 2;
+    private static final int MIN_DYNAMIC_TARGETS_PER_JAR = 6;
     private static final int EXPECTED_TOTAL_JARS = 21;
     private static final long VERIFY_TIMEOUT_SECONDS = 60L;
 
@@ -124,6 +128,9 @@ final class ModelOpenRealHostPatchVerificationTest {
                 final List<String> paletteTargets = findParameterPaletteTargets(jar, hostLoader, transformer);
                 assertTrue(!paletteTargets.isEmpty(), "Parameter palette targets absent in " + version);
                 targets.addAll(paletteTargets);
+                final String modelingDocOpenCtrl = findModelingDocOpenController(jar);
+                assertNotNull(modelingDocOpenCtrl, "Modeling document open controller not found in " + version);
+                targets.add(modelingDocOpenCtrl);
 
                 for (final String internalName : targets) {
                     final JarEntry entry = jar.getJarEntry(internalName + CLASS_SUFFIX);
@@ -138,6 +145,23 @@ final class ModelOpenRealHostPatchVerificationTest {
                     assertNull(
                             transformer.transform(hostLoader, internalName, null, null, patched),
                             "Patch must be idempotent for " + internalName + " in " + version);
+
+                    if (modelingDocOpenCtrl.equals(internalName)) {
+                        assertEquals(
+                                EXPECTED_MODELING_OPEN_GC_CALLS,
+                                countSystemGcCalls(
+                                        original,
+                                        DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_NAME,
+                                        DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_DESC),
+                                "Expected 2 System.gc() calls in raw " + internalName + " for " + version);
+                        assertEquals(
+                                0,
+                                countSystemGcCalls(
+                                        patched,
+                                        DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_NAME,
+                                        DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_DESC),
+                                "Expected 0 System.gc() calls in patched " + internalName + " for " + version);
+                    }
 
                     if (ImageDecodePatcher.IMAGE_RESOURCE.equals(internalName)) {
                         assertTrue(
@@ -474,6 +498,69 @@ final class ModelOpenRealHostPatchVerificationTest {
             }
         }
         return found;
+    }
+
+    private static String findModelingDocOpenController(final JarFile jar) throws IOException {
+        final var entries = jar.entries();
+        while (entries.hasMoreElements()) {
+            final JarEntry entry = entries.nextElement();
+            final String name = entry.getName();
+            if (!name.startsWith(DeserializeGcElisionPatcher.APP_CTRL_IMPL_PREFIX) || !name.endsWith(CLASS_SUFFIX)) {
+                continue;
+            }
+            final String internalName = name.substring(0, name.length() - CLASS_SUFFIX.length());
+            if (!DeserializeGcElisionPatcher.isCandidateTarget(internalName)) {
+                continue;
+            }
+            try (InputStream in = jar.getInputStream(entry)) {
+                final ClassReader cr = new ClassReader(in.readAllBytes());
+                if (ModelOpenClassWriters.hasDeclaredMethod(
+                        cr,
+                        DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_NAME,
+                        DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_DESC)) {
+                    return internalName;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static int countSystemGcCalls(
+            final byte[] bytecode, final String targetMethodName, final String targetMethodDesc) {
+        final int[] count = new int[1];
+        new ClassReader(bytecode)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String desc,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if (!targetMethodName.equals(name) || !targetMethodDesc.equals(desc)) {
+                                    return null;
+                                }
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String methodName,
+                                            final String methodDesc,
+                                            final boolean isInterface) {
+                                        if (opcode == Opcodes.INVOKESTATIC
+                                                && SYSTEM_OWNER.equals(owner)
+                                                && GC_METHOD_NAME.equals(methodName)
+                                                && VOID_DESC.equals(methodDesc)) {
+                                            count[0]++;
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return count[0];
     }
 
     private static void verifyImplHCoexistenceBothOrders(

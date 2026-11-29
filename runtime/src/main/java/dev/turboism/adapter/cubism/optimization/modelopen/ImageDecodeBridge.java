@@ -20,9 +20,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -30,6 +34,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -56,7 +61,8 @@ public final class ImageDecodeBridge {
     private static final int MAX_POOL_THREADS = 6;
     static final int MAX_PREDECODE_QUEUE_CAPACITY = 2_048;
     static final int TIER_RENDER_CRITICAL = 0;
-    static final int TIER_BACKGROUND_MODEL_IMAGE = 1;
+    static final int TIER_ACTIVE_PREPACK = 1;
+    static final int TIER_BACKGROUND_MODEL_IMAGE = 2;
     private static final long GL_UPLOAD_YIELD_SLICE_MILLIS = 50L;
     private static final int MAX_GL_UPLOAD_YIELD_SLICES = 40;
     private static final int PRIORITY_QUEUE_INITIAL_CAPACITY = 64;
@@ -70,11 +76,29 @@ public final class ImageDecodeBridge {
     private static final int MIN_PREDECODE_WIDTH = 1;
     private static final String PREDECODE_THREAD_NAME = "turboism-png-predecode";
 
+    private static final String CLASS_MODEL_IMAGE = "com.live2d.cubism.doc.model.texture.modelImage.CModelImage";
+    private static final String METHOD_GET_TEXTURE_MANAGER = "getTextureManager";
+    private static final String METHOD_GET_ALL_ART_MESHES = "getAllArtMeshes";
+    private static final String METHOD_GET_TEXTURE_INPUT_EXTENSION = "getTextureInputExtension";
+    private static final String METHOD_GET_TEXTURE = "getTexture";
+    private static final String METHOD_GET_SRC_IMAGE_RESOURCE = "getSrcImageResource";
+    private static final String METHOD_GET_MIPMAP_LEVEL = "getMipmapLevel";
+    private static final String METHOD_GET_JBUFFERED_IMAGE = "getJBufferedImage";
     private static final String METHOD_GET_TEXTURE_ATLASES = "getTextureAtlases";
     private static final String METHOD_GET_CACHED_ATLAS_IMAGE = "getCachedAtlasImage";
     private static final String METHOD_GET_ALL_MODEL_IMAGES = "getAllModelImages";
+    private static final String METHOD_GET_GUID = "getGuid";
+    private static final String METHOD_GET_MODEL_IMAGE_GUID = "getModelImageGuid";
+    private static final String METHOD_GET_MODEL_IMAGE_OR_NULL = "getModelImageOrNull";
+    private static final String FIELD_MODEL_IMAGE_GUID = "_modelImageGuid";
     private static final String METHOD_GET_FILTERED_IMAGE = "getFilteredImage";
     private static final String FIELD_FILTERED_IMAGE = "_filteredImage";
+    private static final String FIELD_IS_MODEL_IMAGE_MODE = "isTextureInputModelImageMode";
+    private static final String FIELD_CURRENT_TEXTURE_INPUT_DATA = "currentTextureInputData";
+    private static final String FIELD_IS_PREMULTIPLIED = "isPremultiplied";
+    private static final int DEFAULT_MIPMAP_LEVEL = 0;
+    private static final boolean DEFAULT_PREMULTIPLIED = true;
+    private static final int GUID_MAP_CAPACITY_MULTIPLIER = 2;
     private static final String METHOD_GET_TEXTURE_LIST = "getTextureList";
     private static final String METHOD_GET_CHILDREN = "getChildren";
     private static final String METHOD_GET_IMAGE_RESOURCE = "getImageResource";
@@ -89,7 +113,57 @@ public final class ImageDecodeBridge {
 
     private static final Set<Object> SCHEDULED_RESOURCES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Map<Object, PrepackSpec> PREPACK_SPECS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final AtomicLong PREDECODE_SEQUENCE = new AtomicLong();
+
+    private static final ClassValue<Optional<ModelSourceHandles>> MODEL_SOURCE_HANDLES = new ClassValue<>() {
+        @Override
+        protected Optional<ModelSourceHandles> computeValue(final Class<?> type) {
+            return Optional.ofNullable(resolveModelSourceHandles(type));
+        }
+    };
+
+    private static final ClassValue<Optional<ArtMeshHandles>> ART_MESH_HANDLES = new ClassValue<>() {
+        @Override
+        protected Optional<ArtMeshHandles> computeValue(final Class<?> type) {
+            return Optional.ofNullable(resolveArtMeshHandles(type));
+        }
+    };
+
+    private static final ClassValue<Optional<MethodHandle>> TEXTURE_INPUT_DATA_GETTERS = new ClassValue<>() {
+        @Override
+        protected Optional<MethodHandle> computeValue(final Class<?> type) {
+            return Optional.ofNullable(resolveDeclaredFieldGetter(type, FIELD_CURRENT_TEXTURE_INPUT_DATA));
+        }
+    };
+
+    private static final ClassValue<Optional<MethodHandle>> INPUT_DATA_MODEL_IMAGE_GETTERS = new ClassValue<>() {
+        @Override
+        protected Optional<MethodHandle> computeValue(final Class<?> type) {
+            return Optional.ofNullable(resolveModelImageAccessor(type));
+        }
+    };
+
+    private static final ClassValue<Optional<MethodHandle>> INPUT_DATA_MODEL_IMAGE_GUID_GETTERS = new ClassValue<>() {
+        @Override
+        protected Optional<MethodHandle> computeValue(final Class<?> type) {
+            return Optional.ofNullable(resolveModelImageGuidAccessor(type));
+        }
+    };
+
+    private static final ClassValue<Optional<GTextureHandles>> GTEXTURE_HANDLES = new ClassValue<>() {
+        @Override
+        protected Optional<GTextureHandles> computeValue(final Class<?> type) {
+            return Optional.ofNullable(resolveGTextureHandles(type));
+        }
+    };
+
+    private static final ClassValue<Optional<MethodHandle>> BUFFERED_IMAGE_GETTERS = new ClassValue<>() {
+        @Override
+        protected Optional<MethodHandle> computeValue(final Class<?> type) {
+            return Optional.ofNullable(resolveBufferedImageGetter(type));
+        }
+    };
 
     private static volatile ExecutorService predecodeExecutor;
     private static volatile PredecodeHandles cachedHandles;
@@ -250,6 +324,99 @@ public final class ImageDecodeBridge {
         scheduleTextureManagerPredecode(textureManager, allowLazyModelImageFilter, null);
     }
 
+    /**
+     * Submits active render textures for {@code modelSource} using the texture manager's active
+     * rendering mode, avoiding wasted decode work on unused atlases or unbound model images.
+     *
+     * @param modelSource Cubism {@code CModelSource} instance, nullable
+     * @param afterSetup {@code true} after {@code CModelSource.setup()} has created {@code GTexture2D}
+     *     bindings, {@code false} before setup
+     */
+    public static void scheduleModelSourcePredecode(final Object modelSource, final boolean afterSetup) {
+        scheduleModelSourcePredecode(modelSource, afterSetup, null);
+    }
+
+    static void scheduleModelSourcePredecode(
+            final Object modelSource, final boolean afterSetup, final ExecutorService executorOverride) {
+        if (modelSource == null) {
+            return;
+        }
+        final ModelSourceHandles modelHandles =
+                MODEL_SOURCE_HANDLES.get(modelSource.getClass()).orElse(null);
+        if (modelHandles == null) {
+            return;
+        }
+        final Object textureManager;
+        try {
+            textureManager = modelHandles.getTextureManager.invoke(modelSource);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return;
+        }
+        if (textureManager == null) {
+            return;
+        }
+        final PredecodeHandles handles = resolveHandles(textureManager);
+        if (handles == null) {
+            return;
+        }
+        final Boolean modelImageMode = readModelImageMode(textureManager, handles);
+        if (Boolean.FALSE.equals(modelImageMode)) {
+            final List<Object> renderCritical = new ArrayList<>();
+            try {
+                collectAtlasResources(textureManager, handles, renderCritical);
+                collectTextureListResources(textureManager, handles, renderCritical);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                return;
+            }
+            if (renderCritical.isEmpty()) {
+                return;
+            }
+            final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
+            for (final Object resource : renderCritical) {
+                enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+            }
+            return;
+        }
+
+        final List<Object> renderCritical = new ArrayList<>();
+        final Map<Object, ActiveTextureSpec> activeTextures = afterSetup ? new IdentityHashMap<>() : null;
+        try {
+            collectTextureListResources(textureManager, handles, renderCritical);
+            if (!afterSetup) {
+                collectPreSetupArtMeshResources(modelSource, textureManager, modelHandles, handles, renderCritical);
+            } else {
+                collectPostSetupArtMeshResources(modelSource, modelHandles, activeTextures);
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return;
+        }
+        if (renderCritical.isEmpty() && (activeTextures == null || activeTextures.isEmpty())) {
+            return;
+        }
+        final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
+        for (final Object resource : renderCritical) {
+            enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+        }
+        if (activeTextures != null) {
+            final List<Map.Entry<Object, PrepackSpec>> prepackEntries = new ArrayList<>(activeTextures.size());
+            for (final Map.Entry<Object, ActiveTextureSpec> entry : activeTextures.entrySet()) {
+                final Object resource = entry.getKey();
+                final ActiveTextureSpec activeSpec = entry.getValue();
+                // Schedule pure PNG decode in Tier 0 first so pre-packing never delays undecoded render textures.
+                enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+                if (activeSpec.premultiplied) {
+                    prepackEntries.add(Map.entry(resource, registerPrepackSpec(resource, activeSpec.mipmapLevel)));
+                }
+            }
+            for (final Map.Entry<Object, PrepackSpec> entry : prepackEntries) {
+                enqueuePrepackTask(entry.getKey(), entry.getValue(), handles.resourceHandles, pool);
+            }
+        }
+    }
+
     static void scheduleTextureManagerPredecode(
             final Object textureManager,
             final boolean allowLazyModelImageFilter,
@@ -264,9 +431,17 @@ public final class ImageDecodeBridge {
         final List<Object> renderCritical = new ArrayList<>();
         final List<Object> backgroundImages = new ArrayList<>();
         try {
-            collectAtlasResources(textureManager, handles, renderCritical);
+            final boolean hasModeField = handles.getIsTextureInputModelImageMode != null;
+            final Boolean modelImageMode = hasModeField ? readModelImageMode(textureManager, handles) : null;
+            final boolean includeAtlases = !hasModeField || Boolean.FALSE.equals(modelImageMode);
+            final boolean includeModelImages = !hasModeField || !Boolean.FALSE.equals(modelImageMode);
+            if (includeAtlases) {
+                collectAtlasResources(textureManager, handles, renderCritical);
+            }
             collectTextureListResources(textureManager, handles, renderCritical);
-            collectModelImageResources(textureManager, handles, allowLazyModelImageFilter, backgroundImages);
+            if (includeModelImages) {
+                collectModelImageResources(textureManager, handles, allowLazyModelImageFilter, backgroundImages);
+            }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return;
@@ -276,10 +451,10 @@ public final class ImageDecodeBridge {
         }
         final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
         for (final Object resource : renderCritical) {
-            enqueueResource(resource, TIER_RENDER_CRITICAL, handles.resourceHandles, pool);
+            enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
         }
         for (final Object resource : backgroundImages) {
-            enqueueResource(resource, TIER_BACKGROUND_MODEL_IMAGE, handles.resourceHandles, pool);
+            enqueueResource(resource, TIER_BACKGROUND_MODEL_IMAGE, null, handles.resourceHandles, pool);
         }
     }
 
@@ -303,7 +478,159 @@ public final class ImageDecodeBridge {
             return;
         }
         final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
-        enqueueResource(imageResource, tier, handles, pool);
+        enqueueResource(imageResource, tier, null, handles, pool);
+    }
+
+    private static Boolean readModelImageMode(final Object textureManager, final PredecodeHandles handles) {
+        if (handles.getIsTextureInputModelImageMode == null) {
+            return null;
+        }
+        try {
+            final Object value = handles.getIsTextureInputModelImageMode.invoke(textureManager);
+            return value instanceof Boolean mode ? mode : null;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
+        }
+    }
+
+    private static void collectPreSetupArtMeshResources(
+            final Object modelSource,
+            final Object textureManager,
+            final ModelSourceHandles modelHandles,
+            final PredecodeHandles handles,
+            final List<Object> out)
+            throws Throwable {
+        if (modelHandles.getAllArtMeshes == null || handles.getRawFilteredImage == null) {
+            return;
+        }
+        final Object artMeshes = modelHandles.getAllArtMeshes.invoke(modelSource);
+        if (!(artMeshes instanceof Iterable<?> meshes)) {
+            return;
+        }
+        Map<Object, Object> modelImagesByGuid = null;
+        if (handles.getAllModelImages != null && handles.getModelImageGuid != null) {
+            final Object allModelImages = handles.getAllModelImages.invoke(textureManager);
+            if (allModelImages instanceof List<?> list && !list.isEmpty()) {
+                modelImagesByGuid = new HashMap<>(list.size() * GUID_MAP_CAPACITY_MULTIPLIER);
+                for (final Object candidate : list) {
+                    if (candidate != null) {
+                        final Object guid = handles.getModelImageGuid.invoke(candidate);
+                        if (guid != null) {
+                            modelImagesByGuid.putIfAbsent(guid, candidate);
+                        }
+                    }
+                }
+            }
+        }
+        for (final Object mesh : meshes) {
+            if (mesh == null) {
+                continue;
+            }
+            try {
+                final ArtMeshHandles meshHandles =
+                        ART_MESH_HANDLES.get(mesh.getClass()).orElse(null);
+                if (meshHandles == null || meshHandles.getTextureInputExtension == null) {
+                    continue;
+                }
+                final Object extension = meshHandles.getTextureInputExtension.invoke(mesh);
+                if (extension == null) {
+                    continue;
+                }
+                final MethodHandle inputDataGetter =
+                        TEXTURE_INPUT_DATA_GETTERS.get(extension.getClass()).orElse(null);
+                if (inputDataGetter == null) {
+                    continue;
+                }
+                final Object inputData = inputDataGetter.invoke(extension);
+                if (inputData == null) {
+                    continue;
+                }
+                Object modelImage = null;
+                if (modelImagesByGuid != null) {
+                    final MethodHandle guidGetter = INPUT_DATA_MODEL_IMAGE_GUID_GETTERS
+                            .get(inputData.getClass())
+                            .orElse(null);
+                    if (guidGetter != null) {
+                        final Object guid = guidGetter.invoke(inputData);
+                        if (guid != null) {
+                            modelImage = modelImagesByGuid.get(guid);
+                        }
+                    }
+                }
+                if (modelImage == null) {
+                    final MethodHandle modelImageGetter = INPUT_DATA_MODEL_IMAGE_GETTERS
+                            .get(inputData.getClass())
+                            .orElse(null);
+                    if (modelImageGetter != null) {
+                        modelImage = modelImageGetter.invoke(inputData);
+                    }
+                }
+                if (modelImage == null) {
+                    continue;
+                }
+                final Object resource = handles.getRawFilteredImage.invoke(modelImage);
+                if (resource != null) {
+                    out.add(resource);
+                }
+            } catch (final Throwable perMeshFailure) {
+                FatalErrors.rethrowIfFatal(perMeshFailure);
+            }
+        }
+    }
+
+    private static void collectPostSetupArtMeshResources(
+            final Object modelSource, final ModelSourceHandles modelHandles, final Map<Object, ActiveTextureSpec> out)
+            throws Throwable {
+        if (modelHandles.getAllArtMeshes == null) {
+            return;
+        }
+        final Object artMeshes = modelHandles.getAllArtMeshes.invoke(modelSource);
+        if (!(artMeshes instanceof Iterable<?> meshes)) {
+            return;
+        }
+        for (final Object mesh : meshes) {
+            if (mesh == null) {
+                continue;
+            }
+            final ArtMeshHandles meshHandles =
+                    ART_MESH_HANDLES.get(mesh.getClass()).orElse(null);
+            if (meshHandles == null || meshHandles.getTexture == null) {
+                continue;
+            }
+            final Object texture = meshHandles.getTexture.invoke(mesh);
+            if (texture == null) {
+                continue;
+            }
+            final GTextureHandles texHandles =
+                    GTEXTURE_HANDLES.get(texture.getClass()).orElse(null);
+            if (texHandles == null || texHandles.getSrcImageResource == null) {
+                continue;
+            }
+            final Object resource = texHandles.getSrcImageResource.invoke(texture);
+            if (resource == null || out.containsKey(resource)) {
+                continue;
+            }
+            final int mipmapLevel = texHandles.getMipmapLevel != null
+                    ? (int) texHandles.getMipmapLevel.invoke(texture)
+                    : DEFAULT_MIPMAP_LEVEL;
+            final boolean premultiplied = texHandles.getIsPremultiplied != null
+                    ? (boolean) texHandles.getIsPremultiplied.invoke(texture)
+                    : DEFAULT_PREMULTIPLIED;
+            out.put(resource, new ActiveTextureSpec(mipmapLevel, premultiplied));
+        }
+    }
+
+    private static PrepackSpec registerPrepackSpec(final Object resource, final int mipmapLevel) {
+        synchronized (PREPACK_SPECS) {
+            final PrepackSpec existing = PREPACK_SPECS.get(resource);
+            if (existing != null) {
+                return existing;
+            }
+            final PrepackSpec created = new PrepackSpec(mipmapLevel);
+            PREPACK_SPECS.put(resource, created);
+            return created;
+        }
     }
 
     private static void collectAtlasResources(
@@ -373,15 +700,22 @@ public final class ImageDecodeBridge {
     }
 
     private static void enqueueResource(
-            final Object resource, final int tier, final ImageResourceHandles handles, final ExecutorService pool) {
-        if (!SCHEDULED_RESOURCES.add(resource)) {
+            final Object resource,
+            final int tier,
+            final PrepackSpec prepackSpec,
+            final ImageResourceHandles handles,
+            final ExecutorService pool) {
+        final boolean newlyScheduled = SCHEDULED_RESOURCES.add(resource);
+        if (!newlyScheduled && (prepackSpec == null || prepackSpec.prepacked.get())) {
             return;
         }
         try {
             if ((boolean) handles.isDisposed.invoke(resource)) {
                 return;
             }
-            if (handles.needsPredecode != null && !(boolean) handles.needsPredecode.invoke(resource)) {
+            if (prepackSpec == null
+                    && handles.needsPredecode != null
+                    && !(boolean) handles.needsPredecode.invoke(resource)) {
                 return;
             }
             final int width = (int) handles.getWidth.invoke(resource);
@@ -393,42 +727,119 @@ public final class ImageDecodeBridge {
             pool.execute(new PrioritizedPredecodeTask(
                     tier,
                     PREDECODE_SEQUENCE.getAndIncrement(),
-                    () -> runPredecodeTask(resource, pixels, tier, handles)));
+                    () -> runPredecodeTask(resource, pixels, tier, prepackSpec, handles)));
         } catch (final RejectedExecutionException rejected) {
-            SCHEDULED_RESOURCES.remove(resource);
+            if (newlyScheduled) {
+                SCHEDULED_RESOURCES.remove(resource);
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static void enqueuePrepackTask(
+            final Object resource,
+            final PrepackSpec prepackSpec,
+            final ImageResourceHandles handles,
+            final ExecutorService pool) {
+        if (prepackSpec == null || prepackSpec.prepacked.get()) {
+            return;
+        }
+        try {
+            if ((boolean) handles.isDisposed.invoke(resource)) {
+                return;
+            }
+            pool.execute(new PrioritizedPredecodeTask(
+                    TIER_ACTIVE_PREPACK,
+                    PREDECODE_SEQUENCE.getAndIncrement(),
+                    () -> runPrepackOnlyTask(resource, prepackSpec, handles)));
+        } catch (final RejectedExecutionException ignored) {
+            // Best-effort pre-packing falls back cleanly to on-demand packing during GL upload.
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static void runPrepackOnlyTask(
+            final Object resource, final PrepackSpec prepackSpec, final ImageResourceHandles handles) {
+        if (prepackSpec.prepacked.get()) {
+            return;
+        }
+        try {
+            if ((boolean) handles.isDisposed.invoke(resource)) {
+                return;
+            }
+            final Object decoded = handles.getImageOrNullIfDisposed.invoke(resource);
+            if (decoded != null && prepackSpec.prepacked.compareAndSet(false, true)) {
+                prepackDecodedImage(decoded, prepackSpec.mipmapLevel);
+            }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
     }
 
     private static void runPredecodeTask(
-            final Object resource, final long pixels, final int tier, final ImageResourceHandles handles) {
+            final Object resource,
+            final long pixels,
+            final int tier,
+            final PrepackSpec prepackSpec,
+            final ImageResourceHandles handles) {
         try {
             if ((boolean) handles.isDisposed.invoke(resource)) {
                 return;
             }
-            if (handles.needsPredecode != null && !(boolean) handles.needsPredecode.invoke(resource)) {
+            final boolean needsPrepack = prepackSpec != null && !prepackSpec.prepacked.get();
+            if (!needsPrepack && handles.needsPredecode != null && !(boolean) handles.needsPredecode.invoke(resource)) {
                 return;
             }
-            if (tier > TIER_RENDER_CRITICAL) {
+            if (tier >= TIER_BACKGROUND_MODEL_IMAGE) {
                 yieldForActiveGlUploads();
                 if ((boolean) handles.isDisposed.invoke(resource)) {
                     return;
                 }
-                if (handles.needsPredecode != null && !(boolean) handles.needsPredecode.invoke(resource)) {
+                if (!needsPrepack
+                        && handles.needsPredecode != null
+                        && !(boolean) handles.needsPredecode.invoke(resource)) {
                     return;
                 }
             }
             if (!acquirePixelBudget(pixels)) {
                 return;
             }
+            final Object decoded;
             try {
-                if (!(boolean) handles.isDisposed.invoke(resource)) {
-                    handles.getImageOrNullIfDisposed.invoke(resource);
+                if ((boolean) handles.isDisposed.invoke(resource)) {
+                    return;
                 }
+                decoded = handles.getImageOrNullIfDisposed.invoke(resource);
             } finally {
                 releasePixelBudget(pixels);
             }
+            if (decoded != null && prepackSpec != null && prepackSpec.prepacked.compareAndSet(false, true)) {
+                prepackDecodedImage(decoded, prepackSpec.mipmapLevel);
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static void prepackDecodedImage(final Object writableImage, final int mipmapLevel) {
+        try {
+            final MethodHandle getter =
+                    BUFFERED_IMAGE_GETTERS.get(writableImage.getClass()).orElse(null);
+            if (getter == null) {
+                return;
+            }
+            final Object rawImage = getter.invoke(writableImage);
+            if (!(rawImage instanceof BufferedImage buffered)) {
+                return;
+            }
+            final int w = buffered.getWidth();
+            final int h = buffered.getHeight();
+            final boolean validAlign = mipmapLevel > 0 && (mipmapLevel & (mipmapLevel - 1)) == 0;
+            final int dstW = validAlign ? DirectTextureUploadBridge.alignDimensionUp(w, mipmapLevel) : w;
+            final int dstH = validAlign ? DirectTextureUploadBridge.alignDimensionUp(h, mipmapLevel) : h;
+            DirectTextureUploadBridge.offerPrepackedRgba(buffered, dstW, dstH, false);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
@@ -611,17 +1022,22 @@ public final class ImageDecodeBridge {
                     lookup.findVirtual(texGroupClass, METHOD_GET_CHILDREN, MethodType.methodType(arrayListClass));
             final MethodHandle getTextureImageResource =
                     lookup.findVirtual(texImageClass, METHOD_GET_IMAGE_RESOURCE, MethodType.methodType(imageResClass));
+            final MethodHandle getIsTextureInputModelImageMode =
+                    resolveDeclaredFieldGetter(managerClass, FIELD_IS_MODEL_IMAGE_MODE);
+            final MethodHandle getModelImageGuid = resolveZeroArgMethod(modelImageClass, METHOD_GET_GUID);
 
             final PredecodeHandles resolved = new PredecodeHandles(
                     loader,
                     getTextureAtlases,
                     getCachedAtlasImage,
                     getAllModelImages,
+                    getModelImageGuid,
                     getFilteredImage,
                     getRawFilteredImage,
                     getTextureList,
                     getTextureGroupChildren,
                     getTextureImageResource,
+                    getIsTextureInputModelImageMode,
                     resourceHandles);
             cachedHandles = resolved;
             return resolved;
@@ -980,6 +1396,129 @@ public final class ImageDecodeBridge {
         }
     }
 
+    private static ModelSourceHandles resolveModelSourceHandles(final Class<?> modelSourceClass) {
+        final MethodHandle getTextureManager = resolveZeroArgMethod(modelSourceClass, METHOD_GET_TEXTURE_MANAGER);
+        if (getTextureManager == null) {
+            return null;
+        }
+        final MethodHandle getAllArtMeshes = resolveZeroArgMethod(modelSourceClass, METHOD_GET_ALL_ART_MESHES);
+        return new ModelSourceHandles(getTextureManager, getAllArtMeshes);
+    }
+
+    private static ArtMeshHandles resolveArtMeshHandles(final Class<?> artMeshClass) {
+        final MethodHandle getTextureInputExtension =
+                resolveZeroArgMethod(artMeshClass, METHOD_GET_TEXTURE_INPUT_EXTENSION);
+        final MethodHandle getTexture = resolveZeroArgMethod(artMeshClass, METHOD_GET_TEXTURE);
+        if (getTextureInputExtension == null && getTexture == null) {
+            return null;
+        }
+        return new ArtMeshHandles(getTextureInputExtension, getTexture);
+    }
+
+    private static GTextureHandles resolveGTextureHandles(final Class<?> textureClass) {
+        final MethodHandle getSrcImageResource = resolveZeroArgMethod(textureClass, METHOD_GET_SRC_IMAGE_RESOURCE);
+        if (getSrcImageResource == null) {
+            return null;
+        }
+        final MethodHandle getMipmapLevel = resolveZeroArgMethod(textureClass, METHOD_GET_MIPMAP_LEVEL);
+        final MethodHandle getIsPremultiplied = resolveDeclaredFieldGetter(textureClass, FIELD_IS_PREMULTIPLIED);
+        return new GTextureHandles(getSrcImageResource, getMipmapLevel, getIsPremultiplied);
+    }
+
+    private static MethodHandle resolveBufferedImageGetter(final Class<?> writableImageClass) {
+        return resolveZeroArgMethod(writableImageClass, METHOD_GET_JBUFFERED_IMAGE);
+    }
+
+    private static MethodHandle resolveModelImageAccessor(final Class<?> inputDataClass) {
+        final Class<?> modelImageClass;
+        try {
+            modelImageClass = Class.forName(CLASS_MODEL_IMAGE, false, inputDataClass.getClassLoader());
+        } catch (final ClassNotFoundException ignored) {
+            return null;
+        }
+        for (Class<?> current = inputDataClass;
+                current != null && current != Object.class;
+                current = current.getSuperclass()) {
+            for (final Field field : current.getDeclaredFields()) {
+                if (modelImageClass.isAssignableFrom(field.getType())) {
+                    try {
+                        field.setAccessible(true);
+                        return MethodHandles.lookup().unreflectGetter(field);
+                    } catch (final IllegalAccessException | RuntimeException ignored) {
+                        // Continue scanning remaining fields and getters.
+                    }
+                }
+            }
+        }
+        final MethodHandle nullableGetter = resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE_OR_NULL);
+        if (nullableGetter != null
+                && modelImageClass.isAssignableFrom(nullableGetter.type().returnType())) {
+            return nullableGetter;
+        }
+        for (final Method method : inputDataClass.getMethods()) {
+            if (method.getParameterCount() == 0 && modelImageClass.isAssignableFrom(method.getReturnType())) {
+                try {
+                    return MethodHandles.publicLookup().unreflect(method);
+                } catch (final IllegalAccessException | RuntimeException ignored) {
+                    // Continue scanning remaining getters.
+                }
+            }
+        }
+        return null;
+    }
+
+    private static MethodHandle resolveModelImageGuidAccessor(final Class<?> inputDataClass) {
+        final MethodHandle methodGetter = resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE_GUID);
+        if (methodGetter != null) {
+            return methodGetter;
+        }
+        return resolveDeclaredFieldGetter(inputDataClass, FIELD_MODEL_IMAGE_GUID);
+    }
+
+    private static MethodHandle resolveZeroArgMethod(final Class<?> targetClass, final String methodName) {
+        try {
+            final Method method = targetClass.getMethod(methodName);
+            return MethodHandles.publicLookup().unreflect(method);
+        } catch (final NoSuchMethodException | IllegalAccessException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static MethodHandle resolveDeclaredFieldGetter(final Class<?> targetClass, final String fieldName) {
+        for (Class<?> current = targetClass;
+                current != null && current != Object.class;
+                current = current.getSuperclass()) {
+            try {
+                final Field field = current.getDeclaredField(fieldName);
+                field.setAccessible(true);
+                return MethodHandles.lookup().unreflectGetter(field);
+            } catch (final NoSuchFieldException ignored) {
+                // Continue walking superclass hierarchy.
+            } catch (final IllegalAccessException | RuntimeException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private record ActiveTextureSpec(int mipmapLevel, boolean premultiplied) {}
+
+    private static final class PrepackSpec {
+        private final int mipmapLevel;
+        private final AtomicBoolean prepacked = new AtomicBoolean();
+
+        private PrepackSpec(final int mipmapLevel) {
+            this.mipmapLevel = mipmapLevel;
+        }
+    }
+
+    private record ModelSourceHandles(MethodHandle getTextureManager, MethodHandle getAllArtMeshes) {}
+
+    private record ArtMeshHandles(MethodHandle getTextureInputExtension, MethodHandle getTexture) {}
+
+    private record GTextureHandles(
+            MethodHandle getSrcImageResource, MethodHandle getMipmapLevel, MethodHandle getIsPremultiplied) {}
+
     private record ImageResourceHandles(
             ClassLoader loader,
             Class<?> resourceClass,
@@ -994,10 +1533,12 @@ public final class ImageDecodeBridge {
             MethodHandle getTextureAtlases,
             MethodHandle getCachedAtlasImage,
             MethodHandle getAllModelImages,
+            MethodHandle getModelImageGuid,
             MethodHandle getFilteredImage,
             MethodHandle getRawFilteredImage,
             MethodHandle getTextureList,
             MethodHandle getTextureGroupChildren,
             MethodHandle getTextureImageResource,
+            MethodHandle getIsTextureInputModelImageMode,
             ImageResourceHandles resourceHandles) {}
 }

@@ -88,6 +88,12 @@ public final class ModelOpenAccelerationTransformer implements ClassFileTransfor
                     return palettePatched;
                 }
             }
+            if (DeserializeGcElisionPatcher.isCandidateTarget(className)) {
+                final byte[] gcPatched = DeserializeGcElisionPatcher.tryPatch(className, loader, classfileBuffer);
+                if (gcPatched != null) {
+                    return gcPatched;
+                }
+            }
             if (SaxBuilderFastPatcher.isCandidateTarget(className)) {
                 return SaxBuilderFastPatcher.tryPatch(className, loader, classfileBuffer);
             }

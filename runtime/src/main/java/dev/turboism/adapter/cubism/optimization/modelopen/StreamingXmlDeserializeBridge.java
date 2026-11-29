@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import java.awt.geom.AffineTransform;
 import java.io.File;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -11,6 +12,7 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,6 +21,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -43,11 +47,19 @@ public final class StreamingXmlDeserializeBridge {
     private static final String ARCHIVE_READER_CLASS = "com.live2d.serialize.archiver.ArchiveReader";
     private static final String SERIALIZE_MANAGER_CLASS = "com.live2d.serialize.impl.SerializeManager";
     private static final String CLASS_SERIALIZER_CLASS = "com.live2d.serialize.impl.ClassSerializer";
+    private static final String CUSTOM_CLASS_SERIALIZER_CLASS = "com.live2d.serialize.impl.CustomClassSerializer";
     private static final String A_CLASS_SERIALIZER_CLASS = "com.live2d.serialize.impl.AClassSerializer";
     private static final String PROPERTY_SET_CLASS = "com.live2d.serialize.impl.PropertySet";
     private static final String SIMPLE_SERIALIZER_IFACE = "com.live2d.serialize.impl.SimpleSerializer$c";
     private static final String POST_PROCESS_IFACE = "com.live2d.serialize.IXmlSerializable_postProcess";
     private static final String CARRAY_LIST_CLASS = "com.live2d.type.CArrayList";
+    private static final String GUID_CLASS = "com.live2d.type.Guid";
+    private static final String EXCLUDED_GUID_CLASS = "com.live2d.type.CParameterControllableGuid";
+    private static final String FLOAT_COLOR_CLASS = "com.live2d.type.CFloatColor";
+    private static final String AFFINE_CLASS = "com.live2d.type.CAffine";
+    private static final String SIZE_CLASS = "com.live2d.type.CSize";
+    private static final String ID_CLASS = "com.live2d.core.id.Id";
+    private static final String EXCLUDED_ID_CLASS = "com.live2d.cubism.doc.model.id.CParameterControllableId";
     private static final String CANCEL_EXCEPTION_CLASS = "jp.noids.framework.e.a";
     private static final int PARALLEL_FLOAT_MIN_COUNT = 64;
     private static final int FLOAT_BATCH_MAX_ARRAYS = 64;
@@ -112,6 +124,32 @@ public final class StreamingXmlDeserializeBridge {
     private static final String ATTR_VALUE = "v";
     private static final String ATTR_KEY_TYPE = "keyType";
     private static final String ATTR_FILE_FORMAT_VERSION = "fileFormatVersion";
+    private static final String ATTR_UUID = "uuid";
+    private static final String ATTR_NOTE = "note";
+    private static final String ATTR_RED = "red";
+    private static final String ATTR_GREEN = "green";
+    private static final String ATTR_BLUE = "blue";
+    private static final String ATTR_ALPHA = "alpha";
+    private static final String ATTR_M00 = "m00";
+    private static final String ATTR_M01 = "m01";
+    private static final String ATTR_M02 = "m02";
+    private static final String ATTR_M10 = "m10";
+    private static final String ATTR_M11 = "m11";
+    private static final String ATTR_M12 = "m12";
+    private static final String ATTR_WIDTH = "width";
+    private static final String ATTR_HEIGHT = "height";
+    private static final String ATTR_IDSTR = "idstr";
+
+    private static final String FLOAT_COLOR_VERSION_KEY = "CFloatColor";
+    private static final int FLOAT_COLOR_MIN_VERSION = 1;
+    private static final float FLOAT_COLOR_DEFAULT_CHANNEL = 1.0f;
+
+    private static final String METHOD_GET_VERSION = "getVersion";
+    private static final String METHOD_DESERIALIZE = "deserialize";
+    private static final String METHOD_SET_DEBUG_STRING = "setDebug_string";
+    private static final String FIELD_GUID_UUID = "uuid";
+    private static final String METHOD_INTERNAL_SET_ID_STRING = "internal_setIdString";
+    private static final String METHOD_SET_ID_STRING = "setIdString";
 
     private static final String KEY_TYPE_STRING = "string";
     private static final String MAP_KEY_NAME = "key";
@@ -408,7 +446,7 @@ public final class StreamingXmlDeserializeBridge {
                 if (container != UNHANDLED) {
                     if (container != null) {
                         readObjectRefs.put(id, container);
-                        entries.add(new SharedEntry(startOffset, tag, null, container, null));
+                        entries.add(new SharedEntry(startOffset, tag, null, container, null, false));
                     }
                     scanner.skipCurrentElementBody();
                     continue;
@@ -431,25 +469,39 @@ public final class StreamingXmlDeserializeBridge {
                         }
                         continue;
                     }
-                    if (host.postProcessType.isAssignableFrom(clazz)) {
-                        final Object elem = scanner.materializeCurrentElement(jdomBuilder);
-                        final Object instance = host.serializerCreateInstance.invokeExact(serializer, elem, xmlReader);
-                        if (instance != null) {
-                            readObjectRefs.put(id, instance);
-                            entries.add(new SharedEntry(NO_SEEK_OFFSET, tag, serializer, instance, elem));
-                        }
-                        continue;
-                    }
                     final Object instance = DeserializeReflectFastBridge.newInstance(clazz);
                     readObjectRefs.put(id, instance);
                     scanner.skipCurrentElementBody();
-                    entries.add(new SharedEntry(startOffset, tag, serializer, instance, null));
+                    // Defer JDOM materialization for post-process classes to Pass 2 so only one subtree lives in RAM.
+                    final boolean deferJdom = host.postProcessType.isAssignableFrom(clazz);
+                    entries.add(new SharedEntry(startOffset, tag, serializer, instance, null, deferJdom));
+                } else if (host.customClassSerializerType != null
+                        && host.customClassSerializerType.isInstance(serializer)) {
+                    final Class<?> clazz = (Class<?>) host.getClassByTagName.invokeExact(xmlReader, tag);
+                    if (clazz != null) {
+                        final Object fastValue = tryDeserializeCustomValueFast(clazz);
+                        if (fastValue != UNHANDLED) {
+                            readObjectRefs.put(id, fastValue);
+                            continue;
+                        }
+                        final Object instance = DeserializeReflectFastBridge.newInstance(clazz);
+                        readObjectRefs.put(id, instance);
+                        scanner.skipCurrentElementBody();
+                        entries.add(new SharedEntry(startOffset, tag, serializer, instance, null, true));
+                        continue;
+                    }
+                    final Object elem = scanner.materializeCurrentElement(jdomBuilder);
+                    final Object instance = host.serializerCreateInstance.invokeExact(serializer, elem, xmlReader);
+                    if (instance != null) {
+                        readObjectRefs.put(id, instance);
+                        entries.add(new SharedEntry(NO_SEEK_OFFSET, tag, serializer, instance, elem, false));
+                    }
                 } else {
                     final Object elem = scanner.materializeCurrentElement(jdomBuilder);
                     final Object instance = host.serializerCreateInstance.invokeExact(serializer, elem, xmlReader);
                     if (instance != null) {
                         readObjectRefs.put(id, instance);
-                        entries.add(new SharedEntry(NO_SEEK_OFFSET, tag, serializer, instance, elem));
+                        entries.add(new SharedEntry(NO_SEEK_OFFSET, tag, serializer, instance, elem, false));
                     }
                 }
             }
@@ -461,6 +513,14 @@ public final class StreamingXmlDeserializeBridge {
                             entry.serializer, entry.materializedElement, entry.instance, xmlReader);
                     if (host.postProcessType.isInstance(entry.instance)) {
                         host.onDeserialized.invokeExact(entry.instance, entry.materializedElement, xmlReader);
+                    }
+                } else if (entry.deferJdom) {
+                    scanner.seek(entry.startOffset);
+                    scanner.readStartTagAtCurrentPos();
+                    final Object elem = scanner.materializeCurrentElement(jdomBuilder);
+                    host.serializerSetupInstance.invokeExact(entry.serializer, elem, entry.instance, xmlReader);
+                    if (host.postProcessType.isInstance(entry.instance)) {
+                        host.onDeserialized.invokeExact(entry.instance, elem, xmlReader);
                     }
                 } else {
                     scanner.seek(entry.startOffset);
@@ -565,7 +625,146 @@ public final class StreamingXmlDeserializeBridge {
                 populateClassObject(serializer, instance);
                 return instance;
             }
+            if (host.customClassSerializerType != null && host.customClassSerializerType.isInstance(serializer)) {
+                final Class<?> clazz = (Class<?>) host.getClassByTagName.invokeExact(xmlReader, tag);
+                if (clazz != null) {
+                    final Object fastValue = tryDeserializeCustomValueFast(clazz);
+                    if (fastValue != UNHANDLED) {
+                        return fastValue;
+                    }
+                }
+            }
             return deserializeViaLocalJdom(serializer);
+        }
+
+        private Object tryDeserializeCustomValueFast(final Class<?> clazz) throws Throwable {
+            // Require empty elements so any <super> or nested custom children defer to JDOM.
+            if (!scanner.isEmptyElement()) {
+                return UNHANDLED;
+            }
+            final CustomFastDescriptor desc = host.getCustomFastDescriptor(clazz);
+            switch (desc.kind) {
+                case NONE:
+                    return UNHANDLED;
+                case GUID:
+                    return tryDeserializeGuidFast(clazz, desc);
+                case FLOAT_COLOR:
+                    return tryDeserializeFloatColorFast();
+                case AFFINE:
+                    return tryDeserializeAffineFast();
+                case SIZE:
+                    return tryDeserializeSizeFast();
+                case ID:
+                    return tryDeserializeIdFast(clazz);
+                default:
+                    return UNHANDLED;
+            }
+        }
+
+        private Object tryDeserializeGuidFast(final Class<?> clazz, final CustomFastDescriptor desc) throws Throwable {
+            final String uuidStr = scanner.getAttributeValue(ATTR_UUID);
+            final String note = scanner.getAttributeValue(ATTR_NOTE);
+            // Host Guid.deserialize_forSubClass rejects null uuid or null note via Kotlin Intrinsics.
+            if (uuidStr == null || note == null) {
+                return UNHANDLED;
+            }
+            final UUID uuid;
+            try {
+                uuid = Utf8XmlPullScanner.parseUuidFast(uuidStr);
+            } catch (final IllegalArgumentException ignored) {
+                return UNHANDLED;
+            }
+            final Object instance;
+            if (desc.guidUuidCtor != null) {
+                instance = desc.guidUuidCtor.invokeExact(uuid);
+            } else {
+                instance = DeserializeReflectFastBridge.newInstance(clazz);
+                host.guidSetUuid.invokeExact(instance, uuid);
+            }
+            host.guidSetDebugString.invokeExact(instance, note);
+            return instance;
+        }
+
+        private Object tryDeserializeFloatColorFast() throws Throwable {
+            final Integer version = (Integer) host.getVersion.invokeExact(xmlReader, FLOAT_COLOR_VERSION_KEY);
+            if (version != null && version.intValue() < FLOAT_COLOR_MIN_VERSION) {
+                return UNHANDLED;
+            }
+            final String redAttr = scanner.getAttributeValue(ATTR_RED);
+            final String greenAttr = scanner.getAttributeValue(ATTR_GREEN);
+            final String blueAttr = scanner.getAttributeValue(ATTR_BLUE);
+            final String alphaAttr = scanner.getAttributeValue(ATTR_ALPHA);
+            final float r;
+            final float g;
+            final float b;
+            final float a;
+            try {
+                r = redAttr != null ? Float.parseFloat(redAttr) : FLOAT_COLOR_DEFAULT_CHANNEL;
+                g = greenAttr != null ? Float.parseFloat(greenAttr) : FLOAT_COLOR_DEFAULT_CHANNEL;
+                b = blueAttr != null ? Float.parseFloat(blueAttr) : FLOAT_COLOR_DEFAULT_CHANNEL;
+                a = alphaAttr != null ? Float.parseFloat(alphaAttr) : FLOAT_COLOR_DEFAULT_CHANNEL;
+            } catch (final NumberFormatException ignored) {
+                return UNHANDLED;
+            }
+            return host.newFloatColor4.invokeExact(r, g, b, a);
+        }
+
+        private Object tryDeserializeAffineFast() throws Throwable {
+            final String s00 = scanner.getAttributeValue(ATTR_M00);
+            final String s01 = scanner.getAttributeValue(ATTR_M01);
+            final String s02 = scanner.getAttributeValue(ATTR_M02);
+            final String s10 = scanner.getAttributeValue(ATTR_M10);
+            final String s11 = scanner.getAttributeValue(ATTR_M11);
+            final String s12 = scanner.getAttributeValue(ATTR_M12);
+            if (s00 == null || s01 == null || s02 == null || s10 == null || s11 == null || s12 == null) {
+                return UNHANDLED;
+            }
+            final float m00;
+            final float m01;
+            final float m02;
+            final float m10;
+            final float m11;
+            final float m12;
+            try {
+                m00 = Float.parseFloat(s00);
+                m01 = Float.parseFloat(s01);
+                m02 = Float.parseFloat(s02);
+                m10 = Float.parseFloat(s10);
+                m11 = Float.parseFloat(s11);
+                m12 = Float.parseFloat(s12);
+            } catch (final NumberFormatException ignored) {
+                return UNHANDLED;
+            }
+            final Object instance = host.newAffine.invokeExact();
+            ((AffineTransform) instance).setTransform(m00, m10, m01, m11, m02, m12);
+            return instance;
+        }
+
+        private Object tryDeserializeSizeFast() throws Throwable {
+            final String widthAttr = scanner.getAttributeValue(ATTR_WIDTH);
+            final String heightAttr = scanner.getAttributeValue(ATTR_HEIGHT);
+            if (widthAttr == null || heightAttr == null) {
+                return UNHANDLED;
+            }
+            final int width;
+            final int height;
+            try {
+                width = Integer.parseInt(widthAttr);
+                height = Integer.parseInt(heightAttr);
+            } catch (final NumberFormatException ignored) {
+                return UNHANDLED;
+            }
+            return host.newSize2.invokeExact(width, height);
+        }
+
+        private Object tryDeserializeIdFast(final Class<?> clazz) throws Throwable {
+            final String idstr = scanner.getAttributeValue(ATTR_IDSTR);
+            if (idstr == null) {
+                return UNHANDLED;
+            }
+            final Object instance = DeserializeReflectFastBridge.newInstance(clazz);
+            host.idSetIdString.invokeExact(instance, idstr);
+            return instance;
         }
 
         private Object deserializeViaLocalJdom(final Object serializer) throws Throwable {
@@ -1000,18 +1199,42 @@ public final class StreamingXmlDeserializeBridge {
         final Object serializer;
         final Object instance;
         final Object materializedElement;
+        final boolean deferJdom;
 
         SharedEntry(
                 final int startOffset,
                 final String tag,
                 final Object serializer,
                 final Object instance,
-                final Object materializedElement) {
+                final Object materializedElement,
+                final boolean deferJdom) {
             this.startOffset = startOffset;
             this.tag = tag;
             this.serializer = serializer;
             this.instance = instance;
             this.materializedElement = materializedElement;
+            this.deferJdom = deferJdom;
+        }
+    }
+
+    enum CustomFastKind {
+        NONE,
+        GUID,
+        FLOAT_COLOR,
+        AFFINE,
+        SIZE,
+        ID
+    }
+
+    static final class CustomFastDescriptor {
+        static final CustomFastDescriptor NONE = new CustomFastDescriptor(CustomFastKind.NONE, null);
+
+        final CustomFastKind kind;
+        final MethodHandle guidUuidCtor;
+
+        CustomFastDescriptor(final CustomFastKind kind, final MethodHandle guidUuidCtor) {
+            this.kind = kind;
+            this.guidUuidCtor = guidUuidCtor;
         }
     }
 
@@ -1069,8 +1292,16 @@ public final class StreamingXmlDeserializeBridge {
         final boolean available;
         final Throwable resolutionFailure;
         final Class<?> classSerializerType;
+        final Class<?> customClassSerializerType;
         final Class<?> postProcessType;
         final Class<?> kMutableProperty1Type;
+        final Class<?> jdomElementType;
+        final Class<?> xmlReaderType;
+        final Class<?> guidType;
+        final Class<?> floatColorType;
+        final Class<?> affineType;
+        final Class<?> sizeType;
+        final Class<?> idType;
         final Object serializeManagerInstance;
 
         final MethodHandle newXmlReader;
@@ -1078,6 +1309,7 @@ public final class StreamingXmlDeserializeBridge {
         final MethodHandle parseImport;
         final MethodHandle findSerializer;
         final MethodHandle getClassByTagName;
+        final MethodHandle getVersion;
         final MethodHandle getReadObjectRefs;
         final MethodHandle getPostProcessTasks;
         final MethodHandle findOrBuildObjectSerializer;
@@ -1101,19 +1333,36 @@ public final class StreamingXmlDeserializeBridge {
         final MethodHandle kMutableGetSetter;
         final MethodHandle kCallableCall;
         final MethodHandle kCallableSetAccessible;
+        final MethodHandle guidSetUuid;
+        final MethodHandle guidSetDebugString;
+        final MethodHandle newFloatColor4;
+        final MethodHandle newAffine;
+        final MethodHandle newSize2;
+        final MethodHandle idSetIdString;
+        private final ConcurrentHashMap<Class<?>, CustomFastDescriptor> customFastDescriptors =
+                new ConcurrentHashMap<>();
 
         private HostBinding(final Throwable resolutionFailure) {
             this.available = false;
             this.resolutionFailure = resolutionFailure;
             this.classSerializerType = null;
+            this.customClassSerializerType = null;
             this.postProcessType = null;
             this.kMutableProperty1Type = null;
+            this.jdomElementType = null;
+            this.xmlReaderType = null;
+            this.guidType = null;
+            this.floatColorType = null;
+            this.affineType = null;
+            this.sizeType = null;
+            this.idType = null;
             this.serializeManagerInstance = null;
             this.newXmlReader = null;
             this.parseProcessingInstruction = null;
             this.parseImport = null;
             this.findSerializer = null;
             this.getClassByTagName = null;
+            this.getVersion = null;
             this.getReadObjectRefs = null;
             this.getPostProcessTasks = null;
             this.findOrBuildObjectSerializer = null;
@@ -1137,18 +1386,33 @@ public final class StreamingXmlDeserializeBridge {
             this.kMutableGetSetter = null;
             this.kCallableCall = null;
             this.kCallableSetAccessible = null;
+            this.guidSetUuid = null;
+            this.guidSetDebugString = null;
+            this.newFloatColor4 = null;
+            this.newAffine = null;
+            this.newSize2 = null;
+            this.idSetIdString = null;
         }
 
         private HostBinding(
                 final Class<?> classSerializerType,
+                final Class<?> customClassSerializerType,
                 final Class<?> postProcessType,
                 final Class<?> kMutableProperty1Type,
+                final Class<?> jdomElementType,
+                final Class<?> xmlReaderType,
+                final Class<?> guidType,
+                final Class<?> floatColorType,
+                final Class<?> affineType,
+                final Class<?> sizeType,
+                final Class<?> idType,
                 final Object serializeManagerInstance,
                 final MethodHandle newXmlReader,
                 final MethodHandle parseProcessingInstruction,
                 final MethodHandle parseImport,
                 final MethodHandle findSerializer,
                 final MethodHandle getClassByTagName,
+                final MethodHandle getVersion,
                 final MethodHandle getReadObjectRefs,
                 final MethodHandle getPostProcessTasks,
                 final MethodHandle findOrBuildObjectSerializer,
@@ -1171,18 +1435,33 @@ public final class StreamingXmlDeserializeBridge {
                 final MethodHandle function0Invoke,
                 final MethodHandle kMutableGetSetter,
                 final MethodHandle kCallableCall,
-                final MethodHandle kCallableSetAccessible) {
+                final MethodHandle kCallableSetAccessible,
+                final MethodHandle guidSetUuid,
+                final MethodHandle guidSetDebugString,
+                final MethodHandle newFloatColor4,
+                final MethodHandle newAffine,
+                final MethodHandle newSize2,
+                final MethodHandle idSetIdString) {
             this.available = true;
             this.resolutionFailure = null;
             this.classSerializerType = classSerializerType;
+            this.customClassSerializerType = customClassSerializerType;
             this.postProcessType = postProcessType;
             this.kMutableProperty1Type = kMutableProperty1Type;
+            this.jdomElementType = jdomElementType;
+            this.xmlReaderType = xmlReaderType;
+            this.guidType = guidType;
+            this.floatColorType = floatColorType;
+            this.affineType = affineType;
+            this.sizeType = sizeType;
+            this.idType = idType;
             this.serializeManagerInstance = serializeManagerInstance;
             this.newXmlReader = newXmlReader;
             this.parseProcessingInstruction = parseProcessingInstruction;
             this.parseImport = parseImport;
             this.findSerializer = findSerializer;
             this.getClassByTagName = getClassByTagName;
+            this.getVersion = getVersion;
             this.getReadObjectRefs = getReadObjectRefs;
             this.getPostProcessTasks = getPostProcessTasks;
             this.findOrBuildObjectSerializer = findOrBuildObjectSerializer;
@@ -1206,6 +1485,77 @@ public final class StreamingXmlDeserializeBridge {
             this.kMutableGetSetter = kMutableGetSetter;
             this.kCallableCall = kCallableCall;
             this.kCallableSetAccessible = kCallableSetAccessible;
+            this.guidSetUuid = guidSetUuid;
+            this.guidSetDebugString = guidSetDebugString;
+            this.newFloatColor4 = newFloatColor4;
+            this.newAffine = newAffine;
+            this.newSize2 = newSize2;
+            this.idSetIdString = idSetIdString;
+        }
+
+        CustomFastDescriptor getCustomFastDescriptor(final Class<?> clazz) {
+            final CustomFastDescriptor cached = customFastDescriptors.get(clazz);
+            if (cached != null) {
+                return cached;
+            }
+            final CustomFastDescriptor computed = computeCustomFastDescriptor(clazz);
+            final CustomFastDescriptor existing = customFastDescriptors.putIfAbsent(clazz, computed);
+            return existing != null ? existing : computed;
+        }
+
+        private CustomFastDescriptor computeCustomFastDescriptor(final Class<?> clazz) {
+            if (clazz == null || postProcessType.isAssignableFrom(clazz) || Modifier.isAbstract(clazz.getModifiers())) {
+                return CustomFastDescriptor.NONE;
+            }
+            if (clazz == floatColorType && newFloatColor4 != null && getVersion != null) {
+                return new CustomFastDescriptor(CustomFastKind.FLOAT_COLOR, null);
+            }
+            if (clazz == affineType && newAffine != null && AffineTransform.class.isAssignableFrom(clazz)) {
+                return new CustomFastDescriptor(CustomFastKind.AFFINE, null);
+            }
+            if (clazz == sizeType && newSize2 != null) {
+                return new CustomFastDescriptor(CustomFastKind.SIZE, null);
+            }
+            if (guidType != null
+                    && guidType.isAssignableFrom(clazz)
+                    && guidSetDebugString != null
+                    && !EXCLUDED_GUID_CLASS.equals(clazz.getName())
+                    && hasDeclaredDeserialize(clazz, jdomElementType, xmlReaderType)) {
+                final MethodHandle uuidCtor = resolveOptionalUuidCtor(clazz);
+                if (uuidCtor != null || guidSetUuid != null) {
+                    return new CustomFastDescriptor(CustomFastKind.GUID, uuidCtor);
+                }
+            }
+            if (idType != null
+                    && idType.isAssignableFrom(clazz)
+                    && idSetIdString != null
+                    && !EXCLUDED_ID_CLASS.equals(clazz.getName())
+                    && hasDeclaredDeserialize(clazz, jdomElementType, xmlReaderType)) {
+                return new CustomFastDescriptor(CustomFastKind.ID, null);
+            }
+            return CustomFastDescriptor.NONE;
+        }
+
+        private static boolean hasDeclaredDeserialize(
+                final Class<?> clazz, final Class<?> elemType, final Class<?> readerType) {
+            try {
+                clazz.getDeclaredMethod(METHOD_DESERIALIZE, elemType, readerType);
+                return true;
+            } catch (final NoSuchMethodException ignored) {
+                return false;
+            }
+        }
+
+        private static MethodHandle resolveOptionalUuidCtor(final Class<?> clazz) {
+            try {
+                final Constructor<?> ctor = clazz.getConstructor(UUID.class);
+                return MethodHandles.lookup()
+                        .unreflectConstructor(ctor)
+                        .asType(MethodType.methodType(Object.class, UUID.class));
+            } catch (final Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
+                return null;
+            }
         }
 
         static HostBinding resolve(final ClassLoader loader) {
@@ -1215,6 +1565,7 @@ public final class StreamingXmlDeserializeBridge {
                 final Class<?> archiveReaderClass = Class.forName(ARCHIVE_READER_CLASS, false, loader);
                 final Class<?> serializeManagerClass = Class.forName(SERIALIZE_MANAGER_CLASS, false, loader);
                 final Class<?> classSerializerClass = Class.forName(CLASS_SERIALIZER_CLASS, false, loader);
+                final Class<?> customClassSerializerClass = loadOptionalClass(CUSTOM_CLASS_SERIALIZER_CLASS, loader);
                 final Class<?> propertySetClass = Class.forName(PROPERTY_SET_CLASS, false, loader);
                 final Class<?> simpleSerializerClass = Class.forName(SIMPLE_SERIALIZER_IFACE, false, loader);
                 final Class<?> postProcessClass = Class.forName(POST_PROCESS_IFACE, false, loader);
@@ -1333,16 +1684,117 @@ public final class StreamingXmlDeserializeBridge {
                     kCallableSetAccessible = null;
                 }
 
+                MethodHandle getVersion = null;
+                try {
+                    getVersion = unreflectMethod(
+                            xmlReaderClass.getMethod(METHOD_GET_VERSION, String.class),
+                            MethodType.methodType(Integer.class, Object.class, String.class));
+                } catch (final Throwable ignored) {
+                    FatalErrors.rethrowIfFatal(ignored);
+                    getVersion = null;
+                }
+
+                final Class<?> guidType = loadOptionalClass(GUID_CLASS, loader);
+                MethodHandle guidSetUuid = null;
+                MethodHandle guidSetDebugString = null;
+                if (guidType != null) {
+                    try {
+                        final Field uuidField = ReflectAccess.open(guidType.getDeclaredField(FIELD_GUID_UUID));
+                        guidSetUuid = lookup.unreflectSetter(uuidField)
+                                .asType(MethodType.methodType(void.class, Object.class, UUID.class));
+                    } catch (final Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                        guidSetUuid = null;
+                    }
+                    try {
+                        guidSetDebugString = unreflectMethod(
+                                guidType.getMethod(METHOD_SET_DEBUG_STRING, String.class),
+                                MethodType.methodType(void.class, Object.class, String.class));
+                    } catch (final Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                        guidSetDebugString = null;
+                    }
+                }
+
+                final Class<?> floatColorType = loadOptionalClass(FLOAT_COLOR_CLASS, loader);
+                MethodHandle newFloatColor4 = null;
+                if (floatColorType != null) {
+                    try {
+                        final Constructor<?> ctor =
+                                floatColorType.getConstructor(float.class, float.class, float.class, float.class);
+                        newFloatColor4 = lookup.unreflectConstructor(ctor)
+                                .asType(MethodType.methodType(
+                                        Object.class, float.class, float.class, float.class, float.class));
+                    } catch (final Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                        newFloatColor4 = null;
+                    }
+                }
+
+                final Class<?> affineType = loadOptionalClass(AFFINE_CLASS, loader);
+                MethodHandle newAffine = null;
+                if (affineType != null) {
+                    try {
+                        final Constructor<?> ctor = affineType.getConstructor();
+                        newAffine = lookup.unreflectConstructor(ctor).asType(MethodType.methodType(Object.class));
+                    } catch (final Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                        newAffine = null;
+                    }
+                }
+
+                final Class<?> sizeType = loadOptionalClass(SIZE_CLASS, loader);
+                MethodHandle newSize2 = null;
+                if (sizeType != null) {
+                    try {
+                        final Constructor<?> ctor = sizeType.getConstructor(int.class, int.class);
+                        newSize2 = lookup.unreflectConstructor(ctor)
+                                .asType(MethodType.methodType(Object.class, int.class, int.class));
+                    } catch (final Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                        newSize2 = null;
+                    }
+                }
+
+                final Class<?> idType = loadOptionalClass(ID_CLASS, loader);
+                MethodHandle idSetIdString = null;
+                if (idType != null) {
+                    try {
+                        idSetIdString = unreflectMethod(
+                                idType.getMethod(METHOD_INTERNAL_SET_ID_STRING, String.class),
+                                MethodType.methodType(void.class, Object.class, String.class));
+                    } catch (final Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                        try {
+                            idSetIdString = unreflectMethod(
+                                    idType.getDeclaredMethod(METHOD_SET_ID_STRING, String.class),
+                                    MethodType.methodType(void.class, Object.class, String.class));
+                        } catch (final Throwable fallbackIgnored) {
+                            FatalErrors.rethrowIfFatal(fallbackIgnored);
+                            idSetIdString = null;
+                        }
+                    }
+                }
+
                 return new HostBinding(
                         classSerializerClass,
+                        customClassSerializerClass,
                         postProcessClass,
                         kMutableProp1Class,
+                        jdomElementClass,
+                        xmlReaderClass,
+                        guidType,
+                        floatColorType,
+                        affineType,
+                        sizeType,
+                        idType,
                         serializeManagerInstance,
                         newXmlReader,
                         parsePi,
                         parseImport,
                         findSerializer,
                         getClassByTagName,
+                        getVersion,
                         getReadObjectRefs,
                         getPostProcessTasks,
                         findOrBuildObjSerializer,
@@ -1365,10 +1817,25 @@ public final class StreamingXmlDeserializeBridge {
                         function0Invoke,
                         kMutableGetSetter,
                         kCallableCall,
-                        kCallableSetAccessible);
+                        kCallableSetAccessible,
+                        guidSetUuid,
+                        guidSetDebugString,
+                        newFloatColor4,
+                        newAffine,
+                        newSize2,
+                        idSetIdString);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 return new HostBinding(failure);
+            }
+        }
+
+        private static Class<?> loadOptionalClass(final String className, final ClassLoader loader) {
+            try {
+                return Class.forName(className, false, loader);
+            } catch (final Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
+                return null;
             }
         }
 

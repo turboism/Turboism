@@ -356,6 +356,69 @@ final class DirectTextureUploadParityTest {
         }
     }
 
+    @Test
+    void directGl3SingleBufferUploadAndPrepackedCacheMatchReferenceAndRespectLifecycle() throws Exception {
+        DirectTextureUploadBridge.clearPrepackedCache();
+        final FakeJoglEnv gl3Env = FakeJoglEnv.create(true);
+
+        final BufferedImage img = new BufferedImage(37, 29, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < img.getHeight(); y++) {
+            final int a = y == 0 ? 0 : (y == 1 ? 255 : (y * 9) & 0xFF);
+            for (int x = 0; x < img.getWidth(); x++) {
+                img.setRGB(x, y, (a << 24) | ((x * 7) & 0xFF) << 16 | ((y * 11) & 0xFF) << 8 | ((x + y) & 0xFF));
+            }
+        }
+
+        // Offer pre-packed RGBA for 16-aligned dimensions (48x32) and verify endDocumentLoad preserves it.
+        final int alignedW = 48;
+        final int alignedH = 32;
+        final long expectedBytes = (long) alignedW * alignedH * 4L;
+        DirectTextureUploadBridge.offerPrepackedRgba(img, alignedW, alignedH, false);
+        assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+
+        ModelOpenFlowBridge.endDocumentLoad();
+        assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+
+        final long hitsBefore = DirectTextureUploadBridge.prepackedCacheHitCount();
+        final long singleBefore = DirectTextureUploadBridge.directGl3SingleUploadCount();
+        gl3Env.resetRecording(4, 13, 2, 7);
+        final int[] alignOut = new int[3];
+        assertTrue(DirectTextureUploadBridge.tryUploadMipmapAligned(
+                gl3Env.shader, gl3Env.gl3, img, BufferedImage.TYPE_INT_ARGB, 16, alignOut));
+        assertTrue(alignOut[0] >= 100);
+        assertEquals(alignedW, alignOut[1]);
+        assertEquals(alignedH, alignOut[2]);
+        assertEquals(hitsBefore + 1L, DirectTextureUploadBridge.prepackedCacheHitCount());
+        assertEquals(singleBefore + 1L, DirectTextureUploadBridge.directGl3SingleUploadCount());
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+        assertEquals(1, gl3Env.texImage2dUploads.size());
+        assertArrayEquals(referencePremulRgba(img, alignedW, alignedH, false), gl3Env.texImage2dUploads.get(0));
+        assertEquals(4, gl3Env.unpackAlignment);
+        assertEquals(13, gl3Env.unpackRowLength);
+        assertEquals(2, gl3Env.unpackSkipRows);
+        assertEquals(7, gl3Env.unpackSkipPixels);
+        assertEquals(DirectTextureUploadBridge.GL_LINEAR_MIPMAP_LINEAR, gl3Env.minFilter);
+        assertEquals(DirectTextureUploadBridge.GL_LINEAR, gl3Env.magFilter);
+        assertEquals(DirectTextureUploadBridge.GL_CLAMP_TO_EDGE, gl3Env.wrapS);
+        assertEquals(DirectTextureUploadBridge.GL_CLAMP_TO_EDGE, gl3Env.wrapT);
+        assertTrue(gl3Env.mipmapGenerated);
+        assertEquals(alignOut[0], gl3Env.boundTexture);
+
+        // Second consume returns null; beginFactoryOpen clears unconsumed prepack entries.
+        assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(img, alignedW, alignedH, false));
+        DirectTextureUploadBridge.offerPrepackedRgba(img, alignedW, alignedH, false);
+        assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        ModelOpenFlowBridge.beginFactoryOpen();
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+
+        // Non-GL3 context still falls back to TextureIO.newTexture (returns stub texture ID 77).
+        final FakeJoglEnv nonGl3 = FakeJoglEnv.create(false);
+        final long packedNonGl3 =
+                DirectTextureUploadBridge.tryUploadFlagged(nonGl3.shader, nonGl3.gl3, img, false, false);
+        assertEquals(1L, packedNonGl3 & 1L);
+        assertEquals(77, (int) (packedNonGl3 >>> 32));
+    }
+
     private static BufferedImage buildSyntheticLargeImage(final int width, final int height, final int type) {
         final BufferedImage img = new BufferedImage(width, height, type);
         if (type == BufferedImage.TYPE_4BYTE_ABGR) {
@@ -447,6 +510,7 @@ final class DirectTextureUploadParityTest {
         final Object gl3;
         final Object shader;
         final List<Long> allocSizes = new ArrayList<>();
+        final List<byte[]> texImage2dUploads = new ArrayList<>();
         final List<byte[]> subImages = new ArrayList<>();
         final List<Integer> subImageYOffsets = new ArrayList<>();
         final List<Integer> subImageHeights = new ArrayList<>();
@@ -471,6 +535,7 @@ final class DirectTextureUploadParityTest {
 
         void resetRecording(final int align, final int rowLen, final int skipRows, final int skipPixels) {
             allocSizes.clear();
+            texImage2dUploads.clear();
             subImages.clear();
             subImageYOffsets.clear();
             subImageHeights.clear();
@@ -544,6 +609,11 @@ final class DirectTextureUploadParityTest {
                             }
                             case "glTexImage2D" -> {
                                 env.allocSizes.add((long) (int) args[3] * (int) args[4] * 4L);
+                                if (args[8] instanceof ByteBuffer buf) {
+                                    final byte[] copy = new byte[buf.remaining()];
+                                    buf.slice().get(copy);
+                                    env.texImage2dUploads.add(copy);
+                                }
                                 yield null;
                             }
                             case "glTexSubImage2D" -> {

@@ -1,8 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
 
 /**
  * Coordinates safe per-thread handoff between {@code CModelSource$a.a(File, boolean)} and
@@ -11,24 +9,23 @@ import java.lang.reflect.Method;
  */
 public final class ModelOpenFlowBridge {
 
-    private static final String GET_TEXTURE_MANAGER_METHOD = "getTextureManager";
     private static final ThreadLocal<WeakReference<Object>> COMPLETED_FACTORY_SETUP = new ThreadLocal<>();
-
-    private static volatile Method getTextureManagerMethod;
-    private static volatile Class<?> cachedModelSourceClass;
 
     private ModelOpenFlowBridge() {}
 
     /**
-     * Clears any prior setup token and transient >64 MiB fallback buffer before opening a model.
+     * Clears any prior setup token, transient >64 MiB fallback buffer, and stale pre-packed RGBA
+     * cache entries before opening a model.
      */
     public static void beginFactoryOpen() {
         COMPLETED_FACTORY_SETUP.remove();
         DirectTextureUploadBridge.clearTransientFallbackBuffer();
+        DirectTextureUploadBridge.clearPrepackedCache();
     }
 
     /**
-     * Clears the transient >64 MiB texture fallback buffer after model open finishes.
+     * Clears the setup token and transient >64 MiB texture fallback buffer after model open
+     * finishes, retaining pre-packed RGBA entries for subsequent JOGL canvas frames.
      */
     public static void endDocumentLoad() {
         COMPLETED_FACTORY_SETUP.remove();
@@ -36,47 +33,28 @@ public final class ModelOpenFlowBridge {
     }
 
     /**
-     * Schedules background PNG pre-decoding for already-deserialized texture resources before
-     * factory {@code CModelSource.setup()} runs, avoiding lazy filter evaluation before setup.
+     * Schedules mode-aware background PNG pre-decoding for active texture resources before factory
+     * {@code CModelSource.setup()} runs, avoiding lazy filter evaluation before setup.
      *
      * @param modelSource deserialized {@code CModelSource} instance about to initialize
      */
     public static void beforeFactorySetup(final Object modelSource) {
-        schedulePredecode(modelSource, false);
+        if (modelSource != null) {
+            ImageDecodeBridge.scheduleModelSourcePredecode(modelSource, false);
+        }
     }
 
     /**
      * Records that factory deserialization finished invoking {@code CModelSource.setup()} cleanly on
-     * {@code modelSource} and schedules background PNG pre-decoding for any textures registered
-     * during setup.
+     * {@code modelSource} and schedules mode-aware background pre-decoding and RGBA pre-packing for
+     * active render textures.
      *
      * @param modelSource initialized {@code CModelSource} instance
      */
     public static void markFactorySetupCompleted(final Object modelSource) {
         if (modelSource != null) {
             COMPLETED_FACTORY_SETUP.set(new WeakReference<>(modelSource));
-            schedulePredecode(modelSource, true);
-        }
-    }
-
-    private static void schedulePredecode(final Object modelSource, final boolean allowLazyModelImageFilter) {
-        if (modelSource == null) {
-            return;
-        }
-        try {
-            final Class<?> modelClass = modelSource.getClass();
-            Method getter = getTextureManagerMethod;
-            if (getter == null || cachedModelSourceClass != modelClass) {
-                getter = modelClass.getMethod(GET_TEXTURE_MANAGER_METHOD);
-                cachedModelSourceClass = modelClass;
-                getTextureManagerMethod = getter;
-            }
-            final Object textureManager = getter.invoke(modelSource);
-            if (textureManager != null) {
-                ImageDecodeBridge.scheduleTextureManagerPredecode(textureManager, allowLazyModelImageFilter);
-            }
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
+            ImageDecodeBridge.scheduleModelSourcePredecode(modelSource, true);
         }
     }
 

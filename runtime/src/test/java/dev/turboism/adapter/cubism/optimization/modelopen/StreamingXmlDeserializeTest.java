@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.ACC_FINAL;
 import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
@@ -19,6 +20,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
+import java.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -34,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.Assumptions;
@@ -348,6 +351,283 @@ final class StreamingXmlDeserializeTest {
         assertEquals(1, env.fallbackParserCallCount(), "Native JDOM parser must run when bridge returns UNHANDLED");
     }
 
+    @Test
+    void fastUuidParserMatchesJdkUuidAcrossCanonicalAndNonCanonicalInputs() {
+        final String[] samples = {
+            "12345678-9abc-def0-1234-56789abcdef0",
+            "A1B2C3D4-E5F6-7890-ABCD-EF0123456789",
+            "00000000-0000-0000-0000-000000000000",
+            "ffffffff-ffff-ffff-ffff-ffffffffffff",
+            "1-2-3-4-5"
+        };
+        for (final String sample : samples) {
+            assertEquals(UUID.fromString(sample), Utf8XmlPullScanner.parseUuidFast(sample), "Mismatch for " + sample);
+        }
+        assertThrows(IllegalArgumentException.class, () -> Utf8XmlPullScanner.parseUuidFast("not-a-uuid"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> Utf8XmlPullScanner.parseUuidFast("12345678-9abc-def0-1234-56789abcdefg"));
+    }
+
+    @Test
+    void fastPathsCustomValueTypesWithZeroJdomAndFallsBackOnEdgeCases() throws Throwable {
+        final SyntheticHostEnv env = new SyntheticHostEnv();
+        final StreamingXmlDeserializeBridge.HostBinding binding =
+                StreamingXmlDeserializeBridge.resolveHostBinding(env.loader);
+        assertTrue(binding.available, () -> "HostBinding failed: " + binding.resolutionFailure);
+        assertNotNull(binding.customClassSerializerType);
+        assertNotNull(binding.guidType);
+        assertNotNull(binding.floatColorType);
+        assertNotNull(binding.affineType);
+        assertNotNull(binding.sizeType);
+        assertNotNull(binding.idType);
+
+        env.resetJdomElementCount();
+        final String fastXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<?import " + CustomFastHolder.class.getName() + "?>\n"
+                + "<?import com.live2d.type.CFormGuid?>\n"
+                + "<?import com.live2d.type.NoUuidCtorGuid?>\n"
+                + "<?import com.live2d.type.CFloatColor?>\n"
+                + "<?import com.live2d.type.CAffine?>\n"
+                + "<?import com.live2d.type.CSize?>\n"
+                + "<?import com.live2d.graphics.filter.id.FilterValueId?>\n"
+                + "<?import com.live2d.cubism.doc.model.id.CDrawableId?>\n"
+                + "<root>\n"
+                + "  <shared>\n"
+                + "    <CFormGuid xs.id=\"g1\" uuid=\"12345678-9abc-def0-1234-56789abcdef0\" note=\"form-1\"/>\n"
+                + "    <NoUuidCtorGuid xs.id=\"g2\" uuid=\"A1B2C3D4-E5F6-7890-ABCD-EF0123456789\" note=\"form-2\"/>\n"
+                + "    <CFloatColor xs.id=\"fc1\" red=\"0.25\" green=\"0.5\" blue=\"0.75\" alpha=\"0.125\"/>\n"
+                + "    <CFloatColor xs.id=\"fcDefault\" red=\"0.5\"/>\n"
+                + "    <CAffine xs.id=\"af1\" m00=\"2.0\" m01=\"0.5\" m02=\"10.0\" m10=\"-0.5\" m11=\"3.0\" m12=\"-20.0\"/>\n"
+                + "    <CSize xs.id=\"sz1\" width=\"292\" height=\"242\"/>\n"
+                + "    <FilterValueId xs.id=\"id1\" idstr=\"fv_blur_radius\"/>\n"
+                + "    <CDrawableId xs.id=\"id2\" idstr=\"ArtMesh12\"/>\n"
+                + "  </shared>\n"
+                + "  <main>\n"
+                + "    <CustomFastHolder>\n"
+                + "      <CFormGuid xs.n=\"sharedGuid\" xs.ref=\"g1\"/>\n"
+                + "      <CFormGuid xs.n=\"sharedGuidAgain\" xs.ref=\"g1\"/>\n"
+                + "      <NoUuidCtorGuid xs.n=\"sharedNoCtorGuid\" xs.ref=\"g2\"/>\n"
+                + "      <CFormGuid xs.n=\"inlineGuid\" uuid=\"00000000-0000-0000-0000-000000000001\" note=\"inline\"/>\n"
+                + "      <CFloatColor xs.n=\"sharedColor\" xs.ref=\"fc1\"/>\n"
+                + "      <CFloatColor xs.n=\"defaultColor\" xs.ref=\"fcDefault\"/>\n"
+                + "      <CFloatColor xs.n=\"inlineColor\" red=\"0.1\" green=\"0.2\" blue=\"0.3\" alpha=\"0.4\"/>\n"
+                + "      <CAffine xs.n=\"sharedAffine\" xs.ref=\"af1\"/>\n"
+                + "      <CAffine xs.n=\"inlineAffine\" m00=\"1.0\" m01=\"0.0\" m02=\"5.0\" m10=\"0.0\" m11=\"1.0\" m12=\"-5.0\"/>\n"
+                + "      <CSize xs.n=\"sharedSize\" xs.ref=\"sz1\"/>\n"
+                + "      <CSize xs.n=\"inlineSize\" width=\"1024\" height=\"768\"/>\n"
+                + "      <FilterValueId xs.n=\"sharedFilterId\" xs.ref=\"id1\"/>\n"
+                + "      <CDrawableId xs.n=\"sharedDrawableId\" xs.ref=\"id2\"/>\n"
+                + "      <CDrawableId xs.n=\"inlineDrawableId\" idstr=\"InlineMesh\"/>\n"
+                + "    </CustomFastHolder>\n"
+                + "  </main>\n"
+                + "</root>";
+
+        final Object raw = StreamingXmlDeserializeBridge.tryDeserialize(
+                fastXml.getBytes(StandardCharsets.UTF_8), env.newArchiveReader(), new HashMap<>(), -1, false);
+        assertTrue(raw instanceof CustomFastHolder, "Expected CustomFastHolder, got: " + raw);
+        final CustomFastHolder h = (CustomFastHolder) raw;
+
+        assertEquals(0, env.jdomElementCount(), "Zero JDOM elements should be allocated on custom value fast path");
+        assertSame(h.sharedGuid, h.sharedGuidAgain);
+        assertEquals("12345678-9abc-def0-1234-56789abcdef0", invokeStringGetter(h.sharedGuid, "getUuidString"));
+        assertEquals("form-1", invokeStringGetter(h.sharedGuid, "getDebug_string"));
+        assertEquals("a1b2c3d4-e5f6-7890-abcd-ef0123456789", invokeStringGetter(h.sharedNoCtorGuid, "getUuidString"));
+        assertEquals("form-2", invokeStringGetter(h.sharedNoCtorGuid, "getDebug_string"));
+        assertEquals("00000000-0000-0000-0000-000000000001", invokeStringGetter(h.inlineGuid, "getUuidString"));
+        assertEquals("inline", invokeStringGetter(h.inlineGuid, "getDebug_string"));
+
+        assertFloatColor(h.sharedColor, 0.25f, 0.5f, 0.75f, 0.125f);
+        assertFloatColor(h.defaultColor, 0.5f, 1.0f, 1.0f, 1.0f);
+        assertFloatColor(h.inlineColor, 0.1f, 0.2f, 0.3f, 0.4f);
+
+        final AffineTransform sharedAt = (AffineTransform) h.sharedAffine;
+        assertEquals(2.0d, sharedAt.getScaleX());
+        assertEquals(-0.5d, sharedAt.getShearY());
+        assertEquals(0.5d, sharedAt.getShearX());
+        assertEquals(3.0d, sharedAt.getScaleY());
+        assertEquals(10.0d, sharedAt.getTranslateX());
+        assertEquals(-20.0d, sharedAt.getTranslateY());
+
+        final AffineTransform inlineAt = (AffineTransform) h.inlineAffine;
+        assertEquals(5.0d, inlineAt.getTranslateX());
+        assertEquals(-5.0d, inlineAt.getTranslateY());
+
+        assertEquals(292, invokeIntGetter(h.sharedSize, "getWidth"));
+        assertEquals(242, invokeIntGetter(h.sharedSize, "getHeight"));
+        assertEquals(1024, invokeIntGetter(h.inlineSize, "getWidth"));
+        assertEquals(768, invokeIntGetter(h.inlineSize, "getHeight"));
+
+        assertEquals("fv_blur_radius", invokeStringGetter(h.sharedFilterId, "getIdString"));
+        assertEquals("ArtMesh12", invokeStringGetter(h.sharedDrawableId, "getIdString"));
+        assertEquals("InlineMesh", invokeStringGetter(h.inlineDrawableId, "getIdString"));
+
+        // Verify fallback to JDOM for version < 1 CFloatColor, non-empty CSize, and Guid missing note.
+        env.resetJdomElementCount();
+        final String fallbackXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<?version CFloatColor:0?>\n"
+                + "<?import " + CustomFastHolder.class.getName() + "?>\n"
+                + "<?import com.live2d.type.CFloatColor?>\n"
+                + "<?import com.live2d.type.CSize?>\n"
+                + "<root>\n"
+                + "  <shared/>\n"
+                + "  <main>\n"
+                + "    <CustomFastHolder>\n"
+                + "      <CFloatColor xs.n=\"inlineColor\" red=\"0.2\" green=\"0.3\" blue=\"0.4\" alpha=\"0.5\"/>\n"
+                + "      <CSize xs.n=\"inlineSize\" width=\"64\" height=\"32\"></CSize>\n"
+                + "    </CustomFastHolder>\n"
+                + "  </main>\n"
+                + "</root>";
+        final Object fallbackRaw = StreamingXmlDeserializeBridge.tryDeserialize(
+                fallbackXml.getBytes(StandardCharsets.UTF_8), env.newArchiveReader(), new HashMap<>(), -1, false);
+        assertTrue(fallbackRaw instanceof CustomFastHolder);
+        final CustomFastHolder fh = (CustomFastHolder) fallbackRaw;
+        assertTrue(env.jdomElementCount() >= 2, "Version < 1 CFloatColor and non-empty CSize must fall back to JDOM");
+        assertFloatColor(fh.inlineColor, 1.0f, 1.0f, 1.0f, 1.0f);
+        assertEquals(64, invokeIntGetter(fh.inlineSize, "getWidth"));
+        assertEquals(32, invokeIntGetter(fh.inlineSize, "getHeight"));
+    }
+
+    @Test
+    void defersJdomMaterializationInSharedPass1ForCustomAndPostProcessEntries() throws Throwable {
+        final SyntheticHostEnv env = new SyntheticHostEnv();
+        final StreamingXmlDeserializeBridge.HostBinding binding =
+                StreamingXmlDeserializeBridge.resolveHostBinding(env.loader);
+        assertTrue(binding.available, () -> "HostBinding failed: " + binding.resolutionFailure);
+
+        env.resetJdomElementCount();
+        final String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<?import " + DeferredSharedHolder.class.getName() + "?>\n"
+                + "<?import " + CustomPayload.class.getName() + "?>\n"
+                + "<?import com.live2d.test.DeferredPostProcessNode?>\n"
+                + "<root>\n"
+                + "  <shared>\n"
+                + "    <DeferredPostProcessNode xs.id=\"pp1\" tag=\"deferred-tag\">\n"
+                + "      <s xs.n=\"value\">pp-body</s>\n"
+                + "    </DeferredPostProcessNode>\n"
+                + "    <CustomPayload xs.id=\"c1\" attr=\"deferred-custom\">\n"
+                + "      <nested k=\"nk\">nv</nested>\n"
+                + "    </CustomPayload>\n"
+                + "  </shared>\n"
+                + "  <main>\n"
+                + "    <DeferredSharedHolder>\n"
+                + "      <DeferredPostProcessNode xs.n=\"ppA\" xs.ref=\"pp1\"/>\n"
+                + "      <DeferredPostProcessNode xs.n=\"ppB\" xs.ref=\"pp1\"/>\n"
+                + "      <CustomPayload xs.n=\"customA\" xs.ref=\"c1\"/>\n"
+                + "      <CustomPayload xs.n=\"customB\" xs.ref=\"c1\"/>\n"
+                + "    </DeferredSharedHolder>\n"
+                + "  </main>\n"
+                + "</root>";
+
+        final Object raw = StreamingXmlDeserializeBridge.tryDeserialize(
+                xml.getBytes(StandardCharsets.UTF_8), env.newArchiveReader(), new HashMap<>(), -1, false);
+        assertTrue(raw instanceof DeferredSharedHolder, "Expected DeferredSharedHolder, got: " + raw);
+        final DeferredSharedHolder h = (DeferredSharedHolder) raw;
+        assertSame(h.ppA, h.ppB);
+        assertSame(h.customA, h.customB);
+        assertEquals(
+                0,
+                invokeIntGetter(h.ppA, "getJdomCountAtConstruct"),
+                "Pass 1 must not materialize JDOM before creating ClassSerializer + postProcess instance");
+        assertEquals("pp-body", invokeStringGetter(h.ppA, "getValue"));
+        assertEquals("deferred-tag", invokeStringGetter(h.ppA, "getPostProcessedTag"));
+        assertEquals("deferred-custom", h.customA.attrValue);
+        assertEquals("nk:nv", h.customA.nestedSummary);
+        assertTrue(env.jdomElementCount() > 0, "Pass 2 must materialize deferred JDOM subtrees on demand");
+    }
+
+    @Test
+    void realCubism5305HostBindingResolvesCustomValueFastPaths() throws Exception {
+        final Path jar5305 = Path.of(System.getProperty("user.home")).resolve(JAR_5305_REL);
+        Assumptions.assumeTrue(Files.isRegularFile(jar5305), "Cubism 5.3.05 JAR not present");
+        final List<URL> urls = new ArrayList<>();
+        try (var stream = Files.list(jar5305.getParent())) {
+            stream.filter(p -> p.getFileName().toString().endsWith(".jar")).forEach(p -> {
+                try {
+                    urls.add(p.toUri().toURL());
+                } catch (final IOException ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+        }
+        try (URLClassLoader hostLoader =
+                new URLClassLoader(urls.toArray(new URL[0]), ClassLoader.getPlatformClassLoader())) {
+            final StreamingXmlDeserializeBridge.HostBinding binding =
+                    StreamingXmlDeserializeBridge.resolveHostBinding(hostLoader);
+            assertTrue(binding.available, () -> "HostBinding failed on 5.3.05: " + binding.resolutionFailure);
+            assertNotNull(binding.customClassSerializerType);
+            assertNotNull(binding.getVersion);
+            assertNotNull(binding.guidType);
+            assertNotNull(binding.guidSetUuid);
+            assertNotNull(binding.guidSetDebugString);
+            assertNotNull(binding.floatColorType);
+            assertNotNull(binding.newFloatColor4);
+            assertNotNull(binding.affineType);
+            assertNotNull(binding.newAffine);
+            assertNotNull(binding.sizeType);
+            assertNotNull(binding.newSize2);
+            assertNotNull(binding.idType);
+            assertNotNull(binding.idSetIdString);
+
+            assertEquals(
+                    "GUID",
+                    binding.getCustomFastDescriptor(hostLoader.loadClass("com.live2d.type.CFormGuid"))
+                            .kind
+                            .name());
+            assertEquals(
+                    "FLOAT_COLOR",
+                    binding.getCustomFastDescriptor(binding.floatColorType).kind.name());
+            assertEquals(
+                    "AFFINE",
+                    binding.getCustomFastDescriptor(binding.affineType).kind.name());
+            assertEquals(
+                    "SIZE",
+                    binding.getCustomFastDescriptor(binding.sizeType).kind.name());
+            assertEquals(
+                    "ID",
+                    binding.getCustomFastDescriptor(hostLoader.loadClass("com.live2d.graphics.filter.id.FilterValueId"))
+                            .kind
+                            .name());
+            assertEquals(
+                    "ID",
+                    binding.getCustomFastDescriptor(hostLoader.loadClass("com.live2d.cubism.doc.model.id.CDrawableId"))
+                            .kind
+                            .name());
+            assertEquals(
+                    "NONE",
+                    binding.getCustomFastDescriptor(hostLoader.loadClass("com.live2d.type.CParameterControllableGuid"))
+                            .kind
+                            .name());
+            assertEquals(
+                    "NONE",
+                    binding.getCustomFastDescriptor(
+                                    hostLoader.loadClass("com.live2d.cubism.doc.model.id.CParameterControllableId"))
+                            .kind
+                            .name());
+            assertEquals(
+                    "NONE",
+                    binding.getCustomFastDescriptor(hostLoader.loadClass("com.live2d.core.id.DummyId"))
+                            .kind
+                            .name());
+        }
+    }
+
+    private static String invokeStringGetter(final Object target, final String methodName) throws Exception {
+        return (String) target.getClass().getMethod(methodName).invoke(target);
+    }
+
+    private static int invokeIntGetter(final Object target, final String methodName) throws Exception {
+        return ((Number) target.getClass().getMethod(methodName).invoke(target)).intValue();
+    }
+
+    private static void assertFloatColor(final Object color, final float r, final float g, final float b, final float a)
+            throws Exception {
+        assertEquals(r, ((Number) color.getClass().getMethod("getRed").invoke(color)).floatValue());
+        assertEquals(g, ((Number) color.getClass().getMethod("getGreen").invoke(color)).floatValue());
+        assertEquals(b, ((Number) color.getClass().getMethod("getBlue").invoke(color)).floatValue());
+        assertEquals(a, ((Number) color.getClass().getMethod("getAlpha").invoke(color)).floatValue());
+    }
+
     // ---- Test model classes ----
 
     public enum SampleMode {
@@ -384,6 +664,30 @@ final class StreamingXmlDeserializeTest {
     public static final class PostProcessNode {
         public String value;
         public String postProcessedTag;
+    }
+
+    public static final class CustomFastHolder {
+        public Object sharedGuid;
+        public Object sharedGuidAgain;
+        public Object sharedNoCtorGuid;
+        public Object inlineGuid;
+        public Object sharedColor;
+        public Object defaultColor;
+        public Object inlineColor;
+        public Object sharedAffine;
+        public Object inlineAffine;
+        public Object sharedSize;
+        public Object inlineSize;
+        public Object sharedFilterId;
+        public Object sharedDrawableId;
+        public Object inlineDrawableId;
+    }
+
+    public static final class DeferredSharedHolder {
+        public Object ppA;
+        public Object ppB;
+        public CustomPayload customA;
+        public CustomPayload customB;
     }
 
     // ---- Helpers for host JAR discovery & bytecode inspection ----
@@ -558,6 +862,7 @@ final class StreamingXmlDeserializeTest {
         final Class<?> archiveReaderClass;
         final Class<?> xmlReaderClass;
         final Class<?> aLClass;
+        final Class<?> jdomFactoryClass;
 
         SyntheticHostEnv() throws Exception {
             this.loader = new StubLoader(StreamingXmlDeserializeTest.class.getClassLoader());
@@ -565,6 +870,15 @@ final class StreamingXmlDeserializeTest {
             this.archiveReaderClass = loader.loadClass("com.live2d.serialize.archiver.ArchiveReader");
             this.xmlReaderClass = loader.loadClass("com.live2d.serialize.XmlReader");
             this.aLClass = loader.loadClass("com.live2d.util.aL");
+            this.jdomFactoryClass = loader.loadClass("org.jdom.UncheckedJDOMFactory");
+        }
+
+        void resetJdomElementCount() throws Exception {
+            jdomFactoryClass.getField("elementCreateCount").setInt(null, 0);
+        }
+
+        int jdomElementCount() throws Exception {
+            return jdomFactoryClass.getField("elementCreateCount").getInt(null);
         }
 
         Class<?> defineClass(final String name, final byte[] bytes) {
@@ -637,7 +951,8 @@ final class StreamingXmlDeserializeTest {
                         tmpDir,
                         "org/jdom/UncheckedJDOMFactory.java",
                         "package org.jdom; public class UncheckedJDOMFactory { "
-                                + "public Element element(String n) { return new Element(n); } "
+                                + "public static int elementCreateCount = 0; "
+                                + "public Element element(String n) { elementCreateCount++; return new Element(n); } "
                                 + "public Attribute attribute(String n, String v) { return new Attribute(n, v); } "
                                 + "public Text text(String t) { return new Text(t); } "
                                 + "public CDATA cdata(String t) { return new CDATA(t); } "
@@ -652,6 +967,106 @@ final class StreamingXmlDeserializeTest {
                         "package com.live2d.type; import java.util.ArrayList; "
                                 + "public class CArrayList<T> extends ArrayList<T> { "
                                 + "public CArrayList() { super(); } public CArrayList(int cap) { super(cap); } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/type/Guid.java",
+                        "package com.live2d.type; import com.live2d.serialize.XmlReader; import java.util.UUID; import org.jdom.Element; "
+                                + "public abstract class Guid { "
+                                + "private UUID uuid = UUID.randomUUID(); private String debug_string = \"(no debug info)\"; "
+                                + "public Guid() {} public Guid(UUID u) { this.uuid = u; } "
+                                + "public String getUuidString() { return uuid.toString(); } "
+                                + "public String getDebug_string() { return debug_string; } "
+                                + "public final void setDebug_string(String s) { this.debug_string = s; } "
+                                + "public void deserialize(Element e, XmlReader r) { throw new IllegalStateException(); } "
+                                + "protected final void deserialize_forSubClass(Element e, XmlReader r) { "
+                                + "  this.uuid = UUID.fromString(e.getAttributeValue(\"uuid\")); "
+                                + "  String note = e.getAttributeValue(\"note\"); if (note == null) throw new NullPointerException(); "
+                                + "  this.debug_string = note; } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/type/CFormGuid.java",
+                        "package com.live2d.type; import com.live2d.serialize.XmlReader; import java.util.UUID; import org.jdom.Element; "
+                                + "public final class CFormGuid extends Guid { "
+                                + "public CFormGuid() { super(); } public CFormGuid(UUID u) { super(u); } "
+                                + "public void deserialize(Element e, XmlReader r) { deserialize_forSubClass(e, r); } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/type/NoUuidCtorGuid.java",
+                        "package com.live2d.type; import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public final class NoUuidCtorGuid extends Guid { "
+                                + "public NoUuidCtorGuid() { super(); } "
+                                + "public void deserialize(Element e, XmlReader r) { deserialize_forSubClass(e, r); } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/type/CFloatColor.java",
+                        "package com.live2d.type; import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public final class CFloatColor { private float r = 1f, g = 1f, b = 1f, a = 1f; "
+                                + "public CFloatColor() {} "
+                                + "public CFloatColor(float r, float g, float b, float a) { this.r = r; this.g = g; this.b = b; this.a = a; } "
+                                + "public float getRed() { return r; } public float getGreen() { return g; } "
+                                + "public float getBlue() { return b; } public float getAlpha() { return a; } "
+                                + "public void deserialize(Element e, XmlReader rdr) { "
+                                + "  Integer v = rdr.getVersion(\"CFloatColor\"); int ver = v != null ? v : 1; "
+                                + "  if (ver >= 1) { "
+                                + "    Float rf = rdr.readFloat(e, \"red\"); this.r = rf != null ? rf : 1f; "
+                                + "    Float gf = rdr.readFloat(e, \"green\"); this.g = gf != null ? gf : 1f; "
+                                + "    Float bf = rdr.readFloat(e, \"blue\"); this.b = bf != null ? bf : 1f; "
+                                + "    Float af = rdr.readFloat(e, \"alpha\"); this.a = af != null ? af : 1f; } } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/type/CAffine.java",
+                        "package com.live2d.type; import com.live2d.serialize.XmlReader; import java.awt.geom.AffineTransform; import org.jdom.Element; "
+                                + "public final class CAffine extends AffineTransform { "
+                                + "public CAffine() { super(); } "
+                                + "public void deserialize(Element e, XmlReader rdr) { "
+                                + "  float m00 = Float.parseFloat(e.getAttributeValue(\"m00\")); "
+                                + "  float m01 = Float.parseFloat(e.getAttributeValue(\"m01\")); "
+                                + "  float m02 = Float.parseFloat(e.getAttributeValue(\"m02\")); "
+                                + "  float m10 = Float.parseFloat(e.getAttributeValue(\"m10\")); "
+                                + "  float m11 = Float.parseFloat(e.getAttributeValue(\"m11\")); "
+                                + "  float m12 = Float.parseFloat(e.getAttributeValue(\"m12\")); "
+                                + "  setTransform(m00, m10, m01, m11, m02, m12); } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/type/CSize.java",
+                        "package com.live2d.type; import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public final class CSize { private int width; private int height; "
+                                + "public CSize() {} public CSize(int w, int h) { this.width = w; this.height = h; } "
+                                + "public int getWidth() { return width; } public int getHeight() { return height; } "
+                                + "public void deserialize(Element e, XmlReader rdr) { "
+                                + "  this.width = rdr.readInt(e, \"width\"); this.height = rdr.readInt(e, \"height\"); } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/core/id/Id.java",
+                        "package com.live2d.core.id; import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public abstract class Id { private String idString = \"Not Initialized\"; "
+                                + "public Id() {} public String getIdString() { return idString; } "
+                                + "protected final void setIdString(String s) { this.idString = s; } "
+                                + "public final void internal_setIdString(String s) { setIdString(s); } "
+                                + "public void deserialize(Element e, XmlReader r) { throw new IllegalStateException(); } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/graphics/filter/id/FilterValueId.java",
+                        "package com.live2d.graphics.filter.id; import com.live2d.core.id.Id; import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public class FilterValueId extends Id { public FilterValueId() {} "
+                                + "public void deserialize(Element e, XmlReader r) { setIdString(e.getAttributeValue(\"idstr\")); } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/cubism/doc/model/id/CDrawableId.java",
+                        "package com.live2d.cubism.doc.model.id; import com.live2d.core.id.Id; import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public class CDrawableId extends Id { public CDrawableId() {} "
+                                + "public void deserialize(Element e, XmlReader r) { setIdString(e.getAttributeValue(\"idstr\")); } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/test/DeferredPostProcessNode.java",
+                        "package com.live2d.test; import com.live2d.serialize.IXmlSerializable_postProcess; "
+                                + "import com.live2d.serialize.XmlReader; import org.jdom.Element; import org.jdom.UncheckedJDOMFactory; "
+                                + "public final class DeferredPostProcessNode implements IXmlSerializable_postProcess { "
+                                + "public String value; public String postProcessedTag; public final int jdomCountAtConstruct; "
+                                + "public DeferredPostProcessNode() { this.jdomCountAtConstruct = UncheckedJDOMFactory.elementCreateCount; } "
+                                + "public String getValue() { return value; } public String getPostProcessedTag() { return postProcessedTag; } "
+                                + "public int getJdomCountAtConstruct() { return jdomCountAtConstruct; } "
+                                + "public void onDeserialized(Element e, XmlReader r) { this.postProcessedTag = e.getAttributeValue(\"tag\"); } }");
                 writeJava(
                         tmpDir,
                         "com/live2d/serialize/archiver/ArchiveReader.java",
@@ -718,21 +1133,26 @@ final class StreamingXmlDeserializeTest {
                                 + "private final Class<?> clazz; public CustomClassSerializer(Class<?> c) { this.clazz = c; } "
                                 + "public Object createInstance(Element e, XmlReader r) { try { return clazz.getDeclaredConstructor().newInstance(); } catch (Exception ex) { throw new RuntimeException(ex); } } "
                                 + "public void setupInstance(Element e, Object o, XmlReader r) { try { "
-                                + "  clazz.getField(\"attrValue\").set(o, e.getAttributeValue(\"attr\")); "
-                                + "  Element nested = e.getChildren().get(0); "
-                                + "  clazz.getField(\"nestedSummary\").set(o, nested.getAttributeValue(\"k\") + \":\" + nested.getText()); "
+                                + "  if (clazz.getSimpleName().equals(\"CustomPayload\")) { "
+                                + "    clazz.getField(\"attrValue\").set(o, e.getAttributeValue(\"attr\")); "
+                                + "    Element nested = e.getChildren().get(0); "
+                                + "    clazz.getField(\"nestedSummary\").set(o, nested.getAttributeValue(\"k\") + \":\" + nested.getText()); "
+                                + "    return; } "
+                                + "  clazz.getMethod(\"deserialize\", Element.class, XmlReader.class).invoke(o, e, r); "
                                 + "} catch (Exception ex) { throw new RuntimeException(ex); } } }");
                 writeJava(
                         tmpDir,
                         "com/live2d/serialize/impl/SerializeManager.java",
-                        "package com.live2d.serialize.impl; import com.live2d.serialize.XmlParam; import java.lang.reflect.Field; import java.util.*; "
+                        "package com.live2d.serialize.impl; import com.live2d.serialize.XmlParam; import java.lang.reflect.Field; import java.util.*; import org.jdom.Element; "
                                 + "public final class SerializeManager { public static final SerializeManager INSTANCE = new SerializeManager(); "
                                 + "private final Map<Class<?>, AClassSerializer> cache = new HashMap<>(); "
                                 + "public AClassSerializer findOrBuildObjectSerializer(Class<?> c, XmlParam p) { "
                                 + "  if (c == Object.class) return null; "
                                 + "  AClassSerializer existing = cache.get(c); if (existing != null) return existing; "
                                 + "  AClassSerializer created; "
-                                + "  if (c.getSimpleName().equals(\"CustomPayload\")) { created = new CustomClassSerializer(c); } "
+                                + "  boolean hasCustomDeser = c.getSimpleName().equals(\"CustomPayload\"); "
+                                + "  if (!hasCustomDeser) { try { c.getMethod(\"deserialize\", Element.class, com.live2d.serialize.XmlReader.class); hasCustomDeser = true; } catch (NoSuchMethodException ignored) {} } "
+                                + "  if (hasCustomDeser) { created = new CustomClassSerializer(c); } "
                                 + "  else { Map<String, PropertySet> props = new LinkedHashMap<>(); "
                                 + "    for (Field f : c.getDeclaredFields()) { props.put(f.getName(), new PropertySet(null, f)); } "
                                 + "    created = new ClassSerializer(c, props); } "
@@ -742,7 +1162,7 @@ final class StreamingXmlDeserializeTest {
                         "com/live2d/serialize/XmlReader.java",
                         "package com.live2d.serialize; import com.live2d.serialize.archiver.ArchiveReader; "
                                 + "import com.live2d.serialize.impl.*; import com.live2d.type.CArrayList; "
-                                + "import java.util.*; import org.jdom.ProcessingInstruction; "
+                                + "import java.util.*; import org.jdom.Element; import org.jdom.ProcessingInstruction; "
                                 + "public final class XmlReader extends XmlParam { "
                                 + "public static HashMap<String, Integer> lastVersions = new HashMap<>(); "
                                 + "private final HashMap<String, Integer> versions = new HashMap<>(); "
@@ -750,11 +1170,14 @@ final class StreamingXmlDeserializeTest {
                                 + "private final ArrayList<Object> postProcessTasks = new ArrayList<>(); "
                                 + "private final HashMap<String, Class<?>> simpleNameToClassMap = new HashMap<>(); "
                                 + "public XmlReader(ArchiveReader ar, HashMap<String, Object> cp) { lastVersions = versions; } "
+                                + "public Integer getVersion(String key) { return versions.get(key); } "
+                                + "public Float readFloat(Element e, String name) { String v = e.getAttributeValue(name); return v != null ? Float.valueOf(Float.parseFloat(v)) : null; } "
+                                + "public Integer readInt(Element e, String name) { String v = e.getAttributeValue(name); return v != null ? Integer.valueOf(Integer.parseInt(v)) : null; } "
                                 + "public void parse_ProcessingInstruction(ProcessingInstruction pi, CArrayList<String> missing) { "
                                 + "  if (\"version\".equals(pi.getTarget().trim())) { String[] parts = pi.getData().trim().split(\":\"); "
                                 + "    if (parts.length == 2) versions.put(parts[0], Integer.parseInt(parts[1])); } } "
                                 + "public void parseImport(String fqcn, String debug, CArrayList<String> missing) { "
-                                + "  try { Class<?> c = Class.forName(fqcn); simpleNameToClassMap.put(c.getSimpleName(), c); } catch (ClassNotFoundException ignored) {} } "
+                                + "  try { Class<?> c = Class.forName(fqcn, false, getClass().getClassLoader()); simpleNameToClassMap.put(c.getSimpleName(), c); } catch (ClassNotFoundException ignored) {} } "
                                 + "public Class<?> getClassByTagName(String tag) { return simpleNameToClassMap.get(tag); } "
                                 + "public SimpleSerializer.c findSerializer$core(String tag) { "
                                 + "  Class<?> c = getClassByTagName(tag); if (c == null) return null; "
