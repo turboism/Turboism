@@ -10,6 +10,7 @@ public final class RuntimeMeshMirrorAxisService {
     private static final float HALF_TURN = FULL_TURN / 2.0f;
 
     private volatile float angleDegrees;
+    private volatile boolean locked;
     private volatile AxisState axisState;
     private volatile long generation;
     private MeshMirrorGeometry.Line cachedLine;
@@ -21,6 +22,16 @@ public final class RuntimeMeshMirrorAxisService {
     /** Returns the axis angle in degrees, normalized to one half-open turn. */
     public float currentAngleDegrees() {
         return angleDegrees;
+    }
+
+    /** Reports whether canvas axis handles are locked against dragging and auto-recentering. */
+    public boolean isLocked() {
+        return locked;
+    }
+
+    /** Locks or unlocks canvas axis handle dragging and selection auto-recentering. */
+    public synchronized void setLocked(final boolean locked) {
+        this.locked = locked;
     }
 
     /**
@@ -52,7 +63,8 @@ public final class RuntimeMeshMirrorAxisService {
 
     @SuppressWarnings("ReferenceEquality")
     synchronized boolean observeSelectionAxis(final float axisValue, final boolean vertical, final Point center) {
-        final boolean recenter = selectionCenter != center || axisState == null || axisState.vertical() != vertical;
+        final boolean recenter =
+                axisState == null || axisState.vertical() != vertical || (!locked && selectionCenter != center);
         final float position = recenter
                 ? vertical ? center.x() : center.y()
                 : axisValue == nativePosition ? axisState.axisValue() : axisValue;
@@ -161,6 +173,7 @@ public final class RuntimeMeshMirrorAxisService {
      */
     public synchronized void resetSession() {
         angleDegrees = 0.0f;
+        locked = false;
         axisState = null;
         selectionCenter = null;
         handleOffset = 0.0f;

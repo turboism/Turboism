@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import dev.turboism.adapter.cubism.mesh.MirrorAxisColors;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -21,14 +22,12 @@ final class ArtMeshMirrorAxisIcons {
     private static final float BADGE_DIAMETER = RENDER_SIZE - BADGE_MARGIN * 2.0f;
     private static final float BADGE_BORDER_WIDTH = 4.0f;
 
-    private static final int DARK_R = 24;
-    private static final int DARK_G = 24;
-    private static final int DARK_B = 28;
-    private static final Color DARK_COLOR = new Color(DARK_R, DARK_G, DARK_B);
-    private static final Color LIGHT_COLOR = new Color(255, 255, 255);
-    private static final Color MUTED_DARK_COLOR = new Color(96, 96, 104);
-    private static final Color MUTED_LIGHT_COLOR = new Color(196, 196, 204);
-    private static final Color LOCKED_FILL_COLOR = new Color(229, 142, 26);
+    private static final Color DARK_COLOR = MirrorAxisColors.OUTLINE_DARK_AWT_COLOR;
+    private static final Color LIGHT_COLOR = MirrorAxisColors.LIGHT_AWT_COLOR;
+    private static final Color AXIS_COLOR = MirrorAxisColors.AXIS_AWT_COLOR;
+    private static final Color MUTED_DARK_COLOR = MirrorAxisColors.MUTED_OUTLINE_DARK_AWT_COLOR;
+    private static final Color MUTED_AXIS_COLOR = MirrorAxisColors.MUTED_AXIS_AWT_COLOR;
+    private static final Color LOCKED_FILL_COLOR = MirrorAxisColors.LOCKED_ACCENT_AWT_COLOR;
     private static final Color DISABLED_FILL_COLOR = new Color(240, 240, 244, 110);
     private static final Color DISABLED_BORDER_COLOR = new Color(110, 110, 118, 125);
     private static final Color DISABLED_GLYPH_COLOR = new Color(110, 110, 118, 125);
@@ -92,7 +91,7 @@ final class ArtMeshMirrorAxisIcons {
             g.setColor(locked ? MUTED_DARK_COLOR : DARK_COLOR);
             g.setStroke(new BasicStroke(CENTER_RING_DARK_STROKE));
             g.draw(ring);
-            g.setColor(locked ? MUTED_LIGHT_COLOR : LIGHT_COLOR);
+            g.setColor(locked ? MUTED_AXIS_COLOR : AXIS_COLOR);
             g.setStroke(new BasicStroke(CENTER_RING_LIGHT_STROKE));
             g.draw(ring);
         } finally {

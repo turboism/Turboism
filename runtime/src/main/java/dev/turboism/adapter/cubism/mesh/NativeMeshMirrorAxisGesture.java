@@ -25,8 +25,20 @@ final class NativeMeshMirrorAxisGesture {
     private static final Class<?>[] FLOAT_PARAMETER = {float.class};
     private static final String REPAINT = "repaintCanvas";
     private static final float ROTATION_ARM = 64.0f;
+    private static final float LOCK_BUTTON_OFFSET = 64.0f;
     private static final float MOVE_RADIUS = 9.0f;
     private static final float ROTATE_RADIUS = 8.0f;
+    private static final float LOCK_RADIUS = 11.0f;
+    private static final int LOCK_RING_SEGMENTS = 12;
+    private static final float LOCK_BODY_HALF_WIDTH = 4.5f;
+    private static final float LOCK_BODY_TOP_OFFSET = -0.5f;
+    private static final float LOCK_BODY_BOTTOM_OFFSET = 6.0f;
+    private static final float LOCK_SHACKLE_HALF_WIDTH = 3.0f;
+    private static final float LOCK_SHACKLE_ARCH_HALF_WIDTH = 2.0f;
+    private static final float LOCK_SHACKLE_SHOULDER_OFFSET = -3.5f;
+    private static final float LOCK_SHACKLE_CROWN_OFFSET = -5.5f;
+    private static final float LOCK_SHACKLE_OPEN_RIGHT_OFFSET = -2.2f;
+    private static final double FULL_CIRCLE_RADIANS = Math.PI * 2.0;
     private static final float HIT_PADDING = 4.0f;
     private static final float PROJECTION_PROBE = 1024.0f;
     private static final float MARKER_WIDTH = 2.0f;
@@ -34,10 +46,12 @@ final class NativeMeshMirrorAxisGesture {
 
     private volatile Guide guide;
     private volatile Drag drag;
+    private volatile Object consumedView;
 
     void clear() {
         guide = null;
         drag = null;
+        consumedView = null;
     }
 
     void draw(
@@ -57,18 +71,34 @@ final class NativeMeshMirrorAxisGesture {
             final Handles handles = projectHandles(view, camera, center, line.direction());
             final Point move = handles.move();
             final Point rotate = handles.rotate();
-            drawMarker(view, camera, drawer, color, new Point[] {
+            final boolean locked = axis.isLocked();
+            final Object handleColor = locked
+                    ? MirrorAxisColors.createHostColorOrFallback(
+                            color,
+                            MirrorAxisColors.MUTED_AXIS_RED,
+                            MirrorAxisColors.MUTED_AXIS_GREEN,
+                            MirrorAxisColors.MUTED_AXIS_BLUE)
+                    : color;
+            final Object lockColor = locked
+                    ? MirrorAxisColors.createHostColorOrFallback(
+                            color,
+                            MirrorAxisColors.LOCKED_ACCENT_RED,
+                            MirrorAxisColors.LOCKED_ACCENT_GREEN,
+                            MirrorAxisColors.LOCKED_ACCENT_BLUE)
+                    : color;
+            drawMarker(view, camera, drawer, handleColor, new Point[] {
                 new Point(move.x() - MOVE_RADIUS, move.y()),
                 new Point(move.x(), move.y() - MOVE_RADIUS),
                 new Point(move.x() + MOVE_RADIUS, move.y()),
                 new Point(move.x(), move.y() + MOVE_RADIUS)
             });
-            drawMarker(view, camera, drawer, color, new Point[] {
+            drawMarker(view, camera, drawer, handleColor, new Point[] {
                 new Point(rotate.x() - ROTATE_RADIUS, rotate.y() - ROTATE_RADIUS),
                 new Point(rotate.x() + ROTATE_RADIUS, rotate.y() - ROTATE_RADIUS),
                 new Point(rotate.x() + ROTATE_RADIUS, rotate.y() + ROTATE_RADIUS),
                 new Point(rotate.x() - ROTATE_RADIUS, rotate.y() + ROTATE_RADIUS)
             });
+            drawLockButton(view, camera, drawer, lockColor, handles.lock(), locked);
             guide = new Guide(view, invoke(view, EDIT_MODE), center, line.direction());
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             guide = null;
@@ -83,19 +113,30 @@ final class NativeMeshMirrorAxisGesture {
             final RuntimeMeshEditUiService ui) {
         final Guide visible = guide;
         final Drag captured = drag;
-        if (event == null || (visible == null && captured == null)) return false;
+        final Object consumed = consumedView;
+        if (event == null || (visible == null && captured == null && consumed == null)) return false;
         try {
             if (!(invoke(event, MOUSE_EVENT) instanceof MouseEvent mouse)) return false;
             final int id = mouse.getID();
             final boolean sameGesture = captured != null && captured.guide().view() == view;
-            if (id == MouseEvent.MOUSE_RELEASED && mouse.getButton() == MouseEvent.BUTTON1 && sameGesture) {
+            final boolean sameConsumed = consumed != null && consumed == view;
+            if (id == MouseEvent.MOUSE_RELEASED
+                    && mouse.getButton() == MouseEvent.BUTTON1
+                    && (sameGesture || sameConsumed)) {
                 drag = null;
+                consumedView = null;
                 return true;
             }
             if (id != MouseEvent.MOUSE_PRESSED && id != MouseEvent.MOUSE_DRAGGED) return false;
             final boolean pressed = id == MouseEvent.MOUSE_PRESSED;
-            if (pressed) drag = null;
-            else if (!sameGesture) return false;
+            if (pressed) {
+                drag = null;
+                consumedView = null;
+            } else if (sameConsumed) {
+                return true;
+            } else if (!sameGesture) {
+                return false;
+            }
             final boolean consume = !pressed && sameGesture;
             if (visible == null
                     || visible.view() != view
@@ -119,6 +160,13 @@ final class NativeMeshMirrorAxisGesture {
             if (pressed) {
                 final Handles handles = projectHandles(view, camera, visible.center(), visible.direction());
                 final Point screen = read(componentPoint);
+                if (hits(screen, handles.lock(), LOCK_RADIUS)) {
+                    axis.setLocked(!axis.isLocked());
+                    consumedView = view;
+                    invoke(view, REPAINT);
+                    return true;
+                }
+                if (axis.isLocked()) return false;
                 final boolean rotate = hits(screen, handles.rotate(), ROTATE_RADIUS);
                 if (!rotate && !hits(screen, handles.move(), MOVE_RADIUS)) return false;
                 drag = new Drag(visible, document, axis.currentAngleDegrees(), rotate);
@@ -130,7 +178,7 @@ final class NativeMeshMirrorAxisGesture {
             }
             return true;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return captured != null && captured.guide().view() == view;
+            return (captured != null && captured.guide().view() == view) || (consumed != null && consumed == view);
         }
     }
 
@@ -188,12 +236,66 @@ final class NativeMeshMirrorAxisGesture {
         final float dy = end.y() - move.y();
         final double length = Math.hypot(dx, dy);
         if (!(length > 0.0)) throw new IllegalStateException("Mirror handle projection has no length");
-        final float scale = (float) (ROTATION_ARM / length);
-        return new Handles(move, new Point(move.x() + dx * scale, move.y() + dy * scale));
+        final float rotateScale = (float) (ROTATION_ARM / length);
+        final float lockScale = (float) (LOCK_BUTTON_OFFSET / length);
+        return new Handles(
+                move,
+                new Point(move.x() + dx * rotateScale, move.y() + dy * rotateScale),
+                new Point(move.x() - dx * lockScale, move.y() - dy * lockScale));
+    }
+
+    private static void drawLockButton(
+            final Object view,
+            final Object camera,
+            final Object drawer,
+            final Object color,
+            final Point center,
+            final boolean locked)
+            throws ReflectiveOperationException {
+        final Point[] ring = new Point[LOCK_RING_SEGMENTS];
+        for (int index = 0; index < LOCK_RING_SEGMENTS; index++) {
+            final double theta = FULL_CIRCLE_RADIANS * index / LOCK_RING_SEGMENTS;
+            ring[index] = new Point(
+                    center.x() + (float) (Math.cos(theta) * LOCK_RADIUS),
+                    center.y() + (float) (Math.sin(theta) * LOCK_RADIUS));
+        }
+        drawMarker(view, camera, drawer, color, ring);
+        drawMarker(view, camera, drawer, color, new Point[] {
+            new Point(center.x() - LOCK_BODY_HALF_WIDTH, center.y() + LOCK_BODY_TOP_OFFSET),
+            new Point(center.x() + LOCK_BODY_HALF_WIDTH, center.y() + LOCK_BODY_TOP_OFFSET),
+            new Point(center.x() + LOCK_BODY_HALF_WIDTH, center.y() + LOCK_BODY_BOTTOM_OFFSET),
+            new Point(center.x() - LOCK_BODY_HALF_WIDTH, center.y() + LOCK_BODY_BOTTOM_OFFSET)
+        });
+        final float rightShackleEndY = center.y() + (locked ? LOCK_BODY_TOP_OFFSET : LOCK_SHACKLE_OPEN_RIGHT_OFFSET);
+        drawPolyline(view, camera, drawer, color, new Point[] {
+            new Point(center.x() - LOCK_SHACKLE_HALF_WIDTH, center.y() + LOCK_BODY_TOP_OFFSET),
+            new Point(center.x() - LOCK_SHACKLE_HALF_WIDTH, center.y() + LOCK_SHACKLE_SHOULDER_OFFSET),
+            new Point(center.x() - LOCK_SHACKLE_ARCH_HALF_WIDTH, center.y() + LOCK_SHACKLE_CROWN_OFFSET),
+            new Point(center.x() + LOCK_SHACKLE_ARCH_HALF_WIDTH, center.y() + LOCK_SHACKLE_CROWN_OFFSET),
+            new Point(center.x() + LOCK_SHACKLE_HALF_WIDTH, center.y() + LOCK_SHACKLE_SHOULDER_OFFSET),
+            new Point(center.x() + LOCK_SHACKLE_HALF_WIDTH, rightShackleEndY)
+        });
     }
 
     private static void drawMarker(
             final Object view, final Object camera, final Object drawer, final Object color, final Point[] vertices)
+            throws ReflectiveOperationException {
+        drawSegments(view, camera, drawer, color, vertices, true);
+    }
+
+    private static void drawPolyline(
+            final Object view, final Object camera, final Object drawer, final Object color, final Point[] vertices)
+            throws ReflectiveOperationException {
+        drawSegments(view, camera, drawer, color, vertices, false);
+    }
+
+    private static void drawSegments(
+            final Object view,
+            final Object camera,
+            final Object drawer,
+            final Object color,
+            final Point[] vertices,
+            final boolean closed)
             throws ReflectiveOperationException {
         final Object[] points = new Object[vertices.length];
         for (int index = 0; index < vertices.length; index++) {
@@ -203,7 +305,8 @@ final class NativeMeshMirrorAxisGesture {
                     TO_DOCUMENT,
                     point(view.getClass().getClassLoader(), Math.round(vertex.x()), Math.round(vertex.y())));
         }
-        for (int index = 0; index < points.length; index++) {
+        final int segmentCount = closed ? points.length : points.length - 1;
+        for (int index = 0; index < segmentCount; index++) {
             invoke(
                     drawer,
                     MIRROR_METHOD,
@@ -225,7 +328,7 @@ final class NativeMeshMirrorAxisGesture {
 
     private record Guide(Object view, Object editMode, Point center, Point direction) {}
 
-    private record Handles(Point move, Point rotate) {}
+    private record Handles(Point move, Point rotate, Point lock) {}
 
     private record Drag(Guide guide, Point start, float angle, boolean rotate) {}
 }
