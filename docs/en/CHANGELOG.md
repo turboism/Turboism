@@ -25,7 +25,7 @@ Changes since the previous stable release, **0.70.2**.
 
 ### Changed
 
-- Model opening runs faster through hybrid streaming XML deserialization, bounded archive prefetch and buffered ZIP reading, garbage-collection elision with MethodHandle reflection deserialization, inline PNG predecoding, parallel RGBA texture packing, and extended interpolation precompute optimization.
+- Model opening runs faster through hybrid streaming XML deserialization, bounded archive prefetch and buffered ZIP reading, garbage-collection elision with MethodHandle reflection deserialization, priority-ordered PNG predecoding that yields to active OpenGL texture uploads, amortized O(1) image cache-list tracking, parallel RGBA texture packing, and extended interpolation precompute optimization.
 - Project save and auto-backup (`.cmo3` and `.can3`), large-model opening, `8192×8192` OpenGL texture upload, PSD import and re-import, multi-page texture atlas rebuilds, animation timeline and Graph Editor redraws, and physics simulation run faster with lower memory allocation and no UI-thread stalls during atlas reuse checks.
 - Settings -> Performance unifies all Cubism optimization modules cleanly and updates the File I/O & Open acceleration description to cover project save and PSD import alongside model opening and export.
 - The New User Guide entry moves into Settings -> Maintenance, and update checks support channel-aware release-note range queries.
