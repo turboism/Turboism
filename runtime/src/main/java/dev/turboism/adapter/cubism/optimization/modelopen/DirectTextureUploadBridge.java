@@ -30,7 +30,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -83,8 +85,9 @@ public final class DirectTextureUploadBridge {
     private static final int MIN_ROWS_PER_SLICE = 16;
     private static final int SINGLE_CHUNK = 1;
     private static final int MIN_PARALLEL_CHUNKS = 2;
-    private static final int MAX_PACK_WORKERS = 8;
+    private static final int MAX_PACK_WORKERS = 4;
     private static final int PACK_QUEUE_CAPACITY = 64;
+    private static final long NANOS_PER_MILLI = 1_000_000L;
     private static final String PACK_WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-tex-pack";
     private static final int MAX_POOLED_BUFFERS = 2;
     private static final int RESULT_ARRAY_LENGTH = 3;
@@ -134,6 +137,8 @@ public final class DirectTextureUploadBridge {
     private static final AtomicLong OVERSIZED_DIRECT_ALLOCATIONS = new AtomicLong();
     private static final AtomicLong FALLBACK_BUFFER_REUSES = new AtomicLong();
     private static final AtomicLong PARALLEL_BAND_PACKS = new AtomicLong();
+    private static final AtomicInteger ACTIVE_GL_UPLOADS = new AtomicInteger();
+    private static final Object GL_UPLOAD_IDLE_LOCK = new Object();
 
     private static volatile JoglHandles cachedHandles;
 
@@ -744,50 +749,56 @@ public final class DirectTextureUploadBridge {
             final boolean mipmap,
             final boolean flipY)
             throws Throwable {
-        final int requiredBytes = dstW * dstH * BYTES_PER_PIXEL;
-        if (requiredBytes > MAX_POOLED_BUFFER_BYTES && canUseStripedGl3(handles, gl3)) {
-            return uploadStripedGl3(handles, shader, gl3, image, dstW, dstH, mipmap, flipY);
-        }
-        final ByteBuffer pooled = borrowDirectBuffer(requiredBytes);
+        enterGlUpload();
         try {
-            if (!packRgbaPremultiplied(image, dstW, dstH, flipY, pooled)) {
-                throw new IllegalStateException("Unexpected image layout during direct RGBA packing");
+            final int requiredBytes = dstW * dstH * BYTES_PER_PIXEL;
+            if (requiredBytes > MAX_POOLED_BUFFER_BYTES && canUseStripedGl3(handles, gl3)) {
+                return uploadStripedGl3(handles, shader, gl3, image, dstW, dstH, mipmap, flipY);
             }
-            final ByteBuffer view =
-                    pooled.capacity() == requiredBytes ? pooled : pooled.slice().order(ByteOrder.nativeOrder());
-            final Object profile = handles.getGlProfile.invoke(gl3);
-            final Object textureData = handles.newTextureData.invoke(
-                    profile,
-                    GL_RGBA8,
-                    dstW,
-                    dstH,
-                    BORDER_ZERO,
-                    GL_RGBA,
-                    GL_UNSIGNED_BYTE,
-                    mipmap,
-                    false,
-                    false,
-                    (Buffer) view,
-                    null);
-            final Object texture = handles.newTexture.invoke(gl3, textureData);
-            if (handles.checkGlError != null) {
-                handles.checkGlError.invoke(shader, gl3, MSG_CREATE_TEXTURE, false);
-            }
-            final boolean autoMipmap = (boolean) handles.isUsingAutoMipmapGeneration.invoke(texture);
-            final boolean isGl3 = (boolean) handles.isGl3.invoke(gl3);
-            if (mipmap && !autoMipmap && isGl3) {
-                final int rawTexObj = (int) handles.getTextureObjectNoArg.invoke(texture);
-                handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, rawTexObj);
-                handles.glGenerateMipmap.invoke(gl3, GL_TEXTURE_2D);
-                if (handles.checkGlError != null) {
-                    handles.checkGlError.invoke(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
+            final ByteBuffer pooled = borrowDirectBuffer(requiredBytes);
+            try {
+                if (!packRgbaPremultiplied(image, dstW, dstH, flipY, pooled)) {
+                    throw new IllegalStateException("Unexpected image layout during direct RGBA packing");
                 }
+                final ByteBuffer view = pooled.capacity() == requiredBytes
+                        ? pooled
+                        : pooled.slice().order(ByteOrder.nativeOrder());
+                final Object profile = handles.getGlProfile.invoke(gl3);
+                final Object textureData = handles.newTextureData.invoke(
+                        profile,
+                        GL_RGBA8,
+                        dstW,
+                        dstH,
+                        BORDER_ZERO,
+                        GL_RGBA,
+                        GL_UNSIGNED_BYTE,
+                        mipmap,
+                        false,
+                        false,
+                        (Buffer) view,
+                        null);
+                final Object texture = handles.newTexture.invoke(gl3, textureData);
+                if (handles.checkGlError != null) {
+                    handles.checkGlError.invoke(shader, gl3, MSG_CREATE_TEXTURE, false);
+                }
+                final boolean autoMipmap = (boolean) handles.isUsingAutoMipmapGeneration.invoke(texture);
+                final boolean isGl3 = (boolean) handles.isGl3.invoke(gl3);
+                if (mipmap && !autoMipmap && isGl3) {
+                    final int rawTexObj = (int) handles.getTextureObjectNoArg.invoke(texture);
+                    handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, rawTexObj);
+                    handles.glGenerateMipmap.invoke(gl3, GL_TEXTURE_2D);
+                    if (handles.checkGlError != null) {
+                        handles.checkGlError.invoke(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
+                    }
+                }
+                handles.enableTexture.invoke(texture, gl3);
+                handles.bindTexture.invoke(texture, gl3);
+                return (int) handles.getTextureObject.invoke(texture, gl3);
+            } finally {
+                returnDirectBuffer(pooled);
             }
-            handles.enableTexture.invoke(texture, gl3);
-            handles.bindTexture.invoke(texture, gl3);
-            return (int) handles.getTextureObject.invoke(texture, gl3);
         } finally {
-            returnDirectBuffer(pooled);
+            exitGlUpload();
         }
     }
 
@@ -954,6 +965,58 @@ public final class DirectTextureUploadBridge {
         } catch (final Throwable suppressed) {
             FatalErrors.rethrowIfFatal(suppressed);
             rootCause.addSuppressed(suppressed);
+        }
+    }
+
+    /**
+     * Reports whether any thread is currently packing or uploading a texture to OpenGL.
+     *
+     * @return {@code true} while at least one GL texture upload is active
+     */
+    public static boolean hasActiveGlUpload() {
+        return ACTIVE_GL_UPLOADS.get() > 0;
+    }
+
+    /**
+     * Waits up to {@code maxWaitMillis} for active GL texture uploads to finish so low-priority
+     * background work yields CPU and memory bandwidth to the GL thread.
+     *
+     * @param maxWaitMillis maximum wait duration in milliseconds
+     * @return {@code true} if no GL upload is active on return, {@code false} if timed out or interrupted
+     */
+    public static boolean awaitGlUploadIdle(final long maxWaitMillis) {
+        if (maxWaitMillis <= 0L || ACTIVE_GL_UPLOADS.get() <= 0) {
+            return ACTIVE_GL_UPLOADS.get() <= 0;
+        }
+        final long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxWaitMillis);
+        synchronized (GL_UPLOAD_IDLE_LOCK) {
+            while (ACTIVE_GL_UPLOADS.get() > 0) {
+                final long remainingNanos = deadlineNanos - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    return false;
+                }
+                final long waitMillis = remainingNanos / NANOS_PER_MILLI;
+                final int waitNanos = (int) (remainingNanos % NANOS_PER_MILLI);
+                try {
+                    GL_UPLOAD_IDLE_LOCK.wait(waitMillis, waitNanos);
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    static void enterGlUpload() {
+        ACTIVE_GL_UPLOADS.incrementAndGet();
+    }
+
+    static void exitGlUpload() {
+        if (ACTIVE_GL_UPLOADS.decrementAndGet() <= 0) {
+            synchronized (GL_UPLOAD_IDLE_LOCK) {
+                GL_UPLOAD_IDLE_LOCK.notifyAll();
+            }
         }
     }
 
