@@ -15,14 +15,24 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.AbstractQueue;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
@@ -44,7 +54,12 @@ public final class ImageDecodeBridge {
 
     private static final int MIN_POOL_THREADS = 2;
     private static final int MAX_POOL_THREADS = 6;
-    private static final int MAX_PREDECODE_QUEUE_CAPACITY = 512;
+    static final int MAX_PREDECODE_QUEUE_CAPACITY = 2_048;
+    static final int TIER_RENDER_CRITICAL = 0;
+    static final int TIER_BACKGROUND_MODEL_IMAGE = 1;
+    private static final long GL_UPLOAD_YIELD_SLICE_MILLIS = 50L;
+    private static final int MAX_GL_UPLOAD_YIELD_SLICES = 40;
+    private static final int PRIORITY_QUEUE_INITIAL_CAPACITY = 64;
     private static final long MIN_IN_FLIGHT_PIXELS = 33_554_432L;
     private static final long MAX_IN_FLIGHT_PIXELS_CAP = 201_326_592L;
     private static final long ARGB_BYTES_PER_PIXEL = 4L;
@@ -74,6 +89,7 @@ public final class ImageDecodeBridge {
 
     private static final Set<Object> SCHEDULED_RESOURCES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final AtomicLong PREDECODE_SEQUENCE = new AtomicLong();
 
     private static volatile ExecutorService predecodeExecutor;
     private static volatile PredecodeHandles cachedHandles;
@@ -231,6 +247,13 @@ public final class ImageDecodeBridge {
      */
     public static void scheduleTextureManagerPredecode(
             final Object textureManager, final boolean allowLazyModelImageFilter) {
+        scheduleTextureManagerPredecode(textureManager, allowLazyModelImageFilter, null);
+    }
+
+    static void scheduleTextureManagerPredecode(
+            final Object textureManager,
+            final boolean allowLazyModelImageFilter,
+            final ExecutorService executorOverride) {
         if (textureManager == null) {
             return;
         }
@@ -238,21 +261,25 @@ public final class ImageDecodeBridge {
         if (handles == null) {
             return;
         }
-        final List<Object> candidates = new ArrayList<>();
+        final List<Object> renderCritical = new ArrayList<>();
+        final List<Object> backgroundImages = new ArrayList<>();
         try {
-            collectAtlasResources(textureManager, handles, candidates);
-            collectModelImageResources(textureManager, handles, allowLazyModelImageFilter, candidates);
-            collectTextureListResources(textureManager, handles, candidates);
+            collectAtlasResources(textureManager, handles, renderCritical);
+            collectTextureListResources(textureManager, handles, renderCritical);
+            collectModelImageResources(textureManager, handles, allowLazyModelImageFilter, backgroundImages);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return;
         }
-        if (candidates.isEmpty()) {
+        if (renderCritical.isEmpty() && backgroundImages.isEmpty()) {
             return;
         }
-        final ExecutorService pool = getOrCreatePool(handles.loader);
-        for (final Object resource : candidates) {
-            enqueueResource(resource, handles.resourceHandles, pool);
+        final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
+        for (final Object resource : renderCritical) {
+            enqueueResource(resource, TIER_RENDER_CRITICAL, handles.resourceHandles, pool);
+        }
+        for (final Object resource : backgroundImages) {
+            enqueueResource(resource, TIER_BACKGROUND_MODEL_IMAGE, handles.resourceHandles, pool);
         }
     }
 
@@ -263,6 +290,11 @@ public final class ImageDecodeBridge {
      * @param imageResource Cubism {@code CImageResource} instance, nullable
      */
     public static void scheduleImageResourcePredecode(final Object imageResource) {
+        scheduleImageResourcePredecode(imageResource, TIER_BACKGROUND_MODEL_IMAGE, null);
+    }
+
+    static void scheduleImageResourcePredecode(
+            final Object imageResource, final int tier, final ExecutorService executorOverride) {
         if (imageResource == null) {
             return;
         }
@@ -270,7 +302,8 @@ public final class ImageDecodeBridge {
         if (handles == null) {
             return;
         }
-        enqueueResource(imageResource, handles, getOrCreatePool(handles.loader));
+        final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
+        enqueueResource(imageResource, tier, handles, pool);
     }
 
     private static void collectAtlasResources(
@@ -340,7 +373,7 @@ public final class ImageDecodeBridge {
     }
 
     private static void enqueueResource(
-            final Object resource, final ImageResourceHandles handles, final ExecutorService pool) {
+            final Object resource, final int tier, final ImageResourceHandles handles, final ExecutorService pool) {
         if (!SCHEDULED_RESOURCES.add(resource)) {
             return;
         }
@@ -357,7 +390,10 @@ public final class ImageDecodeBridge {
                 return;
             }
             final long pixels = (long) width * height;
-            pool.execute(() -> runPredecodeTask(resource, pixels, handles));
+            pool.execute(new PrioritizedPredecodeTask(
+                    tier,
+                    PREDECODE_SEQUENCE.getAndIncrement(),
+                    () -> runPredecodeTask(resource, pixels, tier, handles)));
         } catch (final RejectedExecutionException rejected) {
             SCHEDULED_RESOURCES.remove(resource);
         } catch (final Throwable failure) {
@@ -365,13 +401,23 @@ public final class ImageDecodeBridge {
         }
     }
 
-    private static void runPredecodeTask(final Object resource, final long pixels, final ImageResourceHandles handles) {
+    private static void runPredecodeTask(
+            final Object resource, final long pixels, final int tier, final ImageResourceHandles handles) {
         try {
             if ((boolean) handles.isDisposed.invoke(resource)) {
                 return;
             }
             if (handles.needsPredecode != null && !(boolean) handles.needsPredecode.invoke(resource)) {
                 return;
+            }
+            if (tier > TIER_RENDER_CRITICAL) {
+                yieldForActiveGlUploads();
+                if ((boolean) handles.isDisposed.invoke(resource)) {
+                    return;
+                }
+                if (handles.needsPredecode != null && !(boolean) handles.needsPredecode.invoke(resource)) {
+                    return;
+                }
             }
             if (!acquirePixelBudget(pixels)) {
                 return;
@@ -385,6 +431,19 @@ public final class ImageDecodeBridge {
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static void yieldForActiveGlUploads() {
+        for (int slice = 0;
+                slice < MAX_GL_UPLOAD_YIELD_SLICES && DirectTextureUploadBridge.hasActiveGlUpload();
+                slice++) {
+            if (DirectTextureUploadBridge.awaitGlUploadIdle(GL_UPLOAD_YIELD_SLICE_MILLIS)) {
+                return;
+            }
+            if (Thread.currentThread().isInterrupted()) {
+                return;
+            }
         }
     }
 
@@ -418,16 +477,20 @@ public final class ImageDecodeBridge {
         synchronized (ImageDecodeBridge.class) {
             if (predecodeExecutor == null) {
                 final int workers = computeWorkerCount(Runtime.getRuntime().availableProcessors());
-                final ClassLoader contextLoader = preferredLoader != null
-                        ? preferredLoader
-                        : RuntimeThreads.contextClassLoader(ImageDecodeBridge.class);
-                predecodeExecutor = RuntimeThreads.fixedLane(
-                        workers,
-                        MAX_PREDECODE_QUEUE_CAPACITY,
-                        RuntimeThreads.daemonThreads(PREDECODE_THREAD_NAME, contextLoader));
+                predecodeExecutor = createPredecodePool(workers, MAX_PREDECODE_QUEUE_CAPACITY, preferredLoader);
             }
             return predecodeExecutor;
         }
+    }
+
+    static ExecutorService createPredecodePool(
+            final int workers, final int queueCapacity, final ClassLoader preferredLoader) {
+        final ClassLoader contextLoader =
+                preferredLoader != null ? preferredLoader : RuntimeThreads.contextClassLoader(ImageDecodeBridge.class);
+        return RuntimeThreads.fixedLane(
+                workers,
+                new BoundedPriorityBlockingQueue(queueCapacity),
+                RuntimeThreads.daemonThreads(PREDECODE_THREAD_NAME, contextLoader));
     }
 
     static int computeWorkerCount(final int cpuCount) {
@@ -644,6 +707,275 @@ public final class ImageDecodeBridge {
             if (!this.closed) {
                 this.closed = true;
                 super.close();
+            }
+        }
+    }
+
+    private static final class PrioritizedPredecodeTask implements Runnable, Comparable<PrioritizedPredecodeTask> {
+
+        private final int tier;
+        private final long sequence;
+        private final Runnable delegate;
+
+        private PrioritizedPredecodeTask(final int tier, final long sequence, final Runnable delegate) {
+            this.tier = tier;
+            this.sequence = sequence;
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void run() {
+            this.delegate.run();
+        }
+
+        @Override
+        public int compareTo(final PrioritizedPredecodeTask other) {
+            final int tierComparison = Integer.compare(this.tier, other.tier);
+            if (tierComparison != 0) {
+                return tierComparison;
+            }
+            return Long.compare(this.sequence, other.sequence);
+        }
+    }
+
+    /**
+     * Bounded priority queue that enforces {@code capacity} on offer while dequeuing lower-tier
+     * render-critical tasks ahead of background model-image tasks.
+     */
+    private static final class BoundedPriorityBlockingQueue extends AbstractQueue<Runnable>
+            implements BlockingQueue<Runnable> {
+
+        private final int capacity;
+        private final ReentrantLock lock = new ReentrantLock();
+        private final Condition notEmpty = this.lock.newCondition();
+        private final Condition notFull = this.lock.newCondition();
+        private final PriorityQueue<Runnable> heap;
+
+        private BoundedPriorityBlockingQueue(final int capacity) {
+            if (capacity < 1) {
+                throw new IllegalArgumentException("capacity must be positive: " + capacity);
+            }
+            this.capacity = capacity;
+            this.heap = new PriorityQueue<>(
+                    Math.min(capacity, PRIORITY_QUEUE_INITIAL_CAPACITY), BoundedPriorityBlockingQueue::compareTasks);
+        }
+
+        private static int compareTasks(final Runnable left, final Runnable right) {
+            final boolean leftPrioritized = left instanceof PrioritizedPredecodeTask;
+            final boolean rightPrioritized = right instanceof PrioritizedPredecodeTask;
+            if (leftPrioritized && rightPrioritized) {
+                return ((PrioritizedPredecodeTask) left).compareTo((PrioritizedPredecodeTask) right);
+            }
+            if (leftPrioritized) {
+                return -1;
+            }
+            if (rightPrioritized) {
+                return 1;
+            }
+            return 0;
+        }
+
+        @Override
+        public boolean offer(final Runnable task) {
+            Objects.requireNonNull(task, "task");
+            this.lock.lock();
+            try {
+                if (this.heap.size() >= this.capacity) {
+                    return false;
+                }
+                this.heap.offer(task);
+                this.notEmpty.signal();
+                return true;
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public void put(final Runnable task) throws InterruptedException {
+            Objects.requireNonNull(task, "task");
+            this.lock.lockInterruptibly();
+            try {
+                while (this.heap.size() >= this.capacity) {
+                    this.notFull.await();
+                }
+                this.heap.offer(task);
+                this.notEmpty.signal();
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public boolean offer(final Runnable task, final long timeout, final TimeUnit unit) throws InterruptedException {
+            Objects.requireNonNull(task, "task");
+            long remainingNanos = unit.toNanos(timeout);
+            this.lock.lockInterruptibly();
+            try {
+                while (this.heap.size() >= this.capacity) {
+                    if (remainingNanos <= 0L) {
+                        return false;
+                    }
+                    remainingNanos = this.notFull.awaitNanos(remainingNanos);
+                }
+                this.heap.offer(task);
+                this.notEmpty.signal();
+                return true;
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public Runnable take() throws InterruptedException {
+            this.lock.lockInterruptibly();
+            try {
+                while (this.heap.isEmpty()) {
+                    this.notEmpty.await();
+                }
+                final Runnable next = this.heap.poll();
+                this.notFull.signal();
+                return next;
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public Runnable poll() {
+            this.lock.lock();
+            try {
+                final Runnable next = this.heap.poll();
+                if (next != null) {
+                    this.notFull.signal();
+                }
+                return next;
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public Runnable poll(final long timeout, final TimeUnit unit) throws InterruptedException {
+            long remainingNanos = unit.toNanos(timeout);
+            this.lock.lockInterruptibly();
+            try {
+                while (this.heap.isEmpty()) {
+                    if (remainingNanos <= 0L) {
+                        return null;
+                    }
+                    remainingNanos = this.notEmpty.awaitNanos(remainingNanos);
+                }
+                final Runnable next = this.heap.poll();
+                this.notFull.signal();
+                return next;
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public Runnable peek() {
+            this.lock.lock();
+            try {
+                return this.heap.peek();
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public int size() {
+            this.lock.lock();
+            try {
+                return this.heap.size();
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public int remainingCapacity() {
+            this.lock.lock();
+            try {
+                return Math.max(0, this.capacity - this.heap.size());
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public boolean remove(final Object item) {
+            this.lock.lock();
+            try {
+                final boolean removed = this.heap.remove(item);
+                if (removed) {
+                    this.notFull.signal();
+                }
+                return removed;
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public boolean contains(final Object item) {
+            this.lock.lock();
+            try {
+                return this.heap.contains(item);
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public void clear() {
+            this.lock.lock();
+            try {
+                this.heap.clear();
+                this.notFull.signalAll();
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public int drainTo(final Collection<? super Runnable> target) {
+            return drainTo(target, Integer.MAX_VALUE);
+        }
+
+        @Override
+        public int drainTo(final Collection<? super Runnable> target, final int maxElements) {
+            Objects.requireNonNull(target, "target");
+            if (target == this) {
+                throw new IllegalArgumentException("Cannot drain queue into itself");
+            }
+            if (maxElements <= 0) {
+                return 0;
+            }
+            this.lock.lock();
+            try {
+                int moved = 0;
+                while (moved < maxElements && !this.heap.isEmpty()) {
+                    target.add(this.heap.poll());
+                    moved++;
+                }
+                if (moved > 0) {
+                    this.notFull.signalAll();
+                }
+                return moved;
+            } finally {
+                this.lock.unlock();
+            }
+        }
+
+        @Override
+        public Iterator<Runnable> iterator() {
+            this.lock.lock();
+            try {
+                return new ArrayList<>(this.heap).iterator();
+            } finally {
+                this.lock.unlock();
             }
         }
     }

@@ -5,9 +5,12 @@ import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
 import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
 import static org.objectweb.asm.Opcodes.ACC_SYNCHRONIZED;
+import static org.objectweb.asm.Opcodes.ACC_SYNTHETIC;
+import static org.objectweb.asm.Opcodes.ACC_TRANSIENT;
 import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ARETURN;
 import static org.objectweb.asm.Opcodes.ASM9;
+import static org.objectweb.asm.Opcodes.CHECKCAST;
 import static org.objectweb.asm.Opcodes.DUP;
 import static org.objectweb.asm.Opcodes.GETFIELD;
 import static org.objectweb.asm.Opcodes.GETSTATIC;
@@ -22,12 +25,16 @@ import static org.objectweb.asm.Opcodes.IFNULL;
 import static org.objectweb.asm.Opcodes.ILOAD;
 import static org.objectweb.asm.Opcodes.IMUL;
 import static org.objectweb.asm.Opcodes.INEG;
+import static org.objectweb.asm.Opcodes.INVOKEINTERFACE;
 import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
+import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.IRETURN;
 import static org.objectweb.asm.Opcodes.ISTORE;
 import static org.objectweb.asm.Opcodes.ISUB;
 import static org.objectweb.asm.Opcodes.NEW;
+import static org.objectweb.asm.Opcodes.POP;
+import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.PUTSTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 
@@ -35,12 +42,14 @@ import java.util.ArrayDeque;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 
 /**
  * Patches {@code jp/noids/graphics/UtImage} for memory-cached PNG decode and fast ABGR-to-ARGB
- * conversion, and hardens static loaded counters on {@code com/live2d/graphics/CImageResource}.
+ * conversion, hardens static loaded counters on {@code com/live2d/graphics/CImageResource}, and
+ * accelerates {@code CImageResource.cacheList} registration and removal to amortized O(1).
  */
 final class ImageDecodePatcher {
 
@@ -81,6 +90,41 @@ final class ImageDecodePatcher {
     private static final String FIELD_IS_DISPOSED = "isDisposed";
     private static final String FIELD_IMAGE = "image";
     private static final String FIELD_IMAGE_FILE_BUF = "imageFileBuf";
+    private static final String FIELD_CACHE_LIST = "cacheList";
+    private static final String FIELD_CACHE_SLOT_PLUS_ONE = "turboism$cacheSlotPlusOne";
+    private static final String CACHE_LIST_DESC = "Lcom/live2d/type/CArrayList;";
+    private static final String CARRAY_LIST_OWNER = "com/live2d/type/CArrayList";
+    private static final String CACHE_ENTRY_OWNER = "com/live2d/graphics/CImageResource$b";
+    private static final String CACHE_ENTRY_CTOR_DESC = "(Lcom/live2d/graphics/CImageResource;)V";
+    private static final String CACHE_ENTRY_REF_METHOD = "a";
+    private static final String CACHE_ENTRY_REF_DESC = "()Ljava/lang/ref/SoftReference;";
+    private static final String SOFT_REFERENCE_OWNER = "java/lang/ref/SoftReference";
+    private static final String SOFT_REFERENCE_GET_NAME = "get";
+    private static final String SOFT_REFERENCE_GET_DESC = "()Ljava/lang/Object;";
+    private static final String ITERATOR_OWNER = "java/util/Iterator";
+    private static final String ITERATOR_METHOD_NAME = "iterator";
+    private static final String ITERATOR_METHOD_DESC = "()Ljava/util/Iterator;";
+    private static final String ITERATOR_HAS_NEXT_NAME = "hasNext";
+    private static final String ITERATOR_HAS_NEXT_DESC = "()Z";
+    private static final String ITERATOR_NEXT_NAME = "next";
+    private static final String ITERATOR_NEXT_DESC = "()Ljava/lang/Object;";
+    private static final String ITERATOR_REMOVE_NAME = "remove";
+    private static final String VOID_DESC = "()V";
+    private static final String LIST_ADD_NAME = "add";
+    private static final String LIST_ADD_DESC = "(Ljava/lang/Object;)Z";
+    private static final String KOTLIN_INTRINSICS_OWNER = "kotlin/jvm/internal/Intrinsics";
+    private static final String CHECK_NOT_NULL_NAME = "checkNotNull";
+    private static final String CHECK_NOT_NULL_DESC = "(Ljava/lang/Object;)V";
+    private static final String REMOVE_FROM_CACHE_LIST_NAME = "removeFromCacheList";
+    private static final String CACHE_BRIDGE_OWNER =
+            "dev/turboism/adapter/cubism/optimization/modelopen/ImageCacheListFastBridge";
+    private static final String CACHE_BRIDGE_ADD_NAME = "addToCacheList";
+    private static final String CACHE_BRIDGE_ADD_DESC = "(Ljava/util/List;Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String CACHE_BRIDGE_REMOVE_NAME = "removeFromCacheList";
+    private static final String CACHE_BRIDGE_REMOVE_DESC = "(Ljava/util/List;Ljava/lang/Object;)V";
+    private static final String OBJ_TO_INT_DESC = "(Ljava/lang/Object;)I";
+    private static final String OBJ_INT_TO_VOID_DESC = "(Ljava/lang/Object;I)V";
+    private static final String OBJ_TO_SOFT_REF_DESC = "(Ljava/lang/Object;)Ljava/lang/ref/SoftReference;";
     private static final String ADD_LOADED_COUNT_NAME = "turboism$addLoadedCount";
     private static final String ADD_LOADED_BYTES_NAME = "turboism$addLoadedBytes";
     private static final String NEEDS_PREDECODE_NAME = "turboism$needsPredecode";
@@ -88,6 +132,8 @@ final class ImageDecodePatcher {
     private static final String NEEDS_PREDECODE_DESC = "()Z";
     private static final int REQUIRED_STATS_REWRITE_SITES = 10;
     private static final int REQUIRED_ZERO_COPY_REWRITE_SITES = 1;
+    private static final int REQUIRED_CACHE_ADD_REWRITE_SITES = 1;
+    private static final int REQUIRED_CACHE_REMOVE_REWRITE_SITES = 1;
 
     private ImageDecodePatcher() {}
 
@@ -185,12 +231,18 @@ final class ImageDecodePatcher {
 
     private static byte[] patchImageResource(final ClassLoader loader, final byte[] classfileBuffer) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.hasDeclaredMethod(reader, ADD_LOADED_COUNT_NAME, INT_VOID_DESC)) {
+        if (ModelOpenClassWriters.hasDeclaredMethod(reader, ADD_LOADED_COUNT_NAME, INT_VOID_DESC)
+                || ModelOpenClassWriters.callsOwner(reader, CACHE_BRIDGE_OWNER)) {
+            return null;
+        }
+        if (!hasExpectedCacheListShape(reader)) {
             return null;
         }
         final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
         final int[] statsRewrites = new int[1];
         final int[] zeroCopyRewrites = new int[1];
+        final int[] cacheAddRewrites = new int[1];
+        final int[] cacheRemoveRewrites = new int[1];
         final ClassVisitor visitor = new ClassVisitor(ASM9, writer) {
             @Override
             public MethodVisitor visitMethod(
@@ -199,16 +251,28 @@ final class ImageDecodePatcher {
                     final String desc,
                     final String signature,
                     final String[] exceptions) {
+                if (REMOVE_FROM_CACHE_LIST_NAME.equals(name) && VOID_DESC.equals(desc)) {
+                    cacheRemoveRewrites[0]++;
+                    emitFastRemoveFromCacheList(super.visitMethod(access, name, desc, signature, exceptions));
+                    return null;
+                }
                 final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
                 MethodVisitor chained = new ImageResourceStatsMethodVisitor(mv, statsRewrites);
                 if (GET_IMAGE_EXE_NAME.equals(name) && GET_IMAGE_EXE_DESC.equals(desc)) {
                     chained = new ImageResourceZeroCopyStreamVisitor(chained, zeroCopyRewrites);
+                } else if (CTOR_NAME.equals(name) && VOID_DESC.equals(desc)) {
+                    chained = new ImageResourceCacheAddVisitor(chained, cacheAddRewrites);
                 }
                 return chained;
             }
 
             @Override
             public void visitEnd() {
+                final FieldVisitor slotField = super.visitField(
+                        ACC_PRIVATE | ACC_TRANSIENT | ACC_SYNTHETIC, FIELD_CACHE_SLOT_PLUS_ONE, "I", null, null);
+                if (slotField != null) {
+                    slotField.visitEnd();
+                }
                 emitAtomicAddHelper(
                         super.visitMethod(
                                 ACC_PRIVATE | ACC_STATIC | ACC_SYNCHRONIZED,
@@ -231,15 +295,187 @@ final class ImageDecodePatcher {
                         NEEDS_PREDECODE_DESC,
                         null,
                         null));
+                emitGetCacheSlotHelper(super.visitMethod(
+                        ACC_PUBLIC | ACC_STATIC | ACC_SYNTHETIC,
+                        ImageCacheListFastBridge.GET_CACHE_SLOT_METHOD,
+                        OBJ_TO_INT_DESC,
+                        null,
+                        null));
+                emitSetCacheSlotHelper(super.visitMethod(
+                        ACC_PUBLIC | ACC_STATIC | ACC_SYNTHETIC,
+                        ImageCacheListFastBridge.SET_CACHE_SLOT_METHOD,
+                        OBJ_INT_TO_VOID_DESC,
+                        null,
+                        null));
+                emitEntryRefHelper(super.visitMethod(
+                        ACC_PUBLIC | ACC_STATIC | ACC_SYNTHETIC,
+                        ImageCacheListFastBridge.ENTRY_REF_METHOD,
+                        OBJ_TO_SOFT_REF_DESC,
+                        null,
+                        null));
                 super.visitEnd();
             }
         };
         reader.accept(visitor, ClassReader.EXPAND_FRAMES);
         if (statsRewrites[0] != REQUIRED_STATS_REWRITE_SITES
-                || zeroCopyRewrites[0] != REQUIRED_ZERO_COPY_REWRITE_SITES) {
+                || zeroCopyRewrites[0] != REQUIRED_ZERO_COPY_REWRITE_SITES
+                || cacheAddRewrites[0] != REQUIRED_CACHE_ADD_REWRITE_SITES
+                || cacheRemoveRewrites[0] != REQUIRED_CACHE_REMOVE_REWRITE_SITES) {
             return null;
         }
         return writer.toByteArray();
+    }
+
+    /** Verifies {@code cacheList} field and {@code removeFromCacheList()} shape before rewriting. */
+    private static boolean hasExpectedCacheListShape(final ClassReader reader) {
+        final boolean[] hasField = new boolean[1];
+        final boolean[] sawRemoveMethod = new boolean[1];
+        final boolean[] sawCacheListGet = new boolean[1];
+        final boolean[] sawIterator = new boolean[1];
+        final boolean[] sawEntryRef = new boolean[1];
+        final boolean[] sawSoftRefGet = new boolean[1];
+        final boolean[] sawIteratorRemove = new boolean[1];
+        final boolean[] sawUnexpected = new boolean[1];
+
+        reader.accept(
+                new ClassVisitor(ASM9) {
+                    @Override
+                    public FieldVisitor visitField(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final Object value) {
+                        if ((access & ACC_STATIC) != 0
+                                && FIELD_CACHE_LIST.equals(name)
+                                && CACHE_LIST_DESC.equals(descriptor)) {
+                            hasField[0] = true;
+                        }
+                        return null;
+                    }
+
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (!REMOVE_FROM_CACHE_LIST_NAME.equals(name) || !VOID_DESC.equals(descriptor)) {
+                            return null;
+                        }
+                        sawRemoveMethod[0] = true;
+                        return new MethodVisitor(ASM9) {
+                            @Override
+                            public void visitFieldInsn(
+                                    final int opcode, final String owner, final String fName, final String fDesc) {
+                                if (opcode == GETSTATIC
+                                        && IMAGE_RESOURCE.equals(owner)
+                                        && FIELD_CACHE_LIST.equals(fName)
+                                        && CACHE_LIST_DESC.equals(fDesc)) {
+                                    sawCacheListGet[0] = true;
+                                } else {
+                                    sawUnexpected[0] = true;
+                                }
+                            }
+
+                            @Override
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String mName,
+                                    final String mDesc,
+                                    final boolean isInterface) {
+                                if (opcode == INVOKEVIRTUAL
+                                        && CARRAY_LIST_OWNER.equals(owner)
+                                        && ITERATOR_METHOD_NAME.equals(mName)
+                                        && ITERATOR_METHOD_DESC.equals(mDesc)) {
+                                    sawIterator[0] = true;
+                                } else if (opcode == INVOKEVIRTUAL
+                                        && CACHE_ENTRY_OWNER.equals(owner)
+                                        && CACHE_ENTRY_REF_METHOD.equals(mName)
+                                        && CACHE_ENTRY_REF_DESC.equals(mDesc)) {
+                                    sawEntryRef[0] = true;
+                                } else if (opcode == INVOKEVIRTUAL
+                                        && SOFT_REFERENCE_OWNER.equals(owner)
+                                        && SOFT_REFERENCE_GET_NAME.equals(mName)
+                                        && SOFT_REFERENCE_GET_DESC.equals(mDesc)) {
+                                    sawSoftRefGet[0] = true;
+                                } else if (opcode == INVOKEINTERFACE
+                                        && ITERATOR_OWNER.equals(owner)
+                                        && ITERATOR_REMOVE_NAME.equals(mName)
+                                        && VOID_DESC.equals(mDesc)) {
+                                    sawIteratorRemove[0] = true;
+                                } else if (!isExpectedIteratorOrNullCheck(opcode, owner, mName, mDesc)) {
+                                    sawUnexpected[0] = true;
+                                }
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+        return hasField[0]
+                && sawRemoveMethod[0]
+                && sawCacheListGet[0]
+                && sawIterator[0]
+                && sawEntryRef[0]
+                && sawSoftRefGet[0]
+                && sawIteratorRemove[0]
+                && !sawUnexpected[0];
+    }
+
+    private static boolean isExpectedIteratorOrNullCheck(
+            final int opcode, final String owner, final String name, final String desc) {
+        if (opcode == INVOKEINTERFACE && ITERATOR_OWNER.equals(owner)) {
+            return (ITERATOR_HAS_NEXT_NAME.equals(name) && ITERATOR_HAS_NEXT_DESC.equals(desc))
+                    || (ITERATOR_NEXT_NAME.equals(name) && ITERATOR_NEXT_DESC.equals(desc));
+        }
+        return opcode == INVOKESTATIC
+                && KOTLIN_INTRINSICS_OWNER.equals(owner)
+                && CHECK_NOT_NULL_NAME.equals(name)
+                && CHECK_NOT_NULL_DESC.equals(desc);
+    }
+
+    private static void emitFastRemoveFromCacheList(final MethodVisitor mv) {
+        mv.visitCode();
+        mv.visitFieldInsn(GETSTATIC, IMAGE_RESOURCE, FIELD_CACHE_LIST, CACHE_LIST_DESC);
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitMethodInsn(INVOKESTATIC, CACHE_BRIDGE_OWNER, CACHE_BRIDGE_REMOVE_NAME, CACHE_BRIDGE_REMOVE_DESC, false);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
+    private static void emitGetCacheSlotHelper(final MethodVisitor mv) {
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitTypeInsn(CHECKCAST, IMAGE_RESOURCE);
+        mv.visitFieldInsn(GETFIELD, IMAGE_RESOURCE, FIELD_CACHE_SLOT_PLUS_ONE, "I");
+        mv.visitInsn(IRETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
+    private static void emitSetCacheSlotHelper(final MethodVisitor mv) {
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitTypeInsn(CHECKCAST, IMAGE_RESOURCE);
+        mv.visitVarInsn(ILOAD, 1);
+        mv.visitFieldInsn(PUTFIELD, IMAGE_RESOURCE, FIELD_CACHE_SLOT_PLUS_ONE, "I");
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
+    private static void emitEntryRefHelper(final MethodVisitor mv) {
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitTypeInsn(CHECKCAST, CACHE_ENTRY_OWNER);
+        mv.visitMethodInsn(INVOKEVIRTUAL, CACHE_ENTRY_OWNER, CACHE_ENTRY_REF_METHOD, CACHE_ENTRY_REF_DESC, false);
+        mv.visitInsn(ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
     }
 
     private static void emitAtomicAddHelper(final MethodVisitor mv, final String fieldName) {
@@ -584,6 +820,171 @@ final class ImageDecodePatcher {
         public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
             flushBuffer();
             super.visitFieldInsn(opcode, owner, name, descriptor);
+        }
+
+        @Override
+        public void visitIntInsn(final int opcode, final int operand) {
+            flushBuffer();
+            super.visitIntInsn(opcode, operand);
+        }
+
+        @Override
+        public void visitJumpInsn(final int opcode, final Label label) {
+            flushBuffer();
+            super.visitJumpInsn(opcode, label);
+        }
+
+        @Override
+        public void visitLabel(final Label label) {
+            flushBuffer();
+            super.visitLabel(label);
+        }
+
+        @Override
+        public void visitLdcInsn(final Object value) {
+            flushBuffer();
+            super.visitLdcInsn(value);
+        }
+
+        @Override
+        public void visitIincInsn(final int varIndex, final int increment) {
+            flushBuffer();
+            super.visitIincInsn(varIndex, increment);
+        }
+
+        @Override
+        public void visitFrame(
+                final int type, final int numLocal, final Object[] local, final int numStack, final Object[] stack) {
+            flushBuffer();
+            super.visitFrame(type, numLocal, local, numStack, stack);
+        }
+
+        @Override
+        public void visitEnd() {
+            flushBuffer();
+            super.visitEnd();
+        }
+
+        private void flushBuffer() {
+            this.stage = STAGE_NONE;
+            while (!this.buffer.isEmpty()) {
+                this.buffer.removeFirst().run();
+            }
+        }
+    }
+
+    /**
+     * Replaces {@code cacheList.add(new CImageResource$b(this))} in {@code CImageResource.<init>()}
+     * with {@link ImageCacheListFastBridge#addToCacheList(java.util.List, Object, Object)} so each
+     * resource records its slot index under the {@code cacheList} monitor.
+     */
+    private static final class ImageResourceCacheAddVisitor extends MethodVisitor {
+
+        private static final int STAGE_NONE = 0;
+        private static final int STAGE_AFTER_GETSTATIC = 1;
+        private static final int STAGE_AFTER_NEW = 2;
+        private static final int STAGE_AFTER_DUP = 3;
+        private static final int STAGE_AFTER_ALOAD_THIS = 4;
+        private static final int STAGE_AFTER_ENTRY_CTOR = 5;
+        private static final int STAGE_AFTER_LIST_ADD = 6;
+
+        private final int[] rewriteCount;
+        private final ArrayDeque<Runnable> buffer = new ArrayDeque<>();
+        private int stage = STAGE_NONE;
+
+        private ImageResourceCacheAddVisitor(final MethodVisitor delegate, final int[] rewriteCount) {
+            super(ASM9, delegate);
+            this.rewriteCount = rewriteCount;
+        }
+
+        @Override
+        public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
+            if (this.stage == STAGE_NONE
+                    && opcode == GETSTATIC
+                    && IMAGE_RESOURCE.equals(owner)
+                    && FIELD_CACHE_LIST.equals(name)
+                    && CACHE_LIST_DESC.equals(descriptor)) {
+                this.stage = STAGE_AFTER_GETSTATIC;
+                this.buffer.addLast(() -> super.visitFieldInsn(opcode, owner, name, descriptor));
+                return;
+            }
+            flushBuffer();
+            super.visitFieldInsn(opcode, owner, name, descriptor);
+        }
+
+        @Override
+        public void visitTypeInsn(final int opcode, final String type) {
+            if (this.stage == STAGE_AFTER_GETSTATIC && opcode == NEW && CACHE_ENTRY_OWNER.equals(type)) {
+                this.stage = STAGE_AFTER_NEW;
+                this.buffer.addLast(() -> super.visitTypeInsn(opcode, type));
+                return;
+            }
+            flushBuffer();
+            super.visitTypeInsn(opcode, type);
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (this.stage == STAGE_AFTER_NEW && opcode == DUP) {
+                this.stage = STAGE_AFTER_DUP;
+                this.buffer.addLast(() -> super.visitInsn(opcode));
+                return;
+            }
+            if (this.stage == STAGE_AFTER_LIST_ADD && opcode == POP) {
+                // Emit the 5 setup instructions (cacheList + new CImageResource$b(this)), drop CArrayList.add + POP.
+                this.buffer.removeLast();
+                while (!this.buffer.isEmpty()) {
+                    this.buffer.removeFirst().run();
+                }
+                super.visitVarInsn(ALOAD, 0);
+                super.visitMethodInsn(
+                        INVOKESTATIC, CACHE_BRIDGE_OWNER, CACHE_BRIDGE_ADD_NAME, CACHE_BRIDGE_ADD_DESC, false);
+                this.stage = STAGE_NONE;
+                this.rewriteCount[0]++;
+                return;
+            }
+            flushBuffer();
+            super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitVarInsn(final int opcode, final int varIndex) {
+            if (this.stage == STAGE_AFTER_DUP && opcode == ALOAD && varIndex == 0) {
+                this.stage = STAGE_AFTER_ALOAD_THIS;
+                this.buffer.addLast(() -> super.visitVarInsn(opcode, varIndex));
+                return;
+            }
+            flushBuffer();
+            super.visitVarInsn(opcode, varIndex);
+        }
+
+        @Override
+        public void visitMethodInsn(
+                final int opcode,
+                final String owner,
+                final String name,
+                final String descriptor,
+                final boolean isInterface) {
+            if (this.stage == STAGE_AFTER_ALOAD_THIS
+                    && opcode == INVOKESPECIAL
+                    && CACHE_ENTRY_OWNER.equals(owner)
+                    && CTOR_NAME.equals(name)
+                    && CACHE_ENTRY_CTOR_DESC.equals(descriptor)) {
+                this.stage = STAGE_AFTER_ENTRY_CTOR;
+                this.buffer.addLast(() -> super.visitMethodInsn(opcode, owner, name, descriptor, isInterface));
+                return;
+            }
+            if (this.stage == STAGE_AFTER_ENTRY_CTOR
+                    && opcode == INVOKEVIRTUAL
+                    && CARRAY_LIST_OWNER.equals(owner)
+                    && LIST_ADD_NAME.equals(name)
+                    && LIST_ADD_DESC.equals(descriptor)) {
+                this.stage = STAGE_AFTER_LIST_ADD;
+                this.buffer.addLast(() -> super.visitMethodInsn(opcode, owner, name, descriptor, isInterface));
+                return;
+            }
+            flushBuffer();
+            super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
         }
 
         @Override
