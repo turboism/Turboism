@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import dev.turboism.adapter.cubism.mesh.MirrorAxisColors;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -63,16 +64,6 @@ public final class NativeArtMeshSymmetryBridge {
     private static final int LABEL_IMAGE_HEIGHT = 28;
     private static final int LABEL_DRAW_X = 2;
     private static final int LABEL_DRAW_BASELINE_Y = 21;
-    private static final int DARK_R = 24;
-    private static final int DARK_G = 24;
-    private static final int DARK_B = 28;
-    private static final int LIGHT_RGB = 255;
-    private static final int MUTED_DARK_R = 96;
-    private static final int MUTED_DARK_G = 96;
-    private static final int MUTED_DARK_B = 104;
-    private static final int MUTED_LIGHT_R = 196;
-    private static final int MUTED_LIGHT_G = 196;
-    private static final int MUTED_LIGHT_B = 204;
     private static final int MAX_MESH_VERTICES = 10_000;
     private static final float SCREEN_PAIR_TOLERANCE_PX = 20.0f;
     private static final float HANDLE_HIT_RADIUS_PX = 12.0f;
@@ -103,8 +94,8 @@ public final class NativeArtMeshSymmetryBridge {
     private static final MethodType INT_GETTER_TYPE = MethodType.methodType(int.class, Object.class);
     private static final MethodType BOOLEAN_GETTER_TYPE = MethodType.methodType(boolean.class, Object.class);
     private static final MethodType VOID_OBJECT_TYPE = MethodType.methodType(void.class, Object.class);
-    private static final Color LABEL_OUTLINE_COLOR = new Color(DARK_R, DARK_G, DARK_B);
-    private static final Color LABEL_FILL_COLOR = new Color(LIGHT_RGB, LIGHT_RGB, LIGHT_RGB);
+    private static final Color LABEL_OUTLINE_COLOR = MirrorAxisColors.OUTLINE_DARK_AWT_COLOR;
+    private static final Color LABEL_FILL_COLOR = MirrorAxisColors.LIGHT_AWT_COLOR;
     private static final StackWalker STACK_WALKER = createStackWalker();
     private static final Map<Object, State> STATES = Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<State> CURRENT = new ThreadLocal<>();
@@ -675,9 +666,9 @@ public final class NativeArtMeshSymmetryBridge {
             handles.drawerSetOrder.invokeExact(drawer, ORDER_AXIS_DARK);
             line(handles, drawer, startX, startY, endX, endY, resources.dark, AXIS_LINE_DARK_WIDTH);
             handles.drawerSetOrder.invokeExact(drawer, ORDER_AXIS_LIGHT);
-            line(handles, drawer, startX, startY, endX, endY, resources.light, AXIS_LINE_LIGHT_WIDTH);
+            line(handles, drawer, startX, startY, endX, endY, resources.axis, AXIS_LINE_LIGHT_WIDTH);
             Object markerDark = state.locked ? resources.mutedDark : resources.dark;
-            Object markerLight = state.locked ? resources.mutedLight : resources.light;
+            Object markerLight = state.locked ? resources.mutedAxis : resources.axis;
             var handle = rotationHandle(projection, state.axis);
             marker(handles, drawer, handle.x(), handle.y(), markerDark, markerLight, false);
             ArtMeshMirrorAxis.Point lockPos = lockButtonPosition(projection);
@@ -1517,16 +1508,28 @@ public final class NativeArtMeshSymmetryBridge {
     };
 
     private static final class DrawingResources {
-        final Object dark, light, mutedDark, mutedLight, font, layer;
+        final Object dark, light, axis, mutedDark, mutedAxis, font, layer;
         final Font awtFont;
         final LabelHandles labelHandles;
 
         DrawingResources(ClassLoader loader) throws ReflectiveOperationException {
             var color = Class.forName(CCOLOR_CLASS, false, loader).getConstructor(int.class, int.class, int.class);
-            dark = color.newInstance(DARK_R, DARK_G, DARK_B);
-            light = color.newInstance(LIGHT_RGB, LIGHT_RGB, LIGHT_RGB);
-            mutedDark = color.newInstance(MUTED_DARK_R, MUTED_DARK_G, MUTED_DARK_B);
-            mutedLight = color.newInstance(MUTED_LIGHT_R, MUTED_LIGHT_G, MUTED_LIGHT_B);
+            dark = color.newInstance(
+                    MirrorAxisColors.OUTLINE_DARK_RED,
+                    MirrorAxisColors.OUTLINE_DARK_GREEN,
+                    MirrorAxisColors.OUTLINE_DARK_BLUE);
+            light = color.newInstance(
+                    MirrorAxisColors.LIGHT_RGB, MirrorAxisColors.LIGHT_RGB, MirrorAxisColors.LIGHT_RGB);
+            axis = color.newInstance(
+                    MirrorAxisColors.AXIS_RED, MirrorAxisColors.AXIS_GREEN, MirrorAxisColors.AXIS_BLUE);
+            mutedDark = color.newInstance(
+                    MirrorAxisColors.MUTED_OUTLINE_DARK_RED,
+                    MirrorAxisColors.MUTED_OUTLINE_DARK_GREEN,
+                    MirrorAxisColors.MUTED_OUTLINE_DARK_BLUE);
+            mutedAxis = color.newInstance(
+                    MirrorAxisColors.MUTED_AXIS_RED,
+                    MirrorAxisColors.MUTED_AXIS_GREEN,
+                    MirrorAxisColors.MUTED_AXIS_BLUE);
             font = Class.forName(CFONT_CLASS, false, loader)
                     .getConstructor(int.class)
                     .newInstance(LABEL_FONT_CTOR_SIZE);

@@ -359,6 +359,13 @@ final class ArtMeshMirrorRenderingTest {
         }
         assertEquals(0, centerUnlocked.getRGB(11, 11));
         assertEquals(0, centerLocked.getRGB(11, 11));
+        assertTrue(
+                java.util.Arrays.stream(pixels(centerUnlocked))
+                        .anyMatch(argb -> ((argb >>> 24) & 0xFF) > 200
+                                && ((argb >>> 8) & 0xFF) > 200
+                                && ((argb >>> 16) & 0xFF) < 64
+                                && (argb & 0xFF) < 64),
+                "unlocked center handle should match the green mesh-edit mirror axis color");
         assertFalse(java.util.Arrays.equals(pixels(centerUnlocked), pixels(centerLocked)));
         assertFalse(java.util.Arrays.equals(pixels(unlocked), pixels(locked)));
         assertFalse(java.util.Arrays.equals(pixels(resetEnabled), pixels(resetDisabled)));

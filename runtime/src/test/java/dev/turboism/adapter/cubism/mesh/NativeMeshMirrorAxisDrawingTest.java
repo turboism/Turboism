@@ -86,7 +86,7 @@ final class NativeMeshMirrorAxisDrawingTest {
             NativeMeshMirrorBridge.mirrorForTesting(mirror);
 
             assertTrue(NativeMeshMirrorBridge.drawAxis(draw, 200, true, 1, "axis"));
-            assertEquals(9, drawer.getClass().getField("calls").getInt(drawer));
+            assertEquals(30, drawer.getClass().getField("calls").getInt(drawer));
             assertFalse(mouse(view, MouseEvent.MOUSE_PRESSED, 300, 410));
             assertTrue(mouse(view, MouseEvent.MOUSE_PRESSED, 200, 400));
             assertTrue(mouse(view, MouseEvent.MOUSE_DRAGGED, 220, 410));
@@ -107,6 +107,49 @@ final class NativeMeshMirrorAxisDrawingTest {
 
             mirror.enabled = false;
             assertFalse(mouse(view, MouseEvent.MOUSE_PRESSED, 220, 410));
+        }
+    }
+
+    @Test
+    void lockButtonTogglesStateConsumesGestureAndBlocksHandleDrags() throws Exception {
+        try (URLClassLoader loader = host()) {
+            final Object draw =
+                    loader.loadClass("fixture.Draw").getConstructor().newInstance();
+            final Object view = draw.getClass().getMethod("a").invoke(draw);
+            final RuntimeMeshMirrorAxisService axis = new RuntimeMeshMirrorAxisService();
+            final RuntimeMeshEditUiService ui = new RuntimeMeshEditUiService();
+            ui.contributeMirrorAxisAngleControl(
+                    new MirrorAxisAngleControl("angle", "Angle", "", -180, 180, 0.1f, axis::setCurrentAngleDegrees));
+            final GesturePanel panel = new GesturePanel();
+            final GestureMirror mirror = new GestureMirror();
+            NativeMeshMirrorBridge.install(axis, ui);
+            NativeMeshMirrorBridge.attachControl(new Object(), panel);
+            NativeMeshMirrorBridge.mirrorForTesting(mirror);
+
+            assertTrue(NativeMeshMirrorBridge.drawAxis(draw, 200, true, 1, "axis"));
+            assertFalse(axis.isLocked());
+
+            // Lock button sits 64 px opposite the rotation handle along the vertical axis: (200, 400 - 64).
+            assertTrue(mouse(view, MouseEvent.MOUSE_PRESSED, 200, 336));
+            assertTrue(axis.isLocked());
+            assertTrue(mouse(view, MouseEvent.MOUSE_DRAGGED, 215, 340));
+            assertTrue(mouse(view, MouseEvent.MOUSE_RELEASED, 215, 340));
+            assertEquals(200, mirror.c(), 0.001f);
+
+            // While locked, clicking move or rotate handles passes through to mesh editing.
+            assertFalse(mouse(view, MouseEvent.MOUSE_PRESSED, 200, 400));
+            assertFalse(mouse(view, MouseEvent.MOUSE_PRESSED, 200, 464));
+            assertEquals(200, mirror.c(), 0.001f);
+            assertEquals(0, axis.currentAngleDegrees(), 0.001f);
+
+            // Clicking the lock button again unlocks handle dragging.
+            assertTrue(mouse(view, MouseEvent.MOUSE_PRESSED, 200, 336));
+            assertFalse(axis.isLocked());
+            assertTrue(mouse(view, MouseEvent.MOUSE_RELEASED, 200, 336));
+            assertTrue(mouse(view, MouseEvent.MOUSE_PRESSED, 200, 400));
+            assertTrue(mouse(view, MouseEvent.MOUSE_DRAGGED, 230, 400));
+            assertTrue(mouse(view, MouseEvent.MOUSE_RELEASED, 230, 400));
+            assertEquals(230, mirror.c(), 0.001f);
         }
     }
 
