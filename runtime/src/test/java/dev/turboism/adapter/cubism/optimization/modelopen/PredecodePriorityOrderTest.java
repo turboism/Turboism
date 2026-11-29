@@ -2,9 +2,13 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Constructor;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -223,6 +227,118 @@ final class PredecodePriorityOrderTest {
         }
     }
 
+    @Test
+    void textureManagerModeSkipsAtlasesInModelImageModeAndSkipsModelImagesInAtlasMode() throws Exception {
+        final StubTextureFixture fixture = new StubTextureFixture(true);
+        final ExecutorService pool = ImageDecodeBridge.createPredecodePool(
+                SINGLE_WORKER, ImageDecodeBridge.MAX_PREDECODE_QUEUE_CAPACITY, fixture.loader);
+        try {
+            final AtomicInteger atlasDecodedInModelMode = new AtomicInteger();
+            final CountDownLatch modelModeDone = new CountDownLatch(2);
+            final Object modelModeManager = fixture.newTextureManager(
+                    List.of(fixture.newAtlas(fixture.newImageResource(
+                            STUB_DIMENSION, STUB_DIMENSION, atlasDecodedInModelMode::incrementAndGet))),
+                    List.of(fixture.newTextureImage(
+                            fixture.newImageResource(STUB_DIMENSION, STUB_DIMENSION, modelModeDone::countDown))),
+                    List.of(fixture.newModelImage(
+                            fixture.newImageResource(STUB_DIMENSION, STUB_DIMENSION, modelModeDone::countDown))),
+                    Boolean.TRUE);
+            ImageDecodeBridge.scheduleTextureManagerPredecode(modelModeManager, true, pool);
+            assertTrue(modelModeDone.await(AWAIT_SECONDS, TimeUnit.SECONDS));
+            assertEquals(0, atlasDecodedInModelMode.get());
+
+            final AtomicInteger modelImgDecodedInAtlasMode = new AtomicInteger();
+            final CountDownLatch atlasModeDone = new CountDownLatch(2);
+            final Object atlasModeManager = fixture.newTextureManager(
+                    List.of(fixture.newAtlas(
+                            fixture.newImageResource(STUB_DIMENSION, STUB_DIMENSION, atlasModeDone::countDown))),
+                    List.of(fixture.newTextureImage(
+                            fixture.newImageResource(STUB_DIMENSION, STUB_DIMENSION, atlasModeDone::countDown))),
+                    List.of(fixture.newModelImage(fixture.newImageResource(
+                            STUB_DIMENSION, STUB_DIMENSION, modelImgDecodedInAtlasMode::incrementAndGet))),
+                    Boolean.FALSE);
+            ImageDecodeBridge.scheduleTextureManagerPredecode(atlasModeManager, true, pool);
+            assertTrue(atlasModeDone.await(AWAIT_SECONDS, TimeUnit.SECONDS));
+            assertEquals(0, modelImgDecodedInAtlasMode.get());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void modelSourcePredecodeSchedulesOnlyActiveArtMeshTexturesAndPrepacksPostSetup() throws Exception {
+        DirectTextureUploadBridge.clearPrepackedCache();
+        final StubTextureFixture fixture = new StubTextureFixture(true);
+        final ExecutorService pool = ImageDecodeBridge.createPredecodePool(
+                TWO_WORKERS, ImageDecodeBridge.MAX_PREDECODE_QUEUE_CAPACITY, fixture.loader);
+        DirectTextureUploadBridge.enterGlUpload();
+        boolean uploadActive = true;
+        try {
+            final AtomicInteger unusedAtlasDecodes = new AtomicInteger();
+            final AtomicInteger unusedModelImgDecodes = new AtomicInteger();
+            final CountDownLatch preSetupDecoded = new CountDownLatch(1);
+            final CountDownLatch postSetupDecoded = new CountDownLatch(2);
+
+            final BufferedImage premulImg = new BufferedImage(30, 18, BufferedImage.TYPE_INT_ARGB);
+            premulImg.setRGB(0, 0, 0x80FF4020);
+            final BufferedImage nonPremulImg = new BufferedImage(24, 24, BufferedImage.TYPE_INT_ARGB);
+            nonPremulImg.setRGB(0, 0, 0xFF102030);
+
+            final Object preSetupRes =
+                    fixture.newImageResource(STUB_DIMENSION, STUB_DIMENSION, preSetupDecoded::countDown, null);
+            final Object activePremulRes =
+                    fixture.newImageResource(30, 18, postSetupDecoded::countDown, fixture.newWritableImage(premulImg));
+            final Object activeNonPremulRes = fixture.newImageResource(
+                    24, 24, postSetupDecoded::countDown, fixture.newWritableImage(nonPremulImg));
+
+            final Object unusedAtlas = fixture.newAtlas(
+                    fixture.newImageResource(STUB_DIMENSION, STUB_DIMENSION, unusedAtlasDecodes::incrementAndGet));
+            final Object unusedModelImage = fixture.newModelImage(
+                    fixture.newImageResource(STUB_DIMENSION, STUB_DIMENSION, unusedModelImgDecodes::incrementAndGet));
+            final Object preSetupModelImage = fixture.newModelImage(preSetupRes);
+
+            final Object manager = fixture.newTextureManager(
+                    List.of(unusedAtlas), List.of(), List.of(unusedModelImage, preSetupModelImage), Boolean.TRUE);
+
+            final Object meshPre = fixture.newArtMesh(
+                    fixture.newTexInputExt(fixture.newTexInputData(preSetupModelImage)),
+                    fixture.newGTexture(activePremulRes, 16, true));
+            final Object meshNonPremul = fixture.newArtMesh(null, fixture.newGTexture(activeNonPremulRes, 16, false));
+            final Object modelSource = fixture.newModelSource(manager, List.of(meshPre, meshNonPremul));
+
+            // Pre-setup schedules active mesh input resource in Tier 0 (proceeds despite active GL upload).
+            ImageDecodeBridge.scheduleModelSourcePredecode(modelSource, false, pool);
+            assertTrue(preSetupDecoded.await(AWAIT_SECONDS, TimeUnit.SECONDS));
+            assertEquals(0, unusedAtlasDecodes.get());
+            assertEquals(0, unusedModelImgDecodes.get());
+
+            // Post-setup schedules bound GTexture2D resources in Tier 0 and prepacks premultiplied textures.
+            ImageDecodeBridge.scheduleModelSourcePredecode(modelSource, true, pool);
+            assertTrue(postSetupDecoded.await(AWAIT_SECONDS, TimeUnit.SECONDS));
+
+            // Wait briefly for post-decode prepack on the worker thread.
+            ByteBuffer prepacked = null;
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(AWAIT_SECONDS);
+            while (prepacked == null && System.nanoTime() < deadline) {
+                prepacked = DirectTextureUploadBridge.tryConsumePrepackedRgba(premulImg, 32, 32, false);
+                if (prepacked == null) {
+                    Thread.sleep(10L);
+                }
+            }
+            assertNotNull(prepacked, "Expected background prepack for aligned 32x32 premultiplied texture");
+            assertEquals(32 * 32 * 4, prepacked.remaining());
+            assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(nonPremulImg, 32, 32, false));
+            assertEquals(0, unusedAtlasDecodes.get());
+            assertEquals(0, unusedModelImgDecodes.get());
+        } finally {
+            if (uploadActive) {
+                DirectTextureUploadBridge.exitGlUpload();
+            }
+            DirectTextureUploadBridge.clearPrepackedCache();
+            pool.shutdownNow();
+        }
+    }
+
     /**
      * Loads minimal Cubism texture-manager stub classes in an isolated {@link ClassLoader} so tests
      * exercise {@link ImageDecodeBridge#scheduleTextureManagerPredecode} without touching shared
@@ -231,24 +347,43 @@ final class PredecodePriorityOrderTest {
     private static final class StubTextureFixture {
 
         private static final String IMAGE_RES_INTERNAL = "com/live2d/graphics/CImageResource";
+        private static final String WRITABLE_IMAGE_INTERNAL = "com/live2d/graphics/CWritableImage";
         private static final String CARRAY_LIST_INTERNAL = "com/live2d/type/CArrayList";
         private static final String ATLAS_INTERNAL = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
         private static final String MODEL_IMAGE_INTERNAL = "com/live2d/cubism/doc/model/texture/modelImage/CModelImage";
         private static final String TEXTURE_IMAGE_INTERNAL = "com/live2d/cubism/doc/model/texture/CTextureImage";
         private static final String TEXTURE_GROUP_INTERNAL = "com/live2d/cubism/doc/model/texture/TextureImageGroup";
         private static final String TEXTURE_MANAGER_INTERNAL = "com/live2d/cubism/doc/model/texture/CTextureManager";
+        private static final String TEX_INPUT_DATA_INTERNAL = "test/StubTexInputData";
+        private static final String TEX_INPUT_EXT_INTERNAL = "test/StubTexInputExt";
+        private static final String GTEXTURE_INTERNAL = "test/StubGTexture2D";
+        private static final String ART_MESH_INTERNAL = "test/StubArtMeshSource";
+        private static final String MODEL_SOURCE_INTERNAL = "test/StubModelSource";
 
         private final ChildFirstStubLoader loader;
+        private final boolean includeModeField;
         private final Constructor<?> imageResCtor;
+        private final Constructor<?> writableImageCtor;
         private final Constructor<?> arrayListCtor;
         private final Constructor<?> atlasCtor;
         private final Constructor<?> modelImageCtor;
         private final Constructor<?> textureImageCtor;
         private final Constructor<?> textureGroupCtor;
         private final Constructor<?> textureManagerCtor;
+        private final Constructor<?> texInputDataCtor;
+        private final Constructor<?> texInputExtCtor;
+        private final Constructor<?> gTextureCtor;
+        private final Constructor<?> artMeshCtor;
+        private final Constructor<?> modelSourceCtor;
 
         private StubTextureFixture() throws Exception {
+            this(false);
+        }
+
+        private StubTextureFixture(final boolean includeModeField) throws Exception {
+            this.includeModeField = includeModeField;
             final Map<String, byte[]> classes = new HashMap<>();
+            classes.put(toBinaryName(WRITABLE_IMAGE_INTERNAL), buildWritableImageBytes());
             classes.put(toBinaryName(IMAGE_RES_INTERNAL), buildImageResourceBytes());
             classes.put(toBinaryName(CARRAY_LIST_INTERNAL), buildCArrayListBytes());
             classes.put(
@@ -266,9 +401,24 @@ final class PredecodePriorityOrderTest {
             classes.put(
                     toBinaryName(TEXTURE_GROUP_INTERNAL),
                     buildSingleGetterHolder(TEXTURE_GROUP_INTERNAL, "children", "getChildren", CARRAY_LIST_INTERNAL));
-            classes.put(toBinaryName(TEXTURE_MANAGER_INTERNAL), buildTextureManagerBytes());
+            classes.put(toBinaryName(TEXTURE_MANAGER_INTERNAL), buildTextureManagerBytes(includeModeField));
+            classes.put(
+                    toBinaryName(TEX_INPUT_DATA_INTERNAL),
+                    buildSingleGetterHolder(
+                            TEX_INPUT_DATA_INTERNAL, "modelImage", "getModelImage", MODEL_IMAGE_INTERNAL));
+            classes.put(
+                    toBinaryName(TEX_INPUT_EXT_INTERNAL),
+                    buildSingleGetterHolder(
+                            TEX_INPUT_EXT_INTERNAL,
+                            "currentTextureInputData",
+                            "getCurrentTextureInputData",
+                            TEX_INPUT_DATA_INTERNAL));
+            classes.put(toBinaryName(GTEXTURE_INTERNAL), buildGTextureBytes());
+            classes.put(toBinaryName(ART_MESH_INTERNAL), buildArtMeshBytes());
+            classes.put(toBinaryName(MODEL_SOURCE_INTERNAL), buildModelSourceBytes());
 
             this.loader = new ChildFirstStubLoader(classes);
+            final Class<?> writableClass = this.loader.loadClass(toBinaryName(WRITABLE_IMAGE_INTERNAL));
             final Class<?> imageResClass = this.loader.loadClass(toBinaryName(IMAGE_RES_INTERNAL));
             final Class<?> arrayListClass = this.loader.loadClass(toBinaryName(CARRAY_LIST_INTERNAL));
             final Class<?> atlasClass = this.loader.loadClass(toBinaryName(ATLAS_INTERNAL));
@@ -276,18 +426,41 @@ final class PredecodePriorityOrderTest {
             final Class<?> textureImageClass = this.loader.loadClass(toBinaryName(TEXTURE_IMAGE_INTERNAL));
             final Class<?> textureGroupClass = this.loader.loadClass(toBinaryName(TEXTURE_GROUP_INTERNAL));
             final Class<?> textureManagerClass = this.loader.loadClass(toBinaryName(TEXTURE_MANAGER_INTERNAL));
+            final Class<?> texInputDataClass = this.loader.loadClass(toBinaryName(TEX_INPUT_DATA_INTERNAL));
+            final Class<?> texInputExtClass = this.loader.loadClass(toBinaryName(TEX_INPUT_EXT_INTERNAL));
+            final Class<?> gTextureClass = this.loader.loadClass(toBinaryName(GTEXTURE_INTERNAL));
+            final Class<?> artMeshClass = this.loader.loadClass(toBinaryName(ART_MESH_INTERNAL));
+            final Class<?> modelSourceClass = this.loader.loadClass(toBinaryName(MODEL_SOURCE_INTERNAL));
 
-            this.imageResCtor = imageResClass.getConstructor(int.class, int.class, Runnable.class);
+            this.writableImageCtor = writableClass.getConstructor(BufferedImage.class);
+            this.imageResCtor = imageResClass.getConstructor(int.class, int.class, Runnable.class, Object.class);
             this.arrayListCtor = arrayListClass.getConstructor();
             this.atlasCtor = atlasClass.getConstructor(imageResClass);
             this.modelImageCtor = modelImageClass.getConstructor(imageResClass);
             this.textureImageCtor = textureImageClass.getConstructor(imageResClass);
             this.textureGroupCtor = textureGroupClass.getConstructor(arrayListClass);
-            this.textureManagerCtor = textureManagerClass.getConstructor(List.class, List.class, textureGroupClass);
+            this.textureManagerCtor = includeModeField
+                    ? textureManagerClass.getConstructor(List.class, List.class, textureGroupClass, Boolean.class)
+                    : textureManagerClass.getConstructor(List.class, List.class, textureGroupClass);
+            this.texInputDataCtor = texInputDataClass.getConstructor(modelImageClass);
+            this.texInputExtCtor = texInputExtClass.getConstructor(texInputDataClass);
+            this.gTextureCtor = gTextureClass.getConstructor(imageResClass, int.class, boolean.class);
+            this.artMeshCtor = artMeshClass.getConstructor(texInputExtClass, gTextureClass);
+            this.modelSourceCtor = modelSourceClass.getConstructor(textureManagerClass, List.class);
+        }
+
+        private Object newWritableImage(final BufferedImage image) throws Exception {
+            return this.writableImageCtor.newInstance(image);
         }
 
         private Object newImageResource(final int width, final int height, final Runnable onDecode) throws Exception {
-            return this.imageResCtor.newInstance(width, height, onDecode);
+            return newImageResource(width, height, onDecode, null);
+        }
+
+        private Object newImageResource(
+                final int width, final int height, final Runnable onDecode, final Object decodedResult)
+                throws Exception {
+            return this.imageResCtor.newInstance(width, height, onDecode, decodedResult);
         }
 
         private Object newAtlas(final Object imageResource) throws Exception {
@@ -302,13 +475,46 @@ final class PredecodePriorityOrderTest {
             return this.textureImageCtor.newInstance(imageResource);
         }
 
-        @SuppressWarnings("unchecked")
+        private Object newTexInputData(final Object modelImage) throws Exception {
+            return this.texInputDataCtor.newInstance(modelImage);
+        }
+
+        private Object newTexInputExt(final Object inputData) throws Exception {
+            return this.texInputExtCtor.newInstance(inputData);
+        }
+
+        private Object newGTexture(final Object imageResource, final int mipmapLevel, final boolean premultiplied)
+                throws Exception {
+            return this.gTextureCtor.newInstance(imageResource, mipmapLevel, premultiplied);
+        }
+
+        private Object newArtMesh(final Object texInputExt, final Object gTexture) throws Exception {
+            return this.artMeshCtor.newInstance(texInputExt, gTexture);
+        }
+
+        private Object newModelSource(final Object textureManager, final List<Object> artMeshes) throws Exception {
+            return this.modelSourceCtor.newInstance(textureManager, artMeshes);
+        }
+
         private Object newTextureManager(
                 final List<Object> atlases, final List<Object> textureImages, final List<Object> modelImages)
+                throws Exception {
+            return newTextureManager(atlases, textureImages, modelImages, null);
+        }
+
+        @SuppressWarnings("unchecked")
+        private Object newTextureManager(
+                final List<Object> atlases,
+                final List<Object> textureImages,
+                final List<Object> modelImages,
+                final Boolean modelImageMode)
                 throws Exception {
             final List<Object> children = (List<Object>) this.arrayListCtor.newInstance();
             children.addAll(textureImages);
             final Object group = this.textureGroupCtor.newInstance(children);
+            if (this.includeModeField) {
+                return this.textureManagerCtor.newInstance(atlases, modelImages, group, modelImageMode);
+            }
             return this.textureManagerCtor.newInstance(atlases, modelImages, group);
         }
 
@@ -330,6 +536,11 @@ final class PredecodePriorityOrderTest {
             return cw.toByteArray();
         }
 
+        private static byte[] buildWritableImageBytes() {
+            return buildSingleGetterHolder(
+                    WRITABLE_IMAGE_INTERNAL, "image", "getJBufferedImage", "java/awt/image/BufferedImage");
+        }
+
         private static byte[] buildImageResourceBytes() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
             cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, IMAGE_RES_INTERNAL, null, "java/lang/Object", null);
@@ -339,9 +550,11 @@ final class PredecodePriorityOrderTest {
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "onDecode", "Ljava/lang/Runnable;", null, null)
                     .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "decodedResult", "Ljava/lang/Object;", null, null)
+                    .visitEnd();
 
-            final MethodVisitor init =
-                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(IILjava/lang/Runnable;)V", null, null);
+            final MethodVisitor init = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC, "<init>", "(IILjava/lang/Runnable;Ljava/lang/Object;)V", null, null);
             init.visitCode();
             init.visitVarInsn(Opcodes.ALOAD, 0);
             init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
@@ -354,6 +567,9 @@ final class PredecodePriorityOrderTest {
             init.visitVarInsn(Opcodes.ALOAD, 0);
             init.visitVarInsn(Opcodes.ALOAD, 3);
             init.visitFieldInsn(Opcodes.PUTFIELD, IMAGE_RES_INTERNAL, "onDecode", "Ljava/lang/Runnable;");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 4);
+            init.visitFieldInsn(Opcodes.PUTFIELD, IMAGE_RES_INTERNAL, "decodedResult", "Ljava/lang/Object;");
             init.visitInsn(Opcodes.RETURN);
             init.visitMaxs(0, 0);
             init.visitEnd();
@@ -369,7 +585,8 @@ final class PredecodePriorityOrderTest {
             getImage.visitVarInsn(Opcodes.ALOAD, 0);
             getImage.visitFieldInsn(Opcodes.GETFIELD, IMAGE_RES_INTERNAL, "onDecode", "Ljava/lang/Runnable;");
             getImage.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true);
-            getImage.visitInsn(Opcodes.ACONST_NULL);
+            getImage.visitVarInsn(Opcodes.ALOAD, 0);
+            getImage.visitFieldInsn(Opcodes.GETFIELD, IMAGE_RES_INTERNAL, "decodedResult", "Ljava/lang/Object;");
             getImage.visitInsn(Opcodes.ARETURN);
             getImage.visitMaxs(0, 0);
             getImage.visitEnd();
@@ -405,7 +622,7 @@ final class PredecodePriorityOrderTest {
             return cw.toByteArray();
         }
 
-        private static byte[] buildTextureManagerBytes() {
+        private static byte[] buildTextureManagerBytes(final boolean includeModeField) {
             final String groupDesc = "L" + TEXTURE_GROUP_INTERNAL + ";";
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
             cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, TEXTURE_MANAGER_INTERNAL, null, "java/lang/Object", null);
@@ -415,9 +632,20 @@ final class PredecodePriorityOrderTest {
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "textureList", groupDesc, null, null)
                     .visitEnd();
+            if (includeModeField) {
+                cw.visitField(
+                                Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL,
+                                "isTextureInputModelImageMode",
+                                "Ljava/lang/Boolean;",
+                                null,
+                                null)
+                        .visitEnd();
+            }
 
-            final MethodVisitor init = cw.visitMethod(
-                    Opcodes.ACC_PUBLIC, "<init>", "(Ljava/util/List;Ljava/util/List;" + groupDesc + ")V", null, null);
+            final String ctorDesc = includeModeField
+                    ? "(Ljava/util/List;Ljava/util/List;" + groupDesc + "Ljava/lang/Boolean;)V"
+                    : "(Ljava/util/List;Ljava/util/List;" + groupDesc + ")V";
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", ctorDesc, null, null);
             init.visitCode();
             init.visitVarInsn(Opcodes.ALOAD, 0);
             init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
@@ -430,6 +658,15 @@ final class PredecodePriorityOrderTest {
             init.visitVarInsn(Opcodes.ALOAD, 0);
             init.visitVarInsn(Opcodes.ALOAD, 3);
             init.visitFieldInsn(Opcodes.PUTFIELD, TEXTURE_MANAGER_INTERNAL, "textureList", groupDesc);
+            if (includeModeField) {
+                init.visitVarInsn(Opcodes.ALOAD, 0);
+                init.visitVarInsn(Opcodes.ALOAD, 4);
+                init.visitFieldInsn(
+                        Opcodes.PUTFIELD,
+                        TEXTURE_MANAGER_INTERNAL,
+                        "isTextureInputModelImageMode",
+                        "Ljava/lang/Boolean;");
+            }
             init.visitInsn(Opcodes.RETURN);
             init.visitMaxs(0, 0);
             init.visitEnd();
@@ -437,6 +674,101 @@ final class PredecodePriorityOrderTest {
             emitObjectFieldGetter(cw, TEXTURE_MANAGER_INTERNAL, "atlases", "getTextureAtlases", "Ljava/util/List;");
             emitObjectFieldGetter(cw, TEXTURE_MANAGER_INTERNAL, "modelImages", "getAllModelImages", "Ljava/util/List;");
             emitObjectFieldGetter(cw, TEXTURE_MANAGER_INTERNAL, "textureList", "getTextureList", groupDesc);
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] buildGTextureBytes() {
+            final String resDesc = "L" + IMAGE_RES_INTERNAL + ";";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, GTEXTURE_INTERNAL, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "srcImageResource", resDesc, null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "mipmapLevel", "I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "isPremultiplied", "Z", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + resDesc + "IZ)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, GTEXTURE_INTERNAL, "srcImageResource", resDesc);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ILOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, GTEXTURE_INTERNAL, "mipmapLevel", "I");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ILOAD, 3);
+            init.visitFieldInsn(Opcodes.PUTFIELD, GTEXTURE_INTERNAL, "isPremultiplied", "Z");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitObjectFieldGetter(cw, GTEXTURE_INTERNAL, "srcImageResource", "getSrcImageResource", resDesc);
+            emitIntFieldGetter(cw, GTEXTURE_INTERNAL, "mipmapLevel", "getMipmapLevel");
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] buildArtMeshBytes() {
+            final String extDesc = "L" + TEX_INPUT_EXT_INTERNAL + ";";
+            final String texDesc = "L" + GTEXTURE_INTERNAL + ";";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, ART_MESH_INTERNAL, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "ext", extDesc, null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "texture", texDesc, null, null)
+                    .visitEnd();
+
+            final MethodVisitor init =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + extDesc + texDesc + ")V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, ART_MESH_INTERNAL, "ext", extDesc);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, ART_MESH_INTERNAL, "texture", texDesc);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitObjectFieldGetter(cw, ART_MESH_INTERNAL, "ext", "getTextureInputExtension", extDesc);
+            emitObjectFieldGetter(cw, ART_MESH_INTERNAL, "texture", "getTexture", texDesc);
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] buildModelSourceBytes() {
+            final String mgrDesc = "L" + TEXTURE_MANAGER_INTERNAL + ";";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, MODEL_SOURCE_INTERNAL, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "textureManager", mgrDesc, null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "artMeshes", "Ljava/util/List;", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + mgrDesc + "Ljava/util/List;)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, MODEL_SOURCE_INTERNAL, "textureManager", mgrDesc);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, MODEL_SOURCE_INTERNAL, "artMeshes", "Ljava/util/List;");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitObjectFieldGetter(cw, MODEL_SOURCE_INTERNAL, "textureManager", "getTextureManager", mgrDesc);
+            emitObjectFieldGetter(cw, MODEL_SOURCE_INTERNAL, "artMeshes", "getAllArtMeshes", "Ljava/util/List;");
             cw.visitEnd();
             return cw.toByteArray();
         }

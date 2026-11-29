@@ -15,7 +15,9 @@ import java.awt.image.WritableRaster;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.ref.ReferenceQueue;
 import java.lang.ref.SoftReference;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.nio.Buffer;
@@ -24,7 +26,9 @@ import java.nio.ByteOrder;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -80,7 +84,15 @@ public final class DirectTextureUploadBridge {
     private static final int MAX_DIMENSION = 16_384;
     private static final long MAX_TOTAL_PIXELS = (long) MAX_DIMENSION * MAX_DIMENSION;
     static final int MAX_POOLED_BUFFER_BYTES = 67_108_864;
-    static final long PARALLEL_PIXEL_THRESHOLD = 4_194_304L;
+    static final long MAX_PREPACKED_CACHE_BYTES = 200L * 1024L * 1024L;
+    static final int MAX_SINGLE_PREPACK_BYTES = 32 * 1024 * 1024;
+    static final long PARALLEL_PIXEL_THRESHOLD = 524_288L;
+    private static final int HASH_PRIME = 31;
+    private static final int HASH_TRUE = 1231;
+    private static final int HASH_FALSE = 1237;
+    private static final int OFFSET_GREEN = 1;
+    private static final int OFFSET_BLUE = 2;
+    private static final int OFFSET_ALPHA = 3;
     static final int MIN_PARALLEL_ROWS = 64;
     private static final int MIN_ROWS_PER_SLICE = 16;
     private static final int SINGLE_CHUNK = 1;
@@ -132,11 +144,18 @@ public final class DirectTextureUploadBridge {
     private static final ArrayDeque<ByteBuffer> DIRECT_BUFFER_POOL = new ArrayDeque<>(MAX_POOLED_BUFFERS);
     private static final Object FALLBACK_LOCK = new Object();
     private static SoftReference<ByteBuffer> transientFallbackBuffer;
+    private static final Object PREPACK_CACHE_LOCK = new Object();
+    private static final Map<PrepackKey, ByteBuffer> PREPACK_CACHE = new HashMap<>();
+    private static final ReferenceQueue<BufferedImage> PREPACK_REF_QUEUE = new ReferenceQueue<>();
+    private static long prepackedCacheBytes;
+    private static long prepackCacheGeneration;
     private static final ThreadLocal<byte[]> ROW_SCRATCH = new ThreadLocal<>();
     private static final AtomicLong STRIPED_GL3_UPLOADS = new AtomicLong();
+    private static final AtomicLong DIRECT_GL3_SINGLE_UPLOADS = new AtomicLong();
     private static final AtomicLong OVERSIZED_DIRECT_ALLOCATIONS = new AtomicLong();
     private static final AtomicLong FALLBACK_BUFFER_REUSES = new AtomicLong();
     private static final AtomicLong PARALLEL_BAND_PACKS = new AtomicLong();
+    private static final AtomicLong PREPACK_CACHE_HITS = new AtomicLong();
     private static final AtomicInteger ACTIVE_GL_UPLOADS = new AtomicInteger();
     private static final Object GL_UPLOAD_IDLE_LOCK = new Object();
 
@@ -642,21 +661,27 @@ public final class DirectTextureUploadBridge {
             int outIdx = 0;
             for (int x = 0; x < srcW; x++) {
                 final int argb = pixels[rowStart + x];
-                final int a = (argb >>> SHIFT_ALPHA) & CHANNEL_MASK;
-                final int r = (argb >>> SHIFT_RED) & CHANNEL_MASK;
-                final int g = (argb >>> SHIFT_GREEN) & CHANNEL_MASK;
-                final int b = argb & CHANNEL_MASK;
-                if (alreadyPremultiplied) {
-                    row[outIdx++] = (byte) r;
-                    row[outIdx++] = (byte) g;
-                    row[outIdx++] = (byte) b;
+                final int a = argb >>> SHIFT_ALPHA;
+                if (a == 0) {
+                    row[outIdx] = 0;
+                    row[outIdx + OFFSET_GREEN] = 0;
+                    row[outIdx + OFFSET_BLUE] = 0;
+                    row[outIdx + OFFSET_ALPHA] = 0;
+                    outIdx += BYTES_PER_PIXEL;
+                } else if (a == MAX_CHANNEL_VALUE || alreadyPremultiplied) {
+                    row[outIdx] = (byte) (argb >>> SHIFT_RED);
+                    row[outIdx + OFFSET_GREEN] = (byte) (argb >>> SHIFT_GREEN);
+                    row[outIdx + OFFSET_BLUE] = (byte) argb;
+                    row[outIdx + OFFSET_ALPHA] = (byte) a;
+                    outIdx += BYTES_PER_PIXEL;
                 } else {
                     final byte[] lut = PREMUL_LUT[a];
-                    row[outIdx++] = lut[r];
-                    row[outIdx++] = lut[g];
-                    row[outIdx++] = lut[b];
+                    row[outIdx] = lut[(argb >>> SHIFT_RED) & CHANNEL_MASK];
+                    row[outIdx + OFFSET_GREEN] = lut[(argb >>> SHIFT_GREEN) & CHANNEL_MASK];
+                    row[outIdx + OFFSET_BLUE] = lut[argb & CHANNEL_MASK];
+                    row[outIdx + OFFSET_ALPHA] = (byte) a;
+                    outIdx += BYTES_PER_PIXEL;
                 }
-                row[outIdx++] = (byte) a;
             }
             if (dstW > srcW) {
                 Arrays.fill(row, outIdx, dstRowBytes, (byte) 0);
@@ -697,11 +722,26 @@ public final class DirectTextureUploadBridge {
                 final int b = pixels[srcIdx++] & CHANNEL_MASK;
                 final int g = pixels[srcIdx++] & CHANNEL_MASK;
                 final int r = pixels[srcIdx++] & CHANNEL_MASK;
-                final byte[] lut = PREMUL_LUT[a];
-                row[outIdx++] = lut[r];
-                row[outIdx++] = lut[g];
-                row[outIdx++] = lut[b];
-                row[outIdx++] = (byte) a;
+                if (a == 0) {
+                    row[outIdx] = 0;
+                    row[outIdx + OFFSET_GREEN] = 0;
+                    row[outIdx + OFFSET_BLUE] = 0;
+                    row[outIdx + OFFSET_ALPHA] = 0;
+                    outIdx += BYTES_PER_PIXEL;
+                } else if (a == MAX_CHANNEL_VALUE) {
+                    row[outIdx] = (byte) r;
+                    row[outIdx + OFFSET_GREEN] = (byte) g;
+                    row[outIdx + OFFSET_BLUE] = (byte) b;
+                    row[outIdx + OFFSET_ALPHA] = (byte) a;
+                    outIdx += BYTES_PER_PIXEL;
+                } else {
+                    final byte[] lut = PREMUL_LUT[a];
+                    row[outIdx] = lut[r];
+                    row[outIdx + OFFSET_GREEN] = lut[g];
+                    row[outIdx + OFFSET_BLUE] = lut[b];
+                    row[outIdx + OFFSET_ALPHA] = (byte) a;
+                    outIdx += BYTES_PER_PIXEL;
+                }
             }
             if (dstW > srcW) {
                 Arrays.fill(row, outIdx, dstRowBytes, (byte) 0);
@@ -752,7 +792,19 @@ public final class DirectTextureUploadBridge {
         enterGlUpload();
         try {
             final int requiredBytes = dstW * dstH * BYTES_PER_PIXEL;
-            if (requiredBytes > MAX_POOLED_BUFFER_BYTES && canUseStripedGl3(handles, gl3)) {
+            final boolean directGl3 = canUseStripedGl3(handles, gl3);
+            final ByteBuffer prepacked = tryConsumePrepackedRgba(image, dstW, dstH, flipY);
+            if (prepacked != null) {
+                try {
+                    if (directGl3) {
+                        return uploadSingleBufferGl3(handles, shader, gl3, dstW, dstH, mipmap, prepacked);
+                    }
+                    return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, prepacked);
+                } finally {
+                    returnDirectBuffer(prepacked);
+                }
+            }
+            if (requiredBytes > MAX_POOLED_BUFFER_BYTES && directGl3) {
                 return uploadStripedGl3(handles, shader, gl3, image, dstW, dstH, mipmap, flipY);
             }
             final ByteBuffer pooled = borrowDirectBuffer(requiredBytes);
@@ -763,43 +815,155 @@ public final class DirectTextureUploadBridge {
                 final ByteBuffer view = pooled.capacity() == requiredBytes
                         ? pooled
                         : pooled.slice().order(ByteOrder.nativeOrder());
-                final Object profile = handles.getGlProfile.invoke(gl3);
-                final Object textureData = handles.newTextureData.invoke(
-                        profile,
-                        GL_RGBA8,
-                        dstW,
-                        dstH,
-                        BORDER_ZERO,
-                        GL_RGBA,
-                        GL_UNSIGNED_BYTE,
-                        mipmap,
-                        false,
-                        false,
-                        (Buffer) view,
-                        null);
-                final Object texture = handles.newTexture.invoke(gl3, textureData);
-                if (handles.checkGlError != null) {
-                    handles.checkGlError.invoke(shader, gl3, MSG_CREATE_TEXTURE, false);
+                if (directGl3) {
+                    return uploadSingleBufferGl3(handles, shader, gl3, dstW, dstH, mipmap, view);
                 }
-                final boolean autoMipmap = (boolean) handles.isUsingAutoMipmapGeneration.invoke(texture);
-                final boolean isGl3 = (boolean) handles.isGl3.invoke(gl3);
-                if (mipmap && !autoMipmap && isGl3) {
-                    final int rawTexObj = (int) handles.getTextureObjectNoArg.invoke(texture);
-                    handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, rawTexObj);
-                    handles.glGenerateMipmap.invoke(gl3, GL_TEXTURE_2D);
-                    if (handles.checkGlError != null) {
-                        handles.checkGlError.invoke(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
-                    }
-                }
-                handles.enableTexture.invoke(texture, gl3);
-                handles.bindTexture.invoke(texture, gl3);
-                return (int) handles.getTextureObject.invoke(texture, gl3);
+                return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, view);
             } finally {
                 returnDirectBuffer(pooled);
             }
         } finally {
             exitGlUpload();
         }
+    }
+
+    private static int uploadViaTextureIo(
+            final JoglHandles handles,
+            final Object shader,
+            final Object gl3,
+            final int dstW,
+            final int dstH,
+            final boolean mipmap,
+            final ByteBuffer view)
+            throws Throwable {
+        final Object profile = handles.getGlProfile.invoke(gl3);
+        final Object textureData = handles.newTextureData.invoke(
+                profile,
+                GL_RGBA8,
+                dstW,
+                dstH,
+                BORDER_ZERO,
+                GL_RGBA,
+                GL_UNSIGNED_BYTE,
+                mipmap,
+                false,
+                false,
+                (Buffer) view,
+                null);
+        final Object texture = handles.newTexture.invoke(gl3, textureData);
+        if (handles.checkGlError != null) {
+            handles.checkGlError.invoke(shader, gl3, MSG_CREATE_TEXTURE, false);
+        }
+        final boolean autoMipmap = (boolean) handles.isUsingAutoMipmapGeneration.invoke(texture);
+        final boolean isGl3 = (boolean) handles.isGl3.invoke(gl3);
+        if (mipmap && !autoMipmap && isGl3) {
+            final int rawTexObj = (int) handles.getTextureObjectNoArg.invoke(texture);
+            handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, rawTexObj);
+            handles.glGenerateMipmap.invoke(gl3, GL_TEXTURE_2D);
+            if (handles.checkGlError != null) {
+                handles.checkGlError.invoke(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
+            }
+        }
+        handles.enableTexture.invoke(texture, gl3);
+        handles.bindTexture.invoke(texture, gl3);
+        return (int) handles.getTextureObject.invoke(texture, gl3);
+    }
+
+    private static int uploadSingleBufferGl3(
+            final JoglHandles handles,
+            final Object shader,
+            final Object gl3,
+            final int dstW,
+            final int dstH,
+            final boolean mipmap,
+            final ByteBuffer pixels)
+            throws Throwable {
+        final int[] texIds = new int[TEX_COUNT_ONE];
+        handles.glGenTextures.invoke(gl3, TEX_COUNT_ONE, texIds, ZERO_OFFSET);
+        final int texId = texIds[ZERO_OFFSET];
+        if (texId <= 0) {
+            throw new IllegalStateException("glGenTextures returned invalid texture id: " + texId);
+        }
+        try {
+            handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, texId);
+            final int[] prevAlignment = new int[TEX_COUNT_ONE];
+            handles.glGetIntegerv.invoke(gl3, GL_UNPACK_ALIGNMENT, prevAlignment, ZERO_OFFSET);
+            final boolean isGl2Gl3 = handles.isGl2Gl3 != null && (boolean) handles.isGl2Gl3.invoke(gl3);
+            int[] prevRowLength = null;
+            int[] prevSkipRows = null;
+            int[] prevSkipPixels = null;
+            if (isGl2Gl3) {
+                prevRowLength = new int[TEX_COUNT_ONE];
+                prevSkipRows = new int[TEX_COUNT_ONE];
+                prevSkipPixels = new int[TEX_COUNT_ONE];
+                handles.glGetIntegerv.invoke(gl3, GL_UNPACK_ROW_LENGTH, prevRowLength, ZERO_OFFSET);
+                handles.glGetIntegerv.invoke(gl3, GL_UNPACK_SKIP_ROWS, prevSkipRows, ZERO_OFFSET);
+                handles.glGetIntegerv.invoke(gl3, GL_UNPACK_SKIP_PIXELS, prevSkipPixels, ZERO_OFFSET);
+            }
+            try {
+                handles.glPixelStorei.invoke(gl3, GL_UNPACK_ALIGNMENT, UNPACK_ALIGNMENT_ONE);
+                if (isGl2Gl3) {
+                    handles.glPixelStorei.invoke(gl3, GL_UNPACK_ROW_LENGTH, UNPACK_ZERO);
+                    handles.glPixelStorei.invoke(gl3, GL_UNPACK_SKIP_ROWS, UNPACK_ZERO);
+                    handles.glPixelStorei.invoke(gl3, GL_UNPACK_SKIP_PIXELS, UNPACK_ZERO);
+                }
+                handles.glTexImage2D.invoke(
+                        gl3,
+                        GL_TEXTURE_2D,
+                        MIP_LEVEL_BASE,
+                        GL_RGBA8,
+                        dstW,
+                        dstH,
+                        BORDER_ZERO,
+                        GL_RGBA,
+                        GL_UNSIGNED_BYTE,
+                        (Buffer) pixels);
+            } finally {
+                restoreUnpackState(
+                        handles,
+                        gl3,
+                        prevAlignment[ZERO_OFFSET],
+                        isGl2Gl3,
+                        prevRowLength,
+                        prevSkipRows,
+                        prevSkipPixels);
+            }
+            finalizeDirectGl3Texture(handles, shader, gl3, texId, mipmap);
+            DIRECT_GL3_SINGLE_UPLOADS.incrementAndGet();
+            return texId;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            cleanupFailedTexture(handles, gl3, texIds, failure);
+            throw failure;
+        }
+    }
+
+    private static void finalizeDirectGl3Texture(
+            final JoglHandles handles, final Object shader, final Object gl3, final int texId, final boolean mipmap)
+            throws Throwable {
+        final int minFilter = mipmap ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR;
+        handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
+        handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        final boolean clampToEdge = (boolean) handles.isExtensionAvailable.invoke(gl3, EXT_GL_VERSION_1_2)
+                || !(boolean) handles.isGl2.invoke(gl3);
+        final int wrapMode = clampToEdge ? GL_CLAMP_TO_EDGE : GL_CLAMP;
+        handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapMode);
+        handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapMode);
+        if (handles.checkGlError != null) {
+            handles.checkGlError.invoke(shader, gl3, MSG_CREATE_TEXTURE, false);
+        }
+        if (mipmap) {
+            handles.glGenerateMipmap.invoke(gl3, GL_TEXTURE_2D);
+            if (handles.checkGlError != null) {
+                handles.checkGlError.invoke(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
+            }
+        }
+        // Match JOGL Texture.enable(gl) / bind(gl): enable only outside core profile, leave texture bound.
+        final boolean isGlCore = handles.isGlCore != null && (boolean) handles.isGlCore.invoke(gl3);
+        if (!isGlCore && handles.glEnable != null) {
+            handles.glEnable.invoke(gl3, GL_TEXTURE_2D);
+        }
+        handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, texId);
     }
 
     private static boolean canUseStripedGl3(final JoglHandles handles, final Object gl3) throws Throwable {
@@ -843,32 +1007,11 @@ public final class DirectTextureUploadBridge {
                     GL_UNSIGNED_BYTE,
                     (Buffer) null);
             uploadStripedBandsWithSavedUnpackState(handles, gl3, image, dstW, dstH, stripRows, stripBufferBytes, flipY);
-            final int minFilter = mipmap ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR;
-            handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
-            handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            final boolean clampToEdge = (boolean) handles.isExtensionAvailable.invoke(gl3, EXT_GL_VERSION_1_2)
-                    || !(boolean) handles.isGl2.invoke(gl3);
-            final int wrapMode = clampToEdge ? GL_CLAMP_TO_EDGE : GL_CLAMP;
-            handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapMode);
-            handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapMode);
-            if (handles.checkGlError != null) {
-                handles.checkGlError.invoke(shader, gl3, MSG_CREATE_TEXTURE, false);
-            }
-            if (mipmap) {
-                handles.glGenerateMipmap.invoke(gl3, GL_TEXTURE_2D);
-                if (handles.checkGlError != null) {
-                    handles.checkGlError.invoke(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
-                }
-            }
-            // Match JOGL Texture.enable(gl) / bind(gl): enable only outside core profile, leave texture bound.
-            final boolean isGlCore = handles.isGlCore != null && (boolean) handles.isGlCore.invoke(gl3);
-            if (!isGlCore && handles.glEnable != null) {
-                handles.glEnable.invoke(gl3, GL_TEXTURE_2D);
-            }
-            handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, texId);
+            finalizeDirectGl3Texture(handles, shader, gl3, texId, mipmap);
             STRIPED_GL3_UPLOADS.incrementAndGet();
             return texId;
         } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             cleanupFailedTexture(handles, gl3, texIds, failure);
             throw failure;
         }
@@ -1021,6 +1164,131 @@ public final class DirectTextureUploadBridge {
     }
 
     /**
+     * Packs an active texture image into premultiplied RGBA bytes off the GL thread and caches it
+     * within the bounded pre-pack budget for single-use GL upload consumption.
+     *
+     * @param image decoded source image
+     * @param dstW target texture width including mipmap padding
+     * @param dstH target texture height including mipmap padding
+     * @param flipY whether rows must be vertically inverted
+     */
+    public static void offerPrepackedRgba(
+            final BufferedImage image, final int dstW, final int dstH, final boolean flipY) {
+        if (image == null || dstW <= 0 || dstH <= 0) {
+            return;
+        }
+        final int srcW = image.getWidth();
+        final int srcH = image.getHeight();
+        if (!isPackableLayout(image, srcW, srcH, dstW, dstH)) {
+            return;
+        }
+        final long requiredLong = (long) dstW * dstH * BYTES_PER_PIXEL;
+        if (requiredLong <= 0L || requiredLong > MAX_SINGLE_PREPACK_BYTES) {
+            return;
+        }
+        final int requiredBytes = (int) requiredLong;
+        final PrepackKey lookupKey = new PrepackKey(image, dstW, dstH, flipY, null);
+        final long reservedGeneration;
+        synchronized (PREPACK_CACHE_LOCK) {
+            expungeStalePrepackEntries();
+            if (PREPACK_CACHE.containsKey(lookupKey)) {
+                return;
+            }
+            if (prepackedCacheBytes + requiredBytes > MAX_PREPACKED_CACHE_BYTES) {
+                return;
+            }
+            prepackedCacheBytes += requiredBytes;
+            reservedGeneration = prepackCacheGeneration;
+        }
+
+        boolean committed = false;
+        try {
+            final ByteBuffer buffer = ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder());
+            if (!packRgbaPremultipliedBand(image, dstW, dstH, ZERO_OFFSET, dstH, flipY, buffer, null, false)) {
+                return;
+            }
+            synchronized (PREPACK_CACHE_LOCK) {
+                if (prepackCacheGeneration != reservedGeneration) {
+                    return;
+                }
+                expungeStalePrepackEntries();
+                if (PREPACK_CACHE.containsKey(lookupKey)) {
+                    return;
+                }
+                PREPACK_CACHE.put(new PrepackKey(image, dstW, dstH, flipY, PREPACK_REF_QUEUE), buffer);
+                committed = true;
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        } finally {
+            if (!committed) {
+                synchronized (PREPACK_CACHE_LOCK) {
+                    if (prepackCacheGeneration == reservedGeneration) {
+                        prepackedCacheBytes = Math.max(0L, prepackedCacheBytes - requiredBytes);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Atomically removes and returns a pre-packed premultiplied RGBA buffer matching the image
+     * identity and target layout, or {@code null} on cache miss.
+     *
+     * @param image decoded source image
+     * @param dstW target texture width including mipmap padding
+     * @param dstH target texture height including mipmap padding
+     * @param flipY whether rows are vertically inverted
+     * @return direct {@code ByteBuffer} positioned at {@code 0} with limit {@code dstW * dstH * 4},
+     *     or {@code null}
+     */
+    public static ByteBuffer tryConsumePrepackedRgba(
+            final BufferedImage image, final int dstW, final int dstH, final boolean flipY) {
+        if (image == null || dstW <= 0 || dstH <= 0) {
+            return null;
+        }
+        final ByteBuffer cached;
+        synchronized (PREPACK_CACHE_LOCK) {
+            expungeStalePrepackEntries();
+            if (PREPACK_CACHE.isEmpty()) {
+                return null;
+            }
+            cached = PREPACK_CACHE.remove(new PrepackKey(image, dstW, dstH, flipY, null));
+            if (cached == null) {
+                return null;
+            }
+            prepackedCacheBytes = Math.max(0L, prepackedCacheBytes - cached.capacity());
+        }
+        cached.position(ZERO_OFFSET).limit(cached.capacity());
+        PREPACK_CACHE_HITS.incrementAndGet();
+        return cached;
+    }
+
+    /**
+     * Drops all unconsumed pre-packed RGBA buffers and resets the pre-pack cache byte budget.
+     */
+    public static void clearPrepackedCache() {
+        synchronized (PREPACK_CACHE_LOCK) {
+            PREPACK_CACHE.clear();
+            while (PREPACK_REF_QUEUE.poll() != null) {
+                // Drain stale weak keys.
+            }
+            prepackedCacheBytes = 0L;
+            prepackCacheGeneration++;
+        }
+    }
+
+    private static void expungeStalePrepackEntries() {
+        PrepackKey stale;
+        while ((stale = (PrepackKey) PREPACK_REF_QUEUE.poll()) != null) {
+            final ByteBuffer removed = PREPACK_CACHE.remove(stale);
+            if (removed != null) {
+                prepackedCacheBytes = Math.max(0L, prepackedCacheBytes - removed.capacity());
+            }
+        }
+    }
+
+    /**
      * Releases any transient oversized fallback buffer held outside the 64 MiB buffer pool.
      */
     public static void clearTransientFallbackBuffer() {
@@ -1031,6 +1299,21 @@ public final class DirectTextureUploadBridge {
 
     static long stripedGl3UploadCount() {
         return STRIPED_GL3_UPLOADS.get();
+    }
+
+    static long directGl3SingleUploadCount() {
+        return DIRECT_GL3_SINGLE_UPLOADS.get();
+    }
+
+    static long prepackedCacheHitCount() {
+        return PREPACK_CACHE_HITS.get();
+    }
+
+    static long prepackedCacheBytes() {
+        synchronized (PREPACK_CACHE_LOCK) {
+            expungeStalePrepackEntries();
+            return prepackedCacheBytes;
+        }
     }
 
     static long oversizedDirectAllocationCount() {
@@ -1345,6 +1628,52 @@ public final class DirectTextureUploadBridge {
             // Optional diagnostic error check method not present on mock targets.
         }
         return null;
+    }
+
+    private static final class PrepackKey extends WeakReference<BufferedImage> {
+
+        private final int dstW;
+        private final int dstH;
+        private final boolean flipY;
+        private final int hashCode;
+
+        private PrepackKey(
+                final BufferedImage image,
+                final int dstW,
+                final int dstH,
+                final boolean flipY,
+                final ReferenceQueue<BufferedImage> queue) {
+            super(image, queue);
+            this.dstW = dstW;
+            this.dstH = dstH;
+            this.flipY = flipY;
+            int hash = System.identityHashCode(image);
+            hash = HASH_PRIME * hash + dstW;
+            hash = HASH_PRIME * hash + dstH;
+            hash = HASH_PRIME * hash + (flipY ? HASH_TRUE : HASH_FALSE);
+            this.hashCode = hash;
+        }
+
+        @Override
+        public int hashCode() {
+            return this.hashCode;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof PrepackKey candidate)) {
+                return false;
+            }
+            if (this.dstW != candidate.dstW || this.dstH != candidate.dstH || this.flipY != candidate.flipY) {
+                return false;
+            }
+            final BufferedImage left = this.get();
+            final BufferedImage right = candidate.get();
+            return left != null && left == right;
+        }
     }
 
     @FunctionalInterface
