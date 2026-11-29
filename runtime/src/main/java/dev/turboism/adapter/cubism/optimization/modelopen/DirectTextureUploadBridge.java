@@ -84,9 +84,11 @@ public final class DirectTextureUploadBridge {
     private static final int MAX_DIMENSION = 16_384;
     private static final long MAX_TOTAL_PIXELS = (long) MAX_DIMENSION * MAX_DIMENSION;
     static final int MAX_POOLED_BUFFER_BYTES = 67_108_864;
-    static final long MAX_PREPACKED_CACHE_BYTES = 200L * 1024L * 1024L;
-    static final int MAX_SINGLE_PREPACK_BYTES = 32 * 1024 * 1024;
-    static final long PARALLEL_PIXEL_THRESHOLD = 524_288L;
+    static final long MAX_PREPACKED_CACHE_BYTES = 192L * 1024L * 1024L;
+    // Keep pre-packed heap buffers at or below 1 MiB to avoid G1 humongous old-generation allocations;
+    // larger textures (>= 262,144 pixels) pack in parallel directly into the pooled direct buffer.
+    static final int MAX_SINGLE_PREPACK_BYTES = 1_048_576;
+    static final long PARALLEL_PIXEL_THRESHOLD = 262_144L;
     private static final int HASH_PRIME = 31;
     private static final int HASH_TRUE = 1231;
     private static final int HASH_FALSE = 1237;
@@ -795,13 +797,30 @@ public final class DirectTextureUploadBridge {
             final boolean directGl3 = canUseStripedGl3(handles, gl3);
             final ByteBuffer prepacked = tryConsumePrepackedRgba(image, dstW, dstH, flipY);
             if (prepacked != null) {
-                try {
-                    if (directGl3) {
-                        return uploadSingleBufferGl3(handles, shader, gl3, dstW, dstH, mipmap, prepacked);
+                if (prepacked.isDirect()) {
+                    try {
+                        if (directGl3) {
+                            return uploadSingleBufferGl3(handles, shader, gl3, dstW, dstH, mipmap, prepacked);
+                        }
+                        return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, prepacked);
+                    } finally {
+                        returnDirectBuffer(prepacked);
                     }
-                    return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, prepacked);
+                }
+                final ByteBuffer pooled = borrowDirectBuffer(requiredBytes);
+                try {
+                    pooled.clear();
+                    pooled.put(prepacked);
+                    pooled.flip();
+                    final ByteBuffer view = pooled.capacity() == requiredBytes
+                            ? pooled
+                            : pooled.slice().order(ByteOrder.nativeOrder());
+                    if (directGl3) {
+                        return uploadSingleBufferGl3(handles, shader, gl3, dstW, dstH, mipmap, view);
+                    }
+                    return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, view);
                 } finally {
-                    returnDirectBuffer(prepacked);
+                    returnDirectBuffer(pooled);
                 }
             }
             if (requiredBytes > MAX_POOLED_BUFFER_BYTES && directGl3) {
@@ -1203,7 +1222,7 @@ public final class DirectTextureUploadBridge {
 
         boolean committed = false;
         try {
-            final ByteBuffer buffer = ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder());
+            final ByteBuffer buffer = ByteBuffer.allocate(requiredBytes);
             if (!packRgbaPremultipliedBand(image, dstW, dstH, ZERO_OFFSET, dstH, flipY, buffer, null, false)) {
                 return;
             }
