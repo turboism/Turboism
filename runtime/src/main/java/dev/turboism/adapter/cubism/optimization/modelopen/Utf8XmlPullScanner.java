@@ -5,6 +5,7 @@ import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.UUID;
 
 /**
  * Seekable UTF-8 XML pull scanner over an in-memory byte array with direct numeric array parsing
@@ -96,6 +97,28 @@ final class Utf8XmlPullScanner {
 
     private static final int RADIX_TEN = 10;
     private static final int RADIX_HEX = 16;
+    private static final int UUID_CANONICAL_LENGTH = 36;
+    private static final int UUID_DASH_0 = 8;
+    private static final int UUID_DASH_1 = 13;
+    private static final int UUID_DASH_2 = 18;
+    private static final int UUID_DASH_3 = 23;
+    private static final int UUID_SEG_0_START = 0;
+    private static final int UUID_SEG_0_LEN = 8;
+    private static final int UUID_SEG_1_START = 9;
+    private static final int UUID_SEG_1_LEN = 4;
+    private static final int UUID_SEG_2_START = 14;
+    private static final int UUID_SEG_2_LEN = 4;
+    private static final int UUID_SEG_3_START = 19;
+    private static final int UUID_SEG_3_LEN = 4;
+    private static final int UUID_SEG_4_START = 24;
+    private static final int UUID_SEG_4_LEN = 12;
+    private static final int UUID_SHIFT_32 = 32;
+    private static final int UUID_SHIFT_16 = 16;
+    private static final int UUID_SHIFT_48 = 48;
+    private static final int HEX_NIBBLE_BITS = 4;
+    private static final int HEX_TABLE_SIZE = 128;
+    private static final byte HEX_INVALID = -1;
+    private static final byte[] HEX_NIBBLE_TABLE = buildHexNibbleTable();
     private static final int MAX_EXACT_DOUBLE_DIGITS = 15;
     private static final int MAX_EXACT_POW10 = 22;
     private static final int MAX_EXPLICIT_EXP_GUARD = MAX_EXACT_POW10 * RADIX_TEN;
@@ -1688,6 +1711,61 @@ final class Utf8XmlPullScanner {
         if (!UTF8_CANONICAL.equals(encoding) && !UTF8_COMPACT.equals(encoding)) {
             throw new StreamingAbortException("Unsupported XML encoding: " + encoding);
         }
+    }
+
+    /**
+     * Parses a canonical 36-character ASCII UUID without intermediate substring allocations,
+     * falling back to {@link UUID#fromString(String)} for non-canonical formats.
+     */
+    static UUID parseUuidFast(final String raw) {
+        if (raw.length() == UUID_CANONICAL_LENGTH
+                && raw.charAt(UUID_DASH_0) == '-'
+                && raw.charAt(UUID_DASH_1) == '-'
+                && raw.charAt(UUID_DASH_2) == '-'
+                && raw.charAt(UUID_DASH_3) == '-') {
+            final long seg0 = parseHexSegment(raw, UUID_SEG_0_START, UUID_SEG_0_LEN);
+            final long seg1 = parseHexSegment(raw, UUID_SEG_1_START, UUID_SEG_1_LEN);
+            final long seg2 = parseHexSegment(raw, UUID_SEG_2_START, UUID_SEG_2_LEN);
+            final long seg3 = parseHexSegment(raw, UUID_SEG_3_START, UUID_SEG_3_LEN);
+            final long seg4 = parseHexSegment(raw, UUID_SEG_4_START, UUID_SEG_4_LEN);
+            if ((seg0 | seg1 | seg2 | seg3 | seg4) >= 0L) {
+                final long msb = (seg0 << UUID_SHIFT_32) | (seg1 << UUID_SHIFT_16) | seg2;
+                final long lsb = (seg3 << UUID_SHIFT_48) | seg4;
+                return new UUID(msb, lsb);
+            }
+        }
+        return UUID.fromString(raw);
+    }
+
+    private static long parseHexSegment(final String raw, final int start, final int count) {
+        long value = 0L;
+        for (int i = 0; i < count; i++) {
+            final char c = raw.charAt(start + i);
+            if (c >= HEX_TABLE_SIZE) {
+                return HEX_INVALID;
+            }
+            final int nibble = HEX_NIBBLE_TABLE[c];
+            if (nibble < 0) {
+                return HEX_INVALID;
+            }
+            value = (value << HEX_NIBBLE_BITS) | nibble;
+        }
+        return value;
+    }
+
+    private static byte[] buildHexNibbleTable() {
+        final byte[] table = new byte[HEX_TABLE_SIZE];
+        Arrays.fill(table, HEX_INVALID);
+        for (int c = '0'; c <= '9'; c++) {
+            table[c] = (byte) (c - '0');
+        }
+        for (int c = 'a'; c <= 'f'; c++) {
+            table[c] = (byte) (c - 'a' + RADIX_TEN);
+        }
+        for (int c = 'A'; c <= 'F'; c++) {
+            table[c] = (byte) (c - 'A' + RADIX_TEN);
+        }
+        return table;
     }
 
     private static double[] buildPow10Table() {
