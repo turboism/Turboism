@@ -11,6 +11,7 @@ import static org.objectweb.asm.Opcodes.ACC_FINAL;
 import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
 import static org.objectweb.asm.Opcodes.ACC_SUPER;
+import static org.objectweb.asm.Opcodes.ACONST_NULL;
 import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ARETURN;
 import static org.objectweb.asm.Opcodes.ASM9;
@@ -70,7 +71,12 @@ final class DeserializeFastOptimizationTest {
     private static final String CREATE_INSTANCE_NAME = "createInstance";
     private static final String TRY_SET_MUTABLE_NAME = "trySetMutableProperty";
     private static final String TRY_SET_FIELD_NAME = "trySetBackingField";
+    private static final String SYNTHETIC_MODELING_CTRL = "com/live2d/cubism/appCtrlImpl/ar";
+    private static final String SYNTHETIC_MODELING_CTRL_INNER = "com/live2d/cubism/appCtrlImpl/ar$1";
+    private static final String SYNTHETIC_OTHER_CTRL = "com/live2d/cubism/appCtrlImpl/O";
+    private static final String UNRELATED_METHOD_NAME = "other";
     private static final int EXPECTED_RAW_GC_CALLS = 4;
+    private static final int EXPECTED_MODELING_CTRL_GC_CALLS = 2;
     private static final int CUSTOM_SETTER_INPUT = 7;
     private static final int CUSTOM_SETTER_MULTIPLIER = 3;
     private static final int FIELD_ASSIGN_VALUE = 42;
@@ -111,6 +117,48 @@ final class DeserializeFastOptimizationTest {
                 DeserializeReflectFastPatcher.PROPERTY_SET_INTERNAL_NAME, null, emptyClass));
         assertNull(DeserializeReflectFastPatcher.tryPatch(
                 DeserializeReflectFastPatcher.CLASS_SERIALIZER_INTERNAL_NAME, null, emptyClass));
+    }
+
+    @Test
+    void elidesSystemGcInModelingDocumentOpenControllerOnly() {
+        assertTrue(DeserializeGcElisionPatcher.isCandidateTarget(DeserializeGcElisionPatcher.TARGET_INTERNAL_NAME));
+        assertTrue(DeserializeGcElisionPatcher.isCandidateTarget(SYNTHETIC_MODELING_CTRL));
+        assertFalse(DeserializeGcElisionPatcher.isCandidateTarget(SYNTHETIC_MODELING_CTRL_INNER));
+        assertFalse(DeserializeGcElisionPatcher.isCandidateTarget("com/example/Dummy"));
+
+        final byte[] rawController = buildSyntheticModelingDocController(SYNTHETIC_MODELING_CTRL, true);
+        assertEquals(
+                EXPECTED_MODELING_CTRL_GC_CALLS,
+                countGcCallsInMethod(
+                        rawController,
+                        DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_NAME,
+                        DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_DESC));
+        assertEquals(1, countGcCallsInMethod(rawController, UNRELATED_METHOD_NAME, VOID_DESC));
+        assertEquals(
+                1,
+                countGcCallsInMethod(
+                        rawController, DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_NAME, VOID_DESC));
+
+        final byte[] patched = DeserializeGcElisionPatcher.tryPatch(SYNTHETIC_MODELING_CTRL, null, rawController);
+        assertNotNull(patched, "Expected modeling document open controller to be patched");
+        assertEquals(
+                0,
+                countGcCallsInMethod(
+                        patched,
+                        DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_NAME,
+                        DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_DESC));
+        assertEquals(1, countGcCallsInMethod(patched, UNRELATED_METHOD_NAME, VOID_DESC));
+        assertEquals(
+                1, countGcCallsInMethod(patched, DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_NAME, VOID_DESC));
+        assertNull(
+                DeserializeGcElisionPatcher.tryPatch(SYNTHETIC_MODELING_CTRL, null, patched),
+                "Expected modeling document open controller patcher to be idempotent");
+
+        final byte[] nonMatchingCtrl = buildSyntheticModelingDocController(SYNTHETIC_OTHER_CTRL, false);
+        assertNull(DeserializeGcElisionPatcher.tryPatch(SYNTHETIC_OTHER_CTRL, null, nonMatchingCtrl));
+
+        final byte[] innerCtrl = buildSyntheticModelingDocController(SYNTHETIC_MODELING_CTRL_INNER, true);
+        assertNull(DeserializeGcElisionPatcher.tryPatch(SYNTHETIC_MODELING_CTRL_INNER, null, innerCtrl));
     }
 
     @Test
@@ -296,6 +344,97 @@ final class DeserializeFastOptimizationTest {
                         },
                         ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return count[0];
+    }
+
+    private static int countGcCallsInMethod(
+            final byte[] bytecode, final String targetMethodName, final String targetMethodDesc) {
+        final int[] count = new int[1];
+        new ClassReader(bytecode)
+                .accept(
+                        new ClassVisitor(ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String desc,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if (!targetMethodName.equals(name) || !targetMethodDesc.equals(desc)) {
+                                    return null;
+                                }
+                                return new MethodVisitor(ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String methodName,
+                                            final String methodDesc,
+                                            final boolean isInterface) {
+                                        if (opcode == INVOKESTATIC
+                                                && SYSTEM_OWNER.equals(owner)
+                                                && GC_NAME.equals(methodName)
+                                                && VOID_DESC.equals(methodDesc)) {
+                                            count[0]++;
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return count[0];
+    }
+
+    private static byte[] buildSyntheticModelingDocController(
+            final String internalName, final boolean includeOpenMethod) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC | ACC_SUPER, internalName, null, "java/lang/Object", null);
+
+        final MethodVisitor init = cw.visitMethod(ACC_PUBLIC, "<init>", VOID_DESC, null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", VOID_DESC, false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        if (includeOpenMethod) {
+            final MethodVisitor openMethod = cw.visitMethod(
+                    ACC_PUBLIC | ACC_STATIC,
+                    DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_NAME,
+                    DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_DESC,
+                    null,
+                    null);
+            openMethod.visitCode();
+            openMethod.visitMethodInsn(INVOKESTATIC, SYSTEM_OWNER, GC_NAME, VOID_DESC, false);
+            openMethod.visitMethodInsn(INVOKESTATIC, SYSTEM_OWNER, GC_NAME, VOID_DESC, false);
+            openMethod.visitInsn(ACONST_NULL);
+            openMethod.visitInsn(ARETURN);
+            openMethod.visitMaxs(0, 0);
+            openMethod.visitEnd();
+        }
+
+        final MethodVisitor unrelatedOverload = cw.visitMethod(
+                ACC_PUBLIC | ACC_STATIC,
+                DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_NAME,
+                VOID_DESC,
+                null,
+                null);
+        unrelatedOverload.visitCode();
+        unrelatedOverload.visitMethodInsn(INVOKESTATIC, SYSTEM_OWNER, GC_NAME, VOID_DESC, false);
+        unrelatedOverload.visitInsn(RETURN);
+        unrelatedOverload.visitMaxs(0, 0);
+        unrelatedOverload.visitEnd();
+
+        final MethodVisitor unrelatedMethod =
+                cw.visitMethod(ACC_PUBLIC | ACC_STATIC, UNRELATED_METHOD_NAME, VOID_DESC, null, null);
+        unrelatedMethod.visitCode();
+        unrelatedMethod.visitMethodInsn(INVOKESTATIC, SYSTEM_OWNER, GC_NAME, VOID_DESC, false);
+        unrelatedMethod.visitInsn(RETURN);
+        unrelatedMethod.visitMaxs(0, 0);
+        unrelatedMethod.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     private static boolean methodCallsTarget(
