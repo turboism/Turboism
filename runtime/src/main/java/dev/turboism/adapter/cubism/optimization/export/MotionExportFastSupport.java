@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -480,9 +481,14 @@ public final class MotionExportFastSupport {
             try {
                 final Object decoded = decodeHandle.invoke(rawJson);
                 return (String) encodeHandle.invoke(decoded, true);
-            } catch (final RuntimeException | Error ex) {
-                throw ex;
             } catch (final Throwable ex) {
+                FatalErrors.rethrowIfFatal(ex);
+                if (ex instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                if (ex instanceof Error error) {
+                    throw error;
+                }
                 throw new RuntimeException(ex);
             }
         }

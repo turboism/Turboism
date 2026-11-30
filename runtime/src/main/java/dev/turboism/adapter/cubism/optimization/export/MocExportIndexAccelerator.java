@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.ByteArrayOutputStream;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -196,6 +197,7 @@ public final class MocExportIndexAccelerator {
             }
             return (List<?>) getSources.invoke(sourceSet);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             rethrowUnchecked(failure);
             return null;
         }
@@ -210,6 +212,7 @@ public final class MocExportIndexAccelerator {
         try {
             return (List<?>) handle.invoke(modelSource);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             rethrowUnchecked(failure);
             return null;
         }
@@ -227,6 +230,7 @@ public final class MocExportIndexAccelerator {
         try {
             return handle.invoke(element);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             rethrowUnchecked(failure);
             return null;
         }
