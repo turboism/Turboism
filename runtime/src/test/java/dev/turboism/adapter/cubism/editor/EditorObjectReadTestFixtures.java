@@ -846,25 +846,37 @@ public final class EditorObjectReadTestFixtures {
         }
     }
 
-    public static final class ArtMesh {
+    public interface MirrorForms {
+        Form calculatedForm();
+
+        Form interpolatedForm();
+
+        static Object detachedForm(final Object original, final Object context, final int flags, final Object unused) {
+            if (original instanceof WarpForm warp) {
+                final WarpForm copy = new WarpForm(new Failures());
+                copy.positions = warp.positions();
+                return copy;
+            }
+            final ArtMeshForm copy = new ArtMeshForm(new Failures());
+            copy.positions = ((ArtMeshForm) original).positions();
+            return copy;
+        }
+    }
+
+    public static final class ArtMesh implements MirrorForms {
         final ArtMeshSource source;
         final ArtMeshForm form;
         final ArtMeshForm calculated = new ArtMeshForm(new Failures());
 
+        @Override
         public ArtMeshForm calculatedForm() {
             assertTrue(javax.swing.SwingUtilities.isEventDispatchThread());
             return calculated;
         }
 
+        @Override
         public ArtMeshForm interpolatedForm() {
             return form;
-        }
-
-        public static Object detachedForm(
-                final Object original, final Object context, final int flags, final Object unused) {
-            final ArtMeshForm copy = new ArtMeshForm(new Failures());
-            copy.positions = ((ArtMeshForm) original).positions();
-            return copy;
         }
 
         ArtMesh(final ArtMeshSource source) {
@@ -976,29 +988,47 @@ public final class EditorObjectReadTestFixtures {
         }
     }
 
-    public static final class Warp extends Deformer {
+    public static final class Warp extends Deformer implements MirrorForms {
+        private static final int LEFT_EDGE_Y = 1;
         private static final int RIGHT_EDGE_Y = 3;
+
+        WarpForm interpolated;
+        WarpForm calculated;
 
         Warp(final WarpSource source) {
             super(source, new WarpForm(source.failures));
             source.forms.add(form);
         }
 
+        @Override
+        public WarpForm interpolatedForm() {
+            return interpolated == null ? (WarpForm) form : interpolated;
+        }
+
+        @Override
+        public WarpForm calculatedForm() {
+            return calculated == null ? (WarpForm) form : calculated;
+        }
+
         public void toCanvas(
                 final float[] input, final float[] output, final int count, final int offset, final int stride) {
-            final float shear = ((WarpForm) form).positions[RIGHT_EDGE_Y];
+            final float[] grid = calculatedForm().positions;
+            final float originY = grid[LEFT_EDGE_Y];
+            final float shear = grid[RIGHT_EDGE_Y] - originY;
             for (int index = offset; index < offset + count * stride; index += stride) {
                 output[index] = input[index];
-                output[index + 1] = input[index + 1] + input[index] * shear;
+                output[index + 1] = input[index + 1] + originY + input[index] * shear;
             }
         }
 
         public void toLocal(
                 final float[] input, final float[] output, final int count, final int offset, final int stride) {
-            final float shear = ((WarpForm) form).positions[RIGHT_EDGE_Y];
+            final float[] grid = calculatedForm().positions;
+            final float originY = grid[LEFT_EDGE_Y];
+            final float shear = grid[RIGHT_EDGE_Y] - originY;
             for (int index = offset; index < offset + count * stride; index += stride) {
                 output[index] = input[index];
-                output[index + 1] = input[index + 1] - input[index] * shear;
+                output[index + 1] = input[index + 1] - originY - input[index] * shear;
             }
         }
     }

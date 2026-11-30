@@ -44,6 +44,8 @@ class EditorObjectReadAccessTest {
     private static final float[] GLUED_MESH_POSITIONS = {1, 0, 0, 0, 0, 1};
     private static final int FIRST_VERTEX_Y = 1;
     private static final float GLUE_WEIGHT = 0.5f;
+    private static final int XY_STRIDE = 2;
+    private static final float MORPH_OFFSET_Y = 75f;
 
     @Test
     void ordinaryWriterSupportIsWiredForAllObjectsWithoutPublishedEffects() {
@@ -211,15 +213,72 @@ class EditorObjectReadAccessTest {
     }
 
     private static void evaluateGlue(final Warp root, final ArtMesh child, final ArtMesh external) {
-        final float[] childCanvas = child.form.positions();
+        final float[] childCanvas = transformMirrorFixture(root, child.form.positions());
         final float[] externalCanvas = external.form.positions();
-        final int stride = 2;
-        root.toCanvas(child.form.positions(), childCanvas, childCanvas.length / stride, 0, stride);
         final float gluedY = GLUE_WEIGHT * (childCanvas[FIRST_VERTEX_Y] + externalCanvas[FIRST_VERTEX_Y]);
         childCanvas[FIRST_VERTEX_Y] = gluedY;
         externalCanvas[FIRST_VERTEX_Y] = gluedY;
         child.calculated.positions = childCanvas;
         external.calculated.positions = externalCanvas;
+    }
+
+    @Test
+    void warpMirrorPreservesNestedWarpAndArtMeshWithAnActiveMorphOffset() {
+        final Fixture fixture = new Fixture();
+        final var root = (Warp) fixture.source.model.deformers.get(0);
+        final var rootSource = (WarpSource) root.source;
+        final var childSource = new WarpSource("WarpChild", "Child Warp", fixture.failures);
+        final var child = new Warp(childSource);
+        final var mesh = fixture.source.model.artMeshes.get(0);
+        final var rootForm = (WarpForm) root.form;
+        final var childForm = (WarpForm) child.form;
+        rootSource.row = 1;
+        rootSource.col = 1;
+        rootSource.targetDeformer = null;
+        rootForm.positions = SHEARED_WARP.clone();
+        childSource.targetDeformer = rootSource;
+        childForm.positions = MIRRORED_WARP.clone();
+        child.interpolated = new WarpForm(fixture.failures);
+        child.calculated = new WarpForm(fixture.failures);
+        fixture.source.deformerSources.add(childSource);
+        fixture.source.model.deformers.add(child);
+        fixture.source.glueSources.clear();
+        mesh.source.targetDeformer = childSource;
+        fixture.source.evaluate = () -> {
+            final float[] interpolated = childForm.positions();
+            for (int coordinate = FIRST_VERTEX_Y; coordinate < interpolated.length; coordinate += XY_STRIDE) {
+                interpolated[coordinate] += MORPH_OFFSET_Y;
+            }
+            child.interpolated.positions = interpolated;
+            child.calculated.positions = transformMirrorFixture(root, interpolated);
+            mesh.calculated.positions = transformMirrorFixture(child, mesh.form.positions());
+        };
+        fixture.source.updateInstances();
+        final float[] beforeWarp = child.calculated.positions();
+        final float[] beforeMesh = mesh.calculated.positions();
+        final float[] beforeMeshKeyform = mesh.form.positions();
+
+        final var result = warpMirror(
+                        fixture,
+                        () -> new EditorAuthoringTransactionCoordinator.Binding(
+                                "probe", "doc", 1, "session", 1, Thread.currentThread()))
+                .apply(new WarpMirrorRequest(new DeformerId("WarpFace"), WarpMirrorDirection.LEFT_TO_RIGHT, true));
+
+        assertEquals(
+                WarpMirrorOutcome.APPLIED,
+                result.outcome(),
+                () -> result.blockers().toString());
+        assertArrayEquals(MIRRORED_WARP, rootForm.positions());
+        assertArrayEquals(beforeWarp, child.calculated.positions());
+        assertArrayEquals(beforeMesh, mesh.calculated.positions());
+        assertArrayEquals(beforeMeshKeyform, mesh.form.positions());
+        assertEquals(2, fixture.document.editMode.edits.get(0).undoAddCount);
+    }
+
+    private static float[] transformMirrorFixture(final Warp warp, final float[] positions) {
+        final float[] canvas = new float[positions.length];
+        warp.toCanvas(positions, canvas, positions.length / XY_STRIDE, 0, XY_STRIDE);
+        return canvas;
     }
 
     private static WarpMirrorResult mirrorWithGlue(final Fixture fixture, final boolean preserveDescendants) {
@@ -248,14 +307,14 @@ class EditorObjectReadAccessTest {
                 "()Z"));
         aliases.add(method(
                 "cubism.editor-model.parameter-controllable.calculated-form",
-                ArtMesh.class,
+                MirrorForms.class,
                 "calculatedForm",
-                desc(ArtMeshForm.class)));
+                desc(Form.class)));
         aliases.add(method(
                 "cubism.editor-model.parameter-controllable.interpolated-form",
-                ArtMesh.class,
+                MirrorForms.class,
                 "interpolatedForm",
-                desc(ArtMeshForm.class)));
+                desc(Form.class)));
         aliases.add(method(
                 "cubism.editor-model.art-mesh-source.keyforms", ArtMeshSource.class, "keyforms", "()Ljava/util/List;"));
         aliases.add(
@@ -271,7 +330,7 @@ class EditorObjectReadAccessTest {
                 "cubism.editor-model.copy-helper.copy",
                 "cubism.editor-model.copy-helper.copy",
                 StaticSelector.Kind.METHOD,
-                internal(ArtMesh.class),
+                internal(MirrorForms.class),
                 "detachedForm",
                 "(Ljava/lang/Object;Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;",
                 StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
