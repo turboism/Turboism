@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import java.io.ByteArrayOutputStream;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -8,9 +11,10 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
- * Replaces quadratic list scans during MOC3 assembly with amortized O(1) index/intern lookups.
+ * Replaces quadratic list scans and repeated ArtMesh filtering during MOC3 assembly.
  *
  * <p>Uses object-identity weak keys instead of {@code List.hashCode}/{@code equals} so mutating
  * append-only collections never invalidates the cache or incurs O(N) key hashing per lookup.</p>
@@ -18,12 +22,31 @@ import java.util.Map;
 public final class MocExportIndexAccelerator {
 
     private static final int MIN_INDEXED_SIZE = 16;
+    private static final int MIN_GUID_INDEXED_SIZE = 8;
     private static final int INITIAL_INDEX_CAPACITY = 64;
     private static final int DEFAULT_MOC_BUFFER_BYTES = 4 * 1024 * 1024;
+    private static final int NOT_FOUND = -1;
+    private static final String METHOD_GET_ALL_ART_MESHES = "getAllArtMeshes";
+    private static final String METHOD_GET_DRAWABLE_SOURCE_SET = "getDrawableSourceSet";
+    private static final String METHOD_GET_SOURCES = "getSources";
+    private static final String METHOD_GET_GUID = "getGuid";
+
+    private static final ClassValue<MethodHandle> GET_ALL_ART_MESHES_HANDLE =
+            new ZeroArgHandleCache(METHOD_GET_ALL_ART_MESHES, List.class);
+    private static final ClassValue<MethodHandle> GET_DRAWABLE_SOURCE_SET_HANDLE =
+            new ZeroArgObjectHandleCache(METHOD_GET_DRAWABLE_SOURCE_SET);
+    private static final ClassValue<MethodHandle> GET_SOURCES_HANDLE =
+            new ZeroArgHandleCache(METHOD_GET_SOURCES, List.class);
+    private static final ClassValue<MethodHandle> GET_GUID_HANDLE =
+            new ZeroArgObjectHandleCache(METHOD_GET_GUID);
 
     private static final ThreadLocal<IdentityWeakCache<List<?>, IndexedList>> LIST_INDEX_CACHE =
             ThreadLocal.withInitial(IdentityWeakCache::new);
     private static final ThreadLocal<IdentityWeakCache<Collection<?>, InternedCollection>> INTERN_CACHE =
+            ThreadLocal.withInitial(IdentityWeakCache::new);
+    private static final ThreadLocal<IdentityWeakCache<Object, CachedArtMeshes>> ART_MESH_CACHE =
+            ThreadLocal.withInitial(IdentityWeakCache::new);
+    private static final ThreadLocal<IdentityWeakCache<List<?>, IndexedGuidList>> GUID_INDEX_CACHE =
             ThreadLocal.withInitial(IdentityWeakCache::new);
     private static final ThreadLocal<Integer> BUFFER_CAPACITY_DEPTH = ThreadLocal.withInitial(() -> 0);
 
@@ -45,6 +68,8 @@ public final class MocExportIndexAccelerator {
             BUFFER_CAPACITY_DEPTH.remove();
             LIST_INDEX_CACHE.remove();
             INTERN_CACHE.remove();
+            ART_MESH_CACHE.remove();
+            GUID_INDEX_CACHE.remove();
         } else {
             BUFFER_CAPACITY_DEPTH.set(next);
         }
@@ -60,13 +85,160 @@ public final class MocExportIndexAccelerator {
     }
 
     /**
-     * Constructs a {@link ByteArrayOutputStream} pre-sized for MOC3 export when active on-thread.
+     * Constructs an unsynchronized {@link ByteArrayOutputStream} pre-sized for MOC3 export.
      *
-     * @return pre-sized output stream during MOC3 build or default-sized stream otherwise
+     * @return pre-sized fast output stream during MOC3 build or default-sized fast stream otherwise
      */
     public static ByteArrayOutputStream newByteArrayOutputStream() {
-        final int cap = currentBufferInitialCapacity();
-        return cap > 0 ? new ByteArrayOutputStream(cap) : new ByteArrayOutputStream();
+        return MocBinaryWriterSupport.newOutputStream();
+    }
+
+    /**
+     * Returns cached ArtMeshes for {@code modelSource} while its drawable source list stays intact.
+     *
+     * <p>Invalidates automatically whenever {@code drawableSourceSet.getSources()} changes
+     * reference, size, or endpoint elements during export pre-passes.</p>
+     *
+     * @param modelSource Cubism {@code CModelSource} instance
+     * @return ArtMesh list matching {@code CModelSource.getAllArtMeshes()}
+     */
+    @SuppressWarnings("unchecked")
+    public static List<?> getAllArtMeshes(final Object modelSource) {
+        if (modelSource == null) {
+            throw new NullPointerException("modelSource");
+        }
+        final List<?> sources = readDrawableSources(modelSource);
+        if (sources == null) {
+            return invokeGetAllArtMeshes(modelSource);
+        }
+        final int sourcesSize = sources.size();
+        final Object first = sourcesSize > 0 ? sources.get(0) : null;
+        final Object last = sourcesSize > 0 ? sources.get(sourcesSize - 1) : null;
+        final IdentityWeakCache<Object, CachedArtMeshes> cache = ART_MESH_CACHE.get();
+        final CachedArtMeshes cached = cache.get(modelSource);
+        if (cached != null
+                && cached.sources == sources
+                && cached.sourcesSize == sourcesSize
+                && cached.first == first
+                && cached.last == last) {
+            return cached.artMeshes;
+        }
+        final List<?> fresh = invokeGetAllArtMeshes(modelSource);
+        cache.put(modelSource, new CachedArtMeshes(sources, sourcesSize, first, last, fresh));
+        return fresh;
+    }
+
+    /**
+     * Returns the first index of an ArtMesh whose {@code getGuid()} equals {@code targetGuid}.
+     *
+     * @param artMeshes ArtMesh list to search
+     * @param targetGuid expected drawable GUID or null
+     * @return first matching index or {@code -1} if absent
+     */
+    public static int indexOfArtMeshByGuid(final List<?> artMeshes, final Object targetGuid) {
+        return indexOfElementByGuid(artMeshes, targetGuid);
+    }
+
+    /**
+     * Returns the first index of a deformer whose {@code getGuid()} equals {@code targetGuid}.
+     *
+     * @param deformers deformer list to search
+     * @param targetGuid expected deformer GUID or null
+     * @return first matching index or {@code -1} if absent
+     */
+    public static int indexOfDeformerByGuid(final List<?> deformers, final Object targetGuid) {
+        return indexOfElementByGuid(deformers, targetGuid);
+    }
+
+    private static int indexOfElementByGuid(final List<?> list, final Object targetGuid) {
+        if (list == null) {
+            return NOT_FOUND;
+        }
+        final int size = list.size();
+        if (size == 0) {
+            return NOT_FOUND;
+        }
+        if (size < MIN_GUID_INDEXED_SIZE) {
+            for (int i = 0; i < size; i++) {
+                if (Objects.equals(invokeGetGuid(list.get(i)), targetGuid)) {
+                    return i;
+                }
+            }
+            return NOT_FOUND;
+        }
+        final Object first = list.get(0);
+        final Object last = list.get(size - 1);
+        final IdentityWeakCache<List<?>, IndexedGuidList> cache = GUID_INDEX_CACHE.get();
+        IndexedGuidList indexed = cache.get(list);
+        if (indexed == null || indexed.size != size || indexed.first != first || indexed.last != last) {
+            indexed = new IndexedGuidList(size, first, last);
+            for (int i = 0; i < size; i++) {
+                indexed.map.putIfAbsent(invokeGetGuid(list.get(i)), i);
+            }
+            cache.put(list, indexed);
+        }
+        final Integer found = indexed.map.get(targetGuid);
+        return found != null ? found : NOT_FOUND;
+    }
+
+    private static List<?> readDrawableSources(final Object modelSource) {
+        final MethodHandle getSet = GET_DRAWABLE_SOURCE_SET_HANDLE.get(modelSource.getClass());
+        if (getSet == null) {
+            return null;
+        }
+        try {
+            final Object sourceSet = getSet.invoke(modelSource);
+            if (sourceSet == null) {
+                return null;
+            }
+            final MethodHandle getSources = GET_SOURCES_HANDLE.get(sourceSet.getClass());
+            if (getSources == null) {
+                return null;
+            }
+            return (List<?>) getSources.invoke(sourceSet);
+        } catch (Throwable failure) {
+            rethrowUnchecked(failure);
+            return null;
+        }
+    }
+
+    private static List<?> invokeGetAllArtMeshes(final Object modelSource) {
+        final MethodHandle handle = GET_ALL_ART_MESHES_HANDLE.get(modelSource.getClass());
+        if (handle == null) {
+            throw new IllegalStateException("Missing getAllArtMeshes() on " + modelSource.getClass().getName());
+        }
+        try {
+            return (List<?>) handle.invoke(modelSource);
+        } catch (Throwable failure) {
+            rethrowUnchecked(failure);
+            return null;
+        }
+    }
+
+    private static Object invokeGetGuid(final Object element) {
+        if (element == null) {
+            return null;
+        }
+        final MethodHandle handle = GET_GUID_HANDLE.get(element.getClass());
+        if (handle == null) {
+            throw new IllegalStateException("Missing getGuid() on " + element.getClass().getName());
+        }
+        try {
+            return handle.invoke(element);
+        } catch (Throwable failure) {
+            rethrowUnchecked(failure);
+            return null;
+        }
+    }
+
+    private static void rethrowUnchecked(final Throwable failure) {
+        if (failure instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        if (failure instanceof Error error) {
+            throw error;
+        }
+        throw new IllegalStateException(failure);
     }
 
     /**
@@ -270,6 +442,89 @@ public final class MocExportIndexAccelerator {
 
         InternedCollection(final int expectedSize) {
             this.map = new HashMap<>(expectedSize * 4 / 3 + 1);
+        }
+    }
+
+    private static final class CachedArtMeshes {
+        private final List<?> sources;
+        private final int sourcesSize;
+        private final Object first;
+        private final Object last;
+        private final List<?> artMeshes;
+
+        CachedArtMeshes(
+                final List<?> sources,
+                final int sourcesSize,
+                final Object first,
+                final Object last,
+                final List<?> artMeshes) {
+            this.sources = sources;
+            this.sourcesSize = sourcesSize;
+            this.first = first;
+            this.last = last;
+            this.artMeshes = artMeshes;
+        }
+    }
+
+    private static final class IndexedGuidList {
+        private final Map<Object, Integer> map;
+        private final int size;
+        private final Object first;
+        private final Object last;
+
+        IndexedGuidList(final int size, final Object first, final Object last) {
+            this.map = new HashMap<>(Math.max(INITIAL_INDEX_CAPACITY, size) * 4 / 3 + 1);
+            this.size = size;
+            this.first = first;
+            this.last = last;
+        }
+    }
+
+    private static final class ZeroArgHandleCache extends ClassValue<MethodHandle> {
+        private final String methodName;
+        private final Class<?> returnType;
+
+        ZeroArgHandleCache(final String methodName, final Class<?> returnType) {
+            this.methodName = methodName;
+            this.returnType = returnType;
+        }
+
+        @Override
+        protected MethodHandle computeValue(final Class<?> type) {
+            try {
+                final var method = type.getMethod(methodName);
+                if (!returnType.isAssignableFrom(method.getReturnType())) {
+                    return null;
+                }
+                return MethodHandles.lookup()
+                        .unreflect(method)
+                        .asType(MethodType.methodType(returnType, Object.class));
+            } catch (ReflectiveOperationException ignored) {
+                return null;
+            }
+        }
+    }
+
+    private static final class ZeroArgObjectHandleCache extends ClassValue<MethodHandle> {
+        private final String methodName;
+
+        ZeroArgObjectHandleCache(final String methodName) {
+            this.methodName = methodName;
+        }
+
+        @Override
+        protected MethodHandle computeValue(final Class<?> type) {
+            try {
+                final var method = type.getMethod(methodName);
+                if (method.getReturnType() == void.class) {
+                    return null;
+                }
+                return MethodHandles.lookup()
+                        .unreflect(method)
+                        .asType(MethodType.methodType(Object.class, Object.class));
+            } catch (ReflectiveOperationException ignored) {
+                return null;
+            }
         }
     }
 }

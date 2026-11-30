@@ -11,17 +11,32 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Type;
 
 /**
- * Patches MOC3 assembly tables, cloner lookup scans, and {@code util.c.b} byte writing across all
- * supported Cubism versions using structural bytecode matching.
+ * Patches MOC3 assembly tables, cloner lookup scans, {@code util.c.b} binary serialization, and
+ * {@code exporter/b$a} byte-array handoff across all supported Cubism versions.
  */
 final class MocBuilderPatcher {
 
     static final String UTIL_BYTE_STREAM_TARGET = "com/live2d/util/c/b";
     private static final String EXPORTER_PKG_PREFIX = "com/live2d/cubism/doc/model/exporter/";
     private static final String HELPER_INTERNAL = Type.getInternalName(MocExportIndexAccelerator.class);
+    private static final String BINARY_HELPER_INTERNAL = Type.getInternalName(MocBinaryWriterSupport.class);
     private static final String UTIL_L_OWNER = "com/live2d/util/l";
     private static final String UTIL_K_OWNER = "com/live2d/util/k";
     private static final String BYTE_ARRAY_OUT_INTERNAL = "java/io/ByteArrayOutputStream";
+    private static final String BYTE_ARRAY_OUT_DESC = "Ljava/io/ByteArrayOutputStream;";
+    private static final String INTRINSICS_OWNER = "kotlin/jvm/internal/Intrinsics";
+    private static final String CHECK_NOT_NULL_PARAM = "checkNotNullParameter";
+    private static final String CHECK_NOT_NULL_DESC = "(Ljava/lang/Object;Ljava/lang/String;)V";
+    private static final String EMPTY_PARAM_NAME = "";
+    private static final String COLLECTIONS_KT_OWNER = "kotlin/collections/CollectionsKt";
+    private static final String METHOD_TO_BYTE_ARRAY = "toByteArray";
+    private static final String DESC_TO_BYTE_ARRAY = "(Ljava/util/Collection;)[B";
+    private static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
+    private static final String METHOD_GET_ALL_ART_MESHES = "getAllArtMeshes";
+    private static final String DESC_GET_ALL_ART_MESHES = "()Ljava/util/List;";
+    private static final String DESC_HELPER_GET_ALL_ART_MESHES = "(Ljava/lang/Object;)Ljava/util/List;";
+    private static final String LIST_INTERNAL = "java/util/List";
+    private static final String ITERATOR_INTERNAL = "java/util/Iterator";
     private static final String ASSERTIONS_OWNER = "kotlin/_Assertions";
     private static final String ASSERTIONS_FIELD = "ENABLED";
     private static final String ROOT_DEFORMER_ANCHOR = "__root_deformer_for_model_export__";
@@ -30,6 +45,20 @@ final class MocBuilderPatcher {
     private static final String MAP_DESC = "Ljava/util/Map;";
     private static final String RETURN_LIST_SUFFIX = ")Ljava/util/List;";
     private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
+    private static final String FIELD_STREAM = "b";
+    private static final String FIELD_LITTLE_ENDIAN = "e";
+    private static final String DESC_BOOLEAN = "Z";
+    private static final String DESC_WRITE_BYTE = "(Ljava/io/ByteArrayOutputStream;B)V";
+    private static final String DESC_WRITE_SHORT = "(Ljava/io/ByteArrayOutputStream;ZS)V";
+    private static final String DESC_WRITE_INT = "(Ljava/io/ByteArrayOutputStream;ZI)V";
+    private static final String DESC_WRITE_FLOAT = "(Ljava/io/ByteArrayOutputStream;ZF)V";
+    private static final String DESC_WRITE_LONG = "(Ljava/io/ByteArrayOutputStream;ZJ)V";
+    private static final String DESC_WRITE_BYTES = "(Ljava/io/ByteArrayOutputStream;[B)V";
+    private static final String DESC_WRITE_FILL = "(Ljava/io/ByteArrayOutputStream;BI)V";
+    private static final String DESC_WRITE_STRING = "(Ljava/io/ByteArrayOutputStream;ZLjava/lang/String;Z)V";
+    private static final String DESC_WRITE_LIST_FAST = "(Ljava/io/ByteArrayOutputStream;ZLjava/util/List;)I";
+    private static final String DESC_TO_BYTE_LIST = "(Ljava/io/ByteArrayOutputStream;)Ljava/util/List;";
+    private static final String DESC_NEW_OUTPUT_STREAM = "()Ljava/io/ByteArrayOutputStream;";
     private static final int MAX_EXPORTER_SIMPLE_NAME_LENGTH = 4;
     private static final int MAP_FOREACH_PROBE_WINDOW = 12;
 
@@ -70,7 +99,7 @@ final class MocBuilderPatcher {
         }
         final ByteStreamScan scan = new ByteStreamScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.hasInit || !scan.hasWriteBytes) {
+        if (!scan.canPatch()) {
             return null;
         }
         final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
@@ -87,8 +116,46 @@ final class MocBuilderPatcher {
                         if ("<init>".equals(name) && "()V".equals(desc) && scan.hasNewBaosPattern) {
                             return new ByteStreamInitVisitor(mv);
                         }
-                        if ("a".equals(name) && "([B)V".equals(desc)) {
-                            writeBulkByteArrayBody(mv);
+                        if ("a".equals(name)) {
+                            if ("(B)V".equals(desc)) {
+                                writeSingleArgStreamDelegation(mv, ILOAD, "writeByte", DESC_WRITE_BYTE, 2, 2);
+                                return null;
+                            }
+                            if ("(S)V".equals(desc)) {
+                                writeEndianPrimitiveDelegation(mv, ILOAD, "writeShort", DESC_WRITE_SHORT, 3, 2);
+                                return null;
+                            }
+                            if ("(I)V".equals(desc)) {
+                                writeEndianPrimitiveDelegation(mv, ILOAD, "writeInt", DESC_WRITE_INT, 3, 2);
+                                return null;
+                            }
+                            if ("(F)V".equals(desc)) {
+                                writeEndianPrimitiveDelegation(mv, FLOAD, "writeFloat", DESC_WRITE_FLOAT, 3, 2);
+                                return null;
+                            }
+                            if ("(J)V".equals(desc)) {
+                                writeEndianPrimitiveDelegation(mv, LLOAD, "writeLong", DESC_WRITE_LONG, 4, 3);
+                                return null;
+                            }
+                            if ("([B)V".equals(desc)) {
+                                writeBulkByteArrayBody(mv);
+                                return null;
+                            }
+                            if ("(BI)V".equals(desc)) {
+                                writeFillBody(mv);
+                                return null;
+                            }
+                            if ("(Ljava/lang/String;Z)V".equals(desc)) {
+                                writeStringBody(mv);
+                                return null;
+                            }
+                            if ("(Ljava/util/List;)V".equals(desc)) {
+                                writeListBody(mv);
+                                return null;
+                            }
+                        }
+                        if ("c".equals(name) && "()Ljava/util/List;".equals(desc)) {
+                            writeToByteListBody(mv);
                             return null;
                         }
                         return mv;
@@ -98,39 +165,212 @@ final class MocBuilderPatcher {
         return writer.toByteArray();
     }
 
+    private static void writeSingleArgStreamDelegation(
+            final MethodVisitor mv,
+            final int loadOpcode,
+            final String helperMethod,
+            final String helperDesc,
+            final int maxStack,
+            final int maxLocals) {
+        if (mv == null) {
+            return;
+        }
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, FIELD_STREAM, BYTE_ARRAY_OUT_DESC);
+        mv.visitVarInsn(loadOpcode, 1);
+        mv.visitMethodInsn(INVOKESTATIC, BINARY_HELPER_INTERNAL, helperMethod, helperDesc, false);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(maxStack, maxLocals);
+        mv.visitEnd();
+    }
+
+    private static void writeEndianPrimitiveDelegation(
+            final MethodVisitor mv,
+            final int loadOpcode,
+            final String helperMethod,
+            final String helperDesc,
+            final int maxStack,
+            final int maxLocals) {
+        if (mv == null) {
+            return;
+        }
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, FIELD_STREAM, BYTE_ARRAY_OUT_DESC);
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, FIELD_LITTLE_ENDIAN, DESC_BOOLEAN);
+        mv.visitVarInsn(loadOpcode, 1);
+        mv.visitMethodInsn(INVOKESTATIC, BINARY_HELPER_INTERNAL, helperMethod, helperDesc, false);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(maxStack, maxLocals);
+        mv.visitEnd();
+    }
+
     private static void writeBulkByteArrayBody(final MethodVisitor mv) {
         if (mv == null) {
             return;
         }
         mv.visitCode();
-        mv.visitVarInsn(ALOAD, 1);
-        mv.visitLdcInsn("");
-        mv.visitMethodInsn(
-                INVOKESTATIC,
-                "kotlin/jvm/internal/Intrinsics",
-                "checkNotNullParameter",
-                "(Ljava/lang/Object;Ljava/lang/String;)V",
-                false);
+        emitCheckNotNullParam(mv, 1);
         mv.visitVarInsn(ALOAD, 0);
-        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, "b", "Ljava/io/ByteArrayOutputStream;");
+        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, FIELD_STREAM, BYTE_ARRAY_OUT_DESC);
         mv.visitVarInsn(ALOAD, 1);
-        mv.visitInsn(ICONST_0);
-        mv.visitVarInsn(ALOAD, 1);
-        mv.visitInsn(ARRAYLENGTH);
-        mv.visitMethodInsn(INVOKEVIRTUAL, BYTE_ARRAY_OUT_INTERNAL, "write", "([BII)V", false);
+        mv.visitMethodInsn(INVOKESTATIC, BINARY_HELPER_INTERNAL, "writeBytes", DESC_WRITE_BYTES, false);
         mv.visitInsn(RETURN);
-        mv.visitMaxs(4, 2);
+        mv.visitMaxs(2, 2);
         mv.visitEnd();
+    }
+
+    private static void writeFillBody(final MethodVisitor mv) {
+        if (mv == null) {
+            return;
+        }
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, FIELD_STREAM, BYTE_ARRAY_OUT_DESC);
+        mv.visitVarInsn(ILOAD, 1);
+        mv.visitVarInsn(ILOAD, 2);
+        mv.visitMethodInsn(INVOKESTATIC, BINARY_HELPER_INTERNAL, "writeFill", DESC_WRITE_FILL, false);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(3, 3);
+        mv.visitEnd();
+    }
+
+    private static void writeStringBody(final MethodVisitor mv) {
+        if (mv == null) {
+            return;
+        }
+        mv.visitCode();
+        emitCheckNotNullParam(mv, 1);
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, FIELD_STREAM, BYTE_ARRAY_OUT_DESC);
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, FIELD_LITTLE_ENDIAN, DESC_BOOLEAN);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitVarInsn(ILOAD, 2);
+        mv.visitMethodInsn(INVOKESTATIC, BINARY_HELPER_INTERNAL, "writeString", DESC_WRITE_STRING, false);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(4, 3);
+        mv.visitEnd();
+    }
+
+    private static void writeListBody(final MethodVisitor mv) {
+        if (mv == null) {
+            return;
+        }
+        final Label randomAccessLoop = new Label();
+        final Label iteratorFallback = new Label();
+        final Label iteratorLoop = new Label();
+        final Label done = new Label();
+
+        mv.visitCode();
+        emitCheckNotNullParam(mv, 1);
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, FIELD_STREAM, BYTE_ARRAY_OUT_DESC);
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, FIELD_LITTLE_ENDIAN, DESC_BOOLEAN);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(INVOKESTATIC, BINARY_HELPER_INTERNAL, "writeListFast", DESC_WRITE_LIST_FAST, false);
+        mv.visitVarInsn(ISTORE, 2);
+        mv.visitVarInsn(ILOAD, 2);
+        mv.visitJumpInsn(IFLT, iteratorFallback);
+
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(INVOKEINTERFACE, LIST_INTERNAL, "size", "()I", true);
+        mv.visitVarInsn(ISTORE, 3);
+
+        mv.visitLabel(randomAccessLoop);
+        mv.visitFrame(
+                F_NEW,
+                4,
+                new Object[] {UTIL_BYTE_STREAM_TARGET, LIST_INTERNAL, INTEGER, INTEGER},
+                0,
+                new Object[0]);
+        mv.visitVarInsn(ILOAD, 2);
+        mv.visitVarInsn(ILOAD, 3);
+        mv.visitJumpInsn(IF_ICMPGE, done);
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitVarInsn(ILOAD, 2);
+        mv.visitMethodInsn(INVOKEINTERFACE, LIST_INTERNAL, "get", "(I)Ljava/lang/Object;", true);
+        mv.visitMethodInsn(INVOKEVIRTUAL, UTIL_BYTE_STREAM_TARGET, "a", "(Ljava/lang/Object;)V", false);
+        mv.visitIincInsn(2, 1);
+        mv.visitJumpInsn(GOTO, randomAccessLoop);
+
+        mv.visitLabel(iteratorFallback);
+        mv.visitFrame(F_NEW, 3, new Object[] {UTIL_BYTE_STREAM_TARGET, LIST_INTERNAL, INTEGER}, 0, new Object[0]);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(INVOKEINTERFACE, LIST_INTERNAL, "iterator", "()Ljava/util/Iterator;", true);
+        mv.visitVarInsn(ASTORE, 3);
+
+        mv.visitLabel(iteratorLoop);
+        mv.visitFrame(
+                F_NEW,
+                4,
+                new Object[] {UTIL_BYTE_STREAM_TARGET, LIST_INTERNAL, INTEGER, ITERATOR_INTERNAL},
+                0,
+                new Object[0]);
+        mv.visitVarInsn(ALOAD, 3);
+        mv.visitMethodInsn(INVOKEINTERFACE, ITERATOR_INTERNAL, "hasNext", "()Z", true);
+        mv.visitJumpInsn(IFEQ, done);
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitVarInsn(ALOAD, 3);
+        mv.visitMethodInsn(INVOKEINTERFACE, ITERATOR_INTERNAL, "next", "()Ljava/lang/Object;", true);
+        mv.visitMethodInsn(INVOKEVIRTUAL, UTIL_BYTE_STREAM_TARGET, "a", "(Ljava/lang/Object;)V", false);
+        mv.visitJumpInsn(GOTO, iteratorLoop);
+
+        mv.visitLabel(done);
+        mv.visitFrame(F_NEW, 2, new Object[] {UTIL_BYTE_STREAM_TARGET, LIST_INTERNAL}, 0, new Object[0]);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(3, 4);
+        mv.visitEnd();
+    }
+
+    private static void writeToByteListBody(final MethodVisitor mv) {
+        if (mv == null) {
+            return;
+        }
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, UTIL_BYTE_STREAM_TARGET, FIELD_STREAM, BYTE_ARRAY_OUT_DESC);
+        mv.visitMethodInsn(INVOKESTATIC, BINARY_HELPER_INTERNAL, "toByteList", DESC_TO_BYTE_LIST, false);
+        mv.visitInsn(ARETURN);
+        mv.visitMaxs(1, 1);
+        mv.visitEnd();
+    }
+
+    private static void emitCheckNotNullParam(final MethodVisitor mv, final int varIndex) {
+        mv.visitVarInsn(ALOAD, varIndex);
+        mv.visitLdcInsn(EMPTY_PARAM_NAME);
+        mv.visitMethodInsn(INVOKESTATIC, INTRINSICS_OWNER, CHECK_NOT_NULL_PARAM, CHECK_NOT_NULL_DESC, false);
     }
 
     private static final class ByteStreamScan extends ClassVisitor {
         private boolean alreadyPatched;
+        private boolean hasStreamField;
+        private boolean hasEndianField;
         private boolean hasInit;
         private boolean hasWriteBytes;
         private boolean hasNewBaosPattern;
 
         ByteStreamScan() {
             super(ASM9);
+        }
+
+        boolean canPatch() {
+            return !alreadyPatched && hasStreamField && hasEndianField && hasInit && hasWriteBytes;
+        }
+
+        @Override
+        public FieldVisitor visitField(
+                final int access, final String name, final String desc, final String sig, final Object val) {
+            if (FIELD_STREAM.equals(name) && BYTE_ARRAY_OUT_DESC.equals(desc)) {
+                hasStreamField = true;
+            } else if (FIELD_LITTLE_ENDIAN.equals(name) && DESC_BOOLEAN.equals(desc)) {
+                hasEndianField = true;
+            }
+            return null;
         }
 
         @Override
@@ -172,13 +412,7 @@ final class MocBuilderPatcher {
                         final String mName,
                         final String mDesc,
                         final boolean itf) {
-                    if (HELPER_INTERNAL.equals(owner)) {
-                        alreadyPatched = true;
-                    }
-                    if (isWriteBytes
-                            && BYTE_ARRAY_OUT_INTERNAL.equals(owner)
-                            && "write".equals(mName)
-                            && "([BII)V".equals(mDesc)) {
+                    if (HELPER_INTERNAL.equals(owner) || BINARY_HELPER_INTERNAL.equals(owner)) {
                         alreadyPatched = true;
                     }
                     if (isInit
@@ -233,9 +467,9 @@ final class MocBuilderPatcher {
                 state = 0;
                 super.visitMethodInsn(
                         INVOKESTATIC,
-                        HELPER_INTERNAL,
-                        "newByteArrayOutputStream",
-                        "()Ljava/io/ByteArrayOutputStream;",
+                        BINARY_HELPER_INTERNAL,
+                        "newOutputStream",
+                        DESC_NEW_OUTPUT_STREAM,
                         false);
                 return;
             }
@@ -292,6 +526,9 @@ final class MocBuilderPatcher {
         private boolean hasAssertionError;
         private boolean hasAnchorString;
         private boolean hasLinearScanCall;
+        private boolean hasGetAllArtMeshesCall;
+        private boolean hasInlineIndexOfLoop;
+        private boolean hasToByteArrayCall;
         private boolean hasAssertDMethod;
         private boolean alreadyGuardedAssertions;
         private int tailMapAloadOrdinal = -1;
@@ -302,11 +539,17 @@ final class MocBuilderPatcher {
         }
 
         boolean needsTransform() {
+            if (hasToByteArrayCall) {
+                return true;
+            }
             if (isMocTopSerializer() && !alreadyScopedMoc) {
                 return true;
             }
             final TableKind kind = tableKind();
             if ((kind != TableKind.NONE || isClonerWithLinearScans()) && hasLinearScanCall) {
+                return true;
+            }
+            if (isClonerWithLinearScans() && (hasGetAllArtMeshesCall || hasInlineIndexOfLoop)) {
                 return true;
             }
             return (kind == TableKind.KEYFORM_BINDING || kind == TableKind.KEYFORM_MORPH)
@@ -366,8 +609,10 @@ final class MocBuilderPatcher {
             if (isAssertMethod) {
                 hasAssertDMethod = true;
             }
+            final MocInlineIndexOfRewriter inlineProbe =
+                    (className.endsWith("$a") && !"<clinit>".equals(name)) ? new MocInlineIndexOfRewriter(null) : null;
 
-            return new MethodVisitor(ASM9) {
+            return new MethodVisitor(ASM9, inlineProbe) {
                 private boolean firstInsnSeen;
                 private int aload0Count;
                 private int justAload0Ordinal = -1;
@@ -393,6 +638,7 @@ final class MocBuilderPatcher {
                     if (ROOT_DEFORMER_ANCHOR.equals(value)) {
                         hasAnchorString = true;
                     }
+                    super.visitLdcInsn(value);
                 }
 
                 @Override
@@ -404,6 +650,7 @@ final class MocBuilderPatcher {
                     } else {
                         justAload0Ordinal = -1;
                     }
+                    super.visitVarInsn(opcode, var);
                 }
 
                 @Override
@@ -423,6 +670,7 @@ final class MocBuilderPatcher {
                         stepProbe();
                     }
                     justAload0Ordinal = -1;
+                    super.visitFieldInsn(opcode, owner, fName, fDesc);
                 }
 
                 @Override
@@ -437,6 +685,7 @@ final class MocBuilderPatcher {
                     } else if (type.endsWith("/KeyFormMorphTarget$a") || type.endsWith("/KeyFormMorphTarget")) {
                         hasKeyformMorph = true;
                     }
+                    super.visitTypeInsn(opcode, type);
                 }
 
                 @Override
@@ -476,6 +725,13 @@ final class MocBuilderPatcher {
                     if (scanLinear && isLinearScanCall(opcode, owner, mName, mDesc)) {
                         hasLinearScanCall = true;
                     }
+                    if (isToByteArrayCall(opcode, owner, mName, mDesc)) {
+                        hasToByteArrayCall = true;
+                    }
+                    if (!"<clinit>".equals(name) && isGetAllArtMeshesCall(opcode, owner, mName, mDesc)) {
+                        hasGetAllArtMeshesCall = true;
+                    }
+                    super.visitMethodInsn(opcode, owner, mName, mDesc, itf);
                 }
 
                 @Override
@@ -483,6 +739,7 @@ final class MocBuilderPatcher {
                     firstInsnSeen = true;
                     justAload0Ordinal = -1;
                     stepProbe();
+                    super.visitInsn(opcode);
                 }
 
                 @Override
@@ -490,6 +747,7 @@ final class MocBuilderPatcher {
                     firstInsnSeen = true;
                     justAload0Ordinal = -1;
                     stepProbe();
+                    super.visitIntInsn(opcode, operand);
                 }
 
                 @Override
@@ -497,6 +755,7 @@ final class MocBuilderPatcher {
                     firstInsnSeen = true;
                     justAload0Ordinal = -1;
                     stepProbe();
+                    super.visitJumpInsn(opcode, label);
                 }
 
                 @Override
@@ -508,10 +767,15 @@ final class MocBuilderPatcher {
                     firstInsnSeen = true;
                     justAload0Ordinal = -1;
                     stepProbe();
+                    super.visitInvokeDynamicInsn(dName, dDesc, bsm, bsmArgs);
                 }
 
                 @Override
                 public void visitEnd() {
+                    super.visitEnd();
+                    if (inlineProbe != null && inlineProbe.matchCount() > 0) {
+                        hasInlineIndexOfLoop = true;
+                    }
                     if (isCandidateMocMethod && callsByteStream) {
                         usesUtilByteStreamInListMethod = true;
                         mocTopMethodDesc = desc;
@@ -537,6 +801,9 @@ final class MocBuilderPatcher {
         public MethodVisitor visitMethod(
                 final int access, final String name, final String desc, final String sig, final String[] ex) {
             MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
+            if (scan.hasToByteArrayCall) {
+                mv = new ToByteArrayRewriter(mv);
+            }
             if (scan.isMocTopSerializer()
                     && !scan.alreadyScopedMoc
                     && "a".equals(name)
@@ -551,12 +818,58 @@ final class MocBuilderPatcher {
                     && !isAssertMethod) {
                 mv = new LinearScanRewriter(mv);
             }
+            if (scan.isClonerWithLinearScans() && !"<clinit>".equals(name)) {
+                if (scan.hasGetAllArtMeshesCall) {
+                    mv = new ArtMeshCacheRewriter(mv);
+                }
+                if (scan.hasInlineIndexOfLoop) {
+                    mv = new MocInlineIndexOfRewriter(mv);
+                }
+            }
             if ((kind == TableKind.KEYFORM_BINDING || kind == TableKind.KEYFORM_MORPH)
                     && isAssertMethod
                     && !scan.alreadyGuardedAssertions) {
                 mv = new AssertionGuardVisitor(mv, className, scan.tailMapAloadOrdinal);
             }
             return mv;
+        }
+    }
+
+    private static final class ToByteArrayRewriter extends MethodVisitor {
+        ToByteArrayRewriter(final MethodVisitor delegate) {
+            super(ASM9, delegate);
+        }
+
+        @Override
+        public void visitMethodInsn(
+                final int opcode, final String owner, final String name, final String desc, final boolean itf) {
+            if (isToByteArrayCall(opcode, owner, name, desc)) {
+                super.visitMethodInsn(
+                        INVOKESTATIC, BINARY_HELPER_INTERNAL, METHOD_TO_BYTE_ARRAY, DESC_TO_BYTE_ARRAY, false);
+                return;
+            }
+            super.visitMethodInsn(opcode, owner, name, desc, itf);
+        }
+    }
+
+    private static final class ArtMeshCacheRewriter extends MethodVisitor {
+        ArtMeshCacheRewriter(final MethodVisitor delegate) {
+            super(ASM9, delegate);
+        }
+
+        @Override
+        public void visitMethodInsn(
+                final int opcode, final String owner, final String name, final String desc, final boolean itf) {
+            if (isGetAllArtMeshesCall(opcode, owner, name, desc)) {
+                super.visitMethodInsn(
+                        INVOKESTATIC,
+                        HELPER_INTERNAL,
+                        METHOD_GET_ALL_ART_MESHES,
+                        DESC_HELPER_GET_ALL_ART_MESHES,
+                        false);
+                return;
+            }
+            super.visitMethodInsn(opcode, owner, name, desc, itf);
         }
     }
 
@@ -645,7 +958,7 @@ final class MocBuilderPatcher {
         @Override
         public void visitCode() {
             super.visitCode();
-            super.visitFieldInsn(GETSTATIC, ASSERTIONS_OWNER, ASSERTIONS_FIELD, "Z");
+            super.visitFieldInsn(GETSTATIC, ASSERTIONS_OWNER, ASSERTIONS_FIELD, DESC_BOOLEAN);
             if (tailMapAloadOrdinal < 0) {
                 super.visitJumpInsn(IFNE, branchTarget);
                 super.visitInsn(RETURN);
@@ -670,6 +983,22 @@ final class MocBuilderPatcher {
         }
     }
 
+    private static boolean isToByteArrayCall(
+            final int opcode, final String owner, final String name, final String desc) {
+        return opcode == INVOKESTATIC
+                && COLLECTIONS_KT_OWNER.equals(owner)
+                && METHOD_TO_BYTE_ARRAY.equals(name)
+                && DESC_TO_BYTE_ARRAY.equals(desc);
+    }
+
+    private static boolean isGetAllArtMeshesCall(
+            final int opcode, final String owner, final String name, final String desc) {
+        return opcode == INVOKEVIRTUAL
+                && MODEL_SOURCE_OWNER.equals(owner)
+                && METHOD_GET_ALL_ART_MESHES.equals(name)
+                && DESC_GET_ALL_ART_MESHES.equals(desc);
+    }
+
     private static boolean isLinearScanCall(
             final int opcode, final String owner, final String name, final String desc) {
         return isIndexOfCall(opcode, owner, name, desc) || isInternCall(opcode, owner, name, desc);
@@ -681,11 +1010,11 @@ final class MocBuilderPatcher {
                         && "indexOf".equals(name)
                         && "(Ljava/lang/Object;)I".equals(desc))
                 || (opcode == INVOKEINTERFACE
-                        && "java/util/List".equals(owner)
+                        && LIST_INTERNAL.equals(owner)
                         && "indexOf".equals(name)
                         && "(Ljava/lang/Object;)I".equals(desc))
                 || (opcode == INVOKESTATIC
-                        && "kotlin/collections/CollectionsKt".equals(owner)
+                        && COLLECTIONS_KT_OWNER.equals(owner)
                         && "indexOf".equals(name)
                         && "(Ljava/util/List;Ljava/lang/Object;)I".equals(desc));
     }
