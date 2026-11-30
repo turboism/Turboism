@@ -26,11 +26,17 @@ public final class EdgeCleanFastOp {
     private static final int UNBLEND_ALPHA_CUTOFF = 64;
     private static final float HALF_ROUND = 0.5f;
     private static final int MEDIAN_WINDOW_LEN = 9;
+    private static final int MEDIAN_FILLED_SAMPLES = 6;
     private static final int MEDIAN_MID_INDEX = 4;
     private static final int STRIP_WIDTH = 4096;
     private static final int GREY_RAMP_THRESHOLD = 10;
     private static final int PARALLEL_PIXEL_THRESHOLD = 65_536;
     private static final int PARALLEL_ROW_CHUNK = 64;
+    private static final int INITIAL_SEMI_BUFFER_CAPACITY = 256;
+    private static final int GROWTH_SHIFT = 1;
+    private static final int MIN_MEDIAN_DIMENSION = 2;
+    private static final int ALPHA_MASK_CHUNK_DIVISOR = 4;
+    private static final float ONE_FLOAT = 1.0f;
     private static final int SHIFT_ALPHA = 24;
     private static final int SHIFT_RED = 16;
     private static final int SHIFT_GREEN = 8;
@@ -202,12 +208,78 @@ public final class EdgeCleanFastOp {
             final int fillColor,
             final int[] tmp) {
         final int layerCount = offsets.length / 2;
-        final int pixelCount = width * height;
-        final int[] semiIndices = new int[pixelCount];
-        final int[] semiStartLayer = new int[pixelCount];
-        int semiCount = 0;
+        if ((long) width * height < PARALLEL_PIXEL_THRESHOLD || height < PARALLEL_ROW_CHUNK) {
+            final SemiPixelBuffer semi =
+                    dilateSpiralRows(src, width, height, offsets, layerCount, fillColor, tmp, 0, height);
+            if (semi.size > 0) {
+                compositeSemiTransparentViaJava2d(
+                        src, width, height, offsets, layerCount, tmp, semi.indices, semi.startLayers, semi.size);
+            }
+            return;
+        }
 
-        for (int y = 0; y < height; y++) {
+        final int bandCount = (height + PARALLEL_ROW_CHUNK - 1) / PARALLEL_ROW_CHUNK;
+        final SemiPixelBuffer[] bandBuffers = new SemiPixelBuffer[bandCount];
+        IntStream.range(0, bandCount).parallel().forEach(band -> {
+            final int y0 = band * PARALLEL_ROW_CHUNK;
+            final int y1 = Math.min(height, y0 + PARALLEL_ROW_CHUNK);
+            bandBuffers[band] = dilateSpiralRows(src, width, height, offsets, layerCount, fillColor, tmp, y0, y1);
+        });
+
+        int totalSemi = 0;
+        int nonEmptyBands = 0;
+        SemiPixelBuffer singleBand = null;
+        for (final SemiPixelBuffer band : bandBuffers) {
+            if (band.size > 0) {
+                totalSemi += band.size;
+                nonEmptyBands++;
+                singleBand = band;
+            }
+        }
+        if (totalSemi == 0) {
+            return;
+        }
+        if (nonEmptyBands == 1) {
+            compositeSemiTransparentViaJava2d(
+                    src,
+                    width,
+                    height,
+                    offsets,
+                    layerCount,
+                    tmp,
+                    singleBand.indices,
+                    singleBand.startLayers,
+                    singleBand.size);
+            return;
+        }
+
+        // Merge per-band buffers in row-major order to keep Java2D compositing deterministic.
+        final int[] semiIndices = new int[totalSemi];
+        final int[] semiStartLayer = new int[totalSemi];
+        int cursor = 0;
+        for (final SemiPixelBuffer band : bandBuffers) {
+            if (band.size > 0) {
+                System.arraycopy(band.indices, 0, semiIndices, cursor, band.size);
+                System.arraycopy(band.startLayers, 0, semiStartLayer, cursor, band.size);
+                cursor += band.size;
+            }
+        }
+        compositeSemiTransparentViaJava2d(
+                src, width, height, offsets, layerCount, tmp, semiIndices, semiStartLayer, totalSemi);
+    }
+
+    private static SemiPixelBuffer dilateSpiralRows(
+            final int[] src,
+            final int width,
+            final int height,
+            final int[] offsets,
+            final int layerCount,
+            final int fillColor,
+            final int[] tmp,
+            final int yStart,
+            final int yEnd) {
+        final SemiPixelBuffer semi = new SemiPixelBuffer((yEnd - yStart) * width);
+        for (int y = yStart; y < yEnd; y++) {
             final int rowBase = y * width;
             for (int x = 0; x < width; x++) {
                 final int idx = rowBase + x;
@@ -235,21 +307,13 @@ public final class EdgeCleanFastOp {
                     prevLayerIdx = layer;
                     firstSemiLayer = layer;
                 }
+                tmp[idx] = basePixel;
                 if (firstSemiLayer >= 0) {
-                    tmp[idx] = basePixel;
-                    semiIndices[semiCount] = idx;
-                    semiStartLayer[semiCount] = firstSemiLayer;
-                    semiCount++;
-                } else {
-                    tmp[idx] = basePixel;
+                    semi.add(idx, firstSemiLayer);
                 }
             }
         }
-
-        if (semiCount > 0) {
-            compositeSemiTransparentViaJava2d(
-                    src, width, height, offsets, layerCount, tmp, semiIndices, semiStartLayer, semiCount);
-        }
+        return semi;
     }
 
     private static void compositeSemiTransparentViaJava2d(
@@ -321,8 +385,24 @@ public final class EdgeCleanFastOp {
      * {@code jp.noids.graphics.h.a(int[], int[], int, int)} for non-rectangular dimensions.
      */
     private static void applyStockAlphaMask(final int[] src, final int[] tmp, final int width, final int height) {
-        final int pixelCount = src.length;
-        for (int i = 0; i < pixelCount; i++) {
+        final int pixelCount = width * height;
+        if ((long) pixelCount < PARALLEL_PIXEL_THRESHOLD) {
+            applyStockAlphaMaskRange(src, tmp, width, height, 0, pixelCount);
+            return;
+        }
+        final int chunkPixels =
+                Math.max(PARALLEL_PIXEL_THRESHOLD / ALPHA_MASK_CHUNK_DIVISOR, width * PARALLEL_ROW_CHUNK);
+        final int chunkCount = (pixelCount + chunkPixels - 1) / chunkPixels;
+        IntStream.range(0, chunkCount).parallel().forEach(chunk -> {
+            final int start = chunk * chunkPixels;
+            final int end = Math.min(pixelCount, start + chunkPixels);
+            applyStockAlphaMaskRange(src, tmp, width, height, start, end);
+        });
+    }
+
+    private static void applyStockAlphaMaskRange(
+            final int[] src, final int[] tmp, final int width, final int height, final int start, final int end) {
+        for (int i = start; i < end; i++) {
             final int spx = src[i];
             final int a = (spx >>> SHIFT_ALPHA) & BYTE_MASK;
             if (a == 0) {
@@ -362,69 +442,79 @@ public final class EdgeCleanFastOp {
     }
 
     private static void applyMedianAndUnblend(final int[] tmp, final int width, final int height, final int[] out) {
-        System.arraycopy(tmp, 0, out, 0, tmp.length);
-        if (height <= 2 || width <= 2) {
+        if (height <= MIN_MEDIAN_DIMENSION || width <= MIN_MEDIAN_DIMENSION) {
+            System.arraycopy(tmp, 0, out, 0, width * height);
             return;
         }
-        final int[] medianOut = new int[tmp.length];
-        System.arraycopy(tmp, 0, medianOut, 0, tmp.length);
+        // Border rows keep tmp values unchanged because median smoothing only applies to interior pixels.
+        System.arraycopy(tmp, 0, out, 0, width);
+        final int lastRowBase = (height - 1) * width;
+        System.arraycopy(tmp, lastRowBase, out, lastRowBase, width);
+
         if ((long) width * height < PARALLEL_PIXEL_THRESHOLD || height < PARALLEL_ROW_CHUNK) {
-            computeMedianRows(1, height - 1, tmp, width, medianOut);
-            applyStockUnblendRange(0, tmp.length, tmp, medianOut, out);
+            applyMedianAndUnblendRows(1, height - 1, tmp, width, out, false);
             return;
         }
-        final int rowCount = height - 2;
+        final int rowCount = height - MIN_MEDIAN_DIMENSION;
         final int bandCount = (rowCount + PARALLEL_ROW_CHUNK - 1) / PARALLEL_ROW_CHUNK;
         IntStream.range(0, bandCount).parallel().forEach(band -> {
             final int y0 = 1 + band * PARALLEL_ROW_CHUNK;
             final int y1 = Math.min(height - 1, y0 + PARALLEL_ROW_CHUNK);
-            computeMedianRows(y0, y1, tmp, width, medianOut);
+            applyMedianAndUnblendRows(y0, y1, tmp, width, out, true);
         });
-        applyStockUnblendRange(0, tmp.length, tmp, medianOut, out);
     }
 
-    private static void computeMedianRows(
-            final int yStart, final int yEnd, final int[] tmp, final int width, final int[] medianOut) {
+    private static void applyMedianAndUnblendRows(
+            final int yStart,
+            final int yEnd,
+            final int[] tmp,
+            final int width,
+            final int[] out,
+            final boolean resetTailScratch) {
         final MedianScratch scratch = MEDIAN_SCRATCH.get();
         final int[] chA = scratch.a;
         final int[] chR = scratch.r;
         final int[] chG = scratch.g;
         final int[] chB = scratch.b;
+        if (resetTailScratch) {
+            Arrays.fill(chA, MEDIAN_FILLED_SAMPLES, MEDIAN_WINDOW_LEN, 0);
+            Arrays.fill(chR, MEDIAN_FILLED_SAMPLES, MEDIAN_WINDOW_LEN, 0);
+            Arrays.fill(chG, MEDIAN_FILLED_SAMPLES, MEDIAN_WINDOW_LEN, 0);
+            Arrays.fill(chB, MEDIAN_FILLED_SAMPLES, MEDIAN_WINDOW_LEN, 0);
+        }
+        final float cutoffF = UNBLEND_ALPHA_CUTOFF;
         for (int y = yStart; y < yEnd; y++) {
             final int rowBase = y * width;
+            out[rowBase] = tmp[rowBase];
+            out[rowBase + width - 1] = tmp[rowBase + width - 1];
             for (int x = 1; x < width - 1; x++) {
                 final int centerIdx = rowBase + x;
-                medianOut[centerIdx] = computeMedianIfMixed(tmp, x, y, width, chA, chR, chG, chB);
+                final int median = computeMedianIfMixed(tmp, x, y, width, chA, chR, chG, chB);
+                out[centerIdx] = unblendPixel(tmp[centerIdx], median, cutoffF);
             }
         }
     }
 
-    private static void applyStockUnblendRange(
-            final int start, final int end, final int[] tmp, final int[] medianOut, final int[] out) {
-        final float cutoffF = UNBLEND_ALPHA_CUTOFF;
-        for (int i = start; i < end; i++) {
-            final int center = tmp[i];
-            final int centerA = (center >>> SHIFT_ALPHA) & BYTE_MASK;
-            if (centerA == 0) {
-                out[i] = medianOut[i] & RGB_MASK;
-            } else if (centerA >= UNBLEND_ALPHA_CUTOFF) {
-                out[i] = center;
-            } else {
-                final int median = medianOut[i];
-                final float t = centerA / cutoffF;
-                final float invT = 1.0f - t;
-                final int sr = (center >>> SHIFT_RED) & BYTE_MASK;
-                final int sg = (center >>> SHIFT_GREEN) & BYTE_MASK;
-                final int sb = center & BYTE_MASK;
-                final int dr = (median >>> SHIFT_RED) & BYTE_MASK;
-                final int dg = (median >>> SHIFT_GREEN) & BYTE_MASK;
-                final int db = median & BYTE_MASK;
-                final int r = ((int) (t * sr + invT * dr + HALF_ROUND)) & BYTE_MASK;
-                final int g = ((int) (t * sg + invT * dg + HALF_ROUND)) & BYTE_MASK;
-                final int b = ((int) (t * sb + invT * db + HALF_ROUND)) & BYTE_MASK;
-                out[i] = (centerA << SHIFT_ALPHA) | (r << SHIFT_RED) | (g << SHIFT_GREEN) | b;
-            }
+    private static int unblendPixel(final int center, final int median, final float cutoffF) {
+        final int centerA = (center >>> SHIFT_ALPHA) & BYTE_MASK;
+        if (centerA == 0) {
+            return median & RGB_MASK;
         }
+        if (centerA >= UNBLEND_ALPHA_CUTOFF) {
+            return center;
+        }
+        final float t = centerA / cutoffF;
+        final float invT = ONE_FLOAT - t;
+        final int sr = (center >>> SHIFT_RED) & BYTE_MASK;
+        final int sg = (center >>> SHIFT_GREEN) & BYTE_MASK;
+        final int sb = center & BYTE_MASK;
+        final int dr = (median >>> SHIFT_RED) & BYTE_MASK;
+        final int dg = (median >>> SHIFT_GREEN) & BYTE_MASK;
+        final int db = median & BYTE_MASK;
+        final int r = ((int) (t * sr + invT * dr + HALF_ROUND)) & BYTE_MASK;
+        final int g = ((int) (t * sg + invT * dg + HALF_ROUND)) & BYTE_MASK;
+        final int b = ((int) (t * sb + invT * db + HALF_ROUND)) & BYTE_MASK;
+        return (centerA << SHIFT_ALPHA) | (r << SHIFT_RED) | (g << SHIFT_GREEN) | b;
     }
 
     private static int computeMedianIfMixed(
@@ -475,5 +565,42 @@ public final class EdgeCleanFastOp {
         private final int[] r = new int[MEDIAN_WINDOW_LEN];
         private final int[] g = new int[MEDIAN_WINDOW_LEN];
         private final int[] b = new int[MEDIAN_WINDOW_LEN];
+    }
+
+    /**
+     * Compact growable primitive buffer for semi-transparent boundary pixels discovered during dilation.
+     */
+    private static final class SemiPixelBuffer {
+        private static final int[] EMPTY = new int[0];
+
+        private final int maxCapacity;
+        private int[] indices = EMPTY;
+        private int[] startLayers = EMPTY;
+        private int size;
+
+        SemiPixelBuffer(final int maxCapacity) {
+            this.maxCapacity = maxCapacity;
+        }
+
+        void add(final int pixelIndex, final int startLayer) {
+            if (size == indices.length) {
+                grow();
+            }
+            indices[size] = pixelIndex;
+            startLayers[size] = startLayer;
+            size++;
+        }
+
+        private void grow() {
+            final int nextCapacity;
+            if (indices.length == 0) {
+                nextCapacity = Math.min(maxCapacity, INITIAL_SEMI_BUFFER_CAPACITY);
+            } else {
+                final long doubled = (long) indices.length << GROWTH_SHIFT;
+                nextCapacity = (int) Math.min(maxCapacity, doubled);
+            }
+            indices = Arrays.copyOf(indices, nextCapacity);
+            startLayers = Arrays.copyOf(startLayers, nextCapacity);
+        }
     }
 }

@@ -25,6 +25,9 @@ public final class FastPngExporter {
 
     private static final int EDGE_CLEAN_RADIUS = 3;
     private static final int EDGE_EXTEND_THRESHOLD = 8;
+    private static final int SCALE_ONE = 1;
+    private static final int MIN_EDGE_EXTEND_DIMENSION = 2;
+    private static final int NO_PADDING = 0;
     private static final int MAX_POOL_THREADS = 8;
     private static final int MIN_PARALLEL_PAGES = 2;
     private static final int WORK_QUEUE_CAPACITY = 256;
@@ -155,16 +158,16 @@ public final class FastPngExporter {
             return null;
         }
 
-        final int dstW = scale == 1 ? srcW : (srcW / scale) + (srcW % scale != 0 ? 1 : 0);
-        final int dstH = scale == 1 ? srcH : (srcH / scale) + (srcH % scale != 0 ? 1 : 0);
+        final int dstW = scale == SCALE_ONE ? srcW : (srcW / scale) + (srcW % scale != 0 ? 1 : 0);
+        final int dstH = scale == SCALE_ONE ? srcH : (srcH / scale) + (srcH % scale != 0 ? 1 : 0);
 
-        if (extendEdgeColor && dstW >= 2 && dstH >= 2) {
+        if (extendEdgeColor && dstW >= MIN_EDGE_EXTEND_DIMENSION && dstH >= MIN_EDGE_EXTEND_DIMENSION) {
             final BufferedImage workingImage = new BufferedImage(dstW, dstH, BufferedImage.TYPE_INT_ARGB);
             final int[] backing = ((DataBufferInt) workingImage.getRaster().getDataBuffer()).getData();
-            if (scale == 1) {
+            if (scale == SCALE_ONE) {
                 System.arraycopy(srcPixels, 0, backing, 0, backing.length);
             } else {
-                DownscaleFastOp.downscaleBox(scale, srcPixels, srcW, srcH, backing, dstW, dstH, 0);
+                DownscaleFastOp.downscaleBox(scale, srcPixels, srcW, srcH, backing, dstW, dstH, NO_PADDING);
             }
             EdgeExtendFastOp.tryExtendEdgeColor(workingImage, EDGE_EXTEND_THRESHOLD, null);
             final byte[] bytes = FastPngEncoder.encodeArgbToBytes(backing, dstW, dstH);
@@ -172,18 +175,20 @@ public final class FastPngExporter {
             return bytes;
         }
 
-        final int[] workPixels = new int[dstW * dstH];
-        if (scale == 1) {
-            System.arraycopy(srcPixels, 0, workPixels, 0, workPixels.length);
+        // Reuse srcPixels directly as read-only input when scale == 1 to avoid a full-frame copy.
+        final int[] inputPixels;
+        if (scale == SCALE_ONE) {
+            inputPixels = srcPixels;
         } else {
-            DownscaleFastOp.downscaleBox(scale, srcPixels, srcW, srcH, workPixels, dstW, dstH, 0);
+            inputPixels = new int[dstW * dstH];
+            DownscaleFastOp.downscaleBox(scale, srcPixels, srcW, srcH, inputPixels, dstW, dstH, NO_PADDING);
         }
         if (extendEdgeColor) {
-            return FastPngEncoder.encodeArgbToBytes(workPixels, dstW, dstH);
+            return FastPngEncoder.encodeArgbToBytes(inputPixels, dstW, dstH);
         }
 
         final int[] cleaned = new int[dstW * dstH];
-        EdgeCleanFastOp.cleanPixels(workPixels, dstW, dstH, EDGE_CLEAN_RADIUS, false, cleaned);
+        EdgeCleanFastOp.cleanPixels(inputPixels, dstW, dstH, EDGE_CLEAN_RADIUS, false, cleaned);
         return FastPngEncoder.encodeArgbToBytes(cleaned, dstW, dstH);
     }
 

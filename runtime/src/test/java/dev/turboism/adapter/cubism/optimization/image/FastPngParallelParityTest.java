@@ -1,0 +1,186 @@
+package dev.turboism.adapter.cubism.optimization.image;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.adapter.cubism.optimization.export.EdgeCleanFastOp;
+import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferByte;
+import java.awt.image.DataBufferInt;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Random;
+import java.util.zip.Adler32;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Verifies lossless parity for parallel PNG strip encoding, Adler-32 combination, and parallel edge cleaning.
+ */
+final class FastPngParallelParityTest {
+
+    private static final long TEST_SEED = 0x7A31C0DEL;
+    private static final int PARALLEL_ODD_WIDTH = 1025;
+    private static final int PARALLEL_ODD_HEIGHT = 1027;
+    private static final int SMALL_WIDTH = 131;
+    private static final int SMALL_HEIGHT = 97;
+    private static final int EDGE_CLEAN_WIDTH = 320;
+    private static final int EDGE_CLEAN_HEIGHT = 260;
+    private static final int EDGE_CLEAN_RADIUS = 3;
+    private static final int OPAQUE_ALPHA_MASK = 0xFF000000;
+    private static final int RGB_MASK = 0x00FFFFFF;
+    private static final int BYTE_MASK = 0xFF;
+    private static final int SHIFT_ALPHA = 24;
+    private static final int SHIFT_RED = 16;
+    private static final int SHIFT_GREEN = 8;
+    private static final int BYTES_PER_ABGR = 4;
+    private static final int BYTES_PER_BGR = 3;
+
+    @Test
+    void adler32CombineMatchesSinglePassAcrossPrimeBoundaries() {
+        final Random rng = new Random(TEST_SEED);
+        final int[] chunkSizes = {0, 1, 17, 65_520, 65_521, 65_522, 131_072};
+        final ByteArrayOutputStream full = new ByteArrayOutputStream();
+        long combined = 1L;
+
+        for (final int size : chunkSizes) {
+            final byte[] chunk = new byte[size];
+            rng.nextBytes(chunk);
+            full.write(chunk, 0, chunk.length);
+
+            final Adler32 partAdler = new Adler32();
+            partAdler.update(chunk);
+            combined = FastPngEncoder.adler32Combine(combined, partAdler.getValue(), chunk.length);
+        }
+
+        final Adler32 expected = new Adler32();
+        expected.update(full.toByteArray());
+        assertEquals(expected.getValue(), combined);
+    }
+
+    @Test
+    void parallelPngEncodingMatchesDecodedPixelsAcrossAllSupportedFormats() throws IOException {
+        final Random rng = new Random(TEST_SEED + 1);
+        final int[] argbSource = createPatternPixels(PARALLEL_ODD_WIDTH, PARALLEL_ODD_HEIGHT, rng);
+
+        verifyEncodedImageMatchesPixels(
+                createIntImage(PARALLEL_ODD_WIDTH, PARALLEL_ODD_HEIGHT, BufferedImage.TYPE_INT_ARGB, argbSource),
+                argbSource);
+
+        final int[] rgbSource = new int[argbSource.length];
+        for (int i = 0; i < argbSource.length; i++) {
+            rgbSource[i] = OPAQUE_ALPHA_MASK | (argbSource[i] & RGB_MASK);
+        }
+        verifyEncodedImageMatchesPixels(
+                createIntImage(PARALLEL_ODD_WIDTH, PARALLEL_ODD_HEIGHT, BufferedImage.TYPE_INT_RGB, rgbSource),
+                rgbSource);
+
+        verifyEncodedImageMatchesPixels(
+                createByteAbgrImage(PARALLEL_ODD_WIDTH, PARALLEL_ODD_HEIGHT, argbSource), argbSource);
+        verifyEncodedImageMatchesPixels(
+                createByteBgrImage(PARALLEL_ODD_WIDTH, PARALLEL_ODD_HEIGHT, rgbSource), rgbSource);
+
+        final byte[] first = FastPngEncoder.encodeArgbToBytes(argbSource, PARALLEL_ODD_WIDTH, PARALLEL_ODD_HEIGHT);
+        final byte[] second = FastPngEncoder.encodeArgbToBytes(argbSource, PARALLEL_ODD_WIDTH, PARALLEL_ODD_HEIGHT);
+        assertArrayEquals(first, second, "Parallel PNG encoding must be byte-deterministic");
+    }
+
+    @Test
+    void singleStripAndMultiStripParallelPathsMatchDecodedPixels() throws IOException {
+        final Random rng = new Random(TEST_SEED + 2);
+        final int[] expected = createPatternPixels(SMALL_WIDTH, SMALL_HEIGHT, rng);
+        final int[] stripRowConfigs = {SMALL_HEIGHT, 17, 1};
+
+        for (final int stripRows : stripRowConfigs) {
+            final byte[] encoded =
+                    FastPngEncoder.encodeArgbParallelWithStripRows(expected, SMALL_WIDTH, SMALL_HEIGHT, stripRows);
+            final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(encoded));
+            assertNotNull(decoded);
+            final int[] actual = decoded.getRGB(0, 0, SMALL_WIDTH, SMALL_HEIGHT, null, 0, SMALL_WIDTH);
+            assertArrayEquals(expected, actual, "Strip mismatch for stripRows=" + stripRows);
+        }
+    }
+
+    @Test
+    void parallelEdgeCleanPreservesSourceAndIsDeterministic() {
+        final Random rng = new Random(TEST_SEED + 3);
+        final int[] src = createPatternPixels(EDGE_CLEAN_WIDTH, EDGE_CLEAN_HEIGHT, rng);
+        final int[] srcSnapshot = Arrays.copyOf(src, src.length);
+
+        final int[] out1 = new int[src.length];
+        final int[] out2 = new int[src.length];
+        EdgeCleanFastOp.cleanPixels(src, EDGE_CLEAN_WIDTH, EDGE_CLEAN_HEIGHT, EDGE_CLEAN_RADIUS, false, out1);
+        EdgeCleanFastOp.cleanPixels(src, EDGE_CLEAN_WIDTH, EDGE_CLEAN_HEIGHT, EDGE_CLEAN_RADIUS, false, out2);
+
+        assertArrayEquals(srcSnapshot, src, "cleanPixels must not mutate its input buffer");
+        assertArrayEquals(out1, out2, "Parallel edge cleaning must be deterministic");
+    }
+
+    private static void verifyEncodedImageMatchesPixels(final BufferedImage image, final int[] expected)
+            throws IOException {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertTrue(FastPngEncoder.writeLosslessIfSupported(image, out));
+        final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(out.toByteArray()));
+        assertNotNull(decoded);
+        final int[] actual = decoded.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+        assertArrayEquals(expected, actual, "Decoded pixel mismatch for type=" + image.getType());
+    }
+
+    private static int[] createPatternPixels(final int width, final int height, final Random rng) {
+        final int[] pixels = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            final int rowBase = y * width;
+            for (int x = 0; x < width; x++) {
+                final int roll = (x + y) % 9;
+                if (roll == 0) {
+                    pixels[rowBase + x] = rng.nextInt() & RGB_MASK;
+                } else if (roll < 3) {
+                    final int alpha = 1 + rng.nextInt(254);
+                    pixels[rowBase + x] = (alpha << SHIFT_ALPHA) | (rng.nextInt() & RGB_MASK);
+                } else {
+                    pixels[rowBase + x] = OPAQUE_ALPHA_MASK | (rng.nextInt() & RGB_MASK);
+                }
+            }
+        }
+        return pixels;
+    }
+
+    private static BufferedImage createIntImage(
+            final int width, final int height, final int type, final int[] sourcePixels) {
+        final BufferedImage image = new BufferedImage(width, height, type);
+        final int[] dst = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        System.arraycopy(sourcePixels, 0, dst, 0, sourcePixels.length);
+        return image;
+    }
+
+    private static BufferedImage createByteAbgrImage(final int width, final int height, final int[] argbSource) {
+        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_4BYTE_ABGR);
+        final byte[] dst = ((DataBufferByte) image.getRaster().getDataBuffer()).getData();
+        for (int i = 0; i < argbSource.length; i++) {
+            final int px = argbSource[i];
+            final int pos = i * BYTES_PER_ABGR;
+            dst[pos] = (byte) ((px >>> SHIFT_ALPHA) & BYTE_MASK);
+            dst[pos + 1] = (byte) (px & BYTE_MASK);
+            dst[pos + 2] = (byte) ((px >>> SHIFT_GREEN) & BYTE_MASK);
+            dst[pos + 3] = (byte) ((px >>> SHIFT_RED) & BYTE_MASK);
+        }
+        return image;
+    }
+
+    private static BufferedImage createByteBgrImage(final int width, final int height, final int[] rgbSource) {
+        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_3BYTE_BGR);
+        final byte[] dst = ((DataBufferByte) image.getRaster().getDataBuffer()).getData();
+        for (int i = 0; i < rgbSource.length; i++) {
+            final int px = rgbSource[i];
+            final int pos = i * BYTES_PER_BGR;
+            dst[pos] = (byte) (px & BYTE_MASK);
+            dst[pos + 1] = (byte) ((px >>> SHIFT_GREEN) & BYTE_MASK);
+            dst[pos + 2] = (byte) ((px >>> SHIFT_RED) & BYTE_MASK);
+        }
+        return image;
+    }
+}
