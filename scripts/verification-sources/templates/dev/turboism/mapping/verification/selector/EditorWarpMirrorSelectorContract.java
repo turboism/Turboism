@@ -23,6 +23,7 @@ public final class EditorWarpMirrorSelectorContract {
      */
     private static final Set<String> MIRROR_ALIASES = Set.of(
         "cubism.editor-model.parameter-controllable.calculated-form",
+        "cubism.editor-model.parameter-controllable.interpolated-form",
         "cubism.editor-model.parameter-controllable-source.default-key-form",
         "cubism.editor-model.deformer.transform-local-to-canvas",
         "cubism.editor-model.deformer.transform-canvas-to-local",
