@@ -143,7 +143,7 @@ final class RecentPreviewPluginLifecycleTest {
     }
 
     @Test
-    void openedModelAndBeforeSaveHookTriggerCapturesAtExactTiming() {
+    void openedAndSavedModelsCaptureAfterInputGoesIdleAndRepeatedSavesCoalesce() throws Exception {
         final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
         final List<RecentPreviewRenderer> renderers = new ArrayList<>();
         final int[] captures = {0};
@@ -151,7 +151,8 @@ final class RecentPreviewPluginLifecycleTest {
         final List<String> warnings = new ArrayList<>();
         final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
 
-        plugin.init(context(file, renderers, captures, refreshes, warnings));
+        final RecordingTaskScheduler tasks = new RecordingTaskScheduler();
+        plugin.init(context(List.of(file), renderers, captures, refreshes, warnings, tasks));
         plugin.enable();
 
         plugin.beforeOpenModel(new ProjectFileOperation(
@@ -162,21 +163,28 @@ final class RecentPreviewPluginLifecycleTest {
                 Optional.of("One.cmo3")));
         plugin.onModelOpened(
                 new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        final java.awt.Component canvas = new javax.swing.JPanel();
+        feedEditingInput(canvas, tasks);
+        assertEquals(0, captures[0]);
         awaitCaptures(captures, 1);
 
-        // beforeSaveModel must capture before the save snapshot hook fires.
         plugin.beforeSaveModel(new ProjectFileOperation(
                 ProjectContentKind.MODEL,
                 ProjectFileOperationType.SAVE,
                 Optional.of("content-1"),
                 "One.cmo3",
                 Optional.of("One.cmo3")));
-        awaitCaptures(captures, 2);
+        assertEquals(1, captures[0]);
 
-        // onModelSaved stays as the post-save safety net.
         plugin.onModelSaved(
                 new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
-        awaitCaptures(captures, 3);
+        plugin.onModelSaved(
+                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        assertEquals(1, captures[0]);
+        feedEditingInput(canvas, tasks);
+        assertEquals(1, captures[0]);
+        awaitCaptures(captures, 2);
+        plugin.shutdown();
 
         assertTrue(refreshes.get() >= 1);
         assertTrue(warnings.isEmpty());
@@ -209,6 +217,9 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.onModelOpened(
                 new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
         awaitCaptures(captures, 1);
+        // A deferred capture finishes on the EDT; the poll tick that must dedupe against it
+        // runs only after that callback cleared the deferred state.
+        awaitCondition(() -> !plugin.hasPendingDeferredCapture());
         action.run(noopToken());
         assertEquals(1, captures[0], "poll tick must dedupe against the hook capture");
 
@@ -395,6 +406,26 @@ final class RecentPreviewPluginLifecycleTest {
     private static void awaitCaptures(final int[] captures, final int expected) {
         awaitCondition(() -> captures[0] >= expected);
         assertEquals(expected, captures[0]);
+    }
+
+    /** Simulates one continuous pointer gesture: the deferred capture must wait it out. */
+    private static void feedEditingInput(final java.awt.Component canvas, final RecordingTaskScheduler tasks)
+            throws Exception {
+        final long deadline = System.nanoTime()
+                + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(2L * RecentPreviewPlugin.SAVE_IDLE_MILLIS);
+        while (System.nanoTime() < deadline) {
+            javax.swing.SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(new java.awt.event.MouseEvent(
+                    canvas,
+                    java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                    System.currentTimeMillis(),
+                    java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                    20,
+                    20,
+                    0,
+                    false)));
+            tasks.fixedDelay.get(0).action().run(noopToken());
+            Thread.sleep(RecentPreviewPlugin.SAVE_IDLE_MILLIS / 5);
+        }
     }
 
     private static void awaitCondition(final java.util.function.BooleanSupplier condition) {

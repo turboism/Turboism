@@ -241,6 +241,99 @@ final class RuntimeScreenshotCaptureServiceTest {
         assertEquals(0, calls[0]);
     }
 
+    @Test
+    void preSaveOnEdtFeedsSubsequentCaptureWithoutReRendering() throws Exception {
+        final RecentFileId targetId = new RecentFileId("one");
+        final int[] renderCalls = {0};
+        final dev.turboism.sdk.cubism.model.CubismModelAccess countingAccess =
+                countingModelAccess(pixels(8, 6), renderCalls);
+        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
+                ScreenshotCaptureAdapter.safeMode(),
+                PermissionChecker.allowAll(),
+                () -> countingAccess,
+                () -> java.util.Optional.of(targetId));
+        final var lifecycle = new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator();
+        try (var ignored = service.attachSaveLifecycle(lifecycle)) {
+            final ScreenshotCaptureRequest request = new ScreenshotCaptureRequest(targetId, 8, 6);
+            final ScreenshotCaptureResult initial =
+                    service.capture(request).toCompletableFuture().join();
+            assertEquals(8, initial.image().width());
+            assertEquals(1, renderCalls[0]);
+
+            final var saveOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                    java.util.Optional.of("model:1"),
+                    "One.cmo3",
+                    java.util.Optional.of("One.cmo3"));
+            javax.swing.SwingUtilities.invokeAndWait(() -> lifecycle.begin(saveOp));
+            assertEquals(2, renderCalls[0], "EDT before-save hook must capture pixels synchronously");
+
+            final ScreenshotCaptureResult postSave =
+                    service.capture(request).toCompletableFuture().join();
+            assertEquals(8, postSave.image().width());
+            assertEquals(2, renderCalls[0], "post-save capture must consume pre-saved result without re-rendering");
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    @Test
+    void rejectedSaveDiscardsPreSaveCapture() throws Exception {
+        final RecentFileId targetId = new RecentFileId("one");
+        final int[] renderCalls = {0};
+        final dev.turboism.sdk.cubism.model.CubismModelAccess countingAccess =
+                countingModelAccess(pixels(8, 6), renderCalls);
+        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
+                ScreenshotCaptureAdapter.safeMode(),
+                PermissionChecker.allowAll(),
+                () -> countingAccess,
+                () -> java.util.Optional.of(targetId));
+        final var lifecycle = new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator();
+        try (var ignored = service.attachSaveLifecycle(lifecycle)) {
+            final ScreenshotCaptureRequest request = new ScreenshotCaptureRequest(targetId, 8, 6);
+            service.capture(request).toCompletableFuture().join();
+            assertEquals(1, renderCalls[0]);
+
+            final var saveOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                    java.util.Optional.of("model:1"),
+                    "One.cmo3",
+                    java.util.Optional.of("One.cmo3"));
+            final var invocation = new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator.Invocation[1];
+            javax.swing.SwingUtilities.invokeAndWait(() -> invocation[0] = lifecycle.begin(saveOp));
+            assertEquals(2, renderCalls[0]);
+
+            lifecycle.complete(invocation[0], null, false, null);
+            service.capture(request).toCompletableFuture().join();
+            assertEquals(3, renderCalls[0], "rejected save must discard pre-save capture");
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    private static dev.turboism.sdk.cubism.model.CubismModelAccess countingModelAccess(
+            final dev.turboism.sdk.cubism.model.CubismRenderedPixels pixels, final int[] renderCalls) {
+        final dev.turboism.sdk.cubism.model.CubismModel model =
+                (dev.turboism.sdk.cubism.model.CubismModel) java.lang.reflect.Proxy.newProxyInstance(
+                        RuntimeScreenshotCaptureServiceTest.class.getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.model.CubismModel.class},
+                        (proxy, method, args) -> {
+                            if ("renderPixels".equals(method.getName())) {
+                                renderCalls[0]++;
+                                return pixels;
+                            }
+                            return dev.turboism.test.Stubs.defaultValue(method.getReturnType());
+                        });
+        return new dev.turboism.sdk.cubism.model.CubismModelAccess() {
+            @Override
+            public dev.turboism.sdk.cubism.model.CubismModel active() {
+                return model;
+            }
+        };
+    }
+
     /**
      * Builds a model access whose render returns the given raster; a zero-sized raster models a
      * host that cannot render, which must fall through instead of failing the capture.

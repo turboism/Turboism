@@ -116,17 +116,21 @@ public final class RecentPreviewController {
 
     /** Re-reads the host recent-file projection; empty once disabled. */
     public CompletionStage<List<RecentFileSummary>> refresh() {
+        return CompletableFuture.completedStage(refreshFiles());
+    }
+
+    List<RecentFileSummary> refreshFiles() {
         synchronized (filesLock) {
             if (!enabled) {
-                return CompletableFuture.completedStage(List.of());
+                return List.of();
             }
             final List<RecentFileSummary> refreshed = List.copyOf(recentFiles.list());
             if (!enabled) {
-                return CompletableFuture.completedStage(List.of());
+                return List.of();
             }
             files = refreshed;
             pruneToLive(refreshed);
-            return CompletableFuture.completedStage(refreshed);
+            return refreshed;
         }
     }
 

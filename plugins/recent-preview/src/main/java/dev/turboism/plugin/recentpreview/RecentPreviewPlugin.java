@@ -25,6 +25,9 @@ import dev.turboism.sdk.task.TaskHandle;
 import dev.turboism.sdk.task.TaskId;
 import dev.turboism.sdk.task.TaskSubmission;
 import dev.turboism.sdk.ui.UiScheduler;
+import java.awt.AWTEvent;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.time.Duration;
@@ -35,6 +38,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
 /**
  * Recent-file preview thumbnail plugin: captures a bounded preview when a model is
@@ -67,6 +71,21 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     /** Poller clock (package-private so tests can drive the min-interval). */
     RecentPreviewPoller.Clock pollClock = System::currentTimeMillis;
 
+    static final int SAVE_IDLE_MILLIS = 750;
+    /**
+     * Input recency that marks the editor as actively used. The native render capture must
+     * never start inside this window: it runs on the EDT and can freeze canvas interaction
+     * for seconds on heavy models.
+     */
+    private static final long ACTIVE_INPUT_NANOS =
+            java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(SAVE_IDLE_MILLIS);
+    private static final long EDITING_INPUT_MASK = AWTEvent.MOUSE_EVENT_MASK
+            | AWTEvent.MOUSE_MOTION_EVENT_MASK
+            | AWTEvent.MOUSE_WHEEL_EVENT_MASK
+            | AWTEvent.KEY_EVENT_MASK;
+    private final AWTEventListener editingInput = this::onEditingInput;
+    private volatile Timer savedPreviewTimer;
+    private volatile long lastInputNanos;
     private TaskHandle pollTask;
     private volatile javax.swing.Timer cacheReplayTimer;
     private volatile CompletionStage<Void> preloadStage = CompletableFuture.completedStage(null);
@@ -95,6 +114,10 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         requireContext();
         if (enabled) return;
         enabled = true;
+        lastInputNanos = 0L;
+        // The listener stays registered for the whole enabled lifetime so the poll track
+        // and the deferred capture track share one activity signal.
+        Toolkit.getDefaultToolkit().addAWTEventListener(editingInput, EDITING_INPUT_MASK);
         controller.enable();
         preloadStage = controller.preload().whenComplete((ignored, failure) -> {
             if (!enabled) return;
@@ -113,7 +136,9 @@ public final class RecentPreviewPlugin implements CubismPlugin {
             return;
         }
         enabled = false;
+        Toolkit.getDefaultToolkit().removeAWTEventListener(editingInput);
         preloadStage = CompletableFuture.completedStage(null);
+        cancelSavedPreview();
         stopPoller();
         stopCacheReplay();
         closeContribution();
@@ -137,6 +162,11 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         return enabled;
     }
 
+    /** True while a deferred open/save capture is still armed or running; test hook for ordering assertions. */
+    boolean hasPendingDeferredCapture() {
+        return savedPreviewTimer != null;
+    }
+
     // --- ModelFileHooks -----------------------------------------------------
 
     @Override
@@ -147,37 +177,63 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     @Override
     public void beforeSaveModel(final ProjectFileOperation operation) {
         fileNameHint = operation.fileName().isPresent() ? operation.fileName() : Optional.of(operation.displayName());
-        // Exact-timing track: capture the current scene right before the save writes
-        // the file, so the thumbnail matches the saved content (onModelSaved remains
-        // as a safety net).
-        captureForOperation(operation);
     }
 
     @Override
     public void onModelOpened(final ProjectContentSnapshot model) {
-        captureForModel(model);
+        if (!enabled || model == null) return;
+        // Opening is as interactive as saving: an immediate render would collide with the
+        // user's first gesture on the fresh canvas, so it waits for the same idle gate.
+        deferSavedPreview(model.name(), fileNameHint);
     }
 
     @Override
     public void onModelSaved(final ProjectContentSnapshot model) {
-        captureForModel(model);
-    }
-
-    private void captureForModel(final ProjectContentSnapshot model) {
         if (!enabled || model == null) return;
-        final Optional<RecentFileId> id = controller.resolveId(model.name(), fileNameHint);
-        if (id.isEmpty()) return;
-        requestCapture(id.get());
+        deferSavedPreview(model.name(), fileNameHint);
     }
 
-    /** before* hook resolution: the operation carries the real file name (hint). */
-    private void captureForOperation(final ProjectFileOperation operation) {
-        if (!enabled || operation == null) return;
-        final Optional<String> hint =
-                operation.fileName().isPresent() ? operation.fileName() : Optional.of(operation.displayName());
-        final Optional<RecentFileId> id = controller.resolveId(operation.displayName(), hint);
-        if (id.isEmpty()) return;
-        requestCapture(id.get());
+    /** Coalesces saves and opens until the editor has been idle; any editing input postpones the capture. */
+    private synchronized void deferSavedPreview(final String name, final Optional<String> hint) {
+        if (!enabled) return;
+        cancelSavedPreview();
+        final Timer timer =
+                new Timer(SAVE_IDLE_MILLIS, event -> captureSavedPreview((Timer) event.getSource(), name, hint));
+        timer.setRepeats(false);
+        savedPreviewTimer = timer;
+        timer.start();
+    }
+
+    /** Marks the editor active and postpones a pending capture; pointer motion counts like a drag. */
+    private void onEditingInput(final AWTEvent event) {
+        lastInputNanos = System.nanoTime();
+        final Timer timer = savedPreviewTimer;
+        if (timer != null) timer.restart();
+    }
+
+    private void captureSavedPreview(final Timer timer, final String name, final Optional<String> hint) {
+        final RecentPreviewController current = controller;
+        if (!enabled || savedPreviewTimer != timer || current == null) return;
+        // A fired timer callback can queue behind a just-arrived input event. Never start a
+        // seconds-long render while the user is moving again; the restarted timer re-captures.
+        if (System.nanoTime() - lastInputNanos < ACTIVE_INPUT_NANOS) return;
+        try {
+            final List<RecentFileSummary> files = current.refreshFiles();
+            if (enabled && savedPreviewTimer == timer) {
+                RecentPreviewController.resolveIdIn(files, name, hint).ifPresent(this::doCapture);
+            }
+        } finally {
+            synchronized (this) {
+                if (savedPreviewTimer == timer) cancelSavedPreview();
+            }
+        }
+    }
+
+    private synchronized void cancelSavedPreview() {
+        final Timer timer = savedPreviewTimer;
+        if (timer == null) return;
+        savedPreviewTimer = null;
+        timer.stop();
     }
 
     // --- capture + popup refresh ---------------------------------------------
@@ -294,7 +350,10 @@ public final class RecentPreviewPlugin implements CubismPlugin {
      * refreshed only when new content was actually stored.
      */
     private void pollOnce() {
-        if (!enabled || controller == null || poller == null) return;
+        if (!enabled || controller == null || poller == null || savedPreviewTimer != null) return;
+        // Poll captures carry the same render cost as hook captures; a tick during a gesture
+        // would freeze it, so the next tick retries after the editor went quiet.
+        if (System.nanoTime() - lastInputNanos < ACTIVE_INPUT_NANOS) return;
         final List<RecentFileSummary> files;
         try {
             files = controller.refresh().toCompletableFuture().join();
@@ -305,7 +364,7 @@ public final class RecentPreviewPlugin implements CubismPlugin {
             return;
         }
         final Optional<RecentFileId> target = poller.sample(files);
-        if (target.isEmpty()) return;
+        if (target.isEmpty() || savedPreviewTimer != null) return;
         final RecentFileId id = target.orElseThrow();
         controller.pollCapture(id).whenComplete((result, failure) -> {
             if (!enabled) return;
@@ -342,6 +401,8 @@ public final class RecentPreviewPlugin implements CubismPlugin {
                 return;
             }
             if (result == PreviewCacheWriteResult.STORED) {
+                // One line per capture so host timelines can correlate the render cost with user gestures.
+                context.logger().info("Recent preview capture stored id=" + id.value());
                 renderer.captureStored(id);
                 refreshPopup();
             } else if (result == PreviewCacheWriteResult.RECENT_FILE_UNAVAILABLE) {
