@@ -4,7 +4,6 @@ import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
 
 import dev.turboism.adapter.cubism.mesh.MeshMirrorGeometry.Line;
 import dev.turboism.adapter.cubism.mesh.MeshMirrorGeometry.Point;
-import dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryBridge.LockBadge;
 import java.awt.event.MouseEvent;
 
 /** Keeps the rendered handles and their input targets in the same camera space. */
@@ -45,8 +44,10 @@ final class NativeMeshMirrorAxisGesture {
     private static final float PROJECTION_PROBE = 1024.0f;
     private static final float MARKER_WIDTH = 2.0f;
     private static final float MARKER_DEPTH = 0.0f;
+    private static final String LOCKED_BADGE_ENTITY = "MeshEditMirrorLockButton";
+    private static final String UNLOCKED_BADGE_ENTITY = "MeshEditMirrorUnlockButton";
 
-    private final LockBadge lockBadge = LockBadge.forMeshEdit();
+    private final MirrorAxisLockBadge lockBadge = new MirrorAxisLockBadge(LOCKED_BADGE_ENTITY, UNLOCKED_BADGE_ENTITY);
     private volatile Guide guide;
     private volatile Drag drag;
     private volatile Object consumedView;

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.mesh.MirrorAxisIcons;
 import dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditUiService;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorAxisService;
@@ -49,7 +50,7 @@ final class ArtMeshMirrorRenderingTest {
             assertTrue(NativeMeshMirrorBridge.drawAxis(draw, 10000010, true, 1, color));
             var unlocked = entities.get("MeshEditMirrorUnlockButton");
             assertTrue(isEntityEnabled(unlocked));
-            assertArrayEquals(pixels(ArtMeshMirrorAxisIcons.lockIcon(false)), pixels((BufferedImage)
+            assertArrayEquals(pixels(MirrorAxisIcons.lockIcon(false)), pixels((BufferedImage)
                     imageEntity.getField("image").get(unlocked)));
             var transform = imageEntity.getMethod("getTransform").invoke(unlocked);
             var position = transform.getClass().getMethod("getPosition").invoke(transform);
@@ -61,7 +62,7 @@ final class ArtMeshMirrorRenderingTest {
             var locked = entities.get("MeshEditMirrorLockButton");
             assertFalse(isEntityEnabled(unlocked));
             assertTrue(isEntityEnabled(locked));
-            assertArrayEquals(pixels(ArtMeshMirrorAxisIcons.lockIcon(true)), pixels((BufferedImage)
+            assertArrayEquals(pixels(MirrorAxisIcons.lockIcon(true)), pixels((BufferedImage)
                     imageEntity.getField("image").get(locked)));
 
             NativeMeshMirrorBridge.clearHostContext();
@@ -390,17 +391,17 @@ final class ArtMeshMirrorRenderingTest {
 
     @Test
     void resetButtonRestoresInitialPositionAndAngle() throws Exception {
-        var centerUnlocked = ArtMeshMirrorAxisIcons.centerHandleIcon(false);
-        var centerLocked = ArtMeshMirrorAxisIcons.centerHandleIcon(true);
-        var unlocked = ArtMeshMirrorAxisIcons.lockIcon(false);
-        var locked = ArtMeshMirrorAxisIcons.lockIcon(true);
-        var resetEnabled = ArtMeshMirrorAxisIcons.resetIcon(true);
-        var resetDisabled = ArtMeshMirrorAxisIcons.resetIcon(false);
+        var centerUnlocked = MirrorAxisIcons.centerHandleIcon(false);
+        var centerLocked = MirrorAxisIcons.centerHandleIcon(true);
+        var unlocked = MirrorAxisIcons.lockIcon(false);
+        var locked = MirrorAxisIcons.lockIcon(true);
+        var resetEnabled = MirrorAxisIcons.resetIcon(true);
+        var resetDisabled = MirrorAxisIcons.resetIcon(false);
         for (var icon : new java.awt.image.BufferedImage[] {
             centerUnlocked, centerLocked, unlocked, locked, resetEnabled, resetDisabled
         }) {
-            assertEquals(ArtMeshMirrorAxisIcons.ICON_SIZE_PX, icon.getWidth());
-            assertEquals(ArtMeshMirrorAxisIcons.ICON_SIZE_PX, icon.getHeight());
+            assertEquals(MirrorAxisIcons.ICON_SIZE_PX, icon.getWidth());
+            assertEquals(MirrorAxisIcons.ICON_SIZE_PX, icon.getHeight());
             assertEquals(0, icon.getRGB(0, 0));
         }
         assertEquals(0, centerUnlocked.getRGB(11, 11));
