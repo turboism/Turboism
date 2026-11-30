@@ -5,10 +5,21 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
 
+
+def discover_socket() -> None:
+    """Fills NIRI_SOCKET from the user runtime directory when the queue environment omits it."""
+    if os.environ.get("NIRI_SOCKET"):
+        return
+    for candidate in sorted(Path("/run/user", str(os.getuid())).glob("niri.*.sock")):
+        if candidate.is_socket():
+            os.environ["NIRI_SOCKET"] = str(candidate)
+            return
+    raise ValueError("niri IPC socket not found")
 
 def niri_json(niri: str, kind: str):
     result = subprocess.run([niri, "msg", "-j", kind], check=True, capture_output=True,
@@ -129,6 +140,7 @@ def main() -> None:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--niri", required=True)
     args = parser.parse_args()
+    discover_socket()
     run(args.task_dir.resolve(), args.run_id, args.niri)
 
 
