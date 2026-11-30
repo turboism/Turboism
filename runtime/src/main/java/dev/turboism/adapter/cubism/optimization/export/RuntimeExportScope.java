@@ -37,12 +37,21 @@ public final class RuntimeExportScope {
     private static final String ATTR_HEIGHT = "height";
     private static final String ATTR_TYPE = "type";
     private static final String FLOAT_TOKEN_PREFIX = "@t";
-    private static final int FLOAT_TOKEN_PREFIX_LEN = 2;
+    private static final String INT_TOKEN_PREFIX = "@i";
+    private static final String DOUBLE_TOKEN_PREFIX = "@d";
+    private static final String BOOLEAN_TOKEN_PREFIX = "@b";
+    private static final char TOKEN_PREFIX_CHAR = '@';
+    private static final char FLOAT_TOKEN_KIND = 't';
+    private static final char INT_TOKEN_KIND = 'i';
+    private static final char DOUBLE_TOKEN_KIND = 'd';
+    private static final char BOOLEAN_TOKEN_KIND = 'b';
+    private static final int TOKEN_PREFIX_LEN = 2;
     private static final int RADIX_TEN = 10;
     private static final byte[] FAST_CLONE_MARKER = new byte[0];
 
     private static final ThreadLocal<ScopeState> ACTIVE_SCOPE = new ThreadLocal<>();
     private static final ThreadLocal<Object> PENDING_ATLAS = new ThreadLocal<>();
+    private static final ThreadLocal<int[]> THROWAWAY_EDIT_DEPTH = new ThreadLocal<>();
 
     private static volatile ResourceHandles resourceHandles;
     private static volatile WritableHandles writableHandles;
@@ -94,6 +103,41 @@ public final class RuntimeExportScope {
      */
     public static boolean isActive() {
         return ACTIVE_SCOPE.get() != null;
+    }
+
+    /**
+     * Enters a re-entrant throwaway export edit scope that suppresses discarded Undo snapshots.
+     */
+    public static void enterThrowawayExportEdit() {
+        final int[] depth = THROWAWAY_EDIT_DEPTH.get();
+        if (depth != null) {
+            depth[0]++;
+            return;
+        }
+        THROWAWAY_EDIT_DEPTH.set(new int[] {1});
+    }
+
+    /**
+     * Leaves the active throwaway export edit scope and clears thread-local state at depth zero.
+     */
+    public static void exitThrowawayExportEdit() {
+        final int[] depth = THROWAWAY_EDIT_DEPTH.get();
+        if (depth == null) {
+            return;
+        }
+        depth[0]--;
+        if (depth[0] <= 0) {
+            THROWAWAY_EDIT_DEPTH.remove();
+        }
+    }
+
+    /**
+     * Returns whether the current thread is executing a throwaway export model edit.
+     *
+     * @return {@code true} when discarded Undo snapshots can be elided on this thread
+     */
+    public static boolean isThrowawayExportEditActive() {
+        return THROWAWAY_EDIT_DEPTH.get() != null;
     }
 
     /**
@@ -169,22 +213,12 @@ public final class RuntimeExportScope {
      * @return cloned {@code float[]} when {@code text} is an active scope token, otherwise {@code null}
      */
     public static float[] tryTakeFloatArray(final String text) {
-        if (text == null || text.length() <= FLOAT_TOKEN_PREFIX_LEN || text.charAt(0) != '@' || text.charAt(1) != 't') {
-            return null;
-        }
         final ScopeState state = ACTIVE_SCOPE.get();
         if (state == null) {
             return null;
         }
-        try {
-            final int index = Integer.parseInt(text, FLOAT_TOKEN_PREFIX_LEN, text.length(), RADIX_TEN);
-            if (index >= 0 && index < state.floatArrays.size()) {
-                return state.floatArrays.get(index);
-            }
-            return null;
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
+        final int index = parseTokenIndex(text, FLOAT_TOKEN_KIND, state.floatArrays.size());
+        return index >= 0 ? state.floatArrays.get(index) : null;
     }
 
     /**
@@ -194,11 +228,150 @@ public final class RuntimeExportScope {
      * @return cloned {@code float[]} when {@code tokens} contains a single active scope token
      */
     public static float[] tryTakeFloatArrayFromList(final List<?> tokens) {
+        final String single = singleStringToken(tokens);
+        return single != null ? tryTakeFloatArray(single) : null;
+    }
+
+    /**
+     * Stores a defensive clone of a non-empty {@code int[]} during active export cloning.
+     *
+     * @param value host {@code int[]} instance
+     * @return compact token string referencing the stored clone
+     */
+    public static String storeIntArray(final Object value) {
+        final ScopeState state = ACTIVE_SCOPE.get();
+        final int[] source = (int[]) value;
+        final int index = state.intArrays.size();
+        state.intArrays.add(source.clone());
+        return INT_TOKEN_PREFIX + index;
+    }
+
+    /**
+     * Resolves a compact int-array token emitted by {@link #storeIntArray(Object)}.
+     *
+     * @param text XML element text
+     * @return cloned {@code int[]} when {@code text} is an active scope token, otherwise {@code null}
+     */
+    public static int[] tryTakeIntArray(final String text) {
+        final ScopeState state = ACTIVE_SCOPE.get();
+        if (state == null) {
+            return null;
+        }
+        final int index = parseTokenIndex(text, INT_TOKEN_KIND, state.intArrays.size());
+        return index >= 0 ? state.intArrays.get(index) : null;
+    }
+
+    /**
+     * Resolves a compact int-array token from a split token list during deserialization.
+     *
+     * @param tokens split XML text tokens passed to {@code com.live2d.serialize.impl.H.a(int, List)}
+     * @return cloned {@code int[]} when {@code tokens} contains a single active scope token
+     */
+    public static int[] tryTakeIntArrayFromList(final List<?> tokens) {
+        final String single = singleStringToken(tokens);
+        return single != null ? tryTakeIntArray(single) : null;
+    }
+
+    /**
+     * Stores a defensive clone of a non-empty {@code double[]} during active export cloning.
+     *
+     * @param value host {@code double[]} instance
+     * @return compact token string referencing the stored clone
+     */
+    public static String storeDoubleArray(final Object value) {
+        final ScopeState state = ACTIVE_SCOPE.get();
+        final double[] source = (double[]) value;
+        final int index = state.doubleArrays.size();
+        state.doubleArrays.add(source.clone());
+        return DOUBLE_TOKEN_PREFIX + index;
+    }
+
+    /**
+     * Resolves a compact double-array token emitted by {@link #storeDoubleArray(Object)}.
+     *
+     * @param text XML element text
+     * @return cloned {@code double[]} when {@code text} is an active scope token, otherwise {@code null}
+     */
+    public static double[] tryTakeDoubleArray(final String text) {
+        final ScopeState state = ACTIVE_SCOPE.get();
+        if (state == null) {
+            return null;
+        }
+        final int index = parseTokenIndex(text, DOUBLE_TOKEN_KIND, state.doubleArrays.size());
+        return index >= 0 ? state.doubleArrays.get(index) : null;
+    }
+
+    /**
+     * Resolves a compact double-array token from a split token list during deserialization.
+     *
+     * @param tokens split XML text tokens passed to {@code com.live2d.serialize.impl.D.a(int, List)}
+     * @return cloned {@code double[]} when {@code tokens} contains a single active scope token
+     */
+    public static double[] tryTakeDoubleArrayFromList(final List<?> tokens) {
+        final String single = singleStringToken(tokens);
+        return single != null ? tryTakeDoubleArray(single) : null;
+    }
+
+    /**
+     * Stores a defensive clone of a non-empty {@code boolean[]} during active export cloning.
+     *
+     * @param value host {@code boolean[]} instance
+     * @return compact token string referencing the stored clone
+     */
+    public static String storeBooleanArray(final Object value) {
+        final ScopeState state = ACTIVE_SCOPE.get();
+        final boolean[] source = (boolean[]) value;
+        final int index = state.booleanArrays.size();
+        state.booleanArrays.add(source.clone());
+        return BOOLEAN_TOKEN_PREFIX + index;
+    }
+
+    /**
+     * Resolves a compact boolean-array token emitted by {@link #storeBooleanArray(Object)}.
+     *
+     * @param text XML element text
+     * @return cloned {@code boolean[]} when {@code text} is an active scope token, otherwise {@code null}
+     */
+    public static boolean[] tryTakeBooleanArray(final String text) {
+        final ScopeState state = ACTIVE_SCOPE.get();
+        if (state == null) {
+            return null;
+        }
+        final int index = parseTokenIndex(text, BOOLEAN_TOKEN_KIND, state.booleanArrays.size());
+        return index >= 0 ? state.booleanArrays.get(index) : null;
+    }
+
+    /**
+     * Resolves a compact boolean-array token from a split token list during deserialization.
+     *
+     * @param tokens split XML text tokens passed to {@code com.live2d.serialize.impl.z.a(int, List)}
+     * @return cloned {@code boolean[]} when {@code tokens} contains a single active scope token
+     */
+    public static boolean[] tryTakeBooleanArrayFromList(final List<?> tokens) {
+        final String single = singleStringToken(tokens);
+        return single != null ? tryTakeBooleanArray(single) : null;
+    }
+
+    private static int parseTokenIndex(final String text, final char expectedKind, final int size) {
+        if (text == null
+                || text.length() <= TOKEN_PREFIX_LEN
+                || text.charAt(0) != TOKEN_PREFIX_CHAR
+                || text.charAt(1) != expectedKind) {
+            return -1;
+        }
+        try {
+            final int index = Integer.parseInt(text, TOKEN_PREFIX_LEN, text.length(), RADIX_TEN);
+            return index >= 0 && index < size ? index : -1;
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    private static String singleStringToken(final List<?> tokens) {
         if (tokens == null || tokens.size() != 1) {
             return null;
         }
-        final Object first = tokens.get(0);
-        return first instanceof String s ? tryTakeFloatArray(s) : null;
+        return tokens.get(0) instanceof String s ? s : null;
     }
 
     /**
@@ -613,6 +786,9 @@ public final class RuntimeExportScope {
         private long nextTokenId = 1L;
         private Object stashedDocument;
         private final List<float[]> floatArrays = new ArrayList<>();
+        private final List<int[]> intArrays = new ArrayList<>();
+        private final List<double[]> doubleArrays = new ArrayList<>();
+        private final List<boolean[]> booleanArrays = new ArrayList<>();
         private final Map<Long, ResourceSnapshot> resources = new HashMap<>();
         private final Map<Long, WritableSnapshot> writables = new HashMap<>();
         private final Set<String> cleanAtlasGuids = new HashSet<>();

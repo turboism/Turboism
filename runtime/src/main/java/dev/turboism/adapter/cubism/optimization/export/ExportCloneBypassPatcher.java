@@ -11,8 +11,8 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Type;
 
 /**
- * Patches export-cloner scope boundaries, {@code CImageResource}/{@code CWritableImage} token
- * transfer, fast {@code forceCopy}, fast PNG encode, and clean atlas state propagation.
+ * Patches export-cloner scope boundaries, image and primitive-array token transfer, throwaway
+ * export Undo elision, fast {@code forceCopy}, fast PNG encode, and clean atlas state propagation.
  */
 final class ExportCloneBypassPatcher {
 
@@ -21,11 +21,44 @@ final class ExportCloneBypassPatcher {
     static final String TEXTURE_ATLAS_TARGET = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
     static final String UU_SERIALIZE_TARGET = "com/live2d/serialize/UUSerialize";
     static final String FLOAT_ARRAY_SERIALIZER_TARGET = "com/live2d/serialize/impl/G";
+    static final String INT_ARRAY_SERIALIZER_TARGET = "com/live2d/serialize/impl/H";
+    static final String DOUBLE_ARRAY_SERIALIZER_TARGET = "com/live2d/serialize/impl/D";
+    static final String BOOLEAN_ARRAY_SERIALIZER_TARGET = "com/live2d/serialize/impl/z";
+    static final String DEFORMER_REPARENT_TARGET = "com/live2d/cubism/doc/model/deformer/k";
 
     private static final String EXPORTER_PKG_PREFIX = "com/live2d/cubism/doc/model/exporter/";
     private static final String CLONER_METHOD = "a";
     private static final String CLONER_DESC = "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)"
             + "Lcom/live2d/cubism/doc/model/CModelSource;";
+    private static final String ORIGIN_REPARENT_METHOD = "a";
+    private static final String ORIGIN_REPARENT_DESC =
+            "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/exporter/CMocExportSetting;)V";
+    private static final String DEFORMER_REPARENT_METHOD = "a";
+    private static final String DEFORMER_REPARENT_DESC =
+            "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+                    + "Lcom/live2d/type/CDeformerGuid;Lcom/live2d/undo/GroupUndo;ZZ)V";
+    private static final String CONTROLLABLE_HANDLER_INTERNAL =
+            "com/live2d/cubism/doc/model/ACParameterControllableHandler";
+    private static final String ROTATION_DEFORMER_HANDLER_INTERNAL =
+            "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformerHandler";
+    private static final String CREATE_UNDO_BASIC_METHOD = "createUndo_forBasicSetting";
+    private static final String CREATE_UNDO_KEYFORM_METHOD = "createUndo_forKeyformEdit";
+    private static final String CREATE_UNDO_DESC = "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;";
+    private static final String SYNTH_BASIC_UNDO_METHOD = "turboism$createBasicUndo";
+    private static final String SYNTH_KEYFORM_UNDO_METHOD = "turboism$createKeyformUndo";
+    private static final String SYNTH_UNDO_HELPER_DESC =
+            "(Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;Ljava/lang/String;)"
+                    + "Lcom/live2d/undo/ACUndoable;";
+    private static final String ENTER_THROWAWAY_EDIT_METHOD = "enterThrowawayExportEdit";
+    private static final String EXIT_THROWAWAY_EDIT_METHOD = "exitThrowawayExportEdit";
+    private static final String IS_THROWAWAY_EDIT_ACTIVE_METHOD = "isThrowawayExportEditActive";
+    private static final String VOID_NO_ARG_DESC = "()V";
+    private static final String BOOL_NO_ARG_DESC = "()Z";
+    private static final String STRING_INTERNAL = "java/lang/String";
+    private static final String OBJECT_INTERNAL = "java/lang/Object";
+    private static final String LIST_INTERNAL = "java/util/List";
+    private static final String STORE_ARRAY_DESC = "(Ljava/lang/Object;)Ljava/lang/String;";
+    private static final String CREATE_ELEMENT_HELPER_NAME = "a";
     private static final String MODEL_SOURCE_INTERNAL = "com/live2d/cubism/doc/model/CModelSource";
     private static final String PROGRESS_INTERNAL = "com/live2d/util/a/a";
     private static final String SERIALIZE_DESC = "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlWriter;)V";
@@ -76,7 +109,8 @@ final class ExportCloneBypassPatcher {
                 || WRITABLE_IMAGE_TARGET.equals(internalName)
                 || TEXTURE_ATLAS_TARGET.equals(internalName)
                 || UU_SERIALIZE_TARGET.equals(internalName)
-                || FLOAT_ARRAY_SERIALIZER_TARGET.equals(internalName)
+                || PrimitiveArraySpec.forTarget(internalName) != null
+                || DEFORMER_REPARENT_TARGET.equals(internalName)
                 || isClonerCandidate(internalName);
     }
 
@@ -93,8 +127,12 @@ final class ExportCloneBypassPatcher {
         if (UU_SERIALIZE_TARGET.equals(internalName)) {
             return patchUuSerialize(classBytes);
         }
-        if (FLOAT_ARRAY_SERIALIZER_TARGET.equals(internalName)) {
-            return patchFloatArraySerializer(classBytes);
+        final PrimitiveArraySpec arraySpec = PrimitiveArraySpec.forTarget(internalName);
+        if (arraySpec != null) {
+            return patchPrimitiveArraySerializer(classBytes, arraySpec);
+        }
+        if (DEFORMER_REPARENT_TARGET.equals(internalName)) {
+            return patchDeformerReparent(classBytes);
         }
         if (isClonerCandidate(internalName)) {
             return patchExporterCloner(internalName, classBytes);
@@ -288,12 +326,12 @@ final class ExportCloneBypassPatcher {
         return writer.toByteArray();
     }
 
-    private static byte[] patchFloatArraySerializer(final byte[] classBytes) {
+    private static byte[] patchPrimitiveArraySerializer(final byte[] classBytes, final PrimitiveArraySpec spec) {
         final ClassReader reader = new ClassReader(classBytes);
-        if (!FLOAT_ARRAY_SERIALIZER_TARGET.equals(reader.getClassName())) {
+        if (!spec.targetInternal.equals(reader.getClassName())) {
             return null;
         }
-        final FloatArrayScan scan = new FloatArrayScan();
+        final PrimitiveArrayScan scan = new PrimitiveArrayScan(spec.arrayDescriptor);
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
@@ -310,16 +348,110 @@ final class ExportCloneBypassPatcher {
                             final String[] ex) {
                         final MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
                         if (CREATE_ELEMENT_NAME.equals(name) && CREATE_ELEMENT_DESC.equals(desc)) {
-                            return wrapFastFloatCreateElement(mv);
+                            return wrapFastPrimitiveCreateElement(mv, spec);
                         }
                         if (FLOAT_LIST_DECODE_NAME.equals(name) && FLOAT_LIST_DECODE_DESC.equals(desc)) {
-                            return wrapFastFloatDecodeList(mv);
+                            return wrapFastPrimitiveDecodeList(mv, spec);
                         }
                         return mv;
                     }
                 },
                 ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
+    }
+
+    private static byte[] patchDeformerReparent(final byte[] classBytes) {
+        final ClassReader reader = new ClassReader(classBytes);
+        if (!DEFORMER_REPARENT_TARGET.equals(reader.getClassName())) {
+            return null;
+        }
+        final DeformerReparentScan scan = new DeformerReparentScan();
+        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
+        if (scan.alreadyPatched || !scan.matches()) {
+            return null;
+        }
+        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        reader.accept(
+                new ClassVisitor(ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String desc,
+                            final String sig,
+                            final String[] ex) {
+                        final MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
+                        if (!DEFORMER_REPARENT_METHOD.equals(name) || !DEFORMER_REPARENT_DESC.equals(desc)) {
+                            return mv;
+                        }
+                        return new MethodVisitor(ASM9, mv) {
+                            @Override
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String mName,
+                                    final String mDesc,
+                                    final boolean itf) {
+                                if (opcode == INVOKEVIRTUAL
+                                        && CREATE_UNDO_DESC.equals(mDesc)
+                                        && isDeformerUndoHandlerOwner(owner)) {
+                                    if (CREATE_UNDO_BASIC_METHOD.equals(mName)) {
+                                        super.visitMethodInsn(
+                                                INVOKESTATIC,
+                                                DEFORMER_REPARENT_TARGET,
+                                                SYNTH_BASIC_UNDO_METHOD,
+                                                SYNTH_UNDO_HELPER_DESC,
+                                                false);
+                                        return;
+                                    }
+                                    if (CREATE_UNDO_KEYFORM_METHOD.equals(mName)) {
+                                        super.visitMethodInsn(
+                                                INVOKESTATIC,
+                                                DEFORMER_REPARENT_TARGET,
+                                                SYNTH_KEYFORM_UNDO_METHOD,
+                                                SYNTH_UNDO_HELPER_DESC,
+                                                false);
+                                        return;
+                                    }
+                                }
+                                super.visitMethodInsn(opcode, owner, mName, mDesc, itf);
+                            }
+                        };
+                    }
+
+                    @Override
+                    public void visitEnd() {
+                        emitDeformerUndoHelper(writer, SYNTH_BASIC_UNDO_METHOD, CREATE_UNDO_BASIC_METHOD);
+                        emitDeformerUndoHelper(writer, SYNTH_KEYFORM_UNDO_METHOD, CREATE_UNDO_KEYFORM_METHOD);
+                        super.visitEnd();
+                    }
+                },
+                ClassReader.EXPAND_FRAMES);
+        return writer.toByteArray();
+    }
+
+    private static boolean isDeformerUndoHandlerOwner(final String owner) {
+        return CONTROLLABLE_HANDLER_INTERNAL.equals(owner) || ROTATION_DEFORMER_HANDLER_INTERNAL.equals(owner);
+    }
+
+    private static void emitDeformerUndoHelper(
+            final ClassWriter writer, final String helperName, final String targetMethod) {
+        final MethodVisitor mv = writer.visitMethod(
+                ACC_PRIVATE | ACC_STATIC | ACC_SYNTHETIC, helperName, SYNTH_UNDO_HELPER_DESC, null, null);
+        mv.visitCode();
+        final Label delegate = new Label();
+        mv.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, IS_THROWAWAY_EDIT_ACTIVE_METHOD, BOOL_NO_ARG_DESC, false);
+        mv.visitJumpInsn(IFEQ, delegate);
+        mv.visitInsn(ACONST_NULL);
+        mv.visitInsn(ARETURN);
+        mv.visitLabel(delegate);
+        mv.visitFrame(F_NEW, 2, new Object[] {CONTROLLABLE_HANDLER_INTERNAL, STRING_INTERNAL}, 0, new Object[0]);
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(INVOKEVIRTUAL, CONTROLLABLE_HANDLER_INTERNAL, targetMethod, CREATE_UNDO_DESC, false);
+        mv.visitInsn(ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
     }
 
     private static MethodVisitor wrapFastSerializeToBytes(final MethodVisitor delegate) {
@@ -426,24 +558,24 @@ final class ExportCloneBypassPatcher {
         };
     }
 
-    private static MethodVisitor wrapFastFloatCreateElement(final MethodVisitor delegate) {
+    private static MethodVisitor wrapFastPrimitiveCreateElement(
+            final MethodVisitor delegate, final PrimitiveArraySpec spec) {
         final Object[] entryLocals =
-                new Object[] {FLOAT_ARRAY_SERIALIZER_TARGET, "java/lang/String", "java/lang/Object", XML_WRITER_INTERNAL
-                };
+                new Object[] {spec.targetInternal, STRING_INTERNAL, OBJECT_INTERNAL, XML_WRITER_INTERNAL};
         return new MethodVisitor(ASM9, delegate) {
             @Override
             public void visitCode() {
                 super.visitCode();
                 final Label fallback = new Label();
-                super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, "isActive", "()Z", false);
+                super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, "isActive", BOOL_NO_ARG_DESC, false);
                 super.visitJumpInsn(IFEQ, fallback);
                 super.visitVarInsn(ALOAD, 3);
                 super.visitJumpInsn(IFNULL, fallback);
                 super.visitVarInsn(ALOAD, 2);
-                super.visitTypeInsn(INSTANCEOF, "[F");
+                super.visitTypeInsn(INSTANCEOF, spec.arrayDescriptor);
                 super.visitJumpInsn(IFEQ, fallback);
                 super.visitVarInsn(ALOAD, 2);
-                super.visitTypeInsn(CHECKCAST, "[F");
+                super.visitTypeInsn(CHECKCAST, spec.arrayDescriptor);
                 super.visitInsn(ARRAYLENGTH);
                 super.visitJumpInsn(IFEQ, fallback);
 
@@ -451,14 +583,17 @@ final class ExportCloneBypassPatcher {
                 super.visitVarInsn(ALOAD, 1);
                 super.visitVarInsn(ALOAD, 2);
                 super.visitVarInsn(ALOAD, 2);
-                super.visitTypeInsn(CHECKCAST, "[F");
+                super.visitTypeInsn(CHECKCAST, spec.arrayDescriptor);
                 super.visitInsn(ARRAYLENGTH);
                 super.visitVarInsn(ALOAD, 2);
-                super.visitMethodInsn(
-                        INVOKESTATIC, SCOPE_HELPER, "storeFloatArray", "(Ljava/lang/Object;)Ljava/lang/String;", false);
+                super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, spec.storeMethodName, STORE_ARRAY_DESC, false);
                 super.visitVarInsn(ALOAD, 3);
                 super.visitMethodInsn(
-                        INVOKEVIRTUAL, FLOAT_ARRAY_SERIALIZER_TARGET, "a", CREATE_ELEMENT_HELPER_DESC, false);
+                        INVOKEVIRTUAL,
+                        spec.targetInternal,
+                        CREATE_ELEMENT_HELPER_NAME,
+                        CREATE_ELEMENT_HELPER_DESC,
+                        false);
                 super.visitInsn(ARETURN);
 
                 super.visitLabel(fallback);
@@ -467,8 +602,9 @@ final class ExportCloneBypassPatcher {
         };
     }
 
-    private static MethodVisitor wrapFastFloatDecodeList(final MethodVisitor delegate) {
-        final Object[] entryLocals = new Object[] {FLOAT_ARRAY_SERIALIZER_TARGET, INTEGER, "java/util/List"};
+    private static MethodVisitor wrapFastPrimitiveDecodeList(
+            final MethodVisitor delegate, final PrimitiveArraySpec spec) {
+        final Object[] entryLocals = new Object[] {spec.targetInternal, INTEGER, LIST_INTERNAL};
         return new MethodVisitor(ASM9, delegate) {
             @Override
             public void visitCode() {
@@ -477,13 +613,13 @@ final class ExportCloneBypassPatcher {
                 final Label fallback = new Label();
                 super.visitVarInsn(ALOAD, 2);
                 super.visitMethodInsn(
-                        INVOKESTATIC, SCOPE_HELPER, "tryTakeFloatArrayFromList", "(Ljava/util/List;)[F", false);
+                        INVOKESTATIC, SCOPE_HELPER, spec.takeFromListMethodName, spec.takeFromListDescriptor, false);
                 super.visitInsn(DUP);
                 super.visitJumpInsn(IFNULL, popFallback);
                 super.visitInsn(ARETURN);
 
                 super.visitLabel(popFallback);
-                super.visitFrame(F_NEW, entryLocals.length, entryLocals, 1, new Object[] {"[F"});
+                super.visitFrame(F_NEW, entryLocals.length, entryLocals, 1, new Object[] {spec.arrayDescriptor});
                 super.visitInsn(POP);
 
                 super.visitLabel(fallback);
@@ -510,11 +646,16 @@ final class ExportCloneBypassPatcher {
                             final String sig,
                             final String[] ex) {
                         final MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
-                        if (!CLONER_METHOD.equals(name) || !CLONER_DESC.equals(desc)) {
-                            return mv;
+                        if (CLONER_METHOD.equals(name) && CLONER_DESC.equals(desc)) {
+                            return new ClonerMethodVisitor(
+                                    mv, internalName, scan.copyLocalVar, scan.confirmedExtInterpCallOrdinal);
                         }
-                        return new ClonerMethodVisitor(
-                                mv, internalName, scan.copyLocalVar, scan.confirmedExtInterpCallOrdinal);
+                        if (scan.hasOriginReparentMethod
+                                && ORIGIN_REPARENT_METHOD.equals(name)
+                                && ORIGIN_REPARENT_DESC.equals(desc)) {
+                            return new ThrowawayEditScopeMethodVisitor(mv);
+                        }
+                        return mv;
                     }
                 },
                 ClassReader.EXPAND_FRAMES);
@@ -629,6 +770,7 @@ final class ExportCloneBypassPatcher {
     private static final class ClonerScan extends ClassVisitor {
         private boolean hasAnchorString;
         private boolean hasCloneMethod;
+        private boolean hasOriginReparentMethod;
         private boolean alreadyScoped;
         private boolean overwritesParams;
         private int copyLocalVar = -1;
@@ -646,8 +788,13 @@ final class ExportCloneBypassPatcher {
         public MethodVisitor visitMethod(
                 final int access, final String name, final String desc, final String sig, final String[] ex) {
             final boolean isCloneTarget = CLONER_METHOD.equals(name) && CLONER_DESC.equals(desc);
+            final boolean isOriginReparentTarget =
+                    ORIGIN_REPARENT_METHOD.equals(name) && ORIGIN_REPARENT_DESC.equals(desc);
             if (isCloneTarget) {
                 hasCloneMethod = true;
+            }
+            if (isOriginReparentTarget) {
+                hasOriginReparentMethod = true;
             }
             return new MethodVisitor(ASM9) {
                 private boolean prevCheckcastModelSource;
@@ -690,6 +837,9 @@ final class ExportCloneBypassPatcher {
                         final String mName,
                         final String mDesc,
                         final boolean itf) {
+                    if (isOriginReparentTarget && SCOPE_HELPER.equals(owner)) {
+                        alreadyScoped = true;
+                    }
                     if (isCloneTarget) {
                         if (SCOPE_HELPER.equals(owner)) {
                             alreadyScoped = true;
@@ -1001,28 +1151,177 @@ final class ExportCloneBypassPatcher {
         }
     }
 
-    private static final class FloatArrayScan extends ClassVisitor {
+    private static final class ThrowawayEditScopeMethodVisitor extends MethodVisitor {
+        private final Label tryStart = new Label();
+        private final Label tryEnd = new Label();
+        private final Label catchHandler = new Label();
+        private boolean codeVisited;
+
+        ThrowawayEditScopeMethodVisitor(final MethodVisitor delegate) {
+            super(ASM9, delegate);
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            codeVisited = true;
+            super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, ENTER_THROWAWAY_EDIT_METHOD, VOID_NO_ARG_DESC, false);
+            super.visitLabel(tryStart);
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (opcode == RETURN) {
+                super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, EXIT_THROWAWAY_EDIT_METHOD, VOID_NO_ARG_DESC, false);
+            }
+            super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitMaxs(final int maxStack, final int maxLocals) {
+            if (codeVisited) {
+                super.visitLabel(tryEnd);
+                super.visitLabel(catchHandler);
+                super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
+                super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, EXIT_THROWAWAY_EDIT_METHOD, VOID_NO_ARG_DESC, false);
+                super.visitInsn(ATHROW);
+                super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
+            }
+            super.visitMaxs(maxStack, maxLocals);
+        }
+    }
+
+    private enum PrimitiveArraySpec {
+        FLOAT(
+                FLOAT_ARRAY_SERIALIZER_TARGET,
+                "[F",
+                "storeFloatArray",
+                "tryTakeFloatArrayFromList",
+                "(Ljava/util/List;)[F"),
+        INT(INT_ARRAY_SERIALIZER_TARGET, "[I", "storeIntArray", "tryTakeIntArrayFromList", "(Ljava/util/List;)[I"),
+        DOUBLE(
+                DOUBLE_ARRAY_SERIALIZER_TARGET,
+                "[D",
+                "storeDoubleArray",
+                "tryTakeDoubleArrayFromList",
+                "(Ljava/util/List;)[D"),
+        BOOLEAN(
+                BOOLEAN_ARRAY_SERIALIZER_TARGET,
+                "[Z",
+                "storeBooleanArray",
+                "tryTakeBooleanArrayFromList",
+                "(Ljava/util/List;)[Z");
+
+        private final String targetInternal;
+        private final String arrayDescriptor;
+        private final String storeMethodName;
+        private final String takeFromListMethodName;
+        private final String takeFromListDescriptor;
+
+        PrimitiveArraySpec(
+                final String targetInternal,
+                final String arrayDescriptor,
+                final String storeMethodName,
+                final String takeFromListMethodName,
+                final String takeFromListDescriptor) {
+            this.targetInternal = targetInternal;
+            this.arrayDescriptor = arrayDescriptor;
+            this.storeMethodName = storeMethodName;
+            this.takeFromListMethodName = takeFromListMethodName;
+            this.takeFromListDescriptor = takeFromListDescriptor;
+        }
+
+        static PrimitiveArraySpec forTarget(final String internalName) {
+            if (FLOAT_ARRAY_SERIALIZER_TARGET.equals(internalName)) {
+                return FLOAT;
+            }
+            if (INT_ARRAY_SERIALIZER_TARGET.equals(internalName)) {
+                return INT;
+            }
+            if (DOUBLE_ARRAY_SERIALIZER_TARGET.equals(internalName)) {
+                return DOUBLE;
+            }
+            if (BOOLEAN_ARRAY_SERIALIZER_TARGET.equals(internalName)) {
+                return BOOLEAN;
+            }
+            return null;
+        }
+    }
+
+    private static final class PrimitiveArrayScan extends ClassVisitor {
+        private final String expectedArrayDescriptor;
         private boolean hasCreateElement;
+        private boolean hasExpectedArrayCast;
         private boolean hasDecodeList;
         private boolean alreadyPatched;
 
-        FloatArrayScan() {
+        PrimitiveArrayScan(final String expectedArrayDescriptor) {
             super(ASM9);
+            this.expectedArrayDescriptor = expectedArrayDescriptor;
         }
 
         boolean matches() {
-            return hasCreateElement && hasDecodeList;
+            return hasCreateElement && hasExpectedArrayCast && hasDecodeList;
         }
 
         @Override
         public MethodVisitor visitMethod(
                 final int access, final String name, final String desc, final String sig, final String[] ex) {
-            if (CREATE_ELEMENT_NAME.equals(name) && CREATE_ELEMENT_DESC.equals(desc)) {
+            final boolean isCreate = CREATE_ELEMENT_NAME.equals(name) && CREATE_ELEMENT_DESC.equals(desc);
+            final boolean isDecode = FLOAT_LIST_DECODE_NAME.equals(name) && FLOAT_LIST_DECODE_DESC.equals(desc);
+            if (isCreate) {
                 hasCreateElement = true;
-            } else if (FLOAT_LIST_DECODE_NAME.equals(name) && FLOAT_LIST_DECODE_DESC.equals(desc)) {
+            } else if (isDecode) {
                 hasDecodeList = true;
             } else {
                 return null;
+            }
+            return new MethodVisitor(ASM9) {
+                @Override
+                public void visitTypeInsn(final int opcode, final String type) {
+                    if (isCreate && opcode == CHECKCAST && expectedArrayDescriptor.equals(type)) {
+                        hasExpectedArrayCast = true;
+                    }
+                }
+
+                @Override
+                public void visitMethodInsn(
+                        final int opcode,
+                        final String owner,
+                        final String mName,
+                        final String mDesc,
+                        final boolean itf) {
+                    if (opcode == INVOKESTATIC && SCOPE_HELPER.equals(owner)) {
+                        alreadyPatched = true;
+                    }
+                }
+            };
+        }
+    }
+
+    private static final class DeformerReparentScan extends ClassVisitor {
+        private boolean hasTargetMethod;
+        private boolean hasUndoCall;
+        private boolean alreadyPatched;
+
+        DeformerReparentScan() {
+            super(ASM9);
+        }
+
+        boolean matches() {
+            return hasTargetMethod && hasUndoCall;
+        }
+
+        @Override
+        public MethodVisitor visitMethod(
+                final int access, final String name, final String desc, final String sig, final String[] ex) {
+            if (SYNTH_BASIC_UNDO_METHOD.equals(name) || SYNTH_KEYFORM_UNDO_METHOD.equals(name)) {
+                alreadyPatched = true;
+                return null;
+            }
+            final boolean isTarget = DEFORMER_REPARENT_METHOD.equals(name) && DEFORMER_REPARENT_DESC.equals(desc);
+            if (isTarget) {
+                hasTargetMethod = true;
             }
             return new MethodVisitor(ASM9) {
                 @Override
@@ -1034,6 +1333,13 @@ final class ExportCloneBypassPatcher {
                         final boolean itf) {
                     if (opcode == INVOKESTATIC && SCOPE_HELPER.equals(owner)) {
                         alreadyPatched = true;
+                    }
+                    if (isTarget
+                            && opcode == INVOKEVIRTUAL
+                            && CREATE_UNDO_DESC.equals(mDesc)
+                            && isDeformerUndoHandlerOwner(owner)
+                            && (CREATE_UNDO_BASIC_METHOD.equals(mName) || CREATE_UNDO_KEYFORM_METHOD.equals(mName))) {
+                        hasUndoCall = true;
                     }
                 }
             };
