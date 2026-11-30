@@ -19,10 +19,8 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
     private static final String LIST_INTERNAL = "java/util/List";
     private static final String ITERATOR_INTERNAL = "java/util/Iterator";
     private static final String INTRINSICS_INTERNAL = "kotlin/jvm/internal/Intrinsics";
-    private static final String ART_MESH_INTERNAL =
-            "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
-    private static final String DEFORMER_INTERNAL =
-            "com/live2d/cubism/doc/model/deformer/ACDeformerSource";
+    private static final String ART_MESH_INTERNAL = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
+    private static final String DEFORMER_INTERNAL = "com/live2d/cubism/doc/model/deformer/ACDeformerSource";
     private static final String ATLAS_GUID_INTERNAL = "com/live2d/type/CTextureAtlasGuid";
     private static final String METHOD_ITERATOR = "iterator";
     private static final String DESC_ITERATOR = "()Ljava/util/Iterator;";
@@ -98,18 +96,12 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
 
     @Override
     public void visitFrame(
-            final int type,
-            final int numLocal,
-            final Object[] local,
-            final int numStack,
-            final Object[] stack) {
+            final int type, final int numLocal, final Object[] local, final int numStack, final Object[] stack) {
         if (dropNextFrame) {
             dropNextFrame = false;
             return;
         }
-        if (state == STATE_AFTER_LOOP_LABEL
-                || state == STATE_AFTER_INC_LABEL
-                || state == STATE_AFTER_NOT_FOUND_LABEL) {
+        if (state == STATE_AFTER_LOOP_LABEL || state == STATE_AFTER_INC_LABEL || state == STATE_AFTER_NOT_FOUND_LABEL) {
             final Object[] localCopy = local == null ? null : local.clone();
             final Object[] stackCopy = stack == null ? null : stack.clone();
             buffered.add(() -> super.visitFrame(type, numLocal, localCopy, numStack, stackCopy));
@@ -218,9 +210,7 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
         if (state == STATE_AFTER_GET_GUID && opcode == ALOAD) {
             targetVar = varIndex;
             buffered.add(() -> super.visitVarInsn(opcode, varIndex));
-            state = kind == LookupKind.DEFORMER_GUID
-                    ? STATE_AFTER_DEFORMER_HOLDER_LOAD
-                    : STATE_AFTER_TARGET_READY;
+            state = kind == LookupKind.DEFORMER_GUID ? STATE_AFTER_DEFORMER_HOLDER_LOAD : STATE_AFTER_TARGET_READY;
             return;
         }
         if (state == STATE_AFTER_IFEQ_INC && opcode == ILOAD) {
@@ -404,8 +394,7 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
     }
 
     @Override
-    public void visitFieldInsn(
-            final int opcode, final String owner, final String name, final String descriptor) {
+    public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
         dropNextFrame = false;
         flushBuffer();
         super.visitFieldInsn(opcode, owner, name, descriptor);
@@ -430,8 +419,7 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
     }
 
     @Override
-    public void visitTableSwitchInsn(
-            final int min, final int max, final Label dflt, final Label... labels) {
+    public void visitTableSwitchInsn(final int min, final int max, final Label dflt, final Label... labels) {
         dropNextFrame = false;
         flushBuffer();
         super.visitTableSwitchInsn(min, max, dflt, labels);
@@ -476,18 +464,15 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
         super.visitVarInsn(ALOAD, targetVar);
         if (kind == LookupKind.DEFORMER_GUID) {
             super.visitMethodInsn(
-                    INVOKEVIRTUAL,
-                    targetHolderOwner,
-                    METHOD_GET_TARGET_DEFORMER_GUID,
-                    DESC_DEFORMER_GUID,
-                    false);
+                    INVOKEVIRTUAL, targetHolderOwner, METHOD_GET_TARGET_DEFORMER_GUID, DESC_DEFORMER_GUID, false);
         }
-        final String helperMethod = switch (kind) {
-            case ART_MESH_GUID -> HELPER_INDEX_OF_ART_MESH;
-            case DEFORMER_GUID -> HELPER_INDEX_OF_DEFORMER;
-            case ATLAS_GUID -> HELPER_INDEX_OF;
-            case NONE -> throw new IllegalStateException("Unexpected NONE lookup kind");
-        };
+        final String helperMethod =
+                switch (kind) {
+                    case ART_MESH_GUID -> HELPER_INDEX_OF_ART_MESH;
+                    case DEFORMER_GUID -> HELPER_INDEX_OF_DEFORMER;
+                    case ATLAS_GUID -> HELPER_INDEX_OF;
+                    case NONE -> throw new IllegalStateException("Unexpected NONE lookup kind");
+                };
         super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, helperMethod, HELPER_INDEX_DESC, false);
         super.visitLabel(loopLabel);
         super.visitLabel(incLabel);

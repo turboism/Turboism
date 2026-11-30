@@ -37,8 +37,7 @@ public final class MocExportIndexAccelerator {
             new ZeroArgObjectHandleCache(METHOD_GET_DRAWABLE_SOURCE_SET);
     private static final ClassValue<MethodHandle> GET_SOURCES_HANDLE =
             new ZeroArgHandleCache(METHOD_GET_SOURCES, List.class);
-    private static final ClassValue<MethodHandle> GET_GUID_HANDLE =
-            new ZeroArgObjectHandleCache(METHOD_GET_GUID);
+    private static final ClassValue<MethodHandle> GET_GUID_HANDLE = new ZeroArgObjectHandleCache(METHOD_GET_GUID);
 
     private static final ThreadLocal<IdentityWeakCache<List<?>, IndexedList>> LIST_INDEX_CACHE =
             ThreadLocal.withInitial(IdentityWeakCache::new);
@@ -205,7 +204,8 @@ public final class MocExportIndexAccelerator {
     private static List<?> invokeGetAllArtMeshes(final Object modelSource) {
         final MethodHandle handle = GET_ALL_ART_MESHES_HANDLE.get(modelSource.getClass());
         if (handle == null) {
-            throw new IllegalStateException("Missing getAllArtMeshes() on " + modelSource.getClass().getName());
+            throw new IllegalStateException(
+                    "Missing getAllArtMeshes() on " + modelSource.getClass().getName());
         }
         try {
             return (List<?>) handle.invoke(modelSource);
@@ -221,7 +221,8 @@ public final class MocExportIndexAccelerator {
         }
         final MethodHandle handle = GET_GUID_HANDLE.get(element.getClass());
         if (handle == null) {
-            throw new IllegalStateException("Missing getGuid() on " + element.getClass().getName());
+            throw new IllegalStateException(
+                    "Missing getGuid() on " + element.getClass().getName());
         }
         try {
             return handle.invoke(element);
@@ -496,9 +497,7 @@ public final class MocExportIndexAccelerator {
                 if (!returnType.isAssignableFrom(method.getReturnType())) {
                     return null;
                 }
-                return MethodHandles.lookup()
-                        .unreflect(method)
-                        .asType(MethodType.methodType(returnType, Object.class));
+                return MethodHandles.lookup().unreflect(method).asType(MethodType.methodType(returnType, Object.class));
             } catch (ReflectiveOperationException ignored) {
                 return null;
             }

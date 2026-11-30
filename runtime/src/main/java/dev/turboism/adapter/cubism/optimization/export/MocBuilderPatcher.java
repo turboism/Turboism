@@ -282,11 +282,7 @@ final class MocBuilderPatcher {
 
         mv.visitLabel(randomAccessLoop);
         mv.visitFrame(
-                F_NEW,
-                4,
-                new Object[] {UTIL_BYTE_STREAM_TARGET, LIST_INTERNAL, INTEGER, INTEGER},
-                0,
-                new Object[0]);
+                F_NEW, 4, new Object[] {UTIL_BYTE_STREAM_TARGET, LIST_INTERNAL, INTEGER, INTEGER}, 0, new Object[0]);
         mv.visitVarInsn(ILOAD, 2);
         mv.visitVarInsn(ILOAD, 3);
         mv.visitJumpInsn(IF_ICMPGE, done);
@@ -466,11 +462,7 @@ final class MocBuilderPatcher {
                     && "()V".equals(desc)) {
                 state = 0;
                 super.visitMethodInsn(
-                        INVOKESTATIC,
-                        BINARY_HELPER_INTERNAL,
-                        "newOutputStream",
-                        DESC_NEW_OUTPUT_STREAM,
-                        false);
+                        INVOKESTATIC, BINARY_HELPER_INTERNAL, "newOutputStream", DESC_NEW_OUTPUT_STREAM, false);
                 return;
             }
             flushBuffered();

@@ -202,8 +202,7 @@ public final class MocBinaryWriterSupport {
      * @param list non-null source list
      * @return next unhandled index in {@code [0, list.size()]}, or {@code -1} for iterator fallback
      */
-    public static int writeListFast(
-            final ByteArrayOutputStream out, final boolean littleEndian, final List<?> list) {
+    public static int writeListFast(final ByteArrayOutputStream out, final boolean littleEndian, final List<?> list) {
         final int size = list.size();
         if (size == 0) {
             return 0;
@@ -247,9 +246,8 @@ public final class MocBinaryWriterSupport {
      * @return unmodifiable byte list carrier supporting O(1) array extraction
      */
     public static List<Byte> toByteList(final ByteArrayOutputStream out) {
-        final byte[] exact = (out instanceof FastByteArrayOutputStream fast)
-                ? fast.toExactByteArray()
-                : out.toByteArray();
+        final byte[] exact =
+                (out instanceof FastByteArrayOutputStream fast) ? fast.toExactByteArray() : out.toByteArray();
         return new ByteArrayListCarrier(exact);
     }
 
@@ -275,10 +273,7 @@ public final class MocBinaryWriterSupport {
     }
 
     private static int writeFloatListPrefix(
-            final FastByteArrayOutputStream fast,
-            final boolean littleEndian,
-            final List<?> list,
-            final int size) {
+            final FastByteArrayOutputStream fast, final boolean littleEndian, final List<?> list, final int size) {
         fast.ensureExtraCapacity(size * INT_BYTES);
         for (int i = 0; i < size; i++) {
             final Object element = list.get(i);
@@ -291,10 +286,7 @@ public final class MocBinaryWriterSupport {
     }
 
     private static int writeIntListPrefix(
-            final FastByteArrayOutputStream fast,
-            final boolean littleEndian,
-            final List<?> list,
-            final int size) {
+            final FastByteArrayOutputStream fast, final boolean littleEndian, final List<?> list, final int size) {
         fast.ensureExtraCapacity(size * INT_BYTES);
         for (int i = 0; i < size; i++) {
             final Object element = list.get(i);
@@ -307,10 +299,7 @@ public final class MocBinaryWriterSupport {
     }
 
     private static int writeShortListPrefix(
-            final FastByteArrayOutputStream fast,
-            final boolean littleEndian,
-            final List<?> list,
-            final int size) {
+            final FastByteArrayOutputStream fast, final boolean littleEndian, final List<?> list, final int size) {
         fast.ensureExtraCapacity(size * SHORT_BYTES);
         for (int i = 0; i < size; i++) {
             final Object element = list.get(i);
@@ -322,8 +311,7 @@ public final class MocBinaryWriterSupport {
         return size;
     }
 
-    private static int writeByteListPrefix(
-            final FastByteArrayOutputStream fast, final List<?> list, final int size) {
+    private static int writeByteListPrefix(final FastByteArrayOutputStream fast, final List<?> list, final int size) {
         fast.ensureExtraCapacity(size);
         for (int i = 0; i < size; i++) {
             final Object element = list.get(i);
@@ -336,10 +324,7 @@ public final class MocBinaryWriterSupport {
     }
 
     private static int writeLongListPrefix(
-            final FastByteArrayOutputStream fast,
-            final boolean littleEndian,
-            final List<?> list,
-            final int size) {
+            final FastByteArrayOutputStream fast, final boolean littleEndian, final List<?> list, final int size) {
         fast.ensureExtraCapacity(size * LONG_BYTES);
         for (int i = 0; i < size; i++) {
             final Object element = list.get(i);
@@ -352,10 +337,7 @@ public final class MocBinaryWriterSupport {
     }
 
     private static int writeBooleanListPrefix(
-            final FastByteArrayOutputStream fast,
-            final boolean littleEndian,
-            final List<?> list,
-            final int size) {
+            final FastByteArrayOutputStream fast, final boolean littleEndian, final List<?> list, final int size) {
         fast.ensureExtraCapacity(size * INT_BYTES);
         for (int i = 0; i < size; i++) {
             final Object element = list.get(i);
@@ -368,8 +350,7 @@ public final class MocBinaryWriterSupport {
         return size;
     }
 
-    private static int writeStringListPrefix(
-            final FastByteArrayOutputStream fast, final List<?> list, final int size) {
+    private static int writeStringListPrefix(final FastByteArrayOutputStream fast, final List<?> list, final int size) {
         for (int i = 0; i < size; i++) {
             final Object element = list.get(i);
             if (element == null || element.getClass() != String.class) {
@@ -391,8 +372,7 @@ public final class MocBinaryWriterSupport {
         }
     }
 
-    private static void encodeInt(
-            final byte[] target, final int offset, final int value, final boolean littleEndian) {
+    private static void encodeInt(final byte[] target, final int offset, final int value, final boolean littleEndian) {
         if (littleEndian) {
             target[offset] = (byte) value;
             target[offset + 1] = (byte) (value >>> SHIFT_8);

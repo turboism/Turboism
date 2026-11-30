@@ -41,8 +41,8 @@ final class MocFastSerializationParityTest {
     void binaryWriterMatchesByteBufferInBothEndiannesses() {
         for (final boolean littleEndian : new boolean[] {true, false}) {
             final ByteArrayOutputStream fast = MocBinaryWriterSupport.newOutputStream();
-            final ByteBuffer expected = ByteBuffer.allocate(256)
-                    .order(littleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
+            final ByteBuffer expected =
+                    ByteBuffer.allocate(256).order(littleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
 
             MocBinaryWriterSupport.writeByte(fast, (byte) 0x7A);
             expected.put((byte) 0x7A);
@@ -53,7 +53,9 @@ final class MocFastSerializationParityTest {
             MocBinaryWriterSupport.writeInt(fast, littleEndian, 0x12345678);
             expected.putInt(0x12345678);
 
-            final float[] floats = {0.0f, -0.0f, 1.5f, -42.25f, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN};
+            final float[] floats = {
+                0.0f, -0.0f, 1.5f, -42.25f, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN
+            };
             for (final float value : floats) {
                 MocBinaryWriterSupport.writeFloat(fast, littleEndian, value);
                 expected.putFloat(value);
@@ -216,7 +218,8 @@ final class MocFastSerializationParityTest {
         final byte[] mocThenPng = PngExportPatcher.patch(MocBuilderPatcher.patch(PngExportPatcher.TARGET, raw));
         assertNotNull(mocThenPng);
         assertNull(PngExportPatcher.patch(mocThenPng), "PngExportPatcher must be idempotent");
-        assertNull(MocBuilderPatcher.patch(PngExportPatcher.TARGET, mocThenPng), "MocBuilderPatcher must be idempotent");
+        assertNull(
+                MocBuilderPatcher.patch(PngExportPatcher.TARGET, mocThenPng), "MocBuilderPatcher must be idempotent");
         assertTrue(callsMethod(mocThenPng, BINARY_HELPER_INTERNAL, "toByteArray"));
         assertFalse(callsMethod(mocThenPng, COLLECTIONS_KT_INTERNAL, "toByteArray"));
     }
@@ -260,9 +263,7 @@ final class MocFastSerializationParityTest {
         final List<Byte> result = (List<Byte>) toList.invoke(sink);
         final byte[] extracted = MocBinaryWriterSupport.toByteArray(result);
         // 4 bytes int (LE) + 2 bytes "OK" + 4 bytes zero int + 2 bytes short (LE) + 1 marker byte (0x7F) from a(Object)
-        assertArrayEquals(
-                new byte[] {4, 3, 2, 1, 'O', 'K', 0, 0, 0, 0, 6, 5, 0x7F},
-                extracted);
+        assertArrayEquals(new byte[] {4, 3, 2, 1, 'O', 'K', 0, 0, 0, 0, 6, 5, 0x7F}, extracted);
     }
 
     private static boolean callsMethod(final byte[] bytecode, final String targetOwner, final String targetName) {
@@ -309,7 +310,11 @@ final class MocFastSerializationParityTest {
         mv.visitInsn(ACONST_NULL);
         mv.visitInsn(ACONST_NULL);
         mv.visitMethodInsn(
-                INVOKEVIRTUAL, "com/live2d/graphics/CWritableImage", "writeImageAsPng", "(Ljava/io/OutputStream;)V", false);
+                INVOKEVIRTUAL,
+                "com/live2d/graphics/CWritableImage",
+                "writeImageAsPng",
+                "(Ljava/io/OutputStream;)V",
+                false);
         mv.visitInsn(ACONST_NULL);
         mv.visitInsn(ARETURN);
         mv.visitMaxs(0, 0);
@@ -419,7 +424,11 @@ final class MocFastSerializationParityTest {
                     INVOKEVIRTUAL, holderOwner, "getTargetDeformerGuid", "()Lcom/live2d/type/CDeformerGuid;", false);
         }
         mv.visitMethodInsn(
-                INVOKESTATIC, "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z", false);
+                INVOKESTATIC,
+                "kotlin/jvm/internal/Intrinsics",
+                "areEqual",
+                "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+                false);
         mv.visitJumpInsn(IFEQ, inc);
         mv.visitVarInsn(ILOAD, idxVar);
         mv.visitJumpInsn(GOTO, done);
@@ -435,7 +444,8 @@ final class MocFastSerializationParityTest {
         final String owner = MocBuilderPatcher.UTIL_BYTE_STREAM_TARGET;
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         cw.visit(V17, ACC_PUBLIC | ACC_FINAL, owner, null, "java/lang/Object", null);
-        cw.visitField(ACC_PRIVATE | ACC_FINAL, "b", "Ljava/io/ByteArrayOutputStream;", null, null).visitEnd();
+        cw.visitField(ACC_PRIVATE | ACC_FINAL, "b", "Ljava/io/ByteArrayOutputStream;", null, null)
+                .visitEnd();
         cw.visitField(ACC_PRIVATE, "e", "Z", null, null).visitEnd();
 
         final MethodVisitor init = cw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
