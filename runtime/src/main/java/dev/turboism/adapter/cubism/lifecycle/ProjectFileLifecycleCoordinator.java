@@ -27,6 +27,8 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
     private final LifecycleCallbackExecutor callbacks;
     private final Object registrationLock = new Object();
     private volatile RuntimeEventBroker eventBroker;
+    private final CopyOnWriteArrayList<Consumer<ProjectFileOperation>> beforeListeners =
+            new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<Consumer<ProjectFileOperationResult>> completionListeners =
             new CopyOnWriteArrayList<>();
 
@@ -78,6 +80,16 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
         }
     }
 
+    /** Registers a runtime-owned synchronous before-phase listener. */
+    public void registerBeforeListener(final Consumer<ProjectFileOperation> listener) {
+        beforeListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Detaches a runtime before-phase listener when its owner closes. */
+    public void unregisterBeforeListener(final Consumer<ProjectFileOperation> listener) {
+        beforeListeners.remove(Objects.requireNonNull(listener, "listener"));
+    }
+
     /** Registers a runtime-owned synchronous completion listener. */
     public void registerCompletionListener(final Consumer<ProjectFileOperationResult> listener) {
         completionListeners.add(Objects.requireNonNull(listener, "listener"));
@@ -122,6 +134,14 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
     /** Executes the synchronous before phase and returns a correlation object for completion. */
     public Invocation begin(final ProjectFileOperation operation) {
         final ProjectFileOperation request = Objects.requireNonNull(operation, "operation");
+        for (Consumer<ProjectFileOperation> listener : beforeListeners) {
+            try {
+                listener.accept(request);
+            } catch (Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
+                // Runtime before listeners fail open and must not block host file operations.
+            }
+        }
         for (Registration registration : plugins) {
             final PluginHooks plugin = registration.plugin();
             if (!plugin.observeAllowed()) continue;
@@ -208,6 +228,7 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
     public void close() {
         synchronized (registrationLock) {
             plugins.clear();
+            beforeListeners.clear();
             completionListeners.clear();
             callbacks.close();
         }

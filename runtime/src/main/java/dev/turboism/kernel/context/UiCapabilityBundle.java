@@ -137,15 +137,24 @@ record UiCapabilityBundle(
         final RecentFileService recentFileService = hostAccess == null
                 ? RecentFileService.unavailable()
                 : new RuntimeRecentFileService(adapters.recentFiles(), uiPermissionChecker);
-        final ScreenshotCaptureService screenshotCaptureService = hostAccess == null
-                ? ScreenshotCaptureService.unavailable()
-                : new RuntimeScreenshotCaptureService(
-                        adapters.screenshots(),
-                        uiPermissionChecker,
-                        hostAccess::modelAccess,
-                        () -> adapters.recentFiles().available()
-                                ? adapters.recentFiles().current()
-                                : null);
+        final ScreenshotCaptureService screenshotCaptureService;
+        if (hostAccess == null) {
+            screenshotCaptureService = ScreenshotCaptureService.unavailable();
+        } else {
+            final RuntimeScreenshotCaptureService runtimeScreenshots = new RuntimeScreenshotCaptureService(
+                    adapters.screenshots(),
+                    uiPermissionChecker,
+                    hostAccess::modelAccess,
+                    () -> adapters.recentFiles().available()
+                            ? adapters.recentFiles().current()
+                            : null);
+            if (hostAccess.projectFileLifecycle() != null) {
+                dependencies
+                        .disposableScope()
+                        .register(runtimeScreenshots.attachSaveLifecycle(hostAccess.projectFileLifecycle()));
+            }
+            screenshotCaptureService = runtimeScreenshots;
+        }
         final RecentPreviewContributionService recentPreviewContributionService = hostAccess == null
                 ? RecentPreviewContributionService.unavailable()
                 : new RuntimeRecentPreviewContributionService(adapters.recentPreviews(), uiPermissionChecker);

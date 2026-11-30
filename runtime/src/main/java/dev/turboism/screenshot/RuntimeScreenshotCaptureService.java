@@ -1,9 +1,14 @@
 package dev.turboism.screenshot;
 
 import dev.turboism.adapter.cubism.ScreenshotCaptureAdapter;
+import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.CubismRenderedPixels;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
@@ -19,6 +24,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
@@ -44,11 +51,21 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
     /** Diagnostic component shared with recent-preview logs. */
     private static final String DIAGNOSTIC_COMPONENT = "recent-preview";
 
+    private record PreSaveCapture(
+            RecentFileId id, int maxWidth, int maxHeight, CompletableFuture<ScreenshotCaptureResult> result) {
+        boolean matches(final ScreenshotCaptureRequest request) {
+            return id.equals(request.id()) && maxWidth == request.maxWidth() && maxHeight == request.maxHeight();
+        }
+    }
+
     private final ScreenshotCaptureAdapter adapter;
     private final PermissionChecker permissionChecker;
     private final Supplier<CubismModelAccess> modelAccess;
     private final Supplier<Optional<RecentFileId>> currentFileId;
     private final ExecutorService encoder;
+    private final AtomicReference<PreSaveCapture> preSaveSlot = new AtomicReference<>();
+    private volatile int lastRequestedWidth;
+    private volatile int lastRequestedHeight;
 
     public RuntimeScreenshotCaptureService(
             final ScreenshotCaptureAdapter adapter, final PermissionChecker permissionChecker) {
@@ -93,10 +110,36 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
                 dev.turboism.runtime.exec.RuntimeThreads.daemonThreadsWithFixedName("turboism-preview-encode"));
     }
 
+    /**
+     * Subscribes to synchronous model-save lifecycle hooks so native pixels are captured on the EDT
+     * immediately before host serialization starts and encoded in the background while saving runs.
+     *
+     * @return a handle that detaches both listeners and drops any pending pre-captured result
+     */
+    public AutoCloseable attachSaveLifecycle(final ProjectFileLifecycleCoordinator lifecycle) {
+        Objects.requireNonNull(lifecycle, "lifecycle");
+        final Consumer<ProjectFileOperation> before = this::onBeforeFileOperation;
+        final Consumer<ProjectFileOperationResult> after = this::onAfterFileOperation;
+        lifecycle.registerBeforeListener(before);
+        lifecycle.registerCompletionListener(after);
+        return () -> {
+            lifecycle.unregisterBeforeListener(before);
+            lifecycle.unregisterCompletionListener(after);
+            preSaveSlot.set(null);
+        };
+    }
+
     @Override
     public CompletionStage<ScreenshotCaptureResult> capture(final ScreenshotCaptureRequest request) {
         permissionChecker.check(PERMISSION, "cubism.screenshot.capture");
         final ScreenshotCaptureRequest target = Objects.requireNonNull(request, "request");
+        lastRequestedWidth = target.maxWidth();
+        lastRequestedHeight = target.maxHeight();
+        final PreSaveCapture preSaved = consumePreSave(target);
+        if (preSaved != null) {
+            diagnoseInfo("native-capture:pre-save-hit id=" + target.id().value());
+            return preSaved.result();
+        }
         final CompletableFuture<ScreenshotCaptureResult> result = new CompletableFuture<>();
         final Runnable task = () -> captureOnEdt(target, result);
         // Dispatch asynchronously to the Swing EDT so scheduler worker threads never block on
@@ -107,6 +150,83 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
             SwingUtilities.invokeLater(task);
         }
         return result;
+    }
+
+    private PreSaveCapture consumePreSave(final ScreenshotCaptureRequest target) {
+        final PreSaveCapture candidate = preSaveSlot.get();
+        if (candidate == null || !candidate.matches(target)) {
+            return null;
+        }
+        return preSaveSlot.compareAndSet(candidate, null) ? candidate : null;
+    }
+
+    private void onBeforeFileOperation(final ProjectFileOperation operation) {
+        if (operation == null || operation.kind() != ProjectContentKind.MODEL) {
+            return;
+        }
+        if (operation.operation() == ProjectFileOperationType.OPEN
+                || operation.operation() == ProjectFileOperationType.CLOSE) {
+            preSaveSlot.set(null);
+            return;
+        }
+        if (operation.operation() != ProjectFileOperationType.SAVE) {
+            return;
+        }
+        preSaveSlot.set(null);
+        final int width = lastRequestedWidth;
+        final int height = lastRequestedHeight;
+        if (width < 1 || height < 1) {
+            return;
+        }
+        if (!SwingUtilities.isEventDispatchThread()) {
+            diagnoseInfo("native-capture:pre-save-skipped off-edt thread="
+                    + Thread.currentThread().getName());
+            return;
+        }
+        final Optional<RecentFileId> activeId = resolveActiveFileId();
+        if (activeId.isEmpty()) {
+            return;
+        }
+        final RecentFileId id = activeId.orElseThrow();
+        final ScreenshotCaptureRequest request = new ScreenshotCaptureRequest(id, width, height);
+        final CompletableFuture<ScreenshotCaptureResult> future = new CompletableFuture<>();
+        if (tryCaptureNativeOnEdt(request, future)) {
+            preSaveSlot.set(new PreSaveCapture(id, width, height, future));
+            diagnoseInfo("native-capture:pre-save-started id=" + id.value());
+        }
+    }
+
+    private void onAfterFileOperation(final ProjectFileOperationResult result) {
+        if (result == null) {
+            return;
+        }
+        final ProjectFileOperation operation = result.request();
+        if (operation.kind() == ProjectContentKind.MODEL
+                && operation.operation() == ProjectFileOperationType.SAVE
+                && !result.succeeded()) {
+            preSaveSlot.set(null);
+        }
+    }
+
+    private Optional<RecentFileId> resolveActiveFileId() {
+        if (currentFileId == null) {
+            return Optional.empty();
+        }
+        try {
+            final Optional<RecentFileId> active = currentFileId.get();
+            return active == null ? Optional.empty() : active;
+        } catch (RuntimeException failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
+    }
+
+    private static void diagnoseInfo(final String message) {
+        try {
+            RuntimeDiagnostics.info(DIAGNOSTIC_COMPONENT, message);
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+        }
     }
 
     private void captureOnEdt(
@@ -153,6 +273,7 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
      */
     private boolean tryCaptureNativeOnEdt(
             final ScreenshotCaptureRequest request, final CompletableFuture<ScreenshotCaptureResult> result) {
+        final long edtWorkStart = System.nanoTime();
         final CubismModelAccess access;
         try {
             access = modelAccess.get();
@@ -187,8 +308,22 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
         }
         final BufferedImage image = new BufferedImage(pixels.width(), pixels.height(), BufferedImage.TYPE_INT_ARGB);
         image.setRGB(0, 0, pixels.width(), pixels.height(), pixels.argb(), 0, pixels.width());
+        diagnoseRenderDuration(edtWorkStart, pixels.width(), pixels.height());
         encoder.execute(() -> encodePng(request, image, result));
         return true;
+    }
+
+    /** Reports the EDT stall one native render caused, so heavy-model captures stay measurable. */
+    private static void diagnoseRenderDuration(final long edtWorkStartNanos, final int width, final int height) {
+        try {
+            RuntimeDiagnostics.info(
+                    DIAGNOSTIC_COMPONENT,
+                    "native-capture:render ms="
+                            + java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - edtWorkStartNanos)
+                            + " size=" + width + "x" + height);
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+        }
     }
 
     private static void encodePng(
