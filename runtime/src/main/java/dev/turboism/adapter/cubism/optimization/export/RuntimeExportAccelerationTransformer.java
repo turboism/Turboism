@@ -11,8 +11,9 @@ import java.security.ProtectionDomain;
  * Coordinates JVMTI/agent bytecode acceleration for Cubism runtime file export.
  *
  * <p>Applies structural, version-agnostic optimizations across archive naming, export clone image
- * transfer, multi-page atlas rebuilds, edge processing, downscaling, lossless PNG encoding, and
- * linear-time MOC3 serialization without leaking ASM types in its public API.</p>
+ * and primitive-array transfer, throwaway deformer Undo elision, multi-page atlas rebuilds, edge
+ * processing, downscaling, parallel lossless PNG encoding, linear-time unboxed MOC3 serialization,
+ * and motion3/physics3 JSON formatting without leaking ASM types in its public API.</p>
  */
 public final class RuntimeExportAccelerationTransformer implements ClassFileTransformer {
 
@@ -52,13 +53,17 @@ public final class RuntimeExportAccelerationTransformer implements ClassFileTran
         if (AtlasParallelPatcher.isSupportedTarget(className)) {
             return AtlasParallelPatcher.patch(className, classfileBuffer);
         }
-        if (PngExportPatcher.TARGET.equals(className)) {
-            return PngExportPatcher.patch(classfileBuffer);
-        }
 
         byte[] current = classfileBuffer;
         boolean modified = false;
 
+        if (PngExportPatcher.TARGET.equals(className)) {
+            final byte[] next = PngExportPatcher.patch(current);
+            if (next != null) {
+                current = next;
+                modified = true;
+            }
+        }
         if (ExportCloneBypassPatcher.isSupportedTarget(className)) {
             final byte[] next = ExportCloneBypassPatcher.patch(className, current);
             if (next != null) {
@@ -89,6 +94,13 @@ public final class RuntimeExportAccelerationTransformer implements ClassFileTran
         }
         if (MocBuilderPatcher.isSupportedTarget(className)) {
             final byte[] next = MocBuilderPatcher.patch(className, current);
+            if (next != null) {
+                current = next;
+                modified = true;
+            }
+        }
+        if (MotionExportPatcher.isSupportedTarget(className)) {
+            final byte[] next = MotionExportPatcher.patch(className, current);
             if (next != null) {
                 current = next;
                 modified = true;

@@ -1,0 +1,560 @@
+package dev.turboism.adapter.cubism.optimization.export;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.objectweb.asm.Opcodes.*;
+
+import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Method;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.RandomAccess;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Type;
+
+/**
+ * Verifies P0-1 binary writer parity, zero-copy byte-list handoff, and P0-2 lookup acceleration.
+ */
+final class MocFastSerializationParityTest {
+
+    private static final String BINARY_HELPER_INTERNAL = Type.getInternalName(MocBinaryWriterSupport.class);
+    private static final String INDEX_HELPER_INTERNAL = Type.getInternalName(MocExportIndexAccelerator.class);
+    private static final String COLLECTIONS_KT_INTERNAL = "kotlin/collections/CollectionsKt";
+    private static final String SYNTHETIC_CLONER_NAME = "com/live2d/cubism/doc/model/exporter/x$a";
+
+    @Test
+    void binaryWriterMatchesByteBufferInBothEndiannesses() {
+        for (final boolean littleEndian : new boolean[] {true, false}) {
+            final ByteArrayOutputStream fast = MocBinaryWriterSupport.newOutputStream();
+            final ByteBuffer expected =
+                    ByteBuffer.allocate(256).order(littleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
+
+            MocBinaryWriterSupport.writeByte(fast, (byte) 0x7A);
+            expected.put((byte) 0x7A);
+
+            MocBinaryWriterSupport.writeShort(fast, littleEndian, (short) -12345);
+            expected.putShort((short) -12345);
+
+            MocBinaryWriterSupport.writeInt(fast, littleEndian, 0x12345678);
+            expected.putInt(0x12345678);
+
+            final float[] floats = {
+                0.0f, -0.0f, 1.5f, -42.25f, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN
+            };
+            for (final float value : floats) {
+                MocBinaryWriterSupport.writeFloat(fast, littleEndian, value);
+                expected.putFloat(value);
+            }
+
+            MocBinaryWriterSupport.writeLong(fast, littleEndian, 0x0102030405060708L);
+            expected.putLong(0x0102030405060708L);
+
+            final byte[] raw = {1, 2, 3, -4, 5};
+            MocBinaryWriterSupport.writeBytes(fast, raw);
+            expected.put(raw);
+
+            MocBinaryWriterSupport.writeFill(fast, (byte) 0x5A, 7);
+            for (int i = 0; i < 7; i++) {
+                expected.put((byte) 0x5A);
+            }
+            MocBinaryWriterSupport.writeFill(fast, (byte) 0x11, 0);
+            MocBinaryWriterSupport.writeFill(fast, (byte) 0x11, -3);
+
+            MocBinaryWriterSupport.writeString(fast, littleEndian, "MOC3", false);
+            expected.put("MOC3".getBytes(StandardCharsets.UTF_8));
+
+            MocBinaryWriterSupport.writeString(fast, littleEndian, "caf\u00e9", true);
+            expected.put("caf\u00e9".getBytes(StandardCharsets.UTF_8));
+            expected.putInt(0);
+
+            final byte[] expectedBytes = Arrays.copyOf(expected.array(), expected.position());
+            assertArrayEquals(expectedBytes, fast.toByteArray(), "Mismatch for littleEndian=" + littleEndian);
+
+            final List<Byte> carrier = MocBinaryWriterSupport.toByteList(fast);
+            assertTrue(carrier instanceof RandomAccess);
+            assertEquals(expectedBytes.length, carrier.size());
+            assertFalse(carrier.isEmpty());
+            assertEquals(Byte.valueOf(expectedBytes[0]), carrier.get(0));
+            assertEquals(Byte.valueOf(expectedBytes[expectedBytes.length - 1]), carrier.get(expectedBytes.length - 1));
+            assertTrue(carrier.contains(Byte.valueOf((byte) 0x7A)));
+            assertEquals(0, carrier.indexOf(Byte.valueOf((byte) 0x7A)));
+            assertEquals(-1, carrier.indexOf("not-a-byte"));
+
+            final byte[] zeroCopyA = MocBinaryWriterSupport.toByteArray(carrier);
+            final byte[] zeroCopyB = MocBinaryWriterSupport.toByteArray(carrier);
+            assertSame(zeroCopyA, zeroCopyB, "Carrier extraction must be O(1) zero-copy");
+            assertArrayEquals(expectedBytes, zeroCopyA);
+        }
+
+        final List<Byte> regularList = List.of((byte) 9, (byte) -2, (byte) 127);
+        assertArrayEquals(new byte[] {9, -2, 127}, MocBinaryWriterSupport.toByteArray(regularList));
+    }
+
+    @Test
+    void writeListFastHandlesHomogeneousMixedAndNonRandomAccessLists() {
+        final ByteArrayOutputStream fast = MocBinaryWriterSupport.newOutputStream();
+        final ByteBuffer expected = ByteBuffer.allocate(512).order(ByteOrder.LITTLE_ENDIAN);
+
+        final List<Float> floats = List.of(1.0f, -2.5f, 3.75f);
+        assertEquals(3, MocBinaryWriterSupport.writeListFast(fast, true, floats));
+        floats.forEach(expected::putFloat);
+
+        final List<Integer> ints = List.of(10, -20, 300000);
+        assertEquals(3, MocBinaryWriterSupport.writeListFast(fast, true, ints));
+        ints.forEach(expected::putInt);
+
+        final List<Short> shorts = List.of((short) 1, (short) -2, (short) 32000);
+        assertEquals(3, MocBinaryWriterSupport.writeListFast(fast, true, shorts));
+        shorts.forEach(expected::putShort);
+
+        final List<Byte> bytes = List.of((byte) 4, (byte) -5);
+        assertEquals(2, MocBinaryWriterSupport.writeListFast(fast, true, bytes));
+        bytes.forEach(expected::put);
+
+        final List<Long> longs = List.of(1234567890123L, -9876543210L);
+        assertEquals(2, MocBinaryWriterSupport.writeListFast(fast, true, longs));
+        longs.forEach(expected::putLong);
+
+        final List<Boolean> bools = List.of(Boolean.TRUE, Boolean.FALSE, Boolean.TRUE);
+        assertEquals(3, MocBinaryWriterSupport.writeListFast(fast, true, bools));
+        expected.putInt(1).putInt(0).putInt(1);
+
+        final List<String> strings = List.of("ab", "cd");
+        assertEquals(2, MocBinaryWriterSupport.writeListFast(fast, true, strings));
+        expected.put("abcd".getBytes(StandardCharsets.UTF_8));
+
+        final List<Object> mixed = List.of(1.25f, 2.5f, new Object());
+        assertEquals(2, MocBinaryWriterSupport.writeListFast(fast, true, mixed));
+        expected.putFloat(1.25f).putFloat(2.5f);
+
+        final List<Integer> linked = new LinkedList<>(List.of(1, 2, 3));
+        assertEquals(-1, MocBinaryWriterSupport.writeListFast(fast, true, linked));
+
+        assertEquals(0, MocBinaryWriterSupport.writeListFast(fast, true, List.of()));
+        assertArrayEquals(Arrays.copyOf(expected.array(), expected.position()), fast.toByteArray());
+    }
+
+    @Test
+    void artMeshCacheInvalidatesOnMutationAndGuidLookupScalesO1() {
+        try {
+            final FakeModelSource model = new FakeModelSource();
+            for (int i = 0; i < 40; i++) {
+                model.drawableSourceSet.sources.add(new FakeArtMesh("mesh-" + i));
+            }
+
+            final List<?> firstCall = MocExportIndexAccelerator.getAllArtMeshes(model);
+            final List<?> secondCall = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertSame(firstCall, secondCall, "Unmodified drawableSourceSet should reuse cached ArtMesh list");
+            assertEquals(1, model.filterCalls);
+
+            // Simulate pre-pass deletion of an invisible ArtMesh.
+            model.drawableSourceSet.sources.remove(10);
+            final List<?> afterDelete = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(39, afterDelete.size());
+            assertEquals(2, model.filterCalls);
+
+            // Simulate endpoint replacement with identical size.
+            model.drawableSourceSet.sources.set(0, new FakeArtMesh("mesh-replaced"));
+            final List<?> afterReplace = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(3, model.filterCalls);
+            assertEquals(0, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterReplace, "mesh-replaced"));
+            assertEquals(-1, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterReplace, "mesh-missing"));
+
+            // Duplicate GUIDs must preserve first-seen index semantics.
+            final List<FakeDeformer> deformers = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                deformers.add(new FakeDeformer("def-" + (i % 10)));
+            }
+            deformers.add(new FakeDeformer(null));
+            assertEquals(0, MocExportIndexAccelerator.indexOfDeformerByGuid(deformers, "def-0"));
+            assertEquals(9, MocExportIndexAccelerator.indexOfDeformerByGuid(deformers, "def-9"));
+            assertEquals(20, MocExportIndexAccelerator.indexOfDeformerByGuid(deformers, null));
+            assertEquals(-1, MocExportIndexAccelerator.indexOfDeformerByGuid(deformers, "def-missing"));
+
+            // Scaling check: 5,000 lookups over 5,000 meshes should finish well under 1 second.
+            final List<FakeArtMesh> large = new ArrayList<>(5_000);
+            for (int i = 0; i < 5_000; i++) {
+                large.add(new FakeArtMesh("g-" + i));
+            }
+            final long startNs = System.nanoTime();
+            for (int i = 0; i < 5_000; i++) {
+                assertEquals(i, MocExportIndexAccelerator.indexOfArtMeshByGuid(large, "g-" + i));
+            }
+            final long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+            assertTrue(elapsedMs < 1_000L, "Expected O(1) GUID lookup, took " + elapsedMs + "ms");
+        } finally {
+            MocExportIndexAccelerator.exitMocBufferScope();
+        }
+    }
+
+    @Test
+    void exporterBAPatchesComposeCleanlyInBothOrdersWithPngExportPatcher() {
+        final byte[] raw = buildSyntheticExporterBA();
+
+        final byte[] pngThenMoc = MocBuilderPatcher.patch(PngExportPatcher.TARGET, PngExportPatcher.patch(raw));
+        assertNotNull(pngThenMoc);
+        assertNull(PngExportPatcher.patch(pngThenMoc), "PngExportPatcher must be idempotent after MocBuilderPatcher");
+        assertNull(
+                MocBuilderPatcher.patch(PngExportPatcher.TARGET, pngThenMoc),
+                "MocBuilderPatcher must be idempotent after PngExportPatcher");
+        assertTrue(callsMethod(pngThenMoc, BINARY_HELPER_INTERNAL, "toByteArray"));
+        assertFalse(callsMethod(pngThenMoc, COLLECTIONS_KT_INTERNAL, "toByteArray"));
+
+        final byte[] mocThenPng = PngExportPatcher.patch(MocBuilderPatcher.patch(PngExportPatcher.TARGET, raw));
+        assertNotNull(mocThenPng);
+        assertNull(PngExportPatcher.patch(mocThenPng), "PngExportPatcher must be idempotent");
+        assertNull(
+                MocBuilderPatcher.patch(PngExportPatcher.TARGET, mocThenPng), "MocBuilderPatcher must be idempotent");
+        assertTrue(callsMethod(mocThenPng, BINARY_HELPER_INTERNAL, "toByteArray"));
+        assertFalse(callsMethod(mocThenPng, COLLECTIONS_KT_INTERNAL, "toByteArray"));
+    }
+
+    @Test
+    void clonerPatchRewritesAllThreeInlineIteratorLoopsAndGetAllArtMeshesIdempotently() {
+        final byte[] raw = buildSyntheticCloner();
+        final byte[] patched = MocBuilderPatcher.patch(SYNTHETIC_CLONER_NAME, raw);
+        assertNotNull(patched);
+        assertNull(MocBuilderPatcher.patch(SYNTHETIC_CLONER_NAME, patched), "Cloner patch must be idempotent");
+
+        assertTrue(callsMethod(patched, INDEX_HELPER_INTERNAL, "getAllArtMeshes"));
+        assertTrue(callsMethod(patched, INDEX_HELPER_INTERNAL, "indexOfArtMeshByGuid"));
+        assertTrue(callsMethod(patched, INDEX_HELPER_INTERNAL, "indexOfDeformerByGuid"));
+        assertTrue(callsMethod(patched, INDEX_HELPER_INTERNAL, "indexOf"));
+        assertFalse(callsMethod(patched, "java/util/List", "iterator"));
+    }
+
+    @Test
+    void patchedSyntheticUtilByteStreamExecutesPrimitivesListsAndCustomFallback() throws Exception {
+        final byte[] raw = buildSyntheticUtilByteStream();
+        final byte[] patched = MocBuilderPatcher.patch(MocBuilderPatcher.UTIL_BYTE_STREAM_TARGET, raw);
+        assertNotNull(patched);
+        assertNull(
+                MocBuilderPatcher.patch(MocBuilderPatcher.UTIL_BYTE_STREAM_TARGET, patched),
+                "util.c.b patch must be idempotent");
+
+        final Class<?> sinkClass = new ByteClassLoader(MocFastSerializationParityTest.class.getClassLoader())
+                .define(MocBuilderPatcher.UTIL_BYTE_STREAM_TARGET.replace('/', '.'), patched);
+        final Object sink = sinkClass.getDeclaredConstructor().newInstance();
+        final Method writeInt = sinkClass.getMethod("a", int.class);
+        final Method writeString = sinkClass.getMethod("a", String.class, boolean.class);
+        final Method writeList = sinkClass.getMethod("a", List.class);
+        final Method toList = sinkClass.getMethod("c");
+
+        writeInt.invoke(sink, 0x01020304);
+        writeString.invoke(sink, "OK", true);
+        writeList.invoke(sink, List.of((short) 0x0506, new Object()));
+
+        @SuppressWarnings("unchecked")
+        final List<Byte> result = (List<Byte>) toList.invoke(sink);
+        final byte[] extracted = MocBinaryWriterSupport.toByteArray(result);
+        // 4 bytes int (LE) + 2 bytes "OK" + 4 bytes zero int + 2 bytes short (LE) + 1 marker byte (0x7F) from a(Object)
+        assertArrayEquals(new byte[] {4, 3, 2, 1, 'O', 'K', 0, 0, 0, 0, 6, 5, 0x7F}, extracted);
+    }
+
+    private static boolean callsMethod(final byte[] bytecode, final String targetOwner, final String targetName) {
+        final boolean[] found = {false};
+        new ClassReader(bytecode)
+                .accept(
+                        new ClassVisitor(ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String desc,
+                                    final String sig,
+                                    final String[] ex) {
+                                return new MethodVisitor(ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String mName,
+                                            final String mDesc,
+                                            final boolean itf) {
+                                        if (targetOwner.equals(owner) && targetName.equals(mName)) {
+                                            found[0] = true;
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return found[0];
+    }
+
+    private static byte[] buildSyntheticExporterBA() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(V17, ACC_PUBLIC | ACC_FINAL, PngExportPatcher.TARGET, null, "java/lang/Object", null);
+        final String desc =
+                "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;IZZZZZZZZLjava/lang/Object;)Ljava/util/List;";
+        final MethodVisitor mv = cw.visitMethod(ACC_PRIVATE | ACC_FINAL, "a", desc, null, null);
+        mv.visitCode();
+        mv.visitInsn(ACONST_NULL);
+        mv.visitMethodInsn(INVOKESTATIC, COLLECTIONS_KT_INTERNAL, "toByteArray", "(Ljava/util/Collection;)[B", false);
+        mv.visitInsn(POP);
+        mv.visitInsn(ACONST_NULL);
+        mv.visitInsn(ACONST_NULL);
+        mv.visitMethodInsn(
+                INVOKEVIRTUAL,
+                "com/live2d/graphics/CWritableImage",
+                "writeImageAsPng",
+                "(Ljava/io/OutputStream;)V",
+                false);
+        mv.visitInsn(ACONST_NULL);
+        mv.visitInsn(ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] buildSyntheticCloner() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC | ACC_FINAL, SYNTHETIC_CLONER_NAME, null, "java/lang/Object", null);
+        final MethodVisitor mv = cw.visitMethod(
+                ACC_PUBLIC,
+                "lookupAll",
+                "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/util/List;Ljava/util/List;Ljava/lang/Object;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;)I",
+                null,
+                null);
+        mv.visitCode();
+        mv.visitLdcInsn("__root_deformer_for_model_export__");
+        mv.visitInsn(POP);
+
+        // 1. ArtMesh GUID lookup after getAllArtMeshes()
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(
+                INVOKEVIRTUAL,
+                "com/live2d/cubism/doc/model/CModelSource",
+                "getAllArtMeshes",
+                "()Ljava/util/List;",
+                false);
+        mv.visitVarInsn(ASTORE, 6);
+        emitInlineIndexOf(
+                mv,
+                6,
+                4,
+                "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+                "()Lcom/live2d/type/CDrawableGuid;",
+                null,
+                10);
+        mv.visitVarInsn(ISTORE, 7);
+
+        // 2. Deformer GUID lookup with getTargetDeformerGuid()
+        emitInlineIndexOf(
+                mv,
+                2,
+                5,
+                "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+                "()Lcom/live2d/type/CDeformerGuid;",
+                "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+                16);
+        mv.visitVarInsn(ISTORE, 8);
+
+        // 3. TextureAtlasGuid direct lookup
+        emitInlineIndexOf(mv, 3, 4, "com/live2d/type/CTextureAtlasGuid", null, null, 22);
+        mv.visitVarInsn(ILOAD, 7);
+        mv.visitInsn(IADD);
+        mv.visitVarInsn(ILOAD, 8);
+        mv.visitInsn(IADD);
+        mv.visitInsn(IRETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static void emitInlineIndexOf(
+            final MethodVisitor mv,
+            final int listVar,
+            final int targetVar,
+            final String elemType,
+            final String guidDesc,
+            final String holderOwner,
+            final int baseLocal) {
+        final int idxVar = baseLocal;
+        final int iterVar = baseLocal + 1;
+        final int rawVar = baseLocal + 2;
+        final int elemVar = baseLocal + 3;
+        final int dummyVar = baseLocal + 4;
+        final Label loop = new Label();
+        final Label inc = new Label();
+        final Label notFound = new Label();
+        final Label done = new Label();
+
+        mv.visitInsn(ICONST_0);
+        mv.visitVarInsn(ISTORE, idxVar);
+        mv.visitVarInsn(ALOAD, listVar);
+        mv.visitMethodInsn(INVOKEINTERFACE, "java/util/List", "iterator", "()Ljava/util/Iterator;", true);
+        mv.visitVarInsn(ASTORE, iterVar);
+        mv.visitLabel(loop);
+        mv.visitVarInsn(ALOAD, iterVar);
+        mv.visitMethodInsn(INVOKEINTERFACE, "java/util/Iterator", "hasNext", "()Z", true);
+        mv.visitJumpInsn(IFEQ, notFound);
+        mv.visitVarInsn(ALOAD, iterVar);
+        mv.visitMethodInsn(INVOKEINTERFACE, "java/util/Iterator", "next", "()Ljava/lang/Object;", true);
+        mv.visitVarInsn(ASTORE, rawVar);
+        mv.visitVarInsn(ALOAD, rawVar);
+        mv.visitTypeInsn(CHECKCAST, elemType);
+        mv.visitVarInsn(ASTORE, elemVar);
+        mv.visitInsn(ICONST_0);
+        mv.visitVarInsn(ISTORE, dummyVar);
+        mv.visitVarInsn(ALOAD, elemVar);
+        if (guidDesc != null) {
+            mv.visitMethodInsn(INVOKEVIRTUAL, elemType, "getGuid", guidDesc, false);
+        }
+        mv.visitVarInsn(ALOAD, targetVar);
+        if (holderOwner != null) {
+            mv.visitMethodInsn(
+                    INVOKEVIRTUAL, holderOwner, "getTargetDeformerGuid", "()Lcom/live2d/type/CDeformerGuid;", false);
+        }
+        mv.visitMethodInsn(
+                INVOKESTATIC,
+                "kotlin/jvm/internal/Intrinsics",
+                "areEqual",
+                "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+                false);
+        mv.visitJumpInsn(IFEQ, inc);
+        mv.visitVarInsn(ILOAD, idxVar);
+        mv.visitJumpInsn(GOTO, done);
+        mv.visitLabel(inc);
+        mv.visitIincInsn(idxVar, 1);
+        mv.visitJumpInsn(GOTO, loop);
+        mv.visitLabel(notFound);
+        mv.visitInsn(ICONST_M1);
+        mv.visitLabel(done);
+    }
+
+    private static byte[] buildSyntheticUtilByteStream() {
+        final String owner = MocBuilderPatcher.UTIL_BYTE_STREAM_TARGET;
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC | ACC_FINAL, owner, null, "java/lang/Object", null);
+        cw.visitField(ACC_PRIVATE | ACC_FINAL, "b", "Ljava/io/ByteArrayOutputStream;", null, null)
+                .visitEnd();
+        cw.visitField(ACC_PRIVATE, "e", "Z", null, null).visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(ALOAD, 0);
+        init.visitTypeInsn(NEW, "java/io/ByteArrayOutputStream");
+        init.visitInsn(DUP);
+        init.visitMethodInsn(INVOKESPECIAL, "java/io/ByteArrayOutputStream", "<init>", "()V", false);
+        init.visitFieldInsn(PUTFIELD, owner, "b", "Ljava/io/ByteArrayOutputStream;");
+        init.visitVarInsn(ALOAD, 0);
+        init.visitInsn(ICONST_1);
+        init.visitFieldInsn(PUTFIELD, owner, "e", "Z");
+        init.visitInsn(RETURN);
+        init.visitMaxs(3, 1);
+        init.visitEnd();
+
+        for (final String desc : new String[] {
+            "(B)V", "(S)V", "(I)V", "(F)V", "(J)V", "([B)V", "(BI)V", "(Ljava/lang/String;Z)V", "(Ljava/util/List;)V"
+        }) {
+            final MethodVisitor mv = cw.visitMethod(ACC_PUBLIC | ACC_FINAL, "a", desc, null, null);
+            mv.visitCode();
+            mv.visitInsn(RETURN);
+            mv.visitMaxs(1, 3);
+            mv.visitEnd();
+        }
+
+        // Fallback a(Object) writes marker byte 0x7F so tests verify custom struct fallback.
+        final MethodVisitor aObj = cw.visitMethod(ACC_PUBLIC | ACC_FINAL, "a", "(Ljava/lang/Object;)V", null, null);
+        aObj.visitCode();
+        aObj.visitVarInsn(ALOAD, 0);
+        aObj.visitFieldInsn(GETFIELD, owner, "b", "Ljava/io/ByteArrayOutputStream;");
+        aObj.visitIntInsn(BIPUSH, 0x7F);
+        aObj.visitMethodInsn(INVOKEVIRTUAL, "java/io/ByteArrayOutputStream", "write", "(I)V", false);
+        aObj.visitInsn(RETURN);
+        aObj.visitMaxs(2, 2);
+        aObj.visitEnd();
+
+        final MethodVisitor c = cw.visitMethod(ACC_PUBLIC | ACC_FINAL, "c", "()Ljava/util/List;", null, null);
+        c.visitCode();
+        c.visitInsn(ACONST_NULL);
+        c.visitInsn(ARETURN);
+        c.visitMaxs(1, 1);
+        c.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static final class ByteClassLoader extends ClassLoader {
+        ByteClassLoader(final ClassLoader parent) {
+            super(parent);
+        }
+
+        Class<?> define(final String name, final byte[] bytes) {
+            return defineClass(name, bytes, 0, bytes.length);
+        }
+    }
+
+    static final class FakeDrawableSourceSet {
+        final List<Object> sources = new ArrayList<>();
+
+        public List<Object> getSources() {
+            return sources;
+        }
+    }
+
+    static final class FakeModelSource {
+        final FakeDrawableSourceSet drawableSourceSet = new FakeDrawableSourceSet();
+        int filterCalls;
+
+        public FakeDrawableSourceSet getDrawableSourceSet() {
+            return drawableSourceSet;
+        }
+
+        public List<FakeArtMesh> getAllArtMeshes() {
+            filterCalls++;
+            final List<FakeArtMesh> result = new ArrayList<>();
+            for (final Object item : drawableSourceSet.sources) {
+                if (item instanceof FakeArtMesh mesh) {
+                    result.add(mesh);
+                }
+            }
+            return result;
+        }
+    }
+
+    static final class FakeArtMesh {
+        private final String guid;
+
+        FakeArtMesh(final String guid) {
+            this.guid = guid;
+        }
+
+        public String getGuid() {
+            return guid;
+        }
+    }
+
+    static final class FakeDeformer {
+        private final String guid;
+
+        FakeDeformer(final String guid) {
+            this.guid = guid;
+        }
+
+        public String getGuid() {
+            return guid;
+        }
+    }
+}

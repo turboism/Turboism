@@ -10,6 +10,8 @@ import java.awt.image.SinglePixelPackedSampleModel;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.stream.IntStream;
+import java.util.zip.Adler32;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 
@@ -43,12 +45,26 @@ public final class FastPngEncoder {
     private static final int DEFLATE_LEVEL = 2;
     private static final int SCRATCH_BUFFER_BYTES = 64 * 1024;
     private static final int INITIAL_IDAT_BYTES = 256 * 1024;
+    private static final int INITIAL_STRIP_BYTES = 64 * 1024;
+    private static final long PARALLEL_ENCODE_PIXEL_THRESHOLD = 1_048_576L;
+    private static final int PARALLEL_STRIP_ROWS = 256;
+    private static final int MIN_PARALLEL_STRIPS = 2;
+    private static final byte ZLIB_HEADER_CMF = 0x78;
+    private static final byte ZLIB_HEADER_FLG = 0x01;
+    private static final byte[] ZLIB_HEADER = {ZLIB_HEADER_CMF, ZLIB_HEADER_FLG};
+    private static final int ZLIB_HEADER_LENGTH = 2;
+    private static final int ADLER32_LENGTH = 4;
+    private static final long ADLER_BASE = 65_521L;
+    private static final long ADLER_INITIAL = 1L;
+    private static final long ADLER_LOW_MASK = 0xFFFFL;
+    private static final int ADLER_HIGH_SHIFT = 16;
     private static final int BYTE_MASK = 0xFF;
     private static final int SHIFT_ALPHA = 24;
     private static final int SHIFT_RED = 16;
     private static final int SHIFT_GREEN = 8;
 
     private static final ThreadLocal<EncoderScratch> SCRATCH = ThreadLocal.withInitial(EncoderScratch::new);
+    private static final ThreadLocal<RawDeflaterScratch> RAW_SCRATCH = ThreadLocal.withInitial(RawDeflaterScratch::new);
 
     private FastPngEncoder() {}
 
@@ -221,6 +237,27 @@ public final class FastPngEncoder {
             final RowEncoder rowEncoder,
             final OutputStream output)
             throws IOException {
+        if (shouldEncodeParallel(width, height)) {
+            writePngChunksParallel(width, height, colorType, bytesPerPixel, rowEncoder, output, PARALLEL_STRIP_ROWS);
+            return;
+        }
+        writePngChunksSequential(width, height, colorType, bytesPerPixel, rowEncoder, output);
+    }
+
+    private static boolean shouldEncodeParallel(final int width, final int height) {
+        return (long) width * height >= PARALLEL_ENCODE_PIXEL_THRESHOLD
+                && height >= PARALLEL_STRIP_ROWS * MIN_PARALLEL_STRIPS
+                && Runtime.getRuntime().availableProcessors() > 1;
+    }
+
+    private static void writePngChunksSequential(
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder,
+            final OutputStream output)
+            throws IOException {
         final EncoderScratch scratch = SCRATCH.get();
         final int rowBytes = 1 + width * bytesPerPixel;
         final byte[] row = scratch.ensureRowBuffer(rowBytes);
@@ -247,6 +284,108 @@ public final class FastPngEncoder {
 
         writeIdat(output, scratch.headerBuf, crc, idatStream);
         output.write(IEND_CHUNK);
+    }
+
+    static void writePngChunksParallel(
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder,
+            final OutputStream output,
+            final int stripRows)
+            throws IOException {
+        final EncoderScratch scratch = SCRATCH.get();
+        final CRC32 crc = scratch.crc;
+        final int rowBytes = 1 + width * bytesPerPixel;
+        final int stripCount = (height + stripRows - 1) / stripRows;
+
+        output.write(PNG_SIGNATURE);
+        writeIhdr(output, scratch.headerBuf, crc, width, height, colorType);
+
+        final CompressedStrip[] strips = new CompressedStrip[stripCount];
+        if (stripCount == 1) {
+            strips[0] = compressStrip(0, height, rowBytes, rowEncoder, true);
+        } else {
+            IntStream.range(0, stripCount).parallel().forEach(stripIndex -> {
+                final int yStart = stripIndex * stripRows;
+                final int yEnd = Math.min(height, yStart + stripRows);
+                final boolean isLastStrip = stripIndex == stripCount - 1;
+                strips[stripIndex] = compressStrip(yStart, yEnd, rowBytes, rowEncoder, isLastStrip);
+            });
+        }
+
+        writeParallelIdat(output, scratch.headerBuf, crc, strips);
+        output.write(IEND_CHUNK);
+    }
+
+    private static CompressedStrip compressStrip(
+            final int yStart,
+            final int yEnd,
+            final int rowBytes,
+            final RowEncoder rowEncoder,
+            final boolean isLastStrip) {
+        final RawDeflaterScratch scratch = RAW_SCRATCH.get();
+        final Deflater deflater = scratch.deflater;
+        final Adler32 adler = scratch.adler;
+        final byte[] row = scratch.ensureRowBuffer(rowBytes);
+        final byte[] ioBuf = scratch.deflateOut;
+        final ExposedByteArrayOutputStream stripOut = new ExposedByteArrayOutputStream(INITIAL_STRIP_BYTES);
+
+        deflater.reset();
+        adler.reset();
+
+        for (int y = yStart; y < yEnd; y++) {
+            rowEncoder.encodeRow(y, row);
+            adler.update(row, 0, rowBytes);
+            deflater.setInput(row, 0, rowBytes);
+            drainDeflater(deflater, ioBuf, stripOut, false);
+        }
+
+        if (isLastStrip) {
+            deflater.finish();
+            while (!deflater.finished()) {
+                drainDeflater(deflater, ioBuf, stripOut, true);
+            }
+        } else {
+            int written;
+            do {
+                written = deflater.deflate(ioBuf, 0, ioBuf.length, Deflater.SYNC_FLUSH);
+                if (written > 0) {
+                    stripOut.write(ioBuf, 0, written);
+                }
+            } while (written == ioBuf.length);
+        }
+
+        final long uncompressedLength = (long) (yEnd - yStart) * rowBytes;
+        return new CompressedStrip(stripOut.backingBuffer(), stripOut.size(), adler.getValue(), uncompressedLength);
+    }
+
+    /**
+     * Combines two adjacent Adler-32 checksums using RFC 1950 modular arithmetic.
+     */
+    static long adler32Combine(final long adler1, final long adler2, final long len2) {
+        final long rem = len2 % ADLER_BASE;
+        long sum1 = adler1 & ADLER_LOW_MASK;
+        long sum2 = (rem * sum1) % ADLER_BASE;
+        sum1 += (adler2 & ADLER_LOW_MASK) + ADLER_BASE - ADLER_INITIAL;
+        sum2 += ((adler1 >>> ADLER_HIGH_SHIFT) & ADLER_LOW_MASK)
+                + ((adler2 >>> ADLER_HIGH_SHIFT) & ADLER_LOW_MASK)
+                + ADLER_BASE
+                - rem;
+        if (sum1 >= ADLER_BASE) {
+            sum1 -= ADLER_BASE;
+        }
+        if (sum1 >= ADLER_BASE) {
+            sum1 -= ADLER_BASE;
+        }
+        if (sum2 >= (ADLER_BASE << 1)) {
+            sum2 -= (ADLER_BASE << 1);
+        }
+        if (sum2 >= ADLER_BASE) {
+            sum2 -= ADLER_BASE;
+        }
+        return sum1 | (sum2 << ADLER_HIGH_SHIFT);
     }
 
     private static int[] extractPackedIntData(final BufferedImage image) {
@@ -482,6 +621,50 @@ public final class FastPngEncoder {
         writeIntBe(output, scratch, (int) crc.getValue());
     }
 
+    private static void writeParallelIdat(
+            final OutputStream output, final byte[] scratch, final CRC32 crc, final CompressedStrip[] strips)
+            throws IOException {
+        int totalIdatLength = ZLIB_HEADER_LENGTH + ADLER32_LENGTH;
+        long combinedAdler = ADLER_INITIAL;
+        for (final CompressedStrip strip : strips) {
+            totalIdatLength += strip.length;
+            combinedAdler = adler32Combine(combinedAdler, strip.adler32, strip.uncompressedLength);
+        }
+
+        writeIntBe(output, scratch, totalIdatLength);
+        output.write(IDAT_TYPE);
+        crc.reset();
+        crc.update(IDAT_TYPE);
+
+        output.write(ZLIB_HEADER);
+        crc.update(ZLIB_HEADER);
+
+        for (final CompressedStrip strip : strips) {
+            output.write(strip.data, 0, strip.length);
+            crc.update(strip.data, 0, strip.length);
+        }
+
+        putIntBe(scratch, 0, (int) combinedAdler);
+        output.write(scratch, 0, ADLER32_LENGTH);
+        crc.update(scratch, 0, ADLER32_LENGTH);
+
+        writeIntBe(output, scratch, (int) crc.getValue());
+    }
+
+    static byte[] encodeArgbParallelWithStripRows(
+            final int[] pixels, final int width, final int height, final int stripRows) throws IOException {
+        final ExposedByteArrayOutputStream out = new ExposedByteArrayOutputStream(INITIAL_IDAT_BYTES);
+        writePngChunksParallel(
+                width,
+                height,
+                PNG_COLOR_TYPE_RGBA,
+                BYTES_PER_PIXEL,
+                (y, row) -> fillSubFilteredRow(pixels, y * width, width, row),
+                out,
+                stripRows);
+        return out.toExactByteArray();
+    }
+
     private static void writeIntBe(final OutputStream out, final byte[] buf, final int value) throws IOException {
         putIntBe(buf, 0, value);
         out.write(buf, 0, 4);
@@ -510,6 +693,34 @@ public final class FastPngEncoder {
         }
     }
 
+    private static final class RawDeflaterScratch {
+        private final Deflater deflater = new Deflater(DEFLATE_LEVEL, true);
+        private final Adler32 adler = new Adler32();
+        private final byte[] deflateOut = new byte[SCRATCH_BUFFER_BYTES];
+        private byte[] rowBuffer = new byte[0];
+
+        byte[] ensureRowBuffer(final int size) {
+            if (rowBuffer.length < size) {
+                rowBuffer = new byte[size];
+            }
+            return rowBuffer;
+        }
+    }
+
+    private static final class CompressedStrip {
+        private final byte[] data;
+        private final int length;
+        private final long adler32;
+        private final long uncompressedLength;
+
+        CompressedStrip(final byte[] data, final int length, final long adler32, final long uncompressedLength) {
+            this.data = data;
+            this.length = length;
+            this.adler32 = adler32;
+            this.uncompressedLength = uncompressedLength;
+        }
+    }
+
     private static final class ExposedByteArrayOutputStream extends ByteArrayOutputStream {
         ExposedByteArrayOutputStream(final int initialCapacity) {
             super(initialCapacity);
@@ -517,6 +728,10 @@ public final class FastPngEncoder {
 
         void updateCrc(final CRC32 crc) {
             crc.update(buf, 0, count);
+        }
+
+        byte[] backingBuffer() {
+            return buf;
         }
 
         @Override
