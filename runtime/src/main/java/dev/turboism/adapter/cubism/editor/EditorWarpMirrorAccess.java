@@ -48,6 +48,12 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
     private static final float ROTATION_PROBE_DIR_X = 0f;
 
     private static final float ROTATION_PROBE_DIR_Y = -0.1f;
+    private static final int POINT_OFFSET = 0;
+    private static final int POINT_STRIDE = 2;
+    private static final String ART_MESH = "ART_MESH";
+    private static final String INTERPOLATED_FORM = "cubism.editor-model.parameter-controllable.interpolated-form";
+    private static final String LOCAL_TO_CANVAS = "cubism.editor-model.deformer.transform-local-to-canvas";
+    private static final String CANVAS_TO_LOCAL = "cubism.editor-model.deformer.transform-canvas-to-local";
     private static final String LABEL = "Turboism: Warp Mirror";
     private static final System.Logger LOGGER = System.getLogger(EditorWarpMirrorAccess.class.getName());
 
@@ -174,7 +180,6 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
                 requireSelectedDefaultUnlocked(descendant, selected, defaultLocked);
                 direct.add(new DirectCompensation(
                         descendant,
-                        FormState.read(resolver, descendant.kind(), liveCalculated),
                         selected,
                         FormState.read(resolver, descendant.kind(), selected),
                         snapshot.evaluation()));
@@ -195,15 +200,8 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
     }
 
     /**
-     * Pre-write half of descendant preservation. For ArtMesh/Warp children it
-     * inverse-maps the captured canvas geometry into the parent's local lattice using
-     * the parent's own {@code transformCanvasToLocal} — the exact inverse of the host
-     * evaluation (which internally selects the quad or bezier grid implementation).
-     * For Rotation children it records the direction-probe angle the host evaluation
-     * applies at the stored origin, so the in-transaction solve can restore the exact
-     * evaluated angle without a similarity approximation. The matching post-write
-     * solve runs inside the transaction; storing only baselines here keeps every
-     * checked input genuinely pre-write.
+     * Captures compensation inputs under the original lattice.
+     * The ArtMesh target must precede Glue so the host can apply Glue to the preserved vertices.
      */
     private List<PreparedCompensation> prepareCompensations(final Capture capture) {
         if (capture.directCompensations().isEmpty()) return List.of();
@@ -211,16 +209,33 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
         final ArrayList<PreparedCompensation> prepared = new ArrayList<>();
         for (DirectCompensation direct : capture.directCompensations()) {
             try {
-                final float[] baseline = direct.object().kind().equals("ROTATION")
-                        ? new float[] {
-                            rotationProbeDelta(
-                                    targetInstance,
-                                    direct.originalSelectedState().values()[1],
-                                    direct.originalSelectedState().values()[2])
-                        }
-                        : inverseAndVerify(
-                                targetInstance, direct.oldEvaluation().values());
-                prepared.add(new PreparedCompensation(direct, baseline));
+                final String kind = direct.object().kind();
+                if (kind.equals(ART_MESH)) {
+                    final Object interpolated =
+                            resolver.invoke(INTERPOLATED_FORM, direct.object().instance());
+                    final float[] localBeforeGlue = positions(interpolated, kind);
+                    if (localBeforeGlue.length != direct.originalSelectedState().values().length) {
+                        throw blocked(
+                                WarpMirrorBlockerCode.UNSOLVABLE_COMPENSATION,
+                                direct.object().id(),
+                                "The interpolated ArtMesh does not match the stored keyform.");
+                    }
+                    prepared.add(new PreparedCompensation(
+                            direct, toCanvas(targetInstance, localBeforeGlue), localBeforeGlue));
+                } else {
+                    final float[] evaluated = direct.oldEvaluation().values();
+                    final boolean rotation = kind.equals("ROTATION");
+                    final float[] canvas = rotation ? new float[] {evaluated[0], evaluated[1]} : evaluated;
+                    final float[] baseline = rotation
+                            ? new float[] {
+                                rotationProbeDelta(
+                                        targetInstance,
+                                        direct.originalSelectedState().values()[1],
+                                        direct.originalSelectedState().values()[2])
+                            }
+                            : inverseAndVerify(targetInstance, canvas);
+                    prepared.add(new PreparedCompensation(direct, canvas, baseline));
+                }
             } catch (BlockedException blocked) {
                 throw blocked;
             } catch (RuntimeException failure) {
@@ -360,21 +375,19 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
      */
     private FormState solveCompensation(final Capture before, final PreparedCompensation compensation) {
         final DirectCompensation direct = compensation.direct();
-        final boolean rotation = direct.object().kind().equals("ROTATION");
-        final float[] local = rotation
-                ? inverseAndVerify(before.root().instance(), new float[] {
-                    direct.oldEvaluation().values()[0], direct.oldEvaluation().values()[1]
-                })
-                : inverseAndVerify(
-                        before.root().instance(), direct.oldEvaluation().values());
-        final FormState state = rotation
-                ? rotationCompensation(
-                        direct,
-                        compensation.baseline(),
-                        local,
-                        rotationProbeDelta(before.root().instance(), local[0], local[1]))
-                : FormState.fromEvaluation(
-                        direct.object().kind(), local, compensation.baseline(), direct.originalSelectedState());
+        final float[] local = inverseAndVerify(before.root().instance(), compensation.canvasTarget());
+        final FormState state =
+                switch (direct.object().kind()) {
+                    case "ROTATION" ->
+                        rotationCompensation(
+                                direct,
+                                compensation.baseline(),
+                                local,
+                                rotationProbeDelta(before.root().instance(), local[0], local[1]));
+                    case ART_MESH -> direct.originalSelectedState().withPositionDelta(compensation.baseline(), local);
+                    case "WARP" -> new FormState(direct.object().kind(), local, false, false);
+                    default -> throw new IllegalStateException("Unsupported descendant evaluation representation");
+                };
         final Object detached = detachedCopy(direct.selectedForm());
         if (detached == null || detached == direct.selectedForm()) {
             throw new IllegalStateException("descendant Form copy aliases live state");
@@ -448,15 +461,7 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
             originX + side * probeScale * ROTATION_PROBE_DIR_X,
             originY + side * probeScale * ROTATION_PROBE_DIR_Y
         };
-        final float[] canvas = new float[input.length];
-        resolver.invoke(
-                "cubism.editor-model.deformer.transform-local-to-canvas",
-                warpInstance,
-                input,
-                canvas,
-                Integer.valueOf(input.length / 2),
-                Integer.valueOf(0),
-                Integer.valueOf(2));
+        final float[] canvas = toCanvas(warpInstance, input);
         final float dx = canvas[2] - canvas[0];
         final float dy = canvas[3] - canvas[1];
         if (!Float.isFinite(dx) || !Float.isFinite(dy)) {
@@ -629,7 +634,8 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
             for (int index = 0; index < expected.length; index += 2) {
                 final double dx = (double) expected[index] - after[index];
                 final double dy = (double) expected[index + 1] - after[index + 1];
-                final double distance = Math.hypot(dx, dy);
+                final double measured = Math.hypot(dx, dy);
+                final double distance = Double.isFinite(measured) ? measured : Double.POSITIVE_INFINITY;
                 if (distance > objectResidual) {
                     objectResidual = distance;
                     worstIndex = index / 2;
@@ -731,13 +737,7 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
         final float[] input = canvas.clone();
         final float[] local = new float[input.length];
         resolver.invoke(
-                "cubism.editor-model.deformer.transform-canvas-to-local",
-                targetInstance,
-                input,
-                local,
-                Integer.valueOf(input.length / 2),
-                Integer.valueOf(0),
-                Integer.valueOf(2));
+                CANVAS_TO_LOCAL, targetInstance, input, local, input.length / POINT_STRIDE, POINT_OFFSET, POINT_STRIDE);
         for (float coordinate : local) {
             if (!Float.isFinite(coordinate)) {
                 throw blocked(
@@ -745,23 +745,30 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
                         "The native canvas-to-local transform produced a non-finite local point.");
             }
         }
-        final float[] roundTrip = new float[input.length];
-        resolver.invoke(
-                "cubism.editor-model.deformer.transform-local-to-canvas",
-                targetInstance,
-                local.clone(),
-                roundTrip,
-                Integer.valueOf(input.length / 2),
-                Integer.valueOf(0),
-                Integer.valueOf(2));
-        for (int index = 0; index < input.length; index += 2) {
-            if (Math.hypot(roundTrip[index] - input[index], roundTrip[index + 1] - input[index + 1]) > MAX_RESIDUAL) {
+        final float[] roundTrip = toCanvas(targetInstance, local);
+        for (int index = POINT_OFFSET; index < input.length; index += POINT_STRIDE) {
+            final double distance =
+                    Math.hypot(roundTrip[index] - input[index], roundTrip[index + 1] - input[index + 1]);
+            if (!Double.isFinite(distance) || distance > MAX_RESIDUAL) {
                 throw blocked(
                         WarpMirrorBlockerCode.UNSOLVABLE_COMPENSATION,
                         "The certified native Warp inverse exceeds the preservation tolerance.");
             }
         }
         return local;
+    }
+
+    private float[] toCanvas(final Object targetInstance, final float[] local) {
+        final float[] canvas = new float[local.length];
+        resolver.invoke(
+                LOCAL_TO_CANVAS,
+                targetInstance,
+                local.clone(),
+                canvas,
+                local.length / POINT_STRIDE,
+                POINT_OFFSET,
+                POINT_STRIDE);
+        return canvas;
     }
 
     private List<EditorObjectReadAccess.NativeObjectRef> ancestors(
@@ -935,14 +942,13 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
 
     private record DirectCompensation(
             EditorObjectReadAccess.NativeObjectRef object,
-            FormState oldCalculatedState,
             Object selectedForm,
             FormState originalSelectedState,
             Evaluation oldEvaluation) {}
 
-    /** Pre-write baseline local solve plus the direct descendant it belongs to. */
-    private record PreparedCompensation(DirectCompensation direct, float[] baseline) {
+    private record PreparedCompensation(DirectCompensation direct, float[] canvasTarget, float[] baseline) {
         PreparedCompensation {
+            canvasTarget = canvasTarget.clone();
             baseline = baseline.clone();
         }
     }
@@ -1004,12 +1010,17 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
             };
         }
 
-        static FormState fromEvaluation(
-                final String kind, final float[] evaluation, final float[] baseline, final FormState original) {
-            if (kind.equals("ART_MESH") || kind.equals("WARP")) {
-                return new FormState(kind, evaluation, false, false);
+        /** Preserves offsets from the stored keyform that the host adds during interpolation. */
+        FormState withPositionDelta(final float[] before, final float[] after) {
+            final float[] compensated = new float[values.length];
+            for (int index = 0; index < values.length; index++) {
+                compensated[index] = (float) (values[index] + ((double) after[index] - before[index]));
+                if (!Float.isFinite(compensated[index])) {
+                    throw new UnsolvableCompensationException(
+                            "ArtMesh compensation exceeds the keyform coordinate range.");
+                }
             }
-            throw new IllegalStateException("Unsupported descendant evaluation representation: " + kind);
+            return new FormState(kind, compensated, reflectX, reflectY);
         }
 
         void write(final VerifiedMemberResolver resolver, final Object form) {

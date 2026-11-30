@@ -39,6 +39,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class EditorObjectReadAccessTest {
 
+    private static final float[] SHEARED_WARP = {0, 0, 1, 150, 0, 1, 1, 151};
+    private static final float[] MIRRORED_WARP = {0, 0, 1, 0, 0, 1, 1, 1};
+    private static final float[] GLUED_MESH_POSITIONS = {1, 0, 0, 0, 0, 1};
+    private static final int FIRST_VERTEX_Y = 1;
+    private static final float GLUE_WEIGHT = 0.5f;
+
     @Test
     void ordinaryWriterSupportIsWiredForAllObjectsWithoutPublishedEffects() {
         final Fixture fixture = new Fixture();
@@ -168,7 +174,70 @@ class EditorObjectReadAccessTest {
                 result.blockers().stream().map(b -> b.code()).toList());
     }
 
+    @Test
+    void warpMirrorPreservesCanvasPositionsAcrossGlueToAnExternalArtMesh() {
+        final Fixture fixture = new Fixture();
+        final var root = (Warp) fixture.source.model.deformers.get(0);
+        final var source = (WarpSource) root.source;
+        final var rootForm = (WarpForm) root.form;
+        final var child = fixture.source.model.artMeshes.get(0);
+        final var external = fixture.source.model.artMeshes.get(1);
+        source.row = 1;
+        source.col = 1;
+        source.targetDeformer = null;
+        rootForm.positions = SHEARED_WARP.clone();
+        child.form.positions = GLUED_MESH_POSITIONS.clone();
+        external.form.positions = GLUED_MESH_POSITIONS.clone();
+        fixture.source.evaluate = () -> evaluateGlue(root, child, external);
+        fixture.source.updateInstances();
+        final float[] beforeChild = child.calculated.positions();
+        final float[] beforeExternal = external.calculated.positions();
+
+        final var result = warpMirror(
+                        fixture,
+                        () -> new EditorAuthoringTransactionCoordinator.Binding(
+                                "probe", "doc", 1, "session", 1, Thread.currentThread()))
+                .apply(new WarpMirrorRequest(new DeformerId("WarpFace"), WarpMirrorDirection.LEFT_TO_RIGHT, true));
+
+        assertEquals(
+                WarpMirrorOutcome.APPLIED,
+                result.outcome(),
+                () -> result.blockers().toString());
+        assertArrayEquals(MIRRORED_WARP, rootForm.positions());
+        assertArrayEquals(beforeChild, child.calculated.positions());
+        assertArrayEquals(beforeExternal, external.calculated.positions());
+        assertArrayEquals(GLUED_MESH_POSITIONS, external.form.positions());
+        assertEquals(2, fixture.document.editMode.edits.get(0).undoAddCount);
+    }
+
+    private static void evaluateGlue(final Warp root, final ArtMesh child, final ArtMesh external) {
+        final float[] childCanvas = child.form.positions();
+        final float[] externalCanvas = external.form.positions();
+        final int stride = 2;
+        root.toCanvas(child.form.positions(), childCanvas, childCanvas.length / stride, 0, stride);
+        final float gluedY = GLUE_WEIGHT * (childCanvas[FIRST_VERTEX_Y] + externalCanvas[FIRST_VERTEX_Y]);
+        childCanvas[FIRST_VERTEX_Y] = gluedY;
+        externalCanvas[FIRST_VERTEX_Y] = gluedY;
+        child.calculated.positions = childCanvas;
+        external.calculated.positions = externalCanvas;
+    }
+
     private static WarpMirrorResult mirrorWithGlue(final Fixture fixture, final boolean preserveDescendants) {
+        final var root = (Warp) fixture.source.model.deformers.get(0);
+        final var source = (WarpSource) root.source;
+        source.row = 1;
+        source.col = 1;
+        ((WarpForm) root.form).positions = MIRRORED_WARP.clone();
+        return warpMirror(fixture, () -> {
+                    throw new AssertionError("Preflight must not open a transaction");
+                })
+                .apply(new WarpMirrorRequest(
+                        new DeformerId("WarpFace"), WarpMirrorDirection.LEFT_TO_RIGHT, preserveDescendants));
+    }
+
+    private static EditorWarpMirrorAccess warpMirror(
+            final Fixture fixture,
+            final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> transactionBinding) {
         final var aliases = new java.util.ArrayList<>(selectors());
         aliases.add(
                 method("cubism.editor-model.warp-source.keyforms", WarpSource.class, "keyforms", "()Ljava/util/List;"));
@@ -183,7 +252,30 @@ class EditorObjectReadAccessTest {
                 "calculatedForm",
                 desc(ArtMeshForm.class)));
         aliases.add(method(
+                "cubism.editor-model.parameter-controllable.interpolated-form",
+                ArtMesh.class,
+                "interpolatedForm",
+                desc(ArtMeshForm.class)));
+        aliases.add(method(
                 "cubism.editor-model.art-mesh-source.keyforms", ArtMeshSource.class, "keyforms", "()Ljava/util/List;"));
+        aliases.add(
+                method("cubism.editor-model.deformer.transform-local-to-canvas", Warp.class, "toCanvas", "([F[FIII)V"));
+        aliases.add(
+                method("cubism.editor-model.deformer.transform-canvas-to-local", Warp.class, "toLocal", "([F[FIII)V"));
+        aliases.add(method(
+                "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit",
+                Handler.class,
+                "undo",
+                "(Ljava/lang/String;)" + type(Undo.class)));
+        aliases.add(new StaticSelector(
+                "cubism.editor-model.copy-helper.copy",
+                "cubism.editor-model.copy-helper.copy",
+                StaticSelector.Kind.METHOD,
+                internal(ArtMesh.class),
+                "detachedForm",
+                "(Ljava/lang/Object;Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                0));
         final var resolver = TestVerifiedResolvers.create(
                 "5.3.02",
                 EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
@@ -196,21 +288,12 @@ class EditorObjectReadAccessTest {
                 new EditorMorphTargetAccess(resolver, (identity, model) -> {}),
                 null);
         final var coordinator = new EditorAuthoringTransactionCoordinator(new GridRootHost(fixture));
-        final var mirror = new EditorWarpMirrorAccess(
+        return new EditorWarpMirrorAccess(
                 resolver,
                 objects,
                 () -> new EditorWarpMirrorAccess.NativeBinding("session", 1, fixture.source, fixture.source.model),
                 coordinator,
-                () -> {
-                    throw new AssertionError("Preflight must not open a transaction");
-                });
-        final var root = (Warp) fixture.source.model.deformers.get(0);
-        final var source = (WarpSource) root.source;
-        source.row = 1;
-        source.col = 1;
-        ((WarpForm) root.form).positions = new float[] {0, 0, 1, 0, 0, 1, 1, 1};
-        return mirror.apply(new WarpMirrorRequest(
-                new DeformerId("WarpFace"), WarpMirrorDirection.LEFT_TO_RIGHT, preserveDescendants));
+                transactionBinding);
     }
 
     @ParameterizedTest
