@@ -1,6 +1,5 @@
-package dev.turboism.adapter.cubism.warpalt;
+package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.adapter.cubism.mesh.MirrorAxisColors;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -11,9 +10,9 @@ import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 
-/** Builds supersampled icon badges for the ArtMesh mirror axis controls. */
-final class ArtMeshMirrorAxisIcons {
-    static final int ICON_SIZE_PX = 22;
+/** Builds supersampled icon badges for mirror axis controls. */
+public final class MirrorAxisIcons {
+    public static final int ICON_SIZE_PX = 22;
 
     private static final int SUPERSAMPLE = 4;
     private static final int RENDER_SIZE = ICON_SIZE_PX * SUPERSAMPLE;
@@ -69,20 +68,10 @@ final class ArtMeshMirrorAxisIcons {
     private static final float ARROW_BASE_INNER_X = 39.5f;
     private static final float ARROW_BASE_INNER_Y = 34.5f;
 
-    private ArtMeshMirrorAxisIcons() {}
-
-    /** Renders the unlocked-axis circular badge with an open padlock glyph. */
-    static BufferedImage unlockedIcon() {
-        return renderPadlock(false);
-    }
-
-    /** Renders the locked-axis circular badge with a closed padlock glyph. */
-    static BufferedImage lockedIcon() {
-        return renderPadlock(true);
-    }
+    private MirrorAxisIcons() {}
 
     /** Renders the hollow circle center handle with transparent exterior and interior. */
-    static BufferedImage centerHandleIcon(boolean locked) {
+    public static BufferedImage centerHandleIcon(boolean locked) {
         BufferedImage hiRes = new BufferedImage(RENDER_SIZE, RENDER_SIZE, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = createHiResGraphics(hiRes);
         try {
@@ -101,7 +90,7 @@ final class ArtMeshMirrorAxisIcons {
     }
 
     /** Renders the reset-axis circular badge in active or muted translucent colors. */
-    static BufferedImage resetIcon(boolean enabled) {
+    public static BufferedImage resetIcon(boolean enabled) {
         BufferedImage hiRes = new BufferedImage(RENDER_SIZE, RENDER_SIZE, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = createHiResGraphics(hiRes);
         try {
@@ -133,7 +122,8 @@ final class ArtMeshMirrorAxisIcons {
         return downsample(hiRes);
     }
 
-    private static BufferedImage renderPadlock(boolean locked) {
+    /** Renders the padlock badge for the current mirror axis lock state. */
+    public static BufferedImage lockIcon(boolean locked) {
         BufferedImage hiRes = new BufferedImage(RENDER_SIZE, RENDER_SIZE, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = createHiResGraphics(hiRes);
         try {

@@ -2,7 +2,13 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.mesh.MirrorAxisIcons;
+import dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge;
+import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditUiService;
+import dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorAxisService;
+import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface.MirrorAxisAngleControl;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -22,6 +28,47 @@ final class ArtMeshMirrorRenderingTest {
     @AfterEach
     void cleanup() {
         NativeWarpAltMirrorBridge.uninstall();
+        NativeMeshMirrorBridge.uninstall();
+    }
+
+    @Test
+    void meshEditDrawsTheSharedLockBadgeAtTheComponentHandle() throws Exception {
+        try (var loader = hostWithImageLabel()) {
+            var draw = loader.loadClass("fixture.MeshDraw").getConstructor().newInstance();
+            var color = loader.loadClass("com.live2d.type.CColor")
+                    .getConstructor(int.class, int.class, int.class)
+                    .newInstance(0, 255, 0);
+            var imageEntity = loader.loadClass("com.live2d.graphics3d.geometry.GImageEntity");
+            var entities = (java.util.Map<?, ?>) imageEntity.getField("byName").get(null);
+            var axis = new RuntimeMeshMirrorAxisService();
+            var ui = new RuntimeMeshEditUiService();
+            ui.contributeMirrorAxisAngleControl(
+                    new MirrorAxisAngleControl("angle", "Angle", "", -180, 180, .1f, axis::setCurrentAngleDegrees));
+            NativeMeshMirrorBridge.install(axis, ui);
+            NativeMeshMirrorBridge.attachControl(new Object(), new Object());
+
+            assertTrue(NativeMeshMirrorBridge.drawAxis(draw, 10000010, true, 1, color));
+            var unlocked = entities.get("MeshEditMirrorUnlockButton");
+            assertTrue(isEntityEnabled(unlocked));
+            assertArrayEquals(pixels(MirrorAxisIcons.lockIcon(false)), pixels((BufferedImage)
+                    imageEntity.getField("image").get(unlocked)));
+            var transform = imageEntity.getMethod("getTransform").invoke(unlocked);
+            var position = transform.getClass().getMethod("getPosition").invoke(transform);
+            assertEquals(500f, position.getClass().getField("x").getFloat(position));
+            assertEquals(336f, position.getClass().getField("y").getFloat(position));
+
+            axis.setLocked(true);
+            assertTrue(NativeMeshMirrorBridge.drawAxis(draw, 10000010, true, 1, color));
+            var locked = entities.get("MeshEditMirrorLockButton");
+            assertFalse(isEntityEnabled(unlocked));
+            assertTrue(isEntityEnabled(locked));
+            assertArrayEquals(pixels(MirrorAxisIcons.lockIcon(true)), pixels((BufferedImage)
+                    imageEntity.getField("image").get(locked)));
+
+            NativeMeshMirrorBridge.clearHostContext();
+            assertFalse(isEntityEnabled(locked));
+            assertNull(imageEntity.getMethod("getParentEntity").invoke(locked));
+        }
     }
 
     @Test
@@ -344,17 +391,17 @@ final class ArtMeshMirrorRenderingTest {
 
     @Test
     void resetButtonRestoresInitialPositionAndAngle() throws Exception {
-        var centerUnlocked = ArtMeshMirrorAxisIcons.centerHandleIcon(false);
-        var centerLocked = ArtMeshMirrorAxisIcons.centerHandleIcon(true);
-        var unlocked = ArtMeshMirrorAxisIcons.unlockedIcon();
-        var locked = ArtMeshMirrorAxisIcons.lockedIcon();
-        var resetEnabled = ArtMeshMirrorAxisIcons.resetIcon(true);
-        var resetDisabled = ArtMeshMirrorAxisIcons.resetIcon(false);
+        var centerUnlocked = MirrorAxisIcons.centerHandleIcon(false);
+        var centerLocked = MirrorAxisIcons.centerHandleIcon(true);
+        var unlocked = MirrorAxisIcons.lockIcon(false);
+        var locked = MirrorAxisIcons.lockIcon(true);
+        var resetEnabled = MirrorAxisIcons.resetIcon(true);
+        var resetDisabled = MirrorAxisIcons.resetIcon(false);
         for (var icon : new java.awt.image.BufferedImage[] {
             centerUnlocked, centerLocked, unlocked, locked, resetEnabled, resetDisabled
         }) {
-            assertEquals(ArtMeshMirrorAxisIcons.ICON_SIZE_PX, icon.getWidth());
-            assertEquals(ArtMeshMirrorAxisIcons.ICON_SIZE_PX, icon.getHeight());
+            assertEquals(MirrorAxisIcons.ICON_SIZE_PX, icon.getWidth());
+            assertEquals(MirrorAxisIcons.ICON_SIZE_PX, icon.getHeight());
             assertEquals(0, icon.getRGB(0, 0));
         }
         assertEquals(0, centerUnlocked.getRGB(11, 11));
@@ -727,7 +774,10 @@ final class ArtMeshMirrorRenderingTest {
         source(files, "com.live2d.type.CFont", "public class CFont {public CFont(int size){}}");
         source(files, "com.live2d.type.CAffine", "public class CAffine {}");
         source(files, "com.live2d.graphics.CImageResource", """
-            public class CImageResource {public CImageResource(java.awt.image.BufferedImage i,boolean u){}}
+            public class CImageResource {
+                public final java.awt.image.BufferedImage image;
+                public CImageResource(java.awt.image.BufferedImage i,boolean u){image=i;}
+            }
             """);
         source(
                 files,
@@ -750,7 +800,8 @@ final class ArtMeshMirrorRenderingTest {
             """);
         source(files, "com.live2d.graphics3d.texture.GTexture2D", """
             public class GTexture2D extends GTexture {
-                public GTexture2D(com.live2d.graphics.CImageResource r, com.live2d.type.CAffine a, boolean p){}
+                public final com.live2d.graphics.CImageResource resource;
+                public GTexture2D(com.live2d.graphics.CImageResource r, com.live2d.type.CAffine a, boolean p){resource=r;}
             }
             """);
         source(files, "com.live2d.graphics3d.component.a.c", "public class c {}");
@@ -770,18 +821,21 @@ final class ArtMeshMirrorRenderingTest {
             """);
         source(files, "com.live2d.graphics3d.entity.Entities", """
             public class Entities {
-                public void add(com.live2d.graphics3d.entity.GEntity e, int i){e.parent=this;}
+                private final GEntity owner;
+                public Entities(GEntity owner){this.owner=owner;}
+                public void add(GEntity e, int i){e.parent=owner;}
+                public void remove(GEntity e){if(e.parent==owner)e.parent=null;}
             }
             """);
         source(files, "com.live2d.graphics3d.entity.GEntity", """
             import com.live2d.graphics3d.component.GTransform;
             public class GEntity {
-                public Object parent;
+                GEntity parent;
                 public boolean enabled;
                 private final GTransform t=new GTransform();
-                private final Entities c=new Entities();
+                private final Entities c=new Entities(this);
                 public GTransform getTransform(){return t;}
-                public GEntity getParentEntity(){return null;}
+                public GEntity getParentEntity(){return parent;}
                 public Entities getChildren(){return c;}
                 public void setEnabled(boolean e){enabled=e;}
             }
@@ -789,11 +843,15 @@ final class ArtMeshMirrorRenderingTest {
         source(files, "com.live2d.graphics3d.geometry.GImageEntity", """
             import com.live2d.graphics3d.component.GMeshRenderer;
             import com.live2d.graphics3d.texture.GTexture;
+            import com.live2d.graphics3d.texture.GTexture2D;
             import com.live2d.graphics3d.type.GRectF;
             public class GImageEntity extends com.live2d.graphics3d.entity.GEntity {
                 public static final java.util.Map<String, GImageEntity> byName = new java.util.HashMap<>();
                 private final GMeshRenderer r=new GMeshRenderer();
-                public GImageEntity(String n, GTexture t, boolean f, GRectF b){byName.put(n, this);}
+                public final java.awt.image.BufferedImage image;
+                public GImageEntity(String n, GTexture t, boolean f, GRectF b){
+                    image=((GTexture2D)t).resource.image;byName.put(n, this);
+                }
                 public GMeshRenderer getMeshRenderer(){return r;}
             }
             """);
@@ -801,6 +859,7 @@ final class ArtMeshMirrorRenderingTest {
             import com.live2d.graphics3d.entity.GEntity;
             public class GSceneGraph extends GEntity {
                 private final GEntity comp=new GEntity();
+                public GEntity getObjectsOnCanvas(){return this;}
                 public GEntity getObjectsOnComponent(){return comp;}
                 public void setVolatile(GEntity e){e.setEnabled(true);}
             }
@@ -838,8 +897,11 @@ final class ArtMeshMirrorRenderingTest {
                     public NativeEvent(NativeMouse m){mouse=m;point=new CPoint(m.getX(),m.getY());}
                     public NativeMouse f(){return mouse;} public CPoint K(){return point;}}
                 public Render getRenderSystem(){return new Render();}public GSceneGraph getSceneGraph(){return scene;}
+                public CEViewContext_ModelingView getViewArea(){return this;}
+                public Rect getViewAreaViewport(){return new Rect();}
                 public class Render {public Drawer b(){return drawer;}}
-                public static class Rect {public int getX(){return 0;}public int getY(){return 0;}public int getWidth(){return 1000;}public int getHeight(){return 800;}}
+                public static class Rect {public int getX(){return 0;}public int getY(){return 0;}public int getWidth(){return 1000;}public int getHeight(){return 800;}
+                    public int getW(){return getWidth();}public int getH(){return getHeight();}}
                 public static class Camera {public float zoom=1; public int unprojects;
                     public boolean isSafeEditOnPlaneXY(){return true;}public Rect getComponentRect(){return new Rect();}
                     public GVector2 documentToComponent(GVector2 p){return new GVector2(500+(p.getX()-10000010)*zoom,400+(p.getY()-10000010)*zoom);}
@@ -848,6 +910,17 @@ final class ArtMeshMirrorRenderingTest {
                     public void a(Object ignored){}public void a(int order){}
                     public void a(GVector2 a,GVector2 b,CColor c,float width,float z){}
                     public void a(String s,CFont f,float x,float y,float z,float size,CColor c){}}
+            }
+            """);
+        source(files, "fixture.MeshDraw", """
+            import com.live2d.cubism.view.context.CEViewContext_ModelingView;
+            public class MeshDraw {
+                private final CEViewContext_ModelingView view=new CEViewContext_ModelingView();
+                public CEViewContext_ModelingView a(){return view;}
+                public MeshDraw b(){return this;}
+                public MeshDraw getMainViewPanel(){return this;}
+                public MeshDraw getRect(){return this;}
+                public int getH(){return 0;}
             }
             """);
         Path classes = Files.createDirectories(root.resolve("label-classes"));
