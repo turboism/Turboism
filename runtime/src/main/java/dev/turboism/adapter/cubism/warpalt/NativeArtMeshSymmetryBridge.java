@@ -43,6 +43,7 @@ public final class NativeArtMeshSymmetryBridge {
     private static final String CFONT_CLASS = "com.live2d.type.CFont";
     private static final String LAYER_ENUM_CLASS = "com.live2d.graphics3d.component.a.c$b";
     private static final String LAYER_BASE_CLASS = "com.live2d.graphics3d.component.a.c";
+    private static final String OVERLAY_LAYER_FIELD = "a";
     private static final String DRAG_ACTION_PACKAGE = "com.live2d.cubism.view.context.action.";
     private static final String HOST_ADAPTER_PACKAGE = "dev.turboism.";
     private static final String THREAD_CLASS = "java.lang.Thread";
@@ -82,6 +83,8 @@ public final class NativeArtMeshSymmetryBridge {
     private static final String CENTER_HANDLE_LOCKED_ENTITY_NAME = "ArtMeshMirrorCenterHandleLocked";
     private static final String UNLOCK_BUTTON_ENTITY_NAME = "ArtMeshMirrorUnlockButton";
     private static final String LOCK_BUTTON_ENTITY_NAME = "ArtMeshMirrorLockButton";
+    private static final String MESH_EDIT_UNLOCK_BUTTON_ENTITY_NAME = "MeshEditMirrorUnlockButton";
+    private static final String MESH_EDIT_LOCK_BUTTON_ENTITY_NAME = "MeshEditMirrorLockButton";
     private static final String RESET_BUTTON_ENTITY_NAME = "ArtMeshMirrorResetButton";
     private static final String RESET_DISABLED_BUTTON_ENTITY_NAME = "ArtMeshMirrorResetDisabledButton";
     private static final String FALLBACK_LOCKED_GLYPH = "L";
@@ -94,6 +97,8 @@ public final class NativeArtMeshSymmetryBridge {
     private static final MethodType INT_GETTER_TYPE = MethodType.methodType(int.class, Object.class);
     private static final MethodType BOOLEAN_GETTER_TYPE = MethodType.methodType(boolean.class, Object.class);
     private static final MethodType VOID_OBJECT_TYPE = MethodType.methodType(void.class, Object.class);
+    private static final MethodType VOID_TWO_OBJECTS_TYPE =
+            MethodType.methodType(void.class, Object.class, Object.class);
     private static final Color LABEL_OUTLINE_COLOR = MirrorAxisColors.OUTLINE_DARK_AWT_COLOR;
     private static final Color LABEL_FILL_COLOR = MirrorAxisColors.LIGHT_AWT_COLOR;
     private static final StackWalker STACK_WALKER = createStackWalker();
@@ -171,8 +176,7 @@ public final class NativeArtMeshSymmetryBridge {
         AngleLabelWidget angleWidget;
         IconButtonWidget centerHandleWidget;
         IconButtonWidget centerHandleLockedWidget;
-        IconButtonWidget unlockedButtonWidget;
-        IconButtonWidget lockedButtonWidget;
+        final LockBadge lockBadge = new LockBadge(LOCK_BUTTON_ENTITY_NAME, UNLOCK_BUTTON_ENTITY_NAME);
         IconButtonWidget resetEnabledButtonWidget;
         IconButtonWidget resetDisabledButtonWidget;
         boolean locked;
@@ -1534,7 +1538,9 @@ public final class NativeArtMeshSymmetryBridge {
                     .getConstructor(int.class)
                     .newInstance(LABEL_FONT_CTOR_SIZE);
             awtFont = resolveAwtFont(font);
-            layer = Class.forName(LAYER_ENUM_CLASS, false, loader).getField("a").get(null);
+            layer = Class.forName(LAYER_ENUM_CLASS, false, loader)
+                    .getField(OVERLAY_LAYER_FIELD)
+                    .get(null);
             labelHandles = LabelHandles.tryResolve(loader);
         }
 
@@ -1569,6 +1575,115 @@ public final class NativeArtMeshSymmetryBridge {
             handles.setSortingLayer.invokeExact(renderer, layer);
             handles.setOrderInLayer.invokeExact(renderer, orderInLayer);
         }
+    }
+
+    /** Shares the padlock images and component-space rendering between mirror axis tools. */
+    public static final class LockBadge {
+        private static final String COMPONENT_ROOT = "getObjectsOnComponent";
+        private static final ClassValue<ComponentLayer> COMPONENT_LAYER = new ClassValue<>() {
+            @Override
+            protected ComponentLayer computeValue(Class<?> graphType) {
+                try {
+                    ClassLoader loader = graphType.getClassLoader();
+                    var componentRoot = LabelHandles.unreflect(MethodHandles.lookup(), graphType, COMPONENT_ROOT)
+                            .asType(OBJECT_GETTER_TYPE);
+                    var layer = Class.forName(LAYER_ENUM_CLASS, false, loader)
+                            .getField(OVERLAY_LAYER_FIELD)
+                            .get(null);
+                    return new ComponentLayer(componentRoot, layer, LabelHandles.tryResolve(loader));
+                } catch (ReflectiveOperationException failure) {
+                    return new ComponentLayer(null, null, null);
+                }
+            }
+        };
+
+        private final String lockedEntityName;
+        private final String unlockedEntityName;
+        private LabelHandles handles;
+        private Object parent;
+        private IconButtonWidget lockedWidget;
+        private IconButtonWidget unlockedWidget;
+
+        private LockBadge(String lockedEntityName, String unlockedEntityName) {
+            this.lockedEntityName = lockedEntityName;
+            this.unlockedEntityName = unlockedEntityName;
+        }
+
+        /** Gives the mesh editor an independent badge for its canvas. */
+        public static LockBadge forMeshEdit() {
+            return new LockBadge(MESH_EDIT_LOCK_BUTTON_ENTITY_NAME, MESH_EDIT_UNLOCK_BUTTON_ENTITY_NAME);
+        }
+
+        /** Returns false if the host cannot draw a textured badge. */
+        public synchronized boolean draw(Object graph, float x, float y, boolean locked) {
+            try {
+                ComponentLayer component = COMPONENT_LAYER.get(graph.getClass());
+                if (component.handles() != null) {
+                    Object root = component.root().invokeExact(graph);
+                    draw(graph, root, component.layer(), component.handles(), x, y, locked);
+                    return true;
+                }
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+            hide();
+            return false;
+        }
+
+        private synchronized void draw(
+                Object graph, Object root, Object layer, LabelHandles labelHandles, float x, float y, boolean locked)
+                throws Throwable {
+            if (parent != root) {
+                clear();
+                parent = root;
+                handles = labelHandles;
+            }
+            if (locked) {
+                disableButtonWidget(unlockedWidget, handles);
+                if (lockedWidget == null) {
+                    lockedWidget = new IconButtonWidget(
+                            lockedEntityName, ArtMeshMirrorAxisIcons.lockIcon(true), handles, layer, ORDER_BUTTON);
+                }
+                showEntityAt(lockedWidget.entity, handles, graph, root, x, y);
+            } else {
+                disableButtonWidget(lockedWidget, handles);
+                if (unlockedWidget == null) {
+                    unlockedWidget = new IconButtonWidget(
+                            unlockedEntityName, ArtMeshMirrorAxisIcons.lockIcon(false), handles, layer, ORDER_BUTTON);
+                }
+                showEntityAt(unlockedWidget.entity, handles, graph, root, x, y);
+            }
+        }
+
+        private synchronized void hide() {
+            disableButtonWidget(lockedWidget, handles);
+            disableButtonWidget(unlockedWidget, handles);
+        }
+
+        /** Releases badges from the previous mesh edit context. */
+        public synchronized void clear() {
+            hide();
+            detach(lockedWidget);
+            detach(unlockedWidget);
+            lockedWidget = null;
+            unlockedWidget = null;
+            handles = null;
+            parent = null;
+        }
+
+        private void detach(IconButtonWidget widget) {
+            if (widget == null || handles.removeEntity == null) return;
+            try {
+                if (handles.getParentEntity.invokeExact(widget.entity) == parent) {
+                    Object children = handles.getChildren.invokeExact(parent);
+                    handles.removeEntity.invokeExact(children, widget.entity);
+                }
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
+
+        private record ComponentLayer(MethodHandle root, Object layer, LabelHandles handles) {}
     }
 
     private static final class AngleLabelWidget {
@@ -1657,30 +1772,8 @@ public final class NativeArtMeshSymmetryBridge {
             boolean showReset)
             throws Throwable {
         LabelHandles handles = resources.labelHandles;
-        if (state.locked) {
-            if (state.lockedButtonWidget == null) {
-                state.lockedButtonWidget = new IconButtonWidget(
-                        LOCK_BUTTON_ENTITY_NAME,
-                        ArtMeshMirrorAxisIcons.lockedIcon(),
-                        handles,
-                        resources.layer,
-                        ORDER_BUTTON);
-            }
-            disableButtonWidget(state.unlockedButtonWidget, handles);
-            showEntityAt(state.lockedButtonWidget.entity, handles, graph, objectsOnComponent, lockPos.x(), lockPos.y());
-        } else {
-            if (state.unlockedButtonWidget == null) {
-                state.unlockedButtonWidget = new IconButtonWidget(
-                        UNLOCK_BUTTON_ENTITY_NAME,
-                        ArtMeshMirrorAxisIcons.unlockedIcon(),
-                        handles,
-                        resources.layer,
-                        ORDER_BUTTON);
-            }
-            disableButtonWidget(state.lockedButtonWidget, handles);
-            showEntityAt(
-                    state.unlockedButtonWidget.entity, handles, graph, objectsOnComponent, lockPos.x(), lockPos.y());
-        }
+        state.lockBadge.draw(
+                graph, objectsOnComponent, resources.layer, handles, lockPos.x(), lockPos.y(), state.locked);
         if (!showReset) {
             disableButtonWidget(state.resetEnabledButtonWidget, handles);
             disableButtonWidget(state.resetDisabledButtonWidget, handles);
@@ -1759,6 +1852,7 @@ public final class NativeArtMeshSymmetryBridge {
     }
 
     private static void hideOverlayWidgets(State state) {
+        state.lockBadge.hide();
         LabelHandles handles = findLabelHandles(state);
         if (handles == null) return;
         if (state.angleWidget != null) {
@@ -1766,8 +1860,6 @@ public final class NativeArtMeshSymmetryBridge {
         }
         disableButtonWidget(state.centerHandleWidget, handles);
         disableButtonWidget(state.centerHandleLockedWidget, handles);
-        disableButtonWidget(state.unlockedButtonWidget, handles);
-        disableButtonWidget(state.lockedButtonWidget, handles);
         disableButtonWidget(state.resetEnabledButtonWidget, handles);
         disableButtonWidget(state.resetDisabledButtonWidget, handles);
     }
@@ -1779,15 +1871,11 @@ public final class NativeArtMeshSymmetryBridge {
                         ? state.centerHandleWidget.entity
                         : state.centerHandleLockedWidget != null
                                 ? state.centerHandleLockedWidget.entity
-                                : state.unlockedButtonWidget != null
-                                        ? state.unlockedButtonWidget.entity
-                                        : state.lockedButtonWidget != null
-                                                ? state.lockedButtonWidget.entity
-                                                : state.resetEnabledButtonWidget != null
-                                                        ? state.resetEnabledButtonWidget.entity
-                                                        : state.resetDisabledButtonWidget != null
-                                                                ? state.resetDisabledButtonWidget.entity
-                                                                : null;
+                                : state.resetEnabledButtonWidget != null
+                                        ? state.resetEnabledButtonWidget.entity
+                                        : state.resetDisabledButtonWidget != null
+                                                ? state.resetDisabledButtonWidget.entity
+                                                : null;
         return sampleEntity == null ? null : DRAWING.get(sampleEntity.getClass()).labelHandles;
     }
 
@@ -2303,6 +2391,7 @@ public final class NativeArtMeshSymmetryBridge {
     }
 
     private static final class LabelHandles {
+        private static final String REMOVE_ENTITY = "remove";
         final MethodHandle resourceCtor;
         final MethodHandle textureCtor;
         final MethodHandle getFilterMode;
@@ -2321,6 +2410,7 @@ public final class NativeArtMeshSymmetryBridge {
         final MethodHandle getParentEntity;
         final MethodHandle getChildren;
         final MethodHandle addEntity;
+        final MethodHandle removeEntity;
         final MethodHandle setVolatile;
         final MethodHandle setEnabled;
         final Object minFilterLinear;
@@ -2395,6 +2485,7 @@ public final class NativeArtMeshSymmetryBridge {
             getChildren = rawChildren.asType(OBJECT_GETTER_TYPE);
             addEntity = unreflect(lookup, entitiesClass, "add", entityClass, int.class)
                     .asType(MethodType.methodType(void.class, Object.class, Object.class, int.class));
+            removeEntity = resolveRemoveEntity(lookup, entitiesClass, entityClass);
             setEnabled = unreflect(lookup, entityClass, "setEnabled", boolean.class)
                     .asType(MethodType.methodType(void.class, Object.class, boolean.class));
 
@@ -2406,6 +2497,16 @@ public final class NativeArtMeshSymmetryBridge {
         static LabelHandles tryResolve(ClassLoader loader) {
             try {
                 return new LabelHandles(loader);
+            } catch (ReflectiveOperationException ignored) {
+                return null;
+            }
+        }
+
+        private static MethodHandle resolveRemoveEntity(
+                MethodHandles.Lookup lookup, Class<?> entitiesClass, Class<?> entityClass) {
+            try {
+                return unreflect(lookup, entitiesClass, REMOVE_ENTITY, entityClass)
+                        .asType(VOID_TWO_OBJECTS_TYPE);
             } catch (ReflectiveOperationException ignored) {
                 return null;
             }

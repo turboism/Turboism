@@ -71,16 +71,6 @@ final class ArtMeshMirrorAxisIcons {
 
     private ArtMeshMirrorAxisIcons() {}
 
-    /** Renders the unlocked-axis circular badge with an open padlock glyph. */
-    static BufferedImage unlockedIcon() {
-        return renderPadlock(false);
-    }
-
-    /** Renders the locked-axis circular badge with a closed padlock glyph. */
-    static BufferedImage lockedIcon() {
-        return renderPadlock(true);
-    }
-
     /** Renders the hollow circle center handle with transparent exterior and interior. */
     static BufferedImage centerHandleIcon(boolean locked) {
         BufferedImage hiRes = new BufferedImage(RENDER_SIZE, RENDER_SIZE, BufferedImage.TYPE_INT_ARGB);
@@ -133,7 +123,8 @@ final class ArtMeshMirrorAxisIcons {
         return downsample(hiRes);
     }
 
-    private static BufferedImage renderPadlock(boolean locked) {
+    /** Renders the padlock badge for the current mirror axis lock state. */
+    static BufferedImage lockIcon(boolean locked) {
         BufferedImage hiRes = new BufferedImage(RENDER_SIZE, RENDER_SIZE, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = createHiResGraphics(hiRes);
         try {

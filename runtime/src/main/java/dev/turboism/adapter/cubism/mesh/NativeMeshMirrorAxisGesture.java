@@ -4,11 +4,13 @@ import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
 
 import dev.turboism.adapter.cubism.mesh.MeshMirrorGeometry.Line;
 import dev.turboism.adapter.cubism.mesh.MeshMirrorGeometry.Point;
+import dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryBridge.LockBadge;
 import java.awt.event.MouseEvent;
 
 /** Keeps the rendered handles and their input targets in the same camera space. */
 final class NativeMeshMirrorAxisGesture {
     private static final String CAMERA = "getCameraManager";
+    private static final String SCENE_GRAPH = "getSceneGraph";
     private static final String EDIT_MODE = "getCurrentEditMode";
     private static final String SAFE_PLANE = "isSafeEditOnPlaneXY";
     private static final String TO_COMPONENT = "documentToComponent";
@@ -44,11 +46,13 @@ final class NativeMeshMirrorAxisGesture {
     private static final float MARKER_WIDTH = 2.0f;
     private static final float MARKER_DEPTH = 0.0f;
 
+    private final LockBadge lockBadge = LockBadge.forMeshEdit();
     private volatile Guide guide;
     private volatile Drag drag;
     private volatile Object consumedView;
 
     void clear() {
+        lockBadge.clear();
         guide = null;
         drag = null;
         consumedView = null;
@@ -60,10 +64,15 @@ final class NativeMeshMirrorAxisGesture {
             final Object view,
             final Object drawer,
             final Object color) {
-        if (view == null || line == null) return;
+        if (view == null || line == null) {
+            lockBadge.clear();
+            guide = null;
+            return;
+        }
         try {
             final Object camera = invoke(view, CAMERA);
             if (!Boolean.TRUE.equals(invoke(camera, SAFE_PLANE))) {
+                lockBadge.clear();
                 guide = null;
                 return;
             }
@@ -79,13 +88,6 @@ final class NativeMeshMirrorAxisGesture {
                             MirrorAxisColors.MUTED_AXIS_GREEN,
                             MirrorAxisColors.MUTED_AXIS_BLUE)
                     : color;
-            final Object lockColor = locked
-                    ? MirrorAxisColors.createHostColorOrFallback(
-                            color,
-                            MirrorAxisColors.LOCKED_ACCENT_RED,
-                            MirrorAxisColors.LOCKED_ACCENT_GREEN,
-                            MirrorAxisColors.LOCKED_ACCENT_BLUE)
-                    : color;
             drawMarker(view, camera, drawer, handleColor, new Point[] {
                 new Point(move.x() - MOVE_RADIUS, move.y()),
                 new Point(move.x(), move.y() - MOVE_RADIUS),
@@ -98,9 +100,20 @@ final class NativeMeshMirrorAxisGesture {
                 new Point(rotate.x() + ROTATE_RADIUS, rotate.y() + ROTATE_RADIUS),
                 new Point(rotate.x() - ROTATE_RADIUS, rotate.y() + ROTATE_RADIUS)
             });
-            drawLockButton(view, camera, drawer, lockColor, handles.lock(), locked);
+            final Point lock = handles.lock();
+            if (!lockBadge.draw(invoke(view, SCENE_GRAPH), lock.x(), lock.y(), locked)) {
+                final Object lockColor = locked
+                        ? MirrorAxisColors.createHostColorOrFallback(
+                                color,
+                                MirrorAxisColors.LOCKED_ACCENT_RED,
+                                MirrorAxisColors.LOCKED_ACCENT_GREEN,
+                                MirrorAxisColors.LOCKED_ACCENT_BLUE)
+                        : color;
+                drawFallbackLockButton(view, camera, drawer, lockColor, lock, locked);
+            }
             guide = new Guide(view, invoke(view, EDIT_MODE), center, line.direction());
         } catch (ReflectiveOperationException | RuntimeException ignored) {
+            lockBadge.clear();
             guide = null;
         }
     }
@@ -244,7 +257,7 @@ final class NativeMeshMirrorAxisGesture {
                 new Point(move.x() - dx * lockScale, move.y() - dy * lockScale));
     }
 
-    private static void drawLockButton(
+    private static void drawFallbackLockButton(
             final Object view,
             final Object camera,
             final Object drawer,
