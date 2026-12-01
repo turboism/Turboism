@@ -498,6 +498,174 @@ public final class CubismSliceCatalog {
         "${record:cubism-5.3.05-core-model-read.json:adapterSliceId}",
         "${record:cubism-5.3.05-core-model-read.json:profileId}"
     );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_0_00 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.0.00-editor-file-commands.json:cubismVersion}",
+        "cubism-5.0.00-editor-file-commands.json",
+        "${record:cubism-5.0.00-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.0.00-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.0.00-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_0_01 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.0.01-editor-file-commands.json:cubismVersion}",
+        "cubism-5.0.01-editor-file-commands.json",
+        "${record:cubism-5.0.01-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.0.01-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.0.01-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_0_02 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.0.02-editor-file-commands.json:cubismVersion}",
+        "cubism-5.0.02-editor-file-commands.json",
+        "${record:cubism-5.0.02-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.0.02-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.0.02-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_0_03 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.0.03-editor-file-commands.json:cubismVersion}",
+        "cubism-5.0.03-editor-file-commands.json",
+        "${record:cubism-5.0.03-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.0.03-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.0.03-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_0_04 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.0.04-editor-file-commands.json:cubismVersion}",
+        "cubism-5.0.04-editor-file-commands.json",
+        "${record:cubism-5.0.04-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.0.04-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.0.04-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_0_05 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.0.05-editor-file-commands.json:cubismVersion}",
+        "cubism-5.0.05-editor-file-commands.json",
+        "${record:cubism-5.0.05-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.0.05-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.0.05-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_0_06 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.0.06-editor-file-commands.json:cubismVersion}",
+        "cubism-5.0.06-editor-file-commands.json",
+        "${record:cubism-5.0.06-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.0.06-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.0.06-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_1_00 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.1.00-editor-file-commands.json:cubismVersion}",
+        "cubism-5.1.00-editor-file-commands.json",
+        "${record:cubism-5.1.00-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.1.00-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.1.00-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_1_01 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.1.01-editor-file-commands.json:cubismVersion}",
+        "cubism-5.1.01-editor-file-commands.json",
+        "${record:cubism-5.1.01-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.1.01-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.1.01-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_1_02 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.1.02-editor-file-commands.json:cubismVersion}",
+        "cubism-5.1.02-editor-file-commands.json",
+        "${record:cubism-5.1.02-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.1.02-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.1.02-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_1_03 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.1.03-editor-file-commands.json:cubismVersion}",
+        "cubism-5.1.03-editor-file-commands.json",
+        "${record:cubism-5.1.03-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.1.03-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.1.03-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_2_00 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.2.00-editor-file-commands.json:cubismVersion}",
+        "cubism-5.2.00-editor-file-commands.json",
+        "${record:cubism-5.2.00-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.2.00-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.2.00-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_2_01 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.2.01-editor-file-commands.json:cubismVersion}",
+        "cubism-5.2.01-editor-file-commands.json",
+        "${record:cubism-5.2.01-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.2.01-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.2.01-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_2_02 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.2.02-editor-file-commands.json:cubismVersion}",
+        "cubism-5.2.02-editor-file-commands.json",
+        "${record:cubism-5.2.02-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.2.02-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.2.02-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_2_03 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.2.03-editor-file-commands.json:cubismVersion}",
+        "cubism-5.2.03-editor-file-commands.json",
+        "${record:cubism-5.2.03-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.2.03-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.2.03-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_3_00 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.3.00-editor-file-commands.json:cubismVersion}",
+        "cubism-5.3.00-editor-file-commands.json",
+        "${record:cubism-5.3.00-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.3.00-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.3.00-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_3_01 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.3.01-editor-file-commands.json:cubismVersion}",
+        "cubism-5.3.01-editor-file-commands.json",
+        "${record:cubism-5.3.01-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.3.01-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.3.01-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_3_02 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.3.02-editor-file-commands.json:cubismVersion}",
+        "cubism-5.3.02-editor-file-commands.json",
+        "${record:cubism-5.3.02-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.3.02-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.3.02-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_3_03 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.3.03-editor-file-commands.json:cubismVersion}",
+        "cubism-5.3.03-editor-file-commands.json",
+        "${record:cubism-5.3.03-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.3.03-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.3.03-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_3_04 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.3.04-editor-file-commands.json:cubismVersion}",
+        "cubism-5.3.04-editor-file-commands.json",
+        "${record:cubism-5.3.04-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.3.04-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.3.04-editor-file-commands.json:profileId}"
+    );
+    private static final Candidate C_EDITOR_FILE_COMMANDS_5_3_05 = new Candidate(
+        "editor-file-commands",
+        "${record:cubism-5.3.05-editor-file-commands.json:cubismVersion}",
+        "cubism-5.3.05-editor-file-commands.json",
+        "${record:cubism-5.3.05-editor-file-commands.json:verificationId}",
+        "${record:cubism-5.3.05-editor-file-commands.json:adapterSliceId}",
+        "${record:cubism-5.3.05-editor-file-commands.json:profileId}"
+    );
     private static final Candidate C_EDITOR_MODEL_5_0_00 = new Candidate(
         "editor-model",
         "${record:cubism-5.0.00-editor-model.json:cubismVersion}",
@@ -2188,6 +2356,30 @@ public final class CubismSliceCatalog {
         C_CORE_MODEL_READ_5_3_05
     };
 
+    private static final Candidate[] CANDIDATES_EDITOR_FILE_COMMANDS = {
+        C_EDITOR_FILE_COMMANDS_5_0_00,
+        C_EDITOR_FILE_COMMANDS_5_0_01,
+        C_EDITOR_FILE_COMMANDS_5_0_02,
+        C_EDITOR_FILE_COMMANDS_5_0_03,
+        C_EDITOR_FILE_COMMANDS_5_0_04,
+        C_EDITOR_FILE_COMMANDS_5_0_05,
+        C_EDITOR_FILE_COMMANDS_5_0_06,
+        C_EDITOR_FILE_COMMANDS_5_1_00,
+        C_EDITOR_FILE_COMMANDS_5_1_01,
+        C_EDITOR_FILE_COMMANDS_5_1_02,
+        C_EDITOR_FILE_COMMANDS_5_1_03,
+        C_EDITOR_FILE_COMMANDS_5_2_00,
+        C_EDITOR_FILE_COMMANDS_5_2_01,
+        C_EDITOR_FILE_COMMANDS_5_2_02,
+        C_EDITOR_FILE_COMMANDS_5_2_03,
+        C_EDITOR_FILE_COMMANDS_5_3_00,
+        C_EDITOR_FILE_COMMANDS_5_3_01,
+        C_EDITOR_FILE_COMMANDS_5_3_02,
+        C_EDITOR_FILE_COMMANDS_5_3_03,
+        C_EDITOR_FILE_COMMANDS_5_3_04,
+        C_EDITOR_FILE_COMMANDS_5_3_05
+    };
+
     private static final Candidate[] CANDIDATES_EDITOR_MODEL = {
         C_EDITOR_MODEL_5_0_00,
         C_EDITOR_MODEL_5_0_01,
@@ -2431,6 +2623,7 @@ public final class CubismSliceCatalog {
         index.put("autobackup", CANDIDATES_AUTOBACKUP);
         index.put("clipmask", CANDIDATES_CLIPMASK);
         index.put("core-model-read", CANDIDATES_CORE_MODEL_READ);
+        index.put("editor-file-commands", CANDIDATES_EDITOR_FILE_COMMANDS);
         index.put("editor-model", CANDIDATES_EDITOR_MODEL);
         index.put("performance-render-scene", CANDIDATES_PERFORMANCE_RENDER_SCENE);
         index.put("project-workspace", CANDIDATES_PROJECT_WORKSPACE);
@@ -2474,7 +2667,7 @@ public final class CubismSliceCatalog {
      */
     public static String groupOf(final String sliceId) {
         return switch (sliceId) {
-                case "ui-bounding-box-overlay", "ui-control-appearance", "ui-embedded-panel", "ui-main-toolbar", "ui-status-bar", "ui-top-menu" -> "chrome";
+                case "editor-file-commands", "ui-bounding-box-overlay", "ui-control-appearance", "ui-embedded-panel", "ui-main-toolbar", "ui-status-bar", "ui-top-menu" -> "chrome";
                 case "core-model-read" -> "core";
                 case "clipmask", "editor-model", "project-workspace", "workspace-control" -> "document";
                 case "autobackup" -> "lifecycle";
