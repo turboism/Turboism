@@ -27,7 +27,8 @@ public record HostVerificationEvidence(
         Optional<Slice> workspaceControl,
         Optional<Slice> statusBar,
         Optional<Slice> autoBackup,
-        Optional<Slice> editorFileCommands) {
+        Optional<Slice> editorFileCommands,
+        Optional<Slice> controlAppearance) {
     /** Compatibility constructor for evidence created before the distinct Core artifact slice. */
     public HostVerificationEvidence(
             final Slice projectWorkspace,
@@ -49,6 +50,7 @@ public record HostVerificationEvidence(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -63,6 +65,7 @@ public record HostVerificationEvidence(
                 editorModel,
                 Optional.empty(),
                 mainToolbar,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -90,6 +93,7 @@ public record HostVerificationEvidence(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -106,6 +110,7 @@ public record HostVerificationEvidence(
         statusBar = Objects.requireNonNull(statusBar, "statusBar");
         autoBackup = Objects.requireNonNull(autoBackup, "autoBackup");
         editorFileCommands = Objects.requireNonNull(editorFileCommands, "editorFileCommands");
+        controlAppearance = Objects.requireNonNull(controlAppearance, "controlAppearance");
         if (clipMask.isPresent()) {
             requireSameHostArtifact(projectWorkspace, clipMask.orElseThrow());
         }
@@ -139,6 +144,9 @@ public record HostVerificationEvidence(
         if (editorFileCommands.isPresent()) {
             requireSameHostArtifact(projectWorkspace, editorFileCommands.orElseThrow());
         }
+        if (controlAppearance.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, controlAppearance.orElseThrow());
+        }
     }
 
     private static void requireSameHostArtifact(final Slice project, final Slice candidate) {
@@ -169,6 +177,7 @@ public record HostVerificationEvidence(
     public static HostVerificationEvidence projectOnly(final Slice projectWorkspace) {
         return new HostVerificationEvidence(
                 projectWorkspace,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -227,7 +236,8 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty());
+                Optional.empty(),
+                controlAppearance);
     }
 
     /**
@@ -253,7 +263,8 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty());
+                Optional.empty(),
+                controlAppearance);
     }
 
     /**
@@ -279,7 +290,8 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty());
+                Optional.empty(),
+                controlAppearance);
     }
 
     /**
@@ -305,7 +317,8 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty());
+                Optional.empty(),
+                controlAppearance);
     }
 
     /**
@@ -331,7 +344,8 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty());
+                Optional.empty(),
+                controlAppearance);
     }
 
     /**
@@ -357,7 +371,8 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty());
+                Optional.empty(),
+                controlAppearance);
     }
 
     /**
@@ -383,7 +398,8 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty());
+                Optional.empty(),
+                controlAppearance);
     }
 
     /**
@@ -409,7 +425,8 @@ public record HostVerificationEvidence(
                 Optional.of(Objects.requireNonNull(slice, "workspaceControl")),
                 statusBar,
                 autoBackup,
-                Optional.empty());
+                Optional.empty(),
+                controlAppearance);
     }
 
     /**
@@ -435,7 +452,8 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 Optional.of(Objects.requireNonNull(statusBar, "statusBar")),
                 autoBackup,
-                Optional.empty());
+                Optional.empty(),
+                controlAppearance);
     }
 
     /**
@@ -461,7 +479,8 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 Optional.of(Objects.requireNonNull(autoBackupSlice, "autoBackup")),
-                Optional.empty());
+                Optional.empty(),
+                controlAppearance);
     }
 
     /**
@@ -488,7 +507,36 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.of(Objects.requireNonNull(slice, "editorFileCommands")));
+                Optional.of(Objects.requireNonNull(slice, "editorFileCommands")),
+                controlAppearance);
+    }
+
+    /**
+     * Returns a copy that also carries the verified native control-appearance slice.
+     *
+     * <p>The slice pins the version-specific member names of the native parameter and
+     * deformer rows. Palette filtering therefore reads the deformer node-source accessor
+     * name from this record instead of restating a version map in the UI layer.</p>
+     *
+     * @param slice the verified control-appearance slice
+     * @return a copy with the control-appearance slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingControlAppearance(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                Optional.of(Objects.requireNonNull(slice, "controlAppearance")));
     }
 
     /**

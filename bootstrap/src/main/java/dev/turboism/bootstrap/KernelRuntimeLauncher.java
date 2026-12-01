@@ -193,6 +193,8 @@ final class KernelRuntimeLauncher {
                 extractContract(home, resolution, "ui-embedded-panel"),
                 extractContract(home, resolution, "ui-top-menu"),
                 extractContract(home, resolution, "editor-file-commands"),
+                // Palette filtering reads native member names from the control-appearance record.
+                extractContract(home, resolution, "ui-control-appearance"),
                 extractContract(home, resolution, "ui-bounding-box-overlay"),
                 Optional.ofNullable(extractContract(home, resolution, "ui-status-bar")),
                 Optional.ofNullable(extractContract(home, resolution, "clipmask")),

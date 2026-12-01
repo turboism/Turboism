@@ -49,6 +49,7 @@ final class KernelStartupSequence {
      * @param embeddedPanelVerificationRecord optional embedded-panel mapping record
      * @param topMenuVerificationRecord optional top-menu mapping record
      * @param editorFileCommandsVerificationRecord optional typed file-command mapping record
+     * @param controlAppearanceVerificationRecord optional native control-appearance mapping record
      * @param boundingBoxOverlayVerificationRecord optional overlay mapping record
      * @param statusBarVerificationRecord optional status-bar mapping record
      * @param clipMaskVerificationRecord optional clip-mask mapping record
@@ -73,6 +74,7 @@ final class KernelStartupSequence {
             final Path embeddedPanelVerificationRecord,
             final Path topMenuVerificationRecord,
             final Path editorFileCommandsVerificationRecord,
+            final Path controlAppearanceVerificationRecord,
             final Path boundingBoxOverlayVerificationRecord,
             final Optional<Path> statusBarVerificationRecord,
             final Optional<Path> clipMaskVerificationRecord,
@@ -225,6 +227,16 @@ final class KernelStartupSequence {
                         verifiedHostClassLoader,
                         hostResolution,
                         "editor-file-commands"));
+            }
+            if (controlAppearanceVerificationRecord != null) {
+                // Palette filtering reads version-specific native member names from this record,
+                // so the UI layer never restates which release exposes which accessor.
+                evidence = evidence.addingControlAppearance(KernelHostAdmission.editorSlice(
+                        controlAppearanceVerificationRecord.toAbsolutePath().normalize(),
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        "ui-control-appearance"));
             }
             if (boundingBoxOverlayVerificationRecord != null) {
                 evidence = evidence.addingBoundingBoxOverlayButton(KernelHostAdmission.editorSlice(

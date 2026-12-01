@@ -45,6 +45,16 @@ interface HostAdapterConnection extends AutoCloseable {
         throw new IllegalStateException("Verified Editor model resolver is unavailable.");
     }
 
+    /**
+     * Resolves the native control-appearance members this connection pinned.
+     *
+     * <p>Palette filtering reads version-specific member names through this resolver, so the
+     * UI layer never restates which release exposes which accessor.</p>
+     */
+    default VerifiedMemberResolver controlAppearanceResolver() {
+        throw new IllegalStateException("Verified control-appearance resolver is unavailable.");
+    }
+
     default dev.turboism.adapter.cubism.textureatlas.TextureAtlasDataModelCapture textureAtlasDataModelCapture() {
         throw new IllegalStateException("Verified texture-atlas capture is unavailable.");
     }

@@ -316,6 +316,7 @@ final class HostSessionCoordinators {
      */
     Outcome detachHostBindings() {
         paletteSurfaceCoordinator.clearParameterRowsResolver();
+        paletteSurfaceCoordinator.clearControlAppearanceResolver();
         paletteSurfaceCoordinator.clearNativeIconResolver();
         paletteAppearanceCoordinator.clearNativeIconResolver();
         paletteAppearanceCoordinator.clearParameterRowSource();

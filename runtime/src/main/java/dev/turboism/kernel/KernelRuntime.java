@@ -187,6 +187,7 @@ public final class KernelRuntime implements AutoCloseable {
             final Path embeddedPanelVerificationRecord,
             final Path topMenuVerificationRecord,
             final Path editorFileCommandsVerificationRecord,
+            final Path controlAppearanceVerificationRecord,
             final Path boundingBoxOverlayVerificationRecord,
             final Path hostArtifact,
             final ClassLoader hostClassLoader)
@@ -200,6 +201,7 @@ public final class KernelRuntime implements AutoCloseable {
                 embeddedPanelVerificationRecord,
                 topMenuVerificationRecord,
                 editorFileCommandsVerificationRecord,
+                controlAppearanceVerificationRecord,
                 boundingBoxOverlayVerificationRecord,
                 Optional.empty(),
                 Optional.empty(),
@@ -223,6 +225,7 @@ public final class KernelRuntime implements AutoCloseable {
             final Path embeddedPanelVerificationRecord,
             final Path topMenuVerificationRecord,
             final Path editorFileCommandsVerificationRecord,
+            final Path controlAppearanceVerificationRecord,
             final Path boundingBoxOverlayVerificationRecord,
             final Optional<Path> statusBarVerificationRecord,
             final Optional<Path> clipMaskVerificationRecord,
@@ -241,6 +244,7 @@ public final class KernelRuntime implements AutoCloseable {
                 embeddedPanelVerificationRecord,
                 topMenuVerificationRecord,
                 editorFileCommandsVerificationRecord,
+                controlAppearanceVerificationRecord,
                 boundingBoxOverlayVerificationRecord,
                 statusBarVerificationRecord,
                 clipMaskVerificationRecord,
@@ -276,6 +280,7 @@ public final class KernelRuntime implements AutoCloseable {
             final Path embeddedPanelVerificationRecord,
             final Path topMenuVerificationRecord,
             final Path editorFileCommandsVerificationRecord,
+            final Path controlAppearanceVerificationRecord,
             final Path boundingBoxOverlayVerificationRecord,
             final Optional<Path> statusBarVerificationRecord,
             final Optional<Path> clipMaskVerificationRecord,
@@ -294,6 +299,7 @@ public final class KernelRuntime implements AutoCloseable {
                 embeddedPanelVerificationRecord,
                 topMenuVerificationRecord,
                 editorFileCommandsVerificationRecord,
+                controlAppearanceVerificationRecord,
                 boundingBoxOverlayVerificationRecord,
                 statusBarVerificationRecord,
                 clipMaskVerificationRecord,
@@ -318,6 +324,8 @@ public final class KernelRuntime implements AutoCloseable {
      * @param mainToolbarVerificationRecord optional main-toolbar mapping record
      * @param embeddedPanelVerificationRecord optional embedded-panel mapping record
      * @param topMenuVerificationRecord optional top-menu mapping record
+     * @param editorFileCommandsVerificationRecord optional typed file-command mapping record
+     * @param controlAppearanceVerificationRecord optional native control-appearance mapping record
      * @param boundingBoxOverlayVerificationRecord optional overlay mapping record
      * @param statusBarVerificationRecord optional status-bar mapping record
      * @param clipMaskVerificationRecord optional clip-mask mapping record
@@ -327,7 +335,6 @@ public final class KernelRuntime implements AutoCloseable {
      * @param hostClassLoader loader owning the host classes
      * @param hostResolution admission decision, or null for the legacy exact path
      * @param beforePlugins trusted bootstrap work that must finish before plugin code runs
-     * @return the started runtime
      * @throws IOException if runtime files cannot be prepared
      */
     public static KernelRuntime start(
@@ -339,6 +346,7 @@ public final class KernelRuntime implements AutoCloseable {
             final Path embeddedPanelVerificationRecord,
             final Path topMenuVerificationRecord,
             final Path editorFileCommandsVerificationRecord,
+            final Path controlAppearanceVerificationRecord,
             final Path boundingBoxOverlayVerificationRecord,
             final Optional<Path> statusBarVerificationRecord,
             final Optional<Path> clipMaskVerificationRecord,
@@ -358,6 +366,7 @@ public final class KernelRuntime implements AutoCloseable {
                 embeddedPanelVerificationRecord,
                 topMenuVerificationRecord,
                 editorFileCommandsVerificationRecord,
+                controlAppearanceVerificationRecord,
                 boundingBoxOverlayVerificationRecord,
                 statusBarVerificationRecord,
                 clipMaskVerificationRecord,
@@ -382,6 +391,7 @@ public final class KernelRuntime implements AutoCloseable {
             final Path embeddedPanelVerificationRecord,
             final Path topMenuVerificationRecord,
             final Path editorFileCommandsVerificationRecord,
+            final Path controlAppearanceVerificationRecord,
             final Path boundingBoxOverlayVerificationRecord,
             final Optional<Path> statusBarVerificationRecord,
             final Optional<Path> clipMaskVerificationRecord,
@@ -404,6 +414,7 @@ public final class KernelRuntime implements AutoCloseable {
                 embeddedPanelVerificationRecord,
                 topMenuVerificationRecord,
                 editorFileCommandsVerificationRecord,
+                controlAppearanceVerificationRecord,
                 boundingBoxOverlayVerificationRecord,
                 statusBarVerificationRecord,
                 clipMaskVerificationRecord,

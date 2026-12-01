@@ -103,6 +103,7 @@ public class PaletteFilterHostOperations
     volatile dev.turboism.sdk.runtime.CubismLogService cubismLogService;
     volatile dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator parameterRows;
     volatile VerifiedMemberResolver parameterRowsResolver;
+    volatile VerifiedMemberResolver controlAppearanceResolver;
     private volatile ClassLoader hostClassLoader;
     private volatile long connectionToken;
     private volatile boolean connected;
@@ -169,6 +170,21 @@ public class PaletteFilterHostOperations
     /** Clears the session-owned parameter-row resolver during host replacement or shutdown. */
     public void clearParameterRowsResolver() {
         this.parameterRowsResolver = null;
+    }
+
+    /**
+     * Binds the verified control-appearance resolver that pins the deformer node-source accessor.
+     *
+     * <p>The resolver answers the version-specific member name from its record, so this UI layer
+     * never restates which release exposes which accessor.</p>
+     */
+    public void bindControlAppearanceResolver(final VerifiedMemberResolver resolver) {
+        this.controlAppearanceResolver = Objects.requireNonNull(resolver, "resolver");
+    }
+
+    /** Clears the session-owned control-appearance resolver during host replacement or shutdown. */
+    public void clearControlAppearanceResolver() {
+        this.controlAppearanceResolver = null;
     }
 
     /** Starts EDT polling for the four palette controllers. */
@@ -750,14 +766,14 @@ public class PaletteFilterHostOperations
 
     // ------------------------------------------------------- tree filtering
 
-    /** Exact 5.3.02 deformer fields: verified node {@code i()} source ID and local name. */
+    /** Exact deformer fields the bound control-appearance record pins: node source ID and name. */
     /**
-     * Search text for one deformer-tree node. The node→source accessor is resolved per exact
-     * version (Cubism 5.2.03 → {@code h()}, 5.3.02 → {@code i()} on {@code com.live2d.ui.treeTable.c},
-     * pinned by the ui-control-appearance verification records, alias
-     * {@code cubism.ui-control-appearance.part.node-source}); the id/name chain continues through
-     * the bound Editor-model resolver ({@code parameter-controllable-source.id} → {@code id.value}
-     * plus {@code parameter-controllable-source.local-name}).
+     * Search text for one deformer-tree node. The node→source accessor comes from the bound
+     * ui-control-appearance record (alias {@code cubism.ui-control-appearance.part.node-source}),
+     * so the accessor member name follows the verified release instead of a version map in this
+     * layer. The id/name chain continues through the bound Editor-model resolver
+     * ({@code parameter-controllable-source.id} → {@code id.value} plus
+     * {@code parameter-controllable-source.local-name}).
      *
      * <p>A single-node resolution failure yields an empty search text (that node does not match);
      * the attach/apply guards fail the whole deformer filter closed when the binding itself is
@@ -768,11 +784,18 @@ public class PaletteFilterHostOperations
         if (resolver == null) {
             return "";
         }
-        final Optional<DeformerNodeSourceProfile> profile = DeformerNodeSourceProfile.forResolver(resolver);
-        if (profile.isEmpty()) {
+        final VerifiedMemberResolver appearance = controlAppearanceResolver;
+        final Optional<DeformerNodeSourceProfile> profile = DeformerNodeSourceProfile.forResolver(appearance);
+        if (appearance == null || profile.isEmpty()) {
             return "";
         }
-        final Object source = invoke(node, profile.get().accessorName());
+        final Object source;
+        try {
+            source = appearance.invoke(profile.get().alias(), node);
+        } catch (VerifiedAccessException unreadableNode) {
+            // Per-node fail closed: an unresolvable node simply does not match the keyword.
+            return "";
+        }
         if (source == null || source == node) {
             return "";
         }
@@ -814,13 +837,17 @@ public class PaletteFilterHostOperations
         if (resolver == null) {
             return "tree-filter:node-source-unavailable resolver=unbound";
         }
-        final Optional<DeformerNodeSourceProfile> profile = DeformerNodeSourceProfile.forResolver(resolver);
-        if (profile.isEmpty()) {
-            return "tree-filter:node-source-unavailable version=" + resolver.cubismVersion();
+        final VerifiedMemberResolver appearance = controlAppearanceResolver;
+        if (appearance == null) {
+            return "tree-filter:node-source-unavailable control-appearance=unbound";
         }
-        if (!nodeSourceAccessorResolvable(resolver, profile.get())) {
+        final Optional<DeformerNodeSourceProfile> profile = DeformerNodeSourceProfile.forResolver(appearance);
+        if (profile.isEmpty()) {
+            return "tree-filter:node-source-unavailable version=" + appearance.admittedCubismVersion();
+        }
+        if (!nodeSourceAccessorResolvable(appearance, profile.get())) {
             return "tree-filter:node-source-unavailable accessor="
-                    + profile.get().accessorName() + " class=" + DeformerNodeSourceProfile.OWNER_BINARY_NAME;
+                    + profile.get().accessorName() + " class=" + profile.get().ownerBinaryName();
         }
         // The whole id/name chain must be present in the verified plan; a missing alias would
         // make every node search text empty and silently collapse the tree.
@@ -835,16 +862,15 @@ public class PaletteFilterHostOperations
     }
 
     /**
-     * Binding-period validation in the attested host class loader: the pinned owner class must
-     * load, declare the exact accessor name with no parameters, return {@code Object} (pinned
+     * Binding-period validation in the attested host class loader: the record-pinned owner class
+     * must load, declare the exact accessor name with no parameters, return {@code Object} (pinned
      * descriptor {@code ()Ljava/lang/Object;}), and be accessible. Any mismatch disables deformer
      * filtering (fail closed); no guessing fallback is attempted.
      */
     private static boolean nodeSourceAccessorResolvable(
-            final VerifiedMemberResolver resolver, final DeformerNodeSourceProfile profile) {
+            final VerifiedMemberResolver appearance, final DeformerNodeSourceProfile profile) {
         try {
-            final Class<?> owner =
-                    Class.forName(DeformerNodeSourceProfile.OWNER_BINARY_NAME, false, resolver.hostClassLoader());
+            final Class<?> owner = Class.forName(profile.ownerBinaryName(), false, appearance.hostClassLoader());
             final Method accessor = owner.getDeclaredMethod(profile.accessorName());
             if (accessor.getParameterCount() != 0
                     || accessor.getReturnType() != Object.class
@@ -906,10 +932,6 @@ public class PaletteFilterHostOperations
      *
      * <p>Zero-argument methods:</p>
      * <ul>
-     *   <li>{@code h},{@code i} — deformer-tree node → parameter source; the exact-version
-     *       accessors pinned by {@link DeformerNodeSourceProfile} for
-     *       {@code com.live2d.ui.treeTable.c} (alias
-     *       {@code cubism.ui-control-appearance.part.node-source})</li>
      *   <li>{@code e} — scene palette controller → animation content
      *       ({@code cubism.scene-palette.controller.content}, retained scene-filter path)</li>
      *   <li>{@code getSceneSource},{@code getMovieInfo},{@code getSceneName},{@code getTag},
@@ -919,8 +941,8 @@ public class PaletteFilterHostOperations
      */
     private static final java.util.Set<String> EXEMPT_FIELD_NAMES = java.util.Set.of("a", "h");
 
-    private static final java.util.Set<String> EXEMPT_METHOD_NAMES = java.util.Set.of(
-            "e", "h", "i", "getSceneSource", "getMovieInfo", "getSceneName", "getTag", "getDisplayDuration");
+    private static final java.util.Set<String> EXEMPT_METHOD_NAMES =
+            java.util.Set.of("e", "getSceneSource", "getMovieInfo", "getSceneName", "getTag", "getDisplayDuration");
 
     static Object invoke(final Object target, final String methodName) {
         if (target == null || !EXEMPT_METHOD_NAMES.contains(methodName)) {

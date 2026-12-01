@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerificationRecords;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
@@ -476,8 +478,9 @@ class PaletteFilterHostOperationsTest {
         assertNull(PaletteFilterHostOperations.invoke(node, "toString"));
         assertNull(PaletteFilterHostOperations.invoke(node, "getSource"));
         assertNull(PaletteFilterHostOperations.field(node, "hSource"));
-        // Exempt members keep resolving through the same helpers.
-        assertNotNull(PaletteFilterHostOperations.invoke(node, "h"));
+        // The deformer node accessor is read through the verified record, never a raw-name exemption.
+        assertNull(PaletteFilterHostOperations.invoke(node, "h"));
+        assertNull(PaletteFilterHostOperations.invoke(node, "i"));
     }
 
     @Test
@@ -492,32 +495,51 @@ class PaletteFilterHostOperationsTest {
     }
 
     @Test
-    void nodeSourceProfileRoutesExactVersionsToPinnedAccessors() {
-        // Exact record spelling routes to the pinned accessor; other spellings fail closed.
-        assertEquals(
-                "h",
-                DeformerNodeSourceProfile.forVersion("5.0.00").orElseThrow().accessorName());
-        assertEquals(
-                "h",
-                DeformerNodeSourceProfile.forVersion("5.1.01").orElseThrow().accessorName());
-        assertEquals(
-                "j",
-                DeformerNodeSourceProfile.forVersion("5.1.02").orElseThrow().accessorName());
-        assertEquals(
-                "j",
-                DeformerNodeSourceProfile.forVersion("5.1.03").orElseThrow().accessorName());
-        assertEquals(
-                "h",
-                DeformerNodeSourceProfile.forVersion("5.2.03").orElseThrow().accessorName());
-        assertTrue(DeformerNodeSourceProfile.forVersion("5.2.0").isEmpty());
-        assertEquals(
-                "i",
-                DeformerNodeSourceProfile.forVersion("5.3.02").orElseThrow().accessorName());
-        assertTrue(DeformerNodeSourceProfile.forVersion("5.4.0").isEmpty());
-        assertTrue(DeformerNodeSourceProfile.forVersion("").isEmpty());
-        assertTrue(DeformerNodeSourceProfile.forVersion(null).isEmpty());
-        assertEquals("com.live2d.ui.treeTable.c", DeformerNodeSourceProfile.OWNER_BINARY_NAME);
-        assertEquals("()Ljava/lang/Object;", DeformerNodeSourceProfile.ACCESSOR_DESCRIPTOR);
+    void nodeSourceProfileReadsTheAccessorPinnedByEveryReviewedControlAppearanceRecord() {
+        // The accessor is record data, not a version map: every reviewed release must resolve
+        // from its own ui-control-appearance record.
+        final ClassLoader loader = PaletteFilterHostOperationsTest.class.getClassLoader();
+        final Set<String> accessors = new java.util.HashSet<>();
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final StaticSelector recorded = recordedNodeSourceSelector(version);
+            assertEquals("com/live2d/ui/treeTable/c", recorded.ownerInternalName(), version + " pinned owner changed");
+            assertEquals(DeformerNodeSourceProfile.ACCESSOR_DESCRIPTOR, recorded.descriptor(), version);
+            final DeformerNodeSourceProfile profile = DeformerNodeSourceProfile.forResolver(
+                            controlAppearanceResolver(version, recorded.memberName(), loader))
+                    .orElseThrow(() -> new AssertionError(version + " pins no deformer node-source accessor"));
+            assertEquals(recorded.memberName(), profile.accessorName(), version);
+            assertEquals(version, profile.cubismVersion(), version);
+            accessors.add(recorded.memberName());
+        }
+        assertEquals(Set.of("h", "i", "j"), accessors, "reviewed releases use three accessor spellings");
+    }
+
+    @Test
+    void nodeSourceProfileFailsClosedWithoutAUsableRecordSelector() {
+        final ClassLoader loader = PaletteFilterHostOperationsTest.class.getClassLoader();
+        assertTrue(DeformerNodeSourceProfile.forResolver(null).isEmpty(), "absent slice yields no profile");
+        assertTrue(
+                DeformerNodeSourceProfile.forResolver(controlAppearanceResolver(
+                                "5.3.02",
+                                loader,
+                                List.of(StaticSelector.method(
+                                        "cubism.ui-control-appearance.parameter-label",
+                                        NODE_SOURCE_OWNER,
+                                        "h",
+                                        "()Ljava/lang/Object;"))))
+                        .isEmpty(),
+                "a plan without the alias yields no profile");
+        assertTrue(
+                DeformerNodeSourceProfile.forResolver(controlAppearanceResolver(
+                                "5.3.02",
+                                loader,
+                                List.of(StaticSelector.method(
+                                        DeformerNodeSourceProfile.ALIAS,
+                                        NODE_SOURCE_OWNER,
+                                        "h",
+                                        "(I)Ljava/lang/Object;"))))
+                        .isEmpty(),
+                "an accessor shape this code cannot call yields no profile");
     }
 
     @Test
@@ -526,16 +548,7 @@ class PaletteFilterHostOperationsTest {
         // id/name chain cannot resolve (owner isInstance check) → per-node fail closed.
         final PaletteFilterHostOperations host =
                 hostWithResolver("5.3.02", PaletteFilterHostOperationsTest.class.getClassLoader());
-        final javax.swing.tree.DefaultMutableTreeNode node = new javax.swing.tree.DefaultMutableTreeNode() {
-            Object h() {
-                return "not-a-source";
-            }
-
-            Object i() {
-                return "not-a-source";
-            }
-        };
-        assertEquals("", host.deformerNodeSearchText(node));
+        assertEquals("", host.deformerNodeSearchText(new DeformerNode("not-a-source")));
     }
 
     @Test
@@ -616,6 +629,8 @@ class PaletteFilterHostOperationsTest {
                 kind -> kind == PaletteFilterHostOperations.PaletteKind.DEFORMER ? fixture.paletteRoot : null);
         host.bindParameterRowsResolver(
                 editorModelResolver("5.3.02", PaletteFilterHostOperationsTest.class.getClassLoader()));
+        host.bindControlAppearanceResolver(controlAppearanceResolver(
+                "5.3.02", nodeSourceAccessor("5.3.02"), PaletteFilterHostOperationsTest.class.getClassLoader()));
         host.onPaletteFilterVisibilityChanged("probe", List.of(contribution("def", "DEFORMER")));
         SwingUtilities.invokeAndWait(() -> {});
 
@@ -645,19 +660,20 @@ class PaletteFilterHostOperationsTest {
     }
 
     @Test
-    void unknownVersionFailsClosedAndKeepsOriginalTreeModel() throws Exception {
+    void unboundControlAppearanceSliceFailsClosedAndKeepsOriginalTreeModel() throws Exception {
         final DeformerPaletteFixture fixture = DeformerPaletteFixture.create();
         final PaletteFilterHostOperations host = new PaletteFilterHostOperations(
                 kind -> kind == PaletteFilterHostOperations.PaletteKind.DEFORMER ? fixture.paletteRoot : null);
         host.bindParameterRowsResolver(
-                editorModelResolver("5.4.0", PaletteFilterHostOperationsTest.class.getClassLoader()));
+                editorModelResolver("5.3.02", PaletteFilterHostOperationsTest.class.getClassLoader()));
+        // No control-appearance slice: no record pins the node-source accessor.
         host.onPaletteFilterVisibilityChanged("probe", List.of(contribution("def", "DEFORMER")));
         SwingUtilities.invokeAndWait(() -> {});
 
         assertNull(findFilterField(fixture.paletteRoot));
         assertSame(fixture.treeModel, onEdt(fixture.tree::getModel));
         final String status = host.attachStatus().get(PaletteFilterHostOperations.PaletteKind.DEFORMER);
-        assertTrue(status.startsWith("tree-filter:node-source-unavailable version=5.4.0"), status);
+        assertTrue(status.startsWith("tree-filter:node-source-unavailable control-appearance=unbound"), status);
     }
 
     @Test
@@ -670,6 +686,8 @@ class PaletteFilterHostOperationsTest {
         final PaletteFilterHostOperations host = new PaletteFilterHostOperations(
                 kind -> kind == PaletteFilterHostOperations.PaletteKind.DEFORMER ? fixture.paletteRoot : null);
         host.bindParameterRowsResolver(editorModelResolver("5.3.02", blindLoader));
+        host.bindControlAppearanceResolver(
+                controlAppearanceResolver("5.3.02", nodeSourceAccessor("5.3.02"), blindLoader));
         host.onPaletteFilterVisibilityChanged("probe", List.of(contribution("def", "DEFORMER")));
         SwingUtilities.invokeAndWait(() -> {});
 
@@ -686,6 +704,8 @@ class PaletteFilterHostOperationsTest {
                 kind -> kind == PaletteFilterHostOperations.PaletteKind.DEFORMER ? fixture.paletteRoot : null);
         host.bindParameterRowsResolver(
                 editorModelResolverWithoutLocalName("5.3.02", PaletteFilterHostOperationsTest.class.getClassLoader()));
+        host.bindControlAppearanceResolver(controlAppearanceResolver(
+                "5.3.02", nodeSourceAccessor("5.3.02"), PaletteFilterHostOperationsTest.class.getClassLoader()));
         host.onPaletteFilterVisibilityChanged("probe", List.of(contribution("def", "DEFORMER")));
         SwingUtilities.invokeAndWait(() -> {});
 
@@ -840,26 +860,31 @@ class PaletteFilterHostOperationsTest {
     }
 
     private static final class DeformerNode extends javax.swing.tree.DefaultMutableTreeNode {
-        private final DeformerSource hSource;
-        private final DeformerSource iSource;
+        private final Object hSource;
+        private final Object iSource;
 
-        private DeformerNode(final DeformerSource source) {
+        private DeformerNode(final Object source) {
             this(source, source);
         }
 
-        private DeformerNode(final DeformerSource hSource, final DeformerSource iSource) {
+        private DeformerNode(final Object hSource, final Object iSource) {
             super(hSource);
             this.hSource = hSource;
             this.iSource = iSource;
         }
 
-        /** 5.2.03 node→source accessor (pinned by the ui-control-appearance records). */
-        Object h() {
+        /** 5.0.00–5.1.01 and 5.2.x node→source accessor pinned by the ui-control-appearance records. */
+        public Object h() {
             return hSource;
         }
 
-        /** 5.3.02 node→source accessor (pinned by the ui-control-appearance records). */
-        Object i() {
+        /** 5.1.02–5.1.03 node→source accessor pinned by the ui-control-appearance records. */
+        public Object j() {
+            return hSource;
+        }
+
+        /** 5.3.x node→source accessor pinned by the ui-control-appearance records. */
+        public Object i() {
             return iSource;
         }
 
@@ -968,7 +993,52 @@ class PaletteFilterHostOperationsTest {
     private static PaletteFilterHostOperations hostWithResolver(final String version, final ClassLoader classLoader) {
         final PaletteFilterHostOperations host = new PaletteFilterHostOperations();
         host.bindParameterRowsResolver(editorModelResolver(version, classLoader));
+        host.bindControlAppearanceResolver(
+                controlAppearanceResolver(version, nodeSourceAccessor(version), classLoader));
         return host;
+    }
+
+    /** Internal name of the fixture class that stands in for the record-pinned tree-table node. */
+    private static final String NODE_SOURCE_OWNER =
+            "dev/turboism/ui/filter/PaletteFilterHostOperationsTest$DeformerNode";
+
+    /** Control-appearance resolver pinning the record's deformer node-source accessor. */
+    private static VerifiedMemberResolver controlAppearanceResolver(
+            final String version, final String memberName, final ClassLoader classLoader) {
+        return controlAppearanceResolver(
+                version,
+                classLoader,
+                List.of(StaticSelector.method(
+                        DeformerNodeSourceProfile.ALIAS,
+                        NODE_SOURCE_OWNER,
+                        memberName,
+                        "()Ljava/lang/Object;",
+                        StaticSelector.ACCESS_PUBLIC)));
+    }
+
+    /** Control-appearance resolver with an explicit selector set. */
+    private static VerifiedMemberResolver controlAppearanceResolver(
+            final String version, final ClassLoader classLoader, final List<StaticSelector> selectors) {
+        return TestVerifiedResolvers.create(
+                version,
+                "adapter.editor-ui.control-appearance",
+                Set.of("cubism.editor-ui.control-appearance.deformer-control-row"),
+                selectors,
+                classLoader);
+    }
+
+    /** Deformer node-source accessor the materialized control-appearance record pins for a release. */
+    private static String nodeSourceAccessor(final String version) {
+        return recordedNodeSourceSelector(version).memberName();
+    }
+
+    /** Node-source selector the materialized control-appearance record pins for a release. */
+    private static StaticSelector recordedNodeSourceSelector(final String version) {
+        try {
+            return TestVerificationRecords.selector(version, "ui-control-appearance", DeformerNodeSourceProfile.ALIAS);
+        } catch (java.io.IOException unreadableRecord) {
+            throw new AssertionError(version + " control-appearance record is unavailable", unreadableRecord);
+        }
     }
 
     /** Deformer palette attachment fixture: embedded tree-table seam, toolbar and palette root. */

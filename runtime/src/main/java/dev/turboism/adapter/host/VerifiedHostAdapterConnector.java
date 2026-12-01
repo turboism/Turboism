@@ -64,6 +64,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final EmbeddedPanelResolverFactory embeddedPanelResolverFactory;
     private final TopMenuResolverFactory topMenuResolverFactory;
     private final EditorFileCommandsResolverFactory editorFileCommandsResolverFactory;
+    private final ControlAppearanceResolverFactory controlAppearanceResolverFactory;
     private final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory;
     private final EditorUiPluginResourceRegistry editorUiPluginResources;
     private final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter;
@@ -461,6 +462,10 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         // top-menu selectors still admits save and open.
         this.editorFileCommandsResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.EDITOR_FILE_COMMANDS.resolverFactory());
+        // Palette filtering reads native member names from the control-appearance record, so the
+        // slice binds its own resolver instead of keying on a version map.
+        this.controlAppearanceResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.CONTROL_APPEARANCE.resolverFactory());
         this.panelTabMenus = new dev.turboism.ui.panel.PanelTabMenuCoordinator();
         this.dockMaintenance = Objects.requireNonNull(dockMaintenance, "dockMaintenance");
         this.appearanceProviderFactory = Objects.requireNonNull(appearanceProviderFactory, "appearanceProviderFactory");
@@ -567,6 +572,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final PanelMaterial panel = panelMaterialFactory.create(evidence);
             final TopMenuMaterial topMenu = topMenuMaterial(evidence);
             final VerifiedMemberResolver fileCommands = editorFileCommandsResolver(evidence);
+            final VerifiedMemberResolver controlAppearance = controlAppearanceResolver(evidence);
             final OverlayMaterial overlay = optionalOverlayMaterial(evidence);
             if (toolbar == null
                     && panel == null
@@ -593,6 +599,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     panel,
                     topMenu,
                     fileCommands,
+                    controlAppearance,
                     overlay,
                     appearanceProvider,
                     core,
@@ -816,6 +823,14 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 evidence.editorFileCommands().orElseThrow());
     }
 
+    private VerifiedMemberResolver controlAppearanceResolver(final HostVerificationEvidence evidence) throws Exception {
+        if (evidence.controlAppearance().isEmpty() || controlAppearanceResolverFactory == null) {
+            return null;
+        }
+        return controlAppearanceResolverFactory.create(
+                evidence.controlAppearance().orElseThrow());
+    }
+
     private OverlayMaterial overlayMaterial(final HostVerificationEvidence evidence) throws Exception {
         if (evidence.boundingBoxOverlayButton().isEmpty()
                 || boundingBoxOverlayResolverFactory == null
@@ -855,6 +870,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final PanelMaterial panel,
             final TopMenuMaterial topMenu,
             final VerifiedMemberResolver fileCommands,
+            final VerifiedMemberResolver controlAppearance,
             final OverlayMaterial overlay,
             final AppearanceHostProvider appearanceProvider,
             final RuntimeCoreModelBackend core,
@@ -993,6 +1009,13 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 @Override
                 public VerifiedMemberResolver editorModelResolver() {
                     return resolver;
+                }
+
+                @Override
+                public VerifiedMemberResolver controlAppearanceResolver() {
+                    return controlAppearance == null
+                            ? HostAdapterConnection.super.controlAppearanceResolver()
+                            : controlAppearance;
                 }
 
                 @Override
@@ -1482,6 +1505,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
     @FunctionalInterface
     interface EditorFileCommandsResolverFactory {
+        VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface ControlAppearanceResolverFactory {
         VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
     }
 }
