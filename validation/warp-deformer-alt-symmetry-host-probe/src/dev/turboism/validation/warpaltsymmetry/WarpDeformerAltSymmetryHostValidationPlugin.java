@@ -79,6 +79,10 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
     private static final String MODE_OBSERVE = "observe";
     private static final String MODE_WEIGHT_STROKE = "weightStroke";
     private static final String MODE_DRIVE_GESTURE = "driveGesture";
+    private static final String MODE_DEFORM_BRUSH = "deformBrush";
+    private static final String DEFORM_BRUSH_GROUP =
+        "com.live2d.cubism.view.palette.tool.toolMode.deformBrush.ToolGroup_DeformBrush";
+    private static final String ARROW_GROUP = "com.live2d.cubism.view.palette.tool.toolMode.arrow.ToolGroup_Arrow";
     private static final String MODE_BEZIER_HANDLE = "bezierHandle";
     private static final String AXIS_PROPERTY = "turboism.validation.warpAlt.axis";
     private static final String TOOL_PROPERTY = "turboism.validation.warpAlt.tool";
@@ -98,6 +102,7 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
     private static final long MODEL_READY_STEP_MILLIS = 1_000L;
     private static final long SETTLE_MILLIS = 1_500L;
     private static final long GESTURE_STEP_MILLIS = 120L;
+    private static final int DRIVE_STEPS = 4;
     private static final float MOVE_EPSILON = 1.0e-3f;
 
     /** Delay before asking the host to close, so the runner can poll the terminal result. */
@@ -238,16 +243,12 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     report.put("target.name", safeName(target));
                 }
                 recordWeightStroke(target, report, failures);
-            } else if (MODE_DRIVE_GESTURE.equals(mode())) {
-                // Interactive-position-mirror regression: same deterministic host
-                // choreography as weightStroke (select target, activate the Arrow
-                // tool, project a control point), then a real Robot Alt-drag —
-                // the gesture path the plugin originally mirrored.
+            } else if (MODE_DRIVE_GESTURE.equals(mode()) || MODE_DEFORM_BRUSH.equals(mode())) {
                 if (target != null) {
                     report.put("target.id", safeId(target));
                     report.put("target.name", safeName(target));
                 }
-                recordDriveGesture(target, report, failures);
+                recordDriveGesture(target, report, failures, MODE_DEFORM_BRUSH.equals(mode()));
             } else if (MODE_BEZIER_HANDLE.equals(mode())) {
                 // Green bezier-handle mirroring: same deterministic choreography,
                 // then a real Robot drag on a projected CONTROL_* handle tip. The
@@ -1275,7 +1276,8 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
     private void recordDriveGesture(
             final WarpDeformer target,
             final Report report,
-            final List<String> failures
+            final List<String> failures,
+            final boolean deformBrush
     ) {
         final int axis = (int) parseLong(System.getProperty(AXIS_PROPERTY, ""), 1);
         report.put("drive.axis", Integer.toString(axis));
@@ -1332,8 +1334,8 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
             activateToolGroup(
                     handles,
                     report,
-                    "drive.arrowTool",
-                    "com.live2d.cubism.view.palette.tool.toolMode.arrow.ToolGroup_Arrow");
+                    deformBrush ? "drive.brushTool" : "drive.arrowTool",
+                    deformBrush ? DEFORM_BRUSH_GROUP : ARROW_GROUP);
             final int[] computed = computeStrokePoint(handles, target, report);
             start = screen != null ? screen : computed;
             if (start == null) {
@@ -1352,15 +1354,26 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                 robot.mouseMove(start[0], start[1]);
                 robot.delay((int) GESTURE_STEP_MILLIS);
                 robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
-                robot.delay((int) GESTURE_STEP_MILLIS);
-                for (int step = 1; step <= 4; step++) {
-                    robot.mouseMove(
-                        start[0] + (dragDx * step) / 4,
-                        start[1] + (dragDy * step) / 4
-                    );
+                try {
                     robot.delay((int) GESTURE_STEP_MILLIS);
+                    for (int step = 1; step <= DRIVE_STEPS; step++) {
+                        robot.mouseMove(
+                            start[0] + (dragDx * step) / DRIVE_STEPS,
+                            start[1] + (dragDy * step) / DRIVE_STEPS
+                        );
+                        robot.delay((int) GESTURE_STEP_MILLIS);
+                    }
+                    if (deformBrush) {
+                        robot.waitForIdle();
+                        final boolean mirrored = allMovedPairsReflect(analyseMirror(before, target.grid(), axis));
+                        report.put("drive.brushMirroredBeforeRelease", Boolean.toString(mirrored));
+                        if (!mirrored) {
+                            failures.add("deform brush did not mirror grid movement before mouse release");
+                        }
+                    }
+                } finally {
+                    robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
                 }
-                robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
                 robot.delay((int) GESTURE_STEP_MILLIS);
             } finally {
                 participation.setArmedAxis(0);
@@ -1407,9 +1420,19 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
             + " pairsMirrored=" + symmetry.pairsMirrored()
             + " hookFired=" + (hookChangedCount.get() > hookBefore)
             + " verdict=" + verdict);
-        if (!"mirrored".equals(verdict)) {
+        if (!"mirrored".equals(verdict) || deformBrush && !allMovedPairsReflect(symmetry)) {
             failures.add("driveGesture verdict=" + verdict);
+        } else if (deformBrush) {
+            recordUndoRedo(target, before, after, report, failures);
+            if (!"true".equals(report.getOrDefault("history.undoRestored", "false"))
+                    || !"true".equals(report.getOrDefault("history.redoReapplied", "false"))) {
+                failures.add("deform brush requires native Undo and Redo evidence");
+            }
         }
+    }
+
+    private static boolean allMovedPairsReflect(final Symmetry symmetry) {
+        return symmetry.pairsMirrored() > 0 && symmetry.pairsMirrored() + symmetry.selfMirrored() == symmetry.moved();
     }
 
     /**

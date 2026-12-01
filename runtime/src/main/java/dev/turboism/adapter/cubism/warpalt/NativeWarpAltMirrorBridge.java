@@ -7,6 +7,8 @@ import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -48,7 +50,7 @@ public final class NativeWarpAltMirrorBridge {
      * Obfuscated names differ per host: 5.0.00–5.1.03 use {@code L$b}, 5.2.x uses
      * the structurally identical {@code O$b}, 5.3.00–5.3.03 use {@code U$b},
      * and 5.3.04 uses {@code af$b}. Bulk writers — bounding-box
-     * transform {@code h$a}, deform brush {@code J$b} — iterate
+     * transform {@code h$a}, reshape brush {@code J$b} — iterate
      * {@code moveToOnLocal} over many refs per tick and must not mirror.
      */
     private static final java.util.Set<String> POINT_MOVE_DRAG_CALLERS = java.util.Set.of(
@@ -58,11 +60,23 @@ public final class NativeWarpAltMirrorBridge {
             "com.live2d.cubism.view.context.action.L$b");
 
     private static final String HOST_ADAPTER_PACKAGE = "dev.turboism.";
+    private static final String MODELING_ACTION_PACKAGE = "com.live2d.cubism.view.context.action";
+    private static final String DEFORM_BRUSH_SETTINGS =
+            "com.live2d.cubism.view.palette.tool.toolMode.deformBrush.DeformBrushSetting";
     private static final String THREAD_CLASS = "java.lang.Thread";
     private static final String POINT_WRITE_METHOD = "moveToOnLocal";
     private static final String CANVAS_WRAPPER_CLASS = "com.live2d.cubism.doc.model.deformer.warp.r";
     private static final String CANVAS_WRAPPER_METHOD = "a";
     private static final StackWalker STACK_WALKER = StackWalker.getInstance();
+
+    private static final ClassValue<Boolean> DEFORM_BRUSH_ACTION = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(final Class<?> type) {
+            return Arrays.stream(type.getDeclaredFields())
+                    .anyMatch(field -> !Modifier.isStatic(field.getModifiers())
+                            && DEFORM_BRUSH_SETTINGS.equals(field.getType().getName()));
+        }
+    };
 
     private static final AtomicReference<Binding> INSTALLED = new AtomicReference<>();
     /** Armed mirror axis published by the plugin: 0=off, 1=vertical, 2=horizontal. */
@@ -251,7 +265,7 @@ public final class NativeWarpAltMirrorBridge {
             // self-only adjustment.
             // Mirroring is only valid for single-point drag gestures: the
             // write assumes the dragged ref is the gesture's only mover. Bulk
-            // transforms (bounding-box translate h$a, deform brush J$b) loop
+            // transforms (bounding-box translate h$a, reshape brush J$b) loop
             // moveToOnLocal over every transformable point — the counterpart
             // write of one call then corrupts the pending position of its
             // pair, leaving gray quad points and the deformer behind while
@@ -644,22 +658,25 @@ public final class NativeWarpAltMirrorBridge {
         }
     }
 
-    /**
-     * Accepts only the reviewed single-point drag actions in
-     * {@link #POINT_MOVE_DRAG_CALLERS} as the direct caller of
-     * {@code WarpPointRef.moveToOnLocal}. Stack frames carrying the hooked
-     * method itself ({@code WarpPointRef} or its subclass {@code r}) and
-     * bridge frames are skipped; the first remaining frame is the caller.
-     *
-     * <p>The frame stream short-circuits at that first remaining frame, so a drag tick pays for
-     * the frames it inspects instead of for a full stack snapshot.</p>
-     */
     private static boolean pointMoveCallerIsDragAction() {
         return STACK_WALKER.walk(frames -> frames.filter(NativeWarpAltMirrorBridge::isCallerCandidate)
                 .map(StackWalker.StackFrame::getClassName)
                 .findFirst()
                 .map(POINT_MOVE_DRAG_CALLERS::contains)
                 .orElse(false));
+    }
+
+    /** Identifies the brush action by its setting type, including when it delegates point writes. */
+    private static boolean pointMoveCallerIsDeformBrush(final Class<?> refType) {
+        return BrushStack.WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
+                .dropWhile(type -> type.getName().startsWith(HOST_ADAPTER_PACKAGE) || type.isAssignableFrom(refType))
+                .takeWhile(type -> type.getClassLoader() == refType.getClassLoader()
+                        && MODELING_ACTION_PACKAGE.equals(type.getPackageName()))
+                .anyMatch(DEFORM_BRUSH_ACTION::get));
+    }
+
+    private static final class BrushStack {
+        private static final StackWalker WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     }
 
     private static boolean isCallerCandidate(final StackWalker.StackFrame frame) {
@@ -1335,10 +1352,11 @@ public final class NativeWarpAltMirrorBridge {
 
     /** The native writer skips only synthetic counterpart writes from this gesture. */
     public static boolean handlePointMove(final Object ref, final Object target, final float weight) {
-        if (!active() || !PARTICIPATION.hasParticipants() || ARMED_AXIS.get() == 0 || !pointMoveCallerIsDragAction())
-            return false;
+        final int axis = ARMED_AXIS.get();
+        if (!active() || !PARTICIPATION.hasParticipants() || axis == 0 || ref == null) return false;
         try {
-            return NativeWarpPointGesture.move(ref, target, weight, ARMED_AXIS.get());
+            if (!pointMoveCallerIsDragAction() && !pointMoveCallerIsDeformBrush(ref.getClass())) return false;
+            return NativeWarpPointGesture.move(ref, target, weight, axis);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             skipOnce("POINT_GESTURE_FAILED " + failure.getClass().getName());
