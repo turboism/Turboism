@@ -198,8 +198,6 @@ Only commands whose admitted set differs from the full reviewed set are listed. 
 | `SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.3.00–5.3.05 | boundary | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `SHOW_ROTATE3D_SETTING_DIALOG` | EditorParameterizedCommand | 5.1.00–5.3.05 | boundary | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | boundary / unconfirmed | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
-| `OPEN` | EditorFileCommand | 5.3.03 | boundary / unconfirmed | — |
-| `SAVE_AS` | EditorFileCommand | 5.1.00–5.3.05 | unconfirmed | — |
 | `CSV_IMPORT_MODEL_IDS` | EditorFileCommand | — | unconfirmed | — |
 | `CSV_IMPORT_MODEL_IDS_PARAMETER` | EditorFileCommand | — | unconfirmed | — |
 | `CSV_EXPORT_MODEL_IDS` | EditorFileCommand | — | unconfirmed | — |

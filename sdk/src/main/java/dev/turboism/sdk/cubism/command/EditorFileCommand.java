@@ -8,19 +8,18 @@ import java.util.Set;
  * Typed Editor operations whose source or destination is an opaque user-file grant.
  *
  * <p>A constant declares exactly the reviewed releases whose verification record resolves the
- * native selectors the runtime operation uses. The ui-top-menu records are the only records that
- * carry {@code cubism.editor-command.file.*} selectors, so no release outside their scope can
- * execute a file command. A constant with no recorded selector declares an empty set and is never
- * advertised: the runtime reports {@code UNSUPPORTED_VERSION} instead of claiming a capability it
- * cannot deliver.</p>
+ * native selectors the runtime operation replays. The {@code editor-file-commands} records pin
+ * those selectors on every reviewed release, so save and open are declared for all of them. A
+ * constant with no recorded selector declares an empty set and is never advertised: the runtime
+ * reports {@code UNSUPPORTED_VERSION} instead of claiming a capability it cannot deliver.</p>
  */
 @CubismEditor
 public enum EditorFileCommand {
-    // Record scope: cubism.editor-command.file.open-model is pinned to one reviewed release.
-    OPEN(UserFileMode.READ, ReviewedVersions.between("5.3.03", "5.3.03")),
-    // Record scope: the scene-document, scene-content, save-scene and save-model selectors start
-    // at the first ui-top-menu record; earlier releases have no record for this family.
-    SAVE_AS(UserFileMode.WRITE, ReviewedVersions.since("5.1.00")),
+    // Record scope: cubism.editor-command.file.open-model is pinned on every reviewed release.
+    OPEN(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    // Record scope: scene-document, scene-content, save-scene and save-model are pinned on every
+    // reviewed release.
+    SAVE_AS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     // No verification record declares a selector for the commands below, and the typed dispatcher
     // has no operation for them. They stay declared for source compatibility only.
     CSV_IMPORT_MODEL_IDS(UserFileMode.READ, Set.of()),

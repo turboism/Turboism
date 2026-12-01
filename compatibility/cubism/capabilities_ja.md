@@ -198,8 +198,6 @@
 | `SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.3.00–5.3.05 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `SHOW_ROTATE3D_SETTING_DIALOG` | EditorParameterizedCommand | 5.1.00–5.3.05 | 実境界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | 実境界 / 未確認 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
-| `OPEN` | EditorFileCommand | 5.3.03 | 実境界 / 未確認 | — |
-| `SAVE_AS` | EditorFileCommand | 5.1.00–5.3.05 | 未確認 | — |
 | `CSV_IMPORT_MODEL_IDS` | EditorFileCommand | — | 未確認 | — |
 | `CSV_IMPORT_MODEL_IDS_PARAMETER` | EditorFileCommand | — | 未確認 | — |
 | `CSV_EXPORT_MODEL_IDS` | EditorFileCommand | — | 未確認 | — |
