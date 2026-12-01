@@ -65,6 +65,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final TopMenuResolverFactory topMenuResolverFactory;
     private final EditorFileCommandsResolverFactory editorFileCommandsResolverFactory;
     private final ControlAppearanceResolverFactory controlAppearanceResolverFactory;
+    private final ExternalAppIntegrationResolverFactory externalAppIntegrationResolverFactory;
     private final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory;
     private final EditorUiPluginResourceRegistry editorUiPluginResources;
     private final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter;
@@ -466,6 +467,10 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         // slice binds its own resolver instead of keying on a version map.
         this.controlAppearanceResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.CONTROL_APPEARANCE.resolverFactory());
+        // The typed external-application commands own their WebSocket selectors, so the slice
+        // binds its own record instead of widening the top-menu requirement.
+        this.externalAppIntegrationResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EXTERNAL_APP_INTEGRATION.resolverFactory());
         this.panelTabMenus = new dev.turboism.ui.panel.PanelTabMenuCoordinator();
         this.dockMaintenance = Objects.requireNonNull(dockMaintenance, "dockMaintenance");
         this.appearanceProviderFactory = Objects.requireNonNull(appearanceProviderFactory, "appearanceProviderFactory");
@@ -573,6 +578,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final TopMenuMaterial topMenu = topMenuMaterial(evidence);
             final VerifiedMemberResolver fileCommands = editorFileCommandsResolver(evidence);
             final VerifiedMemberResolver controlAppearance = controlAppearanceResolver(evidence);
+            final VerifiedMemberResolver externalApp = externalAppIntegrationResolver(evidence);
             final OverlayMaterial overlay = optionalOverlayMaterial(evidence);
             if (toolbar == null
                     && panel == null
@@ -600,6 +606,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     topMenu,
                     fileCommands,
                     controlAppearance,
+                    externalApp,
                     overlay,
                     appearanceProvider,
                     core,
@@ -831,6 +838,15 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 evidence.controlAppearance().orElseThrow());
     }
 
+    private VerifiedMemberResolver externalAppIntegrationResolver(final HostVerificationEvidence evidence)
+            throws Exception {
+        if (evidence.externalAppIntegration().isEmpty() || externalAppIntegrationResolverFactory == null) {
+            return null;
+        }
+        return externalAppIntegrationResolverFactory.create(
+                evidence.externalAppIntegration().orElseThrow());
+    }
+
     private OverlayMaterial overlayMaterial(final HostVerificationEvidence evidence) throws Exception {
         if (evidence.boundingBoxOverlayButton().isEmpty()
                 || boundingBoxOverlayResolverFactory == null
@@ -871,6 +887,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final TopMenuMaterial topMenu,
             final VerifiedMemberResolver fileCommands,
             final VerifiedMemberResolver controlAppearance,
+            final VerifiedMemberResolver externalApp,
             final OverlayMaterial overlay,
             final AppearanceHostProvider appearanceProvider,
             final RuntimeCoreModelBackend core,
@@ -1003,7 +1020,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         return dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable();
                     }
                     return new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
-                            topMenu == null ? null : topMenu.resolver(), resolver, fileCommands);
+                            topMenu == null ? null : topMenu.resolver(), resolver, fileCommands, externalApp);
                 }
 
                 @Override
@@ -1016,6 +1033,13 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     return controlAppearance == null
                             ? HostAdapterConnection.super.controlAppearanceResolver()
                             : controlAppearance;
+                }
+
+                @Override
+                public VerifiedMemberResolver externalAppIntegrationResolver() {
+                    return externalApp == null
+                            ? HostAdapterConnection.super.externalAppIntegrationResolver()
+                            : externalApp;
                 }
 
                 @Override
@@ -1510,6 +1534,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
     @FunctionalInterface
     interface ControlAppearanceResolverFactory {
+        VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface ExternalAppIntegrationResolverFactory {
         VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
     }
 }

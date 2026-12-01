@@ -19,7 +19,7 @@
 | 디포머 편집 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 편집 레벨 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 편집 세션 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 에디터 UI 표면 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 에디터 UI 표면 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 지오메트리 읽기 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 편집 기록 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 통합 브리지 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -53,10 +53,10 @@
 - `cubism.editor-model.auto-yure.read` (자동 흔들림 읽기): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.autobackup.backup` (자동 백업 생성): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.autobackup.settings`: 검증된 레코드 없음 5.0.00–5.0.06
-- `cubism.editor-ui.top-menu` (상단 메뉴 통합): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.geometry.read` (메시 지오메트리 읽기): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.integration.edit-api-bridge.dispatch`: 검증된 레코드 없음 5.0.00–5.1.01
 - `cubism.integration.external-app-settings.edit-toggle` (외부 앱 편집 토글): 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.integration.external-app.command`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.moc-export.display-info`: 검증된 레코드 없음 5.0.00–5.3.04
 - `cubism.editor-model.moc-export.read`: 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.modeling-tool.selection-brush` (모델링 선택 브러시): 검증된 레코드 없음 5.0.00–5.1.03
@@ -81,9 +81,6 @@
 | `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#settings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#statuses()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#updateSettings()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.command.EditorCommandService#available()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.command.EditorCommandService#execute()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.command.EditorCommandService#execute()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.02–5.3.05 |
@@ -248,16 +245,12 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#backupAfterSave()` | 5.0.00–5.0.06 | — | Auto-backup after save requires the document-UID identity chain introduced in Cubism 5.1.00. |
 | `cubism.protected-export.orchestration` | 5.0.00–5.0.06 | — | Three incompatible members on every 5.0.x jar: export driver com/live2d/cubism/appCtrlImpl/al::a(CModelSource;CFrame;Function1)V takes Function1 (5.1+ uses Function2 — the staged output-file + absolute-path-list callback contract does not exist), CModelSource::containMotionSyncSettingNeedCorrection()Z missing, CMotionSyncSettingSource::getMotionSyncVersion() missing. The reviewed transformation premise fails closed. |
 | `dev.turboism.sdk.cubism.export.ExportSettingsContributionService` | 5.0.00–5.0.06 | — | Export settings contribution requires the 5.1+ export driver (al.a taking Function2) and motion sync settings source. |
-| `dev.turboism.sdk.cubism.command.EditorCommandService` | 5.0.00–5.0.06 | — | Editor command execution requires top menu and external-app WebSocket infrastructure, introduced in Cubism 5.1.00. |
-| `turboism.editor_commands.execute` | 5.0.00–5.0.06 | — | Editor command execution endpoint requires top menu and external-app WebSocket infrastructure, introduced in Cubism 5.1.00. |
-| `turboism://host/editor-commands` | 5.0.00–5.0.06 | — | Editor commands resource endpoint requires top menu and external-app WebSocket infrastructure, introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService` | 5.0.00–5.1.03 | — | Texture atlas polygon packing service requires layout algorithm and shape infrastructure introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPanel` | 5.0.00–5.1.03 | — | Texture atlas editor panel integration requires editor UI selectors introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | 5.0.00–5.1.03 | — | Texture atlas editor session integration requires editor UI selectors introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorUi` | 5.0.00–5.1.03 | — | Texture atlas editor UI integration requires editor UI selectors introduced in Cubism 5.2.00. |
 | `cubism.editor-ui.main-toolbar` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `ui.mesh-toolbar.contribute` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
-| `cubism.editor-ui.top-menu` | 5.0.00–5.0.06 | — | Package com/live2d/cubism/doc/webSocket contains zero classes in every 5.0.x jar (100 classes in 5.1.00); all 10 external-app selectors (com/live2d/cubism/doc/webSocket/l, l$a, x) report CLASS_MISSING. |
 | `cubism.editor-model.auto-yure.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/autoYure contains zero classes in every 5.0.x jar (59 classes in 5.1.00); the auto-sway document model was introduced in 5.1. |
 | `cubism.integration.edit-api-bridge.dispatch` | 5.0.00–5.1.01 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | On 5.0.x the com/live2d/cubism/doc/webSocket package is absent entirely (CLASS_MISSING on all 10 dispatch selectors). On 5.1.00/5.1.01 the session-lookup com/live2d/cubism/doc/webSocket/l::b(Lorg/java_websocket/WebSocket;) is private (contract requires public+final) and the only public bridge is static (forbidden by the selector); the session class is webSocket/aa with a different auth manager call shape (CExternalAppAuthManager.getAuth(String) vs getAuth(String,String) on 5.1.02+). |
 | `cubism.integration.external-app-settings.edit-toggle` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/doc/webSocket contains zero classes in every 5.0.x jar; the external-app settings dialog selectors are CLASS_MISSING on all 5.0.x. |

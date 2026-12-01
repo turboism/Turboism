@@ -185,7 +185,7 @@ class VerifiedTypedEditorCommandAdapterTest {
     @Test
     void executesExternalAppSettingAndPersistsRemoteFlag() {
         FakeHost host = new FakeHost();
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = host.adapterWithExternalApp("5.3.02");
 
         EditorCommandResult result = adapter.execute(new EditorExternalAppSettingsRequest(22033, true));
 
@@ -200,7 +200,7 @@ class VerifiedTypedEditorCommandAdapterTest {
     void externalAppSettingFailsClosedWhileTheServerIsConnected() {
         FakeHost host = new FakeHost();
         host.webSocket.instance.connected = true;
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = host.adapterWithExternalApp("5.3.02");
 
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
@@ -254,7 +254,7 @@ class VerifiedTypedEditorCommandAdapterTest {
             case "startFailure" -> host.failOnStart = true;
             default -> throw new IllegalArgumentException(injectedFailure);
         }
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = host.adapterWithExternalApp("5.3.02");
 
         EditorCommandResult result = adapter.execute(new EditorExternalAppSettingsRequest(22034, true));
 
@@ -341,7 +341,7 @@ class VerifiedTypedEditorCommandAdapterTest {
             case "portRestoreFailure" -> host.failOnRestorePort = true;
             default -> throw new IllegalArgumentException(injectedFailure);
         }
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = host.adapterWithExternalApp("5.3.02");
 
         EditorCommandResult result = adapter.execute(new EditorExternalAppSettingsRequest(22034, true));
 
@@ -407,16 +407,30 @@ class VerifiedTypedEditorCommandAdapterTest {
     }
 
     @Test
-    void externalAppSettingFailsBeforeMutationWhenAStopSelectorIsAbsent() {
+    void externalAppSettingFailsClosedWhenTheSliceOmitsASelector() {
         FakeHost host = new FakeHost();
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
-                host.resolver("5.3.02", true, "cubism.editor-command.external-app.stop"));
+        VerifiedEditorCommandAdapter adapter =
+                host.adapterWithExternalApp("5.3.02", "cubism.editor-command.external-app.stop");
 
         EditorCommandResult result = adapter.execute(new EditorExternalAppSettingsRequest(22034, true));
 
-        assertEquals(EditorCommandResult.Status.FAILED, result.status(), "pre-flight failure must fail closed");
+        assertEquals(EditorCommandResult.Status.UNAVAILABLE, result.status(), "an incomplete slice must not run");
         assertEquals(22033, host.webSocket.instance.port, "no port mutation before the pre-flight resolution");
         assertFalse(host.webSocket.instance.started, "no server start before the pre-flight resolution");
+    }
+
+    @Test
+    void externalAppSettingStaysUnavailableWithoutTheExternalAppSlice() {
+        FakeHost host = new FakeHost();
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+
+        EditorCommandResult result = adapter.execute(new EditorExternalAppSettingsRequest(22034, true));
+
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                result.status(),
+                "the command belongs to the external-application slice, not the top menu");
+        assertEquals(22033, host.webSocket.instance.port, "no port mutation without the slice");
     }
 
     @Test
@@ -812,8 +826,48 @@ class VerifiedTypedEditorCommandAdapterTest {
             };
         }
 
+        private static final java.util.List<String> EXTERNAL_APP_ALIASES = java.util.List.of(
+                "cubism.editor-command.external-app.companion",
+                "cubism.editor-command.external-app.connected",
+                "cubism.editor-command.external-app.get-port",
+                "cubism.editor-command.external-app.get-remote",
+                "cubism.editor-command.external-app.instance",
+                "cubism.editor-command.external-app.manager",
+                "cubism.editor-command.external-app.set-port",
+                "cubism.editor-command.external-app.set-remote",
+                "cubism.editor-command.external-app.start",
+                "cubism.editor-command.external-app.stop");
+
         VerifiedMemberResolver resolver(final String version) {
             return resolver(version, true);
+        }
+
+        /**
+         * The external-application slice's own plan. The runtime binds it separately, so the
+         * typed external-app command only runs when this record admits every WebSocket selector.
+         */
+        VerifiedMemberResolver externalAppResolver(final String version, final String... dropAliases) {
+            final VerifiedMemberResolver full = resolver(version);
+            final java.util.Set<String> dropped = java.util.Set.of(dropAliases);
+            final java.util.List<StaticSelector> selectors = EXTERNAL_APP_ALIASES.stream()
+                    .filter(alias -> !dropped.contains(alias))
+                    .map(full::verifiedSelector)
+                    .toList();
+            return TestVerifiedResolvers.create(
+                    version,
+                    dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest.ADAPTER_SLICE_ID,
+                    java.util.Set.of(
+                            dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest.CAPABILITY_ID),
+                    selectors,
+                    FakeHost.class.getClassLoader());
+        }
+
+        /** Adapter whose external-application slice is bound to its own record. */
+        VerifiedEditorCommandAdapter adapterWithExternalApp(
+                final String version, final String... droppedExternalAliases) {
+            final VerifiedMemberResolver menu = resolver(version);
+            return new VerifiedEditorCommandAdapter(
+                    menu, menu, null, externalAppResolver(version, droppedExternalAliases));
         }
 
         VerifiedMemberResolver resolver(final String version, final boolean typed) {

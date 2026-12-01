@@ -22,6 +22,7 @@
   "ui-main-toolbar",
   "ui-embedded-panel",
   "ui-top-menu",
+  "integration-external-app",
   "editor-file-commands",
   "ui-bounding-box-overlay",
   "ui-control-appearance",
@@ -52,6 +53,7 @@
     "cubism-${version}-ui-main-toolbar",
     "cubism-${version}-ui-status-bar",
     "cubism-${version}-ui-top-menu",
+    "cubism-${version}-integration-external-app",
     "cubism-${version}-workspace-control",
     "cubism-${version}-autobackup",
     "cubism-${version}-protected-export",
@@ -79,6 +81,7 @@
     "cubism-${version}-ui-main-toolbar",
     "cubism-${version}-ui-status-bar",
     "cubism-${version}-ui-top-menu",
+    "cubism-${version}-integration-external-app",
     "cubism-${version}-workspace-control",
     "cubism-${version}-startup-suppression"
    ]
@@ -92,6 +95,7 @@
     "cubism-${version}-ui-main-toolbar",
     "cubism-${version}-ui-embedded-panel",
     "cubism-${version}-ui-top-menu",
+    "cubism-${version}-integration-external-app",
     "cubism-${version}-ui-bounding-box-overlay",
     "cubism-${version}-ui-control-appearance",
     "cubism-${version}-workspace-control",

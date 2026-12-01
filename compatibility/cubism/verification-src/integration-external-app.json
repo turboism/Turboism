@@ -1,0 +1,461 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "integration-external-app",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.integration.external-app",
+    "capabilityIds": [
+      "cubism.integration.external-app.command"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-integration-external-app-provider",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-integration-external-app-static-verifier",
+    "safeMode": "Fail closed and keep the typed external-application commands unavailable when exact artifact identity, classloader identity, or the WebSocket integration selectors do not match.",
+    "capabilityConditions": {
+      "cubism.integration.external-app.command": [
+        "structure"
+      ]
+    }
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.editor-command.external-app.companion",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/l",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/webSocket/l$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_companion"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_external-app_companion"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.external-app.connected",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/l",
+        "memberName": "f",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_connected"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_external-app_connected"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.external-app.get-port",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/l",
+        "memberName": "a",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_get-port"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_external-app_get-port"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.external-app.get-remote",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/l",
+        "memberName": "k",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_get-remote"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_external-app_get-remote"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.external-app.instance",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/x",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/cubism/doc/webSocket/l;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_instance"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_external-app_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.external-app.manager",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/x",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/webSocket/x;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_manager"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_external-app_manager"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.external-app.set-port",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/l",
+        "memberName": "a",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_set-port"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_external-app_set-port"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.external-app.set-remote",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/l$a",
+        "memberName": "a",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_set-remote"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_external-app_set-remote"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.external-app.start",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/l",
+        "memberName": "d",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_start"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_external-app_start"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.external-app.stop",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/webSocket/x",
+        "memberName": "d",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_stop"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_external-app_stop"
+        }
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.1.00-",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.1.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.1.00": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.1.01": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.1.02": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.1.03": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.2.00": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-01T00:00:00Z"
+    }
+  }
+}

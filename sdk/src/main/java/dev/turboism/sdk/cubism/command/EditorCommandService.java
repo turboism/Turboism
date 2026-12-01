@@ -7,10 +7,13 @@ import java.util.Set;
  * Executes the safe typed subset of native Cubism Editor menu operations.
  *
  * <p>The surface has two admission families. Menu and parameterized commands replay the native
- * menu bar and the canvas, grid and resize selectors of the top-menu record, so they start at the
- * first release that record covers. File commands replay document and scene selectors that the
- * {@code editor-file-commands} record pins on every reviewed release, so they start at the first
- * reviewed release. Each method declares its own floor; no method inherits a wider claim.</p>
+ * menu bar and the canvas, grid and resize selectors of the top-menu record, which every reviewed
+ * release covers. Commands whose native id the host jar lacks stay refused by the enum's own
+ * generated version table. File commands replay document and scene selectors that the
+ * {@code editor-file-commands} record pins on every reviewed release. The typed
+ * external-application settings command replays WebSocket selectors from the
+ * {@code integration-external-app} record, so only that command depends on Cubism 5.1.00 or newer.
+ * Each method declares its own floor; no method inherits a wider claim.</p>
  */
 @CubismEditor
 public interface EditorCommandService {
@@ -22,7 +25,7 @@ public interface EditorCommandService {
      *
      * @return the menu commands this host can execute now
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     Set<EditorCommand> available();
 
     /**
@@ -32,7 +35,7 @@ public interface EditorCommandService {
      * @return the sanitized result; {@link EditorCommandResult#executed()} reports whether the
      *     host actually applied it
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     EditorCommandResult execute(EditorCommand command);
 
     /**
@@ -50,7 +53,7 @@ public interface EditorCommandService {
      * @param request the typed command request
      * @return the sanitized result; non-executed statuses mean nothing was applied
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     EditorCommandResult execute(EditorParameterizedRequest request);
 
     /**

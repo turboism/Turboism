@@ -60,9 +60,33 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             final VerifiedMemberResolver resolver,
             final VerifiedMemberResolver editorModelResolver,
             final VerifiedMemberResolver fileCommandResolver) {
+        this(resolver, editorModelResolver, fileCommandResolver, null);
+    }
+
+    /**
+     * Binds the typed external-application commands to their own record.
+     *
+     * <p>The WebSocket selectors they replay exist only from Cubism 5.1.00, so they live in a
+     * separate slice. A host without that slice refuses only those commands; the top menu and
+     * every other command keep their own admission.</p>
+     *
+     * @param resolver the top-menu resolver; {@code null} leaves menu commands unavailable
+     * @param editorModelResolver the editor-model resolver for canvas-size instance rebuilds
+     * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
+     * @param externalAppResolver the external-application resolver; {@code null} leaves the typed
+     *     external-application settings command unavailable
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
-        this.typed = resolver == null ? null : new VerifiedTypedEditorCommandOperations(resolver, editorModelResolver);
+        this.typed = resolver == null
+                ? null
+                : new VerifiedTypedEditorCommandOperations(
+                        resolver, editorModelResolver, APP_INSTANCE, externalAppResolver);
         this.typedFileCommands = fileCommandResolver == null
                 ? null
                 : new VerifiedTypedEditorCommandOperations(

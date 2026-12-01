@@ -6,8 +6,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -25,6 +28,7 @@ class VerifiedSliceResolverFactoryTest {
             Map.entry(SliceRegistry.EDITOR_FILE_COMMANDS, "editor-file-commands"),
             Map.entry(SliceRegistry.EDITOR_MODEL, "editor-model"),
             Map.entry(SliceRegistry.EMBEDDED_PANEL, "ui-embedded-panel"),
+            Map.entry(SliceRegistry.EXTERNAL_APP_INTEGRATION, "integration-external-app"),
             Map.entry(SliceRegistry.MAIN_TOOLBAR, "ui-main-toolbar"),
             Map.entry(SliceRegistry.PROJECT_WORKSPACE, "project-workspace"),
             Map.entry(SliceRegistry.PROTECTED_EXPORT, "protected-export"),
@@ -74,5 +78,72 @@ class VerifiedSliceResolverFactoryTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> factory.create(record, foreign, getClass().getClassLoader()));
+    }
+
+    @Test
+    void topMenuCoversEveryReleaseWithoutTheExternalApplicationSelectors() throws Exception {
+        final java.util.List<String> versions =
+                ReviewedHostArtifacts.reviewedCubismVersions().stream().sorted().toList();
+        assertEquals(21, versions.size());
+        for (final String version : versions) {
+            final StaticVerificationRecord record = new StaticVerificationRecordLoader()
+                    .load(recordPath(version, "ui-top-menu"))
+                    .record();
+            assertEquals("adapter.editor-ui.top-menu", record.adapterSliceId(), version);
+            assertFalse(
+                    record.selectors().stream()
+                            .anyMatch(selector -> selector.ownerInternalName().startsWith(EXTERNAL_APP_OWNER)),
+                    version + ": the external-application selectors belong to integration-external-app");
+            final String holder = version.startsWith("5.0.") ? "J" : "K";
+            assertEquals(
+                    "com/live2d/cubism/view/context/" + holder,
+                    selector(version, "ui-top-menu", "cubism.editor-command.grid.entity-from-draw")
+                            .ownerInternalName(),
+                    version + ": the draw-impl holder changed between 5.0.x and 5.1.00");
+            assertEquals(
+                    "()Lcom/live2d/cubism/view/context/" + holder + ";",
+                    selector(version, "ui-top-menu", "cubism.editor-command.grid.modeling-draw")
+                            .descriptor(),
+                    version + ": the draw-impl holder changed between 5.0.x and 5.1.00");
+        }
+    }
+
+    @Test
+    void externalApplicationSlicePinsTheWebSocketSelectorsOnTheirOwnReleases() throws Exception {
+        final java.util.Set<String> recorded = ReviewedHostArtifacts.reviewedCubismVersions().stream()
+                .filter(version -> Files.exists(recordPath(version, "integration-external-app")))
+                .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new));
+        assertEquals(
+                Set.of(
+                        "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00",
+                        "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"),
+                recorded);
+        for (final String version : recorded) {
+            final StaticVerificationRecord record = new StaticVerificationRecordLoader()
+                    .load(recordPath(version, "integration-external-app"))
+                    .record();
+            assertEquals("adapter.integration.external-app", record.adapterSliceId(), version);
+            assertEquals(List.of("cubism.integration.external-app.command"), record.capabilityIds(), version);
+            assertTrue(
+                    record.selectors().stream()
+                            .allMatch(selector -> selector.ownerInternalName().startsWith(EXTERNAL_APP_OWNER)),
+                    version + ": the slice carries only WebSocket selectors");
+            assertEquals(
+                    ExternalAppIntegrationVerificationManifest.REQUIRED_ALIASES,
+                    record.selectors().stream().map(StaticSelector::alias).collect(java.util.stream.Collectors.toSet()),
+                    version);
+        }
+    }
+
+    private static final String EXTERNAL_APP_OWNER = "com/live2d/cubism/doc/webSocket/";
+
+    private static Path recordPath(final String version, final String family) {
+        return EditorSelectorContractTestPaths.projectRoot()
+                .resolve("build/generated/verification/cubism-" + version + "-" + family + ".json");
+    }
+
+    private static StaticSelector selector(final String version, final String family, final String alias)
+            throws Exception {
+        return TestVerificationRecords.selector(version, family, alias);
     }
 }

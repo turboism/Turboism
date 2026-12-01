@@ -40,6 +40,11 @@ public final class SliceRegistry {
             EditorFileCommandsVerificationManifest.ADAPTER_SLICE_ID,
             EditorFileCommandsVerificationManifest::forArtifact);
 
+    /** External-application WebSocket integration slice descriptor. */
+    public static final SliceDescriptor EXTERNAL_APP_INTEGRATION = new SliceDescriptor(
+            ExternalAppIntegrationVerificationManifest.ADAPTER_SLICE_ID,
+            ExternalAppIntegrationVerificationManifest::forArtifact);
+
     /** Editor model slice descriptor. */
     public static final SliceDescriptor EDITOR_MODEL = new SliceDescriptor(
             EditorModelVerificationManifest.ADAPTER_SLICE_ID,
@@ -83,6 +88,7 @@ public final class SliceRegistry {
             EDITOR_FILE_COMMANDS,
             EDITOR_MODEL,
             EMBEDDED_PANEL,
+            EXTERNAL_APP_INTEGRATION,
             MAIN_TOOLBAR,
             PROJECT_WORKSPACE,
             PROTECTED_EXPORT,

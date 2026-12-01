@@ -50,6 +50,7 @@ final class KernelStartupSequence {
      * @param topMenuVerificationRecord optional top-menu mapping record
      * @param editorFileCommandsVerificationRecord optional typed file-command mapping record
      * @param controlAppearanceVerificationRecord optional native control-appearance mapping record
+     * @param externalAppIntegrationVerificationRecord optional external-application integration record
      * @param boundingBoxOverlayVerificationRecord optional overlay mapping record
      * @param statusBarVerificationRecord optional status-bar mapping record
      * @param clipMaskVerificationRecord optional clip-mask mapping record
@@ -75,6 +76,7 @@ final class KernelStartupSequence {
             final Path topMenuVerificationRecord,
             final Path editorFileCommandsVerificationRecord,
             final Path controlAppearanceVerificationRecord,
+            final Path externalAppIntegrationVerificationRecord,
             final Path boundingBoxOverlayVerificationRecord,
             final Optional<Path> statusBarVerificationRecord,
             final Optional<Path> clipMaskVerificationRecord,
@@ -237,6 +239,18 @@ final class KernelStartupSequence {
                         verifiedHostClassLoader,
                         hostResolution,
                         "ui-control-appearance"));
+            }
+            if (externalAppIntegrationVerificationRecord != null) {
+                // The WebSocket package arrived in 5.1.00, so this slice binds on its own and a
+                // 5.0.x host keeps the top menu and every menu command it can replay.
+                evidence = evidence.addingExternalAppIntegration(KernelHostAdmission.editorSlice(
+                        externalAppIntegrationVerificationRecord
+                                .toAbsolutePath()
+                                .normalize(),
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        "integration-external-app"));
             }
             if (boundingBoxOverlayVerificationRecord != null) {
                 evidence = evidence.addingBoundingBoxOverlayButton(KernelHostAdmission.editorSlice(

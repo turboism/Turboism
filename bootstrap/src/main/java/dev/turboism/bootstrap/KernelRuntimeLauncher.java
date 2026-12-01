@@ -195,6 +195,8 @@ final class KernelRuntimeLauncher {
                 extractContract(home, resolution, "editor-file-commands"),
                 // Palette filtering reads native member names from the control-appearance record.
                 extractContract(home, resolution, "ui-control-appearance"),
+                // The typed external-application commands own the WebSocket selectors.
+                extractContract(home, resolution, "integration-external-app"),
                 extractContract(home, resolution, "ui-bounding-box-overlay"),
                 Optional.ofNullable(extractContract(home, resolution, "ui-status-bar")),
                 Optional.ofNullable(extractContract(home, resolution, "clipmask")),

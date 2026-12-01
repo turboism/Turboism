@@ -104,6 +104,10 @@
       "versions": [
         "5.3.03"
       ]
+    },
+    {
+      "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ExternalAppIntegrationVerificationManifest.java",
+      "evidence": "javap and jar listing on every reviewed jar: package com/live2d/cubism/doc/webSocket holds zero classes on 5.0.00-5.0.06 and first appears on 5.1.00, so the typed external-application manifest pins 5.1.00-5.3.05 and no range can name the absent releases."
     }
   ]
 }

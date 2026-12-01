@@ -541,6 +541,7 @@ final class HostConnectionBinding {
                         evidence.topMenu(),
                         evidence.editorFileCommands(),
                         evidence.controlAppearance(),
+                        evidence.externalAppIntegration(),
                         evidence.boundingBoxOverlayButton(),
                         evidence.workspaceControl(),
                         evidence.statusBar(),

@@ -11,6 +11,20 @@ import java.util.Set;
  */
 public final class TopMenuVerificationManifest {
 
+    /** Cubism version reported for the reviewed 5.0.00 artifact. */
+    public static final String CUBISM_VERSION_5_0_00 = "${record:cubism-5.0.00-ui-top-menu.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.01 artifact. */
+    public static final String CUBISM_VERSION_5_0_01 = "${record:cubism-5.0.01-ui-top-menu.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.02 artifact. */
+    public static final String CUBISM_VERSION_5_0_02 = "${record:cubism-5.0.02-ui-top-menu.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.03 artifact. */
+    public static final String CUBISM_VERSION_5_0_03 = "${record:cubism-5.0.03-ui-top-menu.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.04 artifact. */
+    public static final String CUBISM_VERSION_5_0_04 = "${record:cubism-5.0.04-ui-top-menu.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.05 artifact. */
+    public static final String CUBISM_VERSION_5_0_05 = "${record:cubism-5.0.05-ui-top-menu.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.06 artifact. */
+    public static final String CUBISM_VERSION_5_0_06 = "${record:cubism-5.0.06-ui-top-menu.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.00 artifact. */
     public static final String CUBISM_VERSION_5_1_00 = "${record:cubism-5.1.00-ui-top-menu.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.01 artifact. */
@@ -39,6 +53,55 @@ public final class TopMenuVerificationManifest {
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-ui-top-menu.json:cubismVersion}";
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-ui-top-menu.json:cubismVersion}";
 
+    /** Reviewed record admitted for exact Cubism 5.0.00. */
+    public static final ReviewedSliceRecord RECORD_5_0_00 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_00,
+        "${record:cubism-5.0.00-ui-top-menu.json:verificationId}",
+        CUBISM_VERSION_5_0_00,
+        "${record:cubism-5.0.00-ui-top-menu.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.01. */
+    public static final ReviewedSliceRecord RECORD_5_0_01 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_01,
+        "${record:cubism-5.0.01-ui-top-menu.json:verificationId}",
+        CUBISM_VERSION_5_0_01,
+        "${record:cubism-5.0.01-ui-top-menu.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.02. */
+    public static final ReviewedSliceRecord RECORD_5_0_02 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_02,
+        "${record:cubism-5.0.02-ui-top-menu.json:verificationId}",
+        CUBISM_VERSION_5_0_02,
+        "${record:cubism-5.0.02-ui-top-menu.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.03. */
+    public static final ReviewedSliceRecord RECORD_5_0_03 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_03,
+        "${record:cubism-5.0.03-ui-top-menu.json:verificationId}",
+        CUBISM_VERSION_5_0_03,
+        "${record:cubism-5.0.03-ui-top-menu.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.04. */
+    public static final ReviewedSliceRecord RECORD_5_0_04 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_04,
+        "${record:cubism-5.0.04-ui-top-menu.json:verificationId}",
+        CUBISM_VERSION_5_0_04,
+        "${record:cubism-5.0.04-ui-top-menu.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.05. */
+    public static final ReviewedSliceRecord RECORD_5_0_05 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_05,
+        "${record:cubism-5.0.05-ui-top-menu.json:verificationId}",
+        CUBISM_VERSION_5_0_05,
+        "${record:cubism-5.0.05-ui-top-menu.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.06. */
+    public static final ReviewedSliceRecord RECORD_5_0_06 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_06,
+        "${record:cubism-5.0.06-ui-top-menu.json:verificationId}",
+        CUBISM_VERSION_5_0_06,
+        "${record:cubism-5.0.06-ui-top-menu.json:profileId}"
+    );
     /** Reviewed record admitted for exact Cubism 5.1.00. */
     public static final ReviewedSliceRecord RECORD_5_1_00 = new ReviewedSliceRecord(
         ReviewedHostArtifacts.CUBISM_5_1_00,
@@ -137,6 +200,13 @@ public final class TopMenuVerificationManifest {
         "${record:cubism-5.3.05-ui-top-menu.json:profileId}"
     );
     private static final List<ReviewedSliceRecord> RECORDS = List.of(
+        RECORD_5_0_00,
+        RECORD_5_0_01,
+        RECORD_5_0_02,
+        RECORD_5_0_03,
+        RECORD_5_0_04,
+        RECORD_5_0_05,
+        RECORD_5_0_06,
         RECORD_5_1_00,
         RECORD_5_1_01,
         RECORD_5_1_02,
@@ -212,16 +282,6 @@ public final class TopMenuVerificationManifest {
         "cubism.editor-command.config.instance",
         "cubism.editor-command.config.read",
         "cubism.editor-command.config.write",
-        "cubism.editor-command.external-app.companion",
-        "cubism.editor-command.external-app.connected",
-        "cubism.editor-command.external-app.get-port",
-        "cubism.editor-command.external-app.get-remote",
-        "cubism.editor-command.external-app.instance",
-        "cubism.editor-command.external-app.manager",
-        "cubism.editor-command.external-app.set-port",
-        "cubism.editor-command.external-app.set-remote",
-        "cubism.editor-command.external-app.start",
-        "cubism.editor-command.external-app.stop",
         "cubism.editor-command.file.save-model",
         "cubism.editor-command.file.save-scene",
         "cubism.editor-command.file.scene-content",

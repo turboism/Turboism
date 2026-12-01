@@ -28,7 +28,8 @@ public record HostVerificationEvidence(
         Optional<Slice> statusBar,
         Optional<Slice> autoBackup,
         Optional<Slice> editorFileCommands,
-        Optional<Slice> controlAppearance) {
+        Optional<Slice> controlAppearance,
+        Optional<Slice> externalAppIntegration) {
     /** Compatibility constructor for evidence created before the distinct Core artifact slice. */
     public HostVerificationEvidence(
             final Slice projectWorkspace,
@@ -51,6 +52,7 @@ public record HostVerificationEvidence(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -65,6 +67,7 @@ public record HostVerificationEvidence(
                 editorModel,
                 Optional.empty(),
                 mainToolbar,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -94,6 +97,7 @@ public record HostVerificationEvidence(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -111,6 +115,7 @@ public record HostVerificationEvidence(
         autoBackup = Objects.requireNonNull(autoBackup, "autoBackup");
         editorFileCommands = Objects.requireNonNull(editorFileCommands, "editorFileCommands");
         controlAppearance = Objects.requireNonNull(controlAppearance, "controlAppearance");
+        externalAppIntegration = Objects.requireNonNull(externalAppIntegration, "externalAppIntegration");
         if (clipMask.isPresent()) {
             requireSameHostArtifact(projectWorkspace, clipMask.orElseThrow());
         }
@@ -147,6 +152,9 @@ public record HostVerificationEvidence(
         if (controlAppearance.isPresent()) {
             requireSameHostArtifact(projectWorkspace, controlAppearance.orElseThrow());
         }
+        if (externalAppIntegration.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, externalAppIntegration.orElseThrow());
+        }
     }
 
     private static void requireSameHostArtifact(final Slice project, final Slice candidate) {
@@ -177,6 +185,7 @@ public record HostVerificationEvidence(
     public static HostVerificationEvidence projectOnly(final Slice projectWorkspace) {
         return new HostVerificationEvidence(
                 projectWorkspace,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -237,7 +246,8 @@ public record HostVerificationEvidence(
                 statusBar,
                 autoBackup,
                 Optional.empty(),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -264,7 +274,8 @@ public record HostVerificationEvidence(
                 statusBar,
                 autoBackup,
                 Optional.empty(),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -291,7 +302,8 @@ public record HostVerificationEvidence(
                 statusBar,
                 autoBackup,
                 Optional.empty(),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -318,7 +330,8 @@ public record HostVerificationEvidence(
                 statusBar,
                 autoBackup,
                 Optional.empty(),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -345,7 +358,8 @@ public record HostVerificationEvidence(
                 statusBar,
                 autoBackup,
                 Optional.empty(),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -372,7 +386,8 @@ public record HostVerificationEvidence(
                 statusBar,
                 autoBackup,
                 Optional.empty(),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -399,7 +414,8 @@ public record HostVerificationEvidence(
                 statusBar,
                 autoBackup,
                 Optional.empty(),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -426,7 +442,8 @@ public record HostVerificationEvidence(
                 statusBar,
                 autoBackup,
                 Optional.empty(),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -453,7 +470,8 @@ public record HostVerificationEvidence(
                 Optional.of(Objects.requireNonNull(statusBar, "statusBar")),
                 autoBackup,
                 Optional.empty(),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -480,7 +498,8 @@ public record HostVerificationEvidence(
                 statusBar,
                 Optional.of(Objects.requireNonNull(autoBackupSlice, "autoBackup")),
                 Optional.empty(),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -508,7 +527,8 @@ public record HostVerificationEvidence(
                 statusBar,
                 autoBackup,
                 Optional.of(Objects.requireNonNull(slice, "editorFileCommands")),
-                controlAppearance);
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -536,7 +556,37 @@ public record HostVerificationEvidence(
                 statusBar,
                 autoBackup,
                 editorFileCommands,
-                Optional.of(Objects.requireNonNull(slice, "controlAppearance")));
+                Optional.of(Objects.requireNonNull(slice, "controlAppearance")),
+                externalAppIntegration);
+    }
+
+    /**
+     * Returns a copy that also carries the external-application integration slice.
+     *
+     * <p>The slice pins the {@code com/live2d/cubism/doc/webSocket/*} members the typed
+     * external-application commands replay. That package does not exist before Cubism 5.1.00,
+     * so binding it separately keeps a host without it from withdrawing the whole top menu.</p>
+     *
+     * @param slice the verified external-application integration slice
+     * @return a copy with the external-application integration slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingExternalAppIntegration(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                controlAppearance,
+                Optional.of(Objects.requireNonNull(slice, "externalAppIntegration")));
     }
 
     /**
