@@ -7,18 +7,6 @@
       "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/selector/EditorModelInstanceReadSelectorContract.java: RenderType.ONION_SKIN_FOR_MODELING enum member is absent on these exact jars (verified via javap on every 5.0.x/5.1.x/5.2.x reference); the member first appears on 5.3.00."
     },
     {
-      "path": "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java",
-      "evidence": "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java: Literal version table derived from verification records; the set names the reviewed versions this surface admits."
-    },
-    {
-      "path": "runtime/src/main/java/dev/turboism/adapter/cubism/filechooser/FileChooserHistoryHostProfile.java",
-      "evidence": "runtime/src/main/java/dev/turboism/adapter/cubism/filechooser/FileChooserHistoryHostProfile.java: Task-scoped host profile pin for the exact-host file-chooser validation lane."
-    },
-    {
-      "path": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/image/AtlasTileBboxTarget.java",
-      "evidence": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/image/AtlasTileBboxTarget.java: Optimization target pin table derived from verification records; the transform is admitted on exactly these reviewed versions."
-    },
-    {
       "path": "runtime/src/main/java/dev/turboism/mapping/verification/EditorModelRuntimeScope.java",
       "evidence": "runtime/src/main/java/dev/turboism/mapping/verification/EditorModelRuntimeScope.java: Selects the optional 5.3.03 validation-candidate runtime scope; not an admission set (see monotonicity exception)."
     },

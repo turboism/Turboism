@@ -118,6 +118,45 @@ val checkDraftPackMetadata by tasks.registering(Exec::class) {
 
 // One release-table gate owns R1–R4. Materialization is a shared prerequisite for
 // Exec gates below; no host process is needed for these checks.
+/*
+ * The three SDK command enums are the admission authority the top-menu adapter consults, so
+ * their reviewed-version sets must be a rendering of verified evidence, not a second copy.
+ * The generator reads the reviewed release table, the artifact-verified command boundaries and
+ * the file-command selector records; --check fails on any hand edit. A new reviewed release or
+ * a corrected boundary flows through regeneration without editing a Java file.
+ */
+val checkCommandTables by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Fails when an SDK command version table drifts from its verified evidence."
+    workingDir(rootDir)
+    inputs.files(
+        "scripts/generate_command_tables.py",
+        "scripts/materialize_verification_records.py",
+        "scripts/preview/reviewed_host_artifacts.py",
+        "compatibility/cubism/reviewed-releases.json",
+        "compatibility/cubism/version-boundaries.json",
+        "compatibility/cubism/verification-src/editor-file-commands.json",
+        "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java",
+        "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorParameterizedCommand.java",
+        "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"
+    )
+    VerificationStamps.apply(this)
+    commandLine("python3", "scripts/generate_command_tables.py", "--check", "--root", rootDir.absolutePath)
+}
+
+val checkCommandTablesSelfTest by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Self-test for the SDK command version-table renderer."
+    workingDir(rootDir)
+    inputs.files(
+        "scripts/generate_command_tables.py",
+        "scripts/test/test_generate_command_tables.py",
+        "scripts/test/reviewed_releases_fixture.py"
+    )
+    VerificationStamps.apply(this)
+    commandLine("python3", "-m", "unittest", "-v", "scripts.test.test_generate_command_tables")
+}
+
 val checkReviewedReleases by tasks.registering(Exec::class) {
     group = "verification"
     description = "Checks reviewed release integrity, patch closure, literal bans and task coverage."

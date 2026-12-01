@@ -45,6 +45,36 @@ final class AtlasTileBboxTransformerTest {
     }
 
     @Test
+    void reviewedTableNamesTheReviewedClassOfEveryRelease() {
+        final java.util.Map<String, String> reviewed = new java.util.LinkedHashMap<>();
+        for (final var artifact : dev.turboism.mapping.verification.ReviewedHostArtifacts.all()) {
+            final String version = dev.turboism.mapping.verification.ReviewedHostArtifacts.cubismVersionOf(artifact)
+                    .orElseThrow();
+            reviewed.put(
+                    version,
+                    version.compareTo("5.3.00") >= 0
+                            ? "com/live2d/util/f/g"
+                            : version.compareTo("5.0.03") < 0 ? "com/live2d/util/d/g" : "com/live2d/util/e/g");
+        }
+        assertEquals(21, reviewed.size());
+        assertEquals(
+                new java.util.LinkedHashSet<>(reviewed.values()),
+                java.util.Arrays.stream(AtlasTileBboxTarget.REVIEWED)
+                        .map(AtlasTileBboxTarget::internalName)
+                        .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new)),
+                "every reviewed class family must stay a candidate");
+        for (final String internalName : reviewed.values()) {
+            assertNotNull(AtlasTileBboxTarget.reviewed(internalName), internalName);
+        }
+        assertEquals("5.3.00-5.3.05", F_G.hostLabel());
+        assertEquals("5.0.03-5.2.03", E_G.hostLabel());
+        assertEquals(
+                "5.0.00-5.0.02",
+                AtlasTileBboxTarget.reviewed("com/live2d/util/d/g").hostLabel());
+        assertNull(AtlasTileBboxTarget.reviewed("com/live2d/util/c/g"));
+    }
+
+    @Test
     void keepsTransformDiagnosticsOffHostConsoleAndReplaysPremainRecords() throws Exception {
         final PrintStream originalErr = System.err;
         final PrintStream originalOut = System.out;

@@ -552,7 +552,8 @@
         "5.3.01",
         "5.3.02",
         "5.3.03",
-        "5.3.04"
+        "5.3.04",
+        "5.3.05"
       ],
       "reason": "Command was dropped in Cubism 5.3 (present through 5.2.03).",
       "source": "feature-gap audit class (a)"
@@ -1634,7 +1635,8 @@
         "5.3.01",
         "5.3.02",
         "5.3.03",
-        "5.3.04"
+        "5.3.04",
+        "5.3.05"
       ],
       "reason": "5.0\u20135.2 command id renamed to SHOW_LABEL_COPY_DIALOG in Cubism 5.3.00.",
       "source": "official-feature-timeline + bytecode verification",
