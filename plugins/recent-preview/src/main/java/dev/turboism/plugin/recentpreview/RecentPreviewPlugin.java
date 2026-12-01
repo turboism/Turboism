@@ -77,8 +77,8 @@ public final class RecentPreviewPlugin implements CubismPlugin {
      * never start inside this window: it runs on the EDT and can freeze canvas interaction
      * for seconds on heavy models.
      */
-    private static final long ACTIVE_INPUT_NANOS =
-            java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(SAVE_IDLE_MILLIS);
+    private static final long ACTIVE_INPUT_NANOS = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(SAVE_IDLE_MILLIS);
+
     private static final long EDITING_INPUT_MASK = AWTEvent.MOUSE_EVENT_MASK
             | AWTEvent.MOUSE_MOTION_EVENT_MASK
             | AWTEvent.MOUSE_WHEEL_EVENT_MASK
