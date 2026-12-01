@@ -44,6 +44,8 @@ member devCheck checkThrowableContainment
 member devCheck checkValidationToolsSync
 member devCheck checkPythonLint
 member devCheck checkCompatibilityMatrix
+member devCheck checkCommandTables
+member devCheck checkCommandTablesSelfTest
 member devCheck checkShellLint
 # rule checkShellLint owner="via:devCheck" harm="shell errors break installation or host validation"
 # rule checkShellLintRequiresShellcheck owner="via:devCheck" harm="missing shellcheck or ignored lint findings silently admit broken shell scripts" implementation="checkShellLint; scripts/dev/selftest-shell-lint.sh"
