@@ -35,6 +35,7 @@ public final class ScriptEngineInstaller {
         this.powershell = powershell;
     }
 
+    /** @return the download service when the Windows installation provides the engine helper */
     public static Optional<ScriptEngineInstaller> discover() {
         final String configuredHome = System.getProperty(TURBOISM_HOME);
         final String windowsRoot = System.getenv(SYSTEM_ROOT);
@@ -54,6 +55,12 @@ public final class ScriptEngineInstaller {
                 : Optional.empty();
     }
 
+    /**
+     * Starts or reuses the manual engine download for this installation.
+     *
+     * @return the helper process exit code when installation ends
+     * @throws IOException if the helper process cannot start
+     */
     public synchronized CompletableFuture<Integer> install() throws IOException {
         if (active != null && !active.isDone()) {
             return active;
