@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.atlas.cache;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -61,6 +62,11 @@ final class ParallelAtlasPageScheduler implements AtlasPageScheduler {
                 if (firstFailure == null) {
                     firstFailure = failed.getCause() != null ? failed.getCause() : failed;
                     cancelRemaining(futures);
+                }
+            } catch (final CancellationException cancelled) {
+                // A cancelled sibling must never hide the first real failure.
+                if (firstFailure == null) {
+                    firstFailure = cancelled;
                 }
             }
         }

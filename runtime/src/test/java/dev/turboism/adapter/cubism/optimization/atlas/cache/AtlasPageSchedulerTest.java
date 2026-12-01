@@ -6,12 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -113,6 +118,63 @@ final class AtlasPageSchedulerTest {
             assertEquals(boom, thrown);
         } finally {
             pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void cancelledSiblingDoesNotMaskFirstFailure() {
+        final IllegalStateException boom = new IllegalStateException("worker boom");
+        final CompletableFuture<Void> failed = new CompletableFuture<>();
+        failed.completeExceptionally(boom);
+        final CompletableFuture<Void> cancelled = new CompletableFuture<>();
+        cancelled.cancel(false);
+        final ParallelAtlasPageScheduler scheduler =
+                new ParallelAtlasPageScheduler(new ReplayExecutor(failed, cancelled));
+        final IllegalStateException thrown =
+                assertThrows(IllegalStateException.class, () -> scheduler.runPages(List.of(() -> {}, () -> {})));
+        assertEquals(boom, thrown);
+    }
+
+    /** Replays prepared futures so a cancelled sibling is reachable without thread timing. */
+    private static final class ReplayExecutor extends AbstractExecutorService {
+
+        private final Deque<Future<?>> futures;
+
+        ReplayExecutor(final Future<?>... futures) {
+            this.futures = new ArrayDeque<>(List.of(futures));
+        }
+
+        @Override
+        public Future<?> submit(final Runnable task) {
+            return futures.remove();
+        }
+
+        @Override
+        public void execute(final Runnable command) {
+            throw new UnsupportedOperationException("ReplayExecutor only supports submit");
+        }
+
+        @Override
+        public void shutdown() {}
+
+        @Override
+        public List<Runnable> shutdownNow() {
+            return List.of();
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return false;
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return false;
+        }
+
+        @Override
+        public boolean awaitTermination(final long timeout, final TimeUnit unit) {
+            return true;
         }
     }
 
