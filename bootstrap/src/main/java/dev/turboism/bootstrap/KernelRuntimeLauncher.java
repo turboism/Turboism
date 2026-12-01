@@ -192,6 +192,7 @@ final class KernelRuntimeLauncher {
                 extractContract(home, resolution, "ui-main-toolbar"),
                 extractContract(home, resolution, "ui-embedded-panel"),
                 extractContract(home, resolution, "ui-top-menu"),
+                extractContract(home, resolution, "editor-file-commands"),
                 extractContract(home, resolution, "ui-bounding-box-overlay"),
                 Optional.ofNullable(extractContract(home, resolution, "ui-status-bar")),
                 Optional.ofNullable(extractContract(home, resolution, "clipmask")),

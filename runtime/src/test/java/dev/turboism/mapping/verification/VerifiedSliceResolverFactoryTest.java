@@ -22,6 +22,7 @@ class VerifiedSliceResolverFactoryTest {
             Map.entry(SliceRegistry.CLIP_MASK, "clipmask"),
             Map.entry(SliceRegistry.CONTROL_APPEARANCE, "ui-control-appearance"),
             Map.entry(SliceRegistry.CORE_PUBLIC_API, "core-model-read"),
+            Map.entry(SliceRegistry.EDITOR_FILE_COMMANDS, "editor-file-commands"),
             Map.entry(SliceRegistry.EDITOR_MODEL, "editor-model"),
             Map.entry(SliceRegistry.EMBEDDED_PANEL, "ui-embedded-panel"),
             Map.entry(SliceRegistry.MAIN_TOOLBAR, "ui-main-toolbar"),

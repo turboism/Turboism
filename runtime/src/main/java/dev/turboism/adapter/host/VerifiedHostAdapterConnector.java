@@ -63,6 +63,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final MainToolbarResolverFactory mainToolbarResolverFactory;
     private final EmbeddedPanelResolverFactory embeddedPanelResolverFactory;
     private final TopMenuResolverFactory topMenuResolverFactory;
+    private final EditorFileCommandsResolverFactory editorFileCommandsResolverFactory;
     private final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory;
     private final EditorUiPluginResourceRegistry editorUiPluginResources;
     private final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter;
@@ -456,6 +457,10 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.editorUiActionRouter = editorUiActionRouter;
         this.embeddedPanelActivation = embeddedPanelActivation;
         this.topMenuResolverFactory = topMenuResolverFactory;
+        // Typed file commands bind their own record so a host that lacks the unrelated
+        // top-menu selectors still admits save and open.
+        this.editorFileCommandsResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_FILE_COMMANDS.resolverFactory());
         this.panelTabMenus = new dev.turboism.ui.panel.PanelTabMenuCoordinator();
         this.dockMaintenance = Objects.requireNonNull(dockMaintenance, "dockMaintenance");
         this.appearanceProviderFactory = Objects.requireNonNull(appearanceProviderFactory, "appearanceProviderFactory");
@@ -561,10 +566,12 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final ToolbarMaterial toolbar = toolbarMaterial(evidence);
             final PanelMaterial panel = panelMaterialFactory.create(evidence);
             final TopMenuMaterial topMenu = topMenuMaterial(evidence);
+            final VerifiedMemberResolver fileCommands = editorFileCommandsResolver(evidence);
             final OverlayMaterial overlay = optionalOverlayMaterial(evidence);
             if (toolbar == null
                     && panel == null
                     && topMenu == null
+                    && fileCommands == null
                     && overlay == null
                     && workspace == null
                     && textureAtlasProvider == null
@@ -585,6 +592,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     toolbar,
                     panel,
                     topMenu,
+                    fileCommands,
                     overlay,
                     appearanceProvider,
                     core,
@@ -799,6 +807,15 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                 contract.adapterSliceId())));
     }
 
+    private VerifiedMemberResolver editorFileCommandsResolver(final HostVerificationEvidence evidence)
+            throws Exception {
+        if (evidence.editorFileCommands().isEmpty() || editorFileCommandsResolverFactory == null) {
+            return null;
+        }
+        return editorFileCommandsResolverFactory.create(
+                evidence.editorFileCommands().orElseThrow());
+    }
+
     private OverlayMaterial overlayMaterial(final HostVerificationEvidence evidence) throws Exception {
         if (evidence.boundingBoxOverlayButton().isEmpty()
                 || boundingBoxOverlayResolverFactory == null
@@ -837,6 +854,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final ToolbarMaterial toolbar,
             final PanelMaterial panel,
             final TopMenuMaterial topMenu,
+            final VerifiedMemberResolver fileCommands,
             final OverlayMaterial overlay,
             final AppearanceHostProvider appearanceProvider,
             final RuntimeCoreModelBackend core,
@@ -965,10 +983,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     // selector to rebuild model instances after the native scale helper
                     // deletes its temporary rotation source; the top-menu slice cannot
                     // resolve editor-model aliases on its own.
-                    return topMenu == null
-                            ? dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable()
-                            : new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
-                                    topMenu.resolver(), resolver);
+                    if (topMenu == null && fileCommands == null) {
+                        return dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable();
+                    }
+                    return new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
+                            topMenu == null ? null : topMenu.resolver(), resolver, fileCommands);
                 }
 
                 @Override
@@ -1458,6 +1477,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
     @FunctionalInterface
     interface TopMenuResolverFactory {
+        VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface EditorFileCommandsResolverFactory {
         VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
     }
 }

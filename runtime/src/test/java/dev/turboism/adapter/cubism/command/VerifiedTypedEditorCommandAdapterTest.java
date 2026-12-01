@@ -438,22 +438,24 @@ class VerifiedTypedEditorCommandAdapterTest {
     }
 
     @Test
-    void openIsUnsupportedOutsideTheRecordedRelease() throws Exception {
-        Path model = Files.writeString(temporary.resolve("model.cmo3"), "fixture");
-        FakeHost host = new FakeHost();
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+    void openIsAdmittedOnEveryReviewedRelease() throws Exception {
+        for (String version : List.of("5.0.00", "5.1.02", "5.2.03", "5.3.05")) {
+            Path model = Files.writeString(temporary.resolve("model-" + version + ".cmo3"), "fixture");
+            FakeHost host = new FakeHost();
+            VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver(version));
 
-        assertEquals(
-                EditorCommandResult.Status.UNSUPPORTED_VERSION,
-                adapter.execute(new ResolvedEditorFileCommand(
-                                EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
-                        .status(),
-                "the ui-top-menu record scopes the first-open selector to one reviewed release");
-        assertTrue(host.fileOps.opened.isEmpty(), "no host mutation for the unadmitted OPEN");
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    adapter.execute(new ResolvedEditorFileCommand(
+                                    EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
+                            .status(),
+                    "the file-command record pins the first-open selector on " + version);
+            assertEquals(List.of(model.toFile()), host.fileOps.opened);
+        }
     }
 
     @Test
-    void openWithoutTheRecordedSelectorIsUnavailableAndNeverThrows() throws Exception {
+    void openWithoutItsRecordedSelectorIsUnavailableAndNeverThrows() throws Exception {
         Path model = Files.writeString(temporary.resolve("unrecorded.cmo3"), "fixture");
         FakeHost host = new FakeHost();
         VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
@@ -466,6 +468,23 @@ class VerifiedTypedEditorCommandAdapterTest {
                         .status(),
                 "an alias the verified plan does not carry closes the command instead of failing");
         assertTrue(host.fileOps.opened.isEmpty(), "no host mutation for an unresolvable alias");
+    }
+
+    @Test
+    void fileCommandsUseTheFileCommandRecordNotTheTopMenuRecord() throws Exception {
+        // A host whose top-menu record was refused still saves and opens: the file commands bind
+        // the dedicated record, which pins only the app-controller and document selectors.
+        Path model = Files.writeString(temporary.resolve("split.cmo3"), "fixture");
+        FakeHost host = new FakeHost();
+        VerifiedEditorCommandAdapter adapter =
+                new VerifiedEditorCommandAdapter(null, host.resolver("5.0.00"), host.resolver("5.0.00"));
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
+                        .status());
+        assertEquals(Set.of(), adapter.available(), "menu commands stay unavailable without the top-menu record");
     }
 
     @Test
@@ -806,6 +825,14 @@ class VerifiedTypedEditorCommandAdapterTest {
             String host = internal(FakeApp.class);
             selectors.add(StaticSelector.staticMethod(
                     "cubism.ui-top-menu.app-controller.instance",
+                    host,
+                    "instance",
+                    "()L" + host + ";",
+                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            // The typed file commands bind the dedicated file-command record, which pins the same
+            // app-controller instance under its own alias.
+            selectors.add(StaticSelector.staticMethod(
+                    "cubism.editor-command.file.app-controller.instance",
                     host,
                     "instance",
                     "()L" + host + ";",

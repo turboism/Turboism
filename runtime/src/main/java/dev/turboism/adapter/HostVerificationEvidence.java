@@ -26,7 +26,8 @@ public record HostVerificationEvidence(
         Optional<Slice> boundingBoxOverlayButton,
         Optional<Slice> workspaceControl,
         Optional<Slice> statusBar,
-        Optional<Slice> autoBackup) {
+        Optional<Slice> autoBackup,
+        Optional<Slice> editorFileCommands) {
     /** Compatibility constructor for evidence created before the distinct Core artifact slice. */
     public HostVerificationEvidence(
             final Slice projectWorkspace,
@@ -47,6 +48,7 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -61,6 +63,7 @@ public record HostVerificationEvidence(
                 editorModel,
                 Optional.empty(),
                 mainToolbar,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -86,6 +89,7 @@ public record HostVerificationEvidence(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -101,6 +105,7 @@ public record HostVerificationEvidence(
         workspaceControl = Objects.requireNonNull(workspaceControl, "workspaceControl");
         statusBar = Objects.requireNonNull(statusBar, "statusBar");
         autoBackup = Objects.requireNonNull(autoBackup, "autoBackup");
+        editorFileCommands = Objects.requireNonNull(editorFileCommands, "editorFileCommands");
         if (clipMask.isPresent()) {
             requireSameHostArtifact(projectWorkspace, clipMask.orElseThrow());
         }
@@ -130,6 +135,9 @@ public record HostVerificationEvidence(
         }
         if (autoBackup.isPresent()) {
             requireSameHostArtifact(projectWorkspace, autoBackup.orElseThrow());
+        }
+        if (editorFileCommands.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, editorFileCommands.orElseThrow());
         }
     }
 
@@ -161,6 +169,7 @@ public record HostVerificationEvidence(
     public static HostVerificationEvidence projectOnly(final Slice projectWorkspace) {
         return new HostVerificationEvidence(
                 projectWorkspace,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -217,7 +226,8 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty());
     }
 
     /**
@@ -242,7 +252,8 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty());
     }
 
     /**
@@ -267,7 +278,8 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty());
     }
 
     /**
@@ -292,7 +304,8 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty());
     }
 
     /**
@@ -317,7 +330,8 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty());
     }
 
     /**
@@ -342,7 +356,8 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty());
     }
 
     /**
@@ -367,7 +382,8 @@ public record HostVerificationEvidence(
                 Optional.of(Objects.requireNonNull(slice, "boundingBoxOverlayButton")),
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty());
     }
 
     /**
@@ -392,7 +408,8 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 Optional.of(Objects.requireNonNull(slice, "workspaceControl")),
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty());
     }
 
     /**
@@ -417,7 +434,8 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 Optional.of(Objects.requireNonNull(statusBar, "statusBar")),
-                autoBackup);
+                autoBackup,
+                Optional.empty());
     }
 
     /**
@@ -442,7 +460,35 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                Optional.of(Objects.requireNonNull(autoBackupSlice, "autoBackup")));
+                Optional.of(Objects.requireNonNull(autoBackupSlice, "autoBackup")),
+                Optional.empty());
+    }
+
+    /**
+     * Returns a copy that also carries the verified typed file-command slice.
+     *
+     * <p>The slice pins only the app-controller, view-context and document selectors that the
+     * typed file commands replay, so a host without the unrelated top-menu selectors still
+     * admits save and open.</p>
+     *
+     * @param slice the verified typed file-command slice
+     * @return a copy with the typed file-command slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingEditorFileCommands(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                Optional.of(Objects.requireNonNull(slice, "editorFileCommands")));
     }
 
     /**

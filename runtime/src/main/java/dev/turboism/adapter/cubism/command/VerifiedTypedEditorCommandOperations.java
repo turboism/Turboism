@@ -113,6 +113,7 @@ final class VerifiedTypedEditorCommandOperations {
         static final String FILE_SAVE_SCENE = "cubism.editor-command.file.save-scene";
         static final String FILE_SAVE_MODEL = "cubism.editor-command.file.save-model";
         static final String FILE_OPEN_MODEL = "cubism.editor-command.file.open-model";
+        static final String FILE_APP_INSTANCE = "cubism.editor-command.file.app-controller.instance";
 
         private Aliases() {}
     }
@@ -123,6 +124,7 @@ final class VerifiedTypedEditorCommandOperations {
 
     private final VerifiedMemberResolver resolver;
     private final VerifiedMemberResolver editorModelResolver;
+    private final String appInstanceAlias;
 
     VerifiedTypedEditorCommandOperations(final VerifiedMemberResolver resolver) {
         this(resolver, resolver);
@@ -130,8 +132,21 @@ final class VerifiedTypedEditorCommandOperations {
 
     VerifiedTypedEditorCommandOperations(
             final VerifiedMemberResolver resolver, final VerifiedMemberResolver editorModelResolver) {
+        this(resolver, editorModelResolver, APP_INSTANCE);
+    }
+
+    /**
+     * @param resolver the resolver bound to the record whose selectors this instance replays
+     * @param editorModelResolver the editor-model resolver for instance rebuilds
+     * @param appInstanceAlias the app-controller instance alias the bound record carries
+     */
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
+        this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
     }
 
     EditorCommandResult execute(final EditorParameterizedRequest request) {
@@ -280,7 +295,7 @@ final class VerifiedTypedEditorCommandOperations {
                 Aliases.GRID_SET_RESET,
                 Aliases.GRID_UPDATE_MANAGER,
                 Aliases.GRID_REPAINT_DEFAULT,
-                APP_INSTANCE);
+                appInstanceAlias);
         final Object entity = resolver.readStaticField(Aliases.GRID_ENTITY);
         final Object developerSetting = resolver.readStaticField(Aliases.GRID_DEVELOPER_SETTING);
         // Active-document/edit admission BEFORE the no-op short-circuit: a missing or stale
@@ -410,7 +425,7 @@ final class VerifiedTypedEditorCommandOperations {
                 Aliases.CANVAS_END_EDIT_DEFAULT,
                 Aliases.CANVAS_MARK_DIRTY,
                 Aliases.CANVAS_UNDO,
-                APP_INSTANCE);
+                appInstanceAlias);
         // The scale helper removes a temporary rotation source after its last
         // updateModelInstances call on every reviewed generation: the call trace of
         // ModelHandler.a(CModel,F,GVector2,GVector2,GroupUndo) is identical across
@@ -519,7 +534,7 @@ final class VerifiedTypedEditorCommandOperations {
                 Aliases.CANVAS_MARK_DIRTY,
                 Aliases.CANVAS_UNDO,
                 Aliases.CANVAS_END_EDIT_DEFAULT,
-                APP_INSTANCE);
+                appInstanceAlias);
         final ModelingContext context = new ModelingContext();
         if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -585,7 +600,7 @@ final class VerifiedTypedEditorCommandOperations {
                 .toLowerCase(java.util.Locale.ROOT)
                 .endsWith(".cmo3"))
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
-        requireResolvable(APP_INSTANCE, Aliases.FILE_OPEN_MODEL);
+        requireResolvable(appInstanceAlias, Aliases.FILE_OPEN_MODEL);
         final Object app = appInstance();
         if (app == null) return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
         if (!EditorFileUsePointGuard.admit(command).allowed())
@@ -601,7 +616,7 @@ final class VerifiedTypedEditorCommandOperations {
                 Aliases.FILE_SAVE_SCENE,
                 Aliases.FILE_SAVE_MODEL,
                 Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                APP_INSTANCE);
+                appInstanceAlias);
         final EditorFileUsePointGuard.Result admission = EditorFileUsePointGuard.admit(command);
         if (!admission.allowed()) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
@@ -712,7 +727,7 @@ final class VerifiedTypedEditorCommandOperations {
     }
 
     private Object appInstance() {
-        return resolver.invokeStatic(APP_INSTANCE);
+        return resolver.invokeStatic(appInstanceAlias);
     }
 
     private Object modelingDocument(final Object viewContext) {
