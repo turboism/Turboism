@@ -51,7 +51,7 @@ from pathlib import Path
 
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
 from turboism_dev import class_pins
-from turboism_dev.json_io import dump_json
+from turboism_dev.json_io import dump_json, read_json
 from turboism_dev.paths import repo_root
 
 ROOT = repo_root()
@@ -99,9 +99,23 @@ def _present_members(jar: zipfile.ZipFile, internal_names: set[str]) -> tuple[li
     return present, missing
 
 
+def _folded_table(path: Path, table: dict[str, list[str]]) -> dict:
+    """Return the compact form of ``table``, keeping the authored values block.
+
+    ``values`` names per-version obfuscated owners and members. It is authored
+    data, so a class-list update must not drop it.
+    """
+    folded = class_pins.fold(table)
+    if path.is_file():
+        document = read_json(path)
+        if isinstance(document, dict) and class_pins.VALUES_KEY in document:
+            folded[class_pins.VALUES_KEY] = document[class_pins.VALUES_KEY]
+    return folded
+
+
 def _write_table(path: Path, table: dict[str, list[str]]) -> None:
     """Write the compact form of an expanded table."""
-    class_pins.write(path, class_pins.fold(table))
+    class_pins.write(path, _folded_table(path, table))
 
 
 def _cmd_update(args: argparse.Namespace) -> int:
@@ -139,7 +153,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
             ordered = {version: updated[version] for version in sorted(updated)}
             if args.dry_run:
                 print(f"--- {path} ---")
-                print(dump_json(class_pins.canonical(class_pins.fold(ordered)), indent=2).rstrip("\n"))
+                print(dump_json(class_pins.canonical(_folded_table(path, ordered)), indent=2).rstrip("\n"))
             else:
                 _write_table(path, ordered)
                 print(f"{name}: wrote {len(block)} target(s) for {args.version} -> {path}")

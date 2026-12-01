@@ -6,7 +6,6 @@ import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.ProjectWorkspaceAliases;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.AnimationSnapshot;
@@ -124,18 +123,17 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
     }
 
     @Override
-    public String contractVersion() {
-        return resolver.admittedCubismVersion();
-    }
-
-    @Override
     public String hostVersion() {
         return hostVersion;
     }
 
     @Override
     public boolean supportsProjectWorkspaceRead() {
-        return ReviewedHostArtifacts.reviewedCubismVersions().contains(contractVersion());
+        // The adapter serves both readings behind one probe, so a withheld capability on
+        // either side must withhold the pair: a granted reading alone cannot prove the pair.
+        final java.util.Set<String> unavailable = resolver.unavailableCapabilities();
+        return !unavailable.contains(ProjectWorkspaceAdapter.PROJECT_CAPABILITY_ID)
+                && !unavailable.contains(ProjectWorkspaceAdapter.WORKSPACE_CAPABILITY_ID);
     }
 
     @Override

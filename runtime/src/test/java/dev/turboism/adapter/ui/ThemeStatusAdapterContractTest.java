@@ -46,7 +46,7 @@ class ThemeStatusAdapterContractTest {
 
     @Test
     void themeStatusReadReturnsCapabilityUnavailableWhenHostOmitsCapability() {
-        RecordingHost host = new RecordingHost("5.3.02", false);
+        RecordingHost host = new RecordingHost(false);
         ThemeStatusAdapter adapter = ThemeStatusAdapterImpl.connected(host);
 
         ThemeStatusAdapter.AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
@@ -60,7 +60,7 @@ class ThemeStatusAdapterContractTest {
 
     @Test
     void themeStatusReadDelegatesWhenCapabilityIsAvailable() {
-        RecordingHost host = new RecordingHost("5.3.02", true);
+        RecordingHost host = new RecordingHost(true);
         ThemeStatusAdapter adapter = ThemeStatusAdapterImpl.connected(host);
 
         ThemeStatusAdapter.AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
@@ -73,22 +73,22 @@ class ThemeStatusAdapterContractTest {
     }
 
     @Test
-    void unsupportedHostVersionDoesNotDelegate() {
-        RecordingHost host = new RecordingHost("5.4.0", true);
+    void aWithheldContractCapabilityDoesNotDelegate() {
+        RecordingHost host = new RecordingHost(false);
         ThemeStatusAdapter adapter = ThemeStatusAdapterImpl.connected(host);
 
         ThemeStatusAdapter.AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
 
         assertFalse(result.isAvailable());
         assertEquals(
-                SafeModeDiagnostic.Code.HOST_VERSION_UNSUPPORTED,
+                SafeModeDiagnostic.Code.CAPABILITY_UNAVAILABLE,
                 result.diagnostic().orElseThrow().code());
         assertEquals(0, host.themeDelegations);
     }
 
     @Test
     void cubismReadServiceUsesThemeStatusAdapterAndDoesNotDependOnStatusToolbarAdapter() {
-        RecordingHost host = new RecordingHost("5.3.02", true);
+        RecordingHost host = new RecordingHost(true);
         CubismReadCapabilityServiceImpl service = CubismReadCapabilityServiceTestSupport.withThemeAdapter(
                 new CubismFacadeImpl(projectOnlySource(), projectReadGate()),
                 M12ReadSnapshotSource.EMPTY,
@@ -145,18 +145,11 @@ class ThemeStatusAdapterContractTest {
     }
 
     private static final class RecordingHost implements ThemeStatusAdapter.HostOperations {
-        private final String hostVersion;
         private final boolean supportsThemeStatus;
         private int themeDelegations;
 
-        private RecordingHost(final String hostVersion, final boolean supportsThemeStatus) {
-            this.hostVersion = hostVersion;
+        private RecordingHost(final boolean supportsThemeStatus) {
             this.supportsThemeStatus = supportsThemeStatus;
-        }
-
-        @Override
-        public String hostVersion() {
-            return hostVersion;
         }
 
         @Override

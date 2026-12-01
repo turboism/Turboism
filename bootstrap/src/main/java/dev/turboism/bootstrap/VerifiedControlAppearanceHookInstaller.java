@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap;
 
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.ui.appearance.control.DeformerControlRowAppearanceProvider;
@@ -97,7 +96,7 @@ final class VerifiedControlAppearanceHookInstaller implements AutoCloseable {
             final PaletteAppearanceCoordinator coordinator,
             final LoadedClassIndex loadedClasses) {
         Objects.requireNonNull(resolver, "resolver");
-        if (!supportsStaticProfile(resolver.cubismVersion()) || hostGeneration <= 0) {
+        if (hostGeneration <= 0) {
             throw new IllegalArgumentException("control appearance requires an exact supported active generation");
         }
         final ClassLoader loader = resolver.hostClassLoader();
@@ -237,10 +236,6 @@ final class VerifiedControlAppearanceHookInstaller implements AutoCloseable {
                         loader),
                 coordinator,
                 loadedClasses);
-    }
-
-    static boolean supportsStaticProfile(final String cubismVersion) {
-        return ReviewedVersions.since("5.0.00").contains(cubismVersion);
     }
 
     void install() throws Exception {

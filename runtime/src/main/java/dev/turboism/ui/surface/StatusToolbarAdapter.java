@@ -73,21 +73,13 @@ public interface StatusToolbarAdapter {
     /** The raw host call surface this adapter guards. */
     interface HostOperations {
         /**
-         * @return the host application version string used for the reviewed-version check
+         * @return the host application version string reported in diagnostics
          */
         String hostVersion();
 
         /**
-         * Returns the reviewed mapping generation used by these operations. An
-         * unbound implementation defaults to its declared host version.
-         */
-        default String contractVersion() {
-            return hostVersion();
-        }
-
-        /**
          * @param capability the capability being probed
-         * @return {@code true} when this host exposes it
+         * @return {@code true} when the bound contract admitted this host's capability
          */
         boolean supports(Capability capability);
 

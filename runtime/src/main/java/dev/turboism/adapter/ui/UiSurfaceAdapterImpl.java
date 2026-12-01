@@ -13,8 +13,8 @@ import java.util.function.Supplier;
 /**
  * Default {@link UiSurfaceAdapter}: either a live host binding or a permanent safe mode.
  *
- * <p>Dialog and file-chooser calls are gated per capability on host version and host support, and
- * every host failure is converted into a diagnostic -- an {@link AdapterHostException} into its own
+ * <p>Dialog and file-chooser calls are gated per capability on the bound contract, and every
+ * host failure is converted into a diagnostic -- an {@link AdapterHostException} into its own
  * diagnostic, any other {@link RuntimeException} into a validation failure -- so no host exception
  * reaches the caller.</p>
  */
@@ -28,8 +28,7 @@ public final class UiSurfaceAdapterImpl implements UiSurfaceAdapter {
 
     /**
      * @param host live UI host operations
-     * @return an adapter bound to the given host, still subject to per-call version and capability
-     *     gating
+     * @return an adapter bound to the given host, still subject to per-call capability gating
      * @throws NullPointerException if {@code host} is null
      */
     public static UiSurfaceAdapter connected(final HostOperations host) {
@@ -71,11 +70,6 @@ public final class UiSurfaceAdapterImpl implements UiSurfaceAdapter {
     private <T> AdapterResult<T> callIfSupported(
             final HostOperations operations, final Capability capability, final Function<HostOperations, T> hostCall) {
         try {
-            final Optional<SafeModeDiagnostic> versionDiagnostic =
-                    HostUiVersionCheck.diagnosticFor(capability.id(), operations.hostVersion());
-            if (versionDiagnostic.isPresent()) {
-                return AdapterResult.unavailable(versionDiagnostic.orElseThrow());
-            }
             if (!operations.supports(capability)) {
                 return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(capability.id()));
             }

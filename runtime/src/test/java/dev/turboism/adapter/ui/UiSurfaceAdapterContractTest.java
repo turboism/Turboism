@@ -54,10 +54,15 @@ class UiSurfaceAdapterContractTest {
     }
 
     @Test
-    void unsupportedVersionAndHostFailuresFailClosed() {
-        UiSurfaceAdapter unsupported = UiSurfaceAdapterImpl.connected(new RecordingHost("5.4.0"));
+    void withheldCapabilityAndHostFailuresFailClosed() {
+        UiSurfaceAdapter unsupported = UiSurfaceAdapterImpl.connected(new RecordingHost() {
+            @Override
+            public boolean supports(final UiSurfaceAdapter.Capability capability) {
+                return false;
+            }
+        });
         assertEquals(
-                SafeModeDiagnostic.Code.HOST_VERSION_UNSUPPORTED,
+                SafeModeDiagnostic.Code.CAPABILITY_UNAVAILABLE,
                 unsupported
                         .openDialog(new DialogRequest("d", "D", "B"))
                         .diagnostic()
@@ -83,21 +88,7 @@ class UiSurfaceAdapterContractTest {
     }
 
     private static class RecordingHost implements UiSurfaceAdapter.HostOperations {
-        private final String version;
         private final List<DialogRequest> dialogs = new ArrayList<>();
-
-        private RecordingHost() {
-            this("5.3.02");
-        }
-
-        private RecordingHost(final String version) {
-            this.version = version;
-        }
-
-        @Override
-        public String hostVersion() {
-            return version;
-        }
 
         @Override
         public boolean supports(final UiSurfaceAdapter.Capability capability) {
@@ -129,7 +120,7 @@ class UiSurfaceAdapterContractTest {
         }
 
         @Override
-        public String hostVersion() {
+        public boolean supports(final UiSurfaceAdapter.Capability capability) {
             throw failure;
         }
     }

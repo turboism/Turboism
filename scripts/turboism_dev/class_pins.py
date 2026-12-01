@@ -8,8 +8,12 @@ hook rewrites or reads. Two on-disk shapes carry the same facts:
 
 The compact shape states the shared class list once, so a newly reviewed version
 inherits ``default`` with no edit and no second copy of the same names. The
-legacy shape stays readable because synthetic fixtures and older branches still
-use it.
+legacy shape stays readable because synthetic fixtures and older branches still use it.
+
+A compact table may also carry a ``values`` block: named per-version strings such
+as an obfuscated owner or a rewritten member name. It uses the same
+``default``/``overrides`` compaction, so a hook family reads its obfuscated names
+from the table instead of restating version ranges in Java.
 
 Every reader in ``scripts/`` and ``testing/`` loads tables through this module so
 one validation rule set decides what a table may declare.
@@ -24,7 +28,8 @@ from .json_io import read_json, write_json
 
 DEFAULT_KEY = "default"
 OVERRIDES_KEY = "overrides"
-COMPACT_KEYS = frozenset({DEFAULT_KEY, OVERRIDES_KEY})
+VALUES_KEY = "values"
+COMPACT_KEYS = frozenset({DEFAULT_KEY, OVERRIDES_KEY, VALUES_KEY})
 VERSION_KEY = re.compile(r"^\d+\.\d+\.\d+$")
 
 INDENT = 2
@@ -57,12 +62,66 @@ def _class_list(value: Any, label: str) -> list[str]:
     return result
 
 
+def _value_map(value: Any, label: str) -> dict[str, str]:
+    """Return a validated copy of one named-value block."""
+    if not isinstance(value, dict) or not value:
+        raise ClassPinError(f"{label} must be a non-empty object of named values")
+    result: dict[str, str] = {}
+    for name, entry in value.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ClassPinError(f"{label} names a blank value id")
+        if not isinstance(entry, str) or not entry.strip():
+            raise ClassPinError(f"{label} value '{name}' must be a non-blank string")
+        result[name] = entry
+    return result
+
+
+def expand_values(document: Any, versions: Sequence[str] | None = None) -> dict[str, dict[str, str]]:
+    """Return version -> named values for a compact table that carries a ``values`` block.
+
+    The block uses the same ``default``/``overrides`` compaction as the class
+    lists: an override states the complete value map for the versions it names.
+    A table without the block yields an empty mapping.
+    """
+    if not isinstance(document, dict):
+        raise ClassPinError("top-level object expected")
+    if not is_compact(document) or VALUES_KEY not in document:
+        return {}
+    if versions is None:
+        raise ClassPinError("a compact values block needs the admitted version list")
+    block = document[VALUES_KEY]
+    if not isinstance(block, dict):
+        raise ClassPinError(f"'{VALUES_KEY}' must be an object")
+    unknown = sorted(set(block) - {DEFAULT_KEY, OVERRIDES_KEY})
+    if unknown:
+        raise ClassPinError(f"unknown field(s) {unknown} in '{VALUES_KEY}'")
+    if DEFAULT_KEY not in block:
+        raise ClassPinError(f"'{VALUES_KEY}' requires a 'default' block")
+    defaults = _value_map(block[DEFAULT_KEY], f"'{VALUES_KEY}.{DEFAULT_KEY}'")
+    overrides = block.get(OVERRIDES_KEY, {})
+    if not isinstance(overrides, dict):
+        raise ClassPinError(f"'{VALUES_KEY}.{OVERRIDES_KEY}' must be an object")
+    admitted = [str(version) for version in versions]
+    known = set(admitted)
+    resolved: dict[str, dict[str, str]] = {}
+    for version, entry in overrides.items():
+        if version not in known:
+            raise ClassPinError(f"{VALUES_KEY} override for unadmitted version '{version}'")
+        values = _value_map(entry, f"{VALUES_KEY} override '{version}'")
+        if values == defaults:
+            raise ClassPinError(
+                f"{VALUES_KEY} override '{version}' repeats 'default' and must be removed")
+        resolved[version] = values
+    return {version: resolved.get(version, defaults) for version in admitted}
+
+
 def expand(document: Any, versions: Sequence[str] | None = None) -> dict[str, list[str]]:
     """Return version -> target classes for a compact or legacy flat document.
 
     ``versions`` is the admitted version universe. A compact document needs it to
     resolve which versions inherit ``default``; a legacy flat document is
-    self-describing and ignores it.
+    self-describing and ignores it. A ``values`` block is validated here so one
+    reader decides what a table may declare; use :func:`expand_values` to read it.
     """
     if not isinstance(document, dict):
         raise ClassPinError("top-level object expected")
@@ -93,6 +152,7 @@ def expand(document: Any, versions: Sequence[str] | None = None) -> dict[str, li
             raise ClassPinError(
                 f"override '{version}' repeats 'default' and must be removed")
         resolved[version] = classes
+    expand_values(document, versions)
     return {version: resolved.get(version, defaults) for version in admitted}
 
 
@@ -102,6 +162,8 @@ def fold(document: Any, versions: Sequence[str] | None = None) -> dict[str, Any]
     The most frequent class list becomes ``default``; a tie prefers the newest
     version so a fresh generation carries the shared block. Versions that differ
     stay in ``overrides``, and an all-identical table loses the block entirely.
+    A ``values`` block is carried through unchanged: it is authored data, not a
+    derivation of the class lists.
     """
     flat = expand(document, versions)
     if not flat:
@@ -123,7 +185,21 @@ def fold(document: Any, versions: Sequence[str] | None = None) -> dict[str, Any]
     folded: dict[str, Any] = {DEFAULT_KEY: list(default_key)}
     if overrides:
         folded[OVERRIDES_KEY] = overrides
+    if isinstance(document, dict) and VALUES_KEY in document:
+        folded[VALUES_KEY] = document[VALUES_KEY]
     return folded
+
+
+def load_values(path: Path | str, versions: Sequence[str] | None = None) -> dict[str, dict[str, str]]:
+    """Read a target-class file and return its expanded version -> named values map."""
+    try:
+        document = read_json(path)
+    except (OSError, ValueError) as failure:
+        raise ClassPinError(f"{path}: unreadable JSON: {failure}") from failure
+    try:
+        return expand_values(document, versions)
+    except ClassPinError as failure:
+        raise ClassPinError(f"{path}: {failure}") from failure
 
 
 def load(path: Path | str, versions: Sequence[str] | None = None) -> dict[str, list[str]]:
@@ -153,6 +229,15 @@ def canonical(document: Mapping[str, Any]) -> dict[str, Any]:
         ordered[OVERRIDES_KEY] = {
             version: list(overrides[version]) for version in sorted(overrides)
         }
+    values = document.get(VALUES_KEY)
+    if isinstance(values, Mapping):
+        block: dict[str, Any] = {DEFAULT_KEY: dict(values[DEFAULT_KEY])}
+        value_overrides = values.get(OVERRIDES_KEY) or {}
+        if value_overrides:
+            block[OVERRIDES_KEY] = {
+                version: dict(value_overrides[version]) for version in sorted(value_overrides)
+            }
+        ordered[VALUES_KEY] = block
     return ordered
 
 

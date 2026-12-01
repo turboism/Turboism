@@ -15,10 +15,6 @@
       "evidence": "runtime/src/main/java/dev/turboism/adapter/cubism/filechooser/FileChooserHistoryHostProfile.java: Task-scoped host profile pin for the exact-host file-chooser validation lane."
     },
     {
-      "path": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/uniform/UniformLocationLifecycleTransformer.java",
-      "evidence": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/uniform/UniformLocationLifecycleTransformer.java: Optimization target pin table derived from verification records; the transform is admitted on exactly these reviewed versions."
-    },
-    {
       "path": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/image/AtlasTileBboxTarget.java",
       "evidence": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/image/AtlasTileBboxTarget.java: Optimization target pin table derived from verification records; the transform is admitted on exactly these reviewed versions."
     },

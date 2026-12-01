@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
@@ -28,6 +29,11 @@ class UniformLocationLifecycleTransformerTest {
     private static long ended;
     private static boolean failCallbacks;
     private static final Path ARTIFACT = Path.of("reviewed.jar").toAbsolutePath();
+    /** Reviewed generation the synthetic reference bodies are modelled on. */
+    private static final String EDITOR_VERSION = ReviewedHostArtifacts.CUBISM_5_3_03_VERSION;
+    /** Shader error-query owner that generation resolves from the reviewed table. */
+    private static final String ERROR_OWNER =
+            UniformLocationLifecycleTransformer.Role.ERROR.ownerForVersion(EDITOR_VERSION);
 
     public static long begin(Object frame) {
         begins++;
@@ -168,10 +174,55 @@ class UniformLocationLifecycleTransformerTest {
      * composed shape is registered — the elision variant is only admitted when
      * the observed body is the exact composed output.
      */
+    /**
+     * The shader error-query owner each reviewed generation resolved to while the transformer
+     * still branched on version ranges. The reviewed table must resolve the same owner, and the
+     * table must stay the only place that names it.
+     */
+    private static final java.util.Map<String, String> RECORDED_ERROR_OWNERS = java.util.Map.ofEntries(
+            java.util.Map.entry("5.0.00", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.0.01", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.0.02", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.0.03", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.0.04", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.0.05", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.0.06", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.1.00", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.1.01", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.1.02", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.1.03", "com/live2d/graphics3d/shader/w"),
+            java.util.Map.entry("5.2.00", "com/live2d/graphics3d/shader/y"),
+            java.util.Map.entry("5.2.01", "com/live2d/graphics3d/shader/y"),
+            java.util.Map.entry("5.2.02", "com/live2d/graphics3d/shader/y"),
+            java.util.Map.entry("5.2.03", "com/live2d/graphics3d/shader/y"),
+            java.util.Map.entry("5.3.00", "com/live2d/graphics3d/shader/A"),
+            java.util.Map.entry("5.3.01", "com/live2d/graphics3d/shader/A"),
+            java.util.Map.entry("5.3.02", "com/live2d/graphics3d/shader/A"),
+            java.util.Map.entry("5.3.03", "com/live2d/graphics3d/shader/A"),
+            java.util.Map.entry("5.3.04", "com/live2d/graphics3d/shader/A"),
+            java.util.Map.entry("5.3.05", "com/live2d/graphics3d/shader/A"));
+
+    @Test
+    void everyReviewedVersionResolvesTheRecordedErrorOwner() {
+        assertEquals(ReviewedHostArtifacts.all().size(), RECORDED_ERROR_OWNERS.size());
+        for (final java.util.Map.Entry<String, String> entry : RECORDED_ERROR_OWNERS.entrySet()) {
+            final String version = entry.getKey();
+            assertEquals(
+                    entry.getValue(), UniformLocationLifecycleTransformer.Role.ERROR.ownerForVersion(version), version);
+            assertEquals(
+                    "com/live2d/cubism/view/gl/SGFramework/g",
+                    UniformLocationLifecycleTransformer.Role.FRAME.ownerForVersion(version),
+                    version);
+        }
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> UniformLocationLifecycleTransformer.Role.ERROR.ownerForVersion("5.4.00"));
+    }
+
     @Test
     void officialBodyWithRegisteredComposedShapeIsByteIdentical() throws Exception {
         Loader loader = new Loader();
-        ClassWriter writer = empty(UniformLocationLifecycleTransformer.Role.ERROR.owner(), false);
+        ClassWriter writer = empty(ERROR_OWNER, false);
         MethodVisitor method =
                 writer.visitMethod(Opcodes.ACC_PUBLIC, "a", "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I", null, null);
         method.visitCode();
@@ -185,15 +236,13 @@ class UniformLocationLifecycleTransformerTest {
         ProtectionDomain domain =
                 new ProtectionDomain(new CodeSource(ARTIFACT.toUri().toURL(), (Certificate[]) null), null);
         var plain = new UniformLocationLifecycleTransformer(
-                loader, ARTIFACT, reference, UniformLocationLifecycleTransformer.Role.ERROR);
-        byte[] nativeOutput = plain.transform(
-                null, loader, UniformLocationLifecycleTransformer.Role.ERROR.owner(), null, domain, reference);
+                loader, ARTIFACT, reference, UniformLocationLifecycleTransformer.Role.ERROR, EDITOR_VERSION);
+        byte[] nativeOutput = plain.transform(null, loader, ERROR_OWNER, null, domain, reference);
         assertNotNull(nativeOutput, plain.failure());
         var admitted = new UniformLocationLifecycleTransformer(
-                loader, ARTIFACT, reference, UniformLocationLifecycleTransformer.Role.ERROR);
+                loader, ARTIFACT, reference, UniformLocationLifecycleTransformer.Role.ERROR, EDITOR_VERSION);
         admitted.acceptComposedShape("a", java.util.List.of("op:87", "op:3"));
-        byte[] composedRegistered = admitted.transform(
-                null, loader, UniformLocationLifecycleTransformer.Role.ERROR.owner(), null, domain, reference);
+        byte[] composedRegistered = admitted.transform(null, loader, ERROR_OWNER, null, domain, reference);
         assertNotNull(composedRegistered, admitted.failure());
         assertArrayEquals(
                 nativeOutput,
@@ -208,7 +257,7 @@ class UniformLocationLifecycleTransformerTest {
     @Test
     void composedBodyWithoutLoadableReceiverIsRejected() throws Exception {
         Loader loader = new Loader();
-        String owner = UniformLocationLifecycleTransformer.Role.ERROR.owner();
+        String owner = ERROR_OWNER;
         ClassWriter writer = empty(owner, false);
         MethodVisitor method =
                 writer.visitMethod(Opcodes.ACC_PUBLIC, "a", "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I", null, null);
@@ -224,7 +273,7 @@ class UniformLocationLifecycleTransformerTest {
         writer.visitEnd();
         byte[] reference = writer.toByteArray();
         var transformer = new UniformLocationLifecycleTransformer(
-                loader, ARTIFACT, reference, UniformLocationLifecycleTransformer.Role.ERROR);
+                loader, ARTIFACT, reference, UniformLocationLifecycleTransformer.Role.ERROR, EDITOR_VERSION);
         transformer.acceptComposedShape("a", java.util.List.of("op:87", "op:3"));
         ProtectionDomain domain =
                 new ProtectionDomain(new CodeSource(ARTIFACT.toUri().toURL(), (Certificate[]) null), null);
@@ -246,7 +295,7 @@ class UniformLocationLifecycleTransformerTest {
                 elidedWriter.toByteArray(), owner, "a", "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I");
         assertNotNull(shape);
         var gated = new UniformLocationLifecycleTransformer(
-                loader, ARTIFACT, reference, UniformLocationLifecycleTransformer.Role.ERROR);
+                loader, ARTIFACT, reference, UniformLocationLifecycleTransformer.Role.ERROR, EDITOR_VERSION);
         gated.acceptComposedShape("a", shape);
         assertNull(gated.transform(null, loader, owner, null, domain, elidedWriter.toByteArray()));
         assertNotNull(gated.failure());
@@ -409,7 +458,7 @@ class UniformLocationLifecycleTransformerTest {
                 if (queryFailure != null) throw queryFailure;
                 return 1282;
             });
-            String owner = role.owner();
+            String owner = role.ownerForVersion(EDITOR_VERSION);
             ClassWriter writer = empty(owner, false);
             if (role == UniformLocationLifecycleTransformer.Role.ERROR) {
                 MethodVisitor method = writer.visitMethod(
@@ -427,7 +476,7 @@ class UniformLocationLifecycleTransformerTest {
                     new ProtectionDomain(new CodeSource(ARTIFACT.toUri().toURL(), (Certificate[]) null), null);
             byte[] input = reference;
             UniformLocationLifecycleTransformer transformer =
-                    new UniformLocationLifecycleTransformer(loader, ARTIFACT, reference, role);
+                    new UniformLocationLifecycleTransformer(loader, ARTIFACT, reference, role, EDITOR_VERSION);
             if (elided) {
                 var target = dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTarget.of(
                                 dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_3_03)

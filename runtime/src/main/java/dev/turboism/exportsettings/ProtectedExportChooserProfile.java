@@ -32,6 +32,12 @@ public record ProtectedExportChooserProfile(
         StaticSelector gatedContinuation,
         StaticSelector gatedChooser) {
 
+    /** Catalog slice key the chooser-redirect contract is admitted under. */
+    public static final String ADAPTER_SLICE_ID = "protected-export";
+
+    /** Capability id the chooser-redirect record declares for its orchestration seam. */
+    public static final String CAPABILITY_ID = "cubism.protected-export.orchestration";
+
     /** Alias of the exporter owner class selector. */
     public static final String EXPORTER_OWNER_ALIAS = "cubism.protected-export.exporter.owner";
     /** Alias of the moc3 export continuation selector. */
@@ -131,6 +137,18 @@ public record ProtectedExportChooserProfile(
     public static Optional<ProtectedExportChooserProfile> forArtifact(final HostArtifactDigest artifact) {
         Objects.requireNonNull(artifact, "artifact");
         return Optional.ofNullable(BY_ARTIFACT.get(artifact));
+    }
+
+    /**
+     * Reports whether the reviewed table carries a chooser-redirect profile for a
+     * Cubism version. Profile presence is the whole admission rule, so callers must
+     * not restate the version window as a range.
+     *
+     * @param hostVersion exact Cubism version string, or {@code null}
+     * @return {@code true} only when a reviewed profile exists for that version
+     */
+    public static boolean supportsHostVersion(final String hostVersion) {
+        return hostVersion != null && forReviewedVersion(hostVersion).isPresent();
     }
 
     /**

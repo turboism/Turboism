@@ -420,11 +420,6 @@ class ReadPhysicsScopeCompositionTest {
             return new RuntimeHostAdapters(
                     ThemeStatusAdapterImpl.connected(new ThemeStatusAdapter.HostOperations() {
                         @Override
-                        public String hostVersion() {
-                            return "5.3.02";
-                        }
-
-                        @Override
                         public boolean supportsThemeStatusRead() {
                             return true;
                         }
@@ -436,11 +431,6 @@ class ReadPhysicsScopeCompositionTest {
                         }
                     }),
                     RenderStatusAdapter.Impl.connected(new RenderStatusAdapter.HostOperations() {
-                        @Override
-                        public String hostVersion() {
-                            return "5.3.02";
-                        }
-
                         @Override
                         public boolean supportsRenderStatusRead() {
                             return true;
