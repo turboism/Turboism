@@ -51,9 +51,10 @@ final class AutoMeshGuardHookContributor implements HookContributor {
      * Auto-mesh admission: the ordinary reviewed-runtime gate plus this hook's own exact release
      * requirement.
      *
-     * <p>The shared gate admits every reviewed build, but the funnel and container selectors are
-     * pinned per exact reviewed build. Narrowing here keeps the gate and the capability in
-     * agreement, so an admitted-but-unsupported build never attempts installation.</p>
+     * <p>The shared gate admits every reviewed build, and every reviewed build carries an
+     * auto-mesh funnel profile, so the funnel and container selectors are pinned for every
+     * build the shared gate admits. A build without a reviewed profile is refused when the
+     * installer resolves it from the profile table.</p>
      */
     @Override
     public boolean admitted(final HookEnvironment environment) {
@@ -61,10 +62,7 @@ final class AutoMeshGuardHookContributor implements HookContributor {
     }
 
     static boolean runtimeAdmitted(final String profile, final boolean fullRuntimeAdmission) {
-        return profile != null
-                && fullRuntimeAdmission
-                && ReviewedHostArtifacts.admitsFullRuntime(profile)
-                && AutoMeshHostProfile.supportedHostVersions().contains(profile);
+        return profile != null && fullRuntimeAdmission && ReviewedHostArtifacts.admitsFullRuntime(profile);
     }
 
     @Override

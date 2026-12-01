@@ -151,6 +151,18 @@ public record ExportSettingsHostProfile(
                 windowJDialog);
     }
 
+    /**
+     * Reports whether the reviewed table carries an export-settings profile for a
+     * Cubism version. Profile presence is the whole admission rule, so callers must
+     * not restate the version window as a range.
+     *
+     * @param hostVersion exact Cubism version string, or {@code null}
+     * @return {@code true} only when a reviewed profile exists for that version
+     */
+    public static boolean supportsHostVersion(final String hostVersion) {
+        return hostVersion != null && forReviewedVersion(hostVersion).isPresent();
+    }
+
     /** @return the host versions whose reviewed artifacts carry an export-settings profile */
     public static List<String> supportedHostVersions() {
         final Set<String> supported = ReviewedVersions.since("5.1.00");

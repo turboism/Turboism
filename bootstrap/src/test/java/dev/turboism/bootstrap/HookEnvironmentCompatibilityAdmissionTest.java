@@ -56,6 +56,18 @@ class HookEnvironmentCompatibilityAdmissionTest {
         assertFalse(compatible.hookRuntimeAdmitted(), "unmigrated hooks retain their own gate");
     }
 
+    @Test
+    void capabilityAdmissionReadsTheBoundContractOnly() {
+        final var environment = environment("5.3.03", 503030001, "5.3.03", true);
+        assertTrue(environment.capabilityAdmitted("editor-model", "cubism.editor-model.read"));
+        assertFalse(environment.capabilityAdmitted("editor-model", "cubism.protected-export.orchestration"));
+        assertFalse(environment.capabilityAdmitted("protected-export", "cubism.protected-export.orchestration"));
+        assertFalse(HookEnvironment.builder()
+                .fullRuntimeAdmission(true)
+                .build()
+                .capabilityAdmitted("editor-model", "cubism.editor-model.read"));
+    }
+
     private static HookEnvironment environment(
             final String version, final int build, final String editorSource, final boolean baseAdmitted) {
         final HostArtifactDigest artifact = new HostArtifactDigest(1, "a".repeat(64));
@@ -91,7 +103,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
                         identity.build(),
                         identity.artifact(),
                         true,
-                        Set.of(),
+                        Set.of("cubism.editor-model.read"),
                         Map.of())),
                 List.of(source),
                 "fixture");

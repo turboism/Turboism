@@ -5,6 +5,9 @@ import dev.turboism.mapping.verification.SliceRegistry;
 /** Declarative contributor for the verified control-appearance hook. */
 final class ControlAppearanceHookContributor implements HookContributor {
 
+    /** Catalog slice key the control-appearance record is admitted under. */
+    private static final String CONTROL_APPEARANCE_SLICE_ID = "ui-control-appearance";
+
     @Override
     public String id() {
         return "TURBOISM_CONTROL_APPEARANCE_HOOK";
@@ -22,7 +25,7 @@ final class ControlAppearanceHookContributor implements HookContributor {
 
     @Override
     public boolean admitted(final HookEnvironment environment) {
-        return environment.hookRuntimeAdmitted();
+        return environment.hookRuntimeAdmitted() && environment.sliceAdmitted(CONTROL_APPEARANCE_SLICE_ID);
     }
 
     @Override
@@ -32,7 +35,7 @@ final class ControlAppearanceHookContributor implements HookContributor {
         final var resolver = environment.sliceResolver(
                 SliceRegistry.CONTROL_APPEARANCE.resolverFactory(),
                 "cubism-" + environment.profile() + "-ui-control-appearance.json",
-                "ui-control-appearance");
+                CONTROL_APPEARANCE_SLICE_ID);
         final long generation =
                 runtime.hostAccess().paletteAppearanceCoordinator().hostGeneration();
         final VerifiedControlAppearanceHookInstaller installer =
