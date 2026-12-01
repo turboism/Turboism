@@ -133,7 +133,29 @@ python3 scripts/release/product.py promote \
 The wrapper dispatches `release-github-only.yml` into the
 `production-release` environment. The publisher checks the candidate source,
 run, channel, receipt, file bytes and tag before it publishes the framework.
-Plugin Directory publication requires a separate Plugin release candidate.
+
+Promotion also publishes Plugin Directory content. Before the framework
+publication, the wrapper looks up the plugin candidate of the same source commit.
+A candidate that staged plugin JARs is published first and verified, because the
+publisher then writes the signed catalog. A candidate without staged content
+publishes nothing. A failed, cancelled or expired candidate fails closed, so a
+framework release cannot ship plugin content that never reached the Plugin
+Directory. Pass `--plugins none` only for a deliberate plugin-free release.
+
+The wrapper dispatches the plugin candidate workflow only when the source commit
+has no candidate run yet, which keeps the check mandatory for every release.
+
+A staged plugin candidate can also be published on its own, without a framework
+release:
+
+```bash
+python3 scripts/release/product.py plugins \
+  --run-id <plugin-candidate-run-id> --attempt <successful-attempt> \
+  --source <plugin-candidate-source-sha> --submit
+```
+
+That command dispatches the same publisher with `framework_publish=none`, so only
+the signed Plugin Directory catalog and its JARs change.
 
 Stable remains a final release; Beta is always a prerelease and never GitHub's
 stable latest. The publisher has no channel override: a Beta candidate cannot
