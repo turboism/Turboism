@@ -49,6 +49,7 @@ interface: swing
 **Cubism Editor 版本支持（自动生成）：** 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05（更早版本 Cubism 本身无此功能）.
 完整功能（审核版本）：5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05。
 - 顶部菜单集成 不适用于 5.0.00–5.0.06（更早版本 Cubism 本身无此功能）
+- 编辑器命令可用性 不适用于 5.0.00–5.0.06
 完整矩阵: [compatibility matrix](../../compatibility/cubism/plugins_zh.md)
 <!-- compatibility:end -->
 

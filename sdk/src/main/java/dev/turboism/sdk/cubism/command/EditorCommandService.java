@@ -3,10 +3,26 @@ package dev.turboism.sdk.cubism.command;
 import dev.turboism.sdk.CubismEditor;
 import java.util.Set;
 
-/** Executes the safe typed subset of native Cubism Editor menu operations. */
-@CubismEditor(from = "5.1.00")
+/**
+ * Executes the safe typed subset of native Cubism Editor menu operations.
+ *
+ * <p>The surface has two admission families. Menu and parameterized commands replay the native
+ * menu bar and the canvas, grid and resize selectors of the top-menu record, so they start at the
+ * first release that record covers. File commands replay document and scene selectors that the
+ * {@code editor-file-commands} record pins on every reviewed release, so they start at the first
+ * reviewed release. Each method declares its own floor; no method inherits a wider claim.</p>
+ */
+@CubismEditor
 public interface EditorCommandService {
-    /** Returns the commands the connected host can currently execute; empty when none apply. */
+    /**
+     * Returns the commands the connected host can currently execute; empty when none apply.
+     *
+     * <p>The returned set is read from the native menu bar, so the top-menu record must be
+     * admitted.</p>
+     *
+     * @return the menu commands this host can execute now
+     */
+    @CubismEditor(from = "5.1.00")
     Set<EditorCommand> available();
 
     /**
@@ -16,6 +32,7 @@ public interface EditorCommandService {
      * @return the sanitized result; {@link EditorCommandResult#executed()} reports whether the
      *     host actually applied it
      */
+    @CubismEditor(from = "5.1.00")
     EditorCommandResult execute(EditorCommand command);
 
     /**
@@ -24,6 +41,7 @@ public interface EditorCommandService {
      * @param request the typed file command request
      * @return the sanitized result; non-executed statuses mean nothing was applied
      */
+    @CubismEditor(from = "5.0.00")
     EditorCommandResult execute(EditorFileCommandRequest request);
 
     /**
@@ -32,6 +50,7 @@ public interface EditorCommandService {
      * @param request the typed command request
      * @return the sanitized result; non-executed statuses mean nothing was applied
      */
+    @CubismEditor(from = "5.1.00")
     EditorCommandResult execute(EditorParameterizedRequest request);
 
     /**

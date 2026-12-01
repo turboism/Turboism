@@ -81,7 +81,9 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#settings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#statuses()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#updateSettings()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.command.EditorCommandService` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorCommandService#available()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorCommandService#execute()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorCommandService#execute()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.02–5.3.05 |

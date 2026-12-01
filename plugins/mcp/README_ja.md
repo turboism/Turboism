@@ -47,6 +47,7 @@ interface: swing
 全機能（審査済みバージョン）：5.3.00–5.3.05。
 - 外部編集セッション API（edit()） 対象外 5.0.00–5.1.01（[Cubism 5.1.00 でExternal application integration (WebSocket API)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - トップメニュー統合 対象外 5.0.00–5.0.06（それ以前の Cubism バージョンには機能自体がない）
+- Editor コマンド利用可否 対象外 5.0.00–5.0.06
 - MCP Editor コマンド実行 対象外 5.0.00–5.0.06（それ以前の Cubism バージョンには機能自体がない）
 - MCP Editor コマンド一覧 対象外 5.0.00–5.0.06（それ以前の Cubism バージョンには機能自体がない）
 完全なマトリクス: [compatibility matrix](../../compatibility/cubism/plugins_ja.md)
