@@ -205,21 +205,21 @@ val stageInstallerPayload by tasks.registering {
         if (!graalHost.isDirectory) {
             throw GradleException("Windows Graal host closure is missing: ${graalHost.absolutePath}")
         }
+        val engineManifest = JsonSlurper().parse(file("packaging/windows-installer/script-engine.json")) as Map<*, *>
+        val engineArtifacts = (engineManifest["artifacts"] as List<*>).associate { artifact ->
+            val pin = artifact as Map<*, *>
+            pin["name"].toString() to (pin["bytes"] as Number).toLong()
+        }
+        val baseLibraries = listOf("graal-host-", "sdk-", "jackson-annotations-", "jackson-core-", "jackson-databind-")
+        val resolvedLibraries = graalHost.listFiles()?.toList().orEmpty()
+        if (engineArtifacts.any { (name, size) -> resolvedLibraries.none { it.name == name && it.length() == size } }
+            || baseLibraries.any { prefix -> resolvedLibraries.count { it.name.startsWith(prefix) && it.name.endsWith(".jar") } != 1 }
+            || resolvedLibraries.size != baseLibraries.size + engineArtifacts.size) {
+            throw GradleException("Resolved Windows Graal host closure differs from the optional engine manifest")
+        }
         copy {
-            from(graalHost)
+            from(resolvedLibraries.filterNot { it.name in engineArtifacts })
             into(stage.resolve("graal/lib"))
-        }
-        val requiredGraalLibraries = listOf(
-            "graal-host-", "jackson-annotations-", "jackson-core-", "jackson-databind-",
-            "collections-", "jniutils-", "js-isolate-windows-amd64-community-",
-            "nativebridge-", "nativeimage-", "polyglot-", "truffle-api-", "word-"
-        )
-        val stagedGraalLibraries = stage.resolve("graal/lib").listFiles()?.map { it.name }.orEmpty()
-        val missingGraalLibraries = requiredGraalLibraries.filter { prefix ->
-            stagedGraalLibraries.none { it.startsWith(prefix) && it.endsWith(".jar") }
-        }
-        if (missingGraalLibraries.isNotEmpty()) {
-            throw GradleException("Staged Windows Graal host closure is incomplete: $missingGraalLibraries")
         }
         pluginModuleNames.forEach { module ->
             val jarTask = project(":plugins:$module").tasks.named("jar").get()
@@ -305,9 +305,8 @@ val writeFrameworkPayloadInventory by tasks.registering {
         val policy = JsonSlurper().parse(frameworkUpdateLayout) as Map<*, *>
         val roots = (policy["frameworkRootFiles"] as List<*>).map { it.toString() }
         val stage = payloadDir.get().asFile
-        val closure = project(":graal-host").layout.buildDirectory
-            .dir("windows-preview/graal-host/lib").get().asFile.listFiles()?.toList()
-            ?: throw GradleException("Missing resolved Graal closure")
+        val closure = stage.resolve("graal/lib").listFiles()?.toList()
+            ?: throw GradleException("Missing staged Graal host libraries")
         if (closure.any { !it.isFile || java.nio.file.Files.isSymbolicLink(it.toPath()) || !it.name.endsWith(".jar") }) {
             throw GradleException("Unsafe Graal build output")
         }

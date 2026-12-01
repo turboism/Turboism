@@ -39,7 +39,6 @@ IDENTITY = {
 }
 RUN_ID = "123456"
 RUN_ATTEMPT = 2
-ENGINE_VERSION = "1.0.0"
 POLICY = json.loads(framework_update.POLICY.read_text(encoding="utf-8"))
 ROSTER = [
     line.strip().split(":")[-1]
@@ -173,27 +172,8 @@ class Workspace:
             "graal-host-%s-test-worktree.jar" % VERSION,
         ):
             payload["graal/lib/" + name] = b"lib:" + name.encode("ascii") + b"\n"
-        # The optional script engine is a pinned manifest: both artifacts must exist in staging and
-        # agree with gradle/verification-metadata.xml, exactly as the release shell enforces.
-        engine = {
-            "format": "turboism.optional-script-engine",
-            "schemaVersion": 1,
-            "version": ENGINE_VERSION,
-            "artifacts": [],
-        }
-        for name in (
-            "js-isolate-windows-amd64-community-%s.jar" % ENGINE_VERSION,
-            "truffle-api-%s.jar" % ENGINE_VERSION,
-        ):
-            data = b"engine:" + name.encode("ascii") + b"\n"
-            payload["graal/lib/" + name] = data
-            engine["artifacts"].append(
-                {
-                    "name": name,
-                    "bytes": len(data),
-                    "sha256": hashlib.sha256(data).hexdigest(),
-                }
-            )
+        # Match the release assembler's manifest and dependency verification contract.
+        engine = json.loads((ROOT / "packaging/windows-installer/script-engine.json").read_bytes())
         payload["script-engine.json"] = canonical_bytes(engine) + b"\n"
         pins = "".join(
             '    <artifact name="%s">\n      <sha256 value="%s"/>\n    </artifact>\n'

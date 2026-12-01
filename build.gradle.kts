@@ -110,7 +110,7 @@ tasks.register<Exec>("checkWindowsInstaller") {
 
 tasks.register<Exec>("checkWindowsInstallerPackaging") {
     group = "verification"
-    description = "Exercises the actual thin installer/offline ZIP generators and engine pins."
+    description = "Verifies the standard installer, portable ZIP, and optional engine pins."
     inputs.files(
         "packaging/windows-installer/test-installer-packaging.py",
         fileTree("packaging") { exclude("**/build/**") }

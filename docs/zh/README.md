@@ -50,7 +50,7 @@ Turboism 是面向 **Live2D Cubism Editor** 的运行时增强工具与插件框
 
 ## 安装
 
-安装或更新前请先关闭 Cubism Editor 并备份工程，然后从[最新 GitHub Release](https://github.com/turboism/Turboism/releases/latest) 下载对应文件。标准包已内置全部第一方插件与 GraalJS 离线依赖（如需完整 GraalVM 运行时，可在配置器中按需安装）。
+安装或更新前请先关闭 Cubism Editor 并备份工程，然后从[最新 GitHub Release](https://github.com/turboism/Turboism/releases/latest) 下载对应文件。标准包内置全部第一方插件。如需 GraalJS，请在 Turboism 设置的「性能」页选择「下载 GraalJS」。
 
 当前安装包尚未代码签名，运行前建议先核对 `.sha256` 校验值：
 

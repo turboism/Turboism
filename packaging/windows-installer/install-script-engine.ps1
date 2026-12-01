@@ -5,6 +5,18 @@ param(
     [string]$OfflineSource = ''
 )
 
+$scriptEngineGroups = @{
+    'js-isolate-windows-amd64-community' = 'org/graalvm/js'
+    'truffle-api' = 'org/graalvm/truffle'
+    'polyglot' = 'org/graalvm/polyglot'
+    'collections' = 'org/graalvm/sdk'
+    'jniutils' = 'org/graalvm/sdk'
+    'nativebridge' = 'org/graalvm/sdk'
+    'nativeimage' = 'org/graalvm/sdk'
+    'word' = 'org/graalvm/sdk'
+}
+$legacyScriptEngineArtifacts = @('js-isolate-windows-amd64-community', 'truffle-api')
+
 function Assert-ScriptEngineDirectory {
     param([string]$Path, [switch]$Create)
     if (Test-Path -LiteralPath $Path) {
@@ -40,12 +52,15 @@ function Read-ScriptEngineManifest {
     if ($null -eq $document -or
         (@($document.PSObject.Properties.Name | Sort-Object) -join ',') -cne 'artifacts,format,schemaVersion,version' -or
         $document.format -cne 'turboism.optional-script-engine' -or
-        ($document.schemaVersion -isnot [int] -and $document.schemaVersion -isnot [long]) -or $document.schemaVersion -ne 1 -or
+        ($document.schemaVersion -isnot [int] -and $document.schemaVersion -isnot [long]) -or
+        $document.schemaVersion -notin @(1, 2) -or
         $document.version -isnot [string] -or $document.version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$' -or
-        $document.artifacts -isnot [array] -or $document.artifacts.Count -ne 2) {
+        $document.artifacts -isnot [array]) {
         throw 'Optional script engine manifest schema is invalid'
     }
-    $expected = @('js-isolate-windows-amd64-community-' + $document.version + '.jar'; 'truffle-api-' + $document.version + '.jar')
+    $artifacts = if ($document.schemaVersion -eq 1) { $legacyScriptEngineArtifacts } else { $scriptEngineGroups.Keys }
+    $expected = @($artifacts | ForEach-Object { "$_-$($document.version).jar" })
+    if ($document.artifacts.Count -ne $expected.Count) { throw 'Optional script engine inventory is incomplete' }
     $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($entry in $document.artifacts) {
         if ($null -eq $entry -or
@@ -75,18 +90,15 @@ function Get-TurboismScriptEngineStatus {
         if (Test-Path -LiteralPath $path) { $present++ }
         if (Test-ScriptEngineFile $path $entry) { $verified++ }
     }
-    $status = if ($verified -eq 2) { 'Ready' } elseif ($present -eq 0) { 'Absent' } else { 'Invalid' }
+    $status = if ($verified -eq $manifest.artifacts.Count) { 'Ready' } elseif ($present -eq 0) { 'Absent' } else { 'Invalid' }
     return [pscustomobject]@{ Status=$status; Manifest=$manifest }
 }
 
 function Receive-ScriptEngineArtifact {
     param([string]$Version, [object]$Entry, [string]$Destination)
-    # URLs are derived from the two allowed artifact identities, never supplied
-    # by the manifest. Redirects cannot move a pinned download to another host.
+    # Restrict each artifact to its registered Maven Central group.
     $artifact = $Entry.name.Substring(0, $Entry.name.Length - $Version.Length - 5)
-    # org.graalvm.polyglot supplies the dependency POM; the native isolate JAR
-    # itself is published in org.graalvm.js (as resolved by Gradle).
-    $group = if ($artifact -eq 'truffle-api') { 'org/graalvm/truffle' } else { 'org/graalvm/js' }
+    $group = $scriptEngineGroups[$artifact]
     $url = "https://repo.maven.apache.org/maven2/$group/$artifact/$Version/$($Entry.name)"
     Add-Type -AssemblyName System.Net.Http -ErrorAction Stop
     $handler = [System.Net.Http.HttpClientHandler]::new()

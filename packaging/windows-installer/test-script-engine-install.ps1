@@ -26,6 +26,7 @@ try {
     $source = Join-Path $fixture 'offline jars'
     [void][System.IO.Directory]::CreateDirectory($homePath)
     [void][System.IO.Directory]::CreateDirectory($source)
+    Copy-Item -LiteralPath $helper -Destination $homePath
     $manifest = Join-Path $homePath 'script-engine.json'
     $document = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'script-engine.json')) | ConvertFrom-Json
     foreach ($entry in $document.artifacts) {
@@ -37,16 +38,24 @@ try {
     $utf8 = [System.Text.UTF8Encoding]::new($false)
     $originalManifest = $document | ConvertTo-Json -Depth 6
     [System.IO.File]::WriteAllText($manifest, $originalManifest, $utf8)
-    Assert-Engine ((Get-TurboismScriptEngineStatus -HomePath $homePath).Status -eq 'Absent') 'new thin install reports optional engine absent'
+    Assert-Engine ((Get-TurboismScriptEngineStatus -HomePath $homePath).Status -eq 'Absent') 'new standard install reports optional engine absent'
     . (Join-Path $PSScriptRoot 'cubism-launch-common.ps1')
     [void][System.IO.Directory]::CreateDirectory((Join-Path $homePath 'graal/lib'))
-    [System.IO.File]::WriteAllText((Join-Path $homePath 'graal/lib/graal-host-0.67.0.jar'), 'synthetic base jar')
+    $baseJars = @('graal-host-0.67.0.jar', 'sdk-0.67.0.jar', 'jackson-annotations-2.18.9.jar', 'jackson-core-2.18.9.jar', 'jackson-databind-2.18.9.jar')
+    foreach ($jar in $baseJars) {
+        [System.IO.File]::WriteAllText((Join-Path $homePath ('graal/lib/' + $jar)), 'synthetic base jar')
+    }
     $java = Join-Path $fixture 'fake-java.exe'
     [System.IO.File]::WriteAllText($java, 'synthetic Java, never executed')
     $absentHost = Resolve-TurboismGraalHost -TurboismHome $homePath -PreferredJava $java -WarningAction SilentlyContinue
-    Assert-Engine ($null -eq $absentHost) 'thin package launches without claiming the script host is ready'
+    Assert-Engine ($null -eq $absentHost) 'standard package launches with scripting disabled before download'
     Install-TurboismScriptEngine -HomePath $homePath -OfflineSource $source
     Assert-Engine ((Get-TurboismScriptEngineStatus -HomePath $homePath).Status -eq 'Ready') 'offline dependencies verify before becoming ready'
+    $oldTruffle = 'truffle-api-25.2.3.jar'
+    [System.IO.File]::WriteAllText((Join-Path $homePath ('graal/lib/' + $oldTruffle)), 'obsolete Truffle download')
+    $readyHost = Resolve-TurboismGraalHost -TurboismHome $homePath -PreferredJava $java
+    $resolvedJars = @(($readyHost.ClassPath -split [regex]::Escape([string][IO.Path]::PathSeparator)) | ForEach-Object { Split-Path -Leaf $_ })
+    Assert-Engine (@(Compare-Object -ReferenceObject ($baseJars + @($document.artifacts.name)) -DifferenceObject $resolvedJars).Count -eq 0) 'script host loads only its base libraries and pinned engine jars'
     foreach ($entry in $document.artifacts) {
         $installed = Join-Path (Join-Path $homePath 'graal/lib') $entry.name
         Assert-Engine ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -ieq $entry.sha256) ('exact installed SHA-256: ' + $entry.name)

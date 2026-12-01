@@ -3,6 +3,7 @@ package dev.turboism.shell;
 import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.core.net.HttpLinks;
+import dev.turboism.graal.ScriptEngineInstaller;
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.CoreUpdateService;
@@ -56,6 +57,14 @@ import javax.swing.table.TableRowSorter;
 
 /** Runtime-owned core windows; plugins never receive Swing objects. */
 final class CoreWindows implements AutoCloseable {
+    private static final String PERFORMANCE_TAB_ID = "performance";
+    private static final String SCRIPT_ENGINE_LABEL = "settings.script-engine.label";
+    private static final String SCRIPT_ENGINE_DOWNLOAD = "settings.script-engine.download";
+    private static final String SCRIPT_ENGINE_DOWNLOADING = "settings.script-engine.downloading";
+    private static final String SCRIPT_ENGINE_INSTALLED = "settings.script-engine.installed";
+    private static final String SCRIPT_ENGINE_FAILED = "settings.script-engine.failed";
+    private static final int INSTALL_SUCCEEDED = 0;
+    private final Optional<ScriptEngineInstaller> scriptEngineInstaller = ScriptEngineInstaller.discover();
     private final PluginLocalization i18n;
     private final RuntimeSettingsService settings;
     private final SettingsContributionSource settingsContributions;
@@ -475,6 +484,9 @@ final class CoreWindows implements AutoCloseable {
             PendingSection activeSection = null;
             java.util.function.BooleanSupplier cubismJvmSave = null;
             int row = nextRow(outer);
+            if (PERFORMANCE_TAB_ID.equals(tab.id()) && scriptEngineInstaller.isPresent()) {
+                addScriptEngineDownload(owner, outer, row++, scriptEngineInstaller.orElseThrow());
+            }
             for (SettingsSnapshot.Entry entry : tab.contributions()) {
                 final SettingsControl control = entry.contribution().control();
                 if (STARTUP_TAB_ID.equals(tab.id())
@@ -549,6 +561,33 @@ final class CoreWindows implements AutoCloseable {
     java.util.function.BooleanSupplier renderControl(
             final JDialog owner, final JPanel panel, final int row, final SettingsControl control) {
         return renderControl(owner, panel, row, control, null, null);
+    }
+
+    private void addScriptEngineDownload(
+            final JDialog owner, final JPanel panel, final int row, final ScriptEngineInstaller installer) {
+        final JLabel label = new JLabel(text(SCRIPT_ENGINE_LABEL));
+        final JButton download = new JButton(text(SCRIPT_ENGINE_DOWNLOAD));
+        download.addActionListener(ignored -> {
+            try {
+                final var completion = installer.install();
+                download.setEnabled(false);
+                download.setText(text(SCRIPT_ENGINE_DOWNLOADING));
+                completion.whenComplete((exitCode, failure) -> CoreDialogs.onEdt(() -> {
+                    download.setText(text(SCRIPT_ENGINE_DOWNLOAD));
+                    download.setEnabled(true);
+                    if (!closed.get() && owner.isDisplayable()) {
+                        final boolean installed = failure == null && exitCode == INSTALL_SUCCEEDED;
+                        CoreDialogs.message(
+                                owner,
+                                text(SCRIPT_ENGINE_LABEL),
+                                text(installed ? SCRIPT_ENGINE_INSTALLED : SCRIPT_ENGINE_FAILED));
+                    }
+                }));
+            } catch (IOException failure) {
+                CoreDialogs.message(owner, text(SCRIPT_ENGINE_LABEL), text(SCRIPT_ENGINE_FAILED));
+            }
+        });
+        add(panel, row, label, download);
     }
 
     private void flushSection(

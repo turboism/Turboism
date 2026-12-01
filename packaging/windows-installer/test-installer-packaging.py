@@ -167,11 +167,6 @@ def synthetic_test() -> None:
                 for locale in ("en", "zh_Hans", "ja", "ko"):
                     archive.writestr("META-INF/turboism/i18n/messages_" + locale + ".properties", "plugin.name=" + module + "\nplugin.description=synthetic fixture\n")
         manifest = json.loads((PACKAGE / "script-engine.json").read_text(encoding="utf-8"))
-        for entry in manifest["artifacts"]:
-            path = stage / "graal/lib" / entry["name"]
-            path.write_bytes(("synthetic " + entry["name"]).encode())
-            entry["bytes"] = path.stat().st_size
-            entry["sha256"] = digest(path)
         (stage / "script-engine.json").write_text(json.dumps(manifest))
         # The production generator also pins the manual manifest against
         # Gradle's verification metadata; point it at a synthetic mirror of the
@@ -185,14 +180,14 @@ def synthetic_test() -> None:
                 for entry in manifest["artifacts"])
             + "</components></verification-metadata>",
             encoding="utf-8")
-        for name in ("sdk-0.67.0.jar", "graal-host-0.67.0.jar", "polyglot-25.2.4.jar"):
+        for name in ("sdk-0.67.0.jar", "graal-host-0.67.0.jar", "jackson-core-2.18.9.jar"):
             (stage / "graal/lib" / name).write_bytes(b"synthetic base library")
         _, generated = generate(stage, work, verification)
         assert_compile_sources(generated)
         core = (generated / "payload-core.sha256").read_text(encoding="utf-8")
         extractor = (generated / "payload-extract.nsh").read_text(encoding="utf-8-sig")
         for entry in manifest["artifacts"]:
-            assert entry["name"] in core and entry["name"] in extractor, "standard EXE must embed the verified offline engine"
+            assert entry["name"] not in core and entry["name"] not in extractor, "standard EXE must omit the optional engine"
         assert "graal/lib/sdk-0.67.0.jar" in core and "graal/lib/graal-host-0.67.0.jar" in core
         assert "install-script-engine.ps1" in core and "script-engine.json" in core
         readme_dir = generated / "plugin-readmes"
@@ -206,7 +201,7 @@ def synthetic_test() -> None:
         subprocess.run([sys.executable, "-", str(stage), str(standard), "0.67.0"], input=production_blocks()[1], text=True, encoding="utf-8", check=True)
         with zipfile.ZipFile(standard) as archive:
             for entry in manifest["artifacts"]:
-                assert archive.read("graal/lib/" + entry["name"]) == (stage / "graal/lib" / entry["name"]).read_bytes()
+                assert "graal/lib/" + entry["name"] not in archive.namelist()
             assert any(name.startswith("plugins/") for name in archive.namelist())
             assert "graal/lib/sdk-0.67.0.jar" in archive.namelist()
             assert json.loads(archive.read("installed-build.json"))["variant"] == "full"
@@ -216,7 +211,7 @@ def synthetic_test() -> None:
         verifier = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(verifier)
         shutil.copy2(standard, work / "turboism-0.67.0.zip")
-        verifier.verify_bundled_engine(work, "0.67.0", stage)
+        verifier.verify_optional_engine(work, "0.67.0", stage)
         bad = stage / "graal/lib" / manifest["artifacts"][1]["name"]
         bad.write_bytes(b"tampered library")
         failed = False
@@ -224,8 +219,8 @@ def synthetic_test() -> None:
             generate(stage, work, verification)
         except subprocess.CalledProcessError:
             failed = True
-        assert failed, "packaging must reject a staging file that differs from its download pin"
-        print("INSTALLER_PACKAGING_PASS: standard plugins, SDK/base and offline engine verified, tampered pin rejected")
+        assert failed, "packaging must reject optional engine files in staging"
+        print("INSTALLER_PACKAGING_PASS: standard plugins, SDK, and optional engine policy verified")
 
 
 def repack(source: Path, output: Path, version: str) -> None:

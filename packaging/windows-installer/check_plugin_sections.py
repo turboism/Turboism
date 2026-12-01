@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import argparse
 import difflib
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -69,7 +68,7 @@ SYNTHETIC_STAGE_FILES = (
     "EULA.ko.txt",
     "config.template.json",
 )
-SYNTHETIC_BASE_LIBRARIES = ("sdk-0.0.0.jar", "graal-host-0.0.0.jar", "polyglot-0.0.0.jar")
+SYNTHETIC_BASE_LIBRARIES = ("sdk-0.0.0.jar", "graal-host-0.0.0.jar", "jackson-core-2.18.9.jar")
 
 
 def fail(message: str) -> "NoReturn":  # noqa: F821 - string annotation keeps py3.10 compatibility
@@ -142,17 +141,12 @@ def synthesize_stage(repo: Path, stage: Path, work: Path) -> str:
         (stage / name).write_text(f"synthetic {name}", encoding="utf-8")
 
     script_engine = json.loads((DEFAULT_PACKAGE / "script-engine.json").read_text(encoding="utf-8"))
-    for entry in script_engine["artifacts"]:
-        path = stage / "graal" / "lib" / entry["name"]
-        path.write_bytes(f"synthetic {entry['name']}".encode("utf-8"))
-        entry["bytes"] = path.stat().st_size
-        entry["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
     (stage / "script-engine.json").write_text(json.dumps(script_engine), encoding="utf-8")
     for name in SYNTHETIC_BASE_LIBRARIES:
         (stage / "graal" / "lib" / name).write_bytes(b"synthetic base library")
 
     # The production generator pins script-engine.json against Gradle's dependency
-    # verification metadata; mirror the recomputed digests so that check stays active.
+    # verification metadata; mirror the manifest pins so validation stays active.
     verification = work / "verification-metadata.xml"
     verification.write_text(
         "<verification-metadata><components>"

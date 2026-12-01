@@ -8,9 +8,10 @@ Cubism shortcuts load Turboism; that option can be unchecked during
 installation. The operation is hash-guarded, idempotent, and restored on
 uninstall.
 
-Bundled JavaScript engine
+Optional JavaScript engine
 --------------------------
-Both standard packages include the complete offline GraalJS engine. A compatible GraalVM runtime is installed separately through the configurator.
+To install GraalJS, select Download GraalJS under Turboism Settings → Performance.
+Install a compatible GraalVM runtime through the configurator if required.
 
 1. Directory layout
 -------------------
@@ -41,8 +42,7 @@ Both standard packages include the complete offline GraalJS engine. A compatible
    NSIS reuses the verified results from its middle discovery page; final
    configuration does not rescan drives or rerun version probes. A failed scan
    leaves a framework-only install for later setup. Silent installs run one
-   bounded scan before payload installation; they do not download the optional
-   script engine unless the helper is run separately.
+   bounded scan before payload installation.
 4. The configurator creates one clearly named Start Menu entry per selected
    root, plus a separate - D3D entry when that official D3D BAT exists. Each
    entry carries its exact root and version. The generic launcher never picks
