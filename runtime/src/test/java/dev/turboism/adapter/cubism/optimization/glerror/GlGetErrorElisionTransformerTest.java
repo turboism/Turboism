@@ -310,7 +310,8 @@ public class GlGetErrorElisionTransformerTest {
                 loader,
                 artifact,
                 reference,
-                dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer.Role.ERROR);
+                dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer.Role.ERROR,
+                T5303.version());
         byte[] wrapped = uniform.transform(type.getModule(), loader, OWNER, type, loader.domain, reference);
         assertNotNull(wrapped, uniform.failure());
         var transformer = new GlGetErrorElisionTransformer(loader, artifact, reference, T5303);
@@ -333,7 +334,8 @@ public class GlGetErrorElisionTransformerTest {
                 loader,
                 artifact,
                 reference,
-                dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer.Role.ERROR);
+                dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer.Role.ERROR,
+                T5303.version());
         byte[] elided = elidedMarker(false);
         // Without a registered composed shape the elided body is foreign drift.
         assertNull(uniform.transform(type.getModule(), loader, OWNER, type, loader.domain, elided));
@@ -351,7 +353,8 @@ public class GlGetErrorElisionTransformerTest {
                 loader,
                 artifact,
                 reference,
-                dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer.Role.ERROR);
+                dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer.Role.ERROR,
+                T5303.version());
         second.acceptComposedShape("a", composed);
         assertNull(second.transform(type.getModule(), loader, OWNER, type, loader.domain, elidedMarker(true)));
         assertNotNull(second.failure());

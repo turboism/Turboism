@@ -29,14 +29,25 @@ import org.objectweb.asm.Opcodes;
  * return values and failures remain outside the observer's exception guards.
  */
 public final class UniformLocationLifecycleTransformer implements ClassFileTransformer {
+
+    /** Reviewed target-class table that owns the per-generation owner names. */
+    private static final String TARGET_TABLE_NAME = "uniform-location-lifecycle";
+
+    /** Table value id naming the render-scope owner for a reviewed generation. */
+    private static final String FRAME_OWNER_ID = "frameOwner";
+
+    /** Table value id naming the shader error-query owner for a reviewed generation. */
+    private static final String ERROR_OWNER_ID = "errorOwner";
+
     /** The fixed, individually attested class and method families. */
     public enum Role {
         /** Render scope with cleanup on both normal and exceptional exit. */
-        FRAME("com/live2d/cubism/view/gl/SGFramework/g", Map.of("render3d", "(Lcom/live2d/graphics3d/a;)V")),
+        FRAME(FRAME_OWNER_ID, null, Map.of("render3d", "(Lcom/live2d/graphics3d/a;)V")),
         /** Existing native shader error observation, not an additional query. */
-        ERROR("com/live2d/graphics3d/shader/A", Map.of("a", "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I")),
+        ERROR(ERROR_OWNER_ID, null, Map.of("a", "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I")),
         /** Concrete core and ARB program lifecycle operations used by this host. */
         MUTATIONS(
+                null,
                 "jogamp/opengl/gl4/GL4bcImpl",
                 Map.of(
                         "glLinkProgram",
@@ -51,6 +62,7 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
                         "(J)V")),
         /** Other bundled implementation capable of mutating a shared GLSL program. */
         MUTATIONS_ES(
+                null,
                 "jogamp/opengl/es3/GLES3Impl",
                 Map.of(
                         "glLinkProgram",
@@ -59,17 +71,28 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
                         "(I)V",
                         "glProgramBinary",
                         "(IILjava/nio/Buffer;I)V"));
-        private final String owner;
+        private final String ownerId;
+        private final String bundledOwner;
         private final Map<String, String> methods;
 
-        Role(String owner, Map<String, String> methods) {
-            this.owner = owner;
+        Role(String ownerId, String bundledOwner, Map<String, String> methods) {
+            this.ownerId = ownerId;
+            this.bundledOwner = bundledOwner;
             this.methods = methods;
         }
-        /** Returns the reviewed class internal name. */
+
+        /**
+         * Returns the owner of a bundled third-party role. Editor roles carry no bundled
+         * owner because their internal name is per-version reviewed data.
+         */
         public String owner() {
-            return owner;
+            if (bundledOwner == null) {
+                throw new IllegalStateException(
+                        "an Editor role owner requires a reviewed Editor generation; table id " + ownerId);
+            }
+            return bundledOwner;
         }
+
         /** Returns this role's independently verified exact-version class name. */
         public String owner(HostArtifactDigest editor) {
             return ReviewedHostArtifacts.cubismVersionOf(editor)
@@ -79,15 +102,16 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
 
         /**
          * Returns this role's owner for a declared reviewed version, independent of
-         * the whole-artifact digest.
+         * the whole-artifact digest. The reviewed target-class table declares the
+         * per-generation internal name, so no version range lives here.
          */
         public String ownerForVersion(String editorVersion) {
             if (!supportedEditorVersion(editorVersion)) {
                 throw new IllegalArgumentException("unreviewed uniform lifecycle Editor");
             }
-            if (this != ERROR) return owner;
-            if (isCubism50Or51(editorVersion)) return "com/live2d/graphics3d/shader/w";
-            return isCubism52(editorVersion) ? "com/live2d/graphics3d/shader/y" : owner;
+            return bundledOwner != null
+                    ? bundledOwner
+                    : TargetClassTable.value(TARGET_TABLE_NAME, editorVersion, ownerId);
         }
         /** Returns the fixed target method descriptors. */
         public Map<String, String> methods() {
@@ -162,17 +186,6 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
     public static boolean supportedEditorVersion(String editorVersion) {
         return editorVersion != null
                 && ReviewedHostArtifacts.reviewedCubismVersions().contains(editorVersion);
-    }
-
-    private static boolean isCubism50Or51(String editorVersion) {
-        return editorVersion != null && (editorVersion.startsWith("5.0.") || editorVersion.startsWith("5.1."));
-    }
-
-    private static boolean isCubism52(String editorVersion) {
-        return ReviewedHostArtifacts.CUBISM_5_2_00_VERSION.equals(editorVersion)
-                || ReviewedHostArtifacts.CUBISM_5_2_01_VERSION.equals(editorVersion)
-                || ReviewedHostArtifacts.CUBISM_5_2_02_VERSION.equals(editorVersion)
-                || ReviewedHostArtifacts.CUBISM_5_2_03_VERSION.equals(editorVersion);
     }
 
     /**
@@ -688,6 +701,5 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
         }
     }
 
-    private static final Map<String, List<String>> REVIEWED_CLASSES =
-            TargetClassTable.load("uniform-location-lifecycle");
+    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load(TARGET_TABLE_NAME);
 }
