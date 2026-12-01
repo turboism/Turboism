@@ -14,6 +14,7 @@ from turboism_release.plugin_publication import (
     find_staged_candidate,
     market_artifact_name,
     publication_command,
+    wait_for_publication,
 )
 
 SOURCE_SHA = "4b6fc9778b0d4fc5fdb0c92d5f110ca719a161f0"
@@ -37,13 +38,14 @@ def run_payload(status="completed", conclusion="success", attempt=1, run_id=RUN_
 
 
 class FakeGitHub:
-    def __init__(self, runs, artifacts, transitions=None):
+    def __init__(self, runs, artifacts, transitions=None, run_statuses=None):
         self.runs = list(runs)
         self.artifacts = artifacts
         self.transitions = transitions or []
+        self.run_statuses = list(run_statuses or [])
         self.paths = []
 
-    def api(self, path, **_kwargs):
+    def api(self, path, **kwargs):
         self.paths.append(path)
         if path.startswith("actions/workflows/"):
             if self.transitions:
@@ -51,6 +53,13 @@ class FakeGitHub:
             return {"workflow_runs": self.runs}
         if path.endswith("/artifacts?per_page=100"):
             return {"total_count": len(self.artifacts), "artifacts": self.artifacts}
+        if path.startswith("actions/runs/"):
+            if not self.run_statuses:
+                raise AssertionError("unexpected run status poll " + path)
+            status = self.run_statuses.pop(0)
+            if status is None and kwargs.get("optional"):
+                return None
+            return status
         raise AssertionError("unexpected API path " + path)
 
 
@@ -113,6 +122,24 @@ class PluginPublicationTest(unittest.TestCase):
     def test_dry_run_does_not_wait_for_a_running_candidate(self):
         github = FakeGitHub([run_payload(status="in_progress", conclusion=None)], [artifact()])
         self.assertIsNone(self.resolve(github, settle=False))
+
+    def test_publication_wait_tolerates_a_not_yet_visible_run(self):
+        github = FakeGitHub(
+            [],
+            [],
+            run_statuses=[
+                None,
+                {"status": "in_progress", "conclusion": None},
+                {"status": "completed", "conclusion": "success"},
+            ],
+        )
+        wait_for_publication(github, RUN_ID, sleep=lambda _seconds: None, clock=lambda: 0.0)
+        self.assertEqual(len(github.paths), 3)
+
+    def test_publication_wait_rejects_a_failed_publisher(self):
+        github = FakeGitHub([], [], run_statuses=[{"status": "completed", "conclusion": "failure"}])
+        with self.assertRaises(PluginPublicationError):
+            wait_for_publication(github, RUN_ID, sleep=lambda _seconds: None, clock=lambda: 0.0)
 
     def test_publication_command_publishes_plugins_only(self):
         command = publication_command(RUN_ID, 1, SOURCE_SHA)
