@@ -70,6 +70,281 @@ class MemoryLeakMitigationTest {
         registeredAwtGuard = false;
     }
 
+    /**
+     * Obfuscated owners and members the memory-leak-mitigation table must resolve for every
+     * reviewed release. These are the values the target record held as version-range constants
+     * before the table owned them, captured here so a table edit cannot silently change a hook.
+     */
+    private static final List<String[]> RECORDED_OBFUSCATION = List.of(
+            row(
+                    "5.0.00",
+                    "com/live2d/util/d/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/j",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d"),
+            row(
+                    "5.0.01",
+                    "com/live2d/util/d/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/j",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d"),
+            row(
+                    "5.0.02",
+                    "com/live2d/util/d/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/j",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d"),
+            row(
+                    "5.0.03",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/k",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d"),
+            row(
+                    "5.0.04",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/k",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d"),
+            row(
+                    "5.0.05",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/o",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+            row(
+                    "5.0.06",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/o",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+            row(
+                    "5.1.00",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/p",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+            row(
+                    "5.1.01",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/p",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+            row(
+                    "5.1.02",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/p",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+            row(
+                    "5.1.03",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "w",
+                    "com/live2d/cubism/view/palette/deformer/p",
+                    "p",
+                    "s",
+                    "com/live2d/cubism/doc/model/parts/k",
+                    "com/live2d/cubism/doc/model/parts/j",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+            row(
+                    "5.2.00",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "x",
+                    "com/live2d/cubism/view/palette/deformer/p",
+                    "p",
+                    "q",
+                    "com/live2d/cubism/doc/model/parts/i",
+                    "com/live2d/cubism/doc/model/parts/h",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+            row(
+                    "5.2.01",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "x",
+                    "com/live2d/cubism/view/palette/deformer/p",
+                    "p",
+                    "q",
+                    "com/live2d/cubism/doc/model/parts/i",
+                    "com/live2d/cubism/doc/model/parts/h",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+            row(
+                    "5.2.02",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "x",
+                    "com/live2d/cubism/view/palette/deformer/p",
+                    "p",
+                    "q",
+                    "com/live2d/cubism/doc/model/parts/i",
+                    "com/live2d/cubism/doc/model/parts/h",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+            row(
+                    "5.2.03",
+                    "com/live2d/util/e/m",
+                    "com/live2d/graphics3d/rendering/a",
+                    "y",
+                    "com/live2d/cubism/view/palette/deformer/p",
+                    "q",
+                    "q",
+                    "com/live2d/cubism/doc/model/parts/i",
+                    "com/live2d/cubism/doc/model/parts/h",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+            row(
+                    "5.3.00",
+                    "com/live2d/util/f/n",
+                    "com/live2d/graphics3d/rendering/b",
+                    "y",
+                    "com/live2d/cubism/view/palette/deformer/s",
+                    "q",
+                    "q",
+                    "com/live2d/cubism/doc/model/parts/r",
+                    "com/live2d/cubism/doc/model/parts/q",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+            row(
+                    "5.3.01",
+                    "com/live2d/util/f/n",
+                    "com/live2d/graphics3d/rendering/b",
+                    "y",
+                    "com/live2d/cubism/view/palette/deformer/s",
+                    "q",
+                    "q",
+                    "com/live2d/cubism/doc/model/parts/r",
+                    "com/live2d/cubism/doc/model/parts/q",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+            row(
+                    "5.3.02",
+                    "com/live2d/util/f/n",
+                    "com/live2d/graphics3d/rendering/b",
+                    "y",
+                    "com/live2d/cubism/view/palette/deformer/s",
+                    "q",
+                    "q",
+                    "com/live2d/cubism/doc/model/parts/r",
+                    "com/live2d/cubism/doc/model/parts/q",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+            row(
+                    "5.3.03",
+                    "com/live2d/util/f/n",
+                    "com/live2d/graphics3d/rendering/b",
+                    "y",
+                    "com/live2d/cubism/view/palette/deformer/t",
+                    "q",
+                    "q",
+                    "com/live2d/cubism/doc/model/parts/r",
+                    "com/live2d/cubism/doc/model/parts/q",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+            row(
+                    "5.3.04",
+                    "com/live2d/util/f/n",
+                    "com/live2d/graphics3d/rendering/b",
+                    "y",
+                    "com/live2d/cubism/view/palette/deformer/t",
+                    "r",
+                    "q",
+                    "com/live2d/cubism/doc/model/parts/r",
+                    "com/live2d/cubism/doc/model/parts/q",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+            row(
+                    "5.3.05",
+                    "com/live2d/util/f/n",
+                    "com/live2d/graphics3d/rendering/b",
+                    "y",
+                    "com/live2d/cubism/view/palette/deformer/t",
+                    "r",
+                    "q",
+                    "com/live2d/cubism/doc/model/parts/r",
+                    "com/live2d/cubism/doc/model/parts/q",
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"));
+
+    private static String[] row(final String... values) {
+        return values;
+    }
+
+    @Test
+    void everyReviewedVersionResolvesTheRecordedObfuscationNames() {
+        final Map<String, String[]> expected = new java.util.LinkedHashMap<>();
+        for (final String[] entry : RECORDED_OBFUSCATION) {
+            expected.put(entry[0], entry);
+        }
+        assertEquals(ReviewedHostArtifacts.all().size(), expected.size());
+        for (final MemoryLeakMitigationTarget target : MemoryLeakMitigationTarget.all()) {
+            final String[] entry = expected.get(target.version());
+            assertNotNull(entry, "no recorded obfuscation for " + target.version());
+            assertEquals(entry[1], target.keyRegistryOwner(), target.version());
+            assertEquals(entry[2], target.renderingCacheOwner(), target.version());
+            assertEquals(entry[3], target.partsCloseMethod(), target.version());
+            assertEquals(entry[4], target.deformerPanelOwner(), target.version());
+            assertEquals(entry[5], target.deformerCloseMethod(), target.version());
+            assertEquals(entry[6], target.deformerInitFlagField(), target.version());
+            assertEquals(entry[7], target.partsTraversalOwner(), target.version());
+            assertEquals(entry[8], target.partsNodeOwner(), target.version());
+            assertEquals(
+                    entry[9],
+                    target.staticHolders().stream()
+                            .map(holder -> holder.owner() + "#" + holder.field())
+                            .collect(java.util.stream.Collectors.joining(",")),
+                    target.version());
+        }
+    }
+
+    /** Newest reviewed generation, whose obfuscated names the synthetic host fixtures model. */
+    private static MemoryLeakMitigationTarget modernTarget() {
+        return MemoryLeakMitigationTarget.of(ReviewedHostArtifacts.CUBISM_5_3_04)
+                .orElseThrow();
+    }
+
     @Test
     void everyReviewedArtifactHasAMemoryLeakTargetAndUnknownIsRejected() {
         final List<MemoryLeakMitigationTarget> all = MemoryLeakMitigationTarget.all();
@@ -251,7 +526,7 @@ class MemoryLeakMitigationTest {
         try {
             final SyntheticHost host = weaveAndBootBridge(fakeJar);
 
-            final Class<?> keyRegCls = host.load(MemoryLeakMitigationTarget.KEY_REGISTRY_OWNER_53_PLUS);
+            final Class<?> keyRegCls = host.load(modernTarget().keyRegistryOwner());
             final Map<?, ?> keyRegistry = (Map<?, ?>) keyRegCls.getField("e").get(null);
             final Class<?> docCls = host.load("com/live2d/cubism/doc/modeling/CModelingDocument");
             final Object doc = docCls.getConstructor().newInstance();
@@ -306,7 +581,7 @@ class MemoryLeakMitigationTest {
         final Path fakeJar = Files.createTempFile("memory-leak-deformer", ".jar");
         try {
             final SyntheticHost host = weaveAndBootBridge(fakeJar);
-            final Class<?> keyRegCls = host.load(MemoryLeakMitigationTarget.KEY_REGISTRY_OWNER_53_PLUS);
+            final Class<?> keyRegCls = host.load(modernTarget().keyRegistryOwner());
             final Map<?, ?> keyRegistry = (Map<?, ?>) keyRegCls.getField("e").get(null);
             final Class<?> docCls = host.load(MemoryLeakMitigationTarget.MODELING_DOC_OWNER);
             final Object doc1 = docCls.getConstructor().newInstance();
@@ -327,7 +602,7 @@ class MemoryLeakMitigationTest {
                     .getConstructor()
                     .newInstance();
 
-            final Class<?> panelCls = host.load(MemoryLeakMitigationTarget.DEFORMER_PANEL_OWNER_53_MODERN);
+            final Class<?> panelCls = host.load(modernTarget().deformerPanelOwner());
             final Object panel = panelCls.getConstructor(
                             pack.getClass(),
                             docCls,
@@ -451,8 +726,7 @@ class MemoryLeakMitigationTest {
             assertNull(staleTreeRef.get(), "replaced CDeformerTreeTable must be collectable");
 
             // Closing panel detaches remaining tree KeyListener and resets init flag before reopening.
-            panelCls.getMethod(MemoryLeakMitigationTarget.DEFORMER_CLOSE_METHOD_MODERN)
-                    .invoke(panel);
+            panelCls.getMethod(modernTarget().deformerCloseMethod()).invoke(panel);
             assertEquals(0, keyRegistry.size());
             assertNull(treeField.get(panel));
             assertFalse(initField.getBoolean(panel));
@@ -668,7 +942,7 @@ class MemoryLeakMitigationTest {
 
             // glWrapper.a$b.dispose + glWrapper.a.c() prunes dead rendering/b.c entries and clears wrapper fields.
             final Map<Object, Object> renderMap =
-                    (Map<Object, Object>) host.load(MemoryLeakMitigationTarget.RENDERING_CACHE_OWNER_53_PLUS)
+                    (Map<Object, Object>) host.load(modernTarget().renderingCacheOwner())
                             .getField("c")
                             .get(null);
             final Object deadCtx = ctxCls.getConstructor(boolean.class).newInstance(false);
@@ -814,9 +1088,9 @@ class MemoryLeakMitigationTest {
         final Class<?> artMeshSrcCls = host.load("com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource");
         final Class<?> aliasSrcCls = host.load("com/live2d/cubism/doc/model/alias/CAliasSource");
         final Class<?> modelCls = host.load("com/live2d/cubism/doc/model/CModel");
-        final Class<?> nodeQCls = host.load(MemoryLeakMitigationTarget.PARTS_NODE_OWNER_MODERN);
+        final Class<?> nodeQCls = host.load(modernTarget().partsNodeOwner());
         final Class<?> leafSCls = host.load("com/live2d/cubism/doc/model/parts/s");
-        final Class<?> travCls = host.load(MemoryLeakMitigationTarget.PARTS_TRAVERSAL_OWNER_MODERN);
+        final Class<?> travCls = host.load(modernTarget().partsTraversalOwner());
         final Class<?> srcBaseCls = host.load("com/live2d/cubism/doc/model/ACParameterControllableSource");
 
         final Field localNameField = srcBaseCls.getField("localName");
@@ -2186,7 +2460,7 @@ class MemoryLeakMitigationTest {
             rawClasses.put("com/live2d/cubism/doc/model/parts/s", sCls.toByteArray());
 
             // parts/q
-            final String qOwner = MemoryLeakMitigationTarget.PARTS_NODE_OWNER_MODERN;
+            final String qOwner = modernTarget().partsNodeOwner();
             final ClassWriter qCls = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
             qCls.visit(V17, ACC_PUBLIC, qOwner, null, "java/lang/Object", new String[] {
                 "com/live2d/cubism/doc/model/parts/m"
@@ -2221,7 +2495,7 @@ class MemoryLeakMitigationTest {
             rawClasses.put(qOwner, qCls.toByteArray());
 
             // parts/r with exact tailrec CollectionsKt.drop(1) shape
-            final String rOwner = MemoryLeakMitigationTarget.PARTS_TRAVERSAL_OWNER_MODERN;
+            final String rOwner = modernTarget().partsTraversalOwner();
             final String rDesc =
                     "(ZLjava/util/Set;Lcom/live2d/cubism/doc/model/CModel;ZZLjava/util/List;L" + qOwner + ";)V";
             final ClassWriter rCls = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
@@ -2676,8 +2950,7 @@ class MemoryLeakMitigationTest {
             upd.visitVarInsn(ALOAD, 4);
             upd.visitFieldInsn(
                     PUTFIELD, MemoryLeakMitigationTarget.UI_EVENT_HANDLER_OWNER, "kl", "Ljava/awt/event/KeyListener;");
-            upd.visitFieldInsn(
-                    GETSTATIC, MemoryLeakMitigationTarget.KEY_REGISTRY_OWNER_53_PLUS, "e", "Ljava/util/HashMap;");
+            upd.visitFieldInsn(GETSTATIC, modernTarget().keyRegistryOwner(), "e", "Ljava/util/HashMap;");
             upd.visitVarInsn(ALOAD, 4);
             upd.visitVarInsn(ALOAD, 4);
             upd.visitMethodInsn(
@@ -2699,7 +2972,7 @@ class MemoryLeakMitigationTest {
 
             // y() calls CVBox.removeAll()
             final MethodVisitor closeM =
-                    w.visitMethod(ACC_PUBLIC, MemoryLeakMitigationTarget.PARTS_CLOSE_METHOD_MODERN, "()V", null, null);
+                    w.visitMethod(ACC_PUBLIC, modernTarget().partsCloseMethod(), "()V", null, null);
             closeM.visitCode();
             closeM.visitVarInsn(ALOAD, 0);
             closeM.visitFieldInsn(GETFIELD, owner, "f", "L" + MemoryLeakMitigationTarget.CVBOX_OWNER + ";");
@@ -2821,7 +3094,7 @@ class MemoryLeakMitigationTest {
             dh.visitEnd();
             rawClasses.put(MemoryLeakMitigationTarget.DEFORMER_HANDLER_OWNER, dh.toByteArray());
 
-            final String owner = MemoryLeakMitigationTarget.DEFORMER_PANEL_OWNER_53_MODERN;
+            final String owner = modernTarget().deformerPanelOwner();
             final ClassWriter dp = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
             dp.visit(V17, ACC_PUBLIC, owner, null, "java/lang/Object", null);
             dp.visitField(ACC_PUBLIC, "d", "Lcom/live2d/cubism/pack/CECompletePack;", null, null)
@@ -2939,8 +3212,7 @@ class MemoryLeakMitigationTest {
             upd.visitVarInsn(ALOAD, 3);
             upd.visitFieldInsn(
                     PUTFIELD, MemoryLeakMitigationTarget.UI_EVENT_HANDLER_OWNER, "kl", "Ljava/awt/event/KeyListener;");
-            upd.visitFieldInsn(
-                    GETSTATIC, MemoryLeakMitigationTarget.KEY_REGISTRY_OWNER_53_PLUS, "e", "Ljava/util/HashMap;");
+            upd.visitFieldInsn(GETSTATIC, modernTarget().keyRegistryOwner(), "e", "Ljava/util/HashMap;");
             upd.visitVarInsn(ALOAD, 3);
             upd.visitVarInsn(ALOAD, 3);
             upd.visitMethodInsn(
@@ -2960,8 +3232,8 @@ class MemoryLeakMitigationTest {
             upd.visitMaxs(0, 0);
             upd.visitEnd();
 
-            final MethodVisitor closeM = dp.visitMethod(
-                    ACC_PUBLIC, MemoryLeakMitigationTarget.DEFORMER_CLOSE_METHOD_MODERN, "()V", null, null);
+            final MethodVisitor closeM =
+                    dp.visitMethod(ACC_PUBLIC, modernTarget().deformerCloseMethod(), "()V", null, null);
             closeM.visitCode();
             closeM.visitVarInsn(ALOAD, 0);
             closeM.visitFieldInsn(GETFIELD, owner, "f", "L" + MemoryLeakMitigationTarget.CVBOX_OWNER + ";");

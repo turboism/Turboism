@@ -34,10 +34,21 @@ import java.util.concurrent.ConcurrentHashMap;
  * synthetic fixtures and older branches still use it. Both shapes resolve to the same
  * immutable {@code Map<version, List<className>>}.</p>
  *
+ * <p>A compact table may also carry a {@code values} block: named per-version strings such
+ * as an obfuscated owner or a rewritten member name, using the same
+ * {@code default}/{@code overrides} compaction. A hook family therefore reads its
+ * per-version obfuscation from the table instead of restating version ranges in Java.</p>
+ *
+ * <pre>{@code
+ * { "default": [...], "values": { "default": { "id": "value" },
+ *   "overrides": { "5.0.00": { "id": "value" } } } }
+ * }</pre>
+ *
  * <p>The JSON is parsed with a minimal hand-written reader — no external JSON library is
  * required — that accepts exactly the subset this format uses: a two-level nested object
- * whose leaves are JSON arrays of strings, plus the compact {@code default} array.
- * Malformed input fails closed with an {@link IllegalStateException}.</p>
+ * whose leaves are JSON arrays of strings or JSON string maps, plus the compact
+ * {@code default} blocks. Malformed input fails closed with an
+ * {@link IllegalStateException}.</p>
  *
  * <p>Every hook loads its table during static initialization, so the parsed result is
  * cached per table name: one resource read and one parse per table for the whole JVM
@@ -54,8 +65,11 @@ public final class TargetClassTable {
     /** Compact-shape key naming the versions that deviate from {@link #DEFAULT_KEY}. */
     private static final String OVERRIDES_KEY = "overrides";
 
+    /** Compact-shape key naming the per-version named-value block. */
+    private static final String VALUES_KEY = "values";
+
     /** Parsed tables keyed by resource base name; values are deeply immutable. */
-    private static final Map<String, Map<String, List<String>>> CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, Table> CACHE = new ConcurrentHashMap<>();
 
     private TargetClassTable() {}
 
@@ -70,13 +84,53 @@ public final class TargetClassTable {
      * @throws IllegalStateException if the resource is missing or malformed
      */
     public static Map<String, List<String>> load(final String name) {
+        return table(name).classes();
+    }
+
+    /**
+     * Loads a table and returns the named values one version declares.
+     *
+     * @param name the resource base name, as in {@link #load(String)}
+     * @param version the Cubism Editor version key
+     * @return the declared value ids in file order, empty when the table declares none
+     * @throws IllegalStateException if the resource is missing, malformed, or lacks the version
+     */
+    public static Map<String, String> values(final String name, final String version) {
+        Objects.requireNonNull(version, "version");
+        final Map<String, String> values = table(name).values().get(version);
+        if (values == null) {
+            throw new IllegalStateException("target class table '" + name + "' has no block for version " + version);
+        }
+        return values;
+    }
+
+    /**
+     * Loads a table and returns one named value for one version.
+     *
+     * @param name the resource base name, as in {@link #load(String)}
+     * @param version the Cubism Editor version key
+     * @param id the value id the table declares
+     * @return the declared value
+     * @throws IllegalStateException if the table or the version does not declare {@code id}
+     */
+    public static String value(final String name, final String version, final String id) {
+        Objects.requireNonNull(id, "id");
+        final String value = values(name, version).get(id);
+        if (value == null) {
+            throw new IllegalStateException(
+                    "target class table '" + name + "' has no value '" + id + "' for version " + version);
+        }
+        return value;
+    }
+
+    private static Table table(final String name) {
         Objects.requireNonNull(name, "name");
-        final Map<String, List<String>> cached = CACHE.get(name);
+        final Table cached = CACHE.get(name);
         if (cached != null) {
             return cached;
         }
-        final Map<String, List<String>> parsed = parse(name);
-        final Map<String, List<String>> previous = CACHE.putIfAbsent(name, parsed);
+        final Table parsed = parse(name);
+        final Table previous = CACHE.putIfAbsent(name, parsed);
         return previous != null ? previous : parsed;
     }
 
@@ -97,7 +151,7 @@ public final class TargetClassTable {
         return classes;
     }
 
-    private static Map<String, List<String>> parse(final String name) {
+    private static Table parse(final String name) {
         final String path = RESOURCE_PREFIX + name + RESOURCE_SUFFIX;
         // The distributed agent declares Boot-Class-Path, so its classes (including this
         // one) have no defining loader; the -javaagent jar is also on the system class
@@ -134,10 +188,13 @@ public final class TargetClassTable {
      * <p>A document that names {@code default} or {@code overrides} is compact; every other
      * document is legacy flat and its keys are version labels.</p>
      */
-    private static Map<String, List<String>> parseTable(final String json, final String source) {
+    private static Table parseTable(final String json, final String source) {
         final Document document = parseDocument(json, source);
         if (document.defaultClasses() == null && document.overrides() == null) {
-            return Collections.unmodifiableMap(new LinkedHashMap<>(document.versions()));
+            if (document.values() != null) {
+                throw new IllegalStateException("legacy target class table declares '" + VALUES_KEY + "' in " + source);
+            }
+            return new Table(Collections.unmodifiableMap(new LinkedHashMap<>(document.versions())), Map.of());
         }
         if (document.defaultClasses() == null) {
             throw new IllegalStateException("compact target class table lacks '" + DEFAULT_KEY + "' in " + source);
@@ -150,7 +207,7 @@ public final class TargetClassTable {
     }
 
     /** Expands {@code default} plus {@code overrides} across every reviewed version. */
-    private static Map<String, List<String>> resolveCompact(final Document document, final String source) {
+    private static Table resolveCompact(final Document document, final String source) {
         final List<String> defaults = document.defaultClasses();
         final Map<String, List<String>> overrides = document.overrides() == null ? Map.of() : document.overrides();
         // Reviewed order, oldest first: the resolved map must not depend on the
@@ -171,6 +228,33 @@ public final class TargetClassTable {
             final List<String> classes = overrides.get(version);
             resolved.put(version, classes != null ? classes : defaults);
         }
+        return new Table(Collections.unmodifiableMap(resolved), resolveValues(document, reviewed, source));
+    }
+
+    /** Expands the {@code values} block across every reviewed version. */
+    private static Map<String, Map<String, String>> resolveValues(
+            final Document document, final List<String> reviewed, final String source) {
+        if (document.values() == null) {
+            return Map.of();
+        }
+        final Map<String, String> defaults = document.values();
+        final Map<String, Map<String, String>> overrides =
+                document.valueOverrides() == null ? Map.of() : document.valueOverrides();
+        for (final Map.Entry<String, Map<String, String>> entry : overrides.entrySet()) {
+            if (!reviewed.contains(entry.getKey())) {
+                throw new IllegalStateException("target class table '" + VALUES_KEY + "' override names unreviewed "
+                        + "version '" + entry.getKey() + "' in " + source);
+            }
+            if (entry.getValue().equals(defaults)) {
+                throw new IllegalStateException("target class table '" + VALUES_KEY + "' override '" + entry.getKey()
+                        + "' repeats '" + DEFAULT_KEY + "' in " + source);
+            }
+        }
+        final Map<String, Map<String, String>> resolved = new LinkedHashMap<>();
+        for (final String version : reviewed) {
+            final Map<String, String> values = overrides.get(version);
+            resolved.put(version, values != null ? values : defaults);
+        }
         return Collections.unmodifiableMap(resolved);
     }
 
@@ -189,12 +273,15 @@ public final class TargetClassTable {
         final Map<String, List<String>> versions = new LinkedHashMap<>();
         final Map<String, List<String>> overrides = new LinkedHashMap<>();
         List<String> defaultClasses = null;
+        Map<String, String> defaultValues = null;
+        final Map<String, Map<String, String>> valueOverrides = new LinkedHashMap<>();
         boolean sawDefault = false;
         boolean sawOverrides = false;
+        boolean sawValues = false;
         skipWhitespace(json, pos);
         if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
             pos[0]++;
-            return new Document(versions, null, null);
+            return new Document(versions, null, null, null, null);
         }
         while (true) {
             skipWhitespace(json, pos);
@@ -214,6 +301,14 @@ public final class TargetClassTable {
                 }
                 sawOverrides = true;
                 parseOverrides(json, pos, source, overrides);
+            } else if (VALUES_KEY.equals(key)) {
+                if (sawValues) {
+                    throw new IllegalStateException("duplicate key '" + VALUES_KEY + "' in " + source);
+                }
+                sawValues = true;
+                final ValueBlock block = parseValueBlock(json, pos, source);
+                defaultValues = block.defaults();
+                valueOverrides.putAll(block.overrides());
             } else {
                 if (versions.containsKey(key)) {
                     throw new IllegalStateException("duplicate version key '" + key + "' in " + source);
@@ -231,7 +326,121 @@ public final class TargetClassTable {
             expect(json, pos, ',', source);
         }
         skipWhitespace(json, pos);
-        return new Document(versions, defaultClasses, sawOverrides ? overrides : null);
+        return new Document(
+                versions,
+                defaultClasses,
+                sawOverrides ? overrides : null,
+                sawValues ? defaultValues : null,
+                sawValues ? valueOverrides : null);
+    }
+
+    /**
+     * Parses one {@code values} block: a {@code default} map of named strings plus
+     * per-version override maps that restate the complete set.
+     */
+    private static ValueBlock parseValueBlock(final String json, final int[] pos, final String source) {
+        expect(json, pos, '{', source);
+        Map<String, String> defaults = null;
+        final Map<String, Map<String, String>> overrides = new LinkedHashMap<>();
+        skipWhitespace(json, pos);
+        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
+            pos[0]++;
+            throw new IllegalStateException("'" + VALUES_KEY + "' requires a '" + DEFAULT_KEY + "' block in " + source);
+        }
+        while (true) {
+            skipWhitespace(json, pos);
+            final String key = parseString(json, pos, source);
+            skipWhitespace(json, pos);
+            expect(json, pos, ':', source);
+            skipWhitespace(json, pos);
+            if (DEFAULT_KEY.equals(key)) {
+                if (defaults != null) {
+                    throw new IllegalStateException("duplicate '" + VALUES_KEY + "." + DEFAULT_KEY + "' in " + source);
+                }
+                defaults = parseValueMap(json, pos, source);
+            } else if (OVERRIDES_KEY.equals(key)) {
+                parseValueOverrides(json, pos, source, overrides);
+            } else {
+                throw new IllegalStateException("unknown field '" + key + "' in '" + VALUES_KEY + "' of " + source);
+            }
+            skipWhitespace(json, pos);
+            if (pos[0] >= json.length()) {
+                throw new IllegalStateException("unexpected end of JSON in " + source);
+            }
+            if (json.charAt(pos[0]) == '}') {
+                pos[0]++;
+                break;
+            }
+            expect(json, pos, ',', source);
+        }
+        if (defaults == null) {
+            throw new IllegalStateException("'" + VALUES_KEY + "' requires a '" + DEFAULT_KEY + "' block in " + source);
+        }
+        return new ValueBlock(defaults, overrides);
+    }
+
+    private static void parseValueOverrides(
+            final String json, final int[] pos, final String source, final Map<String, Map<String, String>> overrides) {
+        expect(json, pos, '{', source);
+        skipWhitespace(json, pos);
+        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
+            pos[0]++;
+            return;
+        }
+        while (true) {
+            skipWhitespace(json, pos);
+            final String version = parseString(json, pos, source);
+            skipWhitespace(json, pos);
+            expect(json, pos, ':', source);
+            skipWhitespace(json, pos);
+            if (overrides.containsKey(version)) {
+                throw new IllegalStateException(
+                        "duplicate '" + VALUES_KEY + "' override key '" + version + "' in " + source);
+            }
+            overrides.put(version, parseValueMap(json, pos, source));
+            skipWhitespace(json, pos);
+            if (pos[0] >= json.length()) {
+                throw new IllegalStateException("unexpected end of JSON in " + source);
+            }
+            if (json.charAt(pos[0]) == '}') {
+                pos[0]++;
+                return;
+            }
+            expect(json, pos, ',', source);
+        }
+    }
+
+    private static Map<String, String> parseValueMap(final String json, final int[] pos, final String source) {
+        expect(json, pos, '{', source);
+        final Map<String, String> values = new LinkedHashMap<>();
+        skipWhitespace(json, pos);
+        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
+            pos[0]++;
+            throw new IllegalStateException("a named-value block must not be empty in " + source);
+        }
+        while (true) {
+            skipWhitespace(json, pos);
+            final String id = parseString(json, pos, source);
+            skipWhitespace(json, pos);
+            expect(json, pos, ':', source);
+            skipWhitespace(json, pos);
+            final String value = parseString(json, pos, source);
+            if (id.isBlank() || value.isBlank()) {
+                throw new IllegalStateException("blank named value in " + source);
+            }
+            if (values.put(id, value) != null) {
+                throw new IllegalStateException("duplicate named value '" + id + "' in " + source);
+            }
+            skipWhitespace(json, pos);
+            if (pos[0] >= json.length()) {
+                throw new IllegalStateException("unexpected end of JSON in " + source);
+            }
+            if (json.charAt(pos[0]) == '}') {
+                pos[0]++;
+                return Collections.unmodifiableMap(values);
+            }
+            expect(json, pos, ',', source);
+        }
     }
 
     private static void parseOverrides(
@@ -358,7 +567,25 @@ public final class TargetClassTable {
      * @param versions legacy flat version blocks, empty for a compact document
      * @param defaultClasses the compact {@code default} block, or {@code null} when absent
      * @param overrides the compact {@code overrides} blocks, or {@code null} when absent
+     * @param values the compact {@code values.default} block, or {@code null} when absent
+     * @param valueOverrides the compact {@code values.overrides} blocks, or {@code null} when absent
      */
     private record Document(
-            Map<String, List<String>> versions, List<String> defaultClasses, Map<String, List<String>> overrides) {}
+            Map<String, List<String>> versions,
+            List<String> defaultClasses,
+            Map<String, List<String>> overrides,
+            Map<String, String> values,
+            Map<String, Map<String, String>> valueOverrides) {}
+
+    /** One {@code values} block before it is expanded across the reviewed versions. */
+    private record ValueBlock(Map<String, String> defaults, Map<String, Map<String, String>> overrides) {}
+
+    /**
+     * One resolved table: the per-version class scope plus the per-version named values.
+     *
+     * @param classes version to target classes, in reviewed order
+     * @param values version to named values, in reviewed order; empty when the table
+     *     declares no {@code values} block
+     */
+    private record Table(Map<String, List<String>> classes, Map<String, Map<String, String>> values) {}
 }

@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -12,7 +11,11 @@ import java.util.Set;
 
 /**
  * Defines reviewed host classes, members, and per-version obfuscation mappings for Cubism memory
- * and OpenGL resource leak mitigations across Cubism 5.0.00 through 5.3.05.
+ * and OpenGL resource leak mitigations.
+ *
+ * <p>Every obfuscated owner and member name comes from the reviewed
+ * {@code target-classes/memory-leak-mitigation.json} table, so this record never restates a
+ * version range: adding a reviewed release means adding its table values, not editing Java.</p>
  */
 public record MemoryLeakMitigationTarget(
         HostArtifactDigest digest,
@@ -32,41 +35,34 @@ public record MemoryLeakMitigationTarget(
     /** Target class table resource base name. */
     public static final String TARGET_TABLE_NAME = "memory-leak-mitigation";
 
-    /** All reviewed Cubism versions supported by this mitigation contract. */
-    public static final Set<String> SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
+    /** Every reviewed Cubism version carries this mitigation contract. */
+    public static final Set<String> SUPPORTED_VERSIONS = ReviewedHostArtifacts.reviewedCubismVersions();
 
-    private static final Set<String> EARLY_KEY_REGISTRY_VERSIONS = ReviewedVersions.between("5.0.00", "5.0.02");
-    private static final Set<String> MID_KEY_REGISTRY_VERSIONS = ReviewedVersions.between("5.0.03", "5.2.03");
-    private static final Set<String> PRE_53_RENDERING_CACHE_VERSIONS = ReviewedVersions.between("5.0.00", "5.2.03");
-    private static final Set<String> PARTS_LEGACY_CLOSE_VERSIONS = ReviewedVersions.between("5.0.00", "5.1.03");
-    private static final Set<String> PARTS_MID_CLOSE_VERSIONS = ReviewedVersions.between("5.2.00", "5.2.02");
-    private static final Set<String> PARTS_MID_TRAVERSAL_VERSIONS = ReviewedVersions.between("5.2.00", "5.2.03");
-    private static final Set<String> DEFORMER_50_EARLY_VERSIONS = ReviewedVersions.between("5.0.00", "5.0.02");
-    private static final Set<String> DEFORMER_50_MID_VERSIONS = ReviewedVersions.between("5.0.03", "5.0.04");
-    private static final Set<String> DEFORMER_50_LATE_VERSIONS = ReviewedVersions.between("5.0.05", "5.0.06");
-    private static final Set<String> DEFORMER_51_52_VERSIONS = ReviewedVersions.between("5.1.00", "5.2.03");
-    private static final Set<String> DEFORMER_53_EARLY_VERSIONS = ReviewedVersions.between("5.3.00", "5.3.02");
-    private static final Set<String> DEFORMER_LEGACY_CLOSE_VERSIONS = ReviewedVersions.between("5.0.00", "5.2.02");
-    private static final Set<String> DEFORMER_MID_CLOSE_VERSIONS = ReviewedVersions.between("5.2.03", "5.3.03");
-    private static final Set<String> DEFORMER_LEGACY_INIT_VERSIONS = ReviewedVersions.between("5.0.00", "5.1.03");
-    private static final Set<String> PARAMETER_DIALOG_G_VERSIONS = ReviewedVersions.since("5.0.05");
-    private static final Set<String> SCENE_UI_VERSIONS = ReviewedVersions.since("5.2.00");
-    private static final Set<String> PARAMETER_DIALOG_AF_VERSIONS = ReviewedVersions.since("5.3.00");
+    // ---- Table value ids; the reviewed obfuscated names live in the table, not here ----
+    private static final String KEY_REGISTRY_OWNER = "keyRegistryOwner";
+    private static final String RENDERING_CACHE_OWNER = "renderingCacheOwner";
+    private static final String PARTS_CLOSE_METHOD = "partsCloseMethod";
+    private static final String DEFORMER_PANEL_OWNER = "deformerPanelOwner";
+    private static final String DEFORMER_CLOSE_METHOD = "deformerCloseMethod";
+    private static final String DEFORMER_INIT_FLAG_FIELD = "deformerInitFlagField";
+    private static final String PARTS_TRAVERSAL_OWNER = "partsTraversalOwner";
+    private static final String PARTS_NODE_OWNER = "partsNodeOwner";
+
+    /** Value-id prefix of one static holder spec: {@code owner#field#expectedTypeOwner}. */
+    private static final String STATIC_HOLDER_PREFIX = "staticHolder.";
+
+    /** Separator inside one static holder spec. */
+    private static final String HOLDER_SEPARATOR = "#";
 
     private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load(TARGET_TABLE_NAME);
     private static final Map<HostArtifactDigest, MemoryLeakMitigationTarget> BY_DIGEST = buildByDigest();
     private static final List<MemoryLeakMitigationTarget> ALL = List.copyOf(BY_DIGEST.values());
 
-    // ---- Key listener registry owners ----
-    public static final String KEY_REGISTRY_OWNER_50_EARLY = "com/live2d/util/d/m";
-    public static final String KEY_REGISTRY_OWNER_50_TO_52 = "com/live2d/util/e/m";
-    public static final String KEY_REGISTRY_OWNER_53_PLUS = "com/live2d/util/f/n";
+    // ---- Key listener registry members ----
     public static final String KEY_REGISTRY_MAP_FIELD = "e";
     public static final String KEY_REGISTRY_MAP_DESCRIPTOR = "Ljava/util/HashMap;";
 
-    // ---- Rendering FBO cache owners ----
-    public static final String RENDERING_CACHE_OWNER_PRE_53 = "com/live2d/graphics3d/rendering/a";
-    public static final String RENDERING_CACHE_OWNER_53_PLUS = "com/live2d/graphics3d/rendering/b";
+    // ---- Rendering FBO cache members ----
     public static final String RENDERING_CACHE_LOCK_FIELD = "b";
     public static final String RENDERING_CACHE_MAP_FIELD = "c";
 
@@ -77,9 +73,6 @@ public record MemoryLeakMitigationTarget(
     public static final String PARTS_SET_TREE_METHOD = "a";
     public static final String PARTS_SET_TREE_DESCRIPTOR = "(Lcom/live2d/ui/treeTable/CTreeTable;)V";
     public static final String PARTS_BOOLEAN_PAIR_DESCRIPTOR = "(ZZ)V";
-    public static final String PARTS_CLOSE_METHOD_LEGACY = "w";
-    public static final String PARTS_CLOSE_METHOD_MID = "x";
-    public static final String PARTS_CLOSE_METHOD_MODERN = "y";
     public static final String TREE_TABLE_OWNER = "com/live2d/ui/treeTable/CTreeTable";
     public static final String TREE_TABLE_FIELD = "b";
     public static final String UI_EVENT_HANDLER_OWNER = "com/live2d/ui/m";
@@ -88,20 +81,9 @@ public record MemoryLeakMitigationTarget(
     public static final String REMOVE_ALL_METHOD = "removeAll";
 
     // ---- Deformer palette & tree table ----
-    public static final String DEFORMER_PANEL_OWNER_50_EARLY = "com/live2d/cubism/view/palette/deformer/j";
-    public static final String DEFORMER_PANEL_OWNER_50_MID = "com/live2d/cubism/view/palette/deformer/k";
-    public static final String DEFORMER_PANEL_OWNER_50_LATE = "com/live2d/cubism/view/palette/deformer/o";
-    public static final String DEFORMER_PANEL_OWNER_51_52 = "com/live2d/cubism/view/palette/deformer/p";
-    public static final String DEFORMER_PANEL_OWNER_53_EARLY = "com/live2d/cubism/view/palette/deformer/s";
-    public static final String DEFORMER_PANEL_OWNER_53_MODERN = "com/live2d/cubism/view/palette/deformer/t";
     public static final String DEFORMER_HANDLER_OWNER = "com/live2d/cubism/view/palette/deformer/b";
     public static final String DEFORMER_UPDATE_METHOD = "a";
     public static final String DEFORMER_UPDATE_DESCRIPTOR = "(Z)V";
-    public static final String DEFORMER_CLOSE_METHOD_EARLY = "p";
-    public static final String DEFORMER_CLOSE_METHOD_MID = "q";
-    public static final String DEFORMER_CLOSE_METHOD_MODERN = "r";
-    public static final String DEFORMER_INIT_FLAG_LEGACY = "s";
-    public static final String DEFORMER_INIT_FLAG_MODERN = "q";
 
     // ---- Priority 2: GL VBO, entity, texture & offscreen context lifecycle ----
     public static final String GL_BUFFER_BASE_OWNER = "com/live2d/graphics3d/mesh/a/a";
@@ -139,13 +121,7 @@ public record MemoryLeakMitigationTarget(
             "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c";
     public static final String GL_WRAPPER_DESTROY_METHOD = "c";
 
-    // ---- Parts draw-order traversal owners ----
-    public static final String PARTS_TRAVERSAL_OWNER_LEGACY = "com/live2d/cubism/doc/model/parts/k";
-    public static final String PARTS_NODE_OWNER_LEGACY = "com/live2d/cubism/doc/model/parts/j";
-    public static final String PARTS_TRAVERSAL_OWNER_MID = "com/live2d/cubism/doc/model/parts/i";
-    public static final String PARTS_NODE_OWNER_MID = "com/live2d/cubism/doc/model/parts/h";
-    public static final String PARTS_TRAVERSAL_OWNER_MODERN = "com/live2d/cubism/doc/model/parts/r";
-    public static final String PARTS_NODE_OWNER_MODERN = "com/live2d/cubism/doc/model/parts/q";
+    // ---- Parts draw-order traversal members ----
     public static final String PARTS_TRAVERSAL_METHOD = "a";
     public static final String GL_EVENT_DISPOSE_METHOD = "dispose";
     public static final String GL_EVENT_DISPOSE_DESCRIPTOR = "(Lcom/jogamp/opengl/GLAutoDrawable;)V";
@@ -191,13 +167,6 @@ public record MemoryLeakMitigationTarget(
     // ---- Model / scene static holder specs ----
     public static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
     public static final String SCENE_SOURCE_OWNER = "com/live2d/cubism/doc/animation/CSceneSource";
-
-    private static final String PARTS_DIALOG_HOLDER = "com/live2d/cubism/view/palette/parts/a/a";
-    private static final String APP_UI_HOLDER = "com/live2d/cubism/appCtrlImpl/ui/a/a";
-    private static final String PARAM_DIALOG_G_HOLDER = "com/live2d/cubism/view/palette/parameter/dialog/G";
-    private static final String PARAM_DIALOG_AF_HOLDER = "com/live2d/cubism/view/palette/parameter/dialog/af";
-    private static final String ANIM_UI_HOLDER = "com/live2d/cubism/doc/animation/ui/a";
-    private static final String TIMELINE_UTIL_HOLDER = "com/live2d/cubism/view/palette/timeline/Utils/v";
 
     /**
      * Static field cleared on document close when it holds the closing model or scene source.
@@ -253,24 +222,12 @@ public record MemoryLeakMitigationTarget(
 
     /** Returns the parts draw-order traversal helper class owner for this host version. */
     public String partsTraversalOwner() {
-        if (PARTS_LEGACY_CLOSE_VERSIONS.contains(version)) {
-            return PARTS_TRAVERSAL_OWNER_LEGACY;
-        }
-        if (PARTS_MID_TRAVERSAL_VERSIONS.contains(version)) {
-            return PARTS_TRAVERSAL_OWNER_MID;
-        }
-        return PARTS_TRAVERSAL_OWNER_MODERN;
+        return TargetClassTable.value(TARGET_TABLE_NAME, version, PARTS_TRAVERSAL_OWNER);
     }
 
     /** Returns the parts draw-order group node class owner for this host version. */
     public String partsNodeOwner() {
-        if (PARTS_LEGACY_CLOSE_VERSIONS.contains(version)) {
-            return PARTS_NODE_OWNER_LEGACY;
-        }
-        if (PARTS_MID_TRAVERSAL_VERSIONS.contains(version)) {
-            return PARTS_NODE_OWNER_MID;
-        }
-        return PARTS_NODE_OWNER_MODERN;
+        return TargetClassTable.value(TARGET_TABLE_NAME, version, PARTS_NODE_OWNER);
     }
 
     /** Returns the descriptor of the tail-recursive parts traversal method for this host version. */
@@ -307,68 +264,47 @@ public record MemoryLeakMitigationTarget(
     }
 
     private static MemoryLeakMitigationTarget createTarget(final HostArtifactDigest digest, final String version) {
-        final String keyRegistryOwner = EARLY_KEY_REGISTRY_VERSIONS.contains(version)
-                ? KEY_REGISTRY_OWNER_50_EARLY
-                : (MID_KEY_REGISTRY_VERSIONS.contains(version)
-                        ? KEY_REGISTRY_OWNER_50_TO_52
-                        : KEY_REGISTRY_OWNER_53_PLUS);
-        final String renderingCacheOwner = PRE_53_RENDERING_CACHE_VERSIONS.contains(version)
-                ? RENDERING_CACHE_OWNER_PRE_53
-                : RENDERING_CACHE_OWNER_53_PLUS;
-        final String partsCloseMethod = PARTS_LEGACY_CLOSE_VERSIONS.contains(version)
-                ? PARTS_CLOSE_METHOD_LEGACY
-                : (PARTS_MID_CLOSE_VERSIONS.contains(version) ? PARTS_CLOSE_METHOD_MID : PARTS_CLOSE_METHOD_MODERN);
-        final String deformerPanelOwner = resolveDeformerPanelOwner(version);
-        final String deformerCloseMethod = DEFORMER_LEGACY_CLOSE_VERSIONS.contains(version)
-                ? DEFORMER_CLOSE_METHOD_EARLY
-                : (DEFORMER_MID_CLOSE_VERSIONS.contains(version)
-                        ? DEFORMER_CLOSE_METHOD_MID
-                        : DEFORMER_CLOSE_METHOD_MODERN);
-        final String deformerInitFlagField =
-                DEFORMER_LEGACY_INIT_VERSIONS.contains(version) ? DEFORMER_INIT_FLAG_LEGACY : DEFORMER_INIT_FLAG_MODERN;
-        final List<StaticHolderSpec> holders = new java.util.ArrayList<>();
-        holders.add(new StaticHolderSpec(PARTS_DIALOG_HOLDER, "d", MODEL_SOURCE_OWNER, false));
-        holders.add(new StaticHolderSpec(APP_UI_HOLDER, "d", MODEL_SOURCE_OWNER, false));
-        if (PARAMETER_DIALOG_G_VERSIONS.contains(version)) {
-            holders.add(new StaticHolderSpec(PARAM_DIALOG_G_HOLDER, "d", MODEL_SOURCE_OWNER, false));
-        }
-        if (PARAMETER_DIALOG_AF_VERSIONS.contains(version)) {
-            holders.add(new StaticHolderSpec(PARAM_DIALOG_AF_HOLDER, "i", MODEL_SOURCE_OWNER, false));
-        }
-        if (SCENE_UI_VERSIONS.contains(version)) {
-            holders.add(new StaticHolderSpec(ANIM_UI_HOLDER, "u", SCENE_SOURCE_OWNER, true));
-            holders.add(new StaticHolderSpec(TIMELINE_UTIL_HOLDER, "k", SCENE_SOURCE_OWNER, true));
-        }
-        final List<String> classes = TargetClassTable.classes(TARGET_TABLE_NAME, version);
+        final Map<String, String> values = TargetClassTable.values(TARGET_TABLE_NAME, version);
         return new MemoryLeakMitigationTarget(
                 digest,
                 version,
-                keyRegistryOwner,
-                renderingCacheOwner,
-                partsCloseMethod,
-                deformerPanelOwner,
-                deformerCloseMethod,
-                deformerInitFlagField,
-                holders,
-                classes);
+                requireValue(values, version, KEY_REGISTRY_OWNER),
+                requireValue(values, version, RENDERING_CACHE_OWNER),
+                requireValue(values, version, PARTS_CLOSE_METHOD),
+                requireValue(values, version, DEFORMER_PANEL_OWNER),
+                requireValue(values, version, DEFORMER_CLOSE_METHOD),
+                requireValue(values, version, DEFORMER_INIT_FLAG_FIELD),
+                staticHolders(values, version),
+                TargetClassTable.classes(TARGET_TABLE_NAME, version));
     }
 
-    private static String resolveDeformerPanelOwner(final String version) {
-        if (DEFORMER_50_EARLY_VERSIONS.contains(version)) {
-            return DEFORMER_PANEL_OWNER_50_EARLY;
+    private static String requireValue(final Map<String, String> values, final String version, final String id) {
+        final String value = values.get(id);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(
+                    "memory-leak-mitigation table declares no '" + id + "' for version " + version);
         }
-        if (DEFORMER_50_MID_VERSIONS.contains(version)) {
-            return DEFORMER_PANEL_OWNER_50_MID;
+        return value;
+    }
+
+    /**
+     * Reads the static holders the table installs for one version. Each spec is
+     * {@code owner#field#expectedTypeOwner}; the held type decides whether the field
+     * carries a model or a scene source.
+     */
+    private static List<StaticHolderSpec> staticHolders(final Map<String, String> values, final String version) {
+        final List<StaticHolderSpec> holders = new java.util.ArrayList<>();
+        for (final Map.Entry<String, String> entry : values.entrySet()) {
+            if (!entry.getKey().startsWith(STATIC_HOLDER_PREFIX)) {
+                continue;
+            }
+            final String[] parts = entry.getValue().split(HOLDER_SEPARATOR, -1);
+            if (parts.length != 3 || parts[0].isBlank() || parts[1].isBlank() || parts[2].isBlank()) {
+                throw new IllegalStateException("memory-leak-mitigation table declares a malformed static holder '"
+                        + entry.getKey() + "' for version " + version);
+            }
+            holders.add(new StaticHolderSpec(parts[0], parts[1], parts[2], SCENE_SOURCE_OWNER.equals(parts[2])));
         }
-        if (DEFORMER_50_LATE_VERSIONS.contains(version)) {
-            return DEFORMER_PANEL_OWNER_50_LATE;
-        }
-        if (DEFORMER_51_52_VERSIONS.contains(version)) {
-            return DEFORMER_PANEL_OWNER_51_52;
-        }
-        if (DEFORMER_53_EARLY_VERSIONS.contains(version)) {
-            return DEFORMER_PANEL_OWNER_53_EARLY;
-        }
-        return DEFORMER_PANEL_OWNER_53_MODERN;
+        return holders;
     }
 }
