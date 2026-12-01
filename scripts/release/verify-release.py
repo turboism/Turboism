@@ -187,35 +187,37 @@ def verify(
         verify_zip(dist / f"turboism-{version}-full.zip", version, full=True, plugins=plugins)
     else:
         verify_zip(dist / f"turboism-{version}.zip", version, full=True, plugins=plugins)
-        verify_bundled_engine(dist, version, windows_stage)
+        verify_optional_engine(dist, version, windows_stage)
     verify_sdk_jar(dist / f"turboism-sdk-{version}.jar", version, windows_stage)
     verify_event_processor_jar(dist / f"turboism-event-processor-{version}.jar")
 
 
-def verify_bundled_engine(dist: Path, version: str, windows_stage: Path | None) -> None:
-    """Require the complete offline engine, bound to the source's pinned manifest."""
+def verify_optional_engine(dist: Path, version: str, windows_stage: Path | None) -> None:
+    """Verify the engine download manifest and reject bundled engine artifacts."""
     source = windows_stage or Path(__file__).resolve().parents[2] / "packaging/windows-installer"
     pinned = (source / "script-engine.json").read_bytes()
     manifest = json.loads(pinned)
-    if manifest.get("format") != "turboism.optional-script-engine" or manifest.get("schemaVersion") != 1:
+    if manifest.get("format") != "turboism.optional-script-engine" or manifest.get("schemaVersion") != 2:
         raise ValueError("invalid GraalJS engine manifest")
     engine_version = manifest.get("version", "")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?", engine_version):
         raise ValueError("invalid GraalJS engine version")
     entries = manifest.get("artifacts", [])
-    expected = {f"js-isolate-windows-amd64-community-{engine_version}.jar", f"truffle-api-{engine_version}.jar"}
-    if len(entries) != 2 or {e.get("name") for e in entries} != expected:
-        raise ValueError("GraalJS engine must contain exactly the two pinned engine dependencies")
+    expected = {
+        f"{artifact}-{engine_version}.jar"
+        for artifact in ("js-isolate-windows-amd64-community", "truffle-api", "polyglot",
+                         "collections", "jniutils", "nativebridge", "nativeimage", "word")
+    }
+    if len(entries) != len(expected) or {e.get("name") for e in entries} != expected:
+        raise ValueError("GraalJS download manifest does not match the expected dependencies")
     with zipfile.ZipFile(dist / f"turboism-{version}.zip") as standard:
         names = standard.namelist()
         if len(names) != len(set(names)):
             raise ValueError("standard ZIP contains duplicate entries")
         if standard.read("script-engine.json") != pinned:
             raise ValueError("standard package engine manifest differs from source")
-        for entry in entries:
-            data = standard.read("graal/lib/" + entry["name"])
-            if len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
-                raise ValueError("bundled GraalJS engine differs from pin: " + entry["name"])
+        if any(f"graal/lib/{name}" in names for name in expected):
+            raise ValueError("standard package contains optional GraalJS engine artifacts")
         # Host JARs carry a worktree classifier; match its namespace as well as the version.
         if not any(re.fullmatch(r"graal/lib/graal-host-" + re.escape(version) + r"(?:-[a-z0-9-]+)?\.jar", n) for n in names):
             raise ValueError("standard package is missing the Graal host")

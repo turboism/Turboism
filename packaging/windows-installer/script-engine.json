@@ -1,17 +1,47 @@
 {
   "format": "turboism.optional-script-engine",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "version": "25.2.4",
   "artifacts": [
+    {
+      "name": "collections-25.2.4.jar",
+      "bytes": 129469,
+      "sha256": "c02710600f7e5fddcce9a422726e64743e8f478416c99288a2a622d16a9d7976"
+    },
+    {
+      "name": "jniutils-25.2.4.jar",
+      "bytes": 280789,
+      "sha256": "88c5d7a9f334d1528e83f5fa9d101109fa55b232f85b872cf866198079d67929"
+    },
     {
       "name": "js-isolate-windows-amd64-community-25.2.4.jar",
       "bytes": 63196747,
       "sha256": "1f15779609847e306e8e7e7cf772096639c6a4c8366fe781eaf82bf82123a176"
     },
     {
+      "name": "nativebridge-25.2.4.jar",
+      "bytes": 288828,
+      "sha256": "0b1c7ee4f56eb9cebfa139411e4f1b32f17d504d01d887b1534845e3818242df"
+    },
+    {
+      "name": "nativeimage-25.2.4.jar",
+      "bytes": 249782,
+      "sha256": "235376a14f41d503219e8e81cc3cade7dd45565917bb5c6936768519adc07fe1"
+    },
+    {
+      "name": "polyglot-25.2.4.jar",
+      "bytes": 513986,
+      "sha256": "ce2e117a1e2f7e095538cf9a42d72e65cd56ba9eaedf2e4c5bf3bb542bd8c45c"
+    },
+    {
       "name": "truffle-api-25.2.4.jar",
       "bytes": 16961328,
       "sha256": "ac5acb0e98b7e05983c34bcafc80ecdaaeb5ae0de32470d46452182dd8068628"
+    },
+    {
+      "name": "word-25.2.4.jar",
+      "bytes": 73154,
+      "sha256": "fd64d18afd9813346acf3c2be3a19cc553edb3c480c3683fda80fe324687bd6a"
     }
   ]
 }

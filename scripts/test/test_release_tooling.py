@@ -438,26 +438,19 @@ class ReleaseVerifierTest(unittest.TestCase):
                          (f"TurboismInstaller-{version}-full.exe", f"TurboismInstaller-{version}.exe")):
             (dist / old).rename(dist / new)
             (dist / (old + ".sha256")).unlink()
-        entries = []
-        for name in ("js-isolate-windows-amd64-community-25.2.4.jar", "truffle-api-25.2.4.jar"):
-            data = name.encode()
-            entries.append({"name":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
-        pins = json.dumps({"format":"turboism.optional-script-engine","schemaVersion":1,"version":"25.2.4","artifacts":entries}).encode()
+        pins = (ROOT / "packaging/windows-installer/script-engine.json").read_bytes()
         (stage / "script-engine.json").write_bytes(pins)
         with zipfile.ZipFile(dist / f"turboism-{version}.zip", "a") as z:
             z.writestr("script-engine.json", pins)
             z.writestr(f"graal/lib/sdk-{version}.jar", (stage / f"graal/lib/sdk-{version}.jar").read_bytes())
             z.writestr(f"graal/lib/graal-host-{version}.jar", b"host")
             z.writestr("install-script-engine.ps1", b"installer")
-        with zipfile.ZipFile(dist / f"turboism-{version}.zip", "a") as z:
-            for entry in entries:
-                z.writestr("graal/lib/" + entry["name"], entry["name"].encode())
         for path in dist.iterdir():
             if not path.name.endswith(".sha256"):
                 sidecar(path)
         return dist, roster, stage
 
-    def test_accepts_standard_layout_with_bundled_pinned_graaljs(self):
+    def test_accepts_standard_layout_with_optional_graaljs(self):
         fixture = self.standard_fixture()
         self.verify(fixture)
         self.assertEqual(len(release.artifact_manifest(fixture[0], "0.42.0", fixture[1], fixture[2])["artifacts"]), 8)
@@ -489,16 +482,13 @@ class ReleaseVerifierTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs from allocated"):
             verify_receipt(Ledger(), stage, dist.parent, "0.42.0", source, "123", 1)
 
-    def test_standard_rejects_engine_tampering_even_with_updated_outer_checksum(self):
+    def test_standard_rejects_bundled_engine_even_with_updated_outer_checksum(self):
         fixture = self.standard_fixture()
         path = fixture[0] / "turboism-0.42.0.zip"
-        with zipfile.ZipFile(path) as z:
-            entries = [(n, z.read(n)) for n in z.namelist()]
-        with zipfile.ZipFile(path, "w") as z:
-            for n, data in entries:
-                z.writestr(n, b"tampered" if n.endswith("truffle-api-25.2.4.jar") else data)
+        with zipfile.ZipFile(path, "a") as z:
+            z.writestr("graal/lib/truffle-api-25.2.4.jar", b"unexpected engine")
         sidecar(path)
-        with self.assertRaisesRegex(ValueError, "differs from pin"):
+        with self.assertRaisesRegex(ValueError, "contains optional GraalJS"):
             self.verify(fixture)
 
     def test_standard_rejects_mixed_legacy_and_missing_package(self):
@@ -973,13 +963,6 @@ class PreSigningVerifyTest(unittest.TestCase):
             version = "0.70.0-beta.4"
             engine_manifest = json.loads((ROOT / "packaging/windows-installer/script-engine.json").read_text(encoding="utf-8"))
             (stage / "script-engine.json").write_text(json.dumps(engine_manifest), encoding="utf-8")
-            engine_files = []
-            for entry in engine_manifest["artifacts"]:
-                data = b"engine-" + entry["name"].encode("utf-8")
-                entry["bytes"] = len(data)
-                entry["sha256"] = hashlib.sha256(data).hexdigest()
-                engine_files.append((f"graal/lib/{entry['name']}", data))
-            (stage / "script-engine.json").write_text(json.dumps(engine_manifest), encoding="utf-8")
             plugins = tuple(
                 line.strip().removeprefix(":plugins:")
                 for line in roster.read_text(encoding="utf-8").splitlines()
@@ -992,7 +975,6 @@ class PreSigningVerifyTest(unittest.TestCase):
                 ("install-script-engine.ps1", b"# ps1\n"),
                 (f"graal/lib/sdk-{version}.jar", sdk_path.read_bytes()),
                 (f"graal/lib/graal-host-{version}.jar", b"host"),
-                *engine_files,
             )
             archive(dist / f"turboism-{version}.zip", version, plugins=plugins, extra=extra)
             (dist / f"turboism-sdk-{version}.jar").write_bytes(sdk_path.read_bytes())

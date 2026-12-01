@@ -50,7 +50,7 @@ Turboism は **Live2D Cubism Editor** 向けのランタイム拡張ツール兼
 
 ## インストール
 
-Cubism Editor を終了してプロジェクトをバックアップしたうえで、[最新の GitHub Release](https://github.com/turboism/Turboism/releases/latest) からパッケージをダウンロードしてください。標準パッケージには同梱のファーストパーティプラグインと GraalJS のオフライン依存が含まれています（互換 GraalVM ランタイムは設定ツールから別途導入できます）。
+Cubism Editor を終了してプロジェクトをバックアップしたうえで、[最新の GitHub Release](https://github.com/turboism/Turboism/releases/latest) からパッケージをダウンロードしてください。標準パッケージにはすべての公式プラグインが含まれます。GraalJS を利用するには、Turboism 設定のパフォーマンスページで「GraalJS をダウンロード」を選択してください。
 
 現在のインストーラーにはコード署名がないため、実行前に `.sha256` でハッシュを確認することを推奨します：
 
