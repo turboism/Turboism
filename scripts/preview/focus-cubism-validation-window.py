@@ -12,14 +12,13 @@ import time
 
 
 def discover_socket() -> None:
-    """Fills NIRI_SOCKET from the user runtime directory when the queue environment omits it."""
+    """Best-effort NIRI_SOCKET fill; the IPC loop reports a missing socket per attempt."""
     if os.environ.get("NIRI_SOCKET"):
         return
     for candidate in sorted(Path("/run/user", str(os.getuid())).glob("niri.*.sock")):
         if candidate.is_socket():
             os.environ["NIRI_SOCKET"] = str(candidate)
             return
-    raise ValueError("niri IPC socket not found")
 
 def niri_json(niri: str, kind: str):
     result = subprocess.run([niri, "msg", "-j", kind], check=True, capture_output=True,

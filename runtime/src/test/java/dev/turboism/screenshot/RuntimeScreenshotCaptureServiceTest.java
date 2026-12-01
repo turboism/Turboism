@@ -301,7 +301,8 @@ final class RuntimeScreenshotCaptureServiceTest {
                     java.util.Optional.of("model:1"),
                     "One.cmo3",
                     java.util.Optional.of("One.cmo3"));
-            final var invocation = new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator.Invocation[1];
+            final var invocation =
+                    new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator.Invocation[1];
             javax.swing.SwingUtilities.invokeAndWait(() -> invocation[0] = lifecycle.begin(saveOp));
             assertEquals(2, renderCalls[0]);
 
