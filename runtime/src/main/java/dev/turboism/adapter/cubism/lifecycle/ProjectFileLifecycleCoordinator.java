@@ -27,8 +27,7 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
     private final LifecycleCallbackExecutor callbacks;
     private final Object registrationLock = new Object();
     private volatile RuntimeEventBroker eventBroker;
-    private final CopyOnWriteArrayList<Consumer<ProjectFileOperation>> beforeListeners =
-            new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<Consumer<ProjectFileOperation>> beforeListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<Consumer<ProjectFileOperationResult>> completionListeners =
             new CopyOnWriteArrayList<>();
 
