@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -16,6 +17,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class OracleStrictFinalBlockersTest {
+
+    /** A pinned baseline keeps the restore rewrite visible on coarse timestamp filesystems. */
+    private static final long PINNED_MODIFIED_MILLIS = 1_000_000_000_000L;
+
     @TempDir
     Path tempDir;
 
@@ -73,6 +78,7 @@ class OracleStrictFinalBlockersTest {
         byte[] a = PackageTestFixtures.framework("a");
         byte[] b = PackageTestFixtures.framework("b");
         Files.write(input, a);
+        Files.setLastModifiedTime(input, FileTime.fromMillis(PINNED_MODIFIED_MILLIS));
         PackageAccess access = new PackageAccess() {
             @Override
             public java.io.InputStream open(Path path) throws java.io.IOException {
