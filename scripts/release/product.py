@@ -23,6 +23,12 @@ from turboism_release.beta_promotion import (
     parse_beta_source_args,
     verify_source_beta_run,
 )
+from turboism_release.plugin_publication import (
+    candidate_command as plugin_candidate_command,
+    find_staged_candidate,
+    publication_command as plugin_publication_command,
+    wait_for_publication,
+)
 from turboism_release.channels import CHANNELS, resolve_version
 from turboism_release.versions import framework_version
 from turboism_release.promotion import GitHub, validate_run
@@ -30,6 +36,24 @@ from turboism_release.contracts import ReleaseError
 
 FRAMEWORK_PUBLISH_MODES = ('admit', 'initialize', 'none')
 DEFAULT_FRAMEWORK_PUBLISH = 'admit'
+PLUGIN_PUBLICATIONS = ('auto', 'none')
+DEFAULT_PLUGIN_PUBLICATION = 'auto'
+DISPATCHED_RUN_PATTERN = re.compile(r'/actions/runs/([1-9][0-9]{0,19})')
+
+
+def dispatch_workflow(command):
+    """Dispatch one workflow and return the created run id parsed from gh output."""
+    completed = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    output = completed.stdout.strip()
+    if output:
+        print(output)
+    if completed.returncode != 0:
+        raise ValueError(
+            'Workflow dispatch failed: '
+            + (completed.stderr.strip() or completed.stdout.strip() or str(completed.returncode))
+        )
+    match = DISPATCHED_RUN_PATTERN.search(completed.stdout)
+    return match.group(1) if match else ''
 
 
 def promote_command(run_id, attempt, source, *, framework_publish=DEFAULT_FRAMEWORK_PUBLISH):
@@ -115,8 +139,15 @@ def main(argv=None):
     p.add_argument('--source',required=True)
     p.add_argument('--framework-publish',choices=FRAMEWORK_PUBLISH_MODES,default=DEFAULT_FRAMEWORK_PUBLISH,
                    help='Framework self-update feed admission mode (default: admit)')
+    p.add_argument('--plugins',choices=PLUGIN_PUBLICATIONS,default=DEFAULT_PLUGIN_PUBLICATION,
+                   help='Publish staged same-source Plugin Directory candidates first (default: auto)')
+    p.add_argument('--submit',action='store_true')
+    p=commands.add_parser('plugins',help='Publish a staged Plugin Directory candidate without a framework release')
+    p.add_argument('--run-id',required=True);p.add_argument('--attempt',type=int,required=True)
+    p.add_argument('--source',required=True)
     p.add_argument('--submit',action='store_true')
     args=parser.parse_args(argv)
+    staged = None
     if args.command == 'info':
         print(json.dumps(read_jar_info(args.jar),ensure_ascii=False,indent=2));return 0
     if args.command == 'inspect':
@@ -124,6 +155,19 @@ def main(argv=None):
         command=[str(ROOT/gradle),'--quiet','printBuildInfo',f'-PturboismChannel={args.channel}']
         if args.version:command.append('-PturboismVersion='+args.version)
         return subprocess.run(command,cwd=ROOT).returncode
+    if args.command == 'plugins':
+        validate_run(GitHub().api(f'actions/runs/{args.run_id}'),args.run_id,args.source,args.attempt)
+        command=plugin_publication_command(args.run_id,args.attempt,args.source)
+        print(shlex.join(command))
+        if not args.submit:
+            print('Dry run: no Plugin Directory catalog was published. Add --submit to dispatch.')
+            return 0
+        run_id=dispatch_workflow(command)
+        if not run_id:
+            raise ValueError('Cannot identify the dispatched Plugin Directory publication run')
+        wait_for_publication(GitHub(),run_id)
+        print('Plugin Directory publication verified: run ' + run_id)
+        return 0
     if args.command == 'candidate':
         declared = framework_version(ROOT)
         resolve_version(declared,args.channel,args.version)
@@ -147,10 +191,32 @@ def main(argv=None):
     else:
         validate_run(GitHub().api(f'actions/runs/{args.run_id}'),args.run_id,args.source,args.attempt)
         command=promote_command(args.run_id,args.attempt,args.source,framework_publish=args.framework_publish)
+        if args.plugins == 'auto':
+            staged = find_staged_candidate(
+                GitHub(), args.source,
+                dispatch=(lambda: dispatch_workflow(plugin_candidate_command())) if args.submit else None,
+                settle=args.submit,
+            )
+            if staged is None:
+                print('Plugin Directory publication: nothing staged for ' + args.source)
+            else:
+                print("Plugin Directory publication: run " + staged['runId']
+                      + " attempt " + str(staged['runAttempt']) + ' (' + staged['artifact'] + ')')
+        else:
+            print('Plugin Directory publication: skipped by --plugins none')
+    if staged is not None:
+        print(shlex.join(plugin_publication_command(staged['runId'],staged['runAttempt'],args.source)))
     print(shlex.join(command))
     if not args.submit:
         print('Dry run: no build, build number, tag or release was created. Add --submit to dispatch.')
         return 0
+    if staged is not None:
+        plugin_run = dispatch_workflow(
+            plugin_publication_command(staged['runId'],staged['runAttempt'],args.source))
+        if not plugin_run:
+            raise ValueError('Cannot identify the dispatched Plugin Directory publication run')
+        wait_for_publication(GitHub(),plugin_run)
+        print('Plugin Directory publication verified: run ' + plugin_run)
     return subprocess.run(command,cwd=ROOT).returncode
 
 
