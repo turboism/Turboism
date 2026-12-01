@@ -925,6 +925,7 @@ scripts/test/test_official_psd_fixture_preparation.sh
 scripts/test/test_official_psd_replacement_baseline.sh
 scripts/test/test_official_second_document_open.sh
 scripts/test/test_prepare_market_release.py
+scripts/test/test_plugin_publication.py
 scripts/test/test_prerelease.py
 scripts/test/test_product_cli.py
 scripts/test/test_release_details.py

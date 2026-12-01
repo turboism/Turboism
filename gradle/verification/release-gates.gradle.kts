@@ -56,6 +56,7 @@ val checkReleaseTooling by tasks.registering(Exec::class) {
         "scripts/test/test_release_tooling.py",
         "scripts/test/test_release_orchestrator.py",
         "scripts/test/test_release_promotion.py",
+        "scripts/test/test_plugin_publication.py",
         ".github/workflows/release-github-only.yml",
         "docs/RELEASING.md",
         "docs/en/CHANGELOG.md",
@@ -66,7 +67,8 @@ val checkReleaseTooling by tasks.registering(Exec::class) {
         "python3", "-m", "unittest", "-v",
         "scripts/test/test_release_tooling.py",
         "scripts/test/test_release_orchestrator.py",
-        "scripts/test/test_release_promotion.py"
+        "scripts/test/test_release_promotion.py",
+        "scripts/test/test_plugin_publication.py"
     )
 }
 
