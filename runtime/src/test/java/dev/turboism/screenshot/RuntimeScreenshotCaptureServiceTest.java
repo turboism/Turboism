@@ -314,6 +314,40 @@ final class RuntimeScreenshotCaptureServiceTest {
         }
     }
 
+    @Test
+    void armedPreSaveCapturesFirstSaveAndSaveAsWithoutReRendering() throws Exception {
+        final java.util.concurrent.atomic.AtomicReference<java.util.Optional<RecentFileId>> activeId =
+                new java.util.concurrent.atomic.AtomicReference<>(java.util.Optional.empty());
+        final int[] renderCalls = {0};
+        final dev.turboism.sdk.cubism.model.CubismModelAccess countingAccess =
+                countingModelAccess(pixels(8, 6), renderCalls);
+        final RuntimeScreenshotCaptureService service = new RuntimeScreenshotCaptureService(
+                ScreenshotCaptureAdapter.safeMode(), PermissionChecker.allowAll(), () -> countingAccess, activeId::get);
+        final var lifecycle = new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator();
+        service.armPreSaveDimensions(8, 6);
+        try (var ignored = service.attachSaveLifecycle(lifecycle)) {
+            final var saveOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                    java.util.Optional.of("model:1"),
+                    "SavedAs.cmo3",
+                    java.util.Optional.of("SavedAs.cmo3"));
+            javax.swing.SwingUtilities.invokeAndWait(() -> lifecycle.begin(saveOp));
+            assertEquals(1, renderCalls[0], "armed first save must pre-capture even before any prior capture()");
+
+            final RecentFileId savedAsId = new RecentFileId("saved-as");
+            activeId.set(java.util.Optional.of(savedAsId));
+            final ScreenshotCaptureResult postSave = service.capture(new ScreenshotCaptureRequest(savedAsId, 8, 6))
+                    .toCompletableFuture()
+                    .join();
+            assertEquals(savedAsId, postSave.id());
+            assertEquals(8, postSave.image().width());
+            assertEquals(1, renderCalls[0], "Save As post-save capture must reuse pre-save image without re-rendering");
+        } finally {
+            lifecycle.close();
+        }
+    }
+
     private static dev.turboism.sdk.cubism.model.CubismModelAccess countingModelAccess(
             final dev.turboism.sdk.cubism.model.CubismRenderedPixels pixels, final int[] renderCalls) {
         final dev.turboism.sdk.cubism.model.CubismModel model =

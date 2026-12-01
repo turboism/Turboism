@@ -18,7 +18,6 @@ import dev.turboism.sdk.ui.appearance.NativeLabelColorState;
 import dev.turboism.sdk.ui.appearance.UiColor;
 import dev.turboism.sdk.ui.appearance.model.ParameterGroupAppearance;
 import java.awt.Component;
-import java.awt.Dialog;
 import java.awt.Frame;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -67,40 +66,15 @@ public final class WindowsProbeHarness {
     // --- EDT / Host-Thread Dispatching ---------------------------------------
 
     public static <T> T onEdt(final Callable<T> call) throws Exception {
-        return onEdt(call, 5_000L);
+        return WindowsProbeSwingSupport.onEdt(call);
     }
 
     public static <T> T onEdt(final Callable<T> call, final long timeoutMillis) throws Exception {
-        if (SwingUtilities.isEventDispatchThread()) return call.call();
-        final AtomicReference<T> result = new AtomicReference<>();
-        final AtomicReference<Throwable> failure = new AtomicReference<>();
-        final CountDownLatch completed = new CountDownLatch(1);
-        SwingUtilities.invokeLater(() -> {
-            try {
-                result.set(call.call());
-            } catch (Throwable error) {
-                failure.set(error);
-            } finally {
-                completed.countDown();
-            }
-        });
-        if (!completed.await(timeoutMillis, TimeUnit.MILLISECONDS)) {
-            throw new IllegalStateException("EDT execution timed out after " + timeoutMillis + "ms");
-        }
-        final Throwable error = failure.get();
-        if (error != null) {
-            if (error instanceof Exception exception) throw exception;
-            throw new RuntimeException(error);
-        }
-        return result.get();
+        return WindowsProbeSwingSupport.onEdt(call, timeoutMillis);
     }
 
     public static void onEdt(final Runnable operation) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            operation.run();
-        } else {
-            SwingUtilities.invokeLater(operation);
-        }
+        WindowsProbeSwingSupport.onEdt(operation);
     }
 
     // --- JSON Serialization & Escaping ---------------------------------------
@@ -298,18 +272,7 @@ public final class WindowsProbeHarness {
     }
 
     public static Window selectHostWindow(final Window[] windows) {
-        Window target = null;
-        long largestArea = -1L;
-        for (final Window window : windows) {
-            if (window instanceof Dialog || !window.isDisplayable() || !window.isVisible()) continue;
-            final long area = (long) window.getWidth() * window.getHeight();
-            if (area > largestArea) {
-                target = window;
-                largestArea = area;
-            }
-        }
-        if (target == null) throw new IllegalStateException("No visible, displayable non-dialog host window found.");
-        return target;
+        return WindowsProbeSwingSupport.selectHostWindow(windows);
     }
 
     public static void pressAltF4(final Robot robot) {

@@ -191,6 +191,64 @@ final class RecentPreviewPluginLifecycleTest {
     }
 
     @Test
+    void deferredSaveCaptureRunsOffEdtAndWaitsWhileButtonOrKeyIsHeld() throws Exception {
+        final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
+        final List<RecentPreviewRenderer> renderers = new ArrayList<>();
+        final int[] captures = {0};
+        final boolean[] captureOnEdt = {true};
+        final AtomicInteger refreshes = new AtomicInteger();
+        final List<String> warnings = new ArrayList<>();
+        final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
+
+        final ScreenshotCaptureService screenshots = request -> {
+            captureOnEdt[0] = javax.swing.SwingUtilities.isEventDispatchThread();
+            captures[0]++;
+            return CompletableFuture.completedStage(
+                    new ScreenshotCaptureResult(request.id(), new ScreenshotImage(1, 1, png())));
+        };
+        plugin.init(context(
+                List.of(file),
+                renderers,
+                screenshots,
+                refreshes,
+                warnings,
+                new RecordingTaskScheduler(),
+                new RecordingEventBus(),
+                new RecordingCacheBroker()));
+        plugin.enable();
+
+        final java.awt.Component canvas = new javax.swing.JPanel();
+        plugin.onModelSaved(
+                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        javax.swing.SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(new java.awt.event.MouseEvent(
+                canvas,
+                java.awt.event.MouseEvent.MOUSE_PRESSED,
+                System.currentTimeMillis(),
+                java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                20,
+                20,
+                1,
+                false,
+                java.awt.event.MouseEvent.BUTTON1)));
+        Thread.sleep(RecentPreviewPlugin.SAVE_IDLE_MILLIS + 300L);
+        assertEquals(0, captures[0], "held mouse button must block deferred capture even without motion events");
+
+        javax.swing.SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(new java.awt.event.MouseEvent(
+                canvas,
+                java.awt.event.MouseEvent.MOUSE_RELEASED,
+                System.currentTimeMillis(),
+                0,
+                20,
+                20,
+                1,
+                false,
+                java.awt.event.MouseEvent.BUTTON1)));
+        awaitCaptures(captures, 1);
+        assertFalse(captureOnEdt[0], "deferred save capture must run off the EDT");
+        plugin.shutdown();
+    }
+
+    @Test
     void pollTickCapturesTheCurrentDocumentAndDedupesAgainstHooks() throws Exception {
         final List<RecentFileSummary> files = new ArrayList<>(List.of(new RecentFileSummary(
                 new RecentFileId("one"),
