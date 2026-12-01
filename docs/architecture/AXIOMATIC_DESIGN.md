@@ -26,7 +26,7 @@ Reconciled structural figures:
 - **93 non-test configuration edges** (including `annotationProcessor :event-processor` and `compileOnly :sdk`) and **99 test-only configuration edges**.
 - **0 non-test module cycles** and **0 direct production edges between plugins** (`:plugins:atlas-*` share 3 test-only edges).
 - **0 `:runtime` leaf-package cycles**.
-- **36 `:runtime` top-level packages**, **159 top-level edges**, and **0 top-level package cycles** (the former nine-package top-level SCC was eliminated by enforcing acyclic `core`, `config`, `automesh`, and `ui` layering in `checkModuleBoundaries`).
+- **36 `:runtime` top-level packages**, **160 top-level edges**, and **0 top-level package cycles** (the former nine-package top-level SCC was eliminated by enforcing acyclic `core`, `config`, `automesh`, and `ui` layering in `checkModuleBoundaries`).
 
 Static package acyclicity enforces compilation order only; functional independence remains governed by `design-matrix.json` and behavioral interaction tests.
 
