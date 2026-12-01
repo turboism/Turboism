@@ -22,6 +22,13 @@ final class AcpComposerPanel extends JPanel {
     static final String PLACEHOLDER_PROPERTY = "JTextField.placeholderText";
 
     static final String ACTIVE_MODE_PROPERTY = "acp.active-mode";
+
+    /** Opts a compact button into the trailing menu caret that is painted, never typed into the label. */
+    static final String CARET_PROPERTY = "acp.show-caret";
+
+    private static final int CARET_WIDTH = 9;
+    private static final int CARET_HEIGHT = 5;
+    private static final int CARET_RESERVED_WIDTH = 12;
     private static final int CARD_CORNER_ARC = 20;
     private static final int SUBMIT_ICON_SIZE = 36;
     private static final int SUBMIT_DISC_DIAMETER = 34;
@@ -205,6 +212,17 @@ final class AcpComposerPanel extends JPanel {
         }
 
         @Override
+        public Dimension getPreferredSize() {
+            final Dimension preferred = super.getPreferredSize();
+            if (!showsCaret()) return preferred;
+            return new Dimension(preferred.width + CARET_RESERVED_WIDTH, preferred.height);
+        }
+
+        private boolean showsCaret() {
+            return Boolean.TRUE.equals(getClientProperty(CARET_PROPERTY));
+        }
+
+        @Override
         protected void paintComponent(final Graphics graphics) {
             final Graphics2D g = (Graphics2D) graphics.create();
             try {
@@ -227,10 +245,11 @@ final class AcpComposerPanel extends JPanel {
                 }
                 g.setFont(getFont());
                 final Insets insets = getInsets();
+                final boolean caret = showsCaret();
                 final java.awt.Rectangle view = new java.awt.Rectangle(
                         insets.left,
                         insets.top,
-                        getWidth() - insets.left - insets.right,
+                        getWidth() - insets.left - insets.right - (caret ? CARET_RESERVED_WIDTH : 0),
                         getHeight() - insets.top - insets.bottom);
                 final java.awt.Rectangle iconBounds = new java.awt.Rectangle(), textBounds = new java.awt.Rectangle();
                 final String text = SwingUtilities.layoutCompoundLabel(
@@ -254,9 +273,18 @@ final class AcpComposerPanel extends JPanel {
                         getDisplayedMnemonicIndex(),
                         textBounds.x,
                         textBounds.y + g.getFontMetrics().getAscent());
+                if (caret) paintCaret(g, textBounds);
             } finally {
                 g.dispose();
             }
+        }
+
+        private void paintCaret(final Graphics2D graphics, final java.awt.Rectangle textBounds) {
+            final int x = getWidth() - getInsets().right - CARET_WIDTH;
+            final int y = textBounds.y + (textBounds.height - CARET_HEIGHT) / 2;
+            graphics.setColor(isEnabled() ? AcpChatTheme.muted() : AcpChatTheme.border());
+            graphics.fillPolygon(
+                    new int[] {x, x + CARET_WIDTH, x + CARET_WIDTH / 2}, new int[] {y, y, y + CARET_HEIGHT}, 3);
         }
     }
 }

@@ -95,8 +95,8 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final String SEND_ACTION = "turboism-acp.send-prompt";
     private static final String DISCLOSURE = "turboism-acp.disclosure";
     private static final String IMAGE_SOURCE = "turboism-acp.image-source";
-    private static final String DETECTED_MARKER = "  ✓";
-    private static final String AGENT_MENU_CARET = " ▾";
+    private static final String DETECTED_GLYPH = "✓";
+    private static final int DETECTED_GLYPH_INSET = 6;
     private static final String UNKNOWN_TOOL_KIND = "tool";
     private static final Dimension PERMISSION_DIALOG_MINIMUM = new Dimension(460, 200);
     private static final float TIMESTAMP_MIN_FONT_SIZE = 11.0F;
@@ -864,6 +864,8 @@ final class AcpChatWindow implements AcpChatController.View {
         }
         agentSelector.addItem(CUSTOM_ITEM);
         agentSelector.setRenderer(new DefaultListCellRenderer() {
+            private boolean detected;
+
             @Override
             public Component getListCellRendererComponent(
                     final JList<?> list,
@@ -872,11 +874,35 @@ final class AcpChatWindow implements AcpChatController.View {
                     final boolean isSelected,
                     final boolean cellHasFocus) {
                 super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                detected = false;
                 if (value instanceof AgentItem item) {
-                    setText(agentItemLabel(item));
+                    setText(agentName(item));
                     setIcon(AcpAgentIcons.icon(item.id()));
+                    // The closed combo shows the status label instead, so only list rows carry the mark.
+                    detected = index >= 0 && isDetectedAgent(item);
                 }
                 return this;
+            }
+
+            @Override
+            protected void paintComponent(final java.awt.Graphics graphics) {
+                super.paintComponent(graphics);
+                if (!detected) return;
+                final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
+                try {
+                    g.setRenderingHint(
+                            java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+                            java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    g.setFont(getFont());
+                    g.setColor(AcpChatTheme.success());
+                    final java.awt.FontMetrics metrics = g.getFontMetrics();
+                    final int x =
+                            getWidth() - getInsets().right - DETECTED_GLYPH_INSET - metrics.stringWidth(DETECTED_GLYPH);
+                    final int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
+                    g.drawString(DETECTED_GLYPH, x, y);
+                } finally {
+                    g.dispose();
+                }
             }
         });
         selectAgentItem(Objects.requireNonNullElse(selectedAgentId, ""));
@@ -900,8 +926,10 @@ final class AcpChatWindow implements AcpChatController.View {
         send.getAccessibleContext().setAccessibleName(localization.text("button.send"));
         cancel.getAccessibleContext().setAccessibleName(localization.text("button.stop"));
         composerAgent.setName("turboism-acp.composer-agent");
+        composerAgent.putClientProperty(AcpComposerPanel.CARET_PROPERTY, Boolean.TRUE);
         configureCompactButton(composerAgent);
         composerPermissionMode.setName("turboism-acp.composer-permission-mode");
+        composerPermissionMode.putClientProperty(AcpComposerPanel.CARET_PROPERTY, Boolean.TRUE);
         configureCompactButton(composerPermissionMode);
         todoPill.setName("turboism-acp.todo-pill");
         todoPill.setIcon(AcpIcons.compactIcon(AcpIcons.Kind.PLAN));
@@ -1094,11 +1122,7 @@ final class AcpChatWindow implements AcpChatController.View {
         }
     }
 
-    private String agentItemLabel(final AgentItem item) {
-        return agentName(item) + detectionMarker(item);
-    }
-
-    /** Resolves the display name shared by the agent menu and the composer button. */
+    /** Resolves the display name shared by the agent menu, the combo rows, and the composer button. */
     private String agentName(final AgentItem item) {
         if (AgentCatalog.CUSTOM_AGENT_ID.equals(item.id())) {
             return localization.text("agent.custom");
@@ -1109,16 +1133,15 @@ final class AcpChatWindow implements AcpChatController.View {
                 : profile.displayName().replace(" (ACP)", "").replace(" (agy-acp)", "");
     }
 
-    /** Marks menu entries with a detected executable; the composer button stays unmarked. */
-    private String detectionMarker(final AgentItem item) {
-        final String path = detectedPaths.get(item.id());
-        return path == null || path.isEmpty() ? "" : DETECTED_MARKER;
+    /** Reports an executable on PATH; the detection glyph is painted instead of typed into the name. */
+    private boolean isDetectedAgent(final AgentItem item) {
+        return !detectedPaths.getOrDefault(item.id(), "").isBlank();
     }
 
     private void updateAgentDetail() {
         final String selected = agentId();
         composerAgent.setIcon(AcpAgentIcons.icon(selected));
-        composerAgent.setText(agentName((AgentItem) agentSelector.getSelectedItem()) + AGENT_MENU_CARET);
+        composerAgent.setText(agentName((AgentItem) agentSelector.getSelectedItem()));
         composerAgent.setToolTipText(localization.text("label.agent"));
         composerAgent
                 .getAccessibleContext()
@@ -1128,7 +1151,8 @@ final class AcpChatWindow implements AcpChatController.View {
         for (int index = 0; index < agentSelector.getItemCount(); index++) {
             final AgentItem item = agentSelector.getItemAt(index);
             if (detectedPaths.getOrDefault(item.id(), "").isBlank()) continue;
-            agentMenu.addChoice(agentItemLabel(item), item.id().equals(selected), AcpAgentIcons.icon(item.id()), () -> {
+            // Every entry here is detected, and the menu paints its own selection check.
+            agentMenu.addChoice(agentName(item), item.id().equals(selected), AcpAgentIcons.icon(item.id()), () -> {
                 if (connecting
                         || prompting
                         || applyingOptions
@@ -1416,7 +1440,8 @@ final class AcpChatWindow implements AcpChatController.View {
                     .orElse(option.currentValue());
             final String value = isAutoPermissionOverride ? localization.text("permission.mode.auto") : confirmedLabel;
             final boolean iconOnly = role == 3 || role == 4;
-            final JButton button = new AcpComposerPanel.OptionButton(iconOnly ? "" : value + AGENT_MENU_CARET);
+            final JButton button = new AcpComposerPanel.OptionButton(iconOnly ? "" : value);
+            button.putClientProperty(AcpComposerPanel.CARET_PROPERTY, !iconOnly);
             configureCompactButton(button);
             button.setIcon(composerOptionIcon(role));
             button.setName("turboism-acp.composer-option." + option.id());
@@ -1480,7 +1505,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private void updatePermissionModeSelector() {
         final boolean auto = permissionMode == AcpChatController.PermissionMode.AUTO;
         final String label = localization.text(auto ? "permission.mode.auto" : "permission.mode.ask");
-        composerPermissionMode.setText(label + AGENT_MENU_CARET);
+        composerPermissionMode.setText(label);
         composerPermissionMode.setForeground(AcpChatTheme.foreground());
         composerPermissionMode.setEnabled(!prompting);
         composerPermissionMode.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, auto);
