@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.filechooser;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -20,10 +20,12 @@ import java.util.Optional;
 public record FileChooserHistoryHostProfile(
         String hostVersion, List<SaveDialogMethod> saveDialogMethods, List<String> exportContextClassNames) {
 
-    private static final String FILE_CHOOSER_CLASS = "com/live2d/ui/window/n";
+    private static final String TABLE = "file-chooser-history";
+    private static final String DIALOG_CLASS_VALUE = "dialogClass";
+    private static final String EXPORT_CONTEXT_VALUE = "exportContextClass";
+
+    private static final String FILE_CHOOSER_CLASS = singleFileChooserClass();
     private static final String EXPORTER_CONTEXT_CLASS = "com.live2d.cubism.doc.model.exporter.b";
-    private static final String APP_CTRL_EXPORT_CONTEXT_CLASS_52 = "com.live2d.cubism.appCtrlImpl.a";
-    private static final String APP_CTRL_EXPORT_CONTEXT_CLASS_53 = "com.live2d.cubism.appCtrlImpl.al";
 
     private static final SaveDialogMethod GENERIC_DIALOG_METHOD =
             new SaveDialogMethod("a", "(Ljava/awt/Component;Z)Ljava/io/File;");
@@ -32,6 +34,21 @@ public record FileChooserHistoryHostProfile(
         return List.of(
                 new SaveDialogMethod("c", "(Lcom/live2d/ui/window/" + dialogClass + ";)Ljava/io/File;"),
                 GENERIC_DIALOG_METHOD);
+    }
+
+    /**
+     * The one dialog class the transformer scopes to. The table repeats it for every reviewed
+     * version so a generation that renames the chooser cannot be missed by a version that names
+     * only its own class; a table that names more than one class is a broken hook contract.
+     */
+    private static String singleFileChooserClass() {
+        final java.util.Set<String> classes = new java.util.LinkedHashSet<>();
+        TargetClassTable.load(TABLE).values().forEach(classes::addAll);
+        if (classes.size() != 1) {
+            throw new IllegalStateException(
+                    "target class table '" + TABLE + "' must name exactly one file-chooser class");
+        }
+        return classes.iterator().next();
     }
 
     public FileChooserHistoryHostProfile {
@@ -75,6 +92,10 @@ public record FileChooserHistoryHostProfile(
      * Resolves the reviewed selector tuple by declared reviewed generation for
      * a compatibility host that bound its declared version.
      *
+     * <p>The save-dialog family and the export-context class vary by generation, so both come
+     * from the {@code file-chooser-history} target-class table. A version the table does not
+     * declare fails closed instead of falling back to another generation's selectors.</p>
+     *
      * @param cubismVersion host-declared reviewed version
      * @return the matching profile, or empty for any unreviewed version
      */
@@ -83,22 +104,10 @@ public record FileChooserHistoryHostProfile(
         if (!ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)) {
             return Optional.empty();
         }
-        final String dialogClass;
-        final String contextClass;
-        if (ReviewedVersions.line("5.0").contains(cubismVersion)) {
-            dialogClass = "Y";
-            contextClass = APP_CTRL_EXPORT_CONTEXT_CLASS_53;
-        } else if (ReviewedVersions.since("5.3.00").contains(cubismVersion)) {
-            dialogClass = "V";
-            contextClass = APP_CTRL_EXPORT_CONTEXT_CLASS_53;
-        } else {
-            dialogClass = "X";
-            contextClass = ReviewedHostArtifacts.CUBISM_5_2_03_VERSION.equals(cubismVersion)
-                    ? APP_CTRL_EXPORT_CONTEXT_CLASS_52
-                    : APP_CTRL_EXPORT_CONTEXT_CLASS_53;
-        }
         return Optional.of(new FileChooserHistoryHostProfile(
-                cubismVersion, saveDialogMethods(dialogClass), List.of(EXPORTER_CONTEXT_CLASS, contextClass)));
+                cubismVersion,
+                saveDialogMethods(TargetClassTable.value(TABLE, cubismVersion, DIALOG_CLASS_VALUE)),
+                List.of(EXPORTER_CONTEXT_CLASS, TargetClassTable.value(TABLE, cubismVersion, EXPORT_CONTEXT_VALUE))));
     }
 
     /** One save-dialog method binding: name + descriptor (identical across versions). */

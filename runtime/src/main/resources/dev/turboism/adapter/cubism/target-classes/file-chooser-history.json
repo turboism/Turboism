@@ -1,0 +1,73 @@
+{
+  "default": [
+    "com/live2d/ui/window/n"
+  ],
+  "values": {
+    "default": {
+      "dialogClass": "V",
+      "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+    },
+    "overrides": {
+      "5.0.00": {
+        "dialogClass": "Y",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.0.01": {
+        "dialogClass": "Y",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.0.02": {
+        "dialogClass": "Y",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.0.03": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.0.04": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.0.05": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.0.06": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.1.00": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.1.01": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.1.02": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.1.03": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.2.00": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.2.01": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.2.02": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      },
+      "5.2.03": {
+        "dialogClass": "X",
+        "exportContextClass": "com.live2d.cubism.appCtrlImpl.a"
+      }
+    }
+  }
+}
