@@ -155,10 +155,14 @@ def wait_for_publication(
     sleep: Sleep = time.sleep,
     clock: Clock = time.monotonic,
 ) -> None:
-    """Block until the protected publisher run finishes; a non-success conclusion fails."""
+    """Block until the protected publisher run finishes; a non-success conclusion fails.
+
+    A freshly dispatched run is briefly absent from the API, so a missing run is retried
+    until the deadline instead of failing the publication.
+    """
     deadline = clock() + PUBLICATION_WAIT_SECONDS
     while True:
-        run = github.api(f"actions/runs/{run_id}")
+        run = github.api(f"actions/runs/{run_id}", optional=True)
         status = run.get("status") if isinstance(run, dict) else None
         if status == COMPLETED_STATUS:
             conclusion = run.get("conclusion")
