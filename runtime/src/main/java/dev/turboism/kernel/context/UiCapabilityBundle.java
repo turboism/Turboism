@@ -61,7 +61,7 @@ record UiCapabilityBundle(
         WorkspaceLayoutService workspaceLayoutService,
         SceneTableService sceneTableService,
         RecentFileService recentFileService,
-        ScreenshotCaptureService screenshotCaptureService,
+        java.util.function.Supplier<ScreenshotCaptureService> screenshotCaptureService,
         RecentPreviewContributionService recentPreviewContributionService,
         RecentPreviewCacheService recentPreviewCacheService,
         ActionCatalogService actionCatalogService,
@@ -137,9 +137,9 @@ record UiCapabilityBundle(
         final RecentFileService recentFileService = hostAccess == null
                 ? RecentFileService.unavailable()
                 : new RuntimeRecentFileService(adapters.recentFiles(), uiPermissionChecker);
-        final ScreenshotCaptureService screenshotCaptureService;
+        final java.util.function.Supplier<ScreenshotCaptureService> screenshotCaptureService;
         if (hostAccess == null) {
-            screenshotCaptureService = ScreenshotCaptureService.unavailable();
+            screenshotCaptureService = ScreenshotCaptureService::unavailable;
         } else {
             final RuntimeScreenshotCaptureService runtimeScreenshots = new RuntimeScreenshotCaptureService(
                     adapters.screenshots(),
@@ -148,12 +148,19 @@ record UiCapabilityBundle(
                     () -> adapters.recentFiles().available()
                             ? adapters.recentFiles().current()
                             : null);
-            if (hostAccess.projectFileLifecycle() != null) {
-                dependencies
-                        .disposableScope()
-                        .register(runtimeScreenshots.attachSaveLifecycle(hostAccess.projectFileLifecycle()));
-            }
-            screenshotCaptureService = runtimeScreenshots;
+            final java.util.concurrent.atomic.AtomicBoolean saveLifecycleArmed =
+                    new java.util.concurrent.atomic.AtomicBoolean();
+            screenshotCaptureService = () -> {
+                if (hostAccess.projectFileLifecycle() != null && saveLifecycleArmed.compareAndSet(false, true)) {
+                    runtimeScreenshots.armPreSaveDimensions(
+                            RuntimeScreenshotCaptureService.DEFAULT_PRE_SAVE_DIMENSION,
+                            RuntimeScreenshotCaptureService.DEFAULT_PRE_SAVE_DIMENSION);
+                    dependencies
+                            .disposableScope()
+                            .register(runtimeScreenshots.attachSaveLifecycle(hostAccess.projectFileLifecycle()));
+                }
+                return runtimeScreenshots;
+            };
         }
         final RecentPreviewContributionService recentPreviewContributionService = hostAccess == null
                 ? RecentPreviewContributionService.unavailable()
@@ -331,7 +338,7 @@ record UiCapabilityBundle(
         directory.install(PluginService.ACTION_CATALOG, () -> actionCatalogService, ActionCatalogService::unavailable);
         directory.install(PluginService.RECENT_FILES, () -> recentFileService, RecentFileService::unavailable);
         directory.install(
-                PluginService.SCREENSHOTS, () -> screenshotCaptureService, ScreenshotCaptureService::unavailable);
+                PluginService.SCREENSHOTS, screenshotCaptureService::get, ScreenshotCaptureService::unavailable);
         directory.install(
                 PluginService.RECENT_PREVIEWS,
                 () -> recentPreviewContributionService,

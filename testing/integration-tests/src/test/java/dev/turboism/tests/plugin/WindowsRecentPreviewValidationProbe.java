@@ -1844,7 +1844,7 @@ public final class WindowsRecentPreviewValidationProbe implements CubismPlugin {
     }
 
     static Window selectHostWindow(final Window[] windows) {
-        return WindowsProbeHarness.selectHostWindow(windows);
+        return WindowsProbeSwingSupport.selectHostWindow(windows);
     }
 
     private void writeUtf8(final StoragePath path, final String content) throws Exception {
@@ -1873,11 +1873,11 @@ public final class WindowsRecentPreviewValidationProbe implements CubismPlugin {
     }
 
     private static <T> T onEdt(final Callable<T> call) throws Exception {
-        return WindowsProbeHarness.onEdt(call);
+        return WindowsProbeSwingSupport.onEdt(call);
     }
 
     private static <T> T onEdt(final Callable<T> call, final long timeoutMillis) throws Exception {
-        return WindowsProbeHarness.onEdt(call, timeoutMillis);
+        return WindowsProbeSwingSupport.onEdt(call, timeoutMillis);
     }
 
     private static BufferedImage iconImage(final javax.swing.Icon icon) {
