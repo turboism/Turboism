@@ -438,19 +438,34 @@ class VerifiedTypedEditorCommandAdapterTest {
     }
 
     @Test
-    void openFailsClosedAsUnavailable() throws Exception {
-        Path model = temporary.resolve("model.cmo3");
-        Files.writeString(model, "fixture");
+    void openIsUnsupportedOutsideTheRecordedRelease() throws Exception {
+        Path model = Files.writeString(temporary.resolve("model.cmo3"), "fixture");
         FakeHost host = new FakeHost();
         VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
+                        .status(),
+                "the ui-top-menu record scopes the first-open selector to one reviewed release");
+        assertTrue(host.fileOps.opened.isEmpty(), "no host mutation for the unadmitted OPEN");
+    }
+
+    @Test
+    void openWithoutTheRecordedSelectorIsUnavailableAndNeverThrows() throws Exception {
+        Path model = Files.writeString(temporary.resolve("unrecorded.cmo3"), "fixture");
+        FakeHost host = new FakeHost();
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
+                host.resolver("5.3.03", true, "cubism.editor-command.file.open-model"));
 
         assertEquals(
                 EditorCommandResult.Status.UNAVAILABLE,
                 adapter.execute(new ResolvedEditorFileCommand(
                                 EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
                         .status(),
-                "OPEN is not admitted: its first-open behavior is not fully verified on the exact host");
-        assertTrue(host.fileOps.opened.isEmpty(), "no host mutation for the unadmitted OPEN");
+                "an alias the verified plan does not carry closes the command instead of failing");
+        assertTrue(host.fileOps.opened.isEmpty(), "no host mutation for an unresolvable alias");
     }
 
     @Test
@@ -478,14 +493,6 @@ class VerifiedTypedEditorCommandAdapterTest {
                                 EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
                         .status());
         assertEquals(1, host.fileOps.opened.size());
-        assertEquals(
-                EditorCommandResult.Status.FAILED,
-                new VerifiedEditorCommandAdapter(host.resolver("5.3.03", true, "cubism.editor-command.file.open-model"))
-                        .execute(new ResolvedEditorFileCommand(
-                                EditorFileCommand.OPEN,
-                                psd.resolveSibling("missing.cmo3"),
-                                EditorOverwritePolicy.REJECT_EXISTING))
-                        .status());
     }
 
     @Test
@@ -657,21 +664,20 @@ class VerifiedTypedEditorCommandAdapterTest {
     }
 
     @Test
-    void unimplementedFileCommandsRemainUnavailable() throws Exception {
+    void commandsWithoutARecordedSelectorAreNeverAdvertised() throws Exception {
         Path target = temporary.resolve("out.csv");
         FakeHost host = new FakeHost();
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.03"));
 
-        assertEquals(
-                EditorCommandResult.Status.UNAVAILABLE,
-                adapter.execute(new ResolvedEditorFileCommand(
-                                EditorFileCommand.CSV_EXPORT_MODEL_IDS, target, EditorOverwritePolicy.REJECT_EXISTING))
-                        .status());
-        assertEquals(
-                EditorCommandResult.Status.UNAVAILABLE,
-                adapter.execute(new ResolvedEditorFileCommand(
-                                EditorFileCommand.OPEN, target, EditorOverwritePolicy.REJECT_EXISTING))
-                        .status());
+        for (EditorFileCommand command :
+                List.of(EditorFileCommand.CSV_EXPORT_MODEL_IDS, EditorFileCommand.EXPORT_MOTION)) {
+            assertEquals(
+                    EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                    adapter.execute(new ResolvedEditorFileCommand(
+                                    command, target, EditorOverwritePolicy.REJECT_EXISTING))
+                            .status(),
+                    "no verification record resolves this command on any release: " + command);
+        }
     }
 
     private UserFileHandle handle(final Path path, final UserFileMode mode) {

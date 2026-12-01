@@ -198,8 +198,20 @@
 | `SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.3.00–5.3.05 | 실제 경계 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `SHOW_ROTATE3D_SETTING_DIALOG` | EditorParameterizedCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | 실제 경계 / 미확인 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
-| `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | 실제 경계 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
-| `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `OPEN` | EditorFileCommand | 5.3.03 | 실제 경계 / 미확인 | — |
+| `SAVE_AS` | EditorFileCommand | 5.1.00–5.3.05 | 미확인 | — |
+| `CSV_IMPORT_MODEL_IDS` | EditorFileCommand | — | 미확인 | — |
+| `CSV_IMPORT_MODEL_IDS_PARAMETER` | EditorFileCommand | — | 미확인 | — |
+| `CSV_EXPORT_MODEL_IDS` | EditorFileCommand | — | 미확인 | — |
+| `CSV_EXPORT_MODEL_IDS_PARAMETER` | EditorFileCommand | — | 미확인 | — |
+| `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | — | 실제 경계 / 미확인 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `EXPORT_AS_TEMPLATE` | EditorFileCommand | — | 실제 경계 / 미확인 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `EXPORT_EMBEDDED_MODEL` | EditorFileCommand | — | 미확인 | — |
+| `EXPORT_MOTION` | EditorFileCommand | — | 미확인 | — |
+| `EXPORT_PHYSICS_SETTINGS` | EditorFileCommand | — | 미확인 | — |
+| `MODELING_TEMPLATE` | EditorFileCommand | — | 미확인 | — |
+| `REPLACE_MODEL` | EditorFileCommand | — | 미확인 | — |
+| `REPLACE_MODEL_RESOURCE` | EditorFileCommand | — | 미확인 | — |
 
 ## 확인된 버전 경계
 

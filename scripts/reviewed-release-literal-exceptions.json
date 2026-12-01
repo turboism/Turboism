@@ -103,14 +103,6 @@
       "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/WorkspaceControlVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
     },
     {
-      "kind": "file",
-      "path": "runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedTypedEditorCommandOperations.java",
-      "versions": [
-        "5.3.03"
-      ],
-      "evidence": "CMO3 OPEN deliberately exact-gated to 5.3.03: verification-src/ui-top-menu.json open-model selector plus native task-copy persistence evidence in capability audit section 48. SAVE_AS and other typed commands retain their own gates; do not infer later-version OPEN support."
-    },
-    {
       "kind": "collection",
       "path": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpDocumentFileDomain.java",
       "versions": [

@@ -198,8 +198,20 @@
 | `SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.3.00–5.3.05 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `SHOW_ROTATE3D_SETTING_DIALOG` | EditorParameterizedCommand | 5.1.00–5.3.05 | 実境界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | 実境界 / 未確認 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
-| `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | 実境界 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
-| `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 実境界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `OPEN` | EditorFileCommand | 5.3.03 | 実境界 / 未確認 | — |
+| `SAVE_AS` | EditorFileCommand | 5.1.00–5.3.05 | 未確認 | — |
+| `CSV_IMPORT_MODEL_IDS` | EditorFileCommand | — | 未確認 | — |
+| `CSV_IMPORT_MODEL_IDS_PARAMETER` | EditorFileCommand | — | 未確認 | — |
+| `CSV_EXPORT_MODEL_IDS` | EditorFileCommand | — | 未確認 | — |
+| `CSV_EXPORT_MODEL_IDS_PARAMETER` | EditorFileCommand | — | 未確認 | — |
+| `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | — | 実境界 / 未確認 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `EXPORT_AS_TEMPLATE` | EditorFileCommand | — | 実境界 / 未確認 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `EXPORT_EMBEDDED_MODEL` | EditorFileCommand | — | 未確認 | — |
+| `EXPORT_MOTION` | EditorFileCommand | — | 未確認 | — |
+| `EXPORT_PHYSICS_SETTINGS` | EditorFileCommand | — | 未確認 | — |
+| `MODELING_TEMPLATE` | EditorFileCommand | — | 未確認 | — |
+| `REPLACE_MODEL` | EditorFileCommand | — | 未確認 | — |
+| `REPLACE_MODEL_RESOURCE` | EditorFileCommand | — | 未確認 | — |
 
 ## 確認済みバージョン境界
 

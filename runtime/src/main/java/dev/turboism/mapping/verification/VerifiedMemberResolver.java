@@ -207,6 +207,20 @@ public final class VerifiedMemberResolver {
     }
 
     /**
+     * Reports whether this verified plan carries one selector alias.
+     *
+     * <p>An admission decision that only needs to know whether an alias is bound must use this
+     * query: {@link #verifiedSelector(String)} throws for an unverified alias, so it cannot answer
+     * a closed admission question without turning it into a failure.</p>
+     *
+     * @param alias the verified selector alias
+     * @return {@code true} only when the plan holds that alias
+     */
+    public boolean hasAlias(final String alias) {
+        return accessPlan.hasSelector(alias);
+    }
+
+    /**
      * Binds a verified static method for repeated invocation.
      *
      * @param alias the verified selector alias

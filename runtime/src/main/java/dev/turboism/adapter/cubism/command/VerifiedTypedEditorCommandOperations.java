@@ -575,7 +575,9 @@ final class VerifiedTypedEditorCommandOperations {
     }
 
     private EditorCommandResult openModel(final ResolvedEditorFileCommand command) {
-        if (!resolver.isExactCubismVersion("5.3.03"))
+        // The record, not a version literal, decides admission: a host whose verified plan does
+        // not carry the first-open selector has no reviewed open sequence to replay.
+        if (!resolver.hasAlias(Aliases.FILE_OPEN_MODEL))
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
         if (!command.file()
                 .getFileName()

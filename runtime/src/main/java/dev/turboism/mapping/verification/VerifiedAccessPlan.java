@@ -159,6 +159,11 @@ final class VerifiedAccessPlan {
         return selector;
     }
 
+    /** Reports whether the plan verified one selector alias, without failing on absence. */
+    boolean hasSelector(final String alias) {
+        return selectors.containsKey(Objects.requireNonNull(alias, "alias"));
+    }
+
     boolean authorizes(
             final String requiredAdapterSliceId,
             final java.util.Set<String> requiredCapabilityIds,

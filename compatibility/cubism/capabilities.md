@@ -198,8 +198,20 @@ Only commands whose admitted set differs from the full reviewed set are listed. 
 | `SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.3.00–5.3.05 | boundary | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `SHOW_ROTATE3D_SETTING_DIALOG` | EditorParameterizedCommand | 5.1.00–5.3.05 | boundary | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | boundary / unconfirmed | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
-| `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | boundary | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
-| `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | boundary | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `OPEN` | EditorFileCommand | 5.3.03 | boundary / unconfirmed | — |
+| `SAVE_AS` | EditorFileCommand | 5.1.00–5.3.05 | unconfirmed | — |
+| `CSV_IMPORT_MODEL_IDS` | EditorFileCommand | — | unconfirmed | — |
+| `CSV_IMPORT_MODEL_IDS_PARAMETER` | EditorFileCommand | — | unconfirmed | — |
+| `CSV_EXPORT_MODEL_IDS` | EditorFileCommand | — | unconfirmed | — |
+| `CSV_EXPORT_MODEL_IDS_PARAMETER` | EditorFileCommand | — | unconfirmed | — |
+| `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | — | boundary / unconfirmed | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `EXPORT_AS_TEMPLATE` | EditorFileCommand | — | boundary / unconfirmed | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `EXPORT_EMBEDDED_MODEL` | EditorFileCommand | — | unconfirmed | — |
+| `EXPORT_MOTION` | EditorFileCommand | — | unconfirmed | — |
+| `EXPORT_PHYSICS_SETTINGS` | EditorFileCommand | — | unconfirmed | — |
+| `MODELING_TEMPLATE` | EditorFileCommand | — | unconfirmed | — |
+| `REPLACE_MODEL` | EditorFileCommand | — | unconfirmed | — |
+| `REPLACE_MODEL_RESOURCE` | EditorFileCommand | — | unconfirmed | — |
 
 ## Confirmed version boundaries
 
