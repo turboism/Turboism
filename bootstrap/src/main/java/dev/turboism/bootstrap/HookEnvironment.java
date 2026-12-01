@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstal
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.kernel.KernelRuntime;
 import dev.turboism.mapping.verification.CompatibilityResolution;
+import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -288,6 +289,34 @@ final class HookEnvironment {
                     .map(dev.turboism.mapping.verification.SliceContract::sourceVersion);
         }
         return Optional.empty();
+    }
+
+    /**
+     * Resolves a digest-keyed hook profile: the exact reviewed artifact first, then the reviewed
+     * generation the admission bound.
+     *
+     * <p>A compatibility session reaches the generation branch only when every admitted slice
+     * verified against that generation's records, so the profile it returns carries the selector
+     * surface the loaded jar actually proved. The installer still proves the target shape against
+     * the loaded bytes and refuses a mismatch, so a merely similar repack gains no hook.</p>
+     *
+     * <p>An unreviewed or partially bound compatibility session, and an exact host whose profile
+     * does not cover its generation, answer empty and the hook refuses to install.</p>
+     *
+     * @param artifact digest of the host jar actually loaded
+     * @param exact resolves a profile from an exact reviewed artifact digest
+     * @param generation resolves a profile from a reviewed Cubism version string
+     * @return the exact profile, else the admitted generation's profile, else empty
+     */
+    <P> Optional<P> hostProfile(
+            final HostArtifactDigest artifact,
+            final java.util.function.Function<HostArtifactDigest, Optional<P>> exact,
+            final java.util.function.Function<String, Optional<P>> generation) {
+        Objects.requireNonNull(artifact, "artifact");
+        Objects.requireNonNull(exact, "exact");
+        Objects.requireNonNull(generation, "generation");
+        final Optional<P> resolved = exact.apply(artifact);
+        return resolved.isPresent() ? resolved : admittedRuntimeGeneration().flatMap(generation);
     }
 
     /**

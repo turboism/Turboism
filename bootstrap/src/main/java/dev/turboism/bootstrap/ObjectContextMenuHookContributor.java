@@ -40,11 +40,11 @@ final class ObjectContextMenuHookContributor implements HookContributor {
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
         final var runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
-        final ObjectContextMenuHostProfile profile = ObjectContextMenuHostProfile.forArtifact(
-                        HostArtifactDigest.cached(host.artifact()))
-                .or(() -> environment
-                        .admittedRuntimeGeneration()
-                        .flatMap(ObjectContextMenuHostProfile::forReviewedVersion))
+        final ObjectContextMenuHostProfile profile = environment
+                .hostProfile(
+                        HostArtifactDigest.cached(host.artifact()),
+                        ObjectContextMenuHostProfile::forArtifact,
+                        ObjectContextMenuHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported object context-menu host artifact"));
         final var handler = runtime.hostAccess().objectContextMenuHandler();
         if (handler == null) {
@@ -69,13 +69,13 @@ final class ObjectContextMenuHookContributor implements HookContributor {
             installer.install();
             handles.add(installer);
 
-            final ParameterPointContextMenuHostProfile parameterPointProfile =
-                    ParameterPointContextMenuHostProfile.forArtifact(HostArtifactDigest.cached(host.artifact()))
-                            .or(() -> environment
-                                    .admittedRuntimeGeneration()
-                                    .flatMap(ParameterPointContextMenuHostProfile::forReviewedVersion))
-                            .orElseThrow(() -> new IllegalStateException(
-                                    "Unsupported parameter-point context-menu host artifact"));
+            final ParameterPointContextMenuHostProfile parameterPointProfile = environment
+                    .hostProfile(
+                            HostArtifactDigest.cached(host.artifact()),
+                            ParameterPointContextMenuHostProfile::forArtifact,
+                            ParameterPointContextMenuHostProfile::forReviewedVersion)
+                    .orElseThrow(
+                            () -> new IllegalStateException("Unsupported parameter-point context-menu host artifact"));
             final VerifiedParameterPointContextMenuHookInstaller parameterPointInstaller =
                     new VerifiedParameterPointContextMenuHookInstaller(
                             environment.instrumentation(),
