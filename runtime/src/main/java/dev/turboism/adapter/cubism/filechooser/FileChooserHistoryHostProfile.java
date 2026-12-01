@@ -4,9 +4,11 @@ import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Exact reviewed file-chooser selectors for supported Cubism Editor artifacts.
@@ -14,8 +16,9 @@ import java.util.Optional;
  * <p>The selectors are frozen from the reviewed legacy behavior
  * ({@code FileChooserHistoryHostAdapter}): the save-dialog methods and the
  * export-context classes used for stack-trace detection. The mapping-pack
- * entry {@code stable.cubism.hook.FileChooser} is DRAFT, so the selectors are
- * pinned here as profile constants until host validation is enabled.
+ * entry {@code stable.cubism.hook.FileChooser} is DRAFT, so the reviewed
+ * {@code file-chooser-history} target-class table pins the generation-specific
+ * parts until host validation is enabled.
  */
 public record FileChooserHistoryHostProfile(
         String hostVersion, List<SaveDialogMethod> saveDialogMethods, List<String> exportContextClassNames) {
@@ -42,7 +45,7 @@ public record FileChooserHistoryHostProfile(
      * only its own class; a table that names more than one class is a broken hook contract.
      */
     private static String singleFileChooserClass() {
-        final java.util.Set<String> classes = new java.util.LinkedHashSet<>();
+        final Set<String> classes = new LinkedHashSet<>();
         TargetClassTable.load(TABLE).values().forEach(classes::addAll);
         if (classes.size() != 1) {
             throw new IllegalStateException(
