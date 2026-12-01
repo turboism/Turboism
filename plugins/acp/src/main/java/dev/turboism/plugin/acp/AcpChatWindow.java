@@ -97,9 +97,11 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final String IMAGE_SOURCE = "turboism-acp.image-source";
     private static final String DETECTED_MARKER = "  ✓";
     private static final String AGENT_MENU_CARET = " ▾";
+    private static final String UNKNOWN_TOOL_KIND = "tool";
     private static final Dimension PERMISSION_DIALOG_MINIMUM = new Dimension(460, 200);
     private static final float TIMESTAMP_MIN_FONT_SIZE = 11.0F;
     private static final float TIMESTAMP_FONT_DELTA = 1.5F;
+    private static final String MESSAGE_TIMESTAMP_PATTERN = "yyyy/M/d HH:mm";
     private static final AgentItem CUSTOM_ITEM = new AgentItem(AgentCatalog.CUSTOM_AGENT_ID, null);
 
     private final PluginLocalization localization;
@@ -151,6 +153,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private final JLabel agentStatus = new JLabel();
     private final java.util.function.LongSupplier taskClock;
     private final javax.swing.Timer taskTimer;
+    private final TaskbarAttention taskbarAttention = new TaskbarAttention();
     private final AcpPlanTracker planTracker = new AcpPlanTracker();
     private final AcpTurnMeter turnMeter;
     private final java.beans.PropertyChangeListener uiDefaultsListener;
@@ -160,7 +163,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private String taskError = "";
     private StatusTone currentStatusTone = StatusTone.ERROR;
     private final List<TranscriptEntry> transcriptEntries = new ArrayList<>();
-    private final Map<String, List<TranscriptEntry>> tools = new LinkedHashMap<>();
+    private final Map<String, TranscriptEntry> tools = new LinkedHashMap<>();
     private final AtomicBoolean acceptingEvents = new AtomicBoolean(true);
     private Map<String, String> detectedPaths = Map.of();
     private Map<String, AgentAvailability.Detection> detectionResults = Map.of();
@@ -318,6 +321,7 @@ final class AcpChatWindow implements AcpChatController.View {
         if (!acceptingEvents.compareAndSet(true, false)) return;
         UIManager.removePropertyChangeListener(uiDefaultsListener);
         taskTimer.stop();
+        taskbarAttention.stop();
         agentFrame.dispose();
         settingsFrame.dispose();
         if (agentManager != null) agentManager.dispose();
@@ -515,6 +519,7 @@ final class AcpChatWindow implements AcpChatController.View {
         taskState = "working";
         taskError = "";
         taskTimer.start();
+        taskbarAttention.stop();
         if (submittedPrompt != null && prompt.getText().strip().equals(submittedPrompt)) {
             prompt.setText("");
         }
@@ -536,6 +541,7 @@ final class AcpChatWindow implements AcpChatController.View {
         stampLatestAgentTimestamp();
         setConversationControls(connected, false);
         prompt.requestFocusInWindow();
+        taskbarAttention.request(agentFrame);
     }
 
     @Override
@@ -636,35 +642,35 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void appendTool(final String toolCallId, final String title, final String kind, final String status) {
         if (!acceptingEvents.get()) return;
+        final String id = Objects.requireNonNullElse(toolCallId, "");
         final boolean stickToBottom = isNearBottom();
+        final TranscriptEntry started = tools.get(id);
+        if (started != null) {
+            // Every call owns exactly one transcript row, so a later announcement refreshes it.
+            transcriptChars -= started.weight();
+            started.title = preferToolTitle(started.title, boundedToolMetadata(title), started.id);
+            started.kind = preferToolKind(started.kind, boundedToolMetadata(kind));
+            if (status != null && !status.isBlank()) started.toolStatus = status;
+            transcriptChars += started.weight();
+            refreshToolEntry(started, stickToBottom);
+            return;
+        }
         final TranscriptEntry entry = new TranscriptEntry(
-                Sender.TOOL,
-                Objects.requireNonNullElse(toolCallId, ""),
-                boundedToolMetadata(title),
-                boundedToolMetadata(kind),
-                new StringBuilder());
+                Sender.TOOL, id, boundedToolMetadata(title), boundedToolMetadata(kind), new StringBuilder());
         entry.toolStatus = Objects.requireNonNullElse(status, "");
         transcriptEntries.add(entry);
         transcriptChars += entry.weight();
-        if (!entry.id.isBlank()) {
-            tools.computeIfAbsent(entry.id, ignored -> new ArrayList<>()).add(entry);
-        }
-        if (trimTranscript()) {
-            renderTranscript();
-        } else {
-            updateActivityGroupAt(transcriptEntries.size() - 1);
-        }
-        scheduleScrollToBottom(stickToBottom);
+        if (!id.isBlank()) tools.put(id, entry);
+        refreshToolEntry(entry, stickToBottom);
     }
 
     @Override
     public void updateTool(final String toolCallId, final String status, final String content) {
         if (!acceptingEvents.get()) return;
         final String exactToolCallId = Objects.requireNonNullElse(toolCallId, "");
-        final List<TranscriptEntry> matching = tools.get(exactToolCallId);
-        TranscriptEntry entry = matching == null || matching.isEmpty() ? null : matching.get(matching.size() - 1);
+        TranscriptEntry entry = tools.get(exactToolCallId);
         if (entry == null) {
-            appendTool(exactToolCallId, exactToolCallId, "tool", status);
+            appendTool(exactToolCallId, exactToolCallId, UNKNOWN_TOOL_KIND, status);
             entry = transcriptEntries.get(transcriptEntries.size() - 1);
         }
         final boolean stickToBottom = isNearBottom();
@@ -676,21 +682,14 @@ final class AcpChatWindow implements AcpChatController.View {
             entry.content.append(content);
         }
         transcriptChars += entry.weight();
-        final int entryIndex = transcriptEntries.lastIndexOf(entry);
-        if (trimTranscript() || entryIndex < 0) {
-            renderTranscript();
-        } else {
-            updateActivityGroupAt(entryIndex);
-        }
-        scheduleScrollToBottom(stickToBottom);
+        refreshToolEntry(entry, stickToBottom);
     }
 
     @Override
     public void updateToolInput(final String toolCallId, final String input) {
         if (!acceptingEvents.get()) return;
-        final List<TranscriptEntry> matching = tools.get(toolCallId);
-        if (matching == null || matching.isEmpty()) return;
-        final TranscriptEntry entry = matching.get(matching.size() - 1);
+        final TranscriptEntry entry = tools.get(toolCallId);
+        if (entry == null) return;
         final boolean stickToBottom = isNearBottom();
         transcriptChars -= entry.weight();
         entry.input = Objects.requireNonNullElse(input, "");
@@ -702,6 +701,10 @@ final class AcpChatWindow implements AcpChatController.View {
                 refreshTodoPill();
             }
         }
+        refreshToolEntry(entry, stickToBottom);
+    }
+
+    private void refreshToolEntry(final TranscriptEntry entry, final boolean stickToBottom) {
         final int entryIndex = transcriptEntries.lastIndexOf(entry);
         if (trimTranscript() || entryIndex < 0) {
             renderTranscript();
@@ -709,6 +712,19 @@ final class AcpChatWindow implements AcpChatController.View {
             updateActivityGroupAt(entryIndex);
         }
         scheduleScrollToBottom(stickToBottom);
+    }
+
+    /** Keeps the row label of an announced call while replacing an identifier-only placeholder. */
+    private static String preferToolTitle(final String current, final String incoming, final String id) {
+        if (incoming.isBlank()) return current;
+        if (current.isBlank() || current.equals(id)) return incoming;
+        return current;
+    }
+
+    /** Keeps the first ACP kind because the summary counts commands by it and never revises counts. */
+    private static String preferToolKind(final String current, final String incoming) {
+        if (current.isBlank() || current.equals(UNKNOWN_TOOL_KIND)) return incoming;
+        return current;
     }
 
     @Override
@@ -777,6 +793,7 @@ final class AcpChatWindow implements AcpChatController.View {
         }
         if (SwingUtilities.isEventDispatchThread()) {
             showAgentAndFront();
+            taskbarAttention.request(agentFrame);
             return AcpQuestionDialog.show(agentFrame, localization, request);
         }
         final AtomicReference<AcpQuestion.Response> response = new AtomicReference<>(AcpQuestion.Response.CANCELLED);
@@ -785,6 +802,7 @@ final class AcpChatWindow implements AcpChatController.View {
             try {
                 if (acceptingEvents.get() && !request.cancellation().isCancelled()) {
                     showAgentAndFront();
+                    taskbarAttention.request(agentFrame);
                     response.set(AcpQuestionDialog.show(agentFrame, localization, request));
                 }
             } finally {
@@ -1761,6 +1779,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private AcpListener.PermissionDecision showPermissionDialog(final AcpListener.PermissionRequest request) {
         if (!acceptingEvents.get() || request.cancellation().isCancelled())
             return AcpListener.PermissionDecision.CANCELLED;
+        taskbarAttention.request(agentFrame);
         showAgentAndFront();
         final AtomicReference<AcpListener.PermissionDecision> decision =
                 new AtomicReference<>(AcpListener.PermissionDecision.CANCELLED);
@@ -2539,10 +2558,7 @@ final class AcpChatWindow implements AcpChatController.View {
 
     private void removeToolEntry(final TranscriptEntry entry) {
         if (entry.id.isBlank()) return;
-        final List<TranscriptEntry> matching = tools.get(entry.id);
-        if (matching == null) return;
-        matching.remove(entry);
-        if (matching.isEmpty()) tools.remove(entry.id);
+        tools.remove(entry.id, entry);
     }
 
     private int transcriptRemovalIndex() {
@@ -2844,7 +2860,7 @@ final class AcpChatWindow implements AcpChatController.View {
 
     static String formatMessageTimestamp(final Instant instant, final ZoneId zone, final java.util.Locale locale) {
         final java.util.Locale effective = locale == null ? java.util.Locale.getDefault() : locale;
-        return DateTimeFormatter.ofPattern("EEEE HH:mm", effective)
+        return DateTimeFormatter.ofPattern(MESSAGE_TIMESTAMP_PATTERN, effective)
                 .withZone(zone)
                 .format(instant);
     }
@@ -3555,8 +3571,8 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final class TranscriptEntry {
         private final Sender sender;
         private final String id;
-        private final String title;
-        private final String kind;
+        private String title;
+        private String kind;
         private final StringBuilder content;
         private String input = "";
         private String toolStatus = "";

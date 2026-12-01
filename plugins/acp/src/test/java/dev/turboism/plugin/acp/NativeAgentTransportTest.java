@@ -676,6 +676,41 @@ final class NativeAgentTransportTest {
     }
 
     @Test
+    void piAdvertisesThinkingLevelsAndAppliesTheSelectedLevel() throws Exception {
+        try (Fixture fixture = new Fixture(AgentProtocol.PI)) {
+            fixture.connect();
+            final AcpConfigOption thinking = fixture.session.option("thinking");
+            assertNotNull(thinking, "A reasoning model must expose its thinking levels");
+            assertEquals("Thinking", thinking.name());
+            assertEquals("medium", thinking.currentValue());
+            assertEquals(
+                    List.of("off", "low", "medium", "high"),
+                    thinking.choices().stream()
+                            .map(AcpConfigOption.Choice::value)
+                            .toList());
+            assertEquals("High", thinking.choices().get(3).name());
+
+            final List<AcpConfigOption> updated = fixture.client
+                    .setConfigOption(fixture.session.sessionId(), "thinking", "high")
+                    .result()
+                    .get(2, TimeUnit.SECONDS);
+            assertEquals("high", fixture.raw.piThinkingLevel);
+            assertEquals(
+                    "high",
+                    updated.stream()
+                            .filter(option -> option.id().equals("thinking"))
+                            .findFirst()
+                            .orElseThrow()
+                            .currentValue());
+        }
+        try (Fixture fixture = new Fixture(AgentProtocol.PI)) {
+            fixture.raw.piThinkingLevels = List.of("off");
+            fixture.connect();
+            assertNull(fixture.session.option("thinking"), "A model without reasoning support hides the option");
+        }
+    }
+
+    @Test
     void nativePermissionSlotsRetireWithoutAnyClientReply() throws Exception {
         try (var transport = new NativeAgentTransport(
                         new AgentLaunchSpec(List.of("unused"), directory, Map.of(), AgentProtocol.PI));
@@ -1210,6 +1245,8 @@ final class NativeAgentTransportTest {
         Map<String, Object> threadParams = Map.of();
         List<Map<String, Object>> resumedTurns = List.of();
         List<Map<String, Object>> piMessages = List.of();
+        volatile List<String> piThinkingLevels = List.of("off", "low", "medium", "high");
+        volatile String piThinkingLevel = "medium";
         volatile boolean alive = true;
 
         FakeCli(AgentProtocol protocol) throws IOException {
@@ -1297,8 +1334,14 @@ final class NativeAgentTransportTest {
                 switch (type) {
                     case "get_state" -> {
                         emit(Map.of("type", "turboism_mcp_status", "ok", true));
-                        data = Map.of("model", Map.of("provider", "local", "id", "model-a"));
+                        data = Map.of(
+                                "model",
+                                Map.of("provider", "local", "id", "model-a"),
+                                "thinkingLevel",
+                                piThinkingLevel);
                     }
+                    case "get_available_thinking_levels" -> data = Map.of("levels", piThinkingLevels);
+                    case "set_thinking_level" -> piThinkingLevel = text(request.get("level"));
                     case "get_commands" -> data = Map.of("commands", List.of(Map.of("name", "turboism-mcp-ready")));
                     case "get_available_models" ->
                         data = Map.of(

@@ -1,6 +1,7 @@
 package dev.turboism.plugin.acp;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.awt.Font;
 import java.util.List;
@@ -148,10 +149,12 @@ final class AcpMessageRendererTest {
                 """;
         final DefaultStyledDocument document = render(markdown);
         final String text = document.getText(0, document.getLength());
-        assertTrue(text.contains("┌"));
-        assertTrue(text.contains("│ 项"));
-        assertTrue(text.contains("├"));
-        assertTrue(text.contains("└"));
+        final int tableFontSize = AcpMessageRenderer.tableFontSize(renderBase());
+        final AcpMessageRenderer.TableGlyphs glyphs = AcpMessageRenderer.tableGlyphs(tableFontSize);
+        assertTrue(text.contains(glyphs.topLeft()));
+        assertTrue(text.contains(glyphs.vertical() + " 项"));
+        assertTrue(text.contains(glyphs.midLeft()));
+        assertTrue(text.contains(glyphs.bottomLeft()));
         assertFalse(text.contains("|---"));
         assertFalse(text.contains("**顶点**"));
         assertFalse(text.contains("`106,317`"));
@@ -159,8 +162,9 @@ final class AcpMessageRendererTest {
                 document.getCharacterElement(text.indexOf("参考基准")).getAttributes()));
         assertTrue(StyleConstants.isBold(
                 document.getCharacterElement(text.indexOf("顶点")).getAttributes()));
+        // Inline code inside a cell must keep the alignment-safe family instead of the code default.
         assertEquals(
-                Font.MONOSPACED,
+                AcpMessageRenderer.tableFontFamily(tableFontSize),
                 StyleConstants.getFontFamily(
                         document.getCharacterElement(text.indexOf("106,317")).getAttributes()));
         final String[] lines = text.split("\n");
@@ -168,6 +172,26 @@ final class AcpMessageRendererTest {
         for (int index = 0; index < lines.length; index++) {
             assertEquals(headerCols, displayLength(lines[index]), "line " + index + " misaligned: " + lines[index]);
         }
+    }
+
+    @Test
+    void tableFontKeepsCjkOnTwoSpaceWidthsAndBordersOnOne() {
+        final int size = AcpMessageRenderer.tableFontSize(renderBase());
+        final String family = AcpMessageRenderer.tableFontFamily(size);
+        assumeTrue(
+                AcpMessageRenderer.isAlignedTableFont(family, size),
+                "This host has no alignment-safe monospace family: " + family);
+        final java.awt.FontMetrics metrics = new java.awt.image.BufferedImage(
+                        1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+                .createGraphics()
+                .getFontMetrics(new java.awt.Font(family, java.awt.Font.PLAIN, size));
+        final int unit = metrics.charWidth('M');
+        assertEquals(unit, metrics.charWidth(' '));
+        assertTrue(
+                Math.abs(metrics.charWidth('中') - 2 * unit) <= 1,
+                "CJK advance must stay within one pixel of two space widths");
+        final String vertical = AcpMessageRenderer.tableGlyphs(size).vertical();
+        assertEquals(unit, metrics.charWidth(vertical.charAt(0)));
     }
 
     @Test
@@ -293,11 +317,15 @@ final class AcpMessageRendererTest {
         }
     }
 
-    private static DefaultStyledDocument render(final String markdown) throws Exception {
-        final DefaultStyledDocument document = new DefaultStyledDocument();
+    private static SimpleAttributeSet renderBase() {
         final SimpleAttributeSet base = new SimpleAttributeSet();
         StyleConstants.setFontFamily(base, Font.SANS_SERIF);
-        AcpMessageRenderer.insert(document, 0, markdown, base, true);
+        return base;
+    }
+
+    private static DefaultStyledDocument render(final String markdown) throws Exception {
+        final DefaultStyledDocument document = new DefaultStyledDocument();
+        AcpMessageRenderer.insert(document, 0, markdown, renderBase(), true);
         return document;
     }
 }

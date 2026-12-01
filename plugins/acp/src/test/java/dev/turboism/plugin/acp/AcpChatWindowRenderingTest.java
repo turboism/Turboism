@@ -454,6 +454,44 @@ final class AcpChatWindowRenderingTest {
     }
 
     @Test
+    void repeatedToolAnnouncementsKeepOneRowPerCall() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "");
+            try {
+                window.clearTranscript();
+                window.appendUser("开始");
+                window.appendTool("call-1", "读取参数", "read", "in_progress");
+                window.updateToolInput("call-1", "{\"id\":\"m1\"}");
+                window.appendTool("call-1", "读取参数", "read", "completed");
+                window.updateTool("call-1", "completed", "ParamAngleX = 30");
+                final JTextPane transcript = component(window, "transcript", JTextPane.class);
+                assertEquals(
+                        1, transcriptText(transcript).split("Tools: 1", -1).length - 1, transcriptText(transcript));
+                assertFalse(transcriptText(transcript).contains("running"), transcriptText(transcript));
+                toggleSummaryWithKeyboard(transcript);
+                final String rendered = transcriptText(transcript);
+                assertEquals(1, rendered.split("读取参数", -1).length - 1, rendered);
+                assertTrue(rendered.contains("读取参数 · completed"), rendered);
+                assertFalse(rendered.contains("in_progress"), rendered);
+
+                // An update that arrives before its announcement reuses the placeholder row.
+                window.clearTranscript();
+                window.appendUser("继续");
+                window.updateTool("call-2", "in_progress", "");
+                window.appendTool("call-2", "写入参数", "edit", "completed");
+                toggleSummaryWithKeyboard(transcript);
+                final String merged = transcriptText(transcript);
+                assertEquals(1, merged.split("写入参数", -1).length - 1, merged);
+                assertTrue(merged.contains("写入参数 · completed"), merged);
+                assertFalse(merged.contains("call-2"), merged);
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
     void userPanelsDifferFromResponsesWithoutSpeakerTitles() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
@@ -999,10 +1037,10 @@ final class AcpChatWindowRenderingTest {
                 try {
                     final String rendered = transcriptText(transcript);
                     assertTrue(
-                            java.util.regex.Pattern.compile("[A-Za-z]+ \\d{2}:\\d{2}")
+                            java.util.regex.Pattern.compile("\\d{4}/\\d{1,2}/\\d{1,2} \\d{2}:\\d{2}")
                                     .matcher(rendered)
                                     .find(),
-                            "Expected local weekday + HH:mm timestamp in transcript");
+                            "Expected numeric date + HH:mm timestamp in transcript");
                     final int userOffset = rendered.indexOf("测试垂直居中");
                     final var paraElem = transcript.getStyledDocument().getParagraphElement(userOffset);
                     final var charBounds = transcript.modelToView2D(userOffset);
@@ -1275,7 +1313,9 @@ final class AcpChatWindowRenderingTest {
                 window.appendAgent("| `ParamEye` | **173** |\n\n完成");
                 final JTextPane transcript = component(window, "transcript", JTextPane.class);
                 final String text = transcriptText(transcript);
-                assertTrue(text.contains("┌"));
+                final AcpMessageRenderer.TableGlyphs glyphs =
+                        AcpMessageRenderer.tableGlyphs(transcript.getFont().getSize());
+                assertTrue(text.contains(glyphs.topLeft()));
                 assertTrue(text.contains("ParamEye"));
                 assertTrue(text.contains("完成"));
                 assertFalse(text.contains("|---|"));
