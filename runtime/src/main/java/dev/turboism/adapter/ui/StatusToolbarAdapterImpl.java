@@ -13,9 +13,8 @@ import java.util.function.Supplier;
  * Default {@link StatusToolbarAdapter} that either wraps live host operations or serves a
  * permanently-degraded safe mode.
  *
- * <p>Every call is gated twice: the host version must sit inside the scope reviewed for the
- * capability, and the host must report the capability as supported. Host failures never escape --
- * an {@link AdapterHostException} becomes its own diagnostic and any other {@link RuntimeException}
+ * <p>Every call is gated on the bound contract's capability. Host failures never escape -- an
+ * {@link AdapterHostException} becomes its own diagnostic and any other {@link RuntimeException}
  * becomes a validation-failure diagnostic with runtime-authored text.</p>
  */
 public final class StatusToolbarAdapterImpl implements StatusToolbarAdapter {
@@ -27,8 +26,8 @@ public final class StatusToolbarAdapterImpl implements StatusToolbarAdapter {
     }
 
     /**
-     * @param host live host operations to delegate to; per-call version and capability gating still
-     *     applies, so a connected adapter can still return diagnostics
+     * @param host live host operations to delegate to; per-call capability gating still applies,
+     *     so a connected adapter can still return diagnostics
      * @return an adapter bound to the given host
      * @throws NullPointerException if {@code host} is null
      */
@@ -40,7 +39,7 @@ public final class StatusToolbarAdapterImpl implements StatusToolbarAdapter {
      * Verified-CX composition seam for the reviewed exact-version (5.2.03,
      * 5.3.02 or 5.3.03) status slice: wraps the
      * package-private native operations over a resolver-backed access. Per-call
-     * version and capability gating still applies through {@link #notifyStatus}.
+     * capability gating still applies through {@link #notifyStatus}.
      */
     public static StatusToolbarAdapter connectedVerifiedCx(
             final String hostVersion, final CxStatusBarHostAccess access) {
@@ -62,10 +61,8 @@ public final class StatusToolbarAdapterImpl implements StatusToolbarAdapter {
                 dev.turboism.mapping.verification.StatusBarVerificationManifest.REQUIRED_ALIASES)) {
             throw new IllegalArgumentException("complete status-bar contract is required");
         }
-        return connected(new CxStatusBarHostOperations(
-                resolver.cubismVersion(),
-                resolver.admittedCubismVersion(),
-                new VerifiedCxStatusBarHostAccess(resolver)));
+        return connected(
+                new CxStatusBarHostOperations(resolver.cubismVersion(), new VerifiedCxStatusBarHostAccess(resolver)));
     }
 
     /**
@@ -98,11 +95,6 @@ public final class StatusToolbarAdapterImpl implements StatusToolbarAdapter {
     private <T> AdapterResult<T> callIfSupported(
             final HostOperations operations, final Capability capability, final HostCall<T> hostCall) {
         try {
-            final Optional<SafeModeDiagnostic> versionDiagnostic = HostUiVersionCheck.diagnosticFor(
-                    capability.id(), operations.hostVersion(), operations.contractVersion());
-            if (versionDiagnostic.isPresent()) {
-                return AdapterResult.unavailable(versionDiagnostic.orElseThrow());
-            }
             if (!operations.supports(capability)) {
                 return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(capability.id()));
             }

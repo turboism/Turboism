@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism;
 
 import dev.turboism.adapter.ui.AdapterHostException;
-import dev.turboism.adapter.ui.HostUiVersionCheck;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
@@ -87,25 +86,17 @@ public interface ProjectWorkspaceAdapter {
      * The raw host call surface this adapter guards.
      *
      * <p>Implementations talk to the real Editor; callers must go through
-     * {@link ProjectWorkspaceAdapter} so version and capability checks are applied and host
-     * failures become diagnostics instead of exceptions.</p>
+     * {@link ProjectWorkspaceAdapter} so the capability check is applied and host failures become
+     * diagnostics instead of exceptions.</p>
      */
     interface HostOperations {
         /**
-         * @return the host application version string used for the reviewed-version check
+         * @return the host application version string reported in diagnostics
          */
         String hostVersion();
 
         /**
-         * Returns the reviewed mapping generation used by these operations. An
-         * unbound implementation defaults to its declared host version.
-         */
-        default String contractVersion() {
-            return hostVersion();
-        }
-
-        /**
-         * @return {@code true} when this host exposes the project/workspace read surface
+         * @return {@code true} when the bound contract admitted this host's project/workspace read surface
          */
         boolean supportsProjectWorkspaceRead();
 
@@ -321,10 +312,6 @@ public interface ProjectWorkspaceAdapter {
         private <T> AdapterResult<T> callProjectWorkspace(
                 final HostOperations operations, final String capabilityId, final Supplier<T> supplier) {
             try {
-                if (!isReviewedProjectWorkspaceVersion(operations.contractVersion())) {
-                    return AdapterResult.unavailable(
-                            SafeModeDiagnostic.hostVersionUnsupported(capabilityId, operations.hostVersion()));
-                }
                 if (!operations.supportsProjectWorkspaceRead()) {
                     return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(capabilityId));
                 }
@@ -335,11 +322,6 @@ public interface ProjectWorkspaceAdapter {
                 return AdapterResult.unavailable(SafeModeDiagnostic.validationFailure(
                         capabilityId, "Host project/workspace adapter call failed safely."));
             }
-        }
-
-        private static boolean isReviewedProjectWorkspaceVersion(final String hostVersion) {
-            return HostUiVersionCheck.diagnosticFor(PROJECT_CAPABILITY_ID, hostVersion)
-                    .isEmpty();
         }
 
         private static <T> Supplier<AdapterResult<Optional<T>>> unavailable(final String capabilityId) {

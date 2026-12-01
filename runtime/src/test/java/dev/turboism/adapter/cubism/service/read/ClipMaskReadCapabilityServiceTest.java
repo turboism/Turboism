@@ -581,11 +581,6 @@ class ClipMaskReadCapabilityServiceTest {
     private static ThemeStatusAdapter.HostOperations countingThemeHost(final AtomicInteger reads) {
         return new ThemeStatusAdapter.HostOperations() {
             @Override
-            public String hostVersion() {
-                return "5.3.02";
-            }
-
-            @Override
             public boolean supportsThemeStatusRead() {
                 return true;
             }
@@ -600,11 +595,6 @@ class ClipMaskReadCapabilityServiceTest {
 
     private static RenderStatusAdapter.HostOperations countingRenderHost(final AtomicInteger reads) {
         return new RenderStatusAdapter.HostOperations() {
-            @Override
-            public String hostVersion() {
-                return "5.3.02";
-            }
-
             @Override
             public boolean supportsRenderStatusRead() {
                 return true;

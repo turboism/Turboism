@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism;
 
 import dev.turboism.adapter.ui.AdapterHostException;
-import dev.turboism.adapter.ui.HostUiVersionCheck;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.cubism.RenderStatusSnapshot;
 import java.util.Objects;
@@ -28,17 +27,12 @@ public interface RenderStatusAdapter {
      * The raw host call surface this adapter guards.
      *
      * <p>Implementations talk to the real Editor; callers must go through
-     * {@link RenderStatusAdapter} so version and capability checks are applied and host
-     * failures become diagnostics instead of exceptions.</p>
+     * {@link RenderStatusAdapter} so the capability check is applied and host failures become
+     * diagnostics instead of exceptions.</p>
      */
     interface HostOperations {
         /**
-         * @return the host application version string used for the reviewed-version check
-         */
-        String hostVersion();
-
-        /**
-         * @return {@code true} when this host exposes the render-status read surface
+         * @return {@code true} when the bound contract admitted this host's render-status read surface
          */
         boolean supportsRenderStatusRead();
 
@@ -118,8 +112,8 @@ public interface RenderStatusAdapter {
         /**
          * An adapter that reads through the given host operations.
          *
-         * <p>Calls are still guarded: the host version is checked and the capability probed before
-         * any read, so a connected adapter can still answer unavailable.
+         * <p>Calls are still guarded: the bound contract's capability is probed before any read,
+         * so a connected adapter can still answer unavailable.
          *
          * @param host the live host operations, non-null
          * @return an adapter bound to that host
@@ -148,11 +142,6 @@ public interface RenderStatusAdapter {
 
         private AdapterResult<Optional<RenderStatusSnapshot>> callIfSupported(final HostOperations operations) {
             try {
-                final Optional<SafeModeDiagnostic> versionDiagnostic =
-                        HostUiVersionCheck.diagnosticFor(CAPABILITY_ID, operations.hostVersion());
-                if (versionDiagnostic.isPresent()) {
-                    return AdapterResult.unavailable(versionDiagnostic.orElseThrow());
-                }
                 if (!operations.supportsRenderStatusRead()) {
                     return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(CAPABILITY_ID));
                 }

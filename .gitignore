@@ -107,6 +107,9 @@ prompts/
 # Local host-validation frozen fixtures (never committed)
 artifacts/
 
+# Cubism host preference artefacts a test run writes under the runtime module
+runtime/data/
+
 # Binary model and artwork assets (never committed; distributed via release corpus)
 *.cmo3
 *.cmo3.bak
