@@ -60,7 +60,8 @@ ENUMS = (*MENU_ENUMS, FILE_COMMAND_ENUM)
 
 # Selectors the typed dispatcher replays for one file command. The runtime
 # refuses the command when any of them is unresolved, so the admitted releases
-# are the intersection of their record spans.
+# are the intersection of their record spans. Add a row here when a typed
+# operation starts replaying a command; an unlisted command stays unadvertised.
 FILE_COMMAND_ALIASES = {
     "OPEN": (
         "cubism.editor-command.file.app-controller.instance",
@@ -270,11 +271,7 @@ def render(root: Path) -> dict[str, str]:
     output: dict[str, str] = {}
     for enum in ENUMS:
         source = root / ENUM_DIR / f"{enum}.java"
-        expected = {name: render_set(selected, versions)
-                    for name, selected in tables[enum].items()}
-        missing = sorted(set(constants[enum]) - set(expected))
-        if missing:
-            raise CommandTableError(f"{enum}: no evidence for {', '.join(missing)}")
+        expected = {name: render_set(selected, versions) for name, selected in tables[enum].items()}
         output[(ENUM_DIR / f"{enum}.java").as_posix()] = rewrite(
             source.read_text(encoding="utf-8"), expected
         )
