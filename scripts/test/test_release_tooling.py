@@ -426,8 +426,6 @@ class ReleaseVerifierTest(unittest.TestCase):
         release.verify(fixture[0], version, fixture[1], fixture[2])
 
     def standard_fixture(self):
-        import hashlib
-        import json
         dist, roster, stage = self.fixture()
         version = "0.42.0"
         (dist / f"turboism-{version}-thin.zip").unlink()
