@@ -151,7 +151,7 @@ class ExtendedInterpolationSiblingArtifactTest {
     }
 
     @Test
-    void rewrittenCoordinatorMatchesEditedAndDirtyTargetsWhileSkippingUntouchedSiblings() throws Exception {
+    void rewrittenCoordinatorForcesEverySiblingRebuildLikeNativeHost() throws Exception {
         final Path root = referenceRoot();
         final Path artifact = resolveParityArtifact(root);
         final HostArtifactDigest digest = HostArtifactDigest.from(artifact);
@@ -188,8 +188,8 @@ class ExtendedInterpolationSiblingArtifactTest {
             rewr.editKeyform(rewrScenario.dirtySibling, 2, -EDITED_OFFSET);
 
             // Plant an identifiable canary on the untouched sibling's interpolated form without
-            // bumping editVersion: native l.a() overwrites it via force=true, while rewritten l.a()
-            // passes force=false and preserves it.
+            // bumping editVersion: both the native host and the rewrite must overwrite it, because
+            // the host dirty set cannot observe parent or Part changes.
             orig.plantInterpolatedCanary(origScenario.untouchedSibling, CANARY_VALUE);
             rewr.plantInterpolatedCanary(rewrScenario.untouchedSibling, CANARY_VALUE);
 
@@ -207,18 +207,20 @@ class ExtendedInterpolationSiblingArtifactTest {
                     FLOAT_TOLERANCE,
                     "dirty sibling interpolated positions must still be updated");
 
-            // Original forces recomputation over the untouched sibling and erases the canary.
+            // Both paths force recomputation over the untouched sibling and erase the canary.
             final float origUntouchedFirst = orig.interpolatedPositions(origScenario.untouchedSibling)[0];
             assertFalse(
                     Math.abs(origUntouchedFirst - CANARY_VALUE) < FLOAT_TOLERANCE,
                     "baseline host must forcibly overwrite untouched sibling");
-            // Rewritten coordinator skips recomputation on the untouched sibling and preserves it.
             final float rewrUntouchedFirst = rewr.interpolatedPositions(rewrScenario.untouchedSibling)[0];
-            assertEquals(
-                    CANARY_VALUE,
-                    rewrUntouchedFirst,
+            assertFalse(
+                    Math.abs(rewrUntouchedFirst - CANARY_VALUE) < FLOAT_TOLERANCE,
+                    "rewritten coordinator must keep the forced sibling rebuild");
+            assertArrayEquals(
+                    orig.interpolatedPositions(origScenario.untouchedSibling),
+                    rewr.interpolatedPositions(rewrScenario.untouchedSibling),
                     FLOAT_TOLERANCE,
-                    "rewritten coordinator must skip untouched sibling rebuild");
+                    "untouched sibling interpolated positions must match the native host");
 
             // Null and detached-object safety must match native try/catch contract.
             assertDoesNotThrow(() -> rewr.invokeSiblingUpdate(null));

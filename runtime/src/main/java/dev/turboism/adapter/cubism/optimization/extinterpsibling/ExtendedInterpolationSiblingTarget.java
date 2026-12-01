@@ -16,8 +16,9 @@ import java.util.Set;
  * parent {@code CPartSource} of an edited object by scanning {@code getPartSourceSet()}, linearly
  * scans {@code getAllObjects()} for every sibling GUID, and invokes
  * {@code updateInterpolatedForms(true)} on every sibling extension. Admitted hosts resolve the
- * parent and siblings in constant time and pass {@code force = (sibling == target)} so unmodified
- * siblings use the host's own dirty-version check.</p>
+ * parent and siblings in constant time and keep the forced call, because
+ * {@code updateInterpolatedForms(false)} only compares a sibling's own keyform
+ * {@code editVersion} values and therefore misses parent and Part changes.</p>
  */
 public record ExtendedInterpolationSiblingTarget(HostArtifactDigest digest, String version) {
 
