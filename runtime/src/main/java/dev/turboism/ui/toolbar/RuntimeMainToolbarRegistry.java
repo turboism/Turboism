@@ -11,6 +11,7 @@ import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.ui.contribution.EditorUiContribution;
 import dev.turboism.ui.contribution.EditorUiContributionAuthority;
 import dev.turboism.ui.contribution.EditorUiContributionIdentity;
+import dev.turboism.ui.contribution.LocalizationBinding;
 import dev.turboism.ui.host.EditorUiFamily;
 import dev.turboism.ui.host.RuntimeEditorUiHostLifecycle;
 import java.util.List;
@@ -26,9 +27,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * checked against {@link PermissionIds} through the {@link PermissionChecker}, and applied to the
  * host through the {@link RuntimeScheduler} rather than on the caller's thread.
  *
- * <p>Localization ownership is one-shot: the first of {@code bindLocalization} or
- * {@code lockWithoutLocalization} wins and any later disagreeing call is refused, so label keys
- * cannot be resolved against a swapped-in bundle.
+ * <p>Localization ownership is one-shot, and {@link LocalizationBinding} owns it: the first of
+ * {@code bindLocalization} or {@code lockWithoutLocalization} wins and any later disagreeing call is
+ * refused, so label keys cannot be resolved against a swapped-in bundle.
  */
 public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
 
@@ -38,13 +39,11 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
     private final PermissionChecker permissionChecker;
     private final RuntimeScheduler scheduler;
     private final String pluginId;
-    private static final String LOCALIZATION_OWNERSHIP_LOCKED = "localization ownership is already locked";
 
     private final Optional<ToolbarVisibilitySink> visibilitySink;
     private EditorUiContributionAuthority contributionAuthority;
     private final Map<String, StoredContribution> contributions = new ConcurrentHashMap<>();
-    private PluginLocalization localization;
-    private boolean localizationLocked;
+    private final LocalizationBinding localizationBinding = new LocalizationBinding();
 
     public RuntimeMainToolbarRegistry(
             final PermissionChecker permissionChecker, final RuntimeScheduler scheduler, final String pluginId) {
@@ -105,26 +104,12 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
 
     /** Binds the localization context owned by this registry's contributing plugin. */
     public synchronized void bindLocalization(final PluginLocalization pluginLocalization) {
-        final PluginLocalization requested = Objects.requireNonNull(pluginLocalization, "pluginLocalization");
-        if (!localizationLocked) {
-            localization = requested;
-            localizationLocked = true;
-            return;
-        }
-        if (localization != requested) {
-            throw new IllegalStateException(LOCALIZATION_OWNERSHIP_LOCKED);
-        }
+        localizationBinding.bind(pluginLocalization);
     }
 
     /** Locks this registry to raw label keys when no localization service is available. */
     public synchronized void lockWithoutLocalization() {
-        if (!localizationLocked) {
-            localizationLocked = true;
-            return;
-        }
-        if (localization != null) {
-            throw new IllegalStateException(LOCALIZATION_OWNERSHIP_LOCKED);
-        }
+        localizationBinding.lockWithoutLocalization();
     }
 
     @Override
@@ -174,7 +159,7 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
     }
 
     private MainToolbarContribution resolveLabel(final MainToolbarContribution contribution) {
-        final PluginLocalization pluginLocalization = lockLocalizationForContribution();
+        final PluginLocalization pluginLocalization = localizationBinding.lockForContribution();
         if (pluginLocalization == null) {
             return contribution;
         }
@@ -188,7 +173,7 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
     }
 
     private MainToolbarButtonContribution resolveButtonLabels(final MainToolbarButtonContribution contribution) {
-        final PluginLocalization pluginLocalization = lockLocalizationForContribution();
+        final PluginLocalization pluginLocalization = localizationBinding.lockForContribution();
         if (pluginLocalization == null) {
             return contribution;
         }
@@ -200,11 +185,6 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
                 contribution.icons(),
                 contribution.placement(),
                 contribution.order());
-    }
-
-    private synchronized PluginLocalization lockLocalizationForContribution() {
-        localizationLocked = true;
-        return localization;
     }
 
     private void dispatchVisibilityUpdate(final String contributionId) {

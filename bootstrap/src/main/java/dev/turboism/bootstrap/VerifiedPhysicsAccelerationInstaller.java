@@ -31,7 +31,8 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
 
     private final InstallContext context;
     private PhysicsAccelerationBridge bridge;
-    private VerifiedInstall<PhysicsAccelerationTarget> hook;
+    private final VerifiedHookHandle<PhysicsAccelerationTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
 
     VerifiedPhysicsAccelerationInstaller(final InstallContext context) {
         this.context = context;
@@ -216,24 +217,15 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
     }
 
     synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<PhysicsAccelerationTarget> installed)) {
-            throw new IllegalStateException(REFUSED_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 }

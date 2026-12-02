@@ -31,7 +31,8 @@ final class VerifiedCursorValidationElisionInstaller implements VerifiedHookInst
     private static final URI JRT_ROOT_URI = URI.create("jrt:/");
 
     private final InstallContext context;
-    private VerifiedInstall<CursorValidationElisionTarget> hook;
+    private final VerifiedHookHandle<CursorValidationElisionTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("cursor validation elision")));
 
     VerifiedCursorValidationElisionInstaller(final InstallContext context) {
         this.context = context;
@@ -76,10 +77,10 @@ final class VerifiedCursorValidationElisionInstaller implements VerifiedHookInst
             throws Exception {
         final byte[] containerReference = readJrtBytes(CursorValidationElisionTarget.CONTAINER_JRT_PATH);
         final byte[] componentReference = readJrtBytes(CursorValidationElisionTarget.COMPONENT_JRT_PATH);
-        final Class<?> containerClass =
-                Class.forName(CursorValidationElisionTarget.CONTAINER_OWNER.replace('/', '.'), false, null);
-        final Class<?> componentClass =
-                Class.forName(CursorValidationElisionTarget.COMPONENT_OWNER.replace('/', '.'), false, null);
+        final Class<?> containerClass = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(CursorValidationElisionTarget.CONTAINER_OWNER), false, null);
+        final Class<?> componentClass = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(CursorValidationElisionTarget.COMPONENT_OWNER), false, null);
         VerifiedHookInstallerSupport.attestJdkClass(
                 containerClass, "cursor validation elision JDK target attestation failed: " + containerClass.getName());
         VerifiedHookInstallerSupport.attestJdkClass(
@@ -125,20 +126,15 @@ final class VerifiedCursorValidationElisionInstaller implements VerifiedHookInst
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<CursorValidationElisionTarget> installed)) {
-            throw new IllegalStateException(VerifiedInstall.refusedMessage("cursor validation elision"));
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

@@ -278,7 +278,7 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
 
     private List<Class<?>> loadedTargetClasses() {
         final List<String> targetNames = targets.stream()
-                .map(target -> target.ownerInternalName().replace('/', '.'))
+                .map(target -> VerifiedHookInstallerSupport.toBinaryName(target.ownerInternalName()))
                 .distinct()
                 .toList();
         return loadedClasses().select(targetNames, hostClassLoader).stream()

@@ -59,7 +59,9 @@ final class VerifiedIncrementalUpdateInstaller implements VerifiedHookInstaller 
     private final InstallContext context;
     private IncrementalUpdateBridge bridge;
     private boolean affectersReported;
-    private VerifiedInstall<ReviewedHostContract.Bound<IncrementalUpdateTarget>> hook;
+    private final VerifiedHookHandle<ReviewedHostContract.Bound<IncrementalUpdateTarget>> handle =
+            new VerifiedHookHandle<>(
+                    () -> new IllegalStateException(VerifiedInstall.refusedMessage("incremental update")));
 
     VerifiedIncrementalUpdateInstaller(final InstallContext context) {
         this.context = context;
@@ -228,21 +230,15 @@ final class VerifiedIncrementalUpdateInstaller implements VerifiedHookInstaller 
      */
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof
-                VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<IncrementalUpdateTarget>> installed)) {
-            throw new IllegalStateException(VerifiedInstall.refusedMessage("incremental update"));
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

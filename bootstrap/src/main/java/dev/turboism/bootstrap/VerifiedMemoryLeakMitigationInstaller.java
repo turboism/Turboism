@@ -27,7 +27,8 @@ final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHookInstall
     static final int EXPECTED_OWNERS = 23;
 
     private final InstallContext context;
-    private VerifiedInstall<MemoryLeakMitigationTarget> hook;
+    private final VerifiedHookHandle<MemoryLeakMitigationTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("memory leak mitigation")));
 
     VerifiedMemoryLeakMitigationInstaller(final InstallContext context) {
         this.context = context;
@@ -114,24 +115,15 @@ final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHookInstall
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<MemoryLeakMitigationTarget> installed)) {
-            throw new IllegalStateException(VerifiedInstall.refusedMessage("memory leak mitigation"));
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

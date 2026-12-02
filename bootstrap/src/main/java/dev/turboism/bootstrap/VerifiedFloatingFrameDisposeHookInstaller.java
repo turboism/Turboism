@@ -37,7 +37,7 @@ final class VerifiedFloatingFrameDisposeHookInstaller implements AutoCloseable {
         this.session = HookInstallSession.builder(
                         instrumentation,
                         hostClassLoader,
-                        Set.of(dispose.ownerInternalName().replace('/', '.')))
+                        Set.of(VerifiedHookInstallerSupport.toBinaryName(dispose.ownerInternalName())))
                 .loadedClasses(loadedClasses)
                 .transformerFactory(() -> List.of(new FloatingFrameDisposeNativeMethodTransformer(
                         dispose.ownerInternalName(), dispose.memberName(), dispose.descriptor(), hostClassLoader)))

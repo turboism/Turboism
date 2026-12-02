@@ -38,11 +38,14 @@ final class VerifiedPhysicsEditorHookInstaller implements AutoCloseable {
         Objects.requireNonNull(profile, "profile");
         final PhysicsEditorConstructorTransformer transformer =
                 new PhysicsEditorConstructorTransformer(profile.panelOwnerInternalName(), hostClassLoader);
-        final String targetClassName = profile.panelOwnerInternalName().replace('/', '.');
+        final String targetClassName = VerifiedHookInstallerSupport.toBinaryName(profile.panelOwnerInternalName());
         this.session = HookInstallSession.builder(
                         instrumentation,
                         hostClassLoader,
-                        Set.of(targetClassName, PhysicsEditorConstructorTransformer.PREVIEW_OWNER.replace('/', '.')))
+                        Set.of(
+                                targetClassName,
+                                VerifiedHookInstallerSupport.toBinaryName(
+                                        PhysicsEditorConstructorTransformer.PREVIEW_OWNER)))
                 .loadedClasses(loadedClasses)
                 .transformer(transformer)
                 .bridge(

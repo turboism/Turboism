@@ -53,7 +53,8 @@ final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<Path> hook;
+    private final VerifiedHookHandle<Path> handle = new VerifiedHookHandle<>(
+            () -> new IllegalArgumentException("async readback bundled JOGL identity mismatch"));
 
     VerifiedAsyncReadbackInstaller(final InstallContext context) {
         this.context = context;
@@ -73,7 +74,8 @@ final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
     }
 
     private static List<WeaveTarget> targets(final Path jogl, final WeaveSource source) throws Exception {
-        final Class<?> entry = Class.forName(AsyncReadbackTarget.OWNER.replace('/', '.'), false, source.loader());
+        final Class<?> entry = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(AsyncReadbackTarget.OWNER), false, source.loader());
         VerifiedHookInstallerSupport.attestClassSource(
                 entry, entry.getClassLoader(), jogl, "async readback loader/source mismatch: " + entry.getName());
         // The rewritten bytecode calls the bridge statically, so it must link from the JOGL loader.
@@ -96,11 +98,7 @@ final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
      * @throws Exception when registration, retransformation or the match proof fails
      */
     synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(SPEC, context) instanceof VerifiedInstall.Attempt.Installed<Path> installed)) {
-            throw new IllegalArgumentException("async readback bundled JOGL identity mismatch");
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     /**
@@ -110,22 +108,22 @@ final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
      */
     @Override
     public synchronized void close() {
-        if (hook == null) {
+        if (!handle.bound()) {
             log("TURBOISM_ASYNC_READBACK closed " + report(AsyncReadbackBridge.snapshot()) + " installed=false");
             return;
         }
         final Map<String, Long> stats = AsyncReadbackBridge.snapshot();
         try {
-            hook.close();
+            handle.close();
         } catch (RuntimeException | Error failure) {
             log("TURBOISM_ASYNC_READBACK closed " + report(stats) + " restored=false reason=" + failure);
             throw failure;
         }
-        log("TURBOISM_ASYNC_READBACK closed " + report(stats) + " restored=" + hook.restored());
+        log("TURBOISM_ASYNC_READBACK closed " + report(stats) + " restored=" + handle.restored());
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 
     private static void log(final String line) {

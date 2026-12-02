@@ -49,7 +49,8 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
 
     private final InstallContext context;
     private RedundantStateElisionBridge bridge;
-    private VerifiedInstall<Path> hook;
+    private final VerifiedHookHandle<Path> handle = new VerifiedHookHandle<>(
+            () -> new IllegalArgumentException("state elision bundled JOGL identity mismatch"));
     private boolean installed;
 
     VerifiedRedundantStateElisionInstaller(
@@ -91,8 +92,8 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
     }
 
     private static List<WeaveTarget> targets(final Path jogl, final WeaveSource source) throws Exception {
-        final Class<?> entry =
-                Class.forName(RedundantStateElisionTarget.OWNER.replace('/', '.'), false, source.loader());
+        final Class<?> entry = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(RedundantStateElisionTarget.OWNER), false, source.loader());
         VerifiedHookInstallerSupport.attestClassSource(
                 entry, entry.getClassLoader(), jogl, "state elision loader/source mismatch: " + entry.getName());
         final byte[] reference;
@@ -108,19 +109,14 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
 
     synchronized void install() throws Exception {
         if (installed) return;
-        if (hook == null) {
-            if (!(VerifiedInstall.bind(spec(), context) instanceof VerifiedInstall.Attempt.Installed<Path> bound)) {
-                throw new IllegalArgumentException("state elision bundled JOGL identity mismatch");
-            }
-            hook = bound.hook();
-        }
-        hook.weave();
+        handle.installOnceWoven(() -> VerifiedInstall.bind(spec(), context));
         installed = true;
     }
 
     /** Total instrumented methods (tracked + invalidators) of the last rewrite. */
     int sites() {
-        return hook.targets()
+        return handle.get()
+                .targets()
                 .get(0)
                 .transformer(RedundantStateElisionTransformer.class)
                 .sites();
@@ -128,13 +124,13 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        if (hook == null) {
+        if (!handle.bound()) {
             RuntimeDiagnostics.info("bootstrap", "TURBOISM_STATE_ELISION closed installed=false");
             return;
         }
         final Map<String, Long> stats = bridge.tracker().snapshot(false);
         try {
-            hook.close();
+            handle.close();
         } catch (RuntimeException | Error failure) {
             RuntimeDiagnostics.info(
                     "bootstrap",
@@ -143,7 +139,7 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
         }
         installed = false;
         RuntimeDiagnostics.info(
-                "bootstrap", "TURBOISM_STATE_ELISION closed " + report(stats) + " restored=" + hook.restored());
+                "bootstrap", "TURBOISM_STATE_ELISION closed " + report(stats) + " restored=" + handle.restored());
     }
 
     /** Per-method elision counters plus invalidation and clear diagnostics. */
@@ -154,6 +150,6 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

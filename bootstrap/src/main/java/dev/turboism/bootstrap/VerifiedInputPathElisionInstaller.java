@@ -86,7 +86,8 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
 
     private final InstallContext context;
     private InputPathElisionBridge bridge;
-    private VerifiedInstall<InputPathElisionTarget> hook;
+    private final VerifiedHookHandle<InputPathElisionTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("input path elision")));
 
     VerifiedInputPathElisionInstaller(
             final Instrumentation instrumentation, final Path artifact, final ClassLoader loader) {
@@ -168,19 +169,13 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
      * @throws Exception when registration, retransformation or the proof fails
      */
     synchronized void install(final boolean production) throws Exception {
-        if (hook == null) {
-            if (!(VerifiedInstall.bind(spec(production), context)
-                    instanceof VerifiedInstall.Attempt.Installed<InputPathElisionTarget> bound)) {
-                throw new IllegalStateException(VerifiedInstall.refusedMessage("input path elision"));
-            }
-            hook = bound.hook();
-        }
-        hook.weave();
+        handle.installOnceWoven(() -> VerifiedInstall.bind(spec(production), context));
     }
 
     /** Injected consult count for the install marker log. */
     int sites() {
-        return hook.targets()
+        return handle.get()
+                .targets()
                 .get(0)
                 .transformer(InputPathElisionTransformer.class)
                 .sites();
@@ -188,15 +183,15 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        if (hook == null) return;
+        if (!handle.bound()) return;
         final Map<String, Long> stats = bridge.snapshot();
         try {
-            hook.close();
+            handle.close();
         } catch (RuntimeException | Error failure) {
             log(stats, false);
             throw failure;
         }
-        log(stats, hook.restored());
+        log(stats, handle.restored());
     }
 
     private static void log(final Map<String, Long> stats, final boolean restored) {
@@ -215,6 +210,6 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

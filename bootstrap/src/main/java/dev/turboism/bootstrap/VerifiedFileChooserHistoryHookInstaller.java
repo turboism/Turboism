@@ -46,7 +46,7 @@ final class VerifiedFileChooserHistoryHookInstaller implements AutoCloseable {
         this.session = HookInstallSession.builder(
                         instrumentation,
                         hostClassLoader,
-                        Set.of(reviewed.fileChooserClassInternalName().replace('/', '.')))
+                        Set.of(VerifiedHookInstallerSupport.toBinaryName(reviewed.fileChooserClassInternalName())))
                 .loadedClasses(loadedClasses)
                 .transformer(transformer)
                 .bridge(

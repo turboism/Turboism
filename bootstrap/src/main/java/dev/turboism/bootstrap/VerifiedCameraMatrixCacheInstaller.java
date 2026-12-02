@@ -27,7 +27,8 @@ final class VerifiedCameraMatrixCacheInstaller implements VerifiedHookInstaller 
     private static final int EXPECTED_SITES = 1;
 
     private final InstallContext context;
-    private VerifiedInstall<CameraMatrixCacheTarget> hook;
+    private final VerifiedHookHandle<CameraMatrixCacheTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("camera matrix cache")));
 
     VerifiedCameraMatrixCacheInstaller(final InstallContext context) {
         this.context = context;
@@ -106,20 +107,15 @@ final class VerifiedCameraMatrixCacheInstaller implements VerifiedHookInstaller 
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<CameraMatrixCacheTarget> installed)) {
-            throw new IllegalStateException(VerifiedInstall.refusedMessage("camera matrix cache"));
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

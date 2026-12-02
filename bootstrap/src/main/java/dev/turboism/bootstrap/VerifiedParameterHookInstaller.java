@@ -60,7 +60,7 @@ final class VerifiedParameterHookInstaller implements AutoCloseable {
         this.session = HookInstallSession.builder(
                         instrumentation,
                         hostClassLoader,
-                        Set.of(selector.ownerInternalName().replace('/', '.')))
+                        Set.of(VerifiedHookInstallerSupport.toBinaryName(selector.ownerInternalName())))
                 .loadedClasses(loadedClasses)
                 .transformer(transformer)
                 .bridge(

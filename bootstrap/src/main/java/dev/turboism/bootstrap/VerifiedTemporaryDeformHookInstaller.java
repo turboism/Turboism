@@ -145,7 +145,7 @@ final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable {
         final Class<?>[] all =
                 (loadedClasses != null ? loadedClasses : LoadedClassIndex.snapshot(instrumentation)).all();
         final var expectedBinaryNames = transformer.targetClassNames().stream()
-                .map(name -> name.replace('/', '.'))
+                .map(name -> VerifiedHookInstallerSupport.toBinaryName(name))
                 .collect(java.util.stream.Collectors.toSet());
         final var seen = new HashSet<String>();
         final List<Class<?>> exact = new ArrayList<>();

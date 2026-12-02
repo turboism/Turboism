@@ -30,7 +30,8 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
 
     private final InstallContext context;
     private AnimationAccelerationBridge bridge;
-    private VerifiedInstall<AnimationAccelerationTarget> hook;
+    private final VerifiedHookHandle<AnimationAccelerationTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
 
     VerifiedAnimationAccelerationInstaller(final InstallContext context) {
         this.context = context;
@@ -194,24 +195,15 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
     }
 
     synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<AnimationAccelerationTarget> installed)) {
-            throw new IllegalStateException(REFUSED_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 }

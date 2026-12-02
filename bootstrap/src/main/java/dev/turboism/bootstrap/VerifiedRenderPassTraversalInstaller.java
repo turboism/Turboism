@@ -46,7 +46,8 @@ final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstalle
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<RenderPassTraversalTarget> hook;
+    private final VerifiedHookHandle<RenderPassTraversalTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
 
     VerifiedRenderPassTraversalInstaller(final InstallContext context) {
         this.context = context;
@@ -209,24 +210,15 @@ final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstalle
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<RenderPassTraversalTarget> installed)) {
-            throw new IllegalStateException(REFUSED_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

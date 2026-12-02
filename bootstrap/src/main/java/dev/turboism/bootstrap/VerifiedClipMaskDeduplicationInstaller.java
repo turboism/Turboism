@@ -46,7 +46,8 @@ final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseable {
     /** True while the scissor sub-mode is reported as installed, so closing reports itself. */
     private boolean scissorReported;
 
-    private VerifiedInstall<String> hook;
+    private final VerifiedHookHandle<String> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("clip mask dedupe")));
 
     VerifiedClipMaskDeduplicationInstaller(
             final Instrumentation instrumentation, final Path artifact, final ClassLoader loader) {
@@ -166,7 +167,7 @@ final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseable {
     }
 
     String cubismVersion() {
-        return hook.contract();
+        return handle.get().contract();
     }
 
     String failure() {
@@ -188,7 +189,7 @@ final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseable {
     }
 
     private ClipMaskDeduplicationTransformer transformer() {
-        return hook.targets().get(0).transformer(ClipMaskDeduplicationTransformer.class);
+        return handle.get().targets().get(0).transformer(ClipMaskDeduplicationTransformer.class);
     }
 
     /**
@@ -198,20 +199,15 @@ final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseable {
      * @throws Exception when registration, retransformation or the site proof fails
      */
     synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<String> installed)) {
-            throw new IllegalStateException(VerifiedInstall.refusedMessage("clip mask dedupe"));
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

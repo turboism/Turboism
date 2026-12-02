@@ -175,7 +175,7 @@ final class VerifiedControlAppearanceHookInstaller implements AutoCloseable {
         final Set<String> targetClassNames = new LinkedHashSet<>();
         for (StaticSelector selector : List.of(
                 deformerRenderer, deformerControlRenderer, singleClass, doubleClass, folderClass, partRenderer)) {
-            targetClassNames.add(selector.ownerInternalName().replace('/', '.'));
+            targetClassNames.add(VerifiedHookInstallerSupport.toBinaryName(selector.ownerInternalName()));
         }
 
         return new VerifiedControlAppearanceHookInstaller(

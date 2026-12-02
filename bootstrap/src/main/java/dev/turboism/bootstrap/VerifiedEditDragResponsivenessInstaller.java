@@ -34,7 +34,8 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
 
     private final InstallContext context;
     private EditDragResponsivenessBridge bridge;
-    private VerifiedInstall<EditDragResponsivenessTarget> hook;
+    private final VerifiedHookHandle<EditDragResponsivenessTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
 
     VerifiedEditDragResponsivenessInstaller(final InstallContext context) {
         this.context = context;
@@ -182,14 +183,7 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
     }
 
     synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<EditDragResponsivenessTarget> installed)) {
-            throw new IllegalStateException(REFUSED_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     synchronized Map<String, Long> snapshot() {
@@ -197,13 +191,11 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 }

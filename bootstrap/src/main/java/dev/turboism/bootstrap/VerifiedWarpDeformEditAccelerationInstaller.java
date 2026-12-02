@@ -40,7 +40,8 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<WarpDeformEditTarget> hook;
+    private final VerifiedHookHandle<WarpDeformEditTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
 
     VerifiedWarpDeformEditAccelerationInstaller(final InstallContext context) {
         this.context = context;
@@ -126,25 +127,16 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<WarpDeformEditTarget> installed)) {
-            throw new IllegalStateException(REFUSED_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     /** Returns whether the weave removed and restored all rewritten classes cleanly. */
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 }

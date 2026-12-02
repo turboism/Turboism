@@ -85,13 +85,13 @@ final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
                 hostArtifact == null ? null : hostArtifact.toAbsolutePath().normalize(),
                 targetOwners,
                 this::report);
-        this.artMeshMoveClassName = profile.artMeshMoveOwner().replace('/', '.');
-        this.pointMoveClassName = profile.pointMoveOwner().replace('/', '.');
-        this.dragTickClassName = profile.dragTickOwner().replace('/', '.');
-        this.weightWriteClassName = profile.weightWriteOwner().replace('/', '.');
-        this.greenTickClassName = profile.greenTickOwner().replace('/', '.');
-        this.actionDispatchClassName = profile.actionDispatchOwner().replace('/', '.');
-        this.inputIngressClassName = profile.inputIngressOwner().replace('/', '.');
+        this.artMeshMoveClassName = VerifiedHookInstallerSupport.toBinaryName(profile.artMeshMoveOwner());
+        this.pointMoveClassName = VerifiedHookInstallerSupport.toBinaryName(profile.pointMoveOwner());
+        this.dragTickClassName = VerifiedHookInstallerSupport.toBinaryName(profile.dragTickOwner());
+        this.weightWriteClassName = VerifiedHookInstallerSupport.toBinaryName(profile.weightWriteOwner());
+        this.greenTickClassName = VerifiedHookInstallerSupport.toBinaryName(profile.greenTickOwner());
+        this.actionDispatchClassName = VerifiedHookInstallerSupport.toBinaryName(profile.actionDispatchOwner());
+        this.inputIngressClassName = VerifiedHookInstallerSupport.toBinaryName(profile.inputIngressOwner());
     }
 
     /** Installs the transformer during premain; it intentionally stays unbound. */

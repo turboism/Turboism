@@ -42,7 +42,8 @@ final class VerifiedSortingInfoCacheInstaller implements AutoCloseable {
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<SortingInfoCacheTarget> hook;
+    private final VerifiedHookHandle<SortingInfoCacheTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("sorting-info cache")));
 
     VerifiedSortingInfoCacheInstaller(final InstallContext context) {
         this.context = context;
@@ -115,20 +116,15 @@ final class VerifiedSortingInfoCacheInstaller implements AutoCloseable {
      * @throws Exception when registration, retransformation or the match proof fails
      */
     synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<SortingInfoCacheTarget> installed)) {
-            throw new IllegalStateException(VerifiedInstall.refusedMessage("sorting-info cache"));
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

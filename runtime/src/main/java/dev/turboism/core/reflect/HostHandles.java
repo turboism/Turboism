@@ -123,6 +123,20 @@ public final class HostHandles {
     private HostHandles() {}
 
     /**
+     * Converts a JVM internal class name to the binary name a class loader resolves.
+     *
+     * <p>Every selector, catalogue entry and hook profile publishes an internal name, while
+     * {@link Class#forName} takes a binary name, so this is the one conversion the framework applies.</p>
+     *
+     * @param internalName the internal name, e.g. {@code com/live2d/cubism/doc/model/CModelSource}
+     * @return the binary name, e.g. {@code com.live2d.cubism.doc.model.CModelSource}
+     * @throws NullPointerException if {@code internalName} is {@code null}
+     */
+    public static String toBinaryName(final String internalName) {
+        return Objects.requireNonNull(internalName, "internalName").replace('/', '.');
+    }
+
+    /**
      * Loads a host class by internal name without initialising it.
      *
      * @param hostLoader the admitted host loader; {@code null} means the bootstrap loader
@@ -131,9 +145,8 @@ public final class HostHandles {
      * @throws HostMemberRefused with {@link Refusal#OWNER_UNLOADABLE} when the loader cannot define it
      */
     public static Class<?> load(final ClassLoader hostLoader, final String internalName) throws HostMemberRefused {
-        Objects.requireNonNull(internalName, "internalName");
         try {
-            return Class.forName(internalName.replace('/', '.'), false, hostLoader);
+            return Class.forName(toBinaryName(internalName), false, hostLoader);
         } catch (ClassNotFoundException | LinkageError unloadable) {
             throw new HostMemberRefused(Refusal.OWNER_UNLOADABLE, internalName, unloadable);
         }

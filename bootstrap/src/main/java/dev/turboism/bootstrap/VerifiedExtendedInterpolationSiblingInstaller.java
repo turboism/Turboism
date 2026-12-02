@@ -38,7 +38,8 @@ final class VerifiedExtendedInterpolationSiblingInstaller implements VerifiedHoo
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<ExtendedInterpolationSiblingTarget> hook;
+    private final VerifiedHookHandle<ExtendedInterpolationSiblingTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
 
     VerifiedExtendedInterpolationSiblingInstaller(final InstallContext context) {
         this.context = context;
@@ -107,24 +108,15 @@ final class VerifiedExtendedInterpolationSiblingInstaller implements VerifiedHoo
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<ExtendedInterpolationSiblingTarget> installed)) {
-            throw new IllegalStateException(REFUSED_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

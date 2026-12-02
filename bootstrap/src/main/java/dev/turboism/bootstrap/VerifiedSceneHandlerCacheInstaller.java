@@ -27,7 +27,8 @@ final class VerifiedSceneHandlerCacheInstaller implements VerifiedHookInstaller 
     private static final int EXPECTED_SITES = 8;
 
     private final InstallContext context;
-    private VerifiedInstall<SceneHandlerCacheTarget> hook;
+    private final VerifiedHookHandle<SceneHandlerCacheTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("scene handler cache")));
 
     VerifiedSceneHandlerCacheInstaller(final InstallContext context) {
         this.context = context;
@@ -117,20 +118,15 @@ final class VerifiedSceneHandlerCacheInstaller implements VerifiedHookInstaller 
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<SceneHandlerCacheTarget> installed)) {
-            throw new IllegalStateException(VerifiedInstall.refusedMessage("scene handler cache"));
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }
