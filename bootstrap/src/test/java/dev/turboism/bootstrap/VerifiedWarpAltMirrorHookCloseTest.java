@@ -140,7 +140,9 @@ class VerifiedWarpAltMirrorHookCloseTest {
                 "(Ljava/lang/Object;)V",
                 "fixture/UnusedInputIngress",
                 "ingress",
-                "(Ljava/lang/Object;)V");
+                "(Ljava/lang/Object;)V",
+                "fixtureGroupField",
+                "fixtureGreenDelta");
         final var installer =
                 new VerifiedWarpAltMirrorHookInstaller(instrumentation, Point.class.getClassLoader(), null, profile);
         installer.install();
