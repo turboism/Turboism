@@ -57,6 +57,18 @@ final class WindowsHarnessDiscoveryTest {
     }
 
     @Test
+    void discoversDeepSeekCliFromRegisteredCustomDesktopDirectory() throws Exception {
+        final Path installation = home.resolve("Custom location 安装");
+        final Path cliDirectory = Files.createDirectories(installation.resolve("resources/runtime/cli/bin"));
+        final Path executable = Files.createFile(cliDirectory.resolve("dsh.cmd"));
+        final List<Path> directories = WindowsDeepSeekInstallation.cliDirectories(
+                List.of("relative-location", " " + installation + " ", installation.toString(), "invalid\0path"));
+
+        assertEquals(List.of(cliDirectory), directories);
+        assertEquals(List.of(executable), AgentLocator.findExecutables("dsh", directories, true));
+    }
+
+    @Test
     void discoversNativeLaunchersAndConfiguredPrefixes() throws Exception {
         Path bin = Files.createDirectories(home.resolve(".local/bin"));
         Path managedPi = Files.createDirectories(home.resolve(".pi/agent/bin"));
