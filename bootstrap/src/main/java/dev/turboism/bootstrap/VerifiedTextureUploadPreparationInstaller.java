@@ -47,13 +47,16 @@ final class VerifiedTextureUploadPreparationInstaller implements VerifiedHookIns
             new WeavePlan<>(VerifiedTextureUploadPreparationInstaller::targets, WeavePlan.PostCheck.NONE),
             (contract, launch) -> {
                 final TextureUploadPreparationBridge bridge = new TextureUploadPreparationBridge(Class.forName(
-                        TextureUploadPreparationTarget.PROFILE_OWNER.replace('/', '.'), false, launch.hostLoader()));
+                        VerifiedHookInstallerSupport.toBinaryName(TextureUploadPreparationTarget.PROFILE_OWNER),
+                        false,
+                        launch.hostLoader()));
                 return BridgeLayer.of(bridge::install, bridge);
             },
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<ReviewedHostContract.Bound<String>> hook;
+    private final VerifiedHookHandle<ReviewedHostContract.Bound<String>> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("texture upload preparation")));
 
     VerifiedTextureUploadPreparationInstaller(final InstallContext context) {
         this.context = context;
@@ -76,8 +79,10 @@ final class VerifiedTextureUploadPreparationInstaller implements VerifiedHookIns
         final Path jogl = TextureUploadPreparationTarget.requireReviewedJogl(source.artifact());
         final String factoryOwner = TextureUploadPreparationTransformer.ownerForVersion(contract.sourceVersion());
         final Class<?> target = source.load(factoryOwner);
-        final Class<?> profile =
-                Class.forName(TextureUploadPreparationTarget.PROFILE_OWNER.replace('/', '.'), false, source.loader());
+        final Class<?> profile = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(TextureUploadPreparationTarget.PROFILE_OWNER),
+                false,
+                source.loader());
         VerifiedHookInstallerSupport.attestClassSource(
                 profile, source.loader(), jogl, "texture factory/profile loader or code source mismatch");
         final TextureUploadPreparationTransformer transformer = new TextureUploadPreparationTransformer(
@@ -100,20 +105,15 @@ final class VerifiedTextureUploadPreparationInstaller implements VerifiedHookIns
      */
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException("texture upload preparation refused: host-not-supported-or-hook-disabled");
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

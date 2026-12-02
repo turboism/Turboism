@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.optimization.glerror;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -57,22 +56,23 @@ public record GlGetErrorElisionTarget(
     }
 
     /**
-     * The reviewed target for a declared reviewed version, independent of the whole-artifact
-     * digest. Callers must still verify the pinned class in {@link #targetClasses()} against the
-     * actual artifact.
+     * Resolves the reviewed contract for a host that declares {@code cubismVersion}.
      *
-     * @param version reviewed Cubism version
-     * @return the matching target, or empty when the version is not reviewed
+     * @param cubismVersion exact reviewed Cubism version string
+     * @return the contract of that generation, or empty when this family has no reviewed target
+     * @throws NullPointerException when {@code cubismVersion} is null
      */
-    public static Optional<GlGetErrorElisionTarget> forReviewedVersion(final String version) {
-        return ReviewedHostContract.reviewedArtifact(version).flatMap(GlGetErrorElisionTarget::of);
+    public static Optional<GlGetErrorElisionTarget> forReviewedVersion(final String cubismVersion) {
+        return ReviewedHostArtifacts.forReviewedVersion(cubismVersion, GlGetErrorElisionTarget::of);
     }
 
-    /** Every reviewed target, oldest supported version first. */
+    /**
+     * Returns every reviewed target in version order.
+     *
+     * @return the contracts this family resolves, oldest reviewed release first
+     */
     public static List<GlGetErrorElisionTarget> all() {
-        return ReviewedHostArtifacts.all().stream()
-                .flatMap(artifact -> of(artifact).stream())
-                .toList();
+        return ReviewedHostArtifacts.allReviewed(GlGetErrorElisionTarget::of);
     }
 
     /** @return the host classes this elision rewrites, keyed by reviewed version */

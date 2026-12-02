@@ -44,7 +44,7 @@ final class VerifiedFloatingTabCloseHookInstaller implements AutoCloseable {
         this.session = HookInstallSession.builder(
                         instrumentation,
                         hostClassLoader,
-                        Set.of(operation.ownerInternalName().replace('/', '.')))
+                        Set.of(VerifiedHookInstallerSupport.toBinaryName(operation.ownerInternalName())))
                 .loadedClasses(loadedClasses)
                 .transformerFactory(() -> List.of(new FloatingTabCloseNativeMethodTransformer(
                         operation.ownerInternalName(),

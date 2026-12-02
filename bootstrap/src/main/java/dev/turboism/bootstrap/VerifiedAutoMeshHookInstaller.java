@@ -76,10 +76,10 @@ final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
         }
         final Set<String> owners = new TreeSet<>();
         for (final AutoMeshFunnelTransformer.Site site : AutoMeshFunnelTransformer.sitesOf(requested)) {
-            owners.add(binaryNameOf(site.ownerInternalName()));
+            owners.add(VerifiedHookInstallerSupport.toBinaryName(site.ownerInternalName()));
         }
         for (final AutoMeshPanelAttachTransformer.Site site : AutoMeshPanelAttachTransformer.sitesOf(requested)) {
-            owners.add(binaryNameOf(site.ownerInternalName()));
+            owners.add(VerifiedHookInstallerSupport.toBinaryName(site.ownerInternalName()));
         }
         this.session = HookInstallSession.builder(instrumentation, hostClassLoader, owners)
                 .transformers(transformers)
@@ -135,9 +135,5 @@ final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
                 .findFirst()
                 .orElseThrow(() ->
                         new IllegalArgumentException("no guard site for the verified funnel " + funnel.memberName()));
-    }
-
-    private static String binaryNameOf(final String internalName) {
-        return internalName.replace('/', '.');
     }
 }

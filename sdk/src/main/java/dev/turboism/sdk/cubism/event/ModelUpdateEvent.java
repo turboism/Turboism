@@ -18,7 +18,13 @@ public sealed interface ModelUpdateEvent extends TurboismEvent
     /** Returns the detached correlation of the {@link CubismOperation#UPDATE_MODEL} operation. */
     CubismOperationEvent operation();
 
-    /** State published synchronously before the update pass runs. */
+    /**
+     * State the lifecycle publishes to the event mailbox before the update invocation runs.
+     *
+     * <p>Publishing happens before the invocation, so the observation keeps its place in the
+     * mailbox order. Delivery is asynchronous: a subscriber may observe {@code Before} after the
+     * host callback already returned, which is why this payload carries no live model.</p>
+     */
     record Before(CubismOperationEvent operation) implements ModelUpdateEvent {
         public Before {
             operation = requireUpdate(operation);

@@ -337,6 +337,52 @@ public final class RuntimeEventBroker {
     }
 
     /**
+     * Invokes Runtime-owned synchronous cancellable subscribers and returns the retained veto.
+     *
+     * <p>Each subscriber receives its own event instance created by {@code eventFactory} and is
+     * delivered on the caller's thread, so a veto is observed before the protected operation runs.
+     * The first retained cancellation reason wins; a later veto cannot replace it. Ordinary
+     * subscriber failures are diagnosed and never abort the operation, so a broken observer cannot
+     * veto a write by throwing.</p>
+     *
+     * @param eventType concrete cancellable event state to route
+     * @param eventFactory creates one callback-scoped event per subscriber
+     * @return the retained cancellation reason, or empty when no subscriber vetoed
+     */
+    public java.util.Optional<String> publishRuntimeCancellable(
+            final Class<? extends EventBus.TurboismEvent> eventType,
+            final java.util.function.Supplier<? extends dev.turboism.sdk.event.CancellableEvent> eventFactory) {
+        Objects.requireNonNull(eventType, "eventType");
+        Objects.requireNonNull(eventFactory, "eventFactory");
+        String reason = null;
+        for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
+            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+            if (owner == null
+                    || !pipeline.mayDeliver(subscription, eventType)
+                    || !owner.beginSynchronousDeliverySnapshot(subscription)) {
+                continue;
+            }
+            final long startedNanos = System.nanoTime();
+            try {
+                final dev.turboism.sdk.event.CancellableEvent event =
+                        Objects.requireNonNull(eventFactory.get(), "eventFactory result");
+                requireCompatibleTransformEvent(eventType, subscription, event);
+                subscription.deliverDispatched(event);
+                if (reason == null && event.isCancelled()) {
+                    reason = event.cancellationReason().orElse(eventType.getName());
+                }
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                diagnostics.report(owner.key(), eventType.getName(), DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+            } finally {
+                owner.deliveryFinished();
+                diagnostics.reportSlowDeliveryIfOverrun(owner.key(), eventType, startedNanos);
+            }
+        }
+        return java.util.Optional.ofNullable(reason);
+    }
+
+    /**
      * Rejects a transform event that does not match the published type or the route's registered
      * type. A mismatched event would otherwise reach a listener that never agreed to receive it.
      */

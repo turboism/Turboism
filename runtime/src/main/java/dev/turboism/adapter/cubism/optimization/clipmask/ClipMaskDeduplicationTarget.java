@@ -104,14 +104,15 @@ public final class ClipMaskDeduplicationTarget {
      * <p>A compatibility-bound host carries no reviewed digest, so the admitted generation is the
      * only input available. An unreviewed string answers empty and never selects a class.</p>
      *
-     * @param version reviewed Cubism version
+     * @param cubismVersion exact reviewed Cubism version string
      * @return the render system owner for that reviewed version, or empty when it is unreviewed
+     * @throws NullPointerException when {@code cubismVersion} is null
      */
-    public static Optional<String> forReviewedVersion(final String version) {
-        Objects.requireNonNull(version, "version");
-        return ReviewedHostArtifacts.reviewedCubismVersions().contains(version)
-                ? Optional.of(renderSystemOwner(version))
-                : Optional.empty();
+    public static Optional<String> forReviewedVersion(final String cubismVersion) {
+        return ReviewedHostArtifacts.forReviewedVersion(
+                cubismVersion,
+                digest -> ReviewedHostArtifacts.cubismVersionOf(digest)
+                        .map(ClipMaskDeduplicationTarget::renderSystemOwner));
     }
 
     /** @return the host classes the deduplication rewrites or reads, keyed by reviewed version */

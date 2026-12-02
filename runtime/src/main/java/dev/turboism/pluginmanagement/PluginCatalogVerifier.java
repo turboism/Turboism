@@ -298,7 +298,7 @@ public final class PluginCatalogVerifier {
         Objects.requireNonNull(catalogBytes, "catalogBytes");
         Objects.requireNonNull(sigBytes, "sigBytes");
 
-        // Step 1: Validate signature envelope format, schemaVersion, algorithm, and keyId first.
+        // An untrusted envelope must fail before any catalog byte is bound or hashed.
         if (sigBytes.length == 0 || sigBytes.length > MAX_SIGNATURE_BYTES) {
             throw reject("PLUGIN_CATALOG_SIGNATURE_ENVELOPE_INVALID", "signature envelope size is out of bounds");
         }
@@ -311,24 +311,24 @@ public final class PluginCatalogVerifier {
             throw reject("PLUGIN_CATALOG_NON_PRODUCTION_KEY", "non-production key id: " + envelope.keyId());
         }
 
-        // Step 2: Check catalog size bound and hash the exact identity-encoded catalog bytes.
+        // The size bound precedes hashing, so an oversized body never costs a hash pass.
         if (catalogBytes.length == 0 || catalogBytes.length > MAX_CATALOG_BYTES) {
             throw reject("PLUGIN_CATALOG_SIZE_INVALID", "catalog size is out of bounds");
         }
         final byte[] actualHashBytes = sha256Bytes(catalogBytes);
         final byte[] expectedHashBytes = HexFormat.of().parseHex(envelope.catalogSha256());
 
-        // Step 3: Constant-time comparison of catalogSha256 BEFORE Ed25519 verification or JSON parsing.
+        // The digest gate runs in constant time and precedes Ed25519 verification and parsing.
         if (!MessageDigest.isEqual(expectedHashBytes, actualHashBytes)) {
             throw reject("PLUGIN_CATALOG_HASH_MISMATCH", "catalogSha256 does not match catalog bytes");
         }
 
-        // Step 4: Verify Ed25519 signature over the exact catalog bytes BEFORE parsing catalog JSON.
+        // Ed25519 verification covers the exact catalog bytes and precedes catalog parsing.
         if (!verifyEd25519(catalogBytes, envelope.signatureBytes(), trustedKey.publicKey())) {
             throw reject("PLUGIN_CATALOG_SIGNATURE_INVALID", "Ed25519 signature verification failed");
         }
 
-        // Step 5 & 6: Parse catalog JSON only after signature verification passes, then validate schema v2.
+        // Parsing and schema validation happen only after the signature proved these bytes.
         final String actualSha256Hex = HexFormat.of().formatHex(actualHashBytes);
         return parseAndValidateCatalog(catalogBytes, actualSha256Hex, envelope.keyId());
     }

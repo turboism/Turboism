@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Exact reviewed host artifacts, generated from reviewed-releases.json.
@@ -315,6 +316,38 @@ public final class ReviewedHostArtifacts {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Resolves a digest-keyed family member for a host that declares {@code cubismVersion}.
+     *
+     * <p>A compatibility-bound host carries a digest that no review covers, so the digest-keyed
+     * lookup cannot answer it. The declared reviewed generation selects the same identity, and the
+     * caller still proves that identity against the loaded bytes before it weaves.</p>
+     *
+     * @param cubismVersion exact reviewed Cubism version string
+     * @param of the family's digest-keyed resolver
+     * @param <T> the family member type
+     * @return the family member of that generation, or empty when the family has none for it
+     * @throws NullPointerException when {@code cubismVersion} or {@code of} is null
+     */
+    public static <T> Optional<T> forReviewedVersion(
+            final String cubismVersion, final Function<HostArtifactDigest, Optional<T>> of) {
+        Objects.requireNonNull(of, "of");
+        return artifactOf(cubismVersion).flatMap(of);
+    }
+
+    /**
+     * Returns every reviewed family member in version order.
+     *
+     * @param of the family's digest-keyed resolver
+     * @param <T> the family member type
+     * @return an immutable list of the members the family resolves, oldest release first
+     * @throws NullPointerException when {@code of} is null
+     */
+    public static <T> List<T> allReviewed(final Function<HostArtifactDigest, Optional<T>> of) {
+        Objects.requireNonNull(of, "of");
+        return all().stream().flatMap(artifact -> of.apply(artifact).stream()).toList();
     }
 
     /**

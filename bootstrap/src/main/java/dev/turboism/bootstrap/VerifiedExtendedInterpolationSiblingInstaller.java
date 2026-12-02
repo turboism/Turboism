@@ -24,9 +24,8 @@ final class VerifiedExtendedInterpolationSiblingInstaller implements VerifiedHoo
     static final int EXPECTED_OWNERS = 1;
 
     private static final String FEATURE_NAME = "sibling extended-interpolation elision";
-    private static final String SITES_PREFIX = "sites=";
     private static final String REFUSED_MESSAGE =
-            "sibling extended-interpolation elision refused: host-not-supported-or-hook-disabled";
+            VerifiedInstall.refusedMessage("sibling extended-interpolation elision");
 
     static final WeaveSpec<ExtendedInterpolationSiblingTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
@@ -39,7 +38,8 @@ final class VerifiedExtendedInterpolationSiblingInstaller implements VerifiedHoo
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<ExtendedInterpolationSiblingTarget> hook;
+    private final VerifiedHookHandle<ExtendedInterpolationSiblingTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
 
     VerifiedExtendedInterpolationSiblingInstaller(final InstallContext context) {
         this.context = context;
@@ -82,7 +82,9 @@ final class VerifiedExtendedInterpolationSiblingInstaller implements VerifiedHoo
         final int sites = targets.get(0)
                 .transformer(ExtendedInterpolationSiblingTransformer.class)
                 .sites();
-        return sites == ExtendedInterpolationSiblingTransformer.EXPECTED_SITES ? null : SITES_PREFIX + sites;
+        return sites == ExtendedInterpolationSiblingTransformer.EXPECTED_SITES
+                ? null
+                : VerifiedInstall.SITES_PREFIX + sites;
     }
 
     /**
@@ -96,14 +98,7 @@ final class VerifiedExtendedInterpolationSiblingInstaller implements VerifiedHoo
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedExtendedInterpolationSiblingInstaller::resolve);
     }
 
     @Override
@@ -113,24 +108,15 @@ final class VerifiedExtendedInterpolationSiblingInstaller implements VerifiedHoo
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<ExtendedInterpolationSiblingTarget> installed)) {
-            throw new IllegalStateException(REFUSED_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

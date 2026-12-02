@@ -5,6 +5,7 @@ import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Collection;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarFile;
@@ -13,6 +14,22 @@ import java.util.jar.JarFile;
 final class VerifiedHookInstallerSupport {
 
     private VerifiedHookInstallerSupport() {}
+
+    /**
+     * Converts a JVM internal class name to the binary name a class loader resolves.
+     *
+     * <p>Every reviewed selector, target and hook profile publishes an internal name, while
+     * {@link Class#forName} takes a binary name, so this is the one conversion the bootstrap layer
+     * applies. The premain path must not reach into the framework core just to rename a class, which
+     * is why the conversion lives here rather than being borrowed from one of those surfaces.</p>
+     *
+     * @param internalName the internal name, e.g. {@code com/live2d/cubism/doc/model/CModelSource}
+     * @return the binary name, e.g. {@code com.live2d.cubism.doc.model.CModelSource}
+     * @throws NullPointerException if {@code internalName} is {@code null}
+     */
+    static String toBinaryName(final String internalName) {
+        return Objects.requireNonNull(internalName, "internalName").replace('/', '.');
+    }
 
     /**
      * Attests that a loaded class is defined by the expected loader and code source.

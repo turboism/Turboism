@@ -1,0 +1,120 @@
+package dev.turboism.sdk.config;
+
+import dev.turboism.sdk.event.CancellableEvent;
+import dev.turboism.sdk.event.TurboismEvent;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Typed lifecycle states of one plugin configuration write.
+ *
+ * <p>{@link Before} runs synchronously on the writing thread inside a callback scope; a subscriber
+ * that calls {@link CancellableEvent#cancel(String)} aborts the write before any byte reaches
+ * storage. {@link On} and {@link After} are asynchronous observations delivered after the write
+ * attempt resolved.</p>
+ *
+ * <p>Every state names the owning plugin, the document-relative path and the written key when the
+ * write targets one key. Host paths never cross this contract.</p>
+ */
+public sealed interface PluginConfigChangedEvent extends TurboismEvent
+        permits PluginConfigChangedEvent.Before, PluginConfigChangedEvent.On, PluginConfigChangedEvent.After {
+
+    /** Returns the plugin whose configuration this state describes. */
+    String pluginId();
+
+    /**
+     * Synchronous pre-write state. A subscriber may veto the write through
+     * {@link #cancel(String)}; the first supplied reason is retained.
+     */
+    final class Before implements PluginConfigChangedEvent, CancellableEvent {
+
+        private final String pluginId;
+        private final String documentPath;
+        private final Optional<String> key;
+        private volatile String cancellationReason;
+
+        /**
+         * @param pluginId the plugin whose configuration is being written, never blank
+         * @param documentPath the document-relative configuration path, never blank
+         * @param key the written key, empty for a whole-document write
+         */
+        public Before(final String pluginId, final String documentPath, final Optional<String> key) {
+            this.pluginId = requireText(pluginId, "pluginId");
+            this.documentPath = requireText(documentPath, "documentPath");
+            this.key = Objects.requireNonNull(key, "key");
+        }
+
+        @Override
+        public String pluginId() {
+            return pluginId;
+        }
+
+        /** @return the document-relative configuration path of the pending write */
+        public String documentPath() {
+            return documentPath;
+        }
+
+        /** @return the written key, empty for a whole-document write */
+        public Optional<String> key() {
+            return key;
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (cancellationReason != null) {
+                return;
+            }
+            cancellationReason = requireText(reason, "reason");
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
+        }
+    }
+
+    /**
+     * State published when a configuration write committed.
+     *
+     * @param pluginId the plugin whose configuration was written, never blank
+     * @param documentPath the document-relative configuration path, never blank
+     * @param key the written key, empty for a whole-document write
+     */
+    record On(String pluginId, String documentPath, Optional<String> key) implements PluginConfigChangedEvent {
+        public On {
+            pluginId = requireText(pluginId, "pluginId");
+            documentPath = requireText(documentPath, "documentPath");
+            key = Objects.requireNonNull(key, "key");
+        }
+    }
+
+    /**
+     * State published after a configuration write attempt settled.
+     *
+     * @param pluginId the plugin whose configuration was written, never blank
+     * @param documentPath the document-relative configuration path, never blank
+     * @param key the written key, empty for a whole-document write
+     * @param succeeded whether the write committed
+     */
+    record After(String pluginId, String documentPath, Optional<String> key, boolean succeeded)
+            implements PluginConfigChangedEvent {
+        public After {
+            pluginId = requireText(pluginId, "pluginId");
+            documentPath = requireText(documentPath, "documentPath");
+            key = Objects.requireNonNull(key, "key");
+        }
+    }
+
+    private static String requireText(final String value, final String name) {
+        Objects.requireNonNull(value, name);
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(name + " must not be blank");
+        }
+        return value;
+    }
+}

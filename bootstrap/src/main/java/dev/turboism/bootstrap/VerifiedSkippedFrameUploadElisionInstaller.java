@@ -55,7 +55,8 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
     private final InstallContext context;
     private final boolean production;
     private SkippedFrameUploadElisionBridge bridge;
-    private VerifiedInstall<SkippedFrameUploadElisionTarget> hook;
+    private final VerifiedHookHandle<SkippedFrameUploadElisionTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(VerifiedInstall.refusedMessage("upload elision")));
 
     VerifiedSkippedFrameUploadElisionInstaller(
             final Instrumentation instrumentation, final Path artifact, final ClassLoader loader) {
@@ -158,20 +159,13 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
      * @throws Exception when registration, retransformation or the match proof fails
      */
     synchronized void install() throws Exception {
-        if (hook == null) {
-            if (!(VerifiedInstall.bind(spec(), context)
-                    instanceof VerifiedInstall.Attempt.Installed<SkippedFrameUploadElisionTarget> bound)) {
-                throw new IllegalStateException("upload elision refused: host-not-supported-or-hook-disabled");
-            }
-            hook = bound.hook();
-        }
-        hook.weave();
+        handle.installOnceWoven(() -> VerifiedInstall.bind(spec(), context));
     }
 
     /** Guarded upload call sites across both rewritten wrappers. */
     int sites() {
         int total = 0;
-        for (final WeaveTarget target : hook.targets()) {
+        for (final WeaveTarget target : handle.get().targets()) {
             total += target.transformer(SkippedFrameUploadElisionTransformer.class)
                     .guarded();
         }
@@ -180,15 +174,15 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
 
     @Override
     public synchronized void close() {
-        if (hook == null) return;
+        if (!handle.bound()) return;
         final Map<String, Long> stats = bridge.snapshot();
         try {
-            hook.close();
+            handle.close();
         } catch (RuntimeException | Error failure) {
             log(stats, false);
             throw failure;
         }
-        log(stats, hook.restored());
+        log(stats, handle.restored());
     }
 
     private static void log(final Map<String, Long> stats, final boolean restored) {
@@ -230,6 +224,6 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

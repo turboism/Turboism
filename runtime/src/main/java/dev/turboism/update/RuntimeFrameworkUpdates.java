@@ -98,10 +98,7 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
                     || info.buildNumber().isEmpty()) {
                 throw new java.io.IOException("Numbered source-bound standard installation required");
             }
-            final java.nio.file.Path area = java.nio.file.Path.of(
-                            System.getProperty("user.home"), ".cache", "turboism", "self-update")
-                    .toAbsolutePath()
-                    .normalize();
+            final java.nio.file.Path area = FrameworkUpdatePaths.selfUpdateArea();
             if (area.startsWith(root) || root.startsWith(area)) {
                 throw new java.io.IOException("Update cache must be outside the installation");
             }
@@ -117,7 +114,7 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
                     area.resolve("stages"),
                     FrameworkUpdateHealth.workDirectory(root),
                     agent,
-                    java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java"),
+                    FrameworkUpdatePaths.launcher(),
                     worker,
                     null,
                     () -> ProcessHandle.current().pid());

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.edit;
 import java.util.Set;
 
 /**
- * Session-scoped verified member surface for the editing operation families (spec 046, T3).
+ * Session-scoped verified member surface for the editing operation families.
  *
  * <p>One accessor is bound to one admitted session's native binding: {@link #document()},
  * {@link #modelSource()}, and {@link #model()} expose the raw host handles the operation

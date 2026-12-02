@@ -21,7 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Shared orchestration engine for the admitted edit session's operation families (spec 046, T3).
+ * Shared orchestration engine for the admitted edit session's operation families.
  *
  * <p>Every operation runs on the host UI thread through {@link EditorEditSessionHost#dispatch},
  * opens a binding-scoped {@link EditSessionOpsAccess}, and passes the per-operation capability
@@ -615,7 +615,7 @@ final class EditSessionOps {
     }
 
     // ------------------------------------------------------------------
-    // selection guid <-> object id translation (T5)
+    // selection guid <-> object id translation
     // ------------------------------------------------------------------
 
     /**
@@ -643,9 +643,9 @@ final class EditSessionOps {
      * Resolves object ids to their host guids and writes the selection through {@code
      * setSelection}.
      *
-     * <p>OPEN (T7 host verification): the meaning of {@code setSelection}'s two boolean flags is
+     * <p>OPEN (host verification pending): the meaning of {@code setSelection}'s two boolean flags is
      * not host-validated. The call uses {@code (false, true)}, the flag pair the existing
-     * delete-orchestration path passes; direct host validation is deferred to T7 — 待宿主验证.
+     * delete-orchestration path passes; direct host validation is deferred to a verified host record.
      */
     void writeSelection(final EditSessionOpsAccess access, final List<Object> targetSources) {
         final ArrayList<Object> guids = new ArrayList<>(targetSources.size());

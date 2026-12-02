@@ -23,15 +23,14 @@ import java.util.Optional;
  * line.
  *
  * <p>The bridge answers the official-1.1.0-compatible editing methods through
- * the verified-selector environment (connection records, Phase-046 edit
- * sessions, the approval gate) while every other message keeps flowing
- * through the native path — including when the reviewed selectors are absent,
- * the bridge is disabled, or the receiver throws.</p>
+ * the verified-selector environment (connection records, edit sessions, the
+ * approval gate) while every other message keeps flowing through the native
+ * path — including when the reviewed selectors are absent, the bridge is
+ * disabled, or the receiver throws.</p>
  *
- * <p>When the verified settings-dialog surface is admitted, the native
- * 「编辑」 checkbox (spec 051) replaces the 050 connection-time approval
- * prompt as the live grant source; every failure on that path falls back to
- * the Swing prompt gate.</p>
+ * <p>When the verified settings-dialog surface is admitted, the native edit
+ * checkbox replaces the connection-time approval prompt as the live grant source;
+ * every failure on that path falls back to the Swing prompt gate.</p>
  */
 final class EditApiDispatchHookContributor implements HookContributor {
 
@@ -80,9 +79,9 @@ final class EditApiDispatchHookContributor implements HookContributor {
                                     instanceof dev.turboism.adapter.cubism.edit.RuntimeEditSessionProvider provider
                             ? provider.editSessions("turboism.edit-api-bridge", () -> activeDocument(runtime))
                             : dev.turboism.sdk.cubism.edit.EditSessionService.unavailable();
-            // 051 P2: the native 「编辑」 checkbox replaces the connection-time approval
-            // prompt whenever the verified injector surface is admitted. The toggle state
-            // is loaded from the host-domain UUConfig key before the bridge gate is chosen.
+            // The native edit checkbox replaces the connection-time approval prompt whenever
+            // the verified injector surface is admitted. The toggle state is loaded from the
+            // host-domain UUConfig key before the bridge gate is chosen.
             final Optional<EditApprovalGate> nativeToggle = installNativeEditToggle(environment, host, toggleResources);
             if (nativeToggle.isEmpty()) {
                 runtime.disableEditorCapabilitiesRequiringHook("edit-toggle");
@@ -145,16 +144,15 @@ final class EditApiDispatchHookContributor implements HookContributor {
     }
 
     /**
-     * Wires the native 「编辑」 edit checkbox (spec 051, Phase 2) when the verified
-     * surface is admitted.
+     * Wires the native edit checkbox when the verified surface is admitted.
      *
      * <p>On success this installs the {@code y.b} return hook (re-injection before every
      * dialog open), loads the persisted state from the host-domain UUConfig key
      * {@code CExternalAppSettingDialog.EditEnabled}, registers the write-back listener, and
      * returns the live-state {@link EditToggleApprovalGate} the protocol bridge consults —
-     * the checkbox IS the grant, so the 050 connection-time Swing prompt is not installed on
+     * the checkbox IS the grant, so the connection-time Swing prompt is not installed on
      * this path. Every failure — missing admission, kill switch, hook failure — returns
-     * {@code Optional.empty()} and the caller falls back to the 050 prompt gate; nothing is
+     * {@code Optional.empty()} and the caller falls back to the prompt gate; nothing is
      * left half-installed and the native dialog stays untouched.</p>
      */
     private static Optional<EditApprovalGate> installNativeEditToggle(

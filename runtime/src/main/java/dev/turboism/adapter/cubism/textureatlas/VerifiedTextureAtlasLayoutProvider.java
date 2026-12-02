@@ -14,6 +14,7 @@ import java.util.function.BooleanSupplier;
 public final class VerifiedTextureAtlasLayoutProvider implements TextureAtlasLayoutProvider {
 
     private final VerifiedTextureAtlasLayoutProviderEngine engine;
+    private final TextureAtlasDataModelCapture capture;
 
     /**
      * @param ambientScopeActive reports whether an authoring transaction ambient scope is open
@@ -27,6 +28,7 @@ public final class VerifiedTextureAtlasLayoutProvider implements TextureAtlasLay
             final VerifiedTextureAtlasSelectorContract.Profile profile,
             final BooleanSupplier ambientScopeActive) {
         Objects.requireNonNull(profile, "profile");
+        this.capture = java.util.Objects.requireNonNull(capture, "capture");
         engine = new VerifiedTextureAtlasLayoutProviderEngine(
                 resolver,
                 sessionIdentity,
@@ -46,5 +48,10 @@ public final class VerifiedTextureAtlasLayoutProvider implements TextureAtlasLay
     @Override
     public ApplyOutcome apply(final TextureAtlasAuthoringState expected, final TextureAtlasLayoutPlan plan) {
         return engine.apply(Objects.requireNonNull(expected, "expected"), Objects.requireNonNull(plan, "plan"));
+    }
+
+    @Override
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        capture.attachEventBroker(broker);
     }
 }

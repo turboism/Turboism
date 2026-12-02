@@ -128,7 +128,7 @@ public final class RuntimeHostDialogAutomationService implements HostDialogAutom
     private HostDialogOutcome actInternal(
             final HostDialogMatcher matcher, final HostDialogAction action, final Duration timeout) {
         final long deadlineNanos = System.nanoTime() + timeout.toNanos();
-        // Phase A: wait for the target dialog to appear (already visible → immediate).
+        // Poll for the target dialog; an already visible dialog answers on the first pass.
         DialogState observed = null;
         while (System.nanoTime() < deadlineNanos) {
             observed = frontmostDialog(matcher);
@@ -140,23 +140,22 @@ public final class RuntimeHostDialogAutomationService implements HostDialogAutom
         if (observed == null) {
             return HostDialogOutcome.NOT_FOUND;
         }
-        // Step 2: JOptionPane type detection; a bare dialog is unsupported for an
-        // all-empty matcher (mirrors the probe's unsupported-confirmation decision).
+        // A bare dialog is unsupported for an all-empty matcher, mirroring the probe decision.
         final boolean matcherAllEmpty =
                 matcher.windowClassPrefix().isEmpty() && matcher.optionType().isEmpty();
-        // Step 2: a bare dialog is unsupported only when it offers no action surface at all
-        // (no JOptionPane and no visible buttons) for an all-empty matcher; a bare dialog
-        // with buttons still goes through semantic button matching (Cubism's unsaved-changes
-        // confirmation is a bare dialog with 2-3 buttons, no JOptionPane).
+        // A bare dialog is unsupported only when it offers no action surface at all: no
+        // JOptionPane and no visible buttons, for an all-empty matcher. A bare dialog with
+        // buttons still goes through semantic button matching, because the host's
+        // unsaved-changes confirmation is a bare dialog with 2-3 buttons and no JOptionPane.
         if (observed.optionPane() == null && observed.buttons().isEmpty() && matcherAllEmpty) {
             return HostDialogOutcome.UNSUPPORTED;
         }
-        // Phase B: trigger the semantic action on the EDT.
+        // Host dialog interaction must run on the EDT: AWT delivers input there.
         final HostDialogOutcome triggered = trigger(observed, action);
         if (triggered != HostDialogOutcome.ACTED) {
             return triggered;
         }
-        // Phase C: wait for the dialog to disappear (isVisible == false or !isShowing).
+        // A closed dialog stops reporting itself as visible or showing.
         while (System.nanoTime() < deadlineNanos) {
             if (dialogClosed(observed.dialog())) {
                 return HostDialogOutcome.ACTED;
@@ -167,8 +166,8 @@ public final class RuntimeHostDialogAutomationService implements HostDialogAutom
     }
 
     /**
-     * Step 1: frontmost host dialog on the EDT — active window first (isShowing and
-     * matching), then visible modal (or active) AWT dialogs, filtered by matcher.
+     * Answers the frontmost host dialog on the EDT: the active window first, then any visible
+     * modal (or active) AWT dialog that the matcher accepts.
      */
     private static DialogState frontmostDialog(final HostDialogMatcher matcher) throws DialogAutomationFailure {
         return onHostThread(() -> {
@@ -213,7 +212,10 @@ public final class RuntimeHostDialogAutomationService implements HostDialogAutom
         return optionPane == null ? Optional.empty() : Optional.of(optionPane.getOptionType());
     }
 
-    /** Step 3: apply the semantic action on the EDT; unique match clicks, ambiguity fails closed. */
+    /**
+     * Applies the semantic action on the EDT. One matching button is clicked; several matching
+     * buttons fail closed as ambiguous.
+     */
     private static HostDialogOutcome trigger(final DialogState state, final HostDialogAction action)
             throws DialogAutomationFailure {
         return onHostThread(() -> {

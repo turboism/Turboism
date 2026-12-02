@@ -1605,19 +1605,18 @@ def index_check(root: Path) -> list[str]:
 
 
 r3_PREFIX_CHECK = re.compile(r'\.startsWith\(\s*"5\.')
+# A minor-line prefix literal states the same version selection without a startsWith call,
+# so a named constant such as PREFIX = "5.3." would otherwise escape the prefix check.
+r3_VERSION_PREFIX_LITERAL = re.compile(r'"5\.\d+\."')
 r3_RANGE_BRANCH = re.compile(r'\bReviewedVersions\.(?:between|line)\(')
 # Frozen residual runtime/bootstrap sites that still select by reviewed range or line.
-# Entries may only be removed as each site moves into a target-class table or record.
-r3_FROZEN_RANGE_BRANCH_SITES = frozenset({
-    "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java",
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorModelStatisticsAccess.java",
-    "runtime/src/main/java/dev/turboism/automesh/host/AutoMeshHostProfile.java",
-    "runtime/src/main/java/dev/turboism/exportsettings/VerifiedProtectedExportHostOperations.java",
-})
+# Empty on purpose: the last four sites moved into target-classes tables. Keep it empty —
+# a new entry needs a documented reason and its own removal plan.
+r3_FROZEN_RANGE_BRANCH_SITES = frozenset()
 
 
 def r3_check_version_branch_guard(root: Path) -> list[str]:
-    """Blocks new Cubism version prefix checks and runtime/bootstrap range branches."""
+    """Blocks new Cubism version prefix checks, prefix literals, and range branches."""
     violations: list[str] = []
     shipped_roots = [
         root / "runtime/src/main/java",
@@ -1642,6 +1641,11 @@ def r3_check_version_branch_guard(root: Path) -> list[str]:
             if r3_PREFIX_CHECK.search(code):
                 violations.append(
                     f"{relative}: Cubism version prefix check (startsWith(\"5.\")) is forbidden; "
+                    "move version-varying values into target-classes/*.json or verification records"
+                )
+            if r3_VERSION_PREFIX_LITERAL.search(code):
+                violations.append(
+                    f"{relative}: Cubism version prefix literal (\"5.<minor>.\") is forbidden; "
                     "move version-varying values into target-classes/*.json or verification records"
                 )
             if check_ranges and r3_RANGE_BRANCH.search(code):

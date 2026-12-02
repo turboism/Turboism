@@ -3,14 +3,14 @@ package dev.turboism.adapter.cubism.integration;
 import java.util.Objects;
 
 /**
- * {@link EditApprovalGate} backed by the native 「编辑」 checkbox state (spec 051, Phase 2).
+ * {@link EditApprovalGate} backed by the native edit checkbox state.
  *
  * <p>On 5.4 the integration dialog's edit checkbox is the single global approval surface:
  * checked means registered clients may edit, unchecked means they may not — no per-connection
  * prompt exists. This gate expresses that same source of truth: both queries answer the
  * toggle state live and never prompt. It is wired into {@link EditBridgeEnvironment#production}
  * whenever the verified injector surface is admitted; {@link SwingEditApprovalGate} remains
- * the fallback gate when the feature is absent or killed, preserving the 050 connection-time
+ * the fallback gate when the feature is absent or killed, preserving the connection-time
  * prompt on that path.</p>
  *
  * <p>{@link #isLiveState()} returns {@code true}: the router therefore re-consults the gate on

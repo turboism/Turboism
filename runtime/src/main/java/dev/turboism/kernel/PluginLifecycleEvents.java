@@ -12,6 +12,11 @@ import java.util.Objects;
  * actually reached, never an aspiration. Publication is best-effort — a failing
  * broker or a torn-down session must never change a lifecycle verdict, so every
  * emission failure is diagnosed to the log and swallowed.</p>
+ *
+ * <p>Each verdict is published as an ordered trio: {@code Before} when the phase
+ * starts, {@code On} when the phase reaches its success point, and
+ * {@code After} once the verdict settles. {@code Before} and {@code On} therefore
+ * never appear without their {@code After}.</p>
  */
 final class PluginLifecycleEvents {
 
@@ -21,6 +26,16 @@ final class PluginLifecycleEvents {
     PluginLifecycleEvents(final RuntimeEventBroker eventBroker, final KernelLog log) {
         this.eventBroker = Objects.requireNonNull(eventBroker, "eventBroker");
         this.log = Objects.requireNonNull(log, "log");
+    }
+
+    /** Announces that the named phase is starting for one generation. */
+    void phaseStarted(final String pluginId, final long generation, final PluginLifecycleEvent.Phase phase) {
+        publishQuietly(new PluginLifecycleEvent.Before(pluginId, generation, phase), phase);
+    }
+
+    /** Announces that the named phase reached its success point for one generation. */
+    void phaseReached(final String pluginId, final long generation, final PluginLifecycleEvent.Phase phase) {
+        publishQuietly(new PluginLifecycleEvent.On(pluginId, generation, phase), phase);
     }
 
     void loaded(final String pluginId, final long generation) {
@@ -52,19 +67,42 @@ final class PluginLifecycleEvents {
         publish(pluginId, generation, PluginLifecycleEvent.Phase.UNLOAD, PluginLifecycleEvent.Outcome.TIMED_OUT);
     }
 
+    /** Entrypoint enable callbacks completed. */
+    void enabled(final String pluginId, final long generation) {
+        publish(pluginId, generation, PluginLifecycleEvent.Phase.ENABLE, PluginLifecycleEvent.Outcome.SUCCEEDED);
+    }
+
+    /** Entrypoint enable callbacks failed. */
+    void enableFailed(final String pluginId, final long generation) {
+        publish(pluginId, generation, PluginLifecycleEvent.Phase.ENABLE, PluginLifecycleEvent.Outcome.FAILED);
+    }
+
+    /** Entrypoint disable callbacks completed. */
+    void disabled(final String pluginId, final long generation) {
+        publish(pluginId, generation, PluginLifecycleEvent.Phase.DISABLE, PluginLifecycleEvent.Outcome.SUCCEEDED);
+    }
+
+    /** Entrypoint disable callbacks failed for at least one entrypoint. */
+    void disableFailed(final String pluginId, final long generation) {
+        publish(pluginId, generation, PluginLifecycleEvent.Phase.DISABLE, PluginLifecycleEvent.Outcome.FAILED);
+    }
+
     private void publish(
             final String pluginId,
             final long generation,
             final PluginLifecycleEvent.Phase phase,
             final PluginLifecycleEvent.Outcome outcome) {
+        final PluginLifecycleEvent verdict = new PluginLifecycleEvent(pluginId, generation, phase, outcome);
+        publishQuietly(verdict, phase);
+        publishQuietly(new PluginLifecycleEvent.After(verdict), phase);
+    }
+
+    private void publishQuietly(final dev.turboism.sdk.event.TurboismEvent event, final Object detail) {
         try {
-            eventBroker.publishRuntime(new PluginLifecycleEvent(pluginId, generation, phase, outcome));
+            eventBroker.publishRuntime(event);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            log.error(
-                    "plugin-lifecycle",
-                    "Plugin lifecycle event publication failed safely: " + pluginId + " " + phase + " " + outcome,
-                    failure);
+            log.error("plugin-lifecycle", "Plugin lifecycle event publication failed safely: " + detail, failure);
         }
     }
 }

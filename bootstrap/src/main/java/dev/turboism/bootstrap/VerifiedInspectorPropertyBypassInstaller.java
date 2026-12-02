@@ -44,7 +44,8 @@ final class VerifiedInspectorPropertyBypassInstaller implements AutoCloseable {
 
     private final InstallContext context;
     private InspectorPropertyBypassBridge bridge;
-    private VerifiedInstall<String> hook;
+    private final VerifiedHookHandle<String> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("inspector bypass")));
 
     VerifiedInspectorPropertyBypassInstaller(
             final Instrumentation instrumentation, final Path artifact, final ClassLoader loader) {
@@ -130,38 +131,35 @@ final class VerifiedInspectorPropertyBypassInstaller implements AutoCloseable {
      * @throws Exception when registration, retransformation or the seam proof fails
      */
     synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<String> installed)) {
-            throw new IllegalStateException("inspector bypass refused: host-not-supported-or-hook-disabled");
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 
     /** Reviewed generation bound to the actual artifact. */
     String cubismVersion() {
-        return hook.contract();
+        return handle.get().contract();
     }
 
     /** Rewritten landscape. */
     int sites() {
-        return hook.targets()
+        return handle.get()
+                .targets()
                 .get(0)
                 .transformer(InspectorPropertyBypassTransformer.class)
                 .matches();
     }
 
     String failure() {
-        return hook.targets()
+        return handle.get()
+                .targets()
                 .get(0)
                 .transformer(InspectorPropertyBypassTransformer.class)
                 .failure();

@@ -30,13 +30,12 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
     static final int EXPECTED_OWNERS = EditDragResponsivenessTarget.EXPECTED_OWNERS;
 
     private static final String FEATURE_NAME = "edit drag responsiveness";
-    private static final String REFUSED_MESSAGE =
-            "edit drag responsiveness refused: host-not-supported-or-hook-disabled";
-    private static final String SITES_PREFIX = "sites=";
+    private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("edit drag responsiveness");
 
     private final InstallContext context;
     private EditDragResponsivenessBridge bridge;
-    private VerifiedInstall<EditDragResponsivenessTarget> hook;
+    private final VerifiedHookHandle<EditDragResponsivenessTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
 
     VerifiedEditDragResponsivenessInstaller(final InstallContext context) {
         this.context = context;
@@ -77,14 +76,7 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedEditDragResponsivenessInstaller::resolve);
     }
 
     private static Optional<EditDragResponsivenessTarget> resolve(final InstallContext context) throws Exception {
@@ -187,18 +179,11 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
                 targets.get(0).transformer(EditDragResponsivenessTransformer.class);
         final int actual = transformer.sites();
         final int expected = transformer.expectedTotalSites();
-        return actual == expected ? null : SITES_PREFIX + actual + "/" + expected;
+        return actual == expected ? null : VerifiedInstall.SITES_PREFIX + actual + "/" + expected;
     }
 
     synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<EditDragResponsivenessTarget> installed)) {
-            throw new IllegalStateException(REFUSED_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     synchronized Map<String, Long> snapshot() {
@@ -206,13 +191,11 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 }

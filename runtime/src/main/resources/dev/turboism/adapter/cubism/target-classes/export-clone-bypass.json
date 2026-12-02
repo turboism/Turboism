@@ -1,0 +1,20 @@
+{
+  "default": [
+    "com/live2d/cubism/doc/model/deformer/k",
+    "com/live2d/serialize/impl/D",
+    "com/live2d/serialize/impl/G",
+    "com/live2d/serialize/impl/H",
+    "com/live2d/serialize/impl/z",
+    "com/live2d/util/a/a"
+  ],
+  "values": {
+    "default": {
+      "floatArraySerializerOwner": "com/live2d/serialize/impl/G",
+      "intArraySerializerOwner": "com/live2d/serialize/impl/H",
+      "doubleArraySerializerOwner": "com/live2d/serialize/impl/D",
+      "booleanArraySerializerOwner": "com/live2d/serialize/impl/z",
+      "deformerReparentOwner": "com/live2d/cubism/doc/model/deformer/k",
+      "progressOwner": "com/live2d/util/a/a"
+    }
+  }
+}

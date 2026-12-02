@@ -49,7 +49,8 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<ReviewedHostContract.Bound<String>> hook;
+    private final VerifiedHookHandle<ReviewedHostContract.Bound<String>> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("warp position projection")));
 
     VerifiedWarpPositionProjectionInstaller(final InstallContext context) {
         this.context = context;
@@ -68,7 +69,7 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
     }
 
     private static Class<?> load(final InstallContext context, final String internalName) throws Exception {
-        return Class.forName(internalName.replace('/', '.'), false, context.hostLoader());
+        return Class.forName(VerifiedHookInstallerSupport.toBinaryName(internalName), false, context.hostLoader());
     }
 
     private static List<WeaveTarget> targets(
@@ -76,14 +77,22 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
         final Class<?> target = source.load(WarpPositionProjectionTransformer.TARGET);
         final WarpPositionProjectionTransformer transformer = new WarpPositionProjectionTransformer(
                 source.loader(), source.artifact(), source.referenceBytes(target));
-        final Class<?> form =
-                Class.forName(WarpPositionProjectionTarget.FORM_OWNER.replace('/', '.'), false, source.loader());
-        final Class<?> vector =
-                Class.forName(WarpPositionProjectionTarget.VECTOR_OWNER.replace('/', '.'), false, source.loader());
-        final Class<?> refs =
-                Class.forName(WarpPositionProjectionTarget.REFS_OWNER.replace('/', '.'), false, source.loader());
-        final Class<?> helper =
-                Class.forName(WarpPositionProjectionTarget.HELPER_OWNER.replace('/', '.'), false, source.loader());
+        final Class<?> form = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.FORM_OWNER),
+                false,
+                source.loader());
+        final Class<?> vector = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.VECTOR_OWNER),
+                false,
+                source.loader());
+        final Class<?> refs = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.REFS_OWNER),
+                false,
+                source.loader());
+        final Class<?> helper = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.HELPER_OWNER),
+                false,
+                source.loader());
         final Map<Class<?>, byte[]> observed = new HashMap<>();
         for (final Method method : new Method[] {
             form.getMethod("getPositions"),
@@ -163,20 +172,15 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
      */
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException("warp position projection refused: host-not-supported-or-hook-disabled");
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

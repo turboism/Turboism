@@ -6,6 +6,7 @@ import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
+import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import java.time.Duration;
@@ -54,6 +55,9 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     private final Object lifecycle = new Object();
     private final ImmutableSnapshotFactory snapshots = new ImmutableSnapshotFactory();
     private final AtomicBoolean readInFlight = new AtomicBoolean();
+    private final dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents documentEvents =
+            new dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents();
+    private String observedDocumentId;
 
     private RuntimeTimerHandle pendingTimer;
     private SelectionProbe lastProbe;
@@ -86,6 +90,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             throw new IllegalArgumentException("interval must be positive");
         }
         this.eventBroker.addSubscriptionDemandListener(this::onSubscriptionDemand);
+        this.documentEvents.attachEventBroker(this.eventBroker);
     }
 
     /**
@@ -209,9 +214,36 @@ public final class SelectionObservationPublisher implements AutoCloseable {
                     observedSelection,
                     new SelectionObservation(source, version, current),
                     (previous, identity) -> eventBroker.publishRuntime(new SelectionChangedEvent(previous, identity)));
+            publishDocumentSwitch(probe.documentId());
             lastProbe = probe;
             lastProbeVersion = version;
         }
+    }
+
+    /**
+     * Announces one active-document identity transition.
+     *
+     * <p>The first observation only establishes the baseline, so an initial value never reports a
+     * switch. A transition to no document reports an empty identity, because closing the last
+     * document really did change the active document.</p>
+     */
+    private void publishDocumentSwitch(final String documentId) {
+        if (Objects.equals(observedDocumentId, documentId)) {
+            return;
+        }
+        final boolean baseline = observedDocumentId == null;
+        observedDocumentId = documentId;
+        if (baseline) {
+            return;
+        }
+        documentEvents.switchedDocument(
+                Optional.ofNullable(documentId).map(SelectionObservationPublisher::documentIdText),
+                Optional.of(DocumentKind.MODEL));
+    }
+
+    /** Renders one observed document identity as event text. */
+    private static String documentIdText(final String documentId) {
+        return documentId;
     }
 
     @Override

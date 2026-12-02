@@ -47,7 +47,8 @@ final class VerifiedGlGetErrorElisionInstaller implements AutoCloseable {
             EFFECTS);
 
     private final InstallContext context;
-    private VerifiedInstall<GlGetErrorElisionTarget> hook;
+    private final VerifiedHookHandle<GlGetErrorElisionTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalArgumentException("glGetError elision unsupported host artifact"));
 
     VerifiedGlGetErrorElisionInstaller(
             final Instrumentation instrumentation, final Path artifact, final ClassLoader loader) {
@@ -80,17 +81,13 @@ final class VerifiedGlGetErrorElisionInstaller implements AutoCloseable {
      * @throws Exception when registration, retransformation or the elision proof fails
      */
     synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<GlGetErrorElisionTarget> installed)) {
-            throw new IllegalArgumentException("glGetError elision unsupported host artifact");
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     /** Returns the replaced {@code glGetError} site count for the install marker log. */
     int elided() {
-        return hook.targets()
+        return handle.get()
+                .targets()
                 .get(0)
                 .transformer(GlGetErrorElisionTransformer.class)
                 .elided();
@@ -98,16 +95,16 @@ final class VerifiedGlGetErrorElisionInstaller implements AutoCloseable {
 
     /** Returns the reviewed owner/method/descriptor for the install marker log. */
     String targetDescription() {
-        final GlGetErrorElisionTarget target = hook.contract();
+        final GlGetErrorElisionTarget target = handle.get().contract();
         return target.owner() + "." + target.method() + target.descriptor();
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

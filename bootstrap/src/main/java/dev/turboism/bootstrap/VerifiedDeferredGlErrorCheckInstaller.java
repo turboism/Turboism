@@ -47,7 +47,8 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
 
     private final InstallContext context;
     private final boolean standalone;
-    private VerifiedInstall<DeferredGlErrorCheckTarget> hook;
+    private final VerifiedHookHandle<DeferredGlErrorCheckTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("deferred error check")));
 
     VerifiedDeferredGlErrorCheckInstaller(final InstallContext context) {
         this(context, false);
@@ -105,14 +106,7 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedDeferredGlErrorCheckInstaller::resolve);
     }
 
     private static Optional<DeferredGlErrorCheckTarget> resolve(final InstallContext context) throws Exception {
@@ -245,17 +239,12 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
      * @throws Exception when registration, retransformation or the match proof fails
      */
     synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(standalone ? STANDALONE_SPEC : SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<DeferredGlErrorCheckTarget> installed)) {
-            throw new IllegalStateException("deferred error check refused: host-not-supported-or-hook-disabled");
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(standalone ? STANDALONE_SPEC : SPEC, context));
     }
 
     /** Returns the reviewed target description for the install marker log. */
     String targetDescription() {
-        final DeferredGlErrorCheckTarget target = hook.contract();
+        final DeferredGlErrorCheckTarget target = handle.get().contract();
         return target.errorOwner() + "." + DeferredGlErrorCheckTarget.ERROR_METHOD
                 + DeferredGlErrorCheckTarget.ERROR_DESCRIPTOR + " + "
                 + target.frameOwner() + "." + DeferredGlErrorCheckTarget.FRAME_METHOD
@@ -264,10 +253,10 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

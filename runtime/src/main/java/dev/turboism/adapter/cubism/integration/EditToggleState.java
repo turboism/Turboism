@@ -5,15 +5,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Turboism-side state source for the native 「编辑」 edit checkbox (spec 051, Phase 1).
+ * Turboism-side state source for the native edit checkbox.
  *
  * <p>Mirrors the role the remote-connect checkbox's selected state plays for remote
  * connections: a single global boolean the dialog shows and the approval layer consults.
  * The default is {@code false} — fail closed, matching the no-native-edit-approval posture
  * of low-version hosts. Nothing here persists or grants anything by itself; the
  * {@link NativeEditToggleInjector} drives it from the injected checkbox's item events, and
- * {@link EditToggleApprovalGate} is the not-yet-wired {@link EditApprovalGate} attachment
- * point for Phase 2.</p>
+ * {@link EditToggleApprovalGate} answers the bridge's approval queries from this state.</p>
  */
 public final class EditToggleState {
 

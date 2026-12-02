@@ -1429,7 +1429,7 @@ public final class EditorBackedCubismModelAccess
     }
 
     /**
-     * Facade selection read (spec 046, T5): the host selection guid list translated to model
+     * Facade selection read: the host selection guid list translated to model
      * object ids on the bound document. The read is gated by the
      * {@code cubism.editor-model.edit.selection.get-selected-objects} capability row and every
      * member it needs; when the row or any member is unverified — or no modeling document is

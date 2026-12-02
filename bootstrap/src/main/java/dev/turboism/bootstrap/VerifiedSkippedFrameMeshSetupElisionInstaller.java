@@ -42,7 +42,8 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
 
     private final InstallContext context;
     private SkippedFrameMeshSetupElisionBridge bridge;
-    private VerifiedInstall<SkippedFrameMeshSetupElisionTarget> hook;
+    private final VerifiedHookHandle<SkippedFrameMeshSetupElisionTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("mesh setup elision")));
 
     VerifiedSkippedFrameMeshSetupElisionInstaller(final InstallContext context) {
         this.context = context;
@@ -77,14 +78,7 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedSkippedFrameMeshSetupElisionInstaller::resolve);
     }
 
     private WeaveSpec<SkippedFrameMeshSetupElisionTarget> spec() {
@@ -187,17 +181,13 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
      * @throws Exception when registration, retransformation or the match proof fails
      */
     synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<SkippedFrameMeshSetupElisionTarget> installed)) {
-            throw new IllegalStateException("mesh setup elision refused: host-not-supported-or-hook-disabled");
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(spec(), context));
     }
 
     /** Rewritten setup entry guards so far (one per admitted class). */
     int sites() {
-        return hook.targets()
+        return handle.get()
+                .targets()
                 .get(0)
                 .transformer(SkippedFrameMeshSetupElisionTransformer.class)
                 .guarded();
@@ -209,20 +199,20 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 
     @Override
     public synchronized void close() {
-        if (hook == null) return;
+        if (!handle.bound()) return;
         final Map<String, Long> stats = bridge.snapshot();
         try {
-            hook.close();
+            handle.close();
         } catch (RuntimeException | Error failure) {
             log(stats, false);
             throw failure;
         }
-        log(stats, hook.restored());
+        log(stats, handle.restored());
     }
 
     private static void log(final Map<String, Long> stats, final boolean restored) {

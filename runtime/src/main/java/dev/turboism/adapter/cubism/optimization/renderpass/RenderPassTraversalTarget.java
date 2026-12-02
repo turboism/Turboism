@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -13,11 +14,15 @@ import java.util.Set;
  * Reviewed render-system traversal and debug-label allocation targets across all admitted Cubism
  * Editor versions.
  *
- * <p>On Cubism 5.0.x–5.2.x the render system lives in {@code com/live2d/graphics3d/rendering/d}
- * and delegates scene traversal through {@code GEntity.traverse(Function2)}. On Cubism 5.3.x it
- * lives in {@code com/live2d/graphics3d/rendering/e} and recurses through
- * {@code e.a(GEntity, boolean, boolean, boolean, ArrayList)}. Across all reviewed versions,
- * traversal uses {@code Entities.iterator()}, reads {@code GEntity.getRenderer()} repeatedly per
+ * <p>Across reviewed generations the render system lives in one internal class per generation:
+ * {@code com/live2d/graphics3d/rendering/d} delegates scene traversal through
+ * {@code GEntity.traverse(Function2)}, and {@code com/live2d/graphics3d/rendering/e} recurses through
+ * {@code e.a(GEntity, boolean, boolean, boolean, ArrayList)}. The reviewed
+ * {@code target-classes/render-pass-traversal} table states the render system, its render
+ * implementation descriptor, the shader error helper, the recursive-traversal flag, and the
+ * proven rewrite-site count per generation, so this record only carries the selection.</p>
+ *
+ * <p>Traversal uses {@code Entities.iterator()}, reads {@code GEntity.getRenderer()} repeatedly per
  * entity, iterates sorted renderer lists with {@code Iterator}, and constructs {@code pre draw[i]}
  * and {@code post draw[i]} strings on every mesh draw call.</p>
  */
@@ -32,6 +37,24 @@ public record RenderPassTraversalTarget(
 
     /** Reviewed Cubism versions sharing the render-pass traversal and draw-label shapes. */
     public static final Set<String> SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
+
+    /** Target-class table resource base name under {@code target-classes/}. */
+    public static final String TARGET_TABLE = "render-pass-traversal";
+
+    /** Table value id naming the render system that owns the render pass. */
+    private static final String RENDER_SYSTEM_OWNER_VALUE = "renderSystemOwner";
+
+    /** Table value id naming the private render implementation descriptor. */
+    private static final String RENDER_IMPL_DESCRIPTOR_VALUE = "renderImplDescriptor";
+
+    /** Table value id naming the shader error helper. */
+    private static final String SHADER_HELPER_OWNER_VALUE = "shaderHelperOwner";
+
+    /** Table flag id stating whether traversal recurses through its own method. */
+    private static final String HAS_RECURSIVE_TRAVERSE_METHOD_FLAG = "hasRecursiveTraverseMethod";
+
+    /** Table value id naming the proven rewrite-site count. */
+    private static final String EXPECTED_SITES_VALUE = "expectedSites";
 
     /** Render system internal class name on Cubism 5.0.x–5.2.x. */
     public static final String RENDER_SYSTEM_50 = "com/live2d/graphics3d/rendering/d";
@@ -98,8 +121,20 @@ public record RenderPassTraversalTarget(
     /** Expected rewrite site count on Cubism 5.3.x. */
     public static final int EXPECTED_SITES_53 = 9;
 
-    private static final String VERSION_PREFIX_53 = "5.3.";
-    private static final String VERSION_PREFIX_52 = "5.2.";
+    /** Render systems the reviewed table may name across admitted generations. */
+    private static final Set<String> REVIEWED_RENDER_SYSTEMS = Set.of(RENDER_SYSTEM_50, RENDER_SYSTEM_53);
+
+    /** Render implementation descriptors the reviewed table may name. */
+    private static final Set<String> REVIEWED_RENDER_IMPL_DESCRIPTORS =
+            Set.of(RENDER_IMPL_DESCRIPTOR_50, RENDER_IMPL_DESCRIPTOR_53);
+
+    /** Shader error helpers the reviewed table may name across admitted generations. */
+    private static final Set<String> REVIEWED_SHADER_HELPERS =
+            Set.of(SHADER_HELPER_50, SHADER_HELPER_52, SHADER_HELPER_53);
+
+    /** Proven rewrite-site counts the reviewed table may name. */
+    private static final Set<Integer> REVIEWED_SITE_COUNTS = Set.of(EXPECTED_SITES_50, EXPECTED_SITES_53);
+
     private static final String GET_CHILDREN_METHOD = "getChildren";
     private static final String GET_CHILDREN_DESCRIPTOR = "()Lcom/live2d/graphics3d/entity/Entities;";
     private static final String GET_ENABLED_METHOD = "getEnabled";
@@ -141,16 +176,12 @@ public record RenderPassTraversalTarget(
     /**
      * Resolves the reviewed contract for a host that declares {@code cubismVersion}.
      *
-     * <p>A compatibility-bound host carries a digest that no review covers, so the digest-keyed
-     * lookup cannot answer it. The declared reviewed generation selects the same contract, and the
-     * installer still proves that contract against the loaded bytes before it weaves.</p>
-     *
      * @param cubismVersion exact reviewed Cubism version string
      * @return the contract of that generation, or empty when this family has no reviewed target
      * @throws NullPointerException when {@code cubismVersion} is null
      */
     public static Optional<RenderPassTraversalTarget> forReviewedVersion(final String cubismVersion) {
-        return ReviewedHostArtifacts.artifactOf(cubismVersion).flatMap(RenderPassTraversalTarget::of);
+        return ReviewedHostArtifacts.forReviewedVersion(cubismVersion, RenderPassTraversalTarget::of);
     }
 
     /**
@@ -159,9 +190,7 @@ public record RenderPassTraversalTarget(
      * @return immutable list of reviewed targets
      */
     public static List<RenderPassTraversalTarget> all() {
-        return ReviewedHostArtifacts.all().stream()
-                .flatMap(artifact -> of(artifact).stream())
-                .toList();
+        return ReviewedHostArtifacts.allReviewed(RenderPassTraversalTarget::of);
     }
 
     /**
@@ -192,20 +221,38 @@ public record RenderPassTraversalTarget(
         return List.copyOf(deps);
     }
 
+    /**
+     * Resolves one reviewed generation from the target-class table.
+     *
+     * <p>The table block states every version-varying fact of the generation. A block that names
+     * an owner outside the reviewed sets, or scopes a class list without its render system,
+     * refuses the hook so a new review cannot widen the rewritten surface.</p>
+     */
     private static RenderPassTraversalTarget targetForVersion(final HostArtifactDigest digest, final String version) {
-        if (version.startsWith(VERSION_PREFIX_53)) {
-            return new RenderPassTraversalTarget(
-                    digest,
-                    version,
-                    RENDER_SYSTEM_53,
-                    RENDER_IMPL_DESCRIPTOR_53,
-                    SHADER_HELPER_53,
-                    true,
-                    EXPECTED_SITES_53);
+        final String renderSystemOwner = TargetClassTable.value(TARGET_TABLE, version, RENDER_SYSTEM_OWNER_VALUE);
+        final String renderImplDescriptor = TargetClassTable.value(TARGET_TABLE, version, RENDER_IMPL_DESCRIPTOR_VALUE);
+        final String shaderHelperOwner = TargetClassTable.value(TARGET_TABLE, version, SHADER_HELPER_OWNER_VALUE);
+        final int expectedSites = Integer.parseInt(TargetClassTable.value(TARGET_TABLE, version, EXPECTED_SITES_VALUE));
+        if (!TargetClassTable.classes(TARGET_TABLE, version).contains(renderSystemOwner)) {
+            throw new IllegalStateException("target class table '" + TARGET_TABLE + "' scopes no render system '"
+                    + renderSystemOwner + "' for version " + version);
         }
-        final String shaderHelper = version.startsWith(VERSION_PREFIX_52) ? SHADER_HELPER_52 : SHADER_HELPER_50;
+        if (!REVIEWED_RENDER_SYSTEMS.contains(renderSystemOwner)
+                || !REVIEWED_RENDER_IMPL_DESCRIPTORS.contains(renderImplDescriptor)
+                || !REVIEWED_SHADER_HELPERS.contains(shaderHelperOwner)
+                || !REVIEWED_SITE_COUNTS.contains(expectedSites)) {
+            throw new IllegalStateException("target class table '" + TARGET_TABLE
+                    + "' names an unreviewed render system, descriptor, shader helper, or site count for version "
+                    + version);
+        }
         return new RenderPassTraversalTarget(
-                digest, version, RENDER_SYSTEM_50, RENDER_IMPL_DESCRIPTOR_50, shaderHelper, false, EXPECTED_SITES_50);
+                digest,
+                version,
+                renderSystemOwner,
+                renderImplDescriptor,
+                shaderHelperOwner,
+                TargetClassTable.flag(TARGET_TABLE, version, HAS_RECURSIVE_TRAVERSE_METHOD_FLAG),
+                expectedSites);
     }
 
     /** Identifies a reviewed host member required by the rewritten bytecode. */

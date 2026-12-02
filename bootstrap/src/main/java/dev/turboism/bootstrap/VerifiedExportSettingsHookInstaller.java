@@ -212,7 +212,7 @@ final class VerifiedExportSettingsHookInstaller implements AutoCloseable {
             throw new IllegalArgumentException(
                     "Verified export settings selectors do not match the exact dialog shape.");
         }
-        return owner.ownerInternalName().replace('/', '.');
+        return VerifiedHookInstallerSupport.toBinaryName(owner.ownerInternalName());
     }
 
     void install() throws Exception {

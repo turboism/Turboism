@@ -18,8 +18,7 @@ final class VerifiedPsdPassThroughBlendInstaller implements VerifiedHookInstalle
 
     private static final int EXPECTED_MATCHES = 1;
     private static final String DESCRIPTION = "PSD Pass Through blend fix";
-    private static final String REFUSAL_MESSAGE =
-            "PSD Pass Through blend fix refused: host-not-supported-or-hook-disabled";
+    private static final String REFUSAL_MESSAGE = VerifiedInstall.refusedMessage("PSD Pass Through blend fix");
 
     private static final List<ReviewedHostContract.Candidate<String>> CANDIDATES =
             ReviewedHostContract.candidates(PsdPassThroughBlendTransformer.targetClasses(), version -> HOOK_ID);
@@ -33,7 +32,8 @@ final class VerifiedPsdPassThroughBlendInstaller implements VerifiedHookInstalle
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<ReviewedHostContract.Bound<String>> hook;
+    private final VerifiedHookHandle<ReviewedHostContract.Bound<String>> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSAL_MESSAGE));
 
     VerifiedPsdPassThroughBlendInstaller(final InstallContext context) {
         this.context = context;
@@ -72,24 +72,15 @@ final class VerifiedPsdPassThroughBlendInstaller implements VerifiedHookInstalle
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException(REFUSAL_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

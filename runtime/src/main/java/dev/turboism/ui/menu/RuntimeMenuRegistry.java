@@ -118,13 +118,11 @@ public final class RuntimeMenuRegistry implements MenuRegistry {
     }
 
     /**
-     * Visibility updates are intentionally a no-op at this phase. The only work performed
-     * here is routing through the {@link RuntimeScheduler}; actual host UI tree mutation is
-     * handled by platform-specific adapter code outside this registry.
+     * Visibility updates do no work: host UI tree mutation belongs to platform-specific adapter
+     * code outside this registry. The routing through the {@link RuntimeScheduler} is the tested
+     * behaviour.
      */
-    private void updateVisibility() {
-        // Phase 1: host UI bridge is not yet wired. The routing itself is the tested behavior.
-    }
+    private void updateVisibility() {}
 
     boolean isRegistered(final String actionId) {
         return contributions.containsKey(actionId);

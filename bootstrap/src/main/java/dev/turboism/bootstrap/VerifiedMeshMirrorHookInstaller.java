@@ -128,25 +128,25 @@ final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
         // Every owner the transformer may rewrite must be listed here, or a preloaded
         // target would go undetected and cleanup would leave it rewritten.
         final List<String> targets = new ArrayList<>(List.of(
-                profile.meshEditorOwner().replace('/', '.'),
-                profile.mirrorWidgetOwner().replace('/', '.')));
+                VerifiedHookInstallerSupport.toBinaryName(profile.meshEditorOwner()),
+                VerifiedHookInstallerSupport.toBinaryName(profile.mirrorWidgetOwner())));
         if (targetOwners.contains(MeshMirrorHostProfile.INPUT_OWNER)) {
-            targets.add(MeshMirrorHostProfile.INPUT_OWNER.replace('/', '.'));
+            targets.add(VerifiedHookInstallerSupport.toBinaryName(MeshMirrorHostProfile.INPUT_OWNER));
         }
         if (profile.mirrorAxisDrawOwner() != null) {
-            targets.add(profile.mirrorAxisDrawOwner().replace('/', '.'));
+            targets.add(VerifiedHookInstallerSupport.toBinaryName(profile.mirrorAxisDrawOwner()));
         }
         final MeshMirrorHostProfile.LegacyAxisDraw legacyAxisDraw = profile.legacyAxisDraw();
         if (legacyAxisDraw != null) {
-            targets.add(legacyAxisDraw.enclosingOwner().replace('/', '.'));
+            targets.add(VerifiedHookInstallerSupport.toBinaryName(legacyAxisDraw.enclosingOwner()));
         }
         final MeshMirrorHostProfile.SelectedPointMove move = profile.selectedPointMove();
-        if (move != null) targets.add(move.owner().replace('/', '.'));
+        if (move != null) targets.add(VerifiedHookInstallerSupport.toBinaryName(move.owner()));
         final MeshMirrorHostProfile.LinkedDeletion linked = profile.linkedDeletion();
         if (linked != null) {
-            targets.add(linked.pointActionOwner().replace('/', '.'));
-            targets.add(linked.edgeActionOwner().replace('/', '.'));
-            targets.add(linked.eraserActionOwner().replace('/', '.'));
+            targets.add(VerifiedHookInstallerSupport.toBinaryName(linked.pointActionOwner()));
+            targets.add(VerifiedHookInstallerSupport.toBinaryName(linked.edgeActionOwner()));
+            targets.add(VerifiedHookInstallerSupport.toBinaryName(linked.eraserActionOwner()));
         }
         this.targetClassNames = targets.toArray(new String[0]);
     }

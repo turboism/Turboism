@@ -89,6 +89,8 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     private static final String ACTIVATION_MARKER_NAME = ".runtime-activation";
     private static final String PREVIOUS_RUNTIME_NAME = ".runtime-previous";
     private static final ObjectMapper PROTOCOL_JSON = RuntimeJson.standard();
+    private static final String GRAALVM_CE_RELEASES_BASE_URL =
+            "https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-";
     private static final Set<String> DOWNLOAD_HOSTS = Set.of("github.com", "release-assets.githubusercontent.com");
     private static final Set<String> INHERITED_JAVA_OPTIONS =
             Set.of("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS");
@@ -1481,8 +1483,10 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
             this(
                     id,
                     javaRelativePath,
-                    URI.create("https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-" + GRAAL_VERSION
-                            + "/" + Objects.requireNonNull(archiveName, "archiveName")),
+                    URI.create(GRAALVM_CE_RELEASES_BASE_URL
+                            + GRAAL_VERSION
+                            + "/"
+                            + Objects.requireNonNull(archiveName, "archiveName")),
                     archiveBytes,
                     sha256);
         }

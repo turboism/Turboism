@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRe
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryMoveSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -36,6 +37,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private final NativeHistoryDecoderRegistry nativeDecoders = new NativeHistoryDecoderRegistry();
     private final BindingIdentityTracker managerIdentities;
     private final DecodedDetailMemo decodedDetails = new DecodedDetailMemo();
+    private final HistoryLifecycleEvents lifecycleEvents = new HistoryLifecycleEvents();
     private long revisionGeneration = -1;
     private long revision;
     private HistorySnapshot lastSnapshot;
@@ -58,6 +60,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         this.generation = Objects.requireNonNull(generation, "generation");
         this.documentIdentities = Objects.requireNonNull(documentIdentities, "documentIdentities");
         this.managerIdentities = Objects.requireNonNull(managerIdentities, "managerIdentities");
+    }
+
+    /** Attaches the session broker used for runtime-owned history observations. */
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        lifecycleEvents.attachEventBroker(broker);
     }
 
     @Override
@@ -106,7 +113,10 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
 
     @Override
     public HistoryMoveResult moveTo(final long expectedGeneration, final long expectedRevision, final int position) {
-        return moveToAuthorized(expectedGeneration, expectedRevision, "", "", position);
+        return observedMove(
+                HistoryLifecycleEvent.Kind.MOVE_TO,
+                Optional.of(position),
+                () -> moveToAuthorized(expectedGeneration, expectedRevision, "", "", position));
     }
 
     @Override
@@ -118,12 +128,82 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             return new HistoryMoveResult(
                     HistoryMoveResult.Outcome.REJECTED_STALE, snapshot(), Optional.of("history.move.binding-required"));
         }
-        return moveToAuthorized(
-                expected.generation(),
-                expected.revision(),
-                expected.documentBindingId(),
-                expected.managerBindingId(),
-                position);
+        return observedMove(
+                HistoryLifecycleEvent.Kind.MOVE_TO,
+                Optional.of(position),
+                () -> moveToAuthorized(
+                        expected.generation(),
+                        expected.revision(),
+                        expected.documentBindingId(),
+                        expected.managerBindingId(),
+                        position));
+    }
+
+    /**
+     * Runs {@code move} inside the ordered before/on/after history lifecycle.
+     *
+     * <p>{@code before} announces the requested position, {@code on} reports the history state a
+     * successful move produced, and {@code after} always settles — so a subscriber never observes a
+     * start without an outcome.</p>
+     */
+    @Override
+    public HistoryMoveResult undo(final int steps) {
+        if (steps <= 0) {
+            return CubismHistory.super.undo(steps);
+        }
+        final HistorySnapshot current = snapshot();
+        if (current.availability() != HistorySnapshot.Availability.AVAILABLE) {
+            return CubismHistory.super.undo(steps);
+        }
+        final int target = Math.max(0, current.position() - steps);
+        return observedMove(
+                HistoryLifecycleEvent.Kind.UNDO,
+                Optional.of(target),
+                () -> moveToAuthorized(current.generation(), current.revision(), "", "", target));
+    }
+
+    @Override
+    public HistoryMoveResult redo(final int steps) {
+        if (steps <= 0) {
+            return CubismHistory.super.redo(steps);
+        }
+        final HistorySnapshot current = snapshot();
+        if (current.availability() != HistorySnapshot.Availability.AVAILABLE) {
+            return CubismHistory.super.redo(steps);
+        }
+        final int target = Math.min(current.entries().size(), current.position() + steps);
+        return observedMove(
+                HistoryLifecycleEvent.Kind.REDO,
+                Optional.of(target),
+                () -> moveToAuthorized(current.generation(), current.revision(), "", "", target));
+    }
+
+    private HistoryMoveResult observedMove(
+            final HistoryLifecycleEvent.Kind kind,
+            final Optional<Integer> targetPosition,
+            final Supplier<HistoryMoveResult> move) {
+        lifecycleEvents.before(kind, targetPosition);
+        HistoryMoveResult result = null;
+        try {
+            result = move.get();
+            final HistorySnapshot snapshot = result.snapshot();
+            if (snapshot.availability() == HistorySnapshot.Availability.AVAILABLE) {
+                if (result.outcome() == HistoryMoveResult.Outcome.MOVED) {
+                    lifecycleEvents.on(kind, snapshot.entries().size(), snapshot.position());
+                }
+                lifecycleEvents.after(
+                        kind,
+                        result.outcome() == HistoryMoveResult.Outcome.MOVED,
+                        snapshot.entries().size(),
+                        snapshot.position());
+            } else {
+                lifecycleEvents.after(kind, false, 0, 0);
+            }
+            return result;
+        } catch (RuntimeException | Error failure) {
+            lifecycleEvents.after(kind, false, 0, 0);
+            throw failure;
+        }
     }
 
     private HistoryMoveResult moveToAuthorized(

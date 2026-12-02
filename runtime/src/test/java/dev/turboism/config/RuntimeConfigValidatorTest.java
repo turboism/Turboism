@@ -6,265 +6,248 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.schema.SchemaValidationError;
 import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 class RuntimeConfigValidatorTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String FORMAT = "turboism.runtime.config";
+    private static final String SOURCE = "test.json";
 
     private final RuntimeConfigValidator validator = new RuntimeConfigValidator();
 
     private ObjectNode base() {
         final ObjectNode root = JSON.createObjectNode();
-        root.put("format", FORMAT);
-        root.put("schemaVersion", 1);
-        root.put("worktreeId", "validator-test");
-        root.putArray("pluginDirs").add("plugins");
-        root.put("logLevel", "INFO");
-        root.put("maxLogStorageMiB", 100);
-        root.put("safeMode", false);
-        final ObjectNode hooks = root.putObject("hooks");
-        hooks.putArray("disabledIds");
-        hooks.putArray("denylistedClasses");
+        root.put(RuntimeConfigKeys.FORMAT_FIELD, RuntimeConfigKeys.FORMAT);
+        root.put(RuntimeConfigKeys.SCHEMA_VERSION_FIELD, 1);
+        root.put(RuntimeConfigKeys.WORKTREE_ID, "validator-test");
+        root.putArray(RuntimeConfigKeys.PLUGIN_DIRS).add("plugins");
+        root.put(RuntimeConfigKeys.LOG_LEVEL, "INFO");
+        root.put(RuntimeConfigKeys.MAX_LOG_STORAGE_MIB, 100);
+        root.put(RuntimeConfigKeys.SAFE_MODE, false);
+        final ObjectNode hooks = root.putObject(RuntimeConfigKeys.HOOKS);
+        hooks.putArray(RuntimeConfigKeys.DISABLED_IDS);
+        hooks.putArray(RuntimeConfigKeys.DENYLISTED_CLASSES);
+        return root;
+    }
+
+    /** Builds a valid document and applies one mutation to it. */
+    private ObjectNode document(final Consumer<ObjectNode> mutation) {
+        final ObjectNode root = base();
+        mutation.accept(root);
         return root;
     }
 
     private List<String> codes(final ObjectNode root) {
-        return validator.validate(root, "test.json").stream()
+        return validator.validate(root, SOURCE).stream()
                 .map(SchemaValidationError::code)
                 .toList();
     }
 
+    private void assertAccepted(final Consumer<ObjectNode> mutation) {
+        assertTrue(validator.validate(document(mutation), SOURCE).isEmpty());
+    }
+
+    private void assertRejected(final Consumer<ObjectNode> mutation, final String code) {
+        assertTrue(codes(document(mutation)).contains(code), code);
+    }
+
+    /** Writes one raw JSON scalar with the Java type that the case under test must exercise. */
+    private static void putScalar(final ObjectNode node, final String field, final Object value) {
+        if (value instanceof Integer integer) {
+            node.put(field, integer);
+        } else if (value instanceof String text) {
+            node.put(field, text);
+        } else if (value instanceof Boolean flag) {
+            node.put(field, flag);
+        } else {
+            throw new IllegalArgumentException("Unsupported scalar: " + value);
+        }
+    }
+
     @Test
     void acceptsSeparateExportSaveDirectoryFlag() {
-        final ObjectNode root = base();
-        root.withObject("hooks").withObject("startup").put("separateExportSaveDirectory", true);
-
-        assertTrue(validator.validate(root, "test.json").isEmpty());
+        assertAccepted(root -> root.withObject(RuntimeConfigKeys.HOOKS)
+                .withObject(RuntimeConfigKeys.STARTUP)
+                .put(RuntimeConfigKeys.SEPARATE_EXPORT_SAVE_DIRECTORY, true));
     }
 
     @Test
     void acceptsOptionalUseTextIconBoolean() {
-        final ObjectNode root = base();
-        root.put("useTextIcon", true);
-
-        assertTrue(validator.validate(root, "test.json").isEmpty());
+        assertAccepted(root -> root.put(RuntimeConfigKeys.USE_TEXT_ICON, true));
     }
 
     @Test
     void acceptsOptionalReduceAutoBackupBoolean() {
-        final ObjectNode root = base();
-        root.put("reduceAutoBackup", true);
-
-        assertTrue(validator.validate(root, "test.json").isEmpty());
+        assertAccepted(root -> root.put(RuntimeConfigKeys.REDUCE_AUTO_BACKUP, true));
     }
 
     @Test
     void acceptsGuidePreferenceAndRejectsUnknownOrNonBooleanValues() {
-        final ObjectNode accepted = base();
-        accepted.withObject("guide").put("showOnStartup", false);
-        assertTrue(validator.validate(accepted, "test.json").isEmpty());
-
-        final ObjectNode nonBoolean = base();
-        nonBoolean.withObject("guide").put("showOnStartup", "false");
-        assertTrue(codes(nonBoolean).contains("RUNTIME_CONFIG_BAD_TYPE"));
-
-        final ObjectNode unknownChild = base();
-        unknownChild.withObject("guide").put("mystery", true);
-        assertTrue(codes(unknownChild).contains("RUNTIME_CONFIG_UNKNOWN_FIELD"));
+        assertAccepted(root -> root.withObject(RuntimeConfigKeys.GUIDE).put(RuntimeConfigKeys.SHOW_ON_STARTUP, false));
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.GUIDE).put(RuntimeConfigKeys.SHOW_ON_STARTUP, "false"),
+                "RUNTIME_CONFIG_BAD_TYPE");
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.GUIDE).put("mystery", true), "RUNTIME_CONFIG_UNKNOWN_FIELD");
     }
 
     @Test
     void acceptsEdgeIndexBooleansAndRejectsNonBooleanValues() {
         for (final boolean value : new boolean[] {false, true}) {
-            final ObjectNode root = base();
-            root.put("meshTriangulationEdgeIndex", value);
-            assertTrue(validator.validate(root, "test.json").isEmpty());
-            assertTrue(validator.validateForRead(root, "test.json").isEmpty());
+            final ObjectNode accepted = document(root -> root.put("meshTriangulationEdgeIndex", value));
+            assertTrue(validator.validate(accepted, SOURCE).isEmpty());
+            assertTrue(validator.validateForRead(accepted, SOURCE).isEmpty());
         }
-        final ObjectNode invalid = base();
-        invalid.put("meshTriangulationEdgeIndex", "false");
-        assertTrue(codes(invalid).contains("RUNTIME_CONFIG_BAD_TYPE"));
+        assertRejected(root -> root.put("meshTriangulationEdgeIndex", "false"), "RUNTIME_CONFIG_BAD_TYPE");
     }
 
     @Test
     void acceptsCubismJvmLauncherSelection() {
-        final ObjectNode root = base();
-        root.withObject("launcher").put("cubismJvm", "graalvm");
-
-        assertTrue(validator.validate(root, "test.json").isEmpty());
+        assertAccepted(
+                root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.CUBISM_JVM, "graalvm"));
     }
 
     @Test
     void acceptsOptionalCustomGraalVmPath() {
-        final ObjectNode root = base();
-        root.withObject("launcher").put("graalVmPath", "C:\\Program Files\\GraalVM\\bin\\java.exe");
-
-        assertTrue(validator.validate(root, "test.json").isEmpty());
+        assertAccepted(root -> root.withObject(RuntimeConfigKeys.LAUNCHER)
+                .put(RuntimeConfigKeys.GRAAL_VM_PATH, "C:\\Program Files\\GraalVM\\bin\\java.exe"));
     }
 
     @Test
     void rejectsBlankOrNonTextCustomGraalVmPath() {
-        final ObjectNode blank = base();
-        blank.withObject("launcher").put("graalVmPath", "  ");
-        final ObjectNode nonText = base();
-        nonText.withObject("launcher").put("graalVmPath", 42);
-
-        assertTrue(codes(blank).contains("RUNTIME_CONFIG_BAD_GRAALVM_PATH"));
-        assertTrue(codes(nonText).contains("RUNTIME_CONFIG_BAD_GRAALVM_PATH"));
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.GRAAL_VM_PATH, "  "),
+                "RUNTIME_CONFIG_BAD_GRAALVM_PATH");
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.GRAAL_VM_PATH, 42),
+                "RUNTIME_CONFIG_BAD_GRAALVM_PATH");
     }
 
     @Test
     void rejectsUnknownCubismJvmLauncherSelection() {
-        final ObjectNode root = base();
-        root.withObject("launcher").put("cubismJvm", "other");
-
-        assertTrue(codes(root).contains("RUNTIME_CONFIG_BAD_CUBISM_JVM"));
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.CUBISM_JVM, "other"),
+                "RUNTIME_CONFIG_BAD_CUBISM_JVM");
     }
 
     @Test
     void rejectsNonBooleanZgcLauncherFlag() {
-        final ObjectNode root = base();
-        root.withObject("launcher").put("zgc", "yes");
-
-        assertTrue(codes(root).contains("RUNTIME_CONFIG_BAD_ZGC"));
-
-        final ObjectNode valid = base();
-        valid.withObject("launcher").put("zgc", true);
-        assertTrue(codes(valid).isEmpty());
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.ZGC, "yes"),
+                "RUNTIME_CONFIG_BAD_ZGC");
+        assertAccepted(root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.ZGC, true));
     }
 
     @Test
     void acceptsEverySupportedMemoryProfile() {
         for (final String profile : new String[] {"system", "balanced4g", "balanced4gFastSoft"}) {
-            final ObjectNode root = base();
-            root.withObject("launcher").put("memoryProfile", profile);
-            assertTrue(validator.validate(root, "test.json").isEmpty(), profile);
+            final ObjectNode root = document(candidate ->
+                    candidate.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.MEMORY_PROFILE, profile));
+            assertTrue(validator.validate(root, SOURCE).isEmpty(), profile);
         }
     }
 
     @Test
     void rejectsUnsupportedOrNonTextualMemoryProfileOnWrite() {
-        final ObjectNode unknown = base();
-        unknown.withObject("launcher").put("memoryProfile", "extreme16g");
-        final ObjectNode nonText = base();
-        nonText.withObject("launcher").put("memoryProfile", 42);
-
-        assertTrue(codes(unknown).contains("RUNTIME_CONFIG_BAD_MEMORY_PROFILE"));
-        assertTrue(codes(nonText).contains("RUNTIME_CONFIG_BAD_MEMORY_PROFILE"));
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.MEMORY_PROFILE, "extreme16g"),
+                "RUNTIME_CONFIG_BAD_MEMORY_PROFILE");
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.MEMORY_PROFILE, 42),
+                "RUNTIME_CONFIG_BAD_MEMORY_PROFILE");
     }
 
     @Test
     void toleratesUnsupportedMemoryProfileOnRead() {
-        final ObjectNode unknown = base();
-        unknown.withObject("launcher").put("memoryProfile", "extreme16g");
-        final ObjectNode nonText = base();
-        nonText.withObject("launcher").put("memoryProfile", 42);
-
-        assertTrue(validator.validateForRead(unknown, "test.json").isEmpty());
-        assertTrue(validator.validateForRead(nonText, "test.json").isEmpty());
+        for (final Object profile : new Object[] {"extreme16g", 42}) {
+            final ObjectNode root = document(candidate -> putScalar(
+                    candidate.withObject(RuntimeConfigKeys.LAUNCHER), RuntimeConfigKeys.MEMORY_PROFILE, profile));
+            assertTrue(validator.validateForRead(root, SOURCE).isEmpty(), String.valueOf(profile));
+        }
     }
 
     @Test
     void rejectsNonBooleanOptimizationLauncherFlags() {
-        final ObjectNode root = base();
-        root.withObject("launcher").put("modelUpdateSkip", "no");
-        root.withObject("launcher").put("incrementalUpdate", 1);
-        root.withObject("launcher").put("meshInterpolation", "invalid");
+        final ObjectNode invalid = document(root -> {
+            root.withObject(RuntimeConfigKeys.LAUNCHER).put("modelUpdateSkip", "no");
+            root.withObject(RuntimeConfigKeys.LAUNCHER).put("incrementalUpdate", 1);
+            root.withObject(RuntimeConfigKeys.LAUNCHER).put("meshInterpolation", "invalid");
+        });
+        assertTrue(codes(invalid).contains("RUNTIME_CONFIG_BAD_LAUNCHER_BOOLEAN"));
 
-        assertTrue(codes(root).contains("RUNTIME_CONFIG_BAD_LAUNCHER_BOOLEAN"));
-
-        final ObjectNode valid = base();
-        valid.withObject("launcher").put("modelUpdateSkip", false);
-        valid.withObject("launcher").put("incrementalUpdate", true);
-        valid.withObject("launcher").put("meshInterpolation", false);
+        final ObjectNode valid = document(root -> {
+            root.withObject(RuntimeConfigKeys.LAUNCHER).put("modelUpdateSkip", false);
+            root.withObject(RuntimeConfigKeys.LAUNCHER).put("incrementalUpdate", true);
+            root.withObject(RuntimeConfigKeys.LAUNCHER).put("meshInterpolation", false);
+        });
         assertTrue(codes(valid).isEmpty());
     }
 
     @Test
     void rejectsUnknownStartupField() {
-        final ObjectNode root = base();
-        root.withObject("hooks").withObject("startup").put("unknownStartupFlag", true);
-
-        final List<String> codes = codes(root);
-        assertTrue(codes.contains("RUNTIME_CONFIG_UNKNOWN_FIELD"));
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.HOOKS)
+                        .withObject(RuntimeConfigKeys.STARTUP)
+                        .put("unknownStartupFlag", true),
+                "RUNTIME_CONFIG_UNKNOWN_FIELD");
     }
 
     @Test
     void rejectsFileChooserHistorySectionAsUnknownField() {
-        final ObjectNode root = base();
-        root.putObject("fileChooserHistory").put("exportRecentDirectory", "C:/exports");
-
-        assertTrue(codes(root).contains("RUNTIME_CONFIG_UNKNOWN_FIELD"));
+        assertRejected(
+                root -> root.putObject("fileChooserHistory").put("exportRecentDirectory", "C:/exports"),
+                "RUNTIME_CONFIG_UNKNOWN_FIELD");
     }
 
     @Test
     void acceptsAbsentSections() {
-        assertTrue(validator.validate(base(), "test.json").isEmpty());
+        assertTrue(validator.validate(base(), SOURCE).isEmpty());
     }
 
     @Test
     void rejectsUnknownTopLevelField() {
-        final ObjectNode root = base();
-        root.put("mysteryField", 1);
-
-        assertTrue(codes(root).contains("RUNTIME_CONFIG_UNKNOWN_FIELD"));
+        assertRejected(root -> root.put("mysteryField", 1), "RUNTIME_CONFIG_UNKNOWN_FIELD");
     }
 
     @Test
     void rejectsSeparateExportFlagOfWrongType() {
-        final ObjectNode root = base();
-        root.withObject("hooks").withObject("startup").put("separateExportSaveDirectory", "yes");
-        assertTrue(codes(root).contains("RUNTIME_CONFIG_BAD_TYPE"));
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.HOOKS)
+                        .withObject(RuntimeConfigKeys.STARTUP)
+                        .put(RuntimeConfigKeys.SEPARATE_EXPORT_SAVE_DIRECTORY, "yes"),
+                "RUNTIME_CONFIG_BAD_TYPE");
     }
 
     @Test
     void rejectsUseTextIconOfWrongType() {
-        final ObjectNode root = base();
-        root.put("useTextIcon", "yes");
-
-        assertTrue(codes(root).contains("RUNTIME_CONFIG_BAD_TYPE"));
+        assertRejected(root -> root.put(RuntimeConfigKeys.USE_TEXT_ICON, "yes"), "RUNTIME_CONFIG_BAD_TYPE");
     }
 
     @Test
     void rejectsReduceAutoBackupOfWrongType() {
-        final ObjectNode root = base();
-        root.put("reduceAutoBackup", "yes");
-
-        assertTrue(codes(root).contains("RUNTIME_CONFIG_BAD_TYPE"));
+        assertRejected(root -> root.put(RuntimeConfigKeys.REDUCE_AUTO_BACKUP, "yes"), "RUNTIME_CONFIG_BAD_TYPE");
     }
 
     @Test
     void rejectsPluginDirectoriesThatAreNotStringArrays() {
-        final ObjectNode scalar = base();
-        scalar.put("pluginDirs", "plugins");
-        final ObjectNode nonTextEntry = base();
-        nonTextEntry.putArray("pluginDirs").add(42);
-
-        assertTrue(codes(scalar).contains("RUNTIME_CONFIG_BAD_TYPE"));
-        assertTrue(codes(nonTextEntry).contains("RUNTIME_CONFIG_BAD_TYPE"));
+        assertRejected(root -> root.put(RuntimeConfigKeys.PLUGIN_DIRS, "plugins"), "RUNTIME_CONFIG_BAD_TYPE");
+        assertRejected(root -> root.putArray(RuntimeConfigKeys.PLUGIN_DIRS).add(42), "RUNTIME_CONFIG_BAD_TYPE");
     }
 
     @Test
     void acceptsPositiveOptimizationDefaultsVersionAndRejectsInvalidValues() {
         for (final int version : new int[] {1, PerformanceSettingsConfig.CURRENT_OPTIMIZATION_DEFAULTS_VERSION, 3}) {
-            final ObjectNode accepted = base();
-            accepted.put("optimizationDefaultsVersion", version);
-            assertTrue(validator.validate(accepted, "test.json").isEmpty(), "write version=" + version);
-            assertTrue(validator.validateForRead(accepted, "test.json").isEmpty(), "read version=" + version);
+            final ObjectNode accepted =
+                    document(root -> root.put(RuntimeConfigKeys.OPTIMIZATION_DEFAULTS_VERSION_FIELD, version));
+            assertTrue(validator.validate(accepted, SOURCE).isEmpty(), "write version=" + version);
+            assertTrue(validator.validateForRead(accepted, SOURCE).isEmpty(), "read version=" + version);
         }
 
-        for (final Object bad : new Object[] {0, -1, "1", true}) {
-            final ObjectNode invalid = base();
-            if (bad instanceof Integer integer) {
-                invalid.put("optimizationDefaultsVersion", integer);
-            } else if (bad instanceof String text) {
-                invalid.put("optimizationDefaultsVersion", text);
-            } else if (bad instanceof Boolean bool) {
-                invalid.put("optimizationDefaultsVersion", bool);
-            }
-            assertTrue(codes(invalid).contains("RUNTIME_CONFIG_BAD_TYPE"), "bad=" + bad);
+        for (final Object invalidVersion : new Object[] {0, -1, "1", true}) {
+            final ObjectNode invalid = document(candidate ->
+                    putScalar(candidate, RuntimeConfigKeys.OPTIMIZATION_DEFAULTS_VERSION_FIELD, invalidVersion));
+            assertTrue(codes(invalid).contains("RUNTIME_CONFIG_BAD_TYPE"), "bad=" + invalidVersion);
         }
     }
 }

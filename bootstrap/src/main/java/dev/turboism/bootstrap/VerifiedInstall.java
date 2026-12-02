@@ -55,6 +55,9 @@ final class VerifiedInstall<T> implements AutoCloseable {
     /** The refusal code a contributor passes to {@code refused(...)} when its spec does not admit the host. */
     static final String ADMISSION_REFUSED = "host-not-supported-or-hook-disabled";
 
+    /** Prefix a post-check adds to a site-count mismatch it reports. */
+    static final String SITES_PREFIX = "sites=";
+
     private final WeaveSpec<T> spec;
     private final InstallContext context;
     private final T contract;
@@ -88,6 +91,53 @@ final class VerifiedInstall<T> implements AutoCloseable {
         return requested
                 && admission.jvmCheck().admits(jvmFeature)
                 && admission.policyCheck().admits(policy, admission.hookId());
+    }
+
+    /**
+     * Resolves the hook's reviewed contract for one launch container.
+     *
+     * <p>Implementations report an absent contract as {@link Optional#empty()} and an unreadable
+     * artifact as an exception, so {@link #admitsLaunch} can treat both as a refusal.</p>
+     */
+    @FunctionalInterface
+    interface TargetProbe {
+
+        /**
+         * @param context the launch facts for this attempt
+         * @return the reviewed contract of this launch, or empty when this family has no reviewed target
+         * @throws Exception when the artifact cannot be read
+         */
+        Optional<?> resolve(InstallContext context) throws Exception;
+    }
+
+    /**
+     * Admits one launch: the shared gate first, then the hook's reviewed-target expression. A refused
+     * launch never opens the artifact, and an unreadable artifact is a refusal rather than a failure.
+     *
+     * @param admission the hook's admission row
+     * @param context the launch facts for this attempt
+     * @param probe the hook's reviewed-target expression
+     * @return whether the installer's reviewed contract admits the host
+     */
+    static boolean admitsLaunch(final Admission admission, final InstallContext context, final TargetProbe probe) {
+        if (!admits(admission, context.policy(), true, context.jvmFeature())) {
+            return false;
+        }
+        try {
+            return probe.resolve(context).isPresent();
+        } catch (final Exception unreadable) {
+            return false;
+        }
+    }
+
+    /**
+     * Builds the message a hook throws when its own install call reported a refusal.
+     *
+     * @param featureName the hook's feature name, as it appears in its spec
+     * @return the message naming the feature and the {@link #ADMISSION_REFUSED} code
+     */
+    static String refusedMessage(final String featureName) {
+        return featureName + " refused: " + ADMISSION_REFUSED;
     }
 
     /**
