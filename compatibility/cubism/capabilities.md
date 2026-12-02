@@ -323,6 +323,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`mesh-triangulation-hash.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`parameter-point-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`physics-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`psd-pass-through-blend.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`reinit-pair-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |
