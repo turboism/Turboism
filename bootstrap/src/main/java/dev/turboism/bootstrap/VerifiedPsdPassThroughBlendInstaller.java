@@ -1,0 +1,94 @@
+package dev.turboism.bootstrap;
+
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
+import dev.turboism.adapter.cubism.optimization.psd.PsdPassThroughBlendTransformer;
+import dev.turboism.config.RuntimeStartupConfig;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Installs and restores the verified PSD Pass Through blend lookup fix across reviewed Cubism
+ * artifacts.
+ */
+final class VerifiedPsdPassThroughBlendInstaller implements VerifiedHookInstaller {
+    static final String HOOK_ID = "cubism.psd.pass-through-blend";
+
+    static final Admission ADMISSION = new Admission(HOOK_ID, PolicyCheck.REQUIRED, JvmCheck.ANY);
+
+    private static final int EXPECTED_MATCHES = 1;
+    private static final String DESCRIPTION = "PSD Pass Through blend fix";
+    private static final String REFUSAL_MESSAGE =
+            "PSD Pass Through blend fix refused: host-not-supported-or-hook-disabled";
+
+    private static final List<ReviewedHostContract.Candidate<String>> CANDIDATES =
+            ReviewedHostContract.candidates(PsdPassThroughBlendTransformer.targetClasses(), version -> HOOK_ID);
+
+    static final WeaveSpec<ReviewedHostContract.Bound<String>> SPEC = new WeaveSpec<>(
+            ADMISSION,
+            DESCRIPTION,
+            VerifiedPsdPassThroughBlendInstaller::resolve,
+            new WeavePlan<>(VerifiedPsdPassThroughBlendInstaller::targets, WeavePlan.PostCheck.NONE),
+            BridgeFactory.none(),
+            WeaveEffects.none());
+
+    private final InstallContext context;
+    private VerifiedInstall<ReviewedHostContract.Bound<String>> hook;
+
+    VerifiedPsdPassThroughBlendInstaller(final InstallContext context) {
+        this.context = context;
+    }
+
+    static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested) {
+        return VerifiedInstall.admits(
+                ADMISSION,
+                config,
+                requested,
+                Runtime.version().feature(),
+                () -> ReviewedHostContract.resolved(artifact, CANDIDATES));
+    }
+
+    private static Optional<ReviewedHostContract.Bound<String>> resolve(final Path artifact) {
+        return ReviewedHostContract.resolve(artifact, CANDIDATES) instanceof ReviewedHostContract.Bound<String> bound
+                ? Optional.of(bound)
+                : Optional.empty();
+    }
+
+    private static List<WeaveTarget> targets(
+            final ReviewedHostContract.Bound<String> contract, final WeaveSource source) throws Exception {
+        final Class<?> target = source.load(PsdPassThroughBlendTransformer.OWNER);
+        final var transformer =
+                new PsdPassThroughBlendTransformer(source.loader(), source.artifact(), source.referenceBytes(target));
+        contract.requireUnchanged(source.artifact());
+        return List.of(
+                WeaveTarget.single(target, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+    }
+
+    @Override
+    public boolean admits(final InstallContext context) {
+        return admitted(context.artifact(), context.policy(), true);
+    }
+
+    @Override
+    public synchronized void install() throws Exception {
+        if (hook != null) {
+            return;
+        }
+        if (!(VerifiedInstall.install(SPEC, context)
+                instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
+            throw new IllegalStateException(REFUSAL_MESSAGE);
+        }
+        hook = installed.hook();
+    }
+
+    @Override
+    public synchronized void close() {
+        if (hook != null) {
+            hook.close();
+        }
+    }
+
+    boolean restored() {
+        return hook != null && hook.restored();
+    }
+}

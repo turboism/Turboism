@@ -36,6 +36,7 @@ dev.turboism.bootstrap.VerifiedPhysicsAccelerationInstallerTest.* # exact refere
 dev.turboism.bootstrap.VerifiedAnimationAccelerationInstallerTest.* # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedWarpPositionProjectionInstallerTest.* # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedMemoryLeakMitigationInstallerTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design
+dev.turboism.bootstrap.VerifiedPsdPassThroughBlendInstallerTest.admitsAvailableReviewedCubismArtifacts() # requires local reviewed Cubism reference JARs; offline runs skip by design
 dev.turboism.bootstrap.VerifiedCondyRollbackTest.deferredCameraAndMeshSetupInstallersPublishBeforeRetransformAndRestoreAcrossCycles() # requires local Cubism 5.3.05 reference JAR or -Dturboism.test.cubism5305Jar; offline CI runs skip by design
 # Registered per the lane-C contract (commit 16809b349): the Robot screen tier needs
 # a visible X11 desktop. Under Wayland the capture blocks on the screen-share portal
@@ -61,6 +62,7 @@ dev.turboism.adapter.cubism.optimization.extendedinterpolation.ExtendedInterpola
 dev.turboism.adapter.cubism.optimization.extinterpsibling.ExtendedInterpolationSiblingArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.
 dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.
 dev.turboism.adapter.cubism.optimization.readback.AsyncReadbackArtifactTest.* # requires TURBOISM_UNIFORM_HOST_JAR (bundled JOGL) exact-host evidence.
+dev.turboism.adapter.cubism.optimization.psd.PsdPassThroughBlendTransformerTest.transformsRealReviewedCubismArtifactsCleanly() # requires TURBOISM_CUBISM_REF_ROOT with local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:warpAltMirrorArtifactTest lane owns this evidence.
 dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:parameterLockArtifactTest lane owns this evidence.
 dev.turboism.automesh.host.AutoMeshFunnelReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF with the reviewed Editor jars; the licensed archive is never committed.

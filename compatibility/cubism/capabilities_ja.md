@@ -323,6 +323,7 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | target-classes/`mesh-triangulation-hash.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`physics-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`psd-pass-through-blend.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`reinit-pair-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`shader-uniform.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`skipped-frame-upload-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |

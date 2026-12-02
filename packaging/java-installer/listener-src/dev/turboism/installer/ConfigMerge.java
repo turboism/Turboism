@@ -853,12 +853,12 @@ final class ConfigMerge {
             "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
             "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
             "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration",
-            "memoryLeakMitigation");
+            "memoryLeakMitigation", "psdPassThroughBlend");
     private static final Set<String> ROOT_OPTIMIZATION_FIELDS = Set.of(
             "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
             "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
             "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration",
-            "memoryLeakMitigation");
+            "memoryLeakMitigation", "psdPassThroughBlend");
     private static final Set<String> LEGACY_PROMOTED_DEFAULT_OFF_FIELDS = Set.of(
             "mesaGlThread", "meshInterpolation", "shaderUniform", "matrixScratch",
             "modelInstanceCoalesce", "extendedInterpolationSiblingElision", "warpGridInterpolation",
@@ -994,7 +994,7 @@ final class ConfigMerge {
                 "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
                 "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
                 "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration",
-                "memoryLeakMitigation")) {
+                "memoryLeakMitigation", "psdPassThroughBlend")) {
             if (map.containsKey(field) && !(map.get(field) instanceof Boolean)) {
                 throw new ConfigException("existing config.json " + field + " must be a boolean");
             }
@@ -1215,7 +1215,7 @@ final class ConfigMerge {
                 "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse",
                 "meshTriangulationEdgeIndex", "atlasLoading", "atlasInteractiveRender",
                 "triangulationSpatialIndex", "modelOpenAcceleration", "runtimeExportAcceleration",
-                "meshEditAcceleration", "memoryLeakMitigation")) {
+                "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend")) {
             if (source.get(field) instanceof Boolean) {
                 normalized.put(field, source.get(field));
             }

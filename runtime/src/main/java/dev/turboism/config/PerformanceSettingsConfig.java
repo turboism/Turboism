@@ -60,6 +60,7 @@ public final class PerformanceSettingsConfig {
         MODEL_OPEN_ACCELERATION("modelOpenAcceleration", false),
         RUNTIME_EXPORT_ACCELERATION("runtimeExportAcceleration", false),
         MEMORY_LEAK_MITIGATION("memoryLeakMitigation", false),
+        PSD_PASS_THROUGH_BLEND("psdPassThroughBlend", false),
         CUBISM_JVM("cubismJvm", true, "graalvm"),
         GRAAL_VM_PATH("graalVmPath", true, ""),
         REDUCE_AUTO_BACKUP("reduceAutoBackup", false, "false"),
