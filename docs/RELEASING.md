@@ -133,7 +133,29 @@ python3 scripts/release/product.py promote \
 The wrapper dispatches `release-github-only.yml` into the
 `production-release` environment. The publisher checks the candidate source,
 run, channel, receipt, file bytes and tag before it publishes the framework.
-Plugin Directory publication requires a separate Plugin release candidate.
+
+Promotion also publishes Plugin Directory content. Before the framework
+publication, the wrapper looks up the plugin candidate of the same source commit.
+A candidate that staged plugin JARs is published first and verified, because the
+publisher then writes the signed catalog. A candidate without staged content
+publishes nothing. A failed, cancelled or expired candidate fails closed, so a
+framework release cannot ship plugin content that never reached the Plugin
+Directory. Pass `--plugins none` only for a deliberate plugin-free release.
+
+The wrapper dispatches the plugin candidate workflow only when the source commit
+has no candidate run yet, which keeps the check mandatory for every release.
+
+A staged plugin candidate can also be published on its own, without a framework
+release:
+
+```bash
+python3 scripts/release/product.py plugins \
+  --run-id <plugin-candidate-run-id> --attempt <successful-attempt> \
+  --source <plugin-candidate-source-sha> --submit
+```
+
+That command dispatches the same publisher with `framework_publish=none`, so only
+the signed Plugin Directory catalog and its JARs change.
 
 Stable remains a final release; Beta is always a prerelease and never GitHub's
 stable latest. The publisher has no channel override: a Beta candidate cannot
@@ -348,7 +370,7 @@ Generic `--yes` confirmation is intentionally unsupported. The run ID must ident
 
 ## Immutable release rules
 
-- A framework version has exactly eight GitHub Release assets: the standard Windows installer (`TurboismInstaller-<version>.exe`), portable package (`turboism-<version>.zip`), and their SHA-256 sidecars, plus the SDK and event-processor JARs and their sidecars. Both standard packages contain all bundled plugins and the complete, pinned GraalJS offline engine closure. A compatible GraalVM runtime is installed separately through the configurator. The public download API accepts only this standard EXE/ZIP layout. The standalone SDK JAR is byte-identical to the SDK JAR in the staged payload.
+- A framework version has exactly eight GitHub Release assets: the standard Windows installer (`TurboismInstaller-<version>.exe`), portable package (`turboism-<version>.zip`), and their SHA-256 sidecars, plus the SDK and event-processor JARs and their sidecars. Both standard packages contain all bundled plugins and the pinned GraalJS download manifest. Users install GraalJS from Turboism Settings and a compatible GraalVM runtime from the configurator. The public download API accepts only this standard EXE/ZIP layout. The standalone SDK JAR matches the staged SDK JAR byte for byte.
 - The SDK and event-processor pairs are GitHub-only developer artifacts: they never enter the Updates `release.json` media contract, the distribution API's two public downloads, or the R2 mirror. The candidate binds them under `framework.developerArtifacts` separately from the four product files and checksums.
 - Framework self-update documents and payload objects are not GitHub Release assets and do not change this count or the EXE/ZIP whitelist; they are admitted into R2 through the authenticated path in `distribution/INCREMENTAL.md` ("Production service"), before the release is published.
 - The reviewed Updates `release.json` is transferred as a digest-bound Actions artifact and is never a ninth GitHub Release asset.

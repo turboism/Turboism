@@ -45,16 +45,16 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
     /** Upper bound on the dense-grid samples used by the blank-render check. */
     private static final int MAX_SOLIDITY_SAMPLES = 100_000;
 
-    /** Fewer distinct sampled colours than this marks the render as blank. */
-    private static final int MIN_DISTINCT_COLORS = 2;
+    /** Default pre-save capture dimension used before the first explicit capture request. */
+    public static final int DEFAULT_PRE_SAVE_DIMENSION = 300;
 
     /** Diagnostic component shared with recent-preview logs. */
     private static final String DIAGNOSTIC_COMPONENT = "recent-preview";
 
     private record PreSaveCapture(
-            RecentFileId id, int maxWidth, int maxHeight, CompletableFuture<ScreenshotCaptureResult> result) {
-        boolean matches(final ScreenshotCaptureRequest request) {
-            return id.equals(request.id()) && maxWidth == request.maxWidth() && maxHeight == request.maxHeight();
+            Optional<RecentFileId> id, int maxWidth, int maxHeight, CompletableFuture<ScreenshotImage> image) {
+        boolean matchesDimensions(final ScreenshotCaptureRequest request) {
+            return maxWidth == request.maxWidth() && maxHeight == request.maxHeight();
         }
     }
 
@@ -129,6 +129,20 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
         };
     }
 
+    /**
+     * Primes the pre-save capture dimensions so the first model save in a session can capture
+     * before serialization even when no explicit capture request has occurred yet.
+     */
+    public void armPreSaveDimensions(final int width, final int height) {
+        if (width < 1 || height < 1) {
+            throw new IllegalArgumentException("pre-save dimensions must be positive");
+        }
+        if (lastRequestedWidth < 1 || lastRequestedHeight < 1) {
+            lastRequestedWidth = width;
+            lastRequestedHeight = height;
+        }
+    }
+
     @Override
     public CompletionStage<ScreenshotCaptureResult> capture(final ScreenshotCaptureRequest request) {
         permissionChecker.check(PERMISSION, "cubism.screenshot.capture");
@@ -138,7 +152,7 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
         final PreSaveCapture preSaved = consumePreSave(target);
         if (preSaved != null) {
             diagnoseInfo("native-capture:pre-save-hit id=" + target.id().value());
-            return preSaved.result();
+            return preSaved.image().thenApply(image -> new ScreenshotCaptureResult(target.id(), image));
         }
         final CompletableFuture<ScreenshotCaptureResult> result = new CompletableFuture<>();
         final Runnable task = () -> captureOnEdt(target, result);
@@ -154,7 +168,12 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
 
     private PreSaveCapture consumePreSave(final ScreenshotCaptureRequest target) {
         final PreSaveCapture candidate = preSaveSlot.get();
-        if (candidate == null || !candidate.matches(target)) {
+        if (candidate == null || !candidate.matchesDimensions(target)) {
+            return null;
+        }
+        final boolean sameId =
+                candidate.id().isPresent() && candidate.id().get().equals(target.id());
+        if (!sameId && !matchesActiveTarget(target.id())) {
             return null;
         }
         return preSaveSlot.compareAndSet(candidate, null) ? candidate : null;
@@ -184,15 +203,11 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
             return;
         }
         final Optional<RecentFileId> activeId = resolveActiveFileId();
-        if (activeId.isEmpty()) {
-            return;
-        }
-        final RecentFileId id = activeId.orElseThrow();
-        final ScreenshotCaptureRequest request = new ScreenshotCaptureRequest(id, width, height);
-        final CompletableFuture<ScreenshotCaptureResult> future = new CompletableFuture<>();
-        if (tryCaptureNativeOnEdt(request, future)) {
-            preSaveSlot.set(new PreSaveCapture(id, width, height, future));
-            diagnoseInfo("native-capture:pre-save-started id=" + id.value());
+        final CompletableFuture<ScreenshotImage> imageFuture = new CompletableFuture<>();
+        if (tryCaptureNativeOnEdt(width, height, imageFuture)) {
+            preSaveSlot.set(new PreSaveCapture(activeId, width, height, imageFuture));
+            diagnoseInfo("native-capture:pre-save-started id="
+                    + activeId.map(RecentFileId::value).orElse("unsaved"));
         }
     }
 
@@ -236,7 +251,15 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
                 result.completeExceptionally(new ScreenshotCaptureTargetUnavailableException());
                 return;
             }
-            if (tryCaptureNativeOnEdt(target, result)) {
+            final CompletableFuture<ScreenshotImage> imageFuture = new CompletableFuture<>();
+            if (tryCaptureNativeOnEdt(target.maxWidth(), target.maxHeight(), imageFuture)) {
+                imageFuture.whenComplete((image, failure) -> {
+                    if (failure != null) {
+                        result.completeExceptionally(failure);
+                    } else {
+                        result.complete(new ScreenshotCaptureResult(target.id(), image));
+                    }
+                });
                 return;
             }
         } catch (Throwable failure) {
@@ -266,13 +289,14 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
     }
 
     /**
-     * Renders the active model natively on the EDT and schedules PNG encoding off-thread.
+     * Renders the active model natively on the EDT and schedules raster copy and PNG encoding
+     * off-thread.
      *
      * @return {@code true} when native pixels were captured and queued for encoding, or
      *     {@code false} when the component pipeline must run as a fallback
      */
     private boolean tryCaptureNativeOnEdt(
-            final ScreenshotCaptureRequest request, final CompletableFuture<ScreenshotCaptureResult> result) {
+            final int maxWidth, final int maxHeight, final CompletableFuture<ScreenshotImage> result) {
         final long edtWorkStart = System.nanoTime();
         final CubismModelAccess access;
         try {
@@ -289,7 +313,7 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
         }
         final CubismRenderedPixels pixels;
         try {
-            pixels = access.active().renderPixels(request.maxWidth(), request.maxHeight());
+            pixels = access.active().renderPixels(maxWidth, maxHeight);
         } catch (UnsupportedOperationException | IllegalStateException unavailable) {
             diagnoseFallback("native-capture:render-unavailable "
                     + unavailable.getClass().getSimpleName()
@@ -306,10 +330,8 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
             diagnoseFallback("native-capture:render-blank");
             return false;
         }
-        final BufferedImage image = new BufferedImage(pixels.width(), pixels.height(), BufferedImage.TYPE_INT_ARGB);
-        image.setRGB(0, 0, pixels.width(), pixels.height(), pixels.argb(), 0, pixels.width());
         diagnoseRenderDuration(edtWorkStart, pixels.width(), pixels.height());
-        encoder.execute(() -> encodePng(request, image, result));
+        encoder.execute(() -> encodePng(pixels, result));
         return true;
     }
 
@@ -326,18 +348,16 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
         }
     }
 
-    private static void encodePng(
-            final ScreenshotCaptureRequest request,
-            final BufferedImage image,
-            final CompletableFuture<ScreenshotCaptureResult> result) {
+    private static void encodePng(final CubismRenderedPixels pixels, final CompletableFuture<ScreenshotImage> result) {
+        final BufferedImage image = new BufferedImage(pixels.width(), pixels.height(), BufferedImage.TYPE_INT_ARGB);
         try {
+            image.setRGB(0, 0, pixels.width(), pixels.height(), pixels.argb(), 0, pixels.width());
             final ByteArrayOutputStream png = new ByteArrayOutputStream();
             if (!ImageIO.write(image, "png", png)) {
                 result.completeExceptionally(new IllegalStateException("PNG writer is unavailable"));
                 return;
             }
-            result.complete(new ScreenshotCaptureResult(
-                    request.id(), new ScreenshotImage(image.getWidth(), image.getHeight(), png.toByteArray())));
+            result.complete(new ScreenshotImage(image.getWidth(), image.getHeight(), png.toByteArray()));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             result.completeExceptionally(failure);
@@ -379,11 +399,10 @@ public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureS
         final int width = pixels.width();
         final int height = pixels.height();
         final int stride = Math.max(1, (int) Math.ceil(Math.sqrt((double) width * height / MAX_SOLIDITY_SAMPLES)));
-        final java.util.HashSet<Integer> colors = new java.util.HashSet<>();
+        final int firstColor = pixels.argbAt(0, 0);
         for (int y = 0; y < height; y += stride) {
             for (int x = 0; x < width; x += stride) {
-                colors.add(pixels.argbAt(x, y));
-                if (colors.size() >= MIN_DISTINCT_COLORS) {
+                if (pixels.argbAt(x, y) != firstColor) {
                     return false;
                 }
             }

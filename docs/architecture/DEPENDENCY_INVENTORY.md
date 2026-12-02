@@ -56,7 +56,7 @@ commit. `--report` prints the fan-in/fan-out analysis without writing.
   so its cycle surface is the module edge itself. `:bootstrap` declares
   `:compatibility-policy` only as a `testImplementation` for the repacked-host
   admission test.
-- `:runtime`: 36 top-level `dev.turboism.*` packages, 159 top-level package
+- `:runtime`: 36 top-level `dev.turboism.*` packages, 160 top-level package
   edges, **0 top-level cycles**, **0 leaf-package cycles** (6 before the `#70`
   step 3a pilot; see below for how each was removed). `dev.turboism.core` imports
   no feature, adapter, UI, or composition package: plugin service wiring lives in

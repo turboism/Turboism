@@ -50,7 +50,7 @@ Unlisted Editor versions and unsupported features are disabled automatically; se
 
 ## Installation
 
-Close Cubism Editor and back up your projects first, then download a package from the [latest GitHub Release](https://github.com/turboism/Turboism/releases/latest). Standard packages include all bundled first-party plugins and offline GraalJS dependencies (a compatible GraalVM runtime can be installed later via the configurator).
+Close Cubism Editor and back up your projects first, then download a package from the [latest GitHub Release](https://github.com/turboism/Turboism/releases/latest). Standard packages include all bundled first-party plugins. To install GraalJS, select Download GraalJS under Turboism Settings → Performance.
 
 Installers are currently unsigned; verify your download against its `.sha256` file before running:
 

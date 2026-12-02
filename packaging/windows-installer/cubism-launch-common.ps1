@@ -2572,20 +2572,21 @@ function Resolve-TurboismGraalHost {
         try { $java = Resolve-CubismGraalJava -TurboismHome $TurboismHome }
         catch { return $null }
     }
+    $engineManifest = $null
     $optionalManifest = Join-Path $TurboismHome 'script-engine.json'
     if (Test-Path -LiteralPath $optionalManifest) {
-        # A thin install intentionally omits the heavy engine. This is distinct
-        # from claiming a partially present script host is usable. A corrupt
-        # optional engine disables scripting, not the Editor/framework itself.
+        # Keep scripting disabled until the optional engine passes validation.
         try {
-            $engineHelper = Join-Path $script:CubismScriptRoot 'install-script-engine.ps1'
+            $engineHelper = Join-Path $TurboismHome 'install-script-engine.ps1'
             if (-not (Test-CubismNormalFile $engineHelper)) { throw 'optional script engine helper is missing' }
             . $engineHelper -HomePath $TurboismHome
             $engineState = Get-TurboismScriptEngineStatus -HomePath $TurboismHome
+            if ($engineState.Status -eq 'Absent') { return $null }
             if ($engineState.Status -ne 'Ready') {
-                Write-Warning "Turboism JavaScript engine is $($engineState.Status); scripting is disabled. Run install-script-engine.ps1 or restore the bundled engine from the portable ZIP."
+                Write-Warning 'Turboism GraalJS files did not pass validation. Use the GraalJS download action in Turboism Settings.'
                 return $null
             }
+            $engineManifest = $engineState.Manifest
         }
         catch {
             Write-Warning ("Turboism JavaScript engine validation failed; scripting is disabled: " + $_.Exception.Message)
@@ -2625,9 +2626,21 @@ function Resolve-TurboismGraalHost {
     if ($missing.Count -gt 0) {
         throw "Turboism Graal host library closure is incomplete: $($missing -join ', ')"
     }
+    $classPath = Join-Path $libraryRoot "*"
+    if ($null -ne $engineManifest -and $engineManifest.schemaVersion -eq 2) {
+        # Use the pinned engine files so old downloads cannot shadow the current version.
+        $basePatterns = @('graal-host-*.jar', 'sdk-*.jar', 'jackson-annotations-*.jar', 'jackson-core-*.jar', 'jackson-databind-*.jar')
+        $basePaths = foreach ($pattern in $basePatterns) {
+            $libraries | Where-Object { $_.Name -like $pattern } | Select-Object -ExpandProperty FullName
+        }
+        $enginePaths = foreach ($entry in $engineManifest.artifacts) {
+            Join-Path $libraryRoot $entry.name
+        }
+        $classPath = (@($basePaths) + @($enginePaths)) -join [IO.Path]::PathSeparator
+    }
     return [pscustomobject]@{
         Java = [System.IO.Path]::GetFullPath($java)
-        ClassPath = (Join-Path $libraryRoot "*")
+        ClassPath = $classPath
     }
 }
 

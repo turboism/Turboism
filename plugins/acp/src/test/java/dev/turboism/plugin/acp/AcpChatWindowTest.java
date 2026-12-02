@@ -229,7 +229,7 @@ final class AcpChatWindowTest {
         assertTrue(formatted.rawDetails().contains("\"documentId\": \"document-session-4\""));
 
         assertEquals(
-                "Thursday 23:05",
+                "2026/8/27 23:05",
                 AcpChatWindow.formatMessageTimestamp(
                         java.time.Instant.parse("2026-08-27T15:05:00Z"),
                         java.time.ZoneId.of("Asia/Shanghai"),

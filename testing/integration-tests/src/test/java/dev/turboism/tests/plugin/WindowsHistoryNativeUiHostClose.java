@@ -908,7 +908,7 @@ final class WindowsHistoryNativeUiHostClose {
     }
 
     private static <T> T onHostThread(final Callable<T> call) throws Exception {
-        return WindowsProbeHarness.onEdt(call, EDT_TIMEOUT_MILLIS);
+        return WindowsProbeSwingSupport.onEdt(call, EDT_TIMEOUT_MILLIS);
     }
 
     private record CloseDialogState(Dialog dialog, CloseDialogSnapshot snapshot) {

@@ -65,6 +65,11 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     /** Classpath location of the bundled managed-Graal pin (packaging/managed-graal.json). */
     private static final String MANAGED_GRAAL_RESOURCE = "/META-INF/turboism/managed-graal.json";
 
+    private static final String SCRIPT_ENGINE_MANIFEST = "script-engine.json";
+    private static final String TRUFFLE_API_JAR_PREFIX = "truffle-api-";
+    private static final String JAVA_ARCHIVE_SUFFIX = ".jar";
+    private static final String JAVA_VERSION_OPTION = "-version";
+
     private static final JsonNode MANAGED_GRAAL_MANIFEST = loadManagedGraalManifest();
     public static final String GRAAL_VERSION =
             MANAGED_GRAAL_MANIFEST.get("graalVersion").asText();
@@ -744,6 +749,13 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         if (!Files.isDirectory(libraryRoot, LinkOption.NOFOLLOW_LINKS)) {
             throw failure("GRAAL_RUNTIME_HOST_PROBE_FAILED", "The packaged Graal host libraries are unavailable.");
         }
+        if (Files.isRegularFile(turboismHome.resolve(SCRIPT_ENGINE_MANIFEST), LinkOption.NOFOLLOW_LINKS)
+                && Files.notExists(
+                        libraryRoot.resolve(TRUFFLE_API_JAR_PREFIX + GRAAL_VERSION + JAVA_ARCHIVE_SUFFIX),
+                        LinkOption.NOFOLLOW_LINKS)) {
+            probeJava(javaExecutable);
+            return;
+        }
         final String classpath = libraryRoot + java.io.File.separator + "*";
         final Process process;
         try {
@@ -792,6 +804,30 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         } finally {
             destroyTree(process);
             probeStreams.shutdownNow();
+        }
+    }
+
+    private static void probeJava(final Path javaExecutable) throws InstallFailure {
+        final Process process;
+        try {
+            final ProcessBuilder builder = new ProcessBuilder(javaExecutable.toString(), JAVA_VERSION_OPTION)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD);
+            for (String key : INHERITED_JAVA_OPTIONS) builder.environment().remove(key);
+            process = builder.start();
+        } catch (IOException failure) {
+            throw failure("GRAAL_RUNTIME_HOST_PROBE_FAILED", "Could not start the managed Java executable.", failure);
+        }
+        try {
+            if (!process.waitFor(PROBE_TIMEOUT.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+                    || process.exitValue() != 0) {
+                throw failure("GRAAL_RUNTIME_HOST_PROBE_FAILED", "The managed Java executable failed its probe.");
+            }
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw failure("GRAAL_RUNTIME_HOST_PROBE_FAILED", "The managed Java probe was interrupted.", failure);
+        } finally {
+            destroyTree(process);
         }
     }
 

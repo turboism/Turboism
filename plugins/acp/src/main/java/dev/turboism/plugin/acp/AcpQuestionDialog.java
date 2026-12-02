@@ -329,6 +329,7 @@ final class AcpQuestionDialog {
                     preview.setEditable(false);
                     preview.setLineWrap(true);
                     preview.setWrapStyleWord(false);
+                    preview.setOpaque(false);
                     preview.setFont(new Font(
                             Font.MONOSPACED,
                             Font.PLAIN,

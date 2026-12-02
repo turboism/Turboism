@@ -434,29 +434,29 @@ for index, p in enumerate(plugins):
             render_plugin_readme_rtf(p, locale)
         )
 
-# Standard EXE and ZIP carry the complete, verified offline GraalJS closure.
+# Bind the on-demand engine manifest to Gradle's verified dependencies.
 engine_manifest = json.loads((stage / "script-engine.json").read_text(encoding="utf-8"))
 engine_version = engine_manifest.get("version", "")
 if (engine_manifest.get("format") != "turboism.optional-script-engine"
         or type(engine_manifest.get("schemaVersion")) is not int
-        or engine_manifest["schemaVersion"] != 1
+        or engine_manifest["schemaVersion"] != 2
         or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?", engine_version)):
     sys.exit("error: invalid optional script engine manifest")
 expected_engine_names = {
-    f"js-isolate-windows-amd64-community-{engine_version}.jar",
-    f"truffle-api-{engine_version}.jar",
+    f"{artifact}-{engine_version}.jar"
+    for artifact in ("js-isolate-windows-amd64-community", "truffle-api", "polyglot",
+                     "collections", "jniutils", "nativebridge", "nativeimage", "word")
 }
 engine_entries = engine_manifest.get("artifacts", [])
-if len(engine_entries) != 2 or {entry.get("name") for entry in engine_entries} != expected_engine_names:
-    sys.exit("error: optional script engine inventory must contain exactly the two pinned artifacts")
+if len(engine_entries) != len(expected_engine_names) or {entry.get("name") for entry in engine_entries} != expected_engine_names:
+    sys.exit("error: optional script engine inventory does not match the expected dependencies")
 for entry in engine_entries:
     path = stage / "graal" / "lib" / entry["name"]
     if (type(entry.get("bytes")) is not int or not 0 < entry["bytes"] <= 134217728
-            or not re.fullmatch(r"[0-9a-f]{64}", entry.get("sha256", ""))
-            or not path.is_file() or path.is_symlink()
-            or path.stat().st_size != entry["bytes"]
-            or hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]):
-        sys.exit(f"error: staged optional script engine differs from the download pin: {path.name}")
+            or not re.fullmatch(r"[0-9a-f]{64}", entry.get("sha256", ""))):
+        sys.exit(f"error: invalid optional script engine download pin: {path.name}")
+    if path.exists() or path.is_symlink():
+        sys.exit(f"error: standard payload contains optional script engine artifact: {path.name}")
 
 # script-engine.json is a hand-maintained list, and nothing previously guaranteed that it agreed
 # with the Gradle-generated verification-metadata.xml. This step requires every pinned artifact to
@@ -782,8 +782,8 @@ fi
 
 # ---------- 4. ZIP + sha256 ----------
 # Uses the python3 zipfile module, so no zip CLI is needed.
-# The standard ZIP carries the approved plugins and the complete offline GraalJS dependency. Its
-# config.json comes from config.template.json of the shared payload;
+# The standard ZIP carries the approved plugins and the on-demand GraalJS installer.
+# Its config.json comes from config.template.json of the shared payload;
 # Java-installer-only files (config.template.json, README.java-installer.txt,
 # uninstall.command) do not enter the Windows zip.
 zip_dir() {

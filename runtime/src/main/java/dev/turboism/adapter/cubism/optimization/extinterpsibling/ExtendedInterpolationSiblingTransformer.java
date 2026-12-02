@@ -18,7 +18,13 @@ import org.objectweb.asm.Opcodes;
 
 /**
  * Rewrites {@code extendedInterpolation.l.a(ACParameterControllableSource)} to resolve parent
- * parts and siblings in constant time and elide forced rebuilds on unmodified siblings.
+ * parts and siblings in constant time while keeping the host's forced form rebuild.
+ *
+ * <p>The forced rebuild is not optional. {@code updateInterpolatedForms(false)} only compares the
+ * sibling's own keyform {@code editVersion} values against {@code keyformUpdateMap}; a parent
+ * deformer or Part change leaves those versions untouched but still invalidates the interpolated
+ * forms. Live2D documents that stale state and names "select another deformer" as the manual
+ * repair, because selection re-enters this coordinator with the forced call.</p>
  */
 public final class ExtendedInterpolationSiblingTransformer implements ClassFileTransformer {
 
@@ -334,8 +340,6 @@ public final class ExtendedInterpolationSiblingTransformer implements ClassFileT
         final Label nextChild = new Label();
         final Label loopExtensions = new Label();
         final Label nextExtension = new Label();
-        final Label pushFalse = new Label();
-        final Label callUpdate = new Label();
 
         mv.visitCode();
         mv.visitTryCatchBlock(tryStart, tryEnd, catchHandler, THROWABLE_OWNER);
@@ -466,16 +470,8 @@ public final class ExtendedInterpolationSiblingTransformer implements ClassFileT
         mv.visitJumpInsn(Opcodes.IFEQ, nextChild);
 
         mv.visitVarInsn(Opcodes.ALOAD, LOCAL_EXTENSION);
-        mv.visitVarInsn(Opcodes.ALOAD, LOCAL_SIBLING);
-        mv.visitVarInsn(Opcodes.ALOAD, LOCAL_TARGET);
-        mv.visitJumpInsn(Opcodes.IF_ACMPNE, pushFalse);
+        // Always force: the host dirty set covers only the sibling's own keyforms.
         mv.visitInsn(Opcodes.ICONST_1);
-        mv.visitJumpInsn(Opcodes.GOTO, callUpdate);
-
-        mv.visitLabel(pushFalse);
-        mv.visitInsn(Opcodes.ICONST_0);
-
-        mv.visitLabel(callUpdate);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 ExtendedInterpolationSiblingTarget.EXTENSION_OWNER,

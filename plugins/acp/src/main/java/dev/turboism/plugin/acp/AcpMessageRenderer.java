@@ -43,6 +43,32 @@ final class AcpMessageRenderer {
     private static final int BORDER_WIDTH = 1;
     private static final int CELL_OVERHEAD = CELL_HORIZONTAL_PADDING + BORDER_WIDTH;
     private static final int HORIZONTAL_RULE_WIDTH = 40;
+    private static final int TABLE_FONT_DEFAULT_SIZE = 12;
+    private static final int TABLE_FONT_ADVANCE_TOLERANCE_PX = 1;
+    private static final List<String> TABLE_FONT_CANDIDATES = List.of(
+            "Sarasa Mono SC",
+            "Sarasa Mono TC",
+            "Sarasa Mono J",
+            "Sarasa Mono",
+            "Sarasa Fixed SC",
+            "Noto Sans Mono CJK SC",
+            "Noto Sans Mono CJK TC",
+            "Noto Sans Mono CJK HK",
+            "Noto Sans Mono CJK JP",
+            "Noto Sans Mono CJK KR",
+            "Source Han Mono SC",
+            "WenQuanYi Zen Hei Mono",
+            "WenQuanYi Micro Hei Mono",
+            "NSimSun",
+            "SimSun-ExtB",
+            "MS Gothic",
+            "MS UI Gothic",
+            "MS Mincho",
+            "MingLiU",
+            "MingLiU-ExtB",
+            "PMingLiU",
+            "SimSun");
+    private static final java.util.Map<Integer, TableFont> TABLE_FONTS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int FULLWIDTH_ASCII_START = 0xFF01;
     private static final int FULLWIDTH_ASCII_END = 0xFF60;
     private static final int FULLWIDTH_SYMBOL_START = 0xFFE0;
@@ -65,6 +91,22 @@ final class AcpMessageRenderer {
     private static final String BOX_BOT_RIGHT = "┘";
     private static final String BOX_HORIZONTAL = "─";
     private static final String BOX_VERTICAL = "│";
+    private static final String ASCII_JOIN = "+";
+    private static final String ASCII_HORIZONTAL = "-";
+    private static final String ASCII_VERTICAL = "|";
+    private static final String ASCII_PROBE_GLYPHS = " " + ASCII_JOIN + ASCII_HORIZONTAL + ASCII_VERTICAL;
+    private static final String CJK_PROBE_GLYPH = "中";
+    private static final String BOX_PROBE_GLYPHS = BOX_TOP_LEFT
+            + BOX_TOP_TEE
+            + BOX_TOP_RIGHT
+            + BOX_MID_LEFT
+            + BOX_MID_CROSS
+            + BOX_MID_RIGHT
+            + BOX_BOT_LEFT
+            + BOX_BOT_TEE
+            + BOX_BOT_RIGHT
+            + BOX_HORIZONTAL
+            + BOX_VERTICAL;
     private static final Set<Character.UnicodeBlock> WIDE_UNICODE_BLOCKS = Set.of(
             Character.UnicodeBlock.CJK_SYMBOLS_AND_PUNCTUATION,
             Character.UnicodeBlock.CJK_COMPATIBILITY,
@@ -469,23 +511,26 @@ final class AcpMessageRenderer {
             wrappedBody.add(wrapped);
         }
 
-        final SimpleAttributeSet borderStyle = tableBorderStyle(base);
+        final int fontSize = tableFontSize(base);
+        final TableGlyphs glyphs = tableGlyphs(fontSize);
+        final SimpleAttributeSet borderStyle = tableBorderStyle(base, fontSize);
         final SimpleAttributeSet cellBase = new SimpleAttributeSet(base);
-        StyleConstants.setFontFamily(cellBase, Font.MONOSPACED);
+        StyleConstants.setFontFamily(cellBase, tableFontFamily(fontSize));
 
         final float firstLineSpaceAbove = cursor.paragraphBreak ? PARAGRAPH_SPACE_ABOVE : 0F;
         appendBorderLine(
                 document,
                 writer,
-                borderLine(BOX_TOP_LEFT, BOX_TOP_TEE, BOX_TOP_RIGHT, columnWidths),
+                borderLine(glyphs, glyphs.topLeft(), glyphs.topTee(), glyphs.topRight(), columnWidths),
                 borderStyle,
                 firstLineSpaceAbove,
                 COMPACT_SPACE_BELOW);
-        appendTableVisualRow(document, writer, wrappedHeader, alignments, columnWidths, cellBase, borderStyle, true);
+        appendTableVisualRow(
+                document, writer, wrappedHeader, alignments, columnWidths, cellBase, borderStyle, glyphs, true);
         appendBorderLine(
                 document,
                 writer,
-                borderLine(BOX_MID_LEFT, BOX_MID_CROSS, BOX_MID_RIGHT, columnWidths),
+                borderLine(glyphs, glyphs.midLeft(), glyphs.midCross(), glyphs.midRight(), columnWidths),
                 borderStyle,
                 0F,
                 COMPACT_SPACE_BELOW);
@@ -498,12 +543,13 @@ final class AcpMessageRenderer {
                     columnWidths,
                     cellBase,
                     borderStyle,
+                    glyphs,
                     false);
             if (anyBodyRowWrapped && rowIndex < wrappedBody.size() - 1) {
                 appendBorderLine(
                         document,
                         writer,
-                        borderLine(BOX_MID_LEFT, BOX_MID_CROSS, BOX_MID_RIGHT, columnWidths),
+                        borderLine(glyphs, glyphs.midLeft(), glyphs.midCross(), glyphs.midRight(), columnWidths),
                         borderStyle,
                         0F,
                         COMPACT_SPACE_BELOW);
@@ -512,16 +558,16 @@ final class AcpMessageRenderer {
         appendBorderLine(
                 document,
                 writer,
-                borderLine(BOX_BOT_LEFT, BOX_BOT_TEE, BOX_BOT_RIGHT, columnWidths),
+                borderLine(glyphs, glyphs.bottomLeft(), glyphs.bottomTee(), glyphs.bottomRight(), columnWidths),
                 borderStyle,
                 0F,
                 PARAGRAPH_SPACE_BELOW);
         cursor.paragraphBreak = false;
     }
 
-    private static SimpleAttributeSet tableBorderStyle(final SimpleAttributeSet base) {
+    private static SimpleAttributeSet tableBorderStyle(final SimpleAttributeSet base, final int fontSize) {
         final SimpleAttributeSet border = new SimpleAttributeSet(base);
-        StyleConstants.setFontFamily(border, Font.MONOSPACED);
+        StyleConstants.setFontFamily(border, tableFontFamily(fontSize));
         StyleConstants.setForeground(border, AcpChatTheme.muted());
         StyleConstants.setBold(border, false);
         StyleConstants.setItalic(border, false);
@@ -549,13 +595,14 @@ final class AcpMessageRenderer {
             final int[] columnWidths,
             final SimpleAttributeSet cellBase,
             final SimpleAttributeSet borderStyle,
+            final TableGlyphs glyphs,
             final boolean header)
             throws BadLocationException {
         final int height = maxCellHeight(rowCells);
         for (int lineIndex = 0; lineIndex < height; lineIndex++) {
             final int start = writer.offset;
             for (int col = 0; col < columnWidths.length; col++) {
-                writer.append(BOX_VERTICAL + " ", borderStyle);
+                writer.append(glyphs.vertical() + " ", borderStyle);
                 final List<WrappedLine> cellLines = rowCells.get(col);
                 final WrappedLine cellLine =
                         lineIndex < cellLines.size() ? cellLines.get(lineIndex) : new WrappedLine(List.of(), 0);
@@ -572,7 +619,7 @@ final class AcpMessageRenderer {
                     writer.append(" ".repeat(leftPad), cellBase);
                 }
                 for (InlineSpan span : cellLine.spans()) {
-                    final SimpleAttributeSet spanStyle = spanAttributeSet(cellBase, span, header);
+                    final SimpleAttributeSet spanStyle = spanAttributeSet(cellBase, span, header, true);
                     writer.append(span.text(), spanStyle);
                 }
                 if (rightPad > 0) {
@@ -580,16 +627,26 @@ final class AcpMessageRenderer {
                 }
                 writer.append(" ", cellBase);
             }
-            writer.append(BOX_VERTICAL + "\n", borderStyle);
+            writer.append(glyphs.vertical() + "\n", borderStyle);
             applyParagraphSpacing(document, start, writer.offset - start, 0F, COMPACT_SPACE_BELOW, BASE_LEFT_INDENT);
         }
     }
 
     private static SimpleAttributeSet spanAttributeSet(
             final SimpleAttributeSet base, final InlineSpan span, final boolean defaultBold) {
+        return spanAttributeSet(base, span, defaultBold, false);
+    }
+
+    private static SimpleAttributeSet spanAttributeSet(
+            final SimpleAttributeSet base,
+            final InlineSpan span,
+            final boolean defaultBold,
+            final boolean keepBaseMonospace) {
         final SimpleAttributeSet style = new SimpleAttributeSet(base);
         if (span.code()) {
             codeStyle(style);
+            // A table cell keeps the alignment-safe monospace so inline code cannot shift a border.
+            if (keepBaseMonospace) StyleConstants.setFontFamily(style, StyleConstants.getFontFamily(base));
             if (defaultBold) {
                 StyleConstants.setBold(style, true);
             }
@@ -605,13 +662,17 @@ final class AcpMessageRenderer {
     }
 
     private static String borderLine(
-            final String left, final String join, final String right, final int[] columnWidths) {
+            final TableGlyphs glyphs,
+            final String left,
+            final String join,
+            final String right,
+            final int[] columnWidths) {
         final StringBuilder line = new StringBuilder(left);
         for (int col = 0; col < columnWidths.length; col++) {
             if (col > 0) {
                 line.append(join);
             }
-            line.append(BOX_HORIZONTAL.repeat(columnWidths[col] + CELL_HORIZONTAL_PADDING));
+            line.append(glyphs.horizontal().repeat(columnWidths[col] + CELL_HORIZONTAL_PADDING));
         }
         return line.append(right).toString();
     }
@@ -1007,6 +1068,152 @@ final class AcpMessageRenderer {
         StyleConstants.setBackground(style, AcpChatTheme.codeBackground());
         StyleConstants.setItalic(style, false);
         StyleConstants.setBold(style, false);
+    }
+
+    static int tableFontSize(final SimpleAttributeSet base) {
+        final int size = Math.round(StyleConstants.getFontSize(base));
+        return size > 0 ? size : TABLE_FONT_DEFAULT_SIZE;
+    }
+
+    /**
+     * Resolves the monospace family that renders every table glyph on a whole number of space widths.
+     *
+     * <p>Table columns are padded with spaces, so a character whose advance is not an exact
+     * multiple of the space advance drifts the vertical borders. CJK text falls back to another
+     * face whose full-width advance is not always two half widths, which breaks the borders on
+     * Windows. The probe runs at the rendered size because half widths round per size, and the
+     * result is cached per size because probing font metrics is costly.</p>
+     */
+    static String tableFontFamily(final int size) {
+        return tableFont(size).family();
+    }
+
+    static TableGlyphs tableGlyphs(final int size) {
+        return tableFont(size).glyphs();
+    }
+
+    private static TableFont tableFont(final int size) {
+        final int resolved = Math.max(1, size);
+        TableFont cached = TABLE_FONTS.get(resolved);
+        if (cached == null) {
+            cached = resolveTableFont(resolved);
+            TABLE_FONTS.put(resolved, cached);
+        }
+        return cached;
+    }
+
+    private static TableFont resolveTableFont(final int size) {
+        final List<String> families = tableFontCandidates();
+        for (String family : families) {
+            if (isAlignedTableFont(family, size) && supportsBoxGlyphs(family, size)) {
+                return new TableFont(family, TableGlyphs.BOXED);
+            }
+        }
+        for (String family : families) {
+            if (isAlignedTableFont(family, size) && supportsAsciiGlyphs(family, size)) {
+                return new TableFont(family, TableGlyphs.ASCII);
+            }
+        }
+        for (String family : families) {
+            if (isAlignedTableFont(family, size)) return new TableFont(family, TableGlyphs.BOXED);
+        }
+        return new TableFont(Font.MONOSPACED, TableGlyphs.BOXED);
+    }
+
+    private static List<String> tableFontCandidates() {
+        final java.util.Set<String> installed = new java.util.HashSet<>(List.of(
+                java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
+        final List<String> families = new java.util.ArrayList<>();
+        families.add(Font.MONOSPACED);
+        for (String candidate : TABLE_FONT_CANDIDATES) {
+            if (installed.contains(candidate)) families.add(candidate);
+        }
+        return families;
+    }
+
+    /** Reports whether CJK occupies two space widths, so a padded row cannot drift. */
+    static boolean isAlignedTableFont(final String family, final int size) {
+        final String probe = CJK_PROBE_GLYPH + ASCII_PROBE_GLYPHS;
+        final Font font = new Font(family, Font.PLAIN, Math.max(1, size));
+        if (font.canDisplayUpTo(probe) != -1) return false;
+        final java.awt.FontMetrics metrics = metricsOf(font);
+        final int unit = metrics.charWidth('M');
+        if (unit <= 0 || metrics.charWidth(' ') != unit) return false;
+        // Odd point sizes round a half width up, so a full width may land one pixel short of two halves.
+        final int cjk = metrics.charWidth(CJK_PROBE_GLYPH.charAt(0));
+        return Math.abs(cjk - WIDE_CHAR_COLUMNS * unit) <= TABLE_FONT_ADVANCE_TOLERANCE_PX;
+    }
+
+    /** Box glyphs keep a single-column advance only in faces that treat them as half width. */
+    private static boolean supportsBoxGlyphs(final String family, final int size) {
+        return occupiesSingleColumn(family, size, BOX_PROBE_GLYPHS);
+    }
+
+    private static boolean supportsAsciiGlyphs(final String family, final int size) {
+        return occupiesSingleColumn(family, size, ASCII_PROBE_GLYPHS.strip());
+    }
+
+    private static boolean occupiesSingleColumn(final String family, final int size, final String glyphs) {
+        final Font font = new Font(family, Font.PLAIN, Math.max(1, size));
+        if (font.canDisplayUpTo(glyphs) != -1) return false;
+        final java.awt.FontMetrics metrics = metricsOf(font);
+        final int unit = metrics.charWidth('M');
+        if (unit <= 0) return false;
+        for (int index = 0; index < glyphs.length(); index++) {
+            if (metrics.charWidth(glyphs.charAt(index)) != unit) return false;
+        }
+        return true;
+    }
+
+    private static java.awt.FontMetrics metricsOf(final Font font) {
+        return new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+                .createGraphics()
+                .getFontMetrics(font);
+    }
+
+    private record TableFont(String family, TableGlyphs glyphs) {
+        private TableFont {
+            Objects.requireNonNull(family, "family");
+            Objects.requireNonNull(glyphs, "glyphs");
+        }
+    }
+
+    record TableGlyphs(
+            String topLeft,
+            String topTee,
+            String topRight,
+            String midLeft,
+            String midCross,
+            String midRight,
+            String bottomLeft,
+            String bottomTee,
+            String bottomRight,
+            String horizontal,
+            String vertical) {
+        static final TableGlyphs BOXED = new TableGlyphs(
+                BOX_TOP_LEFT,
+                BOX_TOP_TEE,
+                BOX_TOP_RIGHT,
+                BOX_MID_LEFT,
+                BOX_MID_CROSS,
+                BOX_MID_RIGHT,
+                BOX_BOT_LEFT,
+                BOX_BOT_TEE,
+                BOX_BOT_RIGHT,
+                BOX_HORIZONTAL,
+                BOX_VERTICAL);
+        static final TableGlyphs ASCII = new TableGlyphs(
+                ASCII_JOIN,
+                ASCII_JOIN,
+                ASCII_JOIN,
+                ASCII_JOIN,
+                ASCII_JOIN,
+                ASCII_JOIN,
+                ASCII_JOIN,
+                ASCII_JOIN,
+                ASCII_JOIN,
+                ASCII_HORIZONTAL,
+                ASCII_VERTICAL);
     }
 
     private enum Alignment {

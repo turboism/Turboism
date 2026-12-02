@@ -50,7 +50,7 @@ Turboism은 **Live2D Cubism Editor**를 위한 Windows 중심의 런타임 확�
 
 ## 설치
 
-먼저 Cubism Editor를 종료하고 프로젝트를 백업한 뒤, [최신 GitHub Release](https://github.com/turboism/Turboism/releases/latest)에서 패키지를 내려받으세요. 표준 패키지에는 기본 제공 퍼스트파티 플러그인과 오프라인 GraalJS 의존성이 포함되어 있습니다(호환 GraalVM 런타임은 설정 도구에서 별도 설치 가능).
+먼저 Cubism Editor를 종료하고 프로젝트를 백업한 뒤, [최신 GitHub Release](https://github.com/turboism/Turboism/releases/latest)에서 패키지를 내려받으세요. 표준 패키지에는 모든 공식 플러그인이 포함됩니다. GraalJS를 설치하려면 Turboism 설정의 성능 탭에서 GraalJS 다운로드를 선택하세요.
 
 현재 설치 파일에는 코드 서명이 없으므로 실행 전 `.sha256` 파일로 무결성을 확인하는 것을 권장합니다:
 

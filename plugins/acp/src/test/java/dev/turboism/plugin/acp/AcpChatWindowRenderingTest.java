@@ -190,7 +190,9 @@ final class AcpChatWindowRenderingTest {
                         "You are an Agent assisting users with Live2D modeling. You can operate Live2D Cubism Editor through MCP.",
                         instructions.getClientProperty("JTextField.placeholderText"));
                 final JButton agent = component(window, "composerAgent", JButton.class);
-                assertEquals("Codex ▾", agent.getText());
+                assertEquals("Codex", agent.getText());
+                assertEquals(
+                        Boolean.TRUE, agent.getClientProperty(AcpComposerPanel.CARET_PROPERTY), "caret is painted");
                 final var menu = AcpThemeControls.attachedPopup(agent);
                 ((JMenuItem) menu.getComponent(menu.getComponentCount() - 1)).doClick();
                 final var manager = component(window, "agentManager", javax.swing.JDialog.class);
@@ -454,6 +456,44 @@ final class AcpChatWindowRenderingTest {
     }
 
     @Test
+    void repeatedToolAnnouncementsKeepOneRowPerCall() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "");
+            try {
+                window.clearTranscript();
+                window.appendUser("开始");
+                window.appendTool("call-1", "读取参数", "read", "in_progress");
+                window.updateToolInput("call-1", "{\"id\":\"m1\"}");
+                window.appendTool("call-1", "读取参数", "read", "completed");
+                window.updateTool("call-1", "completed", "ParamAngleX = 30");
+                final JTextPane transcript = component(window, "transcript", JTextPane.class);
+                assertEquals(
+                        1, transcriptText(transcript).split("Tools: 1", -1).length - 1, transcriptText(transcript));
+                assertFalse(transcriptText(transcript).contains("running"), transcriptText(transcript));
+                toggleSummaryWithKeyboard(transcript);
+                final String rendered = transcriptText(transcript);
+                assertEquals(1, rendered.split("读取参数", -1).length - 1, rendered);
+                assertTrue(rendered.contains("读取参数 · completed"), rendered);
+                assertFalse(rendered.contains("in_progress"), rendered);
+
+                // An update that arrives before its announcement reuses the placeholder row.
+                window.clearTranscript();
+                window.appendUser("继续");
+                window.updateTool("call-2", "in_progress", "");
+                window.appendTool("call-2", "写入参数", "edit", "completed");
+                toggleSummaryWithKeyboard(transcript);
+                final String merged = transcriptText(transcript);
+                assertEquals(1, merged.split("写入参数", -1).length - 1, merged);
+                assertTrue(merged.contains("写入参数 · completed"), merged);
+                assertFalse(merged.contains("call-2"), merged);
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
     void userPanelsDifferFromResponsesWithoutSpeakerTitles() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
@@ -573,9 +613,11 @@ final class AcpChatWindowRenderingTest {
                 ((JMenuItem) AcpThemeControls.attachedPopup(model).getComponent(1)).doClick();
                 assertEquals(List.of("model", "model-b"), requested.get());
                 assertFalse(model.isEnabled());
-                assertEquals("Model A ▾", model.getText());
+                assertEquals("Model A", model.getText());
+                assertEquals(
+                        Boolean.TRUE, model.getClientProperty(AcpComposerPanel.CARET_PROPERTY), "caret is painted");
                 window.showConfigFailure("model", options);
-                assertEquals("Model A ▾", ((JButton) buttons.get("model")).getText());
+                assertEquals("Model A", ((JButton) buttons.get("model")).getText());
                 assertTrue(((JButton) buttons.get("model")).isEnabled());
                 window.showConfigOptions(modelOptions("model-b", "Model B"));
                 final JPanel controls = component(window, "composerOptions", JPanel.class);
@@ -595,7 +637,7 @@ final class AcpChatWindowRenderingTest {
                                 new AcpConfigOption.Choice("code", "Code"),
                                 new AcpConfigOption.Choice("ask", "Ask")))));
                 final JButton mode = (JButton) buttons.get("session_mode");
-                assertEquals("Code ▾", mode.getText());
+                assertEquals("Code", mode.getText());
                 assertEquals(null, mode.getIcon());
             } finally {
                 window.dispose();
@@ -629,10 +671,16 @@ final class AcpChatWindowRenderingTest {
                 window.showDetectedAgents(java.util.Map.of("claude", "/bin/claude", "codex", "/bin/codex", "pi", ""));
                 assertEquals(AcpChatTheme.foreground(), agent.getForeground());
                 assertEquals(3, window.agentSelector().getItemCount());
-                assertEquals("Claude Code ▾", agent.getText());
+                assertEquals("Claude Code", agent.getText());
                 final javax.swing.JPopupMenu agentMenu = AcpThemeControls.attachedPopup(agent);
                 assertEquals(4, agentMenu.getComponentCount());
-                assertEquals("Claude Code  ✓", ((JMenuItem) agentMenu.getComponent(0)).getText());
+                assertEquals("Claude Code", ((JMenuItem) agentMenu.getComponent(0)).getText());
+                // The menu paints its own selection check, so a detected marker would duplicate it.
+                for (java.awt.Component entry : agentMenu.getComponents()) {
+                    if (entry instanceof JMenuItem menuItem) {
+                        assertFalse(menuItem.getText().contains("✓"), "duplicate check mark: " + menuItem.getText());
+                    }
+                }
                 for (int i = 0; i < 2; i++) {
                     assertEquals(
                             AcpAgentIcons.icon(AgentCatalog.profiles().get(i).id()),
@@ -964,10 +1012,11 @@ final class AcpChatWindowRenderingTest {
                 window.showConfigOptions(options);
 
                 // Permission mode button switches to Auto mode.
-                assertEquals("Ask permissions ▾", permBtn.getText());
+                assertEquals("Ask permissions", permBtn.getText());
+                assertEquals(Boolean.TRUE, permBtn.getClientProperty(AcpComposerPanel.CARET_PROPERTY));
                 ((JMenuItem) AcpThemeControls.attachedPopup(permBtn).getComponent(1)).doClick();
                 assertEquals(AcpChatController.PermissionMode.AUTO, selectedPermMode.get());
-                assertEquals("Auto approve ▾", permBtn.getText());
+                assertEquals("Auto approve", permBtn.getText());
 
                 // Todo and TPS pills appear in composerTrack during/after generation.
                 window.showPrompting();
@@ -999,10 +1048,10 @@ final class AcpChatWindowRenderingTest {
                 try {
                     final String rendered = transcriptText(transcript);
                     assertTrue(
-                            java.util.regex.Pattern.compile("[A-Za-z]+ \\d{2}:\\d{2}")
+                            java.util.regex.Pattern.compile("\\d{4}/\\d{1,2}/\\d{1,2} \\d{2}:\\d{2}")
                                     .matcher(rendered)
                                     .find(),
-                            "Expected local weekday + HH:mm timestamp in transcript");
+                            "Expected numeric date + HH:mm timestamp in transcript");
                     final int userOffset = rendered.indexOf("测试垂直居中");
                     final var paraElem = transcript.getStyledDocument().getParagraphElement(userOffset);
                     final var charBounds = transcript.modelToView2D(userOffset);
@@ -1275,7 +1324,9 @@ final class AcpChatWindowRenderingTest {
                 window.appendAgent("| `ParamEye` | **173** |\n\n完成");
                 final JTextPane transcript = component(window, "transcript", JTextPane.class);
                 final String text = transcriptText(transcript);
-                assertTrue(text.contains("┌"));
+                final AcpMessageRenderer.TableGlyphs glyphs =
+                        AcpMessageRenderer.tableGlyphs(transcript.getFont().getSize());
+                assertTrue(text.contains(glyphs.topLeft()));
                 assertTrue(text.contains("ParamEye"));
                 assertTrue(text.contains("完成"));
                 assertFalse(text.contains("|---|"));

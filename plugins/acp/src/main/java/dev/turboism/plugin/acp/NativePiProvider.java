@@ -13,6 +13,8 @@ import java.util.concurrent.CompletableFuture;
 
 /** Pi's native RPC mode; the bundled extension supplies Turboism MCP without npm dependencies. */
 final class NativePiProvider extends NativeAgentProvider {
+    private static final String THINKING_OPTION_ID = "thinking";
+
     private boolean textStreamed;
     private boolean thoughtStreamed;
     private String lastError;
@@ -92,7 +94,36 @@ final class NativePiProvider extends NativeAgentProvider {
             final var history = await(command("get_messages", Map.of()));
             NativeSessionReplay.replayPiMessages(this, host, list(history.get("messages")));
         }
-        // Query the runtime rather than inventing thinking levels that a provider may not support.
+        // The runtime owns the level catalog, so the selector mirrors the levels the model accepts.
+        adoptThinkingLevels(state);
+    }
+
+    private ArrayList<Map<String, String>> thinkingChoices() throws Exception {
+        final var available = await(command("get_available_thinking_levels", Map.of()));
+        final var levels = new ArrayList<Map<String, String>>();
+        for (Object raw : list(available.get("levels"))) {
+            final String value = text(raw).strip();
+            if (value.isEmpty()) continue;
+            levels.add(Map.of("value", value, "name", NativeThinkingLevels.label(value)));
+        }
+        return levels;
+    }
+
+    private void adoptThinkingLevels(final Map<String, Object> state) throws Exception {
+        final var levels = thinkingChoices();
+        // A model without a reasoning choice exposes a single level, so the composer hides the option.
+        if (levels.size() <= 1) {
+            choices.remove(THINKING_OPTION_ID);
+            selected.remove(THINKING_OPTION_ID);
+            return;
+        }
+        choices.put(THINKING_OPTION_ID, levels);
+        final String current = text(state.get("thinkingLevel")).strip();
+        selected.put(
+                THINKING_OPTION_ID,
+                levels.stream().anyMatch(level -> level.get("value").equals(current))
+                        ? current
+                        : levels.get(0).get("value"));
     }
 
     private CompletableFuture<Map<String, Object>> command(final String type, final Map<String, Object> params) {
@@ -142,10 +173,23 @@ final class NativePiProvider extends NativeAgentProvider {
 
     @Override
     void configure(final String id, final String value) throws Exception {
+        if (THINKING_OPTION_ID.equals(id)) {
+            final String previous = selected.get(id);
+            super.configure(id, value);
+            try {
+                await(command("set_thinking_level", Map.of("level", value)));
+            } catch (Exception failure) {
+                if (previous == null) selected.remove(id);
+                else selected.put(id, previous);
+                throw failure;
+            }
+            return;
+        }
         if (!id.equals("model") || !models.containsKey(value)) throw new IOException("Unknown Pi model");
         final var model = models.get(value);
         await(command("set_model", Map.of("provider", model.get("provider"), "modelId", model.get("id"))));
         super.configure(id, value);
+        adoptThinkingLevels(await(command("get_state", Map.of())));
     }
 
     @Override
