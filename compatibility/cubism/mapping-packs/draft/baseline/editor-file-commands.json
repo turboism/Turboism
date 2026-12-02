@@ -1,0 +1,195 @@
+{
+  "format": "turboism.mapping.pack",
+  "schemaVersion": 1,
+  "status": "DRAFT",
+  "source": "jar-metadata-probe",
+  "cubismVersion": "${version}",
+  "entries": [
+    {
+      "semanticName": "cubism.mapping.v5_3_02.editor_file_commands.01",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.app-controller.instance",
+      "runtime": "access$get_instance$cp",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/CEAppCtrl"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/CEAppCtrl;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_3_02.editor_file_commands.02",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.canvas.current-view-context",
+      "runtime": "getCurrentViewContext",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/CEAppCtrl"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/view/context/CEViewContext;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_3_02.editor_file_commands.03",
+      "kind": "class",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.canvas.modeling-view",
+      "runtime": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_ModelingView"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_3_02.editor_file_commands.04",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.canvas.modeling-doc",
+      "runtime": "getDoc",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_ModelingView"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingDocument;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_3_02.editor_file_commands.05",
+      "kind": "class",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.scene-document",
+      "runtime": "com/live2d/cubism/doc/animation/CSceneDocument",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_3_02.editor_file_commands.06",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.scene-content",
+      "runtime": "getAnimationContent",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/CAnimationFileContent;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_3_02.editor_file_commands.07",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.save-scene",
+      "runtime": "saveDocument",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimationFileContent"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/io/File;Z)Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_3_02.editor_file_commands.08",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.save-model",
+      "runtime": "saveDocument",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingDocument"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/io/File;Z)Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_3_02.editor_file_commands.09",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.open-model",
+      "runtime": "command_open",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/CEAppCtrl"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/io/File;Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_3_02.editor_file_commands.10",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.canvas.model-source",
+      "runtime": "getModelSource",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingDocument"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+    }
+  ]
+}

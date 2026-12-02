@@ -26,12 +26,7 @@ public interface ThemeStatusAdapter {
     /** The raw host call surface this adapter guards. */
     interface HostOperations {
         /**
-         * @return the host application version string used for the reviewed-version check
-         */
-        String hostVersion();
-
-        /**
-         * @return {@code true} when this host exposes the theme-status read surface
+         * @return {@code true} when the bound contract admitted this host's theme-status read surface
          */
         boolean supportsThemeStatusRead();
 

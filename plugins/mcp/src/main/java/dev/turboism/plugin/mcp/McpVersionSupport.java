@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -52,6 +53,35 @@ record McpVersionSupport(
             final List<String> supportedVersions,
             final List<OperationSupport> operations) {
         return new McpVersionSupport(providerCapabilityId, supportedVersions, operations);
+    }
+
+    /**
+     * Advertises one SDK file command's declared releases and its single native operation.
+     *
+     * <p>The plugin never restates which releases resolve the command: the SDK derives that set
+     * from the reviewed verification records, so an advertisement cannot outlive the record.</p>
+     *
+     * @param providerCapabilityId the capability the host resolves the command through
+     * @param command the SDK file command whose declared releases are advertised
+     * @param operation the native operation the tool performs
+     * @param effect the operation effect reported to clients
+     * @param reason why the operation is narrower than full persistence proof
+     * @return the version support carrying exactly the command's declared releases
+     */
+    static McpVersionSupport forFileCommand(
+            final String providerCapabilityId,
+            final EditorFileCommand command,
+            final String operation,
+            final McpOperationEffect effect,
+            final String reason) {
+        final List<String> versions = Objects.requireNonNull(command, "command").supportedVersions().stream()
+                .sorted()
+                .toList();
+        return exact(
+                providerCapabilityId,
+                versions,
+                List.of(OperationSupport.available(
+                        operation, effect, false, UndoVerification.NOT_APPLICABLE, versions, reason)));
     }
 
     boolean scoped() {

@@ -18,10 +18,6 @@ import java.util.Set;
  * itself into global startup scheduling.</p>
  */
 final class VerifiedExportSettingsHookInstaller implements AutoCloseable {
-    /** Exact Cubism releases whose reviewed artifacts carry an export-settings profile. */
-    static final java.util.Set<String> SUPPORTED_CUBISM_VERSIONS =
-            java.util.Set.copyOf(ExportSettingsHostProfile.supportedHostVersions());
-
     static final String DIALOG_OWNER_ALIAS = ExportSettingsHostProfile.DIALOG_OWNER_ALIAS;
     static final String DIALOG_CONSTRUCTOR_ALIAS = ExportSettingsHostProfile.DIALOG_CONSTRUCTOR_ALIAS;
     static final String DIALOG_SHOW_ALIAS = ExportSettingsHostProfile.DIALOG_SHOW_ALIAS;
@@ -31,7 +27,7 @@ final class VerifiedExportSettingsHookInstaller implements AutoCloseable {
     static final String WINDOW_JDIALOG_ALIAS = ExportSettingsHostProfile.WINDOW_JDIALOG_ALIAS;
 
     static boolean supportsExactCubismVersion(final String version) {
-        return version != null && SUPPORTED_CUBISM_VERSIONS.contains(version);
+        return ExportSettingsHostProfile.supportsHostVersion(version);
     }
 
     private final HookInstallSession session;
@@ -127,8 +123,7 @@ final class VerifiedExportSettingsHookInstaller implements AutoCloseable {
         final VerifiedMemberResolver requested = Objects.requireNonNull(resolver, "resolver");
         final ClassLoader requestedLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         if (!supportsExactCubismVersion(requested.cubismVersion())) {
-            throw new IllegalArgumentException(
-                    "export settings hook requires exact Cubism " + SUPPORTED_CUBISM_VERSIONS);
+            throw new IllegalArgumentException("export settings hook requires a reviewed export-settings profile");
         }
         if (requested.hostClassLoader() != requestedLoader) {
             throw new IllegalArgumentException("verified export settings host loader does not match");
@@ -148,8 +143,8 @@ final class VerifiedExportSettingsHookInstaller implements AutoCloseable {
     /**
      * Builds the production installer from a reviewed host profile.
      *
-     * <p>The profile carries only exact reviewed selectors, and the version gate below is the same
-     * exact-release admission the resolver seam enforces, so an unreviewed build cannot be
+     * <p>The profile carries only exact reviewed selectors, and the profile table is the same
+     * admission the resolver seam enforces, so an unreviewed build cannot be
      * transformed through this path. The handler is the runtime policy the transformed dialog calls
      * back into; it is required here, because a transformer without its bridge would leave the host
      * calling a callback that does not exist.</p>
@@ -168,8 +163,7 @@ final class VerifiedExportSettingsHookInstaller implements AutoCloseable {
             final ClassLoader hostClassLoader) {
         final ExportSettingsHostProfile requested = Objects.requireNonNull(profile, "profile");
         if (!supportsExactCubismVersion(requested.hostVersion())) {
-            throw new IllegalArgumentException(
-                    "export settings hook requires exact Cubism " + SUPPORTED_CUBISM_VERSIONS);
+            throw new IllegalArgumentException("export settings hook requires a reviewed export-settings profile");
         }
         return new VerifiedExportSettingsHookInstaller(
                 instrumentation,

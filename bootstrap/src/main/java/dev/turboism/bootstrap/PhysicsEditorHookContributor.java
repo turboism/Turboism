@@ -30,9 +30,11 @@ final class PhysicsEditorHookContributor implements HookContributor {
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
         final var runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
-        final PhysicsEditorHostProfile profile = PhysicsEditorHostProfile.forArtifact(
-                        HostArtifactDigest.cached(host.artifact()))
-                .or(() -> environment.admittedRuntimeGeneration().flatMap(PhysicsEditorHostProfile::forReviewedVersion))
+        final PhysicsEditorHostProfile profile = environment
+                .hostProfile(
+                        HostArtifactDigest.cached(host.artifact()),
+                        PhysicsEditorHostProfile::forArtifact,
+                        PhysicsEditorHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported Physics Settings host artifact"));
         final VerifiedPhysicsEditorHookInstaller installer = new VerifiedPhysicsEditorHookInstaller(
                 environment.instrumentation(),

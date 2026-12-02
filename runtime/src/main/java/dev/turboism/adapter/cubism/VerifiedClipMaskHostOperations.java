@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism;
 import dev.turboism.adapter.ui.AdapterHostException;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.ClipMaskVerificationManifest;
 import dev.turboism.mapping.verification.ClipmaskAliases;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -63,18 +62,13 @@ public final class VerifiedClipMaskHostOperations implements ClipMaskReadAdapter
     }
 
     @Override
-    public String contractVersion() {
-        return resolver.admittedCubismVersion();
-    }
-
-    @Override
     public String hostVersion() {
         return hostVersion;
     }
 
     @Override
     public boolean supportsClipMaskRead() {
-        return ClipMaskVerificationManifest.reviewedCubismVersions().contains(contractVersion());
+        return !resolver.unavailableCapabilities().contains(ClipMaskReadAdapter.CAPABILITY_ID);
     }
 
     @Override

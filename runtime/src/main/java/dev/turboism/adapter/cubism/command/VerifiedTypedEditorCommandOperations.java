@@ -113,6 +113,7 @@ final class VerifiedTypedEditorCommandOperations {
         static final String FILE_SAVE_SCENE = "cubism.editor-command.file.save-scene";
         static final String FILE_SAVE_MODEL = "cubism.editor-command.file.save-model";
         static final String FILE_OPEN_MODEL = "cubism.editor-command.file.open-model";
+        static final String FILE_APP_INSTANCE = "cubism.editor-command.file.app-controller.instance";
 
         private Aliases() {}
     }
@@ -123,6 +124,8 @@ final class VerifiedTypedEditorCommandOperations {
 
     private final VerifiedMemberResolver resolver;
     private final VerifiedMemberResolver editorModelResolver;
+    private final VerifiedMemberResolver externalAppResolver;
+    private final String appInstanceAlias;
 
     VerifiedTypedEditorCommandOperations(final VerifiedMemberResolver resolver) {
         this(resolver, resolver);
@@ -130,8 +133,37 @@ final class VerifiedTypedEditorCommandOperations {
 
     VerifiedTypedEditorCommandOperations(
             final VerifiedMemberResolver resolver, final VerifiedMemberResolver editorModelResolver) {
+        this(resolver, editorModelResolver, APP_INSTANCE);
+    }
+
+    /**
+     * @param resolver the resolver bound to the record whose selectors this instance replays
+     * @param editorModelResolver the editor-model resolver for instance rebuilds
+     * @param appInstanceAlias the app-controller instance alias the bound record carries
+     */
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias) {
+        this(resolver, editorModelResolver, appInstanceAlias, null);
+    }
+
+    /**
+     * @param resolver the resolver bound to the record whose selectors this instance replays
+     * @param editorModelResolver the editor-model resolver for instance rebuilds
+     * @param appInstanceAlias the app-controller instance alias the bound record carries
+     * @param externalAppResolver the external-application integration resolver, or {@code null}
+     *     when the slice is absent
+     */
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
+        this.externalAppResolver = externalAppResolver;
+        this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
     }
 
     EditorCommandResult execute(final EditorParameterizedRequest request) {
@@ -160,8 +192,18 @@ final class VerifiedTypedEditorCommandOperations {
     }
 
     private EditorCommandResult externalAppSetting(final EditorExternalAppSettingsRequest request) {
+        final VerifiedMemberResolver external = externalAppResolver;
+        if (external == null
+                || !external.authorizesFeature(
+                        dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest.ADAPTER_SLICE_ID,
+                        dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest.CAPABILITY_ID,
+                        dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest
+                                .REQUIRED_ALIASES)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
         // Every selector used by the operation and its rollback resolves before the first mutation.
         requireResolvable(
+                external,
                 Aliases.EXTERNAL_MANAGER,
                 Aliases.EXTERNAL_INSTANCE,
                 Aliases.EXTERNAL_CONNECTED,
@@ -171,33 +213,31 @@ final class VerifiedTypedEditorCommandOperations {
                 Aliases.EXTERNAL_SET_REMOTE,
                 Aliases.EXTERNAL_START,
                 Aliases.EXTERNAL_STOP,
-                Aliases.EXTERNAL_COMPANION,
-                Aliases.CONFIG_INSTANCE,
-                Aliases.CONFIG_READ,
-                Aliases.CONFIG_WRITE);
-        final Object manager = resolver.readStaticField(Aliases.EXTERNAL_MANAGER);
-        final Object instance = resolver.invoke(Aliases.EXTERNAL_INSTANCE, manager);
-        final boolean connected = (Boolean) resolver.invoke(Aliases.EXTERNAL_CONNECTED, instance);
+                Aliases.EXTERNAL_COMPANION);
+        requireResolvable(Aliases.CONFIG_INSTANCE, Aliases.CONFIG_READ, Aliases.CONFIG_WRITE);
+        final Object manager = external.readStaticField(Aliases.EXTERNAL_MANAGER);
+        final Object instance = external.invoke(Aliases.EXTERNAL_INSTANCE, manager);
+        final boolean connected = (Boolean) external.invoke(Aliases.EXTERNAL_CONNECTED, instance);
         if (connected) {
             // The native dialog disables the port field while connected; the typed request bundles
             // port and remote, so a connected server fails closed for the whole request.
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         // Snapshot the exact observed originals before the first mutation.
-        final int oldPort = (Integer) resolver.invoke(Aliases.EXTERNAL_GET_PORT, instance);
-        final boolean oldRemote = (Boolean) resolver.invokeStatic(Aliases.EXTERNAL_GET_REMOTE);
+        final int oldPort = (Integer) external.invoke(Aliases.EXTERNAL_GET_PORT, instance);
+        final boolean oldRemote = (Boolean) external.invokeStatic(Aliases.EXTERNAL_GET_REMOTE);
         final Object config = resolver.readStaticField(Aliases.CONFIG_INSTANCE);
         final Object oldConfigRemote =
                 resolver.invoke(Aliases.CONFIG_READ, config, EXTERNAL_APP_REMOTE_CONFIG_KEY, false);
-        final Object companion = resolver.readStaticField(Aliases.EXTERNAL_COMPANION);
+        final Object companion = external.readStaticField(Aliases.EXTERNAL_COMPANION);
         try {
-            resolver.invoke(Aliases.EXTERNAL_SET_PORT, instance, request.port());
+            external.invoke(Aliases.EXTERNAL_SET_PORT, instance, request.port());
             // The native checkbox listener applies the flag through the companion; the instance
             // boolean setter touches an unused constructor field and must not be used.
-            resolver.invoke(Aliases.EXTERNAL_SET_REMOTE, companion, request.allowRemoteConnections());
+            external.invoke(Aliases.EXTERNAL_SET_REMOTE, companion, request.allowRemoteConnections());
             resolver.invoke(
                     Aliases.CONFIG_WRITE, config, EXTERNAL_APP_REMOTE_CONFIG_KEY, request.allowRemoteConnections());
-            resolver.invoke(Aliases.EXTERNAL_START, instance);
+            external.invoke(Aliases.EXTERNAL_START, instance);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
             try {
@@ -223,15 +263,16 @@ final class VerifiedTypedEditorCommandOperations {
             final int oldPort,
             final boolean oldRemote,
             final Object oldConfigRemote) {
+        final VerifiedMemberResolver external = Objects.requireNonNull(externalAppResolver, "externalAppResolver");
         Throwable failure = null;
         try {
-            resolver.invoke(Aliases.EXTERNAL_STOP, manager);
+            external.invoke(Aliases.EXTERNAL_STOP, manager);
         } catch (RuntimeException stopFailure) {
             failure = stopFailure;
         }
         try {
-            resolver.invoke(Aliases.EXTERNAL_SET_PORT, instance, oldPort);
-            resolver.invoke(Aliases.EXTERNAL_SET_REMOTE, companion, oldRemote);
+            external.invoke(Aliases.EXTERNAL_SET_PORT, instance, oldPort);
+            external.invoke(Aliases.EXTERNAL_SET_REMOTE, companion, oldRemote);
             resolver.invoke(Aliases.CONFIG_WRITE, config, EXTERNAL_APP_REMOTE_CONFIG_KEY, oldConfigRemote);
         } catch (RuntimeException restoreFailure) {
             failure = failure == null ? restoreFailure : failure;
@@ -240,8 +281,8 @@ final class VerifiedTypedEditorCommandOperations {
         final boolean remoteRestored;
         final boolean configRestored;
         try {
-            portRestored = (Integer) resolver.invoke(Aliases.EXTERNAL_GET_PORT, instance) == oldPort;
-            remoteRestored = (Boolean) resolver.invokeStatic(Aliases.EXTERNAL_GET_REMOTE) == oldRemote;
+            portRestored = (Integer) external.invoke(Aliases.EXTERNAL_GET_PORT, instance) == oldPort;
+            remoteRestored = (Boolean) external.invokeStatic(Aliases.EXTERNAL_GET_REMOTE) == oldRemote;
             configRestored = Objects.equals(
                     resolver.invoke(Aliases.CONFIG_READ, config, EXTERNAL_APP_REMOTE_CONFIG_KEY, false),
                     oldConfigRemote);
@@ -280,7 +321,7 @@ final class VerifiedTypedEditorCommandOperations {
                 Aliases.GRID_SET_RESET,
                 Aliases.GRID_UPDATE_MANAGER,
                 Aliases.GRID_REPAINT_DEFAULT,
-                APP_INSTANCE);
+                appInstanceAlias);
         final Object entity = resolver.readStaticField(Aliases.GRID_ENTITY);
         final Object developerSetting = resolver.readStaticField(Aliases.GRID_DEVELOPER_SETTING);
         // Active-document/edit admission BEFORE the no-op short-circuit: a missing or stale
@@ -410,7 +451,7 @@ final class VerifiedTypedEditorCommandOperations {
                 Aliases.CANVAS_END_EDIT_DEFAULT,
                 Aliases.CANVAS_MARK_DIRTY,
                 Aliases.CANVAS_UNDO,
-                APP_INSTANCE);
+                appInstanceAlias);
         // The scale helper removes a temporary rotation source after its last
         // updateModelInstances call on every reviewed generation: the call trace of
         // ModelHandler.a(CModel,F,GVector2,GVector2,GroupUndo) is identical across
@@ -519,7 +560,7 @@ final class VerifiedTypedEditorCommandOperations {
                 Aliases.CANVAS_MARK_DIRTY,
                 Aliases.CANVAS_UNDO,
                 Aliases.CANVAS_END_EDIT_DEFAULT,
-                APP_INSTANCE);
+                appInstanceAlias);
         final ModelingContext context = new ModelingContext();
         if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -575,7 +616,9 @@ final class VerifiedTypedEditorCommandOperations {
     }
 
     private EditorCommandResult openModel(final ResolvedEditorFileCommand command) {
-        if (!resolver.isExactCubismVersion("5.3.03"))
+        // The record, not a version literal, decides admission: a host whose verified plan does
+        // not carry the first-open selector has no reviewed open sequence to replay.
+        if (!resolver.hasAlias(Aliases.FILE_OPEN_MODEL))
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
         if (!command.file()
                 .getFileName()
@@ -583,7 +626,7 @@ final class VerifiedTypedEditorCommandOperations {
                 .toLowerCase(java.util.Locale.ROOT)
                 .endsWith(".cmo3"))
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
-        requireResolvable(APP_INSTANCE, Aliases.FILE_OPEN_MODEL);
+        requireResolvable(appInstanceAlias, Aliases.FILE_OPEN_MODEL);
         final Object app = appInstance();
         if (app == null) return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
         if (!EditorFileUsePointGuard.admit(command).allowed())
@@ -599,7 +642,7 @@ final class VerifiedTypedEditorCommandOperations {
                 Aliases.FILE_SAVE_SCENE,
                 Aliases.FILE_SAVE_MODEL,
                 Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                APP_INSTANCE);
+                appInstanceAlias);
         final EditorFileUsePointGuard.Result admission = EditorFileUsePointGuard.admit(command);
         if (!admission.allowed()) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
@@ -710,7 +753,7 @@ final class VerifiedTypedEditorCommandOperations {
     }
 
     private Object appInstance() {
-        return resolver.invokeStatic(APP_INSTANCE);
+        return resolver.invokeStatic(appInstanceAlias);
     }
 
     private Object modelingDocument(final Object viewContext) {
@@ -726,14 +769,18 @@ final class VerifiedTypedEditorCommandOperations {
      * the failure to a closed result.
      */
     private void requireResolvable(final String... aliases) {
+        requireResolvable(resolver, aliases);
+    }
+
+    private static void requireResolvable(final VerifiedMemberResolver owner, final String... aliases) {
         for (String alias : aliases) {
-            final StaticSelector selector = resolver.verifiedSelector(alias);
+            final StaticSelector selector = owner.verifiedSelector(alias);
             switch (selector.kind()) {
                 case METHOD -> {
                     if ((selector.requiredAccessFlags() & StaticSelector.ACCESS_STATIC) != 0) {
-                        resolver.bindStatic(alias);
+                        owner.bindStatic(alias);
                     } else {
-                        resolver.bind(alias);
+                        owner.bind(alias);
                     }
                 }
                 case FIELD -> {
@@ -741,14 +788,13 @@ final class VerifiedTypedEditorCommandOperations {
                         throw new IllegalStateException(
                                 "instance-field alias is not supported by typed editor commands: " + alias);
                     }
-                    resolver.readStaticField(alias);
+                    owner.readStaticField(alias);
                 }
                 case CONSTRUCTOR, CLASS -> {
                     // Plan-attested selectors: prove the owner class loads from the attested host
                     // classloader without invoking anything.
                     try {
-                        Class.forName(
-                                selector.ownerInternalName().replace('/', '.'), false, resolver.hostClassLoader());
+                        Class.forName(selector.ownerInternalName().replace('/', '.'), false, owner.hostClassLoader());
                     } catch (ClassNotFoundException | LinkageError failure) {
                         throw new IllegalStateException(
                                 "verified host type cannot be loaded for alias " + alias, failure);

@@ -301,6 +301,20 @@ class McpDocumentFileDomainTest {
     }
 
     @Test
+    void openAdvertisesExactlyTheSdkDeclaredReleases() {
+        var f = new Fixture();
+        var support = f.tools.registration(McpDocumentFileDomain.OPEN).versionSupport();
+
+        assertEquals("cubism.editor-ui.top-menu", support.providerCapabilityId());
+        assertEquals(
+                EditorFileCommand.OPEN.supportedVersions().stream().sorted().toList(),
+                support.supportedVersions(),
+                "the plugin must publish the SDK declaration instead of restating versions");
+        assertEquals(21, support.supportedVersions().size(), "every reviewed release admits the typed open");
+        assertEquals(support.supportedVersions(), support.operations().get(0).supportedVersions());
+    }
+
+    @Test
     void openSchemaRejectsRawPathsAndSaveOptions() {
         var f = new Fixture();
         var args = f.openRequest("schema-open", "ungranted");

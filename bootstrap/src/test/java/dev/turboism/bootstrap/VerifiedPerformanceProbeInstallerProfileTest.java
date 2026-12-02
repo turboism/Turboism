@@ -3,8 +3,10 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 final class VerifiedPerformanceProbeInstallerProfileTest {
@@ -59,5 +61,36 @@ final class VerifiedPerformanceProbeInstallerProfileTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> VerifiedPerformanceProbeInstaller.profileForArtifact(new HostArtifactDigest(1L, "0".repeat(64))));
+    }
+
+    @Test
+    void everyReviewedReleaseKeepsItsTargetFamily() {
+        final Set<String> probe = dev.turboism.internal.ReviewedVersions.line("5.3");
+        final Set<String> modern = dev.turboism.internal.ReviewedVersions.since("5.3.03");
+        for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
+            final String version =
+                    ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
+            if (!probe.contains(version)) {
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> VerifiedPerformanceProbeInstaller.profileForArtifact(artifact),
+                        version);
+                continue;
+            }
+            final var profile = VerifiedPerformanceProbeInstaller.profileForArtifact(artifact);
+            assertEquals(version, profile.cubismVersion(), version);
+            assertEquals(
+                    modern.contains(version)
+                            ? PerformanceProbeTargets.cubism5303()
+                            : PerformanceProbeTargets.cubism5302(),
+                    profile.targets(),
+                    version);
+            assertEquals(
+                    12,
+                    VerifiedPerformanceProbeInstaller.profileForArtifact(artifact, "images")
+                            .targets()
+                            .size(),
+                    version);
+        }
     }
 }

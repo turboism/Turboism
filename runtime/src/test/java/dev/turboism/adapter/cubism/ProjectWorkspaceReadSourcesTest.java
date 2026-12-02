@@ -70,11 +70,11 @@ class ProjectWorkspaceReadSourcesTest {
                         .errorCode()
                         .orElseThrow());
         assertEquals(
-                AsyncHostReadErrorCode.HOST_VERSION_UNSUPPORTED,
+                AsyncHostReadErrorCode.CAPABILITY_UNAVAILABLE,
                 ProjectWorkspaceReadSources.from(ProjectWorkspaceAdapter.Impl.connected(new Host() {
                             @Override
-                            public String hostVersion() {
-                                return "0.0";
+                            public boolean supportsProjectWorkspaceRead() {
+                                return false;
                             }
                         }))
                         .read()

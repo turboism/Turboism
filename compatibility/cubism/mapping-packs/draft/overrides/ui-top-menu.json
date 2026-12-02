@@ -263,166 +263,116 @@
       {
         "op": "replace",
         "path": "/entries/49/semanticName",
-        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_companion"
-      },
-      {
-        "op": "replace",
-        "path": "/entries/50/semanticName",
-        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_connected"
-      },
-      {
-        "op": "replace",
-        "path": "/entries/51/semanticName",
-        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_get-port"
-      },
-      {
-        "op": "replace",
-        "path": "/entries/52/semanticName",
-        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_get-remote"
-      },
-      {
-        "op": "replace",
-        "path": "/entries/53/semanticName",
-        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_instance"
-      },
-      {
-        "op": "replace",
-        "path": "/entries/54/semanticName",
-        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_manager"
-      },
-      {
-        "op": "replace",
-        "path": "/entries/55/semanticName",
-        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_set-port"
-      },
-      {
-        "op": "replace",
-        "path": "/entries/56/semanticName",
-        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_set-remote"
-      },
-      {
-        "op": "replace",
-        "path": "/entries/57/semanticName",
-        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_start"
-      },
-      {
-        "op": "replace",
-        "path": "/entries/58/semanticName",
-        "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_external-app_stop"
-      },
-      {
-        "op": "replace",
-        "path": "/entries/59/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_file_save-model"
       },
       {
         "op": "replace",
-        "path": "/entries/60/semanticName",
+        "path": "/entries/50/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_file_save-scene"
       },
       {
         "op": "replace",
-        "path": "/entries/61/semanticName",
+        "path": "/entries/51/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_file_scene-content"
       },
       {
         "op": "replace",
-        "path": "/entries/62/semanticName",
+        "path": "/entries/52/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_file_scene-document"
       },
       {
         "op": "replace",
-        "path": "/entries/63/semanticName",
+        "path": "/entries/53/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_all-view-contexts"
       },
       {
         "op": "replace",
-        "path": "/entries/64/semanticName",
+        "path": "/entries/54/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_color-create"
       },
       {
         "op": "replace",
-        "path": "/entries/65/semanticName",
+        "path": "/entries/55/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_developer-setting"
       },
       {
         "op": "replace",
-        "path": "/entries/66/semanticName",
+        "path": "/entries/56/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_entity"
       },
       {
         "op": "replace",
-        "path": "/entries/67/semanticName",
+        "path": "/entries/57/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_entity-from-draw"
       },
       {
         "op": "replace",
-        "path": "/entries/68/semanticName",
+        "path": "/entries/58/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_get-bold"
       },
       {
         "op": "replace",
-        "path": "/entries/69/semanticName",
+        "path": "/entries/59/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_get-color"
       },
       {
         "op": "replace",
-        "path": "/entries/70/semanticName",
+        "path": "/entries/60/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_get-jcolor"
       },
       {
         "op": "replace",
-        "path": "/entries/71/semanticName",
+        "path": "/entries/61/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_get-spacing"
       },
       {
         "op": "replace",
-        "path": "/entries/72/semanticName",
+        "path": "/entries/62/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_modeling-draw"
       },
       {
         "op": "replace",
-        "path": "/entries/73/semanticName",
+        "path": "/entries/63/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_repaint-default"
       },
       {
         "op": "replace",
-        "path": "/entries/74/semanticName",
+        "path": "/entries/64/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_set-color"
       },
       {
         "op": "replace",
-        "path": "/entries/75/semanticName",
+        "path": "/entries/65/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_set-reset"
       },
       {
         "op": "replace",
-        "path": "/entries/76/semanticName",
+        "path": "/entries/66/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_set-spacing"
       },
       {
         "op": "replace",
-        "path": "/entries/77/semanticName",
+        "path": "/entries/67/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_grid_update-manager"
       },
       {
         "op": "replace",
-        "path": "/entries/78/semanticName",
+        "path": "/entries/68/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_resize_guard"
       },
       {
         "op": "replace",
-        "path": "/entries/79/semanticName",
+        "path": "/entries/69/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_resize_guard-active"
       },
       {
         "op": "replace",
-        "path": "/entries/80/semanticName",
+        "path": "/entries/70/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_resize_guard-current"
       },
       {
         "op": "replace",
-        "path": "/entries/81/semanticName",
+        "path": "/entries/71/semanticName",
         "value": "cubism.mapping.v5_3_02.ui_top_menu.typed_resize_scale-model"
       }
     ]

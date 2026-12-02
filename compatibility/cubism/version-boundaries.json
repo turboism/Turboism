@@ -552,7 +552,8 @@
         "5.3.01",
         "5.3.02",
         "5.3.03",
-        "5.3.04"
+        "5.3.04",
+        "5.3.05"
       ],
       "reason": "Command was dropped in Cubism 5.3 (present through 5.2.03).",
       "source": "feature-gap audit class (a)"
@@ -656,48 +657,6 @@
       "source": "gap5051 bytecode audit: javap on cubism-ref/5.0.00..5.0.06 Live2D_Cubism.jar; export orchestration boundary"
     },
     {
-      "id": "dev.turboism.sdk.cubism.command.EditorCommandService",
-      "absentOn": [
-        "5.0.00",
-        "5.0.01",
-        "5.0.02",
-        "5.0.03",
-        "5.0.04",
-        "5.0.05",
-        "5.0.06"
-      ],
-      "reason": "Editor command execution requires top menu and external-app WebSocket infrastructure, introduced in Cubism 5.1.00.",
-      "source": "gap5051 bytecode audit: javap on cubism-ref/5.0.00..5.0.06 Live2D_Cubism.jar; top-menu boundary"
-    },
-    {
-      "id": "turboism.editor_commands.execute",
-      "absentOn": [
-        "5.0.00",
-        "5.0.01",
-        "5.0.02",
-        "5.0.03",
-        "5.0.04",
-        "5.0.05",
-        "5.0.06"
-      ],
-      "reason": "Editor command execution endpoint requires top menu and external-app WebSocket infrastructure, introduced in Cubism 5.1.00.",
-      "source": "gap5051 bytecode audit: javap on cubism-ref/5.0.00..5.0.06 Live2D_Cubism.jar; top-menu boundary"
-    },
-    {
-      "id": "turboism://host/editor-commands",
-      "absentOn": [
-        "5.0.00",
-        "5.0.01",
-        "5.0.02",
-        "5.0.03",
-        "5.0.04",
-        "5.0.05",
-        "5.0.06"
-      ],
-      "reason": "Editor commands resource endpoint requires top menu and external-app WebSocket infrastructure, introduced in Cubism 5.1.00.",
-      "source": "gap5051 bytecode audit: javap on cubism-ref/5.0.00..5.0.06 Live2D_Cubism.jar; top-menu boundary"
-    },
-    {
       "id": "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService",
       "absentOn": [
         "5.0.00",
@@ -796,20 +755,6 @@
       ],
       "reason": "Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH \u2014 q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00.",
       "source": "gap5051 bytecode audit: javap on cubism-ref/5.0.00..5.0.06 Live2D_Cubism.jar; propagate ui-main-toolbar --from 5.1.03 reports the home-button selector missing on all 5.0.x"
-    },
-    {
-      "id": "cubism.editor-ui.top-menu",
-      "absentOn": [
-        "5.0.00",
-        "5.0.01",
-        "5.0.02",
-        "5.0.03",
-        "5.0.04",
-        "5.0.05",
-        "5.0.06"
-      ],
-      "reason": "Package com/live2d/cubism/doc/webSocket contains zero classes in every 5.0.x jar (100 classes in 5.1.00); all 10 external-app selectors (com/live2d/cubism/doc/webSocket/l, l$a, x) report CLASS_MISSING.",
-      "source": "gap5051 bytecode audit: jar listing of cubism-ref/5.0.00..5.0.06 Live2D_Cubism.jar; propagate ui-top-menu --from 5.1.03 reports 10x CLASS_MISSING on all 5.0.x"
     },
     {
       "id": "cubism.editor-model.auto-yure.read",
@@ -1634,7 +1579,8 @@
         "5.3.01",
         "5.3.02",
         "5.3.03",
-        "5.3.04"
+        "5.3.04",
+        "5.3.05"
       ],
       "reason": "5.0\u20135.2 command id renamed to SHOW_LABEL_COPY_DIALOG in Cubism 5.3.00.",
       "source": "official-feature-timeline + bytecode verification",

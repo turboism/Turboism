@@ -2,7 +2,6 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
 import dev.turboism.exportsettings.ProtectedExportChooserRedirectTransformer;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.Instrumentation;
 import java.util.Objects;
@@ -17,9 +16,6 @@ import java.util.Set;
  * callback passes every pick through unchanged, so native export stays byte-identical.</p>
  */
 final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
-    /** Exact Cubism releases whose reviewed artifacts carry a chooser-redirect profile. */
-    static final java.util.Set<String> SUPPORTED_CUBISM_VERSIONS = ReviewedVersions.since("5.1.00");
-
     private final HookInstallSession session;
 
     VerifiedProtectedExportHookInstaller(
@@ -54,17 +50,21 @@ final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
     /**
      * Builds the installer from a reviewed host profile.
      *
+     * <p>The reviewed profile table is the admission authority: a version without a
+     * chooser-redirect profile never reaches this factory, and a profile whose
+     * declared version is absent from the table is refused here.</p>
+     *
      * @return an uninstalled installer; callers must call {@link #install()}
-     * @throws IllegalArgumentException if the profile is not the exact supported release
+     * @throws IllegalArgumentException if the profile is not a reviewed chooser profile
      */
     static VerifiedProtectedExportHookInstaller fromHostProfile(
             final Instrumentation instrumentation,
             final ProtectedExportChooserProfile profile,
             final ClassLoader hostClassLoader) {
         final ProtectedExportChooserProfile requested = Objects.requireNonNull(profile, "profile");
-        if (!SUPPORTED_CUBISM_VERSIONS.contains(requested.hostVersion())) {
+        if (!ProtectedExportChooserProfile.supportsHostVersion(requested.hostVersion())) {
             throw new IllegalArgumentException(
-                    "protected export chooser hook requires exact Cubism " + SUPPORTED_CUBISM_VERSIONS);
+                    "protected export chooser hook requires a reviewed chooser-redirect profile");
         }
         return new VerifiedProtectedExportHookInstaller(
                 instrumentation,

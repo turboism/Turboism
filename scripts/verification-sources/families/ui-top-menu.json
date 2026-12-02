@@ -2,6 +2,13 @@
  "format": "turboism.verification-source-family/v1",
  "family": "ui-top-menu",
  "records": [
+  "cubism-5.0.00-ui-top-menu.json",
+  "cubism-5.0.01-ui-top-menu.json",
+  "cubism-5.0.02-ui-top-menu.json",
+  "cubism-5.0.03-ui-top-menu.json",
+  "cubism-5.0.04-ui-top-menu.json",
+  "cubism-5.0.05-ui-top-menu.json",
+  "cubism-5.0.06-ui-top-menu.json",
   "cubism-5.1.00-ui-top-menu.json",
   "cubism-5.1.01-ui-top-menu.json",
   "cubism-5.1.02-ui-top-menu.json",

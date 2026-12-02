@@ -63,6 +63,9 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final MainToolbarResolverFactory mainToolbarResolverFactory;
     private final EmbeddedPanelResolverFactory embeddedPanelResolverFactory;
     private final TopMenuResolverFactory topMenuResolverFactory;
+    private final EditorFileCommandsResolverFactory editorFileCommandsResolverFactory;
+    private final ControlAppearanceResolverFactory controlAppearanceResolverFactory;
+    private final ExternalAppIntegrationResolverFactory externalAppIntegrationResolverFactory;
     private final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory;
     private final EditorUiPluginResourceRegistry editorUiPluginResources;
     private final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter;
@@ -456,6 +459,18 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.editorUiActionRouter = editorUiActionRouter;
         this.embeddedPanelActivation = embeddedPanelActivation;
         this.topMenuResolverFactory = topMenuResolverFactory;
+        // Typed file commands bind their own record so a host that lacks the unrelated
+        // top-menu selectors still admits save and open.
+        this.editorFileCommandsResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_FILE_COMMANDS.resolverFactory());
+        // Palette filtering reads native member names from the control-appearance record, so the
+        // slice binds its own resolver instead of keying on a version map.
+        this.controlAppearanceResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.CONTROL_APPEARANCE.resolverFactory());
+        // The typed external-application commands own their WebSocket selectors, so the slice
+        // binds its own record instead of widening the top-menu requirement.
+        this.externalAppIntegrationResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EXTERNAL_APP_INTEGRATION.resolverFactory());
         this.panelTabMenus = new dev.turboism.ui.panel.PanelTabMenuCoordinator();
         this.dockMaintenance = Objects.requireNonNull(dockMaintenance, "dockMaintenance");
         this.appearanceProviderFactory = Objects.requireNonNull(appearanceProviderFactory, "appearanceProviderFactory");
@@ -561,10 +576,14 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final ToolbarMaterial toolbar = toolbarMaterial(evidence);
             final PanelMaterial panel = panelMaterialFactory.create(evidence);
             final TopMenuMaterial topMenu = topMenuMaterial(evidence);
+            final VerifiedMemberResolver fileCommands = editorFileCommandsResolver(evidence);
+            final VerifiedMemberResolver controlAppearance = controlAppearanceResolver(evidence);
+            final VerifiedMemberResolver externalApp = externalAppIntegrationResolver(evidence);
             final OverlayMaterial overlay = optionalOverlayMaterial(evidence);
             if (toolbar == null
                     && panel == null
                     && topMenu == null
+                    && fileCommands == null
                     && overlay == null
                     && workspace == null
                     && textureAtlasProvider == null
@@ -585,6 +604,9 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     toolbar,
                     panel,
                     topMenu,
+                    fileCommands,
+                    controlAppearance,
+                    externalApp,
                     overlay,
                     appearanceProvider,
                     core,
@@ -799,6 +821,32 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                 contract.adapterSliceId())));
     }
 
+    private VerifiedMemberResolver editorFileCommandsResolver(final HostVerificationEvidence evidence)
+            throws Exception {
+        if (evidence.editorFileCommands().isEmpty() || editorFileCommandsResolverFactory == null) {
+            return null;
+        }
+        return editorFileCommandsResolverFactory.create(
+                evidence.editorFileCommands().orElseThrow());
+    }
+
+    private VerifiedMemberResolver controlAppearanceResolver(final HostVerificationEvidence evidence) throws Exception {
+        if (evidence.controlAppearance().isEmpty() || controlAppearanceResolverFactory == null) {
+            return null;
+        }
+        return controlAppearanceResolverFactory.create(
+                evidence.controlAppearance().orElseThrow());
+    }
+
+    private VerifiedMemberResolver externalAppIntegrationResolver(final HostVerificationEvidence evidence)
+            throws Exception {
+        if (evidence.externalAppIntegration().isEmpty() || externalAppIntegrationResolverFactory == null) {
+            return null;
+        }
+        return externalAppIntegrationResolverFactory.create(
+                evidence.externalAppIntegration().orElseThrow());
+    }
+
     private OverlayMaterial overlayMaterial(final HostVerificationEvidence evidence) throws Exception {
         if (evidence.boundingBoxOverlayButton().isEmpty()
                 || boundingBoxOverlayResolverFactory == null
@@ -837,6 +885,9 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final ToolbarMaterial toolbar,
             final PanelMaterial panel,
             final TopMenuMaterial topMenu,
+            final VerifiedMemberResolver fileCommands,
+            final VerifiedMemberResolver controlAppearance,
+            final VerifiedMemberResolver externalApp,
             final OverlayMaterial overlay,
             final AppearanceHostProvider appearanceProvider,
             final RuntimeCoreModelBackend core,
@@ -965,15 +1016,30 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     // selector to rebuild model instances after the native scale helper
                     // deletes its temporary rotation source; the top-menu slice cannot
                     // resolve editor-model aliases on its own.
-                    return topMenu == null
-                            ? dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable()
-                            : new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
-                                    topMenu.resolver(), resolver);
+                    if (topMenu == null && fileCommands == null) {
+                        return dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable();
+                    }
+                    return new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
+                            topMenu == null ? null : topMenu.resolver(), resolver, fileCommands, externalApp);
                 }
 
                 @Override
                 public VerifiedMemberResolver editorModelResolver() {
                     return resolver;
+                }
+
+                @Override
+                public VerifiedMemberResolver controlAppearanceResolver() {
+                    return controlAppearance == null
+                            ? HostAdapterConnection.super.controlAppearanceResolver()
+                            : controlAppearance;
+                }
+
+                @Override
+                public VerifiedMemberResolver externalAppIntegrationResolver() {
+                    return externalApp == null
+                            ? HostAdapterConnection.super.externalAppIntegrationResolver()
+                            : externalApp;
                 }
 
                 @Override
@@ -1458,6 +1524,21 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
     @FunctionalInterface
     interface TopMenuResolverFactory {
+        VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface EditorFileCommandsResolverFactory {
+        VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface ControlAppearanceResolverFactory {
+        VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface ExternalAppIntegrationResolverFactory {
         VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
     }
 }

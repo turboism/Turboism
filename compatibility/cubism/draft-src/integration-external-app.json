@@ -1,0 +1,111 @@
+{
+  "family": "integration-external-app",
+  "releases": [
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.3.00",
+    "5.3.01",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "medium",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    },
+    {
+      "annotations": {
+        "confidence": "medium",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    }
+  ],
+  "entries": {
+    "cubism.editor-command.external-app.companion": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.external-app.connected": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.external-app.get-port": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.external-app.get-remote": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.external-app.instance": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.external-app.manager": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.external-app.set-port": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.external-app.set-remote": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.external-app.start": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.external-app.stop": [
+      {
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 0
+      }
+    ]
+  },
+  "envelopes": [
+    {
+      "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+      "value": {
+        "cubismVersion": "${version}",
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "source": "derived-from-verified-record",
+        "status": "DRAFT"
+      }
+    }
+  ]
+}

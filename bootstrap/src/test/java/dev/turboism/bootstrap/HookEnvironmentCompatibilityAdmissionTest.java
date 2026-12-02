@@ -4,10 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.automesh.host.AutoMeshHostProfile;
+import dev.turboism.exportsettings.ExportSettingsHostProfile;
+import dev.turboism.exportsettings.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.CompatibilityResolution;
 import dev.turboism.mapping.verification.CubismHostIdentity;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.HostIdentityProbe;
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.SliceContract;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +60,86 @@ class HookEnvironmentCompatibilityAdmissionTest {
         assertFalse(compatible.hookRuntimeAdmitted(), "unmigrated hooks retain their own gate");
     }
 
+    @Test
+    void capabilityAdmissionReadsTheBoundContractOnly() {
+        final var environment = environment("5.3.03", 503030001, "5.3.03", true);
+        assertTrue(environment.capabilityAdmitted("editor-model", "cubism.editor-model.read"));
+        assertFalse(environment.capabilityAdmitted("editor-model", "cubism.protected-export.orchestration"));
+        assertFalse(environment.capabilityAdmitted("protected-export", "cubism.protected-export.orchestration"));
+        assertFalse(HookEnvironment.builder()
+                .fullRuntimeAdmission(true)
+                .build()
+                .capabilityAdmitted("editor-model", "cubism.editor-model.read"));
+    }
+
+    @Test
+    void repackedHostResolvesTheDigestKeyedProfileOfItsAdmittedGeneration() {
+        final var environment = environment("5.3.03", 503030001, "5.3.03", true);
+        final HostArtifactDigest repacked = new HostArtifactDigest(2, "b".repeat(64));
+
+        final var profile = environment.hostProfile(
+                repacked, ExportSettingsHostProfile::forArtifact, ExportSettingsHostProfile::forReviewedVersion);
+
+        assertTrue(profile.isPresent(), "a generation-bound repack must resolve its hooks");
+        assertEquals("5.3.03", profile.orElseThrow().hostVersion());
+    }
+
+    @Test
+    void exactReviewedDigestWinsOverTheAdmittedGeneration() {
+        final var environment = environment("5.3.03", 503030001, "5.3.02", true);
+        final HostArtifactDigest exact = ReviewedHostArtifacts.all().stream()
+                .filter(artifact -> ReviewedHostArtifacts.cubismVersionOf(artifact)
+                        .filter("5.2.03"::equals)
+                        .isPresent())
+                .findFirst()
+                .orElseThrow();
+
+        final var profile = environment.hostProfile(
+                exact, ExportSettingsHostProfile::forArtifact, ExportSettingsHostProfile::forReviewedVersion);
+
+        assertEquals("5.2.03", profile.orElseThrow().hostVersion());
+    }
+
+    @Test
+    void unreviewedGenerationAndUnboundSessionResolveNothing() {
+        final HostArtifactDigest repacked = new HostArtifactDigest(3, "c".repeat(64));
+
+        final var unreviewed = environment("5.3.99", 503990001, "5.3.99", true);
+        assertTrue(
+                unreviewed
+                        .hostProfile(
+                                repacked, AutoMeshHostProfile::forArtifact, AutoMeshHostProfile::forReviewedVersion)
+                        .isEmpty(),
+                "an unreviewed declared generation must stay closed");
+        assertTrue(unreviewed
+                .hostProfile(
+                        repacked,
+                        ProtectedExportChooserProfile::forArtifact,
+                        ProtectedExportChooserProfile::forReviewedVersion)
+                .isEmpty());
+
+        final var unbound = HookEnvironment.builder().fullRuntimeAdmission(true).build();
+        assertTrue(
+                unbound.hostProfile(repacked, AutoMeshHostProfile::forArtifact, AutoMeshHostProfile::forReviewedVersion)
+                        .isEmpty(),
+                "a session without a resolution must resolve nothing");
+    }
+
+    @Test
+    void aGenerationTheProfileDoesNotCoverResolvesNothing() {
+        final var environment = environment("5.3.03", 503030001, "5.0.05", true);
+        final HostArtifactDigest repacked = new HostArtifactDigest(4, "d".repeat(64));
+
+        assertTrue(
+                environment
+                        .hostProfile(
+                                repacked,
+                                ExportSettingsHostProfile::forArtifact,
+                                ExportSettingsHostProfile::forReviewedVersion)
+                        .isEmpty(),
+                "the export-settings selectors do not exist on 5.0.x, so the family refuses that generation");
+    }
+
     private static HookEnvironment environment(
             final String version, final int build, final String editorSource, final boolean baseAdmitted) {
         final HostArtifactDigest artifact = new HostArtifactDigest(1, "a".repeat(64));
@@ -91,7 +175,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
                         identity.build(),
                         identity.artifact(),
                         true,
-                        Set.of(),
+                        Set.of("cubism.editor-model.read"),
                         Map.of())),
                 List.of(source),
                 "fixture");

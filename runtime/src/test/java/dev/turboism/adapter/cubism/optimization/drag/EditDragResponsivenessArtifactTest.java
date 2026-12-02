@@ -345,7 +345,10 @@ final class EditDragResponsivenessArtifactTest {
                 "app",
                 "lib",
                 JAR_NAME);
-        if (Files.isRegularFile(win5305) && !found.contains(win5305)) {
+        // The out-of-tree install is the fallback source for 5.3.05; the archive holds those
+        // bytes once imported. Counting both would report two artifacts for one reviewed release.
+        final boolean archived5305 = found.contains(Path.of(userHome, ARTIFACTS_DIR_NAME, "5.3.05", JAR_NAME));
+        if (!archived5305 && Files.isRegularFile(win5305) && !found.contains(win5305)) {
             found.add(win5305);
         }
         return found;

@@ -813,11 +813,6 @@ class CorePluginContextDescriptorPermissionsTest {
     private static RuntimeHostAdapters adapters(final RecordingUiSurfaceHost uiSurfaceHost) {
         RenderStatusAdapter renderStatus = RenderStatusAdapter.Impl.connected(new RenderStatusAdapter.HostOperations() {
             @Override
-            public String hostVersion() {
-                return "5.3.02";
-            }
-
-            @Override
             public boolean supportsRenderStatusRead() {
                 return true;
             }
@@ -904,11 +899,6 @@ class CorePluginContextDescriptorPermissionsTest {
 
     private static final class RecordingUiSurfaceHost implements UiSurfaceAdapter.HostOperations {
         private int dialogCount;
-
-        @Override
-        public String hostVersion() {
-            return "5.3.02";
-        }
 
         @Override
         public boolean supports(UiSurfaceAdapter.Capability capability) {

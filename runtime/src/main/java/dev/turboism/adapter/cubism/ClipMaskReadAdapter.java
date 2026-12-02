@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism;
 
 import dev.turboism.adapter.ui.AdapterHostException;
-import dev.turboism.adapter.ui.HostUiVersionCheck;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
 import java.util.List;
@@ -30,25 +29,17 @@ public interface ClipMaskReadAdapter {
      * The raw host call surface this adapter guards.
      *
      * <p>Implementations talk to the real Editor; callers must go through
-     * {@link ClipMaskReadAdapter} so version and capability checks are applied and
-     * host failures become diagnostics instead of exceptions.</p>
+     * {@link ClipMaskReadAdapter} so the capability check is applied and host failures
+     * become diagnostics instead of exceptions.</p>
      */
     interface HostOperations {
         /**
-         * @return the host application version string used for the reviewed-version check
+         * @return the host application version string reported in diagnostics
          */
         String hostVersion();
 
         /**
-         * Returns the reviewed mapping generation used by these operations. An
-         * unbound implementation defaults to its declared host version.
-         */
-        default String contractVersion() {
-            return hostVersion();
-        }
-
-        /**
-         * @return {@code true} when this host exposes the clip-mask read surface
+         * @return {@code true} when the bound contract admitted this host's clip-mask read surface
          */
         boolean supportsClipMaskRead();
 
@@ -130,8 +121,8 @@ public interface ClipMaskReadAdapter {
         /**
          * An adapter that reads through the given host operations.
          *
-         * <p>Calls are still guarded: the host version is checked and the capability probed before
-         * any read, so a connected adapter can still answer unavailable.
+         * <p>Calls are still guarded: the bound contract's capability is probed before any read,
+         * so a connected adapter can still answer unavailable.
          *
          * @param host the live host operations, non-null
          * @return an adapter bound to that host
@@ -160,11 +151,6 @@ public interface ClipMaskReadAdapter {
 
         private AdapterResult<List<ClipMaskSnapshot>> callIfSupported(final HostOperations operations) {
             try {
-                final Optional<SafeModeDiagnostic> versionDiagnostic = HostUiVersionCheck.diagnosticFor(
-                        CAPABILITY_ID, operations.hostVersion(), operations.contractVersion());
-                if (versionDiagnostic.isPresent()) {
-                    return AdapterResult.unavailable(versionDiagnostic.orElseThrow());
-                }
                 if (!operations.supportsClipMaskRead()) {
                     return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(CAPABILITY_ID));
                 }

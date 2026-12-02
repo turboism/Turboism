@@ -42,10 +42,11 @@ final class ProjectLifecycleHookContributor implements HookContributor {
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
         final var runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
-        final var profile = ProjectLifecycleHostProfile.forArtifact(HostArtifactDigest.cached(host.artifact()))
-                .or(() -> environment
-                        .admittedRuntimeGeneration()
-                        .flatMap(ProjectLifecycleHostProfile::forReviewedVersion))
+        final var profile = environment
+                .hostProfile(
+                        HostArtifactDigest.cached(host.artifact()),
+                        ProjectLifecycleHostProfile::forArtifact,
+                        ProjectLifecycleHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported project lifecycle host artifact"));
         final VerifiedProjectLifecycleHookInstaller installer = new VerifiedProjectLifecycleHookInstaller(
                 environment.instrumentation(),

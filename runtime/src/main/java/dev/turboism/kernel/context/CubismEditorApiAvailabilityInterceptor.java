@@ -42,6 +42,17 @@ final class CubismEditorApiAvailabilityInterceptor {
      */
     private static final Map<Class<?>, Set<String>> REQUIRED_CAPABILITIES = requiredCapabilities();
 
+    /**
+     * Per-method capability overrides for a surface whose methods read different slices.
+     *
+     * <p>{@code EditorCommandService} replays the native menu bar for menu and parameterized
+     * commands and the document, scene and app-controller selectors for file commands. The two
+     * families bind different records, so one interface-wide requirement would either refuse file
+     * commands on a host that lacks the menu bar or admit menu clicks on a host that never
+     * verified them. An unlisted method keeps its interface requirement.</p>
+     */
+    private static final Map<Method, Set<String>> METHOD_CAPABILITIES = methodCapabilities();
+
     // Interface shape and annotations never change for a loaded class; cache the recursive
     // hierarchy and method scan performed for every wrapped carrier element.
     private static final ClassValue<Boolean> INTERCEPTABLE_SDK_INTERFACE = new ClassValue<>() {
@@ -81,6 +92,26 @@ final class CubismEditorApiAvailabilityInterceptor {
                 Set.of("cubism.editor-model.edit.session.edit-begin"));
         required.put(dev.turboism.sdk.cubism.mirror.WarpMirrorService.class, Set.of("cubism.editor-model.warp-mirror"));
         return Map.copyOf(required);
+    }
+
+    private static Map<Method, Set<String>> methodCapabilities() {
+        final Map<Method, Set<String>> overrides = new LinkedHashMap<>();
+        final Class<?> commandService = dev.turboism.sdk.cubism.command.EditorCommandService.class;
+        overrides.put(
+                method(commandService, "execute", dev.turboism.sdk.cubism.command.EditorFileCommandRequest.class),
+                Set.of("cubism.editor-ui.file-commands"));
+        // Liveness answers whether a backend object exists, not which slice backs it.
+        overrides.put(method(commandService, "isAvailable"), Set.of());
+        return Map.copyOf(overrides);
+    }
+
+    private static Method method(final Class<?> owner, final String name, final Class<?>... parameters) {
+        try {
+            return owner.getMethod(name, parameters);
+        } catch (NoSuchMethodException missing) {
+            throw new IllegalStateException(
+                    "intercepted SDK method is missing: " + owner.getName() + '.' + name, missing);
+        }
     }
 
     CubismEditorApiAvailabilityInterceptor(final Supplier<Optional<String>> activeVersion) {
@@ -230,7 +261,7 @@ final class CubismEditorApiAvailabilityInterceptor {
             if (method.getDeclaringClass() == Object.class) {
                 return objectMethod(proxy, method, arguments);
             }
-            enforce(sdkInterface, method, requiredCapabilities);
+            enforce(sdkInterface, method, METHOD_CAPABILITIES.getOrDefault(method, requiredCapabilities));
             final Object[] unwrapped = unwrapArguments(arguments);
             try {
                 final Object result = method.invoke(delegate, unwrapped);

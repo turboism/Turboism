@@ -87,6 +87,7 @@ final class DefaultCubismServicesFactoryTestSupport {
                 "cubism.editor-history.read",
                 "cubism.clipmask.read",
                 "cubism.editor-ui.top-menu",
+                "cubism.editor-ui.file-commands",
                 "cubism.autobackup.settings",
                 "cubism.autobackup.backup");
     }

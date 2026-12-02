@@ -31,7 +31,7 @@ class SimulatedReadonlyAdaptersContractTest {
 
     @Test
     void renderStatusDelegatesWhenConnected() {
-        RenderStatusAdapter adapter = RenderStatusAdapter.Impl.connected(new RenderHost("5.3.02", true));
+        RenderStatusAdapter adapter = RenderStatusAdapter.Impl.connected(new RenderHost(true));
         RenderStatusAdapter.AdapterResult<Optional<RenderStatusSnapshot>> result = adapter.renderStatus();
         assertTrue(result.isAvailable());
         assertEquals(
@@ -40,10 +40,10 @@ class SimulatedReadonlyAdaptersContractTest {
     }
 
     @Test
-    void renderStatusRejectsUnsupportedVersion() {
-        RenderStatusAdapter adapter = RenderStatusAdapter.Impl.connected(new RenderHost("5.4.0", true));
+    void renderStatusIsWithheldWhenTheBoundContractOmitsTheCapability() {
+        RenderStatusAdapter adapter = RenderStatusAdapter.Impl.connected(new RenderHost(false));
         assertEquals(
-                SafeModeDiagnostic.Code.HOST_VERSION_UNSUPPORTED,
+                SafeModeDiagnostic.Code.CAPABILITY_UNAVAILABLE,
                 adapter.renderStatus().diagnostic().orElseThrow().code());
     }
 
@@ -51,14 +51,9 @@ class SimulatedReadonlyAdaptersContractTest {
     void renderStatusHostFailureBecomesSafeDiagnostic() {
         RenderStatusAdapter adapter = RenderStatusAdapter.Impl.connected(new RenderStatusAdapter.HostOperations() {
             @Override
-            public String hostVersion() {
+            public boolean supportsRenderStatusRead() {
                 throw new AdapterHostException(
                         SafeModeDiagnostic.Code.TIMEOUT, RenderStatusAdapter.CAPABILITY_ID, "timeout");
-            }
-
-            @Override
-            public boolean supportsRenderStatusRead() {
-                return true;
             }
 
             @Override
@@ -171,12 +166,7 @@ class SimulatedReadonlyAdaptersContractTest {
                 adapter.clipMasks().diagnostic().orElseThrow().code());
     }
 
-    private record RenderHost(String hostVersion, boolean supports) implements RenderStatusAdapter.HostOperations {
-        @Override
-        public String hostVersion() {
-            return hostVersion;
-        }
-
+    private record RenderHost(boolean supports) implements RenderStatusAdapter.HostOperations {
         @Override
         public boolean supportsRenderStatusRead() {
             return supports;

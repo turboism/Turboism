@@ -26,7 +26,10 @@ public record HostVerificationEvidence(
         Optional<Slice> boundingBoxOverlayButton,
         Optional<Slice> workspaceControl,
         Optional<Slice> statusBar,
-        Optional<Slice> autoBackup) {
+        Optional<Slice> autoBackup,
+        Optional<Slice> editorFileCommands,
+        Optional<Slice> controlAppearance,
+        Optional<Slice> externalAppIntegration) {
     /** Compatibility constructor for evidence created before the distinct Core artifact slice. */
     public HostVerificationEvidence(
             final Slice projectWorkspace,
@@ -47,6 +50,9 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -61,6 +67,9 @@ public record HostVerificationEvidence(
                 editorModel,
                 Optional.empty(),
                 mainToolbar,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -86,6 +95,9 @@ public record HostVerificationEvidence(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -101,6 +113,9 @@ public record HostVerificationEvidence(
         workspaceControl = Objects.requireNonNull(workspaceControl, "workspaceControl");
         statusBar = Objects.requireNonNull(statusBar, "statusBar");
         autoBackup = Objects.requireNonNull(autoBackup, "autoBackup");
+        editorFileCommands = Objects.requireNonNull(editorFileCommands, "editorFileCommands");
+        controlAppearance = Objects.requireNonNull(controlAppearance, "controlAppearance");
+        externalAppIntegration = Objects.requireNonNull(externalAppIntegration, "externalAppIntegration");
         if (clipMask.isPresent()) {
             requireSameHostArtifact(projectWorkspace, clipMask.orElseThrow());
         }
@@ -130,6 +145,15 @@ public record HostVerificationEvidence(
         }
         if (autoBackup.isPresent()) {
             requireSameHostArtifact(projectWorkspace, autoBackup.orElseThrow());
+        }
+        if (editorFileCommands.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, editorFileCommands.orElseThrow());
+        }
+        if (controlAppearance.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, controlAppearance.orElseThrow());
+        }
+        if (externalAppIntegration.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, externalAppIntegration.orElseThrow());
         }
     }
 
@@ -161,6 +185,9 @@ public record HostVerificationEvidence(
     public static HostVerificationEvidence projectOnly(final Slice projectWorkspace) {
         return new HostVerificationEvidence(
                 projectWorkspace,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -217,7 +244,10 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty(),
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -242,7 +272,10 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty(),
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -267,7 +300,10 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty(),
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -292,7 +328,10 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty(),
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -317,7 +356,10 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty(),
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -342,7 +384,10 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty(),
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -367,7 +412,10 @@ public record HostVerificationEvidence(
                 Optional.of(Objects.requireNonNull(slice, "boundingBoxOverlayButton")),
                 workspaceControl,
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty(),
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -392,7 +440,10 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 Optional.of(Objects.requireNonNull(slice, "workspaceControl")),
                 statusBar,
-                autoBackup);
+                autoBackup,
+                Optional.empty(),
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -417,7 +468,10 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 Optional.of(Objects.requireNonNull(statusBar, "statusBar")),
-                autoBackup);
+                autoBackup,
+                Optional.empty(),
+                controlAppearance,
+                externalAppIntegration);
     }
 
     /**
@@ -442,7 +496,97 @@ public record HostVerificationEvidence(
                 boundingBoxOverlayButton,
                 workspaceControl,
                 statusBar,
-                Optional.of(Objects.requireNonNull(autoBackupSlice, "autoBackup")));
+                Optional.of(Objects.requireNonNull(autoBackupSlice, "autoBackup")),
+                Optional.empty(),
+                controlAppearance,
+                externalAppIntegration);
+    }
+
+    /**
+     * Returns a copy that also carries the verified typed file-command slice.
+     *
+     * <p>The slice pins only the app-controller, view-context and document selectors that the
+     * typed file commands replay, so a host without the unrelated top-menu selectors still
+     * admits save and open.</p>
+     *
+     * @param slice the verified typed file-command slice
+     * @return a copy with the typed file-command slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingEditorFileCommands(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                Optional.of(Objects.requireNonNull(slice, "editorFileCommands")),
+                controlAppearance,
+                externalAppIntegration);
+    }
+
+    /**
+     * Returns a copy that also carries the verified native control-appearance slice.
+     *
+     * <p>The slice pins the version-specific member names of the native parameter and
+     * deformer rows. Palette filtering therefore reads the deformer node-source accessor
+     * name from this record instead of restating a version map in the UI layer.</p>
+     *
+     * @param slice the verified control-appearance slice
+     * @return a copy with the control-appearance slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingControlAppearance(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                Optional.of(Objects.requireNonNull(slice, "controlAppearance")),
+                externalAppIntegration);
+    }
+
+    /**
+     * Returns a copy that also carries the external-application integration slice.
+     *
+     * <p>The slice pins the {@code com/live2d/cubism/doc/webSocket/*} members the typed
+     * external-application commands replay. That package does not exist before Cubism 5.1.00,
+     * so binding it separately keeps a host without it from withdrawing the whole top menu.</p>
+     *
+     * @param slice the verified external-application integration slice
+     * @return a copy with the external-application integration slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingExternalAppIntegration(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                controlAppearance,
+                Optional.of(Objects.requireNonNull(slice, "externalAppIntegration")));
     }
 
     /**

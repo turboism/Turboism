@@ -104,6 +104,7 @@ final class HostConnectionBinding {
         coordinators.dynamicEditorCommands().connect(candidate.editorCommands());
         coordinators.editorUiLifecycle().connected(editorUiGeneration);
         bindParameterSurfaces(candidate);
+        bindControlAppearance(candidate);
     }
 
     /**
@@ -464,6 +465,18 @@ final class HostConnectionBinding {
         }
     }
 
+    private void bindControlAppearance(final HostAdapterConnection candidate) {
+        // Deformer filtering needs the record-pinned accessor only. A host without the
+        // control-appearance slice keeps every other palette binding alive.
+        try {
+            coordinators
+                    .paletteSurfaceCoordinator()
+                    .bindControlAppearanceResolver(candidate.controlAppearanceResolver());
+        } catch (IllegalStateException unavailable) {
+            coordinators.paletteSurfaceCoordinator().clearControlAppearanceResolver();
+        }
+    }
+
     /**
      * Adds the palette toolbar and filter providers the session itself supplies.
      *
@@ -526,6 +539,9 @@ final class HostConnectionBinding {
                         evidence.mainToolbar(),
                         evidence.embeddedPanel(),
                         evidence.topMenu(),
+                        evidence.editorFileCommands(),
+                        evidence.controlAppearance(),
+                        evidence.externalAppIntegration(),
                         evidence.boundingBoxOverlayButton(),
                         evidence.workspaceControl(),
                         evidence.statusBar(),

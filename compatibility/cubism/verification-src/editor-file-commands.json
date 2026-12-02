@@ -1,0 +1,442 @@
+{
+ "format": "turboism.verification-family/v1",
+ "family": "editor-file-commands",
+ "base": {
+  "format": "turboism.static.verification.record",
+  "schemaVersion": 1,
+  "adapterSliceId": "adapter.editor-ui.file-commands",
+  "capabilityIds": [
+   "cubism.editor-ui.file-commands"
+  ],
+  "evidenceType": "JAR_METADATA",
+  "owner": "runtime-editor-ui-file-commands-provider",
+  "status": "VERIFIED_STATIC",
+  "verifiedBy": "turboism-editor-ui-file-commands-static-verifier",
+  "safeMode": "Fail closed and keep typed file dispatch unavailable when the exact artifact identity, classloader identity, or the document, scene and app-controller selectors do not match.",
+  "capabilityConditions": {
+   "cubism.editor-ui.file-commands": [
+    "structure"
+   ]
+  }
+ },
+ "fieldRanges": [],
+ "artifactRanges": [],
+ "selectors": [
+  {
+   "base": {
+    "alias": "cubism.editor-command.file.app-controller.instance",
+    "kind": "method",
+    "ownerInternalName": "com/live2d/cubism/CEAppCtrl",
+    "memberName": "access$get_instance$cp",
+    "descriptor": "()Lcom/live2d/cubism/CEAppCtrl;",
+    "requiredAccessFlags": 9,
+    "forbiddenAccessFlags": 0,
+    "status": "VERIFIED_STATIC"
+   },
+   "keyOrder": [
+    "mappingId",
+    "alias",
+    "kind",
+    "ownerInternalName",
+    "memberName",
+    "descriptor",
+    "requiredAccessFlags",
+    "forbiddenAccessFlags",
+    "status"
+   ],
+   "versions": "5.0.00-",
+   "mappingId": [
+    {
+     "versions": "5.0.00-",
+     "id": "cubism.mapping.v5_3_02.editor_file_commands.01"
+    }
+   ]
+  },
+  {
+   "base": {
+    "alias": "cubism.editor-command.canvas.current-view-context",
+    "kind": "method",
+    "ownerInternalName": "com/live2d/cubism/CEAppCtrl",
+    "memberName": "getCurrentViewContext",
+    "descriptor": "()Lcom/live2d/cubism/view/context/CEViewContext;",
+    "requiredAccessFlags": 17,
+    "forbiddenAccessFlags": 8,
+    "status": "VERIFIED_STATIC"
+   },
+   "keyOrder": [
+    "mappingId",
+    "alias",
+    "kind",
+    "ownerInternalName",
+    "memberName",
+    "descriptor",
+    "requiredAccessFlags",
+    "forbiddenAccessFlags",
+    "status"
+   ],
+   "versions": "5.0.00-",
+   "mappingId": [
+    {
+     "versions": "5.0.00-",
+     "id": "cubism.mapping.v5_3_02.editor_file_commands.02"
+    }
+   ]
+  },
+  {
+   "base": {
+    "alias": "cubism.editor-command.canvas.modeling-view",
+    "kind": "class",
+    "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
+    "memberName": null,
+    "descriptor": null,
+    "requiredAccessFlags": 1,
+    "forbiddenAccessFlags": 8,
+    "status": "VERIFIED_STATIC"
+   },
+   "keyOrder": [
+    "mappingId",
+    "alias",
+    "kind",
+    "ownerInternalName",
+    "memberName",
+    "descriptor",
+    "requiredAccessFlags",
+    "forbiddenAccessFlags",
+    "status"
+   ],
+   "versions": "5.0.00-",
+   "mappingId": [
+    {
+     "versions": "5.0.00-",
+     "id": "cubism.mapping.v5_3_02.editor_file_commands.03"
+    }
+   ]
+  },
+  {
+   "base": {
+    "alias": "cubism.editor-command.canvas.modeling-doc",
+    "kind": "method",
+    "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
+    "memberName": "getDoc",
+    "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingDocument;",
+    "requiredAccessFlags": 1,
+    "forbiddenAccessFlags": 8,
+    "status": "VERIFIED_STATIC"
+   },
+   "keyOrder": [
+    "mappingId",
+    "alias",
+    "kind",
+    "ownerInternalName",
+    "memberName",
+    "descriptor",
+    "requiredAccessFlags",
+    "forbiddenAccessFlags",
+    "status"
+   ],
+   "versions": "5.0.00-",
+   "mappingId": [
+    {
+     "versions": "5.0.00-",
+     "id": "cubism.mapping.v5_3_02.editor_file_commands.04"
+    }
+   ]
+  },
+  {
+   "base": {
+    "alias": "cubism.editor-command.file.scene-document",
+    "kind": "class",
+    "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+    "memberName": null,
+    "descriptor": null,
+    "requiredAccessFlags": 1,
+    "forbiddenAccessFlags": 8,
+    "status": "VERIFIED_STATIC"
+   },
+   "keyOrder": [
+    "mappingId",
+    "alias",
+    "kind",
+    "ownerInternalName",
+    "memberName",
+    "descriptor",
+    "requiredAccessFlags",
+    "forbiddenAccessFlags",
+    "status"
+   ],
+   "versions": "5.0.00-",
+   "mappingId": [
+    {
+     "versions": "5.0.00-",
+     "id": "cubism.mapping.v5_3_02.editor_file_commands.05"
+    }
+   ]
+  },
+  {
+   "base": {
+    "alias": "cubism.editor-command.file.scene-content",
+    "kind": "method",
+    "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+    "memberName": "getAnimationContent",
+    "descriptor": "()Lcom/live2d/cubism/doc/animation/CAnimationFileContent;",
+    "requiredAccessFlags": 17,
+    "forbiddenAccessFlags": 8,
+    "status": "VERIFIED_STATIC"
+   },
+   "keyOrder": [
+    "mappingId",
+    "alias",
+    "kind",
+    "ownerInternalName",
+    "memberName",
+    "descriptor",
+    "requiredAccessFlags",
+    "forbiddenAccessFlags",
+    "status"
+   ],
+   "versions": "5.0.00-",
+   "mappingId": [
+    {
+     "versions": "5.0.00-",
+     "id": "cubism.mapping.v5_3_02.editor_file_commands.06"
+    }
+   ]
+  },
+  {
+   "base": {
+    "alias": "cubism.editor-command.file.save-scene",
+    "kind": "method",
+    "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimationFileContent",
+    "memberName": "saveDocument",
+    "descriptor": "(Ljava/io/File;Z)Z",
+    "requiredAccessFlags": 17,
+    "forbiddenAccessFlags": 8,
+    "status": "VERIFIED_STATIC"
+   },
+   "keyOrder": [
+    "mappingId",
+    "alias",
+    "kind",
+    "ownerInternalName",
+    "memberName",
+    "descriptor",
+    "requiredAccessFlags",
+    "forbiddenAccessFlags",
+    "status"
+   ],
+   "versions": "5.0.00-",
+   "mappingId": [
+    {
+     "versions": "5.0.00-",
+     "id": "cubism.mapping.v5_3_02.editor_file_commands.07"
+    }
+   ]
+  },
+  {
+   "base": {
+    "alias": "cubism.editor-command.file.save-model",
+    "kind": "method",
+    "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingDocument",
+    "memberName": "saveDocument",
+    "descriptor": "(Ljava/io/File;Z)Z",
+    "requiredAccessFlags": 17,
+    "forbiddenAccessFlags": 8,
+    "status": "VERIFIED_STATIC"
+   },
+   "keyOrder": [
+    "mappingId",
+    "alias",
+    "kind",
+    "ownerInternalName",
+    "memberName",
+    "descriptor",
+    "requiredAccessFlags",
+    "forbiddenAccessFlags",
+    "status"
+   ],
+   "versions": "5.0.00-",
+   "mappingId": [
+    {
+     "versions": "5.0.00-",
+     "id": "cubism.mapping.v5_3_02.editor_file_commands.08"
+    }
+   ]
+  },
+  {
+   "base": {
+    "alias": "cubism.editor-command.file.open-model",
+    "kind": "method",
+    "ownerInternalName": "com/live2d/cubism/CEAppCtrl",
+    "memberName": "command_open",
+    "descriptor": "(Ljava/io/File;Z)V",
+    "requiredAccessFlags": 1,
+    "forbiddenAccessFlags": 8,
+    "status": "VERIFIED_STATIC"
+   },
+   "keyOrder": [
+    "mappingId",
+    "alias",
+    "kind",
+    "ownerInternalName",
+    "memberName",
+    "descriptor",
+    "requiredAccessFlags",
+    "forbiddenAccessFlags",
+    "status"
+   ],
+   "versions": "5.0.00-",
+   "mappingId": [
+    {
+     "versions": "5.0.00-",
+     "id": "cubism.mapping.v5_3_02.editor_file_commands.09"
+    }
+   ]
+  },
+  {
+   "base": {
+    "alias": "cubism.editor-command.canvas.model-source",
+    "kind": "method",
+    "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingDocument",
+    "memberName": "getModelSource",
+    "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;",
+    "requiredAccessFlags": 17,
+    "forbiddenAccessFlags": 8,
+    "status": "VERIFIED_STATIC"
+   },
+   "keyOrder": [
+    "mappingId",
+    "alias",
+    "kind",
+    "ownerInternalName",
+    "memberName",
+    "descriptor",
+    "requiredAccessFlags",
+    "forbiddenAccessFlags",
+    "status"
+   ],
+   "versions": "5.0.00-",
+   "mappingId": [
+    {
+     "versions": "5.0.00-",
+     "id": "cubism.mapping.v5_3_02.editor_file_commands.10"
+    }
+   ]
+  }
+ ],
+ "selectorOrder": [
+  {
+   "versions": "5.0.00-",
+   "value": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ]
+  }
+ ],
+ "layouts": [
+  {
+   "versions": "5.0.00-",
+   "value": {
+    "keyOrder": [
+     "format",
+     "schemaVersion",
+     "verificationId",
+     "adapterSliceId",
+     "capabilityIds",
+     "cubismVersion",
+     "profileId",
+     "artifact",
+     "evidenceType",
+     "evidencePath",
+     "owner",
+     "status",
+     "verifiedBy",
+     "verifiedAt",
+     "safeMode",
+     "selectors",
+     "capabilityConditions"
+    ],
+    "artifactKeyOrder": [
+     "name",
+     "size",
+     "sha256"
+    ],
+    "indent": 2,
+    "fieldStyle": {},
+    "duplicateValues": {}
+   }
+  }
+ ],
+ "releases": {
+  "5.0.00": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.0.01": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.0.02": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.0.03": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.0.04": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.0.05": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.0.06": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.1.00": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.1.01": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.1.02": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.1.03": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.2.00": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.2.01": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.2.02": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.2.03": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.3.00": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.3.01": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.3.02": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.3.03": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.3.04": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  },
+  "5.3.05": {
+   "verifiedAt": "2026-12-01T00:00:00Z"
+  }
+ }
+}

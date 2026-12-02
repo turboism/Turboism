@@ -192,17 +192,18 @@ final class KernelRuntimeLauncher {
                 extractContract(home, resolution, "ui-main-toolbar"),
                 extractContract(home, resolution, "ui-embedded-panel"),
                 extractContract(home, resolution, "ui-top-menu"),
+                extractContract(home, resolution, "editor-file-commands"),
+                // Palette filtering reads native member names from the control-appearance record.
+                extractContract(home, resolution, "ui-control-appearance"),
+                // The typed external-application commands own the WebSocket selectors.
+                extractContract(home, resolution, "integration-external-app"),
                 extractContract(home, resolution, "ui-bounding-box-overlay"),
                 Optional.ofNullable(extractContract(home, resolution, "ui-status-bar")),
                 Optional.ofNullable(extractContract(home, resolution, "clipmask")),
                 extractContract(home, resolution, "autobackup"),
-                // The protected-export slice is pinned for the same exact reviewed builds as the
-                // export-settings hook; the same gate also selects its orchestration record.
-                Optional.ofNullable(
-                        ExportSettingsHookContributor.runtimeAdmitted(
-                                        resolved.profile(), resolved.fullRuntimeAdmission())
-                                ? extract(home, "cubism-" + resolved.profile() + "-protected-export.json")
-                                : null),
+                // The protected-export record supplies the export-settings hook's chooser-redirect
+                // seam; the bound slice contract decides whether this host carries it.
+                Optional.ofNullable(extractContract(home, resolution, "protected-export")),
                 resolved.host().artifact(),
                 resolved.coreArtifact(),
                 resolved.host().classLoader(),

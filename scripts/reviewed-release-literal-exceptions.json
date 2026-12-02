@@ -7,22 +7,6 @@
       "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/selector/EditorModelInstanceReadSelectorContract.java: RenderType.ONION_SKIN_FOR_MODELING enum member is absent on these exact jars (verified via javap on every 5.0.x/5.1.x/5.2.x reference); the member first appears on 5.3.00."
     },
     {
-      "path": "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java",
-      "evidence": "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java: Literal version table derived from verification records; the set names the reviewed versions this surface admits."
-    },
-    {
-      "path": "runtime/src/main/java/dev/turboism/adapter/cubism/filechooser/FileChooserHistoryHostProfile.java",
-      "evidence": "runtime/src/main/java/dev/turboism/adapter/cubism/filechooser/FileChooserHistoryHostProfile.java: Task-scoped host profile pin for the exact-host file-chooser validation lane."
-    },
-    {
-      "path": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/uniform/UniformLocationLifecycleTransformer.java",
-      "evidence": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/uniform/UniformLocationLifecycleTransformer.java: Optimization target pin table derived from verification records; the transform is admitted on exactly these reviewed versions."
-    },
-    {
-      "path": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/image/AtlasTileBboxTarget.java",
-      "evidence": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/image/AtlasTileBboxTarget.java: Optimization target pin table derived from verification records; the transform is admitted on exactly these reviewed versions."
-    },
-    {
       "path": "runtime/src/main/java/dev/turboism/mapping/verification/EditorModelRuntimeScope.java",
       "evidence": "runtime/src/main/java/dev/turboism/mapping/verification/EditorModelRuntimeScope.java: Selects the optional 5.3.03 validation-candidate runtime scope; not an admission set (see monotonicity exception)."
     },
@@ -103,21 +87,8 @@
       "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/WorkspaceControlVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
     },
     {
-      "kind": "file",
-      "path": "runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedTypedEditorCommandOperations.java",
-      "versions": [
-        "5.3.03"
-      ],
-      "evidence": "CMO3 OPEN deliberately exact-gated to 5.3.03: verification-src/ui-top-menu.json open-model selector plus native task-copy persistence evidence in capability audit section 48. SAVE_AS and other typed commands retain their own gates; do not infer later-version OPEN support."
-    },
-    {
-      "kind": "collection",
-      "path": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpDocumentFileDomain.java",
-      "versions": [
-        "5.3.03"
-      ],
-      "count": 1,
-      "evidence": "The single OPEN_ADMITTED_VERSIONS list describes authorized_cmo3_open admission: exact 5.3.03 native selector and independent runtime gate, no PSD or later-version claim. See capability audit section 48 and verified OPEN implementation."
+      "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorFileCommandsVerificationManifest.java",
+      "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorFileCommandsVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
     },
     {
       "kind": "file",
@@ -133,6 +104,10 @@
       "versions": [
         "5.3.03"
       ]
+    },
+    {
+      "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ExternalAppIntegrationVerificationManifest.java",
+      "evidence": "javap and jar listing on every reviewed jar: package com/live2d/cubism/doc/webSocket holds zero classes on 5.0.00-5.0.06 and first appears on 5.1.00, so the typed external-application manifest pins 5.1.00-5.3.05 and no range can name the absent releases."
     }
   ]
 }

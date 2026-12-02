@@ -12,7 +12,6 @@ final class McpDocumentFileDomain {
     static final String OPEN = "turboism.documents.open";
     static final String RESULT = "turboism.documents.file_result";
     static final int MAX_OPERATIONS = 128;
-    private static final List<String> OPEN_ADMITTED_VERSIONS = List.of("5.3.03");
     private final EditorCommandService commands;
     private final McpFileGrantDomain grants;
     private final McpExecutionBridge execution;
@@ -62,17 +61,12 @@ final class McpDocumentFileDomain {
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.UI_THREAD,
                 false,
-                McpVersionSupport.exact(
+                McpVersionSupport.forFileCommand(
                         "cubism.editor-ui.top-menu",
-                        OPEN_ADMITTED_VERSIONS,
-                        List.of(
-                                McpVersionSupport.OperationSupport.available(
-                                        "authorized_cmo3_open",
-                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                                        false,
-                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                        OPEN_ADMITTED_VERSIONS,
-                                        "Typed READ grant dispatch; no close/reopen, fresh document, or file-content identity proof."))),
+                        EditorFileCommand.OPEN,
+                        "authorized_cmo3_open",
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        "Typed READ grant dispatch; no close/reopen, fresh document, or file-content identity proof."),
                 execution,
                 args -> rawOpen(args));
         open = open.withPublicHandler(args -> save(args, EditorFileCommand.OPEN));

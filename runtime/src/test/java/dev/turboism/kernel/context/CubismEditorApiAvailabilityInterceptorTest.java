@@ -150,6 +150,85 @@ class CubismEditorApiAvailabilityInterceptorTest {
     }
 
     @Test
+    void fileCommandsNeedTheFileCommandSliceWhileMenuCommandsNeedTheTopMenuSlice() {
+        final AtomicReference<Optional<String>> version = new AtomicReference<>(Optional.of("5.0.06"));
+        final AtomicReference<Set<String>> capabilities =
+                new AtomicReference<>(Set.of("cubism.editor-ui.file-commands"));
+        final AtomicInteger fileCalls = new AtomicInteger();
+        final var delegate = (dev.turboism.sdk.cubism.command.EditorCommandService) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {dev.turboism.sdk.cubism.command.EditorCommandService.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isAvailable" -> true;
+                    case "available" -> Set.of();
+                    case "execute" -> {
+                        if (args[0] instanceof dev.turboism.sdk.cubism.command.EditorFileCommandRequest request) {
+                            fileCalls.incrementAndGet();
+                            yield new dev.turboism.sdk.cubism.command.EditorCommandResult(
+                                    dev.turboism.sdk.cubism.command.EditorCommandResult.Status.EXECUTED,
+                                    request.commandId());
+                        }
+                        throw new AssertionError("menu dispatch must stay refused on a 5.0 host");
+                    }
+                    default -> throw new AssertionError("Unexpected delegate call: " + method);
+                });
+        final var service = new CubismEditorApiAvailabilityInterceptor(version::get, capabilities::get)
+                .wrapForTesting(delegate, dev.turboism.sdk.cubism.command.EditorCommandService.class);
+        final var request = new dev.turboism.sdk.cubism.command.EditorFileCommandRequest(
+                dev.turboism.sdk.cubism.command.EditorFileCommand.OPEN,
+                readableHandle(),
+                dev.turboism.sdk.cubism.command.EditorOverwritePolicy.REJECT_EXISTING);
+
+        // A 5.0 host carries the file-command slice and no top-menu slice.
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorCommandResult.Status.EXECUTED,
+                service.execute(request).status());
+        assertEquals(1, fileCalls.get());
+        assertThrows(CubismEditorApiUnavailableException.class, service::available);
+        assertTrue(service.isAvailable(), "liveness reports backend presence, not a slice");
+
+        // The same host without the file-command slice refuses the file method.
+        capabilities.set(Set.of("cubism.editor-ui.top-menu"));
+        assertThrows(CubismEditorApiUnavailableException.class, () -> service.execute(request));
+        assertEquals(1, fileCalls.get());
+    }
+
+    private static dev.turboism.sdk.ui.UserFileHandle readableHandle() {
+        return new dev.turboism.sdk.ui.UserFileHandle() {
+            @Override
+            public String id() {
+                return "grant";
+            }
+
+            @Override
+            public String displayName() {
+                return "fixture.cmo3";
+            }
+
+            @Override
+            public dev.turboism.sdk.ui.UserFileMode mode() {
+                return dev.turboism.sdk.ui.UserFileMode.READ;
+            }
+
+            @Override
+            public dev.turboism.sdk.ui.UserFileLifetime lifetime() {
+                return dev.turboism.sdk.ui.UserFileLifetime.UNTIL_DISABLE;
+            }
+
+            @Override
+            public dev.turboism.sdk.ui.UserFileHandleState state() {
+                return dev.turboism.sdk.ui.UserFileHandleState.ACTIVE;
+            }
+
+            @Override
+            public void revoke() {}
+
+            @Override
+            public void close() {}
+        };
+    }
+
+    @Test
     void immutableAvailabilityResolutionIsReusedButActiveVersionIsAlwaysRechecked() throws Exception {
         final var method = Example.class.getMethod("only5302");
         assertSame(CubismEditorAvailabilityResolver.resolve(method), CubismEditorAvailabilityResolver.resolve(method));

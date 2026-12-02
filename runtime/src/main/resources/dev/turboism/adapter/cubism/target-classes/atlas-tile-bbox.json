@@ -1,0 +1,52 @@
+{
+  "default": [
+    "com/live2d/util/f/g"
+  ],
+  "overrides": {
+    "5.0.00": [
+      "com/live2d/util/d/g"
+    ],
+    "5.0.01": [
+      "com/live2d/util/d/g"
+    ],
+    "5.0.02": [
+      "com/live2d/util/d/g"
+    ],
+    "5.0.03": [
+      "com/live2d/util/e/g"
+    ],
+    "5.0.04": [
+      "com/live2d/util/e/g"
+    ],
+    "5.0.05": [
+      "com/live2d/util/e/g"
+    ],
+    "5.0.06": [
+      "com/live2d/util/e/g"
+    ],
+    "5.1.00": [
+      "com/live2d/util/e/g"
+    ],
+    "5.1.01": [
+      "com/live2d/util/e/g"
+    ],
+    "5.1.02": [
+      "com/live2d/util/e/g"
+    ],
+    "5.1.03": [
+      "com/live2d/util/e/g"
+    ],
+    "5.2.00": [
+      "com/live2d/util/e/g"
+    ],
+    "5.2.01": [
+      "com/live2d/util/e/g"
+    ],
+    "5.2.02": [
+      "com/live2d/util/e/g"
+    ],
+    "5.2.03": [
+      "com/live2d/util/e/g"
+    ]
+  }
+}

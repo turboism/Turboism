@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 /**
  * Default {@link ThemeStatusAdapter}: either a live host binding or a permanent safe mode.
  *
- * <p>A read is served only when the host version is in scope for
+ * <p>A read is served only when the bound contract admitted
  * {@link ThemeStatusAdapter#CAPABILITY_ID} and the host reports theme-status reads as supported.
  * Host failures are converted to diagnostics rather than propagated, so callers never see a host
  * exception.</p>
@@ -24,8 +24,7 @@ public final class ThemeStatusAdapterImpl implements ThemeStatusAdapter {
 
     /**
      * @param host live theme-status host operations
-     * @return an adapter bound to the given host, still subject to per-call version and capability
-     *     gating
+     * @return an adapter bound to the given host, still subject to per-call capability gating
      * @throws NullPointerException if {@code host} is null
      */
     public static ThemeStatusAdapter connected(final HostOperations host) {
@@ -47,11 +46,6 @@ public final class ThemeStatusAdapterImpl implements ThemeStatusAdapter {
 
     private AdapterResult<Optional<ThemeStatusSnapshot>> callIfSupported(final HostOperations operations) {
         try {
-            final Optional<SafeModeDiagnostic> versionDiagnostic =
-                    HostUiVersionCheck.diagnosticFor(CAPABILITY_ID, operations.hostVersion());
-            if (versionDiagnostic.isPresent()) {
-                return AdapterResult.unavailable(versionDiagnostic.orElseThrow());
-            }
             if (!operations.supportsThemeStatusRead()) {
                 return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(CAPABILITY_ID));
             }

@@ -25,9 +25,6 @@ import java.util.function.Consumer;
  */
 final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
 
-    /** Exact Cubism releases whose reviewed artifacts carry an auto-mesh funnel profile. */
-    static final Set<String> SUPPORTED_CUBISM_VERSIONS = Set.copyOf(AutoMeshHostProfile.supportedHostVersions());
-
     static final String MODELING_FUNNEL_OWNER_ALIAS = AutoMeshHostProfile.MODELING_FUNNEL_OWNER_ALIAS;
     static final String MODELING_FUNNEL_ALIAS = AutoMeshHostProfile.MODELING_FUNNEL_ALIAS;
     static final String MESH_EDITOR_FUNNEL_OWNER_ALIAS = AutoMeshHostProfile.MESH_EDITOR_FUNNEL_OWNER_ALIAS;
@@ -47,12 +44,15 @@ final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
     /**
      * Builds the production installer from a reviewed host profile.
      *
+     * <p>The reviewed profile table is the admission authority: a version without a funnel
+     * profile is refused here, so an unreviewed build never reaches the transformers.</p>
+     *
      * @param instrumentation JVM instrumentation of the running Editor
      * @param profile reviewed selectors for the loaded host artifact
      * @param handler runtime dispatch policy the guarded funnels report to
      * @param diagnostics receives every refusal and every swallowed policy failure
      * @param hostClassLoader loader that owns the host funnel classes
-     * @throws IllegalArgumentException if the profile is not an exact supported release
+     * @throws IllegalArgumentException if the profile is not a reviewed funnel profile
      */
     VerifiedAutoMeshHookInstaller(
             final Instrumentation instrumentation,
@@ -66,7 +66,7 @@ final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         if (!supportsExactCubismVersion(requested.hostVersion())) {
-            throw new IllegalArgumentException("auto mesh guard requires exact Cubism " + SUPPORTED_CUBISM_VERSIONS);
+            throw new IllegalArgumentException("auto mesh guard requires a reviewed funnel profile");
         }
         final List<ClassFileTransformer> transformers = new ArrayList<>();
         transformers.add(transformerFor(requested, requested.modelingFunnelOwner(), requested.modelingFunnel()));
@@ -96,7 +96,8 @@ final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
     }
 
     static boolean supportsExactCubismVersion(final String version) {
-        return version != null && SUPPORTED_CUBISM_VERSIONS.contains(version);
+        return version != null
+                && AutoMeshHostProfile.forReviewedVersion(version).isPresent();
     }
 
     /**

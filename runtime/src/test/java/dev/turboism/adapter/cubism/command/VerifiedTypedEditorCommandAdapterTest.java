@@ -185,7 +185,7 @@ class VerifiedTypedEditorCommandAdapterTest {
     @Test
     void executesExternalAppSettingAndPersistsRemoteFlag() {
         FakeHost host = new FakeHost();
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = host.adapterWithExternalApp("5.3.02");
 
         EditorCommandResult result = adapter.execute(new EditorExternalAppSettingsRequest(22033, true));
 
@@ -200,7 +200,7 @@ class VerifiedTypedEditorCommandAdapterTest {
     void externalAppSettingFailsClosedWhileTheServerIsConnected() {
         FakeHost host = new FakeHost();
         host.webSocket.instance.connected = true;
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = host.adapterWithExternalApp("5.3.02");
 
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
@@ -254,7 +254,7 @@ class VerifiedTypedEditorCommandAdapterTest {
             case "startFailure" -> host.failOnStart = true;
             default -> throw new IllegalArgumentException(injectedFailure);
         }
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = host.adapterWithExternalApp("5.3.02");
 
         EditorCommandResult result = adapter.execute(new EditorExternalAppSettingsRequest(22034, true));
 
@@ -341,7 +341,7 @@ class VerifiedTypedEditorCommandAdapterTest {
             case "portRestoreFailure" -> host.failOnRestorePort = true;
             default -> throw new IllegalArgumentException(injectedFailure);
         }
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = host.adapterWithExternalApp("5.3.02");
 
         EditorCommandResult result = adapter.execute(new EditorExternalAppSettingsRequest(22034, true));
 
@@ -407,16 +407,30 @@ class VerifiedTypedEditorCommandAdapterTest {
     }
 
     @Test
-    void externalAppSettingFailsBeforeMutationWhenAStopSelectorIsAbsent() {
+    void externalAppSettingFailsClosedWhenTheSliceOmitsASelector() {
         FakeHost host = new FakeHost();
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
-                host.resolver("5.3.02", true, "cubism.editor-command.external-app.stop"));
+        VerifiedEditorCommandAdapter adapter =
+                host.adapterWithExternalApp("5.3.02", "cubism.editor-command.external-app.stop");
 
         EditorCommandResult result = adapter.execute(new EditorExternalAppSettingsRequest(22034, true));
 
-        assertEquals(EditorCommandResult.Status.FAILED, result.status(), "pre-flight failure must fail closed");
+        assertEquals(EditorCommandResult.Status.UNAVAILABLE, result.status(), "an incomplete slice must not run");
         assertEquals(22033, host.webSocket.instance.port, "no port mutation before the pre-flight resolution");
         assertFalse(host.webSocket.instance.started, "no server start before the pre-flight resolution");
+    }
+
+    @Test
+    void externalAppSettingStaysUnavailableWithoutTheExternalAppSlice() {
+        FakeHost host = new FakeHost();
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+
+        EditorCommandResult result = adapter.execute(new EditorExternalAppSettingsRequest(22034, true));
+
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                result.status(),
+                "the command belongs to the external-application slice, not the top menu");
+        assertEquals(22033, host.webSocket.instance.port, "no port mutation without the slice");
     }
 
     @Test
@@ -438,19 +452,53 @@ class VerifiedTypedEditorCommandAdapterTest {
     }
 
     @Test
-    void openFailsClosedAsUnavailable() throws Exception {
-        Path model = temporary.resolve("model.cmo3");
-        Files.writeString(model, "fixture");
+    void openIsAdmittedOnEveryReviewedRelease() throws Exception {
+        for (String version : List.of("5.0.00", "5.1.02", "5.2.03", "5.3.05")) {
+            Path model = Files.writeString(temporary.resolve("model-" + version + ".cmo3"), "fixture");
+            FakeHost host = new FakeHost();
+            VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver(version));
+
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    adapter.execute(new ResolvedEditorFileCommand(
+                                    EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
+                            .status(),
+                    "the file-command record pins the first-open selector on " + version);
+            assertEquals(List.of(model.toFile()), host.fileOps.opened);
+        }
+    }
+
+    @Test
+    void openWithoutItsRecordedSelectorIsUnavailableAndNeverThrows() throws Exception {
+        Path model = Files.writeString(temporary.resolve("unrecorded.cmo3"), "fixture");
         FakeHost host = new FakeHost();
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
+                host.resolver("5.3.03", true, "cubism.editor-command.file.open-model"));
 
         assertEquals(
                 EditorCommandResult.Status.UNAVAILABLE,
                 adapter.execute(new ResolvedEditorFileCommand(
                                 EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
                         .status(),
-                "OPEN is not admitted: its first-open behavior is not fully verified on the exact host");
-        assertTrue(host.fileOps.opened.isEmpty(), "no host mutation for the unadmitted OPEN");
+                "an alias the verified plan does not carry closes the command instead of failing");
+        assertTrue(host.fileOps.opened.isEmpty(), "no host mutation for an unresolvable alias");
+    }
+
+    @Test
+    void fileCommandsUseTheFileCommandRecordNotTheTopMenuRecord() throws Exception {
+        // A host whose top-menu record was refused still saves and opens: the file commands bind
+        // the dedicated record, which pins only the app-controller and document selectors.
+        Path model = Files.writeString(temporary.resolve("split.cmo3"), "fixture");
+        FakeHost host = new FakeHost();
+        VerifiedEditorCommandAdapter adapter =
+                new VerifiedEditorCommandAdapter(null, host.resolver("5.0.00"), host.resolver("5.0.00"));
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
+                        .status());
+        assertEquals(Set.of(), adapter.available(), "menu commands stay unavailable without the top-menu record");
     }
 
     @Test
@@ -478,14 +526,6 @@ class VerifiedTypedEditorCommandAdapterTest {
                                 EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
                         .status());
         assertEquals(1, host.fileOps.opened.size());
-        assertEquals(
-                EditorCommandResult.Status.FAILED,
-                new VerifiedEditorCommandAdapter(host.resolver("5.3.03", true, "cubism.editor-command.file.open-model"))
-                        .execute(new ResolvedEditorFileCommand(
-                                EditorFileCommand.OPEN,
-                                psd.resolveSibling("missing.cmo3"),
-                                EditorOverwritePolicy.REJECT_EXISTING))
-                        .status());
     }
 
     @Test
@@ -657,21 +697,20 @@ class VerifiedTypedEditorCommandAdapterTest {
     }
 
     @Test
-    void unimplementedFileCommandsRemainUnavailable() throws Exception {
+    void commandsWithoutARecordedSelectorAreNeverAdvertised() throws Exception {
         Path target = temporary.resolve("out.csv");
         FakeHost host = new FakeHost();
-        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.02"));
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.03"));
 
-        assertEquals(
-                EditorCommandResult.Status.UNAVAILABLE,
-                adapter.execute(new ResolvedEditorFileCommand(
-                                EditorFileCommand.CSV_EXPORT_MODEL_IDS, target, EditorOverwritePolicy.REJECT_EXISTING))
-                        .status());
-        assertEquals(
-                EditorCommandResult.Status.UNAVAILABLE,
-                adapter.execute(new ResolvedEditorFileCommand(
-                                EditorFileCommand.OPEN, target, EditorOverwritePolicy.REJECT_EXISTING))
-                        .status());
+        for (EditorFileCommand command :
+                List.of(EditorFileCommand.CSV_EXPORT_MODEL_IDS, EditorFileCommand.EXPORT_MOTION)) {
+            assertEquals(
+                    EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                    adapter.execute(new ResolvedEditorFileCommand(
+                                    command, target, EditorOverwritePolicy.REJECT_EXISTING))
+                            .status(),
+                    "no verification record resolves this command on any release: " + command);
+        }
     }
 
     private UserFileHandle handle(final Path path, final UserFileMode mode) {
@@ -787,8 +826,48 @@ class VerifiedTypedEditorCommandAdapterTest {
             };
         }
 
+        private static final java.util.List<String> EXTERNAL_APP_ALIASES = java.util.List.of(
+                "cubism.editor-command.external-app.companion",
+                "cubism.editor-command.external-app.connected",
+                "cubism.editor-command.external-app.get-port",
+                "cubism.editor-command.external-app.get-remote",
+                "cubism.editor-command.external-app.instance",
+                "cubism.editor-command.external-app.manager",
+                "cubism.editor-command.external-app.set-port",
+                "cubism.editor-command.external-app.set-remote",
+                "cubism.editor-command.external-app.start",
+                "cubism.editor-command.external-app.stop");
+
         VerifiedMemberResolver resolver(final String version) {
             return resolver(version, true);
+        }
+
+        /**
+         * The external-application slice's own plan. The runtime binds it separately, so the
+         * typed external-app command only runs when this record admits every WebSocket selector.
+         */
+        VerifiedMemberResolver externalAppResolver(final String version, final String... dropAliases) {
+            final VerifiedMemberResolver full = resolver(version);
+            final java.util.Set<String> dropped = java.util.Set.of(dropAliases);
+            final java.util.List<StaticSelector> selectors = EXTERNAL_APP_ALIASES.stream()
+                    .filter(alias -> !dropped.contains(alias))
+                    .map(full::verifiedSelector)
+                    .toList();
+            return TestVerifiedResolvers.create(
+                    version,
+                    dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest.ADAPTER_SLICE_ID,
+                    java.util.Set.of(
+                            dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest.CAPABILITY_ID),
+                    selectors,
+                    FakeHost.class.getClassLoader());
+        }
+
+        /** Adapter whose external-application slice is bound to its own record. */
+        VerifiedEditorCommandAdapter adapterWithExternalApp(
+                final String version, final String... droppedExternalAliases) {
+            final VerifiedMemberResolver menu = resolver(version);
+            return new VerifiedEditorCommandAdapter(
+                    menu, menu, null, externalAppResolver(version, droppedExternalAliases));
         }
 
         VerifiedMemberResolver resolver(final String version, final boolean typed) {
@@ -800,6 +879,14 @@ class VerifiedTypedEditorCommandAdapterTest {
             String host = internal(FakeApp.class);
             selectors.add(StaticSelector.staticMethod(
                     "cubism.ui-top-menu.app-controller.instance",
+                    host,
+                    "instance",
+                    "()L" + host + ";",
+                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            // The typed file commands bind the dedicated file-command record, which pins the same
+            // app-controller instance under its own alias.
+            selectors.add(StaticSelector.staticMethod(
+                    "cubism.editor-command.file.app-controller.instance",
                     host,
                     "instance",
                     "()L" + host + ";",

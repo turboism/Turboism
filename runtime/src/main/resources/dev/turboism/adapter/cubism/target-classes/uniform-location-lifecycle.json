@@ -66,5 +66,53 @@
       "com/live2d/graphics3d/shader/A",
       "com/live2d/graphics3d/shader/GShader"
     ]
+  },
+  "values": {
+    "default": {
+      "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+      "errorOwner": "com/live2d/graphics3d/shader/w"
+    },
+    "overrides": {
+      "5.2.00": {
+        "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+        "errorOwner": "com/live2d/graphics3d/shader/y"
+      },
+      "5.2.01": {
+        "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+        "errorOwner": "com/live2d/graphics3d/shader/y"
+      },
+      "5.2.02": {
+        "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+        "errorOwner": "com/live2d/graphics3d/shader/y"
+      },
+      "5.2.03": {
+        "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+        "errorOwner": "com/live2d/graphics3d/shader/y"
+      },
+      "5.3.00": {
+        "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+        "errorOwner": "com/live2d/graphics3d/shader/A"
+      },
+      "5.3.01": {
+        "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+        "errorOwner": "com/live2d/graphics3d/shader/A"
+      },
+      "5.3.02": {
+        "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+        "errorOwner": "com/live2d/graphics3d/shader/A"
+      },
+      "5.3.03": {
+        "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+        "errorOwner": "com/live2d/graphics3d/shader/A"
+      },
+      "5.3.04": {
+        "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+        "errorOwner": "com/live2d/graphics3d/shader/A"
+      },
+      "5.3.05": {
+        "frameOwner": "com/live2d/cubism/view/gl/SGFramework/g",
+        "errorOwner": "com/live2d/graphics3d/shader/A"
+      }
+    }
   }
 }

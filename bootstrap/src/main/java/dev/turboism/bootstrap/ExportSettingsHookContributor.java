@@ -5,7 +5,6 @@ import dev.turboism.exportsettings.ExportSettingsHostProfile;
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
 import dev.turboism.kernel.KernelRuntime;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 
 /**
  * Declarative contributor for the verified export-settings hook and its
@@ -39,30 +38,29 @@ final class ExportSettingsHookContributor implements HookContributor {
     }
 
     /**
-     * Export-settings admission: the ordinary reviewed-runtime gate plus this hook's own exact
-     * release requirement.
+     * Export-settings admission: the ordinary reviewed-runtime gate plus the
+     * protected-export slice the bound contract admitted.
      *
-     * <p>The shared gate admits every reviewed build, but the export-settings selectors are only
-     * pinned for the exact reviewed 5.1.00–5.3.05 builds. Narrowing here keeps the
-     * gate and the capability in agreement, so an admitted-but-unsupported build never even
-     * attempts installation.</p>
+     * <p>The shared gate admits every reviewed build, while the export-settings and
+     * chooser-redirect selectors exist only on the builds the protected-export record
+     * covers. That record declares the window, so the contract answers it and this hook
+     * no longer restates a version range that could disagree.</p>
      */
     @Override
     public boolean admitted(final HookEnvironment environment) {
-        return runtimeAdmitted(environment.profile(), environment.fullRuntimeAdmission());
-    }
-
-    static boolean runtimeAdmitted(final String profile, final boolean fullRuntimeAdmission) {
-        return fullRuntimeAdmission
-                && ReviewedHostArtifacts.admitsFullRuntime(profile)
-                && ExportSettingsHostProfile.supportedHostVersions().contains(profile);
+        return environment.ordinaryReviewedRuntimeAdmitted()
+                && environment.sliceAdmitted(ProtectedExportChooserProfile.ADAPTER_SLICE_ID);
     }
 
     @Override
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
         final KernelRuntime runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
-        final var profile = ExportSettingsHostProfile.forArtifact(HostArtifactDigest.cached(host.artifact()))
+        final var profile = environment
+                .hostProfile(
+                        HostArtifactDigest.cached(host.artifact()),
+                        ExportSettingsHostProfile::forArtifact,
+                        ExportSettingsHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported export-settings host artifact"));
         final VerifiedExportSettingsHookInstaller installer = VerifiedExportSettingsHookInstaller.fromHostProfile(
                 environment.instrumentation(), profile, runtime.exportSettingsAuthority(), host.classLoader());
@@ -94,12 +92,28 @@ final class ExportSettingsHookContributor implements HookContributor {
      * the bytecode seam on {@code com/live2d/cubism/doc/model/exporter/b}. Failure degrades to
      * checked-always-reject: the authority keeps serving the dialog hook and every armed attempt
      * is refused because the staging redirect cannot be proven.</p>
+     *
+     * <p>The seam is skipped unless the bound contract granted the orchestration capability: a
+     * compatibility binding that did not reach its declared generation carries structural
+     * evidence only, so the redirect would run without the contract it belongs to.</p>
      */
     private static VerifiedProtectedExportHookInstaller installProtectedExportChooserHook(
             final HookEnvironment environment, final KernelRuntime runtime, final HostClassLocator.LocatedHost host) {
+        if (!environment.capabilityAdmitted(
+                ProtectedExportChooserProfile.ADAPTER_SLICE_ID, ProtectedExportChooserProfile.CAPABILITY_ID)) {
+            runtime.warn(
+                    "bootstrap",
+                    "Turboism protected-export chooser redirect unavailable; the bound contract withheld its "
+                            + "orchestration capability");
+            return null;
+        }
         VerifiedProtectedExportHookInstaller installer = null;
         try {
-            final var profile = ProtectedExportChooserProfile.forArtifact(HostArtifactDigest.cached(host.artifact()))
+            final var profile = environment
+                    .hostProfile(
+                            HostArtifactDigest.cached(host.artifact()),
+                            ProtectedExportChooserProfile::forArtifact,
+                            ProtectedExportChooserProfile::forReviewedVersion)
                     .orElseThrow(() -> new IllegalStateException("Unsupported protected-export chooser host artifact"));
             installer = VerifiedProtectedExportHookInstaller.fromHostProfile(
                     environment.instrumentation(), profile, host.classLoader());

@@ -22,32 +22,84 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
     private static final String MENU_BAR_SWING = "cubism.ui-top-menu.menu-bar.swing";
 
     private final VerifiedMemberResolver resolver;
+    private final VerifiedMemberResolver fileCommandResolver;
     private final Set<EditorCommand> supported;
     private final VerifiedTypedEditorCommandOperations typed;
+    private final VerifiedTypedEditorCommandOperations typedFileCommands;
 
     public VerifiedEditorCommandAdapter(final VerifiedMemberResolver resolver) {
-        this(resolver, resolver);
+        this(resolver, resolver, resolver);
     }
 
-    /** Shares the separately verified editor-model selector for instance rebuilds. */
+    /**
+     * Shares the separately verified editor-model selector for instance rebuilds.
+     *
+     * <p>The file commands then resolve against the same plan as the menu commands, which is the
+     * shape a test fixture or an exact-host caller needs when one record carries both.</p>
+     *
+     * @param resolver the top-menu resolver; {@code null} leaves menu commands unavailable
+     * @param editorModelResolver the editor-model resolver for canvas-size instance rebuilds
+     */
     public VerifiedEditorCommandAdapter(
             final VerifiedMemberResolver resolver, final VerifiedMemberResolver editorModelResolver) {
-        this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.typed = new VerifiedTypedEditorCommandOperations(resolver, editorModelResolver);
-        final EnumSet<EditorCommand> commands = EnumSet.noneOf(EditorCommand.class);
-        for (EditorCommand command : EditorCommand.values()) {
-            if (command.supports(resolver.cubismVersion())) commands.add(command);
-        }
-        this.supported = Set.copyOf(commands);
+        this(resolver, editorModelResolver, resolver);
     }
 
-    @Override
-    public Set<EditorCommand> available() {
-        try {
-            return onEdt(this::availableOnEdt);
-        } catch (RuntimeException exception) {
-            return Set.of();
+    /**
+     * Binds menu and file commands to separate records.
+     *
+     * <p>The typed file commands replay document, scene and app-controller selectors that the
+     * dedicated file-command record pins on its own, so a host refused by the top-menu record
+     * still performs save and open.</p>
+     *
+     * @param resolver the top-menu resolver; {@code null} leaves menu commands unavailable
+     * @param editorModelResolver the editor-model resolver for canvas-size instance rebuilds
+     * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver) {
+        this(resolver, editorModelResolver, fileCommandResolver, null);
+    }
+
+    /**
+     * Binds the typed external-application commands to their own record.
+     *
+     * <p>The WebSocket selectors they replay exist only from Cubism 5.1.00, so they live in a
+     * separate slice. A host without that slice refuses only those commands; the top menu and
+     * every other command keep their own admission.</p>
+     *
+     * @param resolver the top-menu resolver; {@code null} leaves menu commands unavailable
+     * @param editorModelResolver the editor-model resolver for canvas-size instance rebuilds
+     * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
+     * @param externalAppResolver the external-application resolver; {@code null} leaves the typed
+     *     external-application settings command unavailable
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver) {
+        this.resolver = resolver;
+        this.fileCommandResolver = fileCommandResolver;
+        this.typed = resolver == null
+                ? null
+                : new VerifiedTypedEditorCommandOperations(
+                        resolver, editorModelResolver, APP_INSTANCE, externalAppResolver);
+        this.typedFileCommands = fileCommandResolver == null
+                ? null
+                : new VerifiedTypedEditorCommandOperations(
+                        fileCommandResolver,
+                        editorModelResolver,
+                        VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
+        final EnumSet<EditorCommand> commands = EnumSet.noneOf(EditorCommand.class);
+        if (resolver != null) {
+            for (EditorCommand command : EditorCommand.values()) {
+                if (command.supports(resolver.cubismVersion())) commands.add(command);
+            }
         }
+        this.supported = Set.copyOf(commands);
     }
 
     @Override
@@ -62,13 +114,29 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
     }
 
     @Override
+    public Set<EditorCommand> available() {
+        try {
+            return onEdt(this::availableOnEdt);
+        } catch (RuntimeException exception) {
+            return Set.of();
+        }
+    }
+
+    @Override
     public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
         Objects.requireNonNull(command, "command");
-        if (!command.command().supports(resolver.cubismVersion())) {
+        // File commands bind the dedicated file-command record, so a host without the top-menu
+        // selectors still admits save and open.
+        final VerifiedTypedEditorCommandOperations operations = typedFileCommands == null ? typed : typedFileCommands;
+        final VerifiedMemberResolver fileResolver = typedFileCommands == null ? resolver : fileCommandResolver;
+        if (operations == null || fileResolver == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+        }
+        if (!command.command().supports(fileResolver.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
         try {
-            return onEdt(() -> typed.execute(command));
+            return onEdt(() -> operations.execute(command));
         } catch (RuntimeException exception) {
             reportFailure(command.commandId(), exception);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
@@ -78,6 +146,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
     @Override
     public EditorCommandResult execute(final EditorParameterizedRequest command) {
         Objects.requireNonNull(command, "command");
+        if (typed == null) return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
         if (!command.command().supports(resolver.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
@@ -92,6 +161,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
     }
 
     private Set<EditorCommand> availableOnEdt() {
+        if (resolver == null) return Set.of();
         final JMenuBar bar = menuBar();
         if (bar == null) return Set.of();
         final EnumSet<EditorCommand> result = EnumSet.noneOf(EditorCommand.class);
