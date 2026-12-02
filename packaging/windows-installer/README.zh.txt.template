@@ -8,7 +8,7 @@ BAT，使现有 Cubism 快捷方式同样加载 Turboism，可在安装选项页
 
 内置 JavaScript 脚本引擎
 --------------------------
-如需 GraalJS，请在 Turboism 设置的「性能」页选择「下载 GraalJS」。兼容的 GraalVM 运行时可通过配置器单独安装。
+如需 GraalJS，请在 Turboism 设置的「性能」页选择「下载 GraalJS」。Cubism 默认使用内置 Java；如需 GraalVM，请在同一页面选择 GraalVM 并点击「下载并安装」，或填写「自定义 GraalVM 路径」。
 
 一、目录结构
 ------------

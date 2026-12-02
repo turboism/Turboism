@@ -11,7 +11,8 @@ uninstall.
 Optional JavaScript engine
 --------------------------
 To install GraalJS, select Download GraalJS under Turboism Settings → Performance.
-Install a compatible GraalVM runtime through the configurator if required.
+Cubism starts with its bundled Java. To use GraalVM, select GraalVM on the same page
+and choose Download and install, or point Custom GraalVM path at a local installation.
 
 1. Directory layout
 -------------------

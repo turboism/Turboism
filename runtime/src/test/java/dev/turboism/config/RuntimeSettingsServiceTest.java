@@ -78,16 +78,16 @@ class RuntimeSettingsServiceTest {
     }
 
     @Test
-    void defaultsCubismJvmToGraalVmAndPersistsBundledSelection() throws Exception {
+    void defaultsCubismJvmToBundledJavaAndPersistsGraalVmSelection() throws Exception {
         final CubismJvmSettingsFileService service = new CubismJvmSettingsFileService(home);
 
-        assertEquals(CubismJvm.GRAALVM, service.read());
-
-        service.save(CubismJvm.BUNDLED);
-
         assertEquals(CubismJvm.BUNDLED, service.read());
+
+        service.save(CubismJvm.GRAALVM);
+
+        assertEquals(CubismJvm.GRAALVM, service.read());
         assertEquals(
-                "bundled",
+                "graalvm",
                 JSON.readTree(home.resolve("config.json").toFile())
                         .path("launcher")
                         .path("cubismJvm")
@@ -151,7 +151,7 @@ class RuntimeSettingsServiceTest {
                     throw new NoClassDefFoundError("java/net/http/HttpClient");
                 });
 
-        assertEquals(CubismJvm.GRAALVM, service.read());
+        assertEquals(CubismJvm.BUNDLED, service.read());
         assertEquals(
                 ManagedRuntimeState.UNSUPPORTED, service.managedRuntimeStatus().state());
         assertFalse(service.graalVmAvailable());

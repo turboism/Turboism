@@ -612,7 +612,7 @@ def assert_lite_install(jar, payload_plugins):
           and config["pluginDirs"] == ["plugins"]
           and config["format"] == "turboism.runtime.config"
           and config["schemaVersion"] == 1
-          and config["launcher"] == {"cubismJvm": "graalvm"})
+          and config["launcher"] == {"cubismJvm": "bundled"})
     ucmd = os.path.join(target, "uninstall.command")
     if sys.platform == "darwin":
         check("mac uninstall.command is regular non-symlink",
