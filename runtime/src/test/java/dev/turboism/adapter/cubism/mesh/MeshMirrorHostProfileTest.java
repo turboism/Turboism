@@ -46,6 +46,40 @@ class MeshMirrorHostProfileTest {
         }
     }
 
+    /**
+     * Pins the guide context and the two weave decisions of every reviewed release.
+     *
+     * <p>javap on every reviewed jar shows {@code context/J} carrying {@code C()V} on 5.0.x only,
+     * {@code context/K} from 5.1.00 on, the dedicated {@code a(F,Z,F,CColor)V} axis draw from
+     * 5.2.00 on, and native mirror-linked deletion from 5.3.00 on.</p>
+     */
+    @Test
+    void everyReviewedReleaseResolvesItsReviewedGuideGeneration() {
+        int resolved = 0;
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final MeshMirrorHostProfile profile =
+                    MeshMirrorHostProfile.forReviewedVersion(version).orElseThrow();
+            final String guide = version.compareTo("5.1.00") < 0
+                    ? "com/live2d/cubism/view/context/J"
+                    : "com/live2d/cubism/view/context/K";
+            final boolean legacyAxisDraw = version.compareTo("5.2.00") < 0;
+            final boolean backport = version.compareTo("5.3.00") < 0;
+
+            if (legacyAxisDraw) {
+                assertEquals(guide, profile.legacyAxisDraw().enclosingOwner(), version);
+                assertNull(profile.mirrorAxisDrawOwner(), version);
+            } else {
+                assertNull(profile.legacyAxisDraw(), version);
+                assertEquals(guide, profile.mirrorAxisDrawOwner(), version);
+            }
+            assertEquals(backport, profile.linkedDeletion() != null, version);
+            assertEquals(backport, profile.toolEligibility() != null, version);
+            assertEquals(backport, profile.selectedPointMove() != null, version);
+            resolved++;
+        }
+        assertTrue(resolved > 0, "no reviewed Cubism version carried a guide generation");
+    }
+
     @Test
     void unknownArtifactsRemainRejected() {
         assertTrue(MeshMirrorHostProfile.forArtifact(new HostArtifactDigest(1L, "0".repeat(64)))
