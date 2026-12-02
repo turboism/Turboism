@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -73,6 +74,34 @@ class RuntimePreviewFrameServiceTest {
             flushEdt();
             final PreviewFrameSource second = service.focused().orElseThrow();
             assertNotEquals(first.surfaceId(), second.surfaceId(), "a rebuilt preview is a new surface");
+        }
+    }
+
+    @Test
+    void aPreviewKeepsResolvingWhenItsWindowLosesFocusWhileItStaysOnScreen() throws Exception {
+        final java.util.concurrent.atomic.AtomicReference<JPanel> focused =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final AtomicBoolean onScreen = new AtomicBoolean(true);
+        try (var registry = new RuntimePreviewSurfaceRegistry(component -> component == focused.get())) {
+            final RuntimePreviewFrameService service =
+                    new RuntimePreviewFrameService(registry, PermissionChecker.allowAll(), new DisposableScope());
+            final JPanel surface = onScreenSurface(onScreen);
+            focused.set(surface);
+            registry.register(new Panel(surface));
+            flushEdt();
+            final PreviewFrameSource source = service.focused().orElseThrow();
+            final Registration strip = source.attachControls(PanelView.text("Record"), (actionId, event) -> {});
+            assertNotNull(north(surface), "the strip is attached while the preview has focus");
+
+            focused.set(null); // the operator clicked another window or another application
+
+            assertSame(source, service.focused().orElseThrow(), "a focus change keeps the preview the strip is on");
+            assertNotNull(north(surface), "the strip is not withdrawn by a focus change");
+
+            onScreen.set(false); // the Physics Settings window closed
+
+            assertTrue(service.focused().isEmpty(), "a preview that left the screen stops resolving");
+            strip.close();
         }
     }
 
@@ -224,6 +253,28 @@ class RuntimePreviewFrameServiceTest {
             @Override
             public boolean isDisplayable() {
                 return true;
+            }
+        };
+        surface.setSize(640, 480);
+        return surface;
+    }
+
+    /**
+     * A surface that reports itself displayable and showing without a window peer, so the focus rule
+     * and the on-screen rule are exercisable headlessly.
+     *
+     * @param showing whether the surface is currently on screen
+     */
+    private static JPanel onScreenSurface(final AtomicBoolean showing) {
+        final JPanel surface = new JPanel(new BorderLayout()) {
+            @Override
+            public boolean isDisplayable() {
+                return true;
+            }
+
+            @Override
+            public boolean isShowing() {
+                return showing.get();
             }
         };
         surface.setSize(640, 480);

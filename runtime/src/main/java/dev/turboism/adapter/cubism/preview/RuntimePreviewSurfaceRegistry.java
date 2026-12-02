@@ -37,9 +37,9 @@ import javax.swing.SwingUtilities;
  *
  * <p>One registry instance outlives host generations. The physics-editor hook hands it every
  * preview panel it constructs; the registry keeps weak references so a rebuilt preview stays
- * collectable, resolves which of them has focus, reads the framebuffer on its own single thread and
- * renders the strip a plugin attached. A plugin never sees the host panel: it receives a
- * {@link RuntimePreviewFrameService} source that routes back here.</p>
+ * collectable, resolves which of them the operator works with, reads the framebuffer on its own
+ * single thread and renders the strip a plugin attached. A plugin never sees the host panel: it
+ * receives a {@link RuntimePreviewFrameService} source that routes back here.</p>
  *
  * <p>Threading: registration, focus resolution and strip rendering happen on the host event
  * dispatch thread only; {@link #capture(Surface)} never reads back on the calling thread. Readbacks
@@ -53,6 +53,14 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     private final ExecutorService readback =
             RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-preview-readback"));
     private final Predicate<JComponent> focusProbe;
+    /**
+     * The preview that held focus last, or {@code null} while none did. A focus change keeps
+     * resolving it while it stays on screen, so clicking another window never withdraws a strip.
+     * The reference is weak because a closed preview must stay collectable. Event dispatch thread
+     * only.
+     */
+    private WeakReference<JComponent> lastFocused = new WeakReference<>(null);
+
     private boolean closed;
 
     /** Creates a registry whose focus probe is the host window's focus state. */
@@ -82,9 +90,10 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     }
 
     /**
-     * Returns the registered preview surface that currently has focus.
+     * Returns the preview surface the operator is working with.
      *
-     * @return the focused surface, or empty when no preview is open or none is focused
+     * @return the focused surface, or the surface that held focus last while it stays on screen;
+     *     empty when no preview is open
      */
     public Optional<Surface> focused() {
         return EdtDispatch.call("preview surface focus probe", this::focusOnEdt);
@@ -218,7 +227,20 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
             }
         }
         for (Surface surface : candidates) {
-            if (focusProbe.test(surface.component())) return Optional.of(surface);
+            if (focusProbe.test(surface.component())) {
+                lastFocused = new WeakReference<>(surface.component());
+                return Optional.of(surface);
+            }
+        }
+        // No window holds focus: the operator clicked another window or another application. Keep
+        // resolving the preview they were using while it stays on screen. Withdrawing it would
+        // remove a plugin's strip, re-lay-out the preview and interrupt a running capture.
+        final JComponent remembered = lastFocused.get();
+        if (remembered == null || !remembered.isDisplayable() || !remembered.isShowing()) {
+            return Optional.empty();
+        }
+        for (Surface surface : candidates) {
+            if (surface.component() == remembered) return Optional.of(surface);
         }
         return Optional.empty();
     }

@@ -16,15 +16,17 @@ import java.util.Optional;
 public interface PreviewFrameService {
 
     /**
-     * Resolves the preview surface that currently has focus.
+     * Resolves the preview surface the operator is working with.
      *
-     * <p>Empty is a normal answer: no preview is open or none is focused. Reading a preview demands
-     * {@code turboism.ui.viewport.read}, so an implementation may refuse the call synchronously
-     * instead of reporting empty. The returned source belongs to the caller and stays valid until
-     * it is closed or its generation retires; resolving again after the host rebuilt the preview
-     * yields a different source.</p>
+     * <p>The focused preview wins. When no preview window holds focus, the preview that held focus
+     * last stays resolved while it remains on screen. A focus change then never withdraws a control
+     * strip or interrupts a running capture. Empty is a normal answer: no preview is open. Reading
+     * a preview demands {@code turboism.ui.viewport.read}, so an implementation may refuse the call
+     * synchronously instead of reporting empty. The returned source belongs to the caller and stays
+     * valid until it is closed or its generation retires; resolving again after the host rebuilt
+     * the preview yields a different source.</p>
      *
-     * @return the focused source, or empty when there is none
+     * @return the current source, or empty when there is none
      */
     Optional<PreviewFrameSource> focused();
 
