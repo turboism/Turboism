@@ -88,6 +88,8 @@ final class AcpMotion {
         try {
             final Object winAnim = Toolkit.getDefaultToolkit().getDesktopProperty(WIN_ANIMATION_PROPERTY);
             if (Boolean.FALSE.equals(winAnim)) return true;
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
         } catch (Throwable ignored) {
             // Headless or restricted environments fall back to normal motion.
         }
