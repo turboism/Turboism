@@ -424,7 +424,7 @@ def installer_write_config(mode, unchecked, existing_text, bundled_ids=BUNDLED_I
             "pluginDirs": ["plugins"],
             "useTextIcon": False,
             "guide": {"showOnStartup": True},
-            "launcher": {"cubismJvm": "graalvm"},
+            "launcher": {"cubismJvm": "bundled"},
         }
     else:
         document = json.loads(existing_text)
@@ -736,54 +736,21 @@ def check_java_installer_docs_contract():
 
 
 def check_managed_graal_installer_contract():
-    """Installer-time Graal provisioning is opt-in, pinned, and Java-independent."""
+    """Keep optional GraalVM provisioning separate from Windows setup."""
     text = INSTALLER_NSI.read_text(encoding="utf-8")
     bridge_path = INSTALLER_NSI.parent / "install-managed-graal.ps1"
     bridge = bridge_path.read_text(encoding="utf-8")
-    check("GI1 managed Graal option defaults to later",
-          "StrCpy $installManagedGraal 0" in text
-          and "${NSD_Check} $GraalLaterRadio" in text)
-    check("GI2 managed Graal choice is independent of variant",
-          "${NSD_CreateRadioButton}" in text and "$(GraalNowChoice)" in text
-          and "$(GraalLaterChoice)" in text)
-    check("GI3 no install occurs unless selected",
-          "${If} $installManagedGraal != 1" in text
-          and "install-managed-graal.ps1" in text)
-    graal_page = text.index("Page custom GraalCreate GraalLeave")
-    install_page = text.index("Page custom GraalInstallCreate GraalInstallLeave")
-    discovery_page = text.index("Page custom CubismDiscoveryCreate CubismDiscoveryLeave")
-    check("GI4 managed Graal install is a dedicated page right after the strategy page",
-          graal_page < install_page < discovery_page
-          and install_page < text.index("Page custom LaunchOptionsCreate")
-          and text.index("MUI_PAGE_DIRECTORY") < graal_page
-          and 'Section "-ManagedGraal"' not in text)
-    graal_create_start = text.index("Function GraalInstallCreate")
-    graal_create_end = text.index("FunctionEnd", graal_create_start)
-    graal_create = text[graal_create_start:graal_create_end]
-    graal_begin_start = text.index("Function GraalInstallBegin")
-    graal_begin_end = text.index("FunctionEnd", graal_begin_start)
-    graal_begin = text[graal_begin_start:graal_begin_end]
-    check("GI4b install page skips itself when install-later was chosen",
-          "${If} $installManagedGraal != 1" in graal_create
-          and "Abort" in graal_create)
-    check("GI4c config migration preflight precedes the download worker",
-          "-MigrateConfig" in graal_begin
-          and graal_begin.index("-MigrateConfig") < graal_begin.index("ExecShell")
-          and "install-managed-graal.ps1" in graal_begin
-          and "-StatusFile" in graal_begin and "-CancelFile" in graal_begin)
-    check("GI4d page polls the worker status file and never blocks the wizard",
-          "${NSD_CreateTimer} GraalInstallPoll 250" in graal_begin
-          and "SW_HIDE" in graal_begin
-          and "Function GraalInstallPoll" in text
-          and "FileReadUTF16LE $GraalInstallHandle $line" in text
-          and "TURBOISM_GRAAL_STATUS_V1" in text
-          and "graal-status.txt" in text and "graal-cancel.flag" in text)
-    check("GI4e selected failure stays on the page and offers retry",
-          "ManagedGraalInstallError" in text
-          and "Function GraalInstallRetryClick" in text
-          and "Function GraalInstallCancelClick" in text
-          and "${NSD_OnBack} GraalInstallBack" in graal_create
-          and "EnableWindow $GraalInstallNext 0" in graal_create)
+    configure = INSTALLER_NSI.with_name("configure_turboism.ps1").read_text(encoding="utf-8")
+    helper_references = [line.strip() for line in text.splitlines() if bridge_path.name in line]
+    check("GI1 wizard has no GraalVM download pages or worker invocation",
+          "Page custom Graal" not in text and "Function GraalInstall" not in text
+          and all(line.startswith("Delete ") for line in helper_references))
+    finish = [line for line in text.splitlines() if line.startswith("LangString FinishBodyText ")]
+    check("GI2 finish page explains manual GraalVM setup in every installer language",
+          len(finish) == 4 and all("graalvm.org/downloads" in line and "GraalVM" in line for line in finish))
+    config_selection = configure.split("function Invoke-InstallerPluginSelection", 1)[1].split("\nfunction ", 1)[0]
+    check("GI3 both fresh Windows installer branches use bundled Java",
+          config_selection.count('launcher = [pscustomobject][ordered]@{ cubismJvm = "bundled" }') == 2)
     service = (INSTALLER_NSI.parents[2] / "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeService.java").read_text(encoding="utf-8")
     # packaging/managed-graal.json is the single source of the pinned value. Both consumers, the
     # PS1 by file name and Java by packaged resource path, must reference it, and the list content
@@ -800,7 +767,7 @@ def check_managed_graal_installer_contract():
           and graal_pin["sha256"] == "789d2af1c06c3c24f402d2d4a711bdbb19b36f7d8c74afe6a959492fd121ef33"
           and graal_manifest["graalVersion"] in graal_pin["url"]
           and graal_pin["archiveName"] in graal_pin["url"])
-    check("GI5 native installer reads the shared manifest instead of its own pins",
+    check("GI5 standalone helper reads the shared manifest instead of its own pins",
           "managed-graal.json" in bridge
           and "archiveBytes" not in bridge.split("Get-ManagedGraalManifest")[0])
     check("GI5 runtime service reads the bundled manifest instead of its own pins",
@@ -824,7 +791,7 @@ def check_managed_graal_installer_contract():
           all(token not in bridge for token in (
               "Test-TurboismJava17", "Find-TurboismInstallerJava", "ProcessStartInfo",
               "ManagedGraalRuntimeCli", "turboism-agent.jar", "JAVA_HOME", "Get-CubismInstallations")))
-    check("GI7 native installer records the path without changing the JVM preference",
+    check("GI7 standalone helper records the path without changing the JVM preference",
           "graalVmPath" in bridge and "Save-ManagedGraalConfig" in bridge
           and "File]::Replace" in bridge)
     check("GI8 bridge avoids PowerShell's read-only HOME variable",
@@ -833,37 +800,17 @@ def check_managed_graal_installer_contract():
           "managed-graal-install.log" in bridge
           and 'Join-Path $turboismHome "logs\\installer"' in bridge
           and "Add-Content -LiteralPath $LogPath" in bridge)
-    check("GI10 native installer logs terminal outcomes without blocking pipe reads",
+    check("GI10 standalone helper logs terminal outcomes without blocking pipe reads",
           "GRAAL_INSTALL_EXIT code=" in bridge and "GRAAL_INSTALL_EXCEPTION" in bridge
           and "StandardOutput.Peek" not in bridge)
     check("GI10b installer help no longer requires a preinstalled JVM or host probe",
           "Java 17" not in text and "and the isolated host are verified" not in text)
-    graal_create = text[text.index("Function GraalCreate"):
-                        text.index("FunctionEnd", text.index("Function GraalCreate"))]
-    check("GI11a runtime strategy replaces the previous page header",
-          '!insertmacro MUI_HEADER_TEXT "$(GraalPageTitle)" ""' in graal_create)
-    check("GI11 Graal page rows are contiguous at 12pt",
-          '${NSD_CreateLabel} 0 0 100% 24u "$(GraalPageTitle)"' in graal_create
-          and '${NSD_CreateLabel} 0 24u 100% 42u "$(GraalPageDescription)"' in graal_create
-          and '${NSD_CreateRadioButton} 0 67u 100% 16u "$(GraalNowChoice)"' in graal_create
-          and '${NSD_CreateRadioButton} 0 84u 100% 16u "$(GraalLaterChoice)"' in graal_create
-          and '${NSD_CreateLabel} 12u 101u 96% 42u "$(GraalProgressHint)"' in graal_create)
-    graal_install_keys = (
-        "GraalInstallTitle", "GraalInstallPreparing", "GraalStateDownloading",
-        "GraalStateVerifying", "GraalStateExtracting", "GraalInstallReady",
-        "GraalInstallAlready", "GraalInstallCancelled", "GraalInstallCancelling",
-        "GraalInstallCancelText", "GraalInstallRetryText",
-    )
-    check("GI12 install page has English, Simplified Chinese, Japanese, and Korean text",
-          all(text.count("LangString %s ${LANG_" % key) == 4 for key in graal_install_keys)
-          and 'LangString GraalInstallTitle ${LANG_SIMPCHINESE} "Turboism 托管的 GraalVM"' in text)
-    check("GI13 worker exposes the page's status and cancel protocol",
+    check("GI13 standalone helper supports status and cancellation",
           'Write-ManagedGraalStatus ("STATE|" + $State + "|" + $Done + "|" + $Total)' in bridge
           and '"TURBOISM_GRAAL_STATUS_V1", $Record' in bridge
           and '[string]$StatusFile' in bridge and '[string]$CancelFile' in bridge
           and 'Write-ManagedGraalStatus ("EXIT|" + $result)' in bridge
-          and 'Test-Path -LiteralPath $script:graalCancelPath' in bridge
-          and "TURBOISM_GRAAL_STATUS_V1" in text)
+          and 'Test-Path -LiteralPath $script:graalCancelPath' in bridge)
 
 
 def check_configurator_flow_contract():
@@ -1217,9 +1164,9 @@ def check_plugin_selection_page_contract():
     helper = (INSTALLER_NSI.parent / "install-jar-payload.ps1").read_text(encoding="utf-8")
     directory_page = text.index("!insertmacro MUI_PAGE_DIRECTORY")
     plugin_page = text.index("Page custom PluginSelectionCreate PluginSelectionLeave")
-    graal_page = text.index("Page custom GraalCreate GraalLeave")
-    check("PS1 plugin selection page is placed between Directory and Graal pages",
-          directory_page < plugin_page < graal_page)
+    discovery_page = text.index("Page custom CubismDiscoveryCreate CubismDiscoveryLeave")
+    check("PS1 plugin selection page is placed between Directory and Cubism discovery",
+          directory_page < plugin_page < discovery_page)
     check("PS2 .onInit initializes default plugin selections",
           "Call InitPluginSelectionDefaults" in text
           and "Function InitPluginSelectionDefaults" in generated
@@ -1743,13 +1690,13 @@ def check_uninstall_postcondition():
 def main():
     a, b, c = BUNDLED_IDS
 
-    # T1: Full with every plugin selected and no existing config yields the template without disabledPlugins
+    # T1: A fresh Full installation uses bundled Java without disabledPlugins.
     out = installer_write_config("full", [], None)
     doc = json.loads(out)
     check("T1 template fields", doc["worktreeId"] == "turboism-runtime" and doc["pluginDirs"] == ["plugins"]
           and doc["format"] == "turboism.runtime.config" and doc["schemaVersion"] == 1
           and doc.get(OPTIMIZATION_DEFAULTS_VERSION_FIELD) == CURRENT_OPTIMIZATION_DEFAULTS_VERSION
-          and doc["launcher"] == {"cubismJvm": "graalvm"} and doc["useTextIcon"] is False
+          and doc["launcher"] == {"cubismJvm": "bundled"} and doc["useTextIcon"] is False
           and doc["guide"] == {"showOnStartup": True})
     check("T1 no disabledPlugins", "disabledPlugins" not in doc)
 
