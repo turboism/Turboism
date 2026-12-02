@@ -60,7 +60,12 @@ final class ClipMaskDeduplicationTest {
                     "com/live2d/graphics3d/rendering/" + (modern ? "b" : "a"),
                     ClipMaskDeduplicationTarget.maskLeasePoolOwner(version),
                     version);
+            assertEquals(
+                    ClipMaskDeduplicationTarget.renderSystemOwner(version),
+                    ClipMaskDeduplicationTarget.forReviewedVersion(version).orElseThrow(),
+                    version);
         }
+        assertTrue(ClipMaskDeduplicationTarget.forReviewedVersion("5.9.99").isEmpty(), "unreviewed version");
     }
 
     @Test

@@ -98,6 +98,22 @@ public final class ClipMaskDeduplicationTarget {
         return ReviewedHostArtifacts.cubismVersionOf(digest).map(ClipMaskDeduplicationTarget::renderSystemOwner);
     }
 
+    /**
+     * Resolves the render system owner from a reviewed generation alone.
+     *
+     * <p>A compatibility-bound host carries no reviewed digest, so the admitted generation is the
+     * only input available. An unreviewed string answers empty and never selects a class.</p>
+     *
+     * @param version reviewed Cubism version
+     * @return the render system owner for that reviewed version, or empty when it is unreviewed
+     */
+    public static Optional<String> forReviewedVersion(final String version) {
+        Objects.requireNonNull(version, "version");
+        return ReviewedHostArtifacts.reviewedCubismVersions().contains(version)
+                ? Optional.of(renderSystemOwner(version))
+                : Optional.empty();
+    }
+
     /** @return the host classes the deduplication rewrites or reads, keyed by reviewed version */
     public static Map<String, List<String>> targetClasses() {
         return TargetClassTable.load(TARGET_TABLE_NAME);
