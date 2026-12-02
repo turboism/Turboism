@@ -316,13 +316,13 @@ final class HookEnvironment {
     }
 
     /**
-     * The one compatibility-host fallback rule: resolve the exact reviewed artifact first, and fall
-     * back to the declared reviewed generation only when the caller's admission bound one.
+     * The one compatibility-host fallback rule: the exact reviewed artifact first, then the declared
+     * reviewed generation the caller's admission bound.
      *
-     * <p>The rule lives once here because two callers need it and neither may restate it: the agent
-     * gates a contributor with this environment, while a verified installer gates and resolves with
-     * the {@link InstallContext} built from that environment. Both pass the generation their own
-     * admission established, and an empty generation leaves the digest as the only selector.</p>
+     * <p>Two callers need this rule, and neither may restate it. The agent gates a contributor through
+     * this environment. A verified installer gates and resolves through the
+     * {@link InstallContext} built from that environment. An empty generation leaves the digest as the
+     * only selector.</p>
      *
      * @param artifact digest of the host jar actually loaded
      * @param declaredGeneration reviewed generation the caller's admission bound, or empty

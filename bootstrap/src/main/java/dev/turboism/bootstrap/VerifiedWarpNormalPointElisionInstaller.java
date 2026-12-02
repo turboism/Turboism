@@ -45,9 +45,9 @@ final class VerifiedWarpNormalPointElisionInstaller implements VerifiedHookInsta
     /**
      * Digest-only admission: the exact reviewed artifact or nothing.
      *
-     * <p>The launch gate {@link #admitted(InstallContext)} additionally reaches the reviewed
-     * generation the compatibility binding declared, so this overload stays the narrower truth table
-     * of a session that bound no generation.</p>
+     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
+     * binding declared. This overload stays the narrower truth table of a session that bound no
+     * generation.</p>
      */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
