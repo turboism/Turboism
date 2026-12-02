@@ -23,6 +23,43 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class ReflectiveGraalJsRuntime implements AutoCloseable {
 
     private static final String LANGUAGE = "js";
+    /** Polyglot types are loaded by name; this module never links against them. */
+    private static final String POLYGLOT_ENGINE = "org.graalvm.polyglot.Engine";
+
+    private static final String POLYGLOT_CONTEXT = "org.graalvm.polyglot.Context";
+    private static final String POLYGLOT_SANDBOX_POLICY = "org.graalvm.polyglot.SandboxPolicy";
+    private static final String POLYGLOT_PROXY_EXECUTABLE = "org.graalvm.polyglot.proxy.ProxyExecutable";
+    /** Guest code runs under the strictest sandbox policy that GraalVM exposes. */
+    private static final String SANDBOX_POLICY_UNTRUSTED = "UNTRUSTED";
+
+    private static final String ENGINE_MAX_ISOLATE_MEMORY_OPTION = "engine.MaxIsolateMemory";
+    private static final String ENGINE_MAX_ISOLATE_MEMORY_VALUE = "256MB";
+    private static final String SANDBOX_MAX_HEAP_MEMORY_OPTION = "sandbox.MaxHeapMemory";
+    private static final String SANDBOX_MAX_HEAP_MEMORY_VALUE = "128MB";
+    private static final String SANDBOX_MAX_CPU_TIME_OPTION = "sandbox.MaxCPUTime";
+    private static final String SANDBOX_MAX_CPU_TIME_VALUE = "10s";
+    private static final String SANDBOX_MAX_AST_DEPTH_OPTION = "sandbox.MaxASTDepth";
+    private static final String SANDBOX_MAX_AST_DEPTH_VALUE = "128";
+    private static final String SANDBOX_MAX_THREADS_OPTION = "sandbox.MaxThreads";
+    private static final String SANDBOX_MAX_THREADS_VALUE = "1";
+    private static final String SANDBOX_MAX_OUTPUT_STREAM_SIZE_OPTION = "sandbox.MaxOutputStreamSize";
+    private static final String SANDBOX_MAX_ERROR_STREAM_SIZE_OPTION = "sandbox.MaxErrorStreamSize";
+    /**
+     * Each stream stays below the 4 MiB protocol envelope's worst-case six-character JSON escaping
+     * expansion; stdout and stderr may be combined.
+     */
+    private static final String SANDBOX_MAX_STREAM_SIZE_VALUE = "256KB";
+
+    private static final String ARGUMENTS_BINDING = "__turboismArgsJson";
+    private static final String HOST_CALL_BINDING = "__turboismCall";
+    private static final String HOST_CALL_PROXY_NAME = "TurboismHostCall";
+    /** One host call carries an operation name and a JSON payload. */
+    private static final int HOST_CALL_ARGUMENT_COUNT = 2;
+    /** Largest accepted cause chain when searching for a host call failure. */
+    private static final int MAX_CAUSE_CHAIN_DEPTH = 16;
+    /** Largest failure detail copied into a protocol message, in characters. */
+    private static final int MAX_ERROR_DETAIL_CHARS = 1024;
+
     private static final String BOOTSTRAP = """
         (() => {
           'use strict';
@@ -169,18 +206,19 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
     }
 
     private Object newEngine() throws ReflectiveOperationException {
-        final Class<?> engineClass = Class.forName("org.graalvm.polyglot.Engine");
+        final Class<?> engineClass = Class.forName(POLYGLOT_ENGINE);
         final Object builder =
                 engineClass.getMethod("newBuilder", String[].class).invoke(null, (Object) new String[] {LANGUAGE});
-        final Class<?> sandboxClass = Class.forName("org.graalvm.polyglot.SandboxPolicy");
+        final Class<?> sandboxClass = Class.forName(POLYGLOT_SANDBOX_POLICY);
         @SuppressWarnings({"unchecked", "rawtypes"})
-        final Object untrusted = Enum.valueOf((Class<? extends Enum>) sandboxClass.asSubclass(Enum.class), "UNTRUSTED");
+        final Object untrusted =
+                Enum.valueOf((Class<? extends Enum>) sandboxClass.asSubclass(Enum.class), SANDBOX_POLICY_UNTRUSTED);
         invokeBuilder(builder, "sandbox", new Class<?>[] {sandboxClass}, untrusted);
         invokeBuilder(
                 builder, "out", new Class<?>[] {java.io.OutputStream.class}, java.io.OutputStream.nullOutputStream());
         invokeBuilder(
                 builder, "err", new Class<?>[] {java.io.OutputStream.class}, java.io.OutputStream.nullOutputStream());
-        option(builder, "engine.MaxIsolateMemory", "256MB");
+        option(builder, ENGINE_MAX_ISOLATE_MEMORY_OPTION, ENGINE_MAX_ISOLATE_MEMORY_VALUE);
         return builder.getClass().getMethod("build").invoke(builder);
     }
 
@@ -192,25 +230,23 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
     private Object newContext(
             final Object selectedEngine, final ByteArrayOutputStream stdout, final ByteArrayOutputStream stderr)
             throws ReflectiveOperationException {
-        final Class<?> contextClass = Class.forName("org.graalvm.polyglot.Context");
+        final Class<?> contextClass = Class.forName(POLYGLOT_CONTEXT);
         final Object builder =
                 contextClass.getMethod("newBuilder", String[].class).invoke(null, (Object) new String[] {LANGUAGE});
 
-        final Class<?> engineClass = Class.forName("org.graalvm.polyglot.Engine");
+        final Class<?> engineClass = Class.forName(POLYGLOT_ENGINE);
         invokeBuilder(builder, "engine", new Class<?>[] {engineClass}, selectedEngine);
         invokeBuilder(builder, "out", new Class<?>[] {java.io.OutputStream.class}, stdout);
         invokeBuilder(builder, "err", new Class<?>[] {java.io.OutputStream.class}, stderr);
 
         // A fresh Context owns guest globals and bindings for one execution. The shared
         // Engine retains only engine-level metadata/code and remains in this OS process.
-        option(builder, "sandbox.MaxHeapMemory", "128MB");
-        option(builder, "sandbox.MaxCPUTime", "10s");
-        option(builder, "sandbox.MaxASTDepth", "128");
-        option(builder, "sandbox.MaxThreads", "1");
-        // Each stream is capped below the 4 MiB protocol envelope's worst-case
-        // six-character JSON escaping expansion; stdout and stderr may be combined.
-        option(builder, "sandbox.MaxOutputStreamSize", "256KB");
-        option(builder, "sandbox.MaxErrorStreamSize", "256KB");
+        option(builder, SANDBOX_MAX_HEAP_MEMORY_OPTION, SANDBOX_MAX_HEAP_MEMORY_VALUE);
+        option(builder, SANDBOX_MAX_CPU_TIME_OPTION, SANDBOX_MAX_CPU_TIME_VALUE);
+        option(builder, SANDBOX_MAX_AST_DEPTH_OPTION, SANDBOX_MAX_AST_DEPTH_VALUE);
+        option(builder, SANDBOX_MAX_THREADS_OPTION, SANDBOX_MAX_THREADS_VALUE);
+        option(builder, SANDBOX_MAX_OUTPUT_STREAM_SIZE_OPTION, SANDBOX_MAX_STREAM_SIZE_VALUE);
+        option(builder, SANDBOX_MAX_ERROR_STREAM_SIZE_OPTION, SANDBOX_MAX_STREAM_SIZE_VALUE);
         final Object context = builder.getClass().getMethod("build").invoke(builder);
         contextsCreated.incrementAndGet();
         return context;
@@ -233,16 +269,16 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
         final Object bindings =
                 contextClass.getMethod("getBindings", String.class).invoke(context, LANGUAGE);
         final Method putMember = bindings.getClass().getMethod("putMember", String.class, Object.class);
-        putMember.invoke(bindings, "__turboismArgsJson", mapper.writeValueAsString(arguments));
+        putMember.invoke(bindings, ARGUMENTS_BINDING, mapper.writeValueAsString(arguments));
 
-        final Class<?> executableClass = Class.forName("org.graalvm.polyglot.proxy.ProxyExecutable");
+        final Class<?> executableClass = Class.forName(POLYGLOT_PROXY_EXECUTABLE);
         final Object executable = Proxy.newProxyInstance(
                 executableClass.getClassLoader(),
                 new Class<?>[] {executableClass},
                 (proxy, method, invocationArguments) -> {
                     if (method.getDeclaringClass() == Object.class) {
                         return switch (method.getName()) {
-                            case "toString" -> "TurboismHostCall";
+                            case "toString" -> HOST_CALL_PROXY_NAME;
                             case "hashCode" -> System.identityHashCode(proxy);
                             case "equals" -> proxy == invocationArguments[0];
                             default -> null;
@@ -254,14 +290,14 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
                     final Object values = invocationArguments == null || invocationArguments.length == 0
                             ? null
                             : invocationArguments[0];
-                    if (values == null || Array.getLength(values) != 2) {
+                    if (values == null || Array.getLength(values) != HOST_CALL_ARGUMENT_COUNT) {
                         throw new IllegalArgumentException("Turboism host call requires operation and JSON payload");
                     }
                     final String operation = valueAsString(Array.get(values, 0));
                     final String payload = valueAsString(Array.get(values, 1));
                     return hostCall.call(operation, payload);
                 });
-        putMember.invoke(bindings, "__turboismCall", executable);
+        putMember.invoke(bindings, HOST_CALL_BINDING, executable);
     }
 
     private static String valueAsString(final Object value) throws ReflectiveOperationException {
@@ -284,9 +320,9 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
     }
 
     private void probeContext(final Object candidateEngine) throws ReflectiveOperationException {
-        Class.forName("org.graalvm.polyglot.Context");
-        Class.forName("org.graalvm.polyglot.SandboxPolicy");
-        Class.forName("org.graalvm.polyglot.proxy.ProxyExecutable");
+        Class.forName(POLYGLOT_CONTEXT);
+        Class.forName(POLYGLOT_SANDBOX_POLICY);
+        Class.forName(POLYGLOT_PROXY_EXECUTABLE);
         Object context = null;
         try {
             context = newContext(candidateEngine, new ByteArrayOutputStream(), new ByteArrayOutputStream());
@@ -331,7 +367,7 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
 
     private static GraalHostMain.HostCallException hostFailure(final Throwable failure) {
         Throwable current = failure;
-        for (int depth = 0; current != null && depth < 16; depth++) {
+        for (int depth = 0; current != null && depth < MAX_CAUSE_CHAIN_DEPTH; depth++) {
             if (current instanceof GraalHostMain.HostCallException hostFailure) {
                 return hostFailure;
             }
@@ -376,7 +412,7 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
         }
         final String value =
                 failure.getMessage().replace('\r', ' ').replace('\n', ' ').trim();
-        return value.length() <= 1024 ? value : value.substring(0, 1024);
+        return value.length() <= MAX_ERROR_DETAIL_CHARS ? value : value.substring(0, MAX_ERROR_DETAIL_CHARS);
     }
 
     private static String text(final ByteArrayOutputStream output) {

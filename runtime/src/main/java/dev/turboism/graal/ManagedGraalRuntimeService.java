@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.BufferedInputStream;
@@ -1481,8 +1482,7 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
             this(
                     id,
                     javaRelativePath,
-                    URI.create("https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-" + GRAAL_VERSION
-                            + "/" + Objects.requireNonNull(archiveName, "archiveName")),
+                    TurboismEndpoints.graalVmReleaseArchiveUri(GRAAL_VERSION, archiveName),
                     archiveBytes,
                     sha256);
         }

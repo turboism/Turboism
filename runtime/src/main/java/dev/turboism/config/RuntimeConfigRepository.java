@@ -23,6 +23,18 @@ import java.util.function.UnaryOperator;
 public final class RuntimeConfigRepository {
     private static final ObjectMapper JSON = RuntimeJson.strict();
     private static final long MAX_BYTES = 64L * 1024L;
+    private static final String CONFIG_FILE_NAME = "config.json";
+    /** Document schema version this repository writes on first use. */
+    private static final int CONFIG_SCHEMA_VERSION = 1;
+    /** Plugin IDs are dotted segments of lowercase letters, digits, and dashes. */
+    private static final String PLUGIN_ID_PATTERN = "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$";
+    /** Fresh documents name the default runtime worktree explicitly. */
+    private static final String DEFAULT_WORKTREE_ID = "turboism-runtime";
+
+    private static final String DEFAULT_PLUGIN_DIRECTORY = "plugins";
+    private static final String DEFAULT_LOG_LEVEL = "INFO";
+    /** A fresh profile launches on the bundled Java; nothing provisions a GraalVM runtime. */
+    private static final String DEFAULT_CUBISM_JVM = "bundled";
 
     /**
      * {@code config.json} keeps the pre-migration tolerance for file systems that refuse
@@ -41,7 +53,7 @@ public final class RuntimeConfigRepository {
         home = Objects.requireNonNull(requestedHome, "requestedHome")
                 .toAbsolutePath()
                 .normalize();
-        configPath = home.resolve("config.json").normalize();
+        configPath = home.resolve(CONFIG_FILE_NAME).normalize();
         if (!configPath.startsWith(home)) throw new IllegalArgumentException("config path escapes Turboism home");
         lock = PathLocks.forPath(configPath);
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
@@ -81,7 +93,7 @@ public final class RuntimeConfigRepository {
      * @throws IllegalStateException under the same conditions as {@link #read()}
      */
     public Set<String> disabledPlugins() {
-        final JsonNode values = read().path("disabledPlugins");
+        final JsonNode values = read().path(RuntimeConfigKeys.DISABLED_PLUGINS);
         final Set<String> result = new HashSet<>();
         values.forEach(value -> result.add(value.textValue()));
         return Set.copyOf(result);
@@ -101,10 +113,10 @@ public final class RuntimeConfigRepository {
         update(root -> {
             final Set<String> ids = new HashSet<>();
             requirePluginId(pluginId);
-            root.path("disabledPlugins").forEach(value -> ids.add(value.textValue()));
+            root.path(RuntimeConfigKeys.DISABLED_PLUGINS).forEach(value -> ids.add(value.textValue()));
             if (enabled) ids.remove(pluginId);
             else ids.add(pluginId);
-            final ArrayNode values = root.putArray("disabledPlugins");
+            final ArrayNode values = root.putArray(RuntimeConfigKeys.DISABLED_PLUGINS);
             ids.stream().sorted().forEach(values::add);
             return root;
         });
@@ -150,13 +162,13 @@ public final class RuntimeConfigRepository {
      * silently deleting a stored value is the failure this guards against.
      */
     private static void restoreToleratedValues(final ObjectNode updated, final ToleratedValues tolerated) {
-        if (tolerated.locale != null && !updated.has("locale")) {
-            updated.set("locale", tolerated.locale);
+        if (tolerated.locale != null && !updated.has(RuntimeConfigKeys.LOCALE)) {
+            updated.set(RuntimeConfigKeys.LOCALE, tolerated.locale);
         }
         if (tolerated.launcherMemoryProfile != null
-                && updated.path("launcher") instanceof ObjectNode launcher
-                && !launcher.has("memoryProfile")) {
-            launcher.set("memoryProfile", tolerated.launcherMemoryProfile);
+                && updated.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
+                && !launcher.has(RuntimeConfigKeys.MEMORY_PROFILE)) {
+            launcher.set(RuntimeConfigKeys.MEMORY_PROFILE, tolerated.launcherMemoryProfile);
         }
     }
 
@@ -167,13 +179,13 @@ public final class RuntimeConfigRepository {
      */
     private void validateUpdate(final ObjectNode updated, final ToleratedValues tolerated) {
         final ObjectNode strict = updated.deepCopy();
-        if (tolerated.locale != null && tolerated.locale.equals(strict.get("locale"))) {
-            strict.remove("locale");
+        if (tolerated.locale != null && tolerated.locale.equals(strict.get(RuntimeConfigKeys.LOCALE))) {
+            strict.remove(RuntimeConfigKeys.LOCALE);
         }
         if (tolerated.launcherMemoryProfile != null
-                && strict.path("launcher") instanceof ObjectNode launcher
-                && tolerated.launcherMemoryProfile.equals(launcher.get("memoryProfile"))) {
-            launcher.remove("memoryProfile");
+                && strict.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
+                && tolerated.launcherMemoryProfile.equals(launcher.get(RuntimeConfigKeys.MEMORY_PROFILE))) {
+            launcher.remove(RuntimeConfigKeys.MEMORY_PROFILE);
         }
         validate(strict, "RUNTIME_CONFIG_WRITE_INVALID");
     }
@@ -201,27 +213,27 @@ public final class RuntimeConfigRepository {
             // Read-mode locale tolerance: an unsupported persisted locale reads as absent with a
             // structured diagnostic and stays on disk. An update keeps it unless the change
             // replaces or removes it; see restoreToleratedValues.
-            if (object.has("locale")
+            if (object.has(RuntimeConfigKeys.LOCALE)
                     && !RuntimeConfigValidator.isAllowedLocale(
-                            object.path("locale").asText(""))) {
+                            object.path(RuntimeConfigKeys.LOCALE).asText(""))) {
                 report("RUNTIME_CONFIG_BAD_LOCALE");
                 if (tolerated != null) {
-                    tolerated.locale = object.get("locale");
+                    tolerated.locale = object.get(RuntimeConfigKeys.LOCALE);
                 }
-                object.remove("locale");
+                object.remove(RuntimeConfigKeys.LOCALE);
             }
             // Same read-mode tolerance for the launcher memory profile: an unsupported persisted
             // tier reads as absent (fail-closed to the system default) with a structured
             // diagnostic and stays on disk unless an update replaces or removes it.
-            if (object.path("launcher") instanceof ObjectNode launcher
-                    && launcher.has("memoryProfile")
+            if (object.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
+                    && launcher.has(RuntimeConfigKeys.MEMORY_PROFILE)
                     && !RuntimeConfigValidator.isAllowedMemoryProfile(
-                            launcher.path("memoryProfile").asText(""))) {
+                            launcher.path(RuntimeConfigKeys.MEMORY_PROFILE).asText(""))) {
                 report("RUNTIME_CONFIG_BAD_MEMORY_PROFILE");
                 if (tolerated != null) {
-                    tolerated.launcherMemoryProfile = launcher.get("memoryProfile");
+                    tolerated.launcherMemoryProfile = launcher.get(RuntimeConfigKeys.MEMORY_PROFILE);
                 }
-                launcher.remove("memoryProfile");
+                launcher.remove(RuntimeConfigKeys.MEMORY_PROFILE);
             }
             return object.deepCopy();
         } catch (IOException failure) {
@@ -299,7 +311,7 @@ public final class RuntimeConfigRepository {
     }
 
     private static void requirePluginId(final String pluginId) {
-        if (pluginId == null || !pluginId.matches("^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$")) {
+        if (pluginId == null || !pluginId.matches(PLUGIN_ID_PATTERN)) {
             throw new IllegalArgumentException("invalid plugin ID");
         }
     }
@@ -314,32 +326,34 @@ public final class RuntimeConfigRepository {
      */
     public static ObjectNode defaults() {
         final ObjectNode root = JSON.createObjectNode();
-        root.put("format", "turboism.runtime.config");
-        root.put("schemaVersion", 1);
+        root.put(RuntimeConfigKeys.FORMAT_FIELD, RuntimeConfigKeys.FORMAT);
+        root.put(RuntimeConfigKeys.SCHEMA_VERSION_FIELD, CONFIG_SCHEMA_VERSION);
         root.put(
                 PerformanceSettingsConfig.OPTIMIZATION_DEFAULTS_VERSION_FIELD,
                 PerformanceSettingsConfig.CURRENT_OPTIMIZATION_DEFAULTS_VERSION);
-        root.put("worktreeId", "turboism-runtime");
-        root.putArray("pluginDirs").add("plugins");
-        root.putArray("disabledPlugins");
-        root.put("logLevel", "INFO");
-        root.put("maxLogStorageMiB", dev.turboism.sdk.runtime.RuntimeSettings.DEFAULT_MAX_LOG_STORAGE_MIB);
-        root.put("safeMode", false);
-        root.put("useTextIcon", false);
-        final ObjectNode hooks = root.putObject("hooks");
-        hooks.putArray("disabledIds");
-        hooks.putArray("denylistedClasses");
-        final ObjectNode startup = hooks.putObject("startup");
-        startup.put("skipUpdateCheck", true);
-        startup.put("skipSplash", true);
-        startup.put("skipInformation", true);
+        root.put(RuntimeConfigKeys.WORKTREE_ID, DEFAULT_WORKTREE_ID);
+        root.putArray(RuntimeConfigKeys.PLUGIN_DIRS).add(DEFAULT_PLUGIN_DIRECTORY);
+        root.putArray(RuntimeConfigKeys.DISABLED_PLUGINS);
+        root.put(RuntimeConfigKeys.LOG_LEVEL, DEFAULT_LOG_LEVEL);
+        root.put(
+                RuntimeConfigKeys.MAX_LOG_STORAGE_MIB,
+                dev.turboism.sdk.runtime.RuntimeSettings.DEFAULT_MAX_LOG_STORAGE_MIB);
+        root.put(RuntimeConfigKeys.SAFE_MODE, false);
+        root.put(RuntimeConfigKeys.USE_TEXT_ICON, false);
+        final ObjectNode hooks = root.putObject(RuntimeConfigKeys.HOOKS);
+        hooks.putArray(RuntimeConfigKeys.DISABLED_IDS);
+        hooks.putArray(RuntimeConfigKeys.DENYLISTED_CLASSES);
+        final ObjectNode startup = hooks.putObject(RuntimeConfigKeys.STARTUP);
+        startup.put(RuntimeConfigKeys.SKIP_UPDATE_CHECK, true);
+        startup.put(RuntimeConfigKeys.SKIP_SPLASH, true);
+        startup.put(RuntimeConfigKeys.SKIP_INFORMATION, true);
         // Optional section: an absent value opens the one-time guide, exactly like an upgrade
         // from a build that predates it. The runtime records the dismissal here.
-        root.putObject(RuntimeGuidePreferences.GUIDE_FIELD)
-                .put(RuntimeGuidePreferences.SHOW_ON_STARTUP_FIELD, RuntimeGuidePreferences.DEFAULT_SHOW_ON_STARTUP);
+        root.putObject(RuntimeConfigKeys.GUIDE)
+                .put(RuntimeConfigKeys.SHOW_ON_STARTUP, RuntimeGuidePreferences.DEFAULT_SHOW_ON_STARTUP);
         // Bundled Java keeps a fresh profile launchable: nothing provisions a GraalVM runtime,
         // so a GraalVM preference would only warn and fall back on every launch.
-        root.putObject("launcher").put("cubismJvm", "bundled");
+        root.putObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.CUBISM_JVM, DEFAULT_CUBISM_JVM);
         return root;
     }
 }

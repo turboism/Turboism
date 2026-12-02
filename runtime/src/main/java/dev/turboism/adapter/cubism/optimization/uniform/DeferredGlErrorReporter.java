@@ -25,6 +25,22 @@ public final class DeferredGlErrorReporter {
     private static final int GL_INVALID_FRAMEBUFFER_OPERATION = 1286;
     private static final int HOST_ERROR_LOG_MODE = 6;
 
+    /**
+     * Host-equivalent Japanese error labels. The bytes must match Cubism's native
+     * shader-helper formatting, including ideographic spaces and tabs, because callers log them
+     * verbatim.
+     */
+    private static final String GL_INVALID_ENUM_LABEL = "GL_INVALID_ENUM (1280　無効な列挙　GLenum型の引数が範囲を超えている)";
+
+    private static final String GL_INVALID_VALUE_LABEL = "GL_INVALID_VALUE ( 1281\t無効な値　引数が範囲を超えている)";
+    private static final String GL_INVALID_OPERATION_LABEL = "GL_INVALID_OPERATION ( 1282\t　無効な演算)";
+    private static final String GL_OUT_OF_MEMORY_LABEL = "GL_OUT_OF_MEMORY (1285 実行するのにメモリが足りない)";
+    private static final String GL_INVALID_FRAMEBUFFER_OPERATION_LABEL =
+            "GL_INVALID_FRAMEBUFFER_OPERATION ( 1286 完全じゃないフレームバッファを書いたり読んだりしようとしている)";
+
+    /** Prefix of the host helper message for an unmapped OpenGL error code. */
+    private static final String UNMAPPED_ERROR_PREFIX = "Not impl : ";
+
     private DeferredGlErrorReporter() {}
 
     /**
@@ -87,12 +103,11 @@ public final class DeferredGlErrorReporter {
      */
     public static String mapErrorCode(final int error) {
         return switch (error) {
-            case GL_INVALID_ENUM -> "GL_INVALID_ENUM (1280　無効な列挙　GLenum型の引数が範囲を超えている)";
-            case GL_INVALID_VALUE -> "GL_INVALID_VALUE ( 1281\t無効な値　引数が範囲を超えている)";
-            case GL_INVALID_OPERATION -> "GL_INVALID_OPERATION ( 1282\t　無効な演算)";
-            case GL_OUT_OF_MEMORY -> "GL_OUT_OF_MEMORY (1285 実行するのにメモリが足りない)";
-            case GL_INVALID_FRAMEBUFFER_OPERATION ->
-                "GL_INVALID_FRAMEBUFFER_OPERATION ( 1286 完全じゃないフレームバッファを書いたり読んだりしようとしている)";
+            case GL_INVALID_ENUM -> GL_INVALID_ENUM_LABEL;
+            case GL_INVALID_VALUE -> GL_INVALID_VALUE_LABEL;
+            case GL_INVALID_OPERATION -> GL_INVALID_OPERATION_LABEL;
+            case GL_OUT_OF_MEMORY -> GL_OUT_OF_MEMORY_LABEL;
+            case GL_INVALID_FRAMEBUFFER_OPERATION -> GL_INVALID_FRAMEBUFFER_OPERATION_LABEL;
             default -> null;
         };
     }
@@ -116,7 +131,7 @@ public final class DeferredGlErrorReporter {
         }
         final String mapped = mapErrorCode(error);
         if (mapped == null) {
-            return new IllegalStateException("Not impl : " + error);
+            return new IllegalStateException(UNMAPPED_ERROR_PREFIX + error);
         }
         final String message = context + ": glError " + mapped;
         try {

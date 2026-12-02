@@ -54,7 +54,8 @@ public final class RuntimeUserFileAccessService
 
     private static final int MAX_OPERATION_BYTES = 8 * 1024 * 1024;
     private static final int MAX_BINARY_READ_BYTES = 16 * 1024 * 1024;
-    private static final int MAX_BOUNDED_BINARY_READ_BYTES = 128 * 1024 * 1024;
+    /** Largest payload that the bounded read and write entry points accept. */
+    private static final int MAX_BOUNDED_OPERATION_BYTES = 128 * 1024 * 1024;
 
     private final String pluginId;
     private final Object ownerToken = new Object();
@@ -210,7 +211,7 @@ public final class RuntimeUserFileAccessService
                     "user-file.readBytesBounded",
                     permissionFor(authorization.error, PermissionIds.TURBOISM_FILE_READ)));
         }
-        if (maxBytes > MAX_BOUNDED_BINARY_READ_BYTES) {
+        if (maxBytes > MAX_BOUNDED_OPERATION_BYTES) {
             return immediate(
                     observe(readFailure(UserFileErrorCode.SIZE_LIMIT_EXCEEDED), "user-file.readBytesBounded", null));
         }
@@ -260,7 +261,7 @@ public final class RuntimeUserFileAccessService
                     writeFailure(authorization.error),
                     operation,
                     permissionFor(authorization.error, PermissionIds.TURBOISM_FILE_WRITE)));
-        if (maxBytes > 128 * 1024 * 1024 || content.length > maxBytes)
+        if (maxBytes > MAX_BOUNDED_OPERATION_BYTES || content.length > maxBytes)
             return immediate(observe(writeFailure(UserFileErrorCode.SIZE_LIMIT_EXCEEDED), operation, null));
         final byte[] snapshot = content.clone();
         return io.submit(
