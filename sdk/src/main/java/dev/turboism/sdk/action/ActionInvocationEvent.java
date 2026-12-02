@@ -4,7 +4,20 @@ import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Runtime-owned observation that an action was accepted for asynchronous execution. */
+/**
+ * Runtime-owned observation that an action was accepted for asynchronous execution.
+ *
+ * <p>The record itself is the accepted-invocation fact. Its nested states report the phases
+ * around that fact: {@link Before} when the runtime accepts the invocation, {@link On} when the
+ * handler actually starts on the scheduler, and {@link After} when it settles. All three are
+ * asynchronous observations, so a subscriber can never veto or mutate the invocation.</p>
+ *
+ * @param pluginId the plugin that registered the action, never blank
+ * @param actionId the invoked action id, never blank
+ * @param uiEvent the UI event that carried the invocation, empty for programmatic calls
+ * @param contextMenuInvocation whether a context-menu selection triggered the invocation
+ * @param panelTabInvocation whether a panel-tab selection triggered the invocation
+ */
 public record ActionInvocationEvent(
         String pluginId,
         String actionId,
@@ -25,5 +38,42 @@ public record ActionInvocationEvent(
             throw new IllegalArgumentException(name + " must not be blank");
         }
         return value;
+    }
+
+    /** State published when the runtime accepted the invocation and scheduled the handler. */
+    public record Before(ActionInvocationEvent invocation) implements TurboismEvent {
+        public Before {
+            invocation = Objects.requireNonNull(invocation, "invocation");
+        }
+    }
+
+    /** State published when the handler begins executing on the scheduler lane. */
+    public record On(ActionInvocationEvent invocation) implements TurboismEvent {
+        public On {
+            invocation = Objects.requireNonNull(invocation, "invocation");
+        }
+    }
+
+    /**
+     * State published after the handler settled, successfully or not.
+     *
+     * @param invocation the invocation this state reports
+     * @param succeeded whether the handler returned normally
+     * @param durationNanos handler wall-clock duration, never negative
+     * @param failureType the thrown exception's type name, empty on success
+     */
+    public record After(
+            ActionInvocationEvent invocation, boolean succeeded, long durationNanos, Optional<String> failureType)
+            implements TurboismEvent {
+        public After {
+            invocation = Objects.requireNonNull(invocation, "invocation");
+            failureType = Objects.requireNonNull(failureType, "failureType");
+            if (durationNanos < 0L) {
+                throw new IllegalArgumentException("durationNanos must not be negative");
+            }
+            if (succeeded && failureType.isPresent()) {
+                throw new IllegalArgumentException("failureType must be empty when the handler succeeded");
+            }
+        }
     }
 }

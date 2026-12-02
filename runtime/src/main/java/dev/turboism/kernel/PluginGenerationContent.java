@@ -16,6 +16,7 @@ import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.net.URL;
@@ -43,6 +44,7 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
     private final PartHookRegistry partHookRegistry;
     private final EditorObjectHookRegistry editorObjectHookRegistry;
     private final ProjectLifecycleHookRegistry projectLifecycleHookRegistry;
+    private final PluginLifecycleEvents lifecycleEvents;
     private final List<TurboismPlugin> entrypoints = new ArrayList<>();
     private final long profileCreatedNanos = System.nanoTime();
     private long profileMarkNanos = profileCreatedNanos;
@@ -78,6 +80,7 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
         this.editorObjectHookRegistry = Objects.requireNonNull(editorObjectHookRegistry, "editorObjectHookRegistry");
         this.projectLifecycleHookRegistry =
                 Objects.requireNonNull(projectLifecycleHookRegistry, "projectLifecycleHookRegistry");
+        this.lifecycleEvents = new PluginLifecycleEvents(contextFactory.eventBroker(), log);
     }
 
     @Override
@@ -127,6 +130,7 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
             contextBundle =
                     contextFactory.create(descriptor, classLoader, shared.scope, () -> !shared.guard.isFenced());
             shared.eventOwner = contextBundle.eventOwner();
+            lifecycleEvents.phaseStarted(id(), admittedGeneration(), PluginLifecycleEvent.Phase.LOAD);
             if (!eventSubscribers.isEmpty()) {
                 requireEventSubscribePermission(descriptor);
                 EventSubscriptionPermissionCatalog.requireDeclared(descriptor, eventSubscribers);
@@ -371,6 +375,8 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
 
     private void enableAll(final PluginLifecycleLease lease) throws Exception {
         log.info(id(), "Plugin lifecycle: enable started");
+        final long generation = admittedGeneration();
+        lifecycleEvents.phaseStarted(id(), generation, PluginLifecycleEvent.Phase.ENABLE);
         try {
             for (TurboismPlugin entrypoint : entrypoints) {
                 lease.checkpoint();
@@ -381,10 +387,13 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
             }
             runtime.transitionTo(PluginLifecycleState.ENABLED);
             log.info(id(), "Plugin lifecycle: enable succeeded entrypoints=" + enabled);
+            lifecycleEvents.phaseReached(id(), generation, PluginLifecycleEvent.Phase.ENABLE);
+            lifecycleEvents.enabled(id(), generation);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             runtime.transitionTo(PluginLifecycleState.ENABLE_FAILED);
             log.error(id(), "Plugin lifecycle: enable failed", failure);
+            lifecycleEvents.enableFailed(id(), generation);
             throw failure;
         }
     }

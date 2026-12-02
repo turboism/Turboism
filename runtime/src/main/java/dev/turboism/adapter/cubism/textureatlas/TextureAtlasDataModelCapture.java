@@ -7,16 +7,38 @@ import java.util.UUID;
 public final class TextureAtlasDataModelCapture implements AutoCloseable {
 
     private final String key = "dev.turboism.texture-atlas.data-model." + UUID.randomUUID();
+    private final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
     private volatile boolean closed;
+    private volatile boolean captured;
+
+    /** Attaches the session broker used for runtime-owned texture-atlas observations. */
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        lifecycleEvents.attachEventBroker(broker);
+    }
 
     String key() {
         return key;
     }
 
+    /**
+     * Records the host data-model object and announces that atlas contents may have changed.
+     *
+     * <p>The observation fires only for a recording capture, so a closed connection never reports
+     * a change it does not hold.</p>
+     */
     void capture(final Object dataModel) {
-        if (!closed && dataModel != null) {
-            System.getProperties().put(key, dataModel);
+        if (closed || dataModel == null) {
+            return;
         }
+        final boolean firstCapture = !captured;
+        captured = true;
+        System.getProperties().put(key, dataModel);
+        final var operation = firstCapture
+                ? dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR
+                : dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED;
+        lifecycleEvents.before(operation, java.util.Optional.empty());
+        lifecycleEvents.on(operation);
+        lifecycleEvents.after(operation, true, java.util.Optional.empty());
     }
 
     /**

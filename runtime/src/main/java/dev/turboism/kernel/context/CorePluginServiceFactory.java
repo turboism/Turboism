@@ -104,7 +104,8 @@ final class CorePluginServiceFactory {
                         descriptor.id(),
                         diagnosticSink,
                         failureSink,
-                        disposableScope));
+                        disposableScope,
+                        eventBroker));
     }
 
     /**
@@ -118,9 +119,10 @@ final class CorePluginServiceFactory {
             final String pluginId,
             final Consumer<StartupReport.DiagnosticProblem> diagnosticSink,
             final RuntimeFailureSink failureSink,
-            final DisposableScope disposableScope) {
+            final DisposableScope disposableScope,
+            final RuntimeEventBroker eventBroker) {
         final RuntimePluginConfigRegistry config = new RuntimePluginConfigRegistry(
-                checker, runtimeScheduler, configDir, pluginId, diagnosticSink, failureSink);
+                checker, runtimeScheduler, configDir, pluginId, diagnosticSink, failureSink, eventBroker);
         try {
             disposableScope.register(config);
             return config;

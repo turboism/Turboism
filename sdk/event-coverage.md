@@ -42,15 +42,28 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   drawable opacity/visibility/lock/geometry, deformer opacity/visibility/lock,
   warp-deformer grid, rotation-deformer base angle/form, model update,
   cubism operation lifecycle, editor startup/exit, project file lifecycle.
+- `sdk.cubism.event.ProjectDocumentLifecycleEvent` — document create/open/save/
+  close and active-document switches; requires `turboism.cubism.project.read`.
+- `sdk.cubism.event.HistoryLifecycleEvent` — Undo/Redo/move/record/transaction
+  transitions with the entry count and cursor position; requires
+  `turboism.cubism.model.observe`.
+- `sdk.cubism.event.TextureAtlasLifecycleEvent` — texture-atlas editor open,
+  automatic layout, layout apply and data-model capture; requires
+  `turboism.cubism.model.observe`.
 - `sdk.cubism.event.SelectionChangedEvent` — selection transitions.
 - `sdk.cubism.event.CubismActivityChangedEvent` — process foreground-state and
   active-project transitions; requires `turboism.cubism.project.read`.
 - `sdk.cubism.backup.BackupCompletedEvent` — backup completion.
+- `sdk.cubism.backup.BackupLifecycleEvent` — one auto-backup pass: start,
+  discovered artifacts, settled completion; requires
+  `turboism.cubism.backup.observe`.
 - `sdk.appearance.AppearanceChangedEvent` — host appearance changes.
 - `sdk.action.ActionInvocationEvent` — action invocation lifecycle.
+- `sdk.config.PluginConfigChangedEvent` — plugin configuration writes; the
+  `Before` state is a synchronous veto scope, `On`/`After` are observations.
 - `sdk.ui.table` scene-table events — header clicks, item order, snapshots.
 - `sdk.runtime.CubismLogBatchEvent` — batched host log lines.
-- `sdk.runtime.PluginLifecycleEvent` — plugin load/unload verdicts.
+- `sdk.runtime.PluginLifecycleEvent` — plugin load/enable/disable/unload verdicts.
 - `sdk.performance.PerformanceSampleEvent` — periodic performance samples.
 
 ## Synchronous transforms vs asynchronous observations
@@ -74,6 +87,11 @@ Not every `*Before` state is a synchronous interceptor:
   cannot veto or mutate the operation through them. Permission names alone
   do not imply interception: the current catalog also requires the intercept
   permission for semantic-operation and model-update `Before` observations.
+- `PluginConfigChangedEvent.Before` is the **only cancellable** state. It is a
+  `CancellableEvent` delivered synchronously on the writing thread, and a
+  `cancel(reason)` call aborts the write before any byte reaches storage. The
+  retained reason is the first one supplied; later calls are ignored. The
+  remaining event families state a lifecycle fact and are never vetoable.
 
 ## Correlation payloads are not events
 
@@ -86,15 +104,37 @@ contract catalog is by design, not missing coverage.
 
 ## Plugin lifecycle events
 
-`PluginLifecycleEvent` reports `LOAD`/`UNLOAD` phases with `SUCCEEDED`,
-`FAILED`, or `TIMED_OUT` outcomes, carrying only the stable plugin identity and
-the admitted generation (`NO_ADMITTED_GENERATION` when admission never
-happened). A verdict is published at most once per outcome: a timed-out unload
-emits `TIMED_OUT`, then exactly one terminal `SUCCEEDED` or `FAILED` verdict
-when the retained cleanup actually settles. A `FAILED` verdict is never
-followed by a contradicting success. Subscription requires
-`turboism.plugin.lifecycle.observe`. The runtime-owned framework shell is
-not an admitted plugin and does not emit plugin lifecycle verdicts.
+`PluginLifecycleEvent` reports `LOAD`, `ENABLE`, `DISABLE` and `UNLOAD` phases
+with `SUCCEEDED`, `FAILED`, or `TIMED_OUT` outcomes, carrying only the stable
+plugin identity and the admitted generation (`NO_ADMITTED_GENERATION` when
+admission never happened). `LOAD` covers the whole construct/init/enable/commit
+sequence and `UNLOAD` the whole fenced disable/shutdown/cleanup sequence;
+`ENABLE` and `DISABLE` report the entrypoint callbacks alone, so an observer can
+separate "the entrypoint enabled" from "the generation committed".
+
+Every phase emits an ordered trio: `Before` when it starts, `On` when it reaches
+its success point, and `After` once the verdict settles. A verdict is published
+at most once per outcome: a timed-out unload emits `TIMED_OUT`, then exactly one
+terminal `SUCCEEDED` or `FAILED` verdict when the retained cleanup actually
+settles. A `FAILED` verdict is never followed by a contradicting success.
+Subscription requires `turboism.plugin.lifecycle.observe`. The runtime-owned
+framework shell is not an admitted plugin and does not emit plugin lifecycle
+verdicts.
+
+## First-party consumers and polling
+
+Three first-party plugins react to these events instead of polling the host:
+
+- `plugins/history-panel` refreshes the pane from `HistoryLifecycleEvent` and
+  `SelectionChangedEvent`, so the one-second poll is gone.
+- `plugins/texture-atlas-stats` refreshes the counter from
+  `TextureAtlasLifecycleEvent` and owns no plugin thread.
+- `plugins/webdav-backup` uploads the artifacts `BackupLifecycleEvent.On`
+  reports, so a runtime-discovered artifact no longer waits for the directory
+  scanner.
+- `plugins/recent-preview` arms its idle-safe capture from
+  `ProjectDocumentLifecycleEvent.After`, so a document switch is captured even
+  when no model-file hook fired.
 
 ## Selection observation
 
@@ -106,12 +146,19 @@ and the observer never double-publish and a stale read can never regress a
 newer baseline. The observer runs on the shared bounded host-read lane — no
 per-subscription thread — and advances on a subscriber-driven schedule.
 
-The production `HostSessionSnapshotSource` returns a constant empty object
-selection (`EMPTY_SELECTION`), as does the appearance snapshot source.
-Document/model identity transitions can produce events through the shared
-commit path. Native object-selection IDs and a native selection push hook
-remain unavailable; tests with mutable synthetic sources verify the observer
-machinery without establishing native object-selection coverage.
+The production `KernelPluginServicesFactory` wires the live session snapshot
+source into `SelectionObservationPublisher`, and `CorePluginContextComposition`
+exposes the same source to plugin queries. Modeling objects and
+parameter-palette rows therefore report real host selections through the shared
+commit path.
+
+Document and model identity transitions produce events through that same commit
+path, and an active-document identity change also publishes
+`ProjectDocumentLifecycleEvent.On`/`After` plus the semantic
+`CubismOperation.SWITCH_DOCUMENT`. The object-selection list itself is only as
+live as the host bridge that supplies it; a connection whose reviewed surface
+reports no object selection honestly reports an empty selection rather than a
+fabricated one.
 
 ## Native origins and remaining gaps
 
@@ -132,12 +179,15 @@ mutation. Native parameter and project-file bridges have their own event
 families. Exact host admission and available native evidence determine what
 can be observed; a catalog enum by itself does not enable a producer.
 
-The project/document operation values (`OPEN_PROJECT`, `CLOSE_PROJECT`,
-`IMPORT_PROJECT`, `EXPORT_PROJECT`, `OPEN_DOCUMENT`, `SAVE_DOCUMENT`,
-`SAVE_DOCUMENT_AS`, `CLOSE_DOCUMENT`, `SWITCH_DOCUMENT`, `RELOAD_DOCUMENT`),
-`CHANGE_SELECTION`, and `SET_PARAMETER_GROUP_LABEL_COLOR` still have no
-semantic-operation producer. A document identity transition seen by the
-selection observer does not emit `SWITCH_DOCUMENT`.
+The project/document operation values `OPEN_DOCUMENT`, `SAVE_DOCUMENT`,
+`CLOSE_DOCUMENT` and `SWITCH_DOCUMENT` now have producers: the project-file
+coordinator publishes the first three when it settles a model or animation file
+operation, and the selection observer publishes the switch when the active
+document identity changes.
+
+`OPEN_PROJECT`, `CLOSE_PROJECT`, `IMPORT_PROJECT`, `EXPORT_PROJECT`,
+`SAVE_DOCUMENT_AS`, `RELOAD_DOCUMENT`, `CHANGE_SELECTION`, and
+`SET_PARAMETER_GROUP_LABEL_COLOR` still have no semantic-operation producer.
 
 The model-maintenance and context-menu values (`REINITIALIZE_MODEL`,
 `REINITIALIZE_TEXTURE_ATLAS`, `IMPORT_PARAMETER_VALUES`,
@@ -161,6 +211,13 @@ The five formerly nested legacy event families
 `sdk.event.TurboismEvent` marker, which itself extends the legacy nested
 `EventBus.TurboismEvent` marker — so existing subscribers keep working. These
 families stay runtime-owned and are not plugin-exportable contract types.
+
+The single-record families gained nested phase records rather than becoming
+sealed interfaces: `ActionInvocationEvent` keeps its record shape and adds
+`Before`/`On`/`After`, `AppearanceChangedEvent` adds
+`Before`/`On`/`After`, `PluginLifecycleEvent` adds `ENABLE`/`DISABLE` phases and
+`Before`/`On`/`After`. A subscriber on the record still receives the accepted or
+settled fact; a subscriber on a nested state receives only that phase.
 
 Their structural ABI digests change because the digest includes the event's
 declared interfaces and inheritance surface. The digest algorithm is

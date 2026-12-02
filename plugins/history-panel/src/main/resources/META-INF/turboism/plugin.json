@@ -60,6 +60,21 @@
       "id": "turboism.action.register",
       "scope": "application",
       "reason": "Register history entry move actions for the panel."
+    },
+    {
+      "id": "turboism.event.subscribe",
+      "scope": "application",
+      "reason": "Subscribes to history and selection lifecycle events so the pane refreshes on change instead of polling."
+    },
+    {
+      "id": "turboism.cubism.model.observe",
+      "scope": "application",
+      "reason": "Receives history and selection lifecycle event states for the open pane."
+    },
+    {
+      "id": "turboism.cubism.selection.observe",
+      "scope": "application",
+      "reason": "Refreshes the history pane when the active document or selection changed."
     }
   ],
   "capabilities": [

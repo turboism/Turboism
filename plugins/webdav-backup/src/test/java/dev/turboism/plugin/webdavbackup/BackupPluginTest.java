@@ -51,6 +51,42 @@ final class BackupPluginTest {
         }
     }
 
+    @Test
+    void runtimeDiscoveredArtifactsTriggerAnUploadWithoutTheScanner() throws Exception {
+        final FakeContext context = new FakeContext();
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        final java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-lifecycle-");
+        context.hostBackupDir = backupDir;
+        java.nio.file.Files.writeString(backupDir.resolve("model_backup2026_08_08_120500.cmo3"), "host-artifact");
+        plugin.applySavedConfig(autoConfig());
+
+        // A lifecycle On state announces discovered artifacts; the plugin resolves the
+        // runtime handles and uploads the ones it has not seen yet.
+        plugin.onBackupLifecycle(new dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.On(List.of(
+                new dev.turboism.sdk.cubism.backup.BackupArtifact("model_backup2026_08_08_120500.cmo3", 12L, false))));
+
+        assertTrue(
+                context.awaitLog("WEBDAV_SYNC_UPLOAD file=model_backup2026_08_08_120500.cmo3", Duration.ofSeconds(2)),
+                "a discovered artifact must reach the WebDAV target without waiting for the scanner");
+    }
+
+    @Test
+    void cancelledPreWriteVetoIsReportedAsCancelled() {
+        final dev.turboism.sdk.config.PluginConfigChangedEvent.Before pendingWrite =
+                new dev.turboism.sdk.config.PluginConfigChangedEvent.Before(
+                        "dev.turboism.plugin.webdav", "backup/webdav.cfg", java.util.Optional.of("endpoint"));
+
+        assertFalse(BackupPlugin.isCancelledWrite(pendingWrite));
+
+        pendingWrite.cancel("endpoint write is not allowed now");
+
+        assertTrue(BackupPlugin.isCancelledWrite(pendingWrite));
+    }
+
     private void handleMockWebDav(final HttpExchange exchange) throws IOException {
         switch (exchange.getRequestMethod()) {
             case "MKCOL" -> exchange.sendResponseHeaders(405, -1); // collection exists

@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupDocumentStatus;
+import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.backup.BackupRunResult;
 import dev.turboism.sdk.cubism.backup.BackupSyncTarget;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
@@ -77,8 +78,18 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
     /** Per-document save-triggered backup debounce window: saves within this window coalesce. */
     static final long SAVE_DEBOUNCE_WINDOW_MILLIS = 2_000L;
 
+    /** Lifecycle trigger identity of an explicit {@code backupNow} pass. */
+    static final String TRIGGER_BACKUP_NOW = "backupNow";
+
+    /** Lifecycle trigger identity of a save-triggered backup pass. */
+    static final String TRIGGER_AFTER_SAVE = "backupAfterSave";
+
+    /** Name of the single serial lane every host auto-backup mutation runs on. */
+    static final String BACKUP_HOST_THREAD_NAME = "turboism-autobackup-host";
+
     private final AutoBackupAdapter adapter;
     private final Consumer<BackupCompletedEvent> eventSink;
+    private final Consumer<dev.turboism.sdk.event.TurboismEvent> lifecycleSink;
     private final PermissionChecker permissions;
     private final Clock clock;
     private final long pollTimeoutMillis;
@@ -115,7 +126,10 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 clock,
                 pollTimeoutMillis,
                 diagnostics,
-                null);
+                null,
+                PermissionChecker.allowAll(),
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(BACKUP_HOST_THREAD_NAME)),
+                Objects.requireNonNull(eventBroker, "eventBroker")::publishRuntime);
     }
 
     public AutoBackupCoordinator(
@@ -133,7 +147,9 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 pollTimeoutMillis,
                 diagnostics,
                 pluginTasks,
-                permissions);
+                permissions,
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(BACKUP_HOST_THREAD_NAME)),
+                Objects.requireNonNull(eventBroker, "eventBroker")::publishRuntime);
     }
 
     AutoBackupCoordinator(
@@ -179,7 +195,7 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 diagnostics,
                 pluginTasks,
                 permissions,
-                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-autobackup-host")));
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(BACKUP_HOST_THREAD_NAME)));
     }
 
     AutoBackupCoordinator(
@@ -210,8 +226,22 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
             final RuntimePluginTaskScheduler pluginTasks,
             final PermissionChecker permissions,
             final ExecutorService hostThread) {
+        this(adapter, eventSink, clock, pollTimeoutMillis, diagnostics, pluginTasks, permissions, hostThread, null);
+    }
+
+    AutoBackupCoordinator(
+            final AutoBackupAdapter adapter,
+            final Consumer<BackupCompletedEvent> eventSink,
+            final Clock clock,
+            final long pollTimeoutMillis,
+            final Consumer<String> diagnostics,
+            final RuntimePluginTaskScheduler pluginTasks,
+            final PermissionChecker permissions,
+            final ExecutorService hostThread,
+            final Consumer<dev.turboism.sdk.event.TurboismEvent> lifecycleSink) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.eventSink = Objects.requireNonNull(eventSink, "eventSink");
+        this.lifecycleSink = lifecycleSink;
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.clock = Objects.requireNonNull(clock, "clock");
         if (pollTimeoutMillis <= 0) {
@@ -417,6 +447,7 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
 
     private BackupRunResult runBackupNow() {
         final long startedAt = clock.millis();
+        publishLifecycle(new BackupLifecycleEvent.Before(TRIGGER_BACKUP_NOW));
         final AutoBackupAdapter.Snapshot before = adapter.settings();
         final List<AutoBackupAdapter.Document> beforeDocuments = adapter.documents();
         adapter.triggerBackupNow();
@@ -433,7 +464,10 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
 
         // The detached observation is published first; then internal sync targets run.
         // A throwing target is isolated and can never corrupt the command result.
-        eventSink.accept(observation(result));
+        final BackupCompletedEvent completion = observation(result);
+        publishLifecycle(new BackupLifecycleEvent.On(completion.artifacts()));
+        publishLifecycle(new BackupLifecycleEvent.After(completion));
+        eventSink.accept(completion);
         for (BackupSyncTarget target : syncTargets) {
             try {
                 target.sync(handles);
@@ -448,6 +482,7 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
 
     private BackupRunResult runBackupAfterSave(final ProjectContentSnapshot saved) {
         final long startedAt = clock.millis();
+        publishLifecycle(new BackupLifecycleEvent.Before(TRIGGER_AFTER_SAVE));
         final AutoBackupAdapter.Snapshot before = adapter.settings();
         if (before.backupDir() == null) {
             throw new IllegalStateException("auto-backup backup directory is unavailable");
@@ -474,7 +509,10 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 .map(AutoBackupCoordinator::toStatus)
                 .toList();
         final BackupRunResult result = new BackupRunResult(clock.millis(), List.of(handle), statuses);
-        eventSink.accept(observation(result));
+        final BackupCompletedEvent completion = observation(result);
+        publishLifecycle(new BackupLifecycleEvent.On(completion.artifacts()));
+        publishLifecycle(new BackupLifecycleEvent.After(completion));
+        eventSink.accept(completion);
         for (BackupSyncTarget target : syncTargets) {
             try {
                 target.sync(List.of(handle));
@@ -728,6 +766,20 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
 
         private void finish() {
             remove(this);
+        }
+    }
+
+    /** Publishes one backup lifecycle state; a failing sink never changes the command result. */
+    private void publishLifecycle(final BackupLifecycleEvent event) {
+        final Consumer<dev.turboism.sdk.event.TurboismEvent> sink = lifecycleSink;
+        if (sink == null) {
+            return;
+        }
+        try {
+            sink.accept(event);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            diagnose("backup-lifecycle-event-failed " + failure.getClass().getName());
         }
     }
 

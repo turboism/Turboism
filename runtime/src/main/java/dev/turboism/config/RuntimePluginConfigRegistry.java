@@ -1,6 +1,7 @@
 package dev.turboism.config;
 
 import dev.turboism.core.diagnostics.StartupReport;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.PathLocks;
 import dev.turboism.core.io.WriteOptions;
@@ -89,6 +90,7 @@ public final class RuntimePluginConfigRegistry implements PluginConfigRegistry, 
     private final String pluginId;
     private final Set<String> readScopes = ConcurrentHashMap.newKeySet();
     private final Set<String> writeScopes = ConcurrentHashMap.newKeySet();
+    private final PluginConfigChangePublisher changePublisher;
 
     public RuntimePluginConfigRegistry(
             final PermissionChecker permissionChecker,
@@ -137,6 +139,48 @@ public final class RuntimePluginConfigRegistry implements PluginConfigRegistry, 
             final RuntimeFailureSink failureSink,
             final ExecutorService io,
             final Runnable beforePublication) {
+        this(
+                permissionChecker,
+                scheduler,
+                pluginDataDir,
+                pluginId,
+                diagnosticSink,
+                failureSink,
+                io,
+                beforePublication,
+                null);
+    }
+
+    public RuntimePluginConfigRegistry(
+            final PermissionChecker permissionChecker,
+            final RuntimeScheduler scheduler,
+            final Path pluginDataDir,
+            final String pluginId,
+            final Consumer<StartupReport.DiagnosticProblem> diagnosticSink,
+            final RuntimeFailureSink failureSink,
+            final RuntimeEventBroker eventBroker) {
+        this(
+                permissionChecker,
+                scheduler,
+                pluginDataDir,
+                pluginId,
+                diagnosticSink,
+                failureSink,
+                null,
+                () -> {},
+                eventBroker);
+    }
+
+    RuntimePluginConfigRegistry(
+            final PermissionChecker permissionChecker,
+            final RuntimeScheduler scheduler,
+            final Path pluginDataDir,
+            final String pluginId,
+            final Consumer<StartupReport.DiagnosticProblem> diagnosticSink,
+            final RuntimeFailureSink failureSink,
+            final ExecutorService io,
+            final Runnable beforePublication,
+            final RuntimeEventBroker eventBroker) {
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
         Objects.requireNonNull(scheduler, "scheduler");
         this.pluginDataDir = Objects.requireNonNull(pluginDataDir, "pluginDataDir")
@@ -147,6 +191,7 @@ public final class RuntimePluginConfigRegistry implements PluginConfigRegistry, 
         this.failureSink = RuntimeFailureSink.require(failureSink);
         this.io = io == null ? newIoExecutor(this.pluginId) : io;
         this.beforePublication = Objects.requireNonNull(beforePublication, "beforePublication");
+        this.changePublisher = new PluginConfigChangePublisher(eventBroker, this.pluginId);
     }
 
     private static ThreadPoolExecutor newIoExecutor(final String pluginId) {
@@ -211,17 +256,27 @@ public final class RuntimePluginConfigRegistry implements PluginConfigRegistry, 
         requireScope(writeScopes, scope, "write");
         final String propertyKey = Requirements.text(key, "key");
         final String propertyValue = Objects.requireNonNull(value, "value");
+        final Optional<String> changedKey = Optional.of(propertyKey);
+        final Optional<String> veto = changePublisher.before(scope, changedKey);
+        if (veto.isPresent()) {
+            changePublisher.settled(scope, changedKey, false);
+            throw new PluginConfigException("Plugin config write was vetoed for " + scope);
+        }
         final Future<PluginConfigException> result;
         try {
             result = io.submit(() -> writeProperty(scope, propertyKey, propertyValue));
         } catch (RejectedExecutionException exception) {
             emit("CONFIG_WRITE_REJECTED", "Plugin config write was rejected", scope);
+            changePublisher.settled(scope, changedKey, false);
             throw new PluginConfigException("Plugin config write was rejected for " + scope);
         }
         PluginConfigException failure = awaitWrite(scope, result);
         if (failure != null) {
+            changePublisher.settled(scope, changedKey, false);
             throw failure;
         }
+        changePublisher.committed(scope, changedKey);
+        changePublisher.settled(scope, changedKey, true);
     }
 
     private PluginConfigException awaitWrite(final String scope, final Future<PluginConfigException> result)
