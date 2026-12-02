@@ -48,7 +48,7 @@ public final class TurboismMcpBridge {
     private static final String TOKEN_FILE = "mcp.token";
     private static final String CONNECTION_FILE = "mcp-connection.json";
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(120);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(300);
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(30);
     private static final int DISPATCH_THREADS = 4;
@@ -102,6 +102,16 @@ public final class TurboismMcpBridge {
     private static Path stateDirOf(final String[] arguments) {
         if (arguments != null && arguments.length > 0 && arguments[0] != null && !arguments[0].isBlank()) {
             return Path.of(arguments[0]);
+        }
+        if (Files.isDirectory(EMBEDDED_STATE_DIR)) {
+            return EMBEDDED_STATE_DIR;
+        }
+        final String raw = EMBEDDED_STATE_DIR.toString();
+        if (raw.length() >= 3 && raw.charAt(1) == ':' && (raw.charAt(2) == '\\' || raw.charAt(2) == '/')) {
+            final Path unixPath = Path.of(raw.substring(2).replace('\\', '/'));
+            if (Files.isDirectory(unixPath)) {
+                return unixPath;
+            }
         }
         return EMBEDDED_STATE_DIR;
     }

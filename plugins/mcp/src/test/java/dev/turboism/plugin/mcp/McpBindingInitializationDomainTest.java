@@ -361,6 +361,28 @@ class McpBindingInitializationDomainTest {
     }
 
     @Test
+    void acceptsIntegerJsonEchoOfFloatApprovalTarget() {
+        var f = new Fixture("rotation_deformer");
+        var plan = f.plan(1);
+        var args = new LinkedHashMap<>(f.request("int-echo", plan));
+        @SuppressWarnings("unchecked")
+        var rawTarget = new LinkedHashMap<>((Map<String, Object>) args.get("target"));
+        @SuppressWarnings("unchecked")
+        var rawAxes = (List<Map<String, Object>>) rawTarget.get("axes");
+        var intAxis = new LinkedHashMap<>(rawAxes.get(0));
+        intAxis.put("minimum", -1L);
+        intAxis.put("defaultValue", 0L);
+        intAxis.put("maximum", 1L);
+        intAxis.put("keys", List.of(-1L, 0L, 1L));
+        rawTarget.put("axes", List.of(intAxis));
+        args.put("target", rawTarget);
+        var result = f.apply(args);
+        assertEquals("APPLIED", result.get("outcome"));
+        assertEquals(true, result.get("readbackVerified"));
+        assertEquals(1, f.writes);
+    }
+
+    @Test
     void resultCapacityNeverEvictsAndPlanEvictionCannotAuthorizeWrites() {
         var f = new Fixture("rotation_deformer");
         var old = f.request("evicted", f.plan(1));

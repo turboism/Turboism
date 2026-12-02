@@ -72,6 +72,7 @@ final class McpTools {
     static final String LIST = "turboism_model_objects_list";
     static final String RENAME = "turboism_model_object_rename";
     static final String REPARENT = "turboism_model_object_reparent";
+    static final String REPARENT_PART_MESHES = "turboism_model_object_reparent_part_meshes";
     static final String CREATE = "turboism_model_object_create";
     static final String DELETE = "turboism_model_object_delete";
     static final String PARAMETERS_LIST = "turboism_parameters_list";
@@ -302,6 +303,7 @@ final class McpTools {
                         case LIST -> list(checkedArguments);
                         case RENAME -> rename(checkedArguments);
                         case REPARENT -> reparent(checkedArguments);
+                        case REPARENT_PART_MESHES -> reparentPartMeshes(checkedArguments);
                         case CREATE -> create(checkedArguments);
                         case DELETE -> delete(checkedArguments);
                         case PARAMETERS_LIST -> parametersList(checkedArguments);
@@ -686,6 +688,114 @@ final class McpTools {
         return linked(
                 entry("ok", true),
                 entry("object", descriptor(execution.ui(() -> service.reparent(target, parent, index)))));
+    }
+
+    private Map<String, Object> reparentPartMeshes(final Map<String, Object> arguments) {
+        only(arguments, "partIds", "parent", "includeDescendantParts", "index");
+        final Object rawPartIds = arguments.get("partIds");
+        if (!(rawPartIds instanceof List<?> list) || list.isEmpty() || list.size() > 128) {
+            throw new ToolInputException("partIds must be a non-empty list of at most 128 part IDs");
+        }
+        final List<String> requestedPartIds = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof String text) || text.isBlank() || text.length() > 256) {
+                throw new ToolInputException("partIds entries must be non-blank strings up to 256 characters");
+            }
+            requestedPartIds.add(text);
+        }
+        final ModelObjectReference parent = reference(object(arguments.get("parent"), "parent"));
+        if (parent.kind() == ModelObjectKind.ART_MESH) {
+            throw new ToolInputException("parent cannot be an art_mesh");
+        }
+        final boolean includeDescendants = optionalBoolean(arguments, "includeDescendantParts").orElse(true);
+        final int index = optionalInteger(arguments, "index").orElse(-1);
+        if (index < -1) {
+            throw new ToolInputException("index must be -1 or non-negative");
+        }
+        return execution.ui(() -> {
+            final CubismModel model = activeModel()
+                    .orElseThrow(() -> new ModelObjectOperationException(
+                            ModelObjectOperationException.Code.UNAVAILABLE, "No active Cubism model"));
+            final List<dev.turboism.sdk.cubism.model.Part> allParts = model.parts().all();
+            final java.util.Set<String> knownParts = new java.util.HashSet<>();
+            final Map<String, List<String>> childParts = new java.util.HashMap<>();
+            for (dev.turboism.sdk.cubism.model.Part part : allParts) {
+                final String id = part.id().value();
+                knownParts.add(id);
+                part.parentId().ifPresent(parentId -> childParts
+                        .computeIfAbsent(parentId.value(), ignored -> new ArrayList<>())
+                        .add(id));
+            }
+            for (String partId : requestedPartIds) {
+                if (!knownParts.contains(partId)) {
+                    throw new ModelObjectOperationException(
+                            ModelObjectOperationException.Code.NOT_FOUND, "Unknown part ID: " + partId);
+                }
+            }
+            final java.util.Set<String> resolvedParts = new java.util.LinkedHashSet<>(requestedPartIds);
+            if (includeDescendants) {
+                final java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(requestedPartIds);
+                while (!queue.isEmpty()) {
+                    final String current = queue.poll();
+                    for (String child : childParts.getOrDefault(current, List.of())) {
+                        if (resolvedParts.add(child)) {
+                            queue.add(child);
+                        }
+                    }
+                }
+            }
+            final List<ModelObjectReference> targets = new ArrayList<>();
+            for (dev.turboism.sdk.cubism.model.Drawable drawable : model.drawables().all()) {
+                final String partId = drawable.parentPartId().map(id -> id.value()).orElse(null);
+                if (partId == null || !resolvedParts.contains(partId)) {
+                    continue;
+                }
+                targets.add(new ModelObjectReference(ModelObjectKind.ART_MESH, drawable.id().value()));
+            }
+            final int batchSize = 48;
+            dev.turboism.sdk.cubism.transaction.AuthoringTransactionService transactions = null;
+            try {
+                final var candidate = cubism.authoringTransactions();
+                if (candidate != null) {
+                    transactions = candidate;
+                }
+            } catch (RuntimeException ignored) {
+                // Fall back to standalone reparent calls when grouped transactions are unavailable.
+            }
+            int reparentedCount = 0;
+            if (transactions != null && !targets.isEmpty()) {
+                for (int start = 0; start < targets.size(); start += batchSize) {
+                    final List<ModelObjectReference> chunk =
+                            targets.subList(start, Math.min(start + batchSize, targets.size()));
+                    final var txResult = transactions.execute(
+                            dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions.of(
+                                    "MCP reparent part meshes"),
+                            () -> {
+                                for (ModelObjectReference target : chunk) {
+                                    service.reparent(target, parent, index);
+                                }
+                                return chunk.size();
+                            });
+                    if (txResult.outcome()
+                            != dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.COMMITTED) {
+                        throw new ModelObjectOperationException(
+                                ModelObjectOperationException.Code.FAILED,
+                                "Batched reparent transaction failed: " + txResult.outcome());
+                    }
+                    reparentedCount += chunk.size();
+                }
+            } else {
+                for (ModelObjectReference target : targets) {
+                    service.reparent(target, parent, index);
+                    reparentedCount++;
+                }
+            }
+            return linked(
+                    entry("ok", true),
+                    entry("matchedPartCount", resolvedParts.size()),
+                    entry("reparentedCount", reparentedCount),
+                    entry("targetParent", reference(parent)));
+        });
     }
 
     private Map<String, Object> create(final Map<String, Object> arguments) {

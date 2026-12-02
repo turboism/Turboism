@@ -24,6 +24,7 @@ final class AcpPluginSettings implements AutoCloseable {
     private static final String CUSTOM_COMMAND = "customCommand";
     private static final String SESSION_ID = "acpSessionId";
     private static final String INITIAL_PROMPT = "initialPrompt";
+    private static final String TARGET_SDK = "targetSdk";
     private static final int MAX_STORED_CHARS = 8192;
     private static final int MAX_INITIAL_PROMPT_CHARS = 64 * 1024;
 
@@ -35,6 +36,7 @@ final class AcpPluginSettings implements AutoCloseable {
     private String customCommandSnapshot;
     private String sessionIdSnapshot;
     private String initialPromptSnapshot = "";
+    private AcpTargetSdk targetSdkSnapshot = AcpTargetSdk.AUTO;
     private String inferredAgentId;
 
     /** Loads persisted settings, dropping values that no longer decode to sane shapes. */
@@ -64,6 +66,7 @@ final class AcpPluginSettings implements AutoCloseable {
             }
             sessionIdSnapshot = normalizeStored(read(SESSION_ID, null));
             initialPromptSnapshot = boundedPrompt(read(INITIAL_PROMPT, ""));
+            targetSdkSnapshot = AcpTargetSdk.fromId(read(TARGET_SDK, null));
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: DisposableScope closes write and read before rethrow with fatal prioritized
             try (DisposableScope rollback = new DisposableScope()) {
@@ -129,6 +132,29 @@ final class AcpPluginSettings implements AutoCloseable {
     /** Returns the session-level standing instruction prompt, when configured. */
     synchronized Optional<String> initialPrompt() {
         return Optional.ofNullable(initialPromptSnapshot).filter(text -> !text.isBlank());
+    }
+
+    /** Returns the selected Live2D Cubism target SDK compatibility profile. */
+    synchronized AcpTargetSdk targetSdk() {
+        return targetSdkSnapshot;
+    }
+
+    /** Persists the selected Live2D Cubism target SDK compatibility profile. */
+    synchronized boolean writeTargetSdk(final AcpTargetSdk sdk) {
+        final AcpTargetSdk next = Objects.requireNonNull(sdk, "sdk");
+        final AcpTargetSdk previous = targetSdkSnapshot;
+        try {
+            write(TARGET_SDK, next == AcpTargetSdk.AUTO ? null : next.id());
+        } catch (PluginConfigException failure) {
+            try {
+                write(TARGET_SDK, previous == AcpTargetSdk.AUTO ? null : previous.id());
+            } catch (PluginConfigException rollbackFailure) {
+                logger.warn("Turboism ACP target SDK rollback could not be persisted");
+            }
+            return false;
+        }
+        targetSdkSnapshot = next;
+        return true;
     }
 
     /**

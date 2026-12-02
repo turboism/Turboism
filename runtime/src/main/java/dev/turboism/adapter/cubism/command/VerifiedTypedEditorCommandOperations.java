@@ -615,23 +615,33 @@ final class VerifiedTypedEditorCommandOperations {
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 
+    private static final java.util.Set<String> SUPPORTED_OPEN_SUFFIXES = java.util.Set.of(".cmo3", ".psd");
+
     private EditorCommandResult openModel(final ResolvedEditorFileCommand command) {
         // The record, not a version literal, decides admission: a host whose verified plan does
         // not carry the first-open selector has no reviewed open sequence to replay.
         if (!resolver.hasAlias(Aliases.FILE_OPEN_MODEL))
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
-        if (!command.file()
-                .getFileName()
-                .toString()
-                .toLowerCase(java.util.Locale.ROOT)
-                .endsWith(".cmo3"))
+        final String lowerFileName = command.file().getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        final boolean supportedExtension = SUPPORTED_OPEN_SUFFIXES.stream().anyMatch(lowerFileName::endsWith);
+        if (!supportedExtension)
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
         requireResolvable(appInstanceAlias, Aliases.FILE_OPEN_MODEL);
         final Object app = appInstance();
         if (app == null) return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
         if (!EditorFileUsePointGuard.admit(command).allowed())
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
-        resolver.invoke(Aliases.FILE_OPEN_MODEL, app, command.file().toFile(), false);
+        final File targetFile = command.file().toFile();
+        if (lowerFileName.endsWith(".psd")) {
+            try {
+                if (PsdModelImporter.importIntoNewModel(app, targetFile)) {
+                    return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
+                }
+            } catch (Exception failure) {
+                throw new IllegalStateException("Non-interactive PSD import failed", failure);
+            }
+        }
+        resolver.invoke(Aliases.FILE_OPEN_MODEL, app, targetFile, false);
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
     }
 

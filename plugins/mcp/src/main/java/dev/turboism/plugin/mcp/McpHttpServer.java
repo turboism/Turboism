@@ -75,6 +75,9 @@ final class McpHttpServer implements AutoCloseable {
     /** Methods this endpoint serves; a streamable-HTTP endpoint never streams a bare GET. */
     private static final String ALLOWED_METHODS = METHOD_POST + ", " + METHOD_DELETE;
 
+    private static final int DEFAULT_REQUESTS_PER_MINUTE = 300;
+    private static final int MIN_REQUESTS_PER_MINUTE = 10;
+    private static final int MAX_REQUESTS_PER_MINUTE = 6000;
     private static final long RATE_LIMIT_WINDOW_NANOS = 60_000_000_000L;
     private static final long RATE_LIMIT_WINDOW_SECONDS = RATE_LIMIT_WINDOW_NANOS / 1_000_000_000L;
     /** Lower bound for the advertised wait, so a client never retries inside the same window. */
@@ -300,7 +303,11 @@ final class McpHttpServer implements AutoCloseable {
             stage.enter("port property");
             final int port = integerProperty("turboism.mcp.port", DEFAULT_PORT, 0, 65535);
             stage.enter("requests-per-minute property");
-            final int requestsPerMinute = integerProperty("turboism.mcp.requestsPerMinute", 120, 10, 6000);
+            final int requestsPerMinute = integerProperty(
+                    "turboism.mcp.requestsPerMinute",
+                    DEFAULT_REQUESTS_PER_MINUTE,
+                    MIN_REQUESTS_PER_MINUTE,
+                    MAX_REQUESTS_PER_MINUTE);
             stage.enter("require-auth-for-read property");
             final boolean requireAuthForRead = booleanProperty("turboism.mcp.requireAuthForRead", false);
             stage.enter("context dependency extraction");
@@ -476,6 +483,8 @@ final class McpHttpServer implements AutoCloseable {
         final McpAuthoringSnapshotStore authoringSnapshots = new McpAuthoringSnapshotStore();
         final McpStoredAuthoringDomain storedAuthoring =
                 new McpStoredAuthoringDomain(checked.cubism(), execution, authoringSnapshots);
+        final McpSpatialSummaryDomain spatialSummary =
+                new McpSpatialSummaryDomain(execution, storedAuthoring::context);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
                 checked.cubism(),
                 checked.editorCommands(),
@@ -505,6 +514,8 @@ final class McpHttpServer implements AutoCloseable {
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context);
         final McpMeshCreationDomain meshCreation =
                 new McpMeshCreationDomain(checked.cubism(), execution, storedAuthoring::context);
+        final McpArtMeshGeometryDomain meshGeometry =
+                new McpArtMeshGeometryDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpMaskDomain masks = new McpMaskDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpGeometryValidationDomain geometryValidation =
                 new McpGeometryValidationDomain(authoringSnapshots, execution, storedAuthoring::context);
@@ -545,6 +556,8 @@ final class McpHttpServer implements AutoCloseable {
                         render.tools(),
                         poses.tools(),
                         storedAuthoring.tools(),
+                        spatialSummary.tools(),
+                        meshGeometry.tools(),
                         keyforms.tools(),
                         geometryValidation.tools(),
                         continuity.tools(),

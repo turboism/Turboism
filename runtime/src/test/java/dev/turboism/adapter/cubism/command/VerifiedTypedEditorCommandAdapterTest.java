@@ -515,9 +515,15 @@ class VerifiedTypedEditorCommandAdapterTest {
         assertTrue(host.onEdt.get());
         Path psd = Files.writeString(temporary.resolve("layers.psd"), "fixture");
         assertEquals(
-                EditorCommandResult.Status.REJECTED,
+                EditorCommandResult.Status.EXECUTED,
                 adapter.execute(new ResolvedEditorFileCommand(
                                 EditorFileCommand.OPEN, psd, EditorOverwritePolicy.REJECT_EXISTING))
+                        .status());
+        Path png = Files.writeString(temporary.resolve("image.png"), "fixture");
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                adapter.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.OPEN, png, EditorOverwritePolicy.REJECT_EXISTING))
                         .status());
         Files.delete(model);
         assertEquals(
@@ -525,7 +531,7 @@ class VerifiedTypedEditorCommandAdapterTest {
                 adapter.execute(new ResolvedEditorFileCommand(
                                 EditorFileCommand.OPEN, model, EditorOverwritePolicy.REJECT_EXISTING))
                         .status());
-        assertEquals(1, host.fileOps.opened.size());
+        assertEquals(2, host.fileOps.opened.size());
     }
 
     @Test

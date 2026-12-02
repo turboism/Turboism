@@ -181,7 +181,8 @@ final class McpBindingInitializationDomain {
                 if (prepared == null || !prepared.session.equals(key.session)) throw new NoSuchElementException();
             }
             if (!prepared.expected.binding().equals(current.binding())) throw new Stale();
-            if (!digest(approvalTarget(prepared)).equals(digest(args.get("target")))) throw new Stale();
+            if (!digest(canonicalTargetNumbers(approvalTarget(prepared)))
+                    .equals(digest(canonicalTargetNumbers(args.get("target"))))) throw new Stale();
             snapshots.get(prepared.expected.snapshotId(), key.session);
             verify(prepared, prepared.expected.nativeSnapshot(), true);
             beforeHash = hash(prepared, prepared.expected.nativeSnapshot());
@@ -431,6 +432,26 @@ final class McpBindingInitializationDomain {
                 plan.expected.sourceGuid(),
                 "axes",
                 plan.axes.stream().map(McpBindingGridSnapshot.Axis::wire).toList());
+    }
+
+    /** Normalizes finite numeric values to canonical floats so JSON integer/float echoes match server floats. */
+    private static Object canonicalTargetNumbers(Object value) {
+        if (value instanceof Number n) {
+            double raw = n.doubleValue();
+            if (!Double.isFinite(raw)) throw new Stale();
+            return finite(n.floatValue());
+        }
+        if (value instanceof Map<?, ?> map) {
+            var normalized = new LinkedHashMap<Object, Object>(map.size());
+            map.forEach((k, v) -> normalized.put(k, canonicalTargetNumbers(v)));
+            return normalized;
+        }
+        if (value instanceof List<?> list) {
+            var normalized = new ArrayList<Object>(list.size());
+            for (Object item : list) normalized.add(canonicalTargetNumbers(item));
+            return normalized;
+        }
+        return value;
     }
 
     private static ParameterBindingTarget target(McpAuthoringSnapshotStore.Entry entry) {
