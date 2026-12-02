@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.integration;
 
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorIntegrationSettingsDialogSelectorContract;
@@ -88,11 +87,11 @@ public final class NativeEditToggleInjector {
     /**
      * Builds an injector when the verified plan admits the complete edit-toggle surface.
      *
-     * <p>Admission is all-or-nothing: exact reviewed version, the capability id, and every
-     * required alias must be present, and the two member selectors must keep their reviewed
-     * kinds (static field for the remote checkbox, instance method for the Swing unwrap).
-     * Any shortfall — missing record, dropped alias, selector-kind drift — returns
-     * {@link Optional#empty()} and the dialog stays native.</p>
+     * <p>Admission is all-or-nothing: the capability id and every required alias must be present,
+     * and the two member selectors must keep their reviewed kinds (static field for the remote
+     * checkbox, instance method for the Swing unwrap). Any shortfall — missing record, dropped
+     * alias, selector-kind drift — returns {@link Optional#empty()} and the dialog stays
+     * native.</p>
      *
      * @param resolver the verified member resolver for the running Cubism version
      * @param state    the Turboism-side toggle state the checkbox drives
@@ -102,9 +101,6 @@ public final class NativeEditToggleInjector {
             final VerifiedMemberResolver resolver, final EditToggleState state) {
         final VerifiedMemberResolver verified = Objects.requireNonNull(resolver, "resolver");
         Objects.requireNonNull(state, "state");
-        if (!ReviewedVersions.since("5.1.00").contains(verified.admittedCubismVersion())) {
-            return Optional.empty();
-        }
         if (!verified.authorizesFeature(ADAPTER_SLICE_ID, CAPABILITY_ID, REQUIRED_ALIASES)) {
             return Optional.empty();
         }

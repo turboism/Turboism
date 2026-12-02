@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorIntegrationWebSocketSelectorContract;
@@ -70,29 +69,25 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
     }
 
     /**
-     * Builds an installer for the exact Cubism version the resolver admits.
+     * Builds an installer for the Cubism generation the resolver admits.
      *
-     * <p>The version must be one whose artifacts carry the reviewed dispatcher evidence
-     * (5.1.02–5.3.04 — 5.4 hosts serve the editing API natively and are deliberately
-     * excluded), the bridge capability and the dispatch-entry alias must be authorized, and the
-     * selector must resolve to the exact private {@code a(String, WebSocket)} member.</p>
+     * <p>Admission is the reviewed record's: the bridge capability and the dispatch-entry alias
+     * must be authorized, and the selector must resolve to the exact private
+     * {@code a(String, WebSocket)} member. A compatibility-bound host is judged by the contract it
+     * bound, not by its declared version string.</p>
      *
      * @param instrumentation the JVM instrumentation used to transform the host class
      * @param resolver        the verified member resolver for the running Cubism version
      * @param hostClassLoader the loader that owns the host classes to transform
      * @return a configured, not-yet-installed installer
-     * @throws IllegalArgumentException if the host version is unsupported, the capability or
-     *                                  alias is not authorized, or the selector is not the
-     *                                  exact reviewed member
+     * @throws IllegalArgumentException if the capability or alias is not authorized, or the
+     *                                  selector is not the exact reviewed member
      */
     public static VerifiedEditApiDispatchInstaller fromVerifiedResolver(
             final Instrumentation instrumentation,
             final VerifiedMemberResolver resolver,
             final ClassLoader hostClassLoader) {
         final VerifiedMemberResolver verified = Objects.requireNonNull(resolver, "resolver");
-        if (!ReviewedVersions.since("5.1.02").contains(verified.admittedCubismVersion())) {
-            throw new IllegalArgumentException("Edit-protocol dispatch hook version is unsupported.");
-        }
         if (!verified.authorizesFeature(ADAPTER_SLICE_ID, CAPABILITY_ID, Set.of(DISPATCH_ENTRY_ALIAS))) {
             throw new IllegalArgumentException("Edit-protocol dispatch hook is not authorized.");
         }
