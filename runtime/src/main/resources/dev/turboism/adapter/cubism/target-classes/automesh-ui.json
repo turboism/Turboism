@@ -1,0 +1,19 @@
+{
+  "default": [
+    "com/live2d/inspector/e",
+    "com/live2d/ui/a/a",
+    "com/live2d/ui/container/a/c",
+    "com/live2d/ui/event/z",
+    "com/live2d/ui/menu/k"
+  ],
+  "values": {
+    "default": {
+      "popupMenuType": "com.live2d.ui.menu.k",
+      "growType": "com.live2d.ui.container.a.c",
+      "alignmentType": "com.live2d.ui.a.a",
+      "eventType": "com.live2d.ui.event.z",
+      "eventDirectUpdateField": "d",
+      "inspectorEventType": "com.live2d.inspector.e"
+    }
+  }
+}

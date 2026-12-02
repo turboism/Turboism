@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
-import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.sdk.cubism.model.ModelStatistics;
@@ -13,6 +13,16 @@ import java.util.Set;
 
 /** Exact-version Editor projection of Cubism's model-statistics inputs. */
 final class EditorModelStatisticsAccess {
+
+    /** Reviewed table that scopes the offscreen-statistics owner per version. */
+    private static final String STATISTICS_TABLE = "editor-model-statistics";
+
+    /** Table flag stating the host exposes the Part offscreen state. */
+    private static final String OFFSCREEN_STATISTICS_FLAG = "supportsOffscreenStatistics";
+
+    /** Reviewed versions the table declares, used to refuse an unreviewed version. */
+    private static final Set<String> REVIEWED_VERSIONS =
+            TargetClassTable.load(STATISTICS_TABLE).keySet();
 
     private final VerifiedMemberResolver resolver;
     private final EditorObjectReadAccess.CurrentGuard currentGuard;
@@ -145,8 +155,15 @@ final class EditorModelStatisticsAccess {
         }
     }
 
+    /**
+     * @param cubismVersion the exact host version the resolver bound to
+     * @return whether the reviewed table admits Part offscreen statistics on that version
+     */
     static boolean supportsOffscreenStatistics(final String cubismVersion) {
-        return ReviewedVersions.line("5.3").contains(cubismVersion);
+        // An unreviewed version declares no row, so the offscreen inputs stay unavailable
+        // instead of reading as an absent flag.
+        return REVIEWED_VERSIONS.contains(cubismVersion)
+                && TargetClassTable.flag(STATISTICS_TABLE, cubismVersion, OFFSCREEN_STATISTICS_FLAG);
     }
 
     private static List<?> list(final Object value, final String label) {

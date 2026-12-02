@@ -146,14 +146,18 @@ final class AutoMeshLivePlacement {
         final Object event = eventOf(loader);
         for (int index = 2; index < parameters.length; index++) {
             final String name = parameters[index].getName();
-            arguments[index] = switch (name) {
-                case CubismAutoMeshUiProfile.EVENT_TYPE -> event;
-                case CubismAutoMeshUiProfile.GROUP_UNDO_TYPE -> null;
-                case CubismAutoMeshUiProfile.FUNCTION0_TYPE -> null;
-                case CubismAutoMeshUiProfile.INSPECTOR_EVENT_TYPE ->
-                    inspectorEventOf(parameters[index], container, event);
-                default -> throw new NoSuchMethodException(UNSUPPORTED_PARAMETER.formatted(route.getName(), name));
-            };
+            // String dispatch by comparison: the host names come from the reviewed table, so they
+            // are not compile-time constants and cannot label a switch case.
+            if (CubismAutoMeshUiProfile.EVENT_TYPE.equals(name)) {
+                arguments[index] = event;
+            } else if (CubismAutoMeshUiProfile.GROUP_UNDO_TYPE.equals(name)
+                    || CubismAutoMeshUiProfile.FUNCTION0_TYPE.equals(name)) {
+                arguments[index] = null;
+            } else if (CubismAutoMeshUiProfile.INSPECTOR_EVENT_TYPE.equals(name)) {
+                arguments[index] = inspectorEventOf(parameters[index], container, event);
+            } else {
+                throw new NoSuchMethodException(UNSUPPORTED_PARAMETER.formatted(route.getName(), name));
+            }
         }
         return arguments;
     }
