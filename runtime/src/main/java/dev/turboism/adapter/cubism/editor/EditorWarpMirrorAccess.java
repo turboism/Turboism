@@ -17,7 +17,9 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -38,6 +40,18 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
 
     /** Maximum tolerated canvas-space residual for preserved descendant geometry. */
     private static final double MAX_RESIDUAL = 0.01;
+    /**
+     * Bounded re-solve passes after a measured residual.
+     * The host evaluation may include effects that a single inverse step cannot
+     * model, so each pass adds the measured canvas error back to the target.
+     */
+    private static final int MAX_CORRECTION_PASSES = 2;
+    /** Lower gain bound accepted from one measured correction step; below it we fall back to 1. */
+    private static final double MIN_CORRECTION_GAIN = 0.25;
+    /** Upper gain bound accepted from one measured correction step; above it we fall back to 1. */
+    private static final double MAX_CORRECTION_GAIN = 1.5;
+    /** Requested canvas move below this size cannot estimate a gain. */
+    private static final double GAIN_ESTIMATE_EPSILON = 1.0E-6;
     /** Near-equality epsilon matching the legacy warp mirror already-synced check. */
     private static final float ALREADY_SYNCED_EPSILON = 0.0001f;
     /**
@@ -51,6 +65,7 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
     private static final int POINT_OFFSET = 0;
     private static final int POINT_STRIDE = 2;
     private static final String ART_MESH = "ART_MESH";
+    private static final String ROTATION = "ROTATION";
     private static final String WARP = "WARP";
     private static final String INTERPOLATED_FORM = "cubism.editor-model.parameter-controllable.interpolated-form";
     private static final String LOCAL_TO_CANVAS = "cubism.editor-model.deformer.transform-local-to-canvas";
@@ -334,7 +349,19 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
             }
             if (!compensations.isEmpty()) {
                 updateInstances(before.binding().source());
-                state.maximumResidual = residual(before);
+                final Map<String, float[]> corrections = new LinkedHashMap<>();
+                state.maximumResidual = residual(before, corrections);
+                List<PreparedCompensation> active = compensations;
+                for (int pass = 0; pass < MAX_CORRECTION_PASSES && state.maximumResidual > MAX_RESIDUAL; pass++) {
+                    final List<PreparedCompensation> corrected = applyCorrections(before, active, corrections);
+                    if (corrected == null) {
+                        break;
+                    }
+                    active = corrected;
+                    updateInstances(before.binding().source());
+                    corrections.clear();
+                    state.maximumResidual = residual(before, corrections);
+                }
                 if (!Double.isFinite(state.maximumResidual) || state.maximumResidual > MAX_RESIDUAL) {
                     throw new UnsolvableCompensationException(
                             "Descendant compensation residual exceeds tolerance: residual="
@@ -604,7 +631,81 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
         return canvas;
     }
 
+    /**
+     * Rewrites every correctable direct descendant from the measured canvas error, then
+     * re-solves against the current parent lattice. The next target is extrapolated through
+     * the achieved/requested gain so a host evaluation that applies only part of the write
+     * (glue snap, clamped vertex, partial-weight keyform) converges in one extra step.
+     * The solve always derives from the original stored keyform, so passes never accumulate.
+     *
+     * @return the updated compensations, or {@code null} when nothing is correctable
+     */
+    private List<PreparedCompensation> applyCorrections(
+            final Capture before,
+            final List<PreparedCompensation> compensations,
+            final Map<String, float[]> corrections) {
+        final ArrayList<PreparedCompensation> updated = new ArrayList<>(compensations.size());
+        boolean any = false;
+        for (PreparedCompensation compensation : compensations) {
+            final DirectCompensation direct = compensation.direct();
+            final float[] delta = corrections.get(direct.object().id());
+            final float[] requested = compensation.canvasTarget();
+            if (direct.object().kind().equals(ROTATION) || delta == null || delta.length != requested.length) {
+                updated.add(compensation);
+                continue;
+            }
+            final float[] local = compensation.baseline();
+            final float[] expected = direct.oldEvaluation().values();
+            final float[] uncompensated = local.length == requested.length && expected.length == requested.length
+                    ? toCanvas(before.root().instance(), local)
+                    : null;
+            final float[] target = requested.clone();
+            for (int index = 0; index < target.length; index++) {
+                if (uncompensated == null) {
+                    target[index] = expected[index] + delta[index];
+                    continue;
+                }
+                final double base = uncompensated[index];
+                final double applied = (double) requested[index] - base;
+                double gain = 1.0;
+                if (Math.abs(applied) > GAIN_ESTIMATE_EPSILON) {
+                    final double achieved = (double) expected[index] - delta[index] - base;
+                    final double measured = achieved / applied;
+                    if (measured >= MIN_CORRECTION_GAIN && measured <= MAX_CORRECTION_GAIN) {
+                        gain = measured;
+                    }
+                }
+                target[index] = (float) (base + ((double) expected[index] - base) / gain);
+            }
+            updated.add(new PreparedCompensation(direct, target, compensation.baseline()));
+            any = true;
+        }
+        if (!any) {
+            return null;
+        }
+        for (PreparedCompensation compensation : updated) {
+            final DirectCompensation direct = compensation.direct();
+            final FormState solved = solveCompensation(before, compensation);
+            solved.write(resolver, direct.selectedForm());
+            final FormState actual = FormState.read(resolver, direct.object().kind(), direct.selectedForm());
+            if (!solved.same(actual)) {
+                throw new IllegalStateException("live descendant Form readback mismatch: expected="
+                        + solved.diagnostic() + ", actual=" + actual.diagnostic());
+            }
+        }
+        return List.copyOf(updated);
+    }
+
     private double residual(final Capture before) {
+        return residual(before, null);
+    }
+
+    /**
+     * Measures the canvas residual of every captured descendant.
+     *
+     * @param corrections optional receiver for the per-vertex canvas error, keyed by object id
+     */
+    private double residual(final Capture before, final Map<String, float[]> corrections) {
         updateInstances(before.binding().source());
         double maximum = 0.0;
         final StringBuilder details = new StringBuilder();
@@ -621,6 +722,7 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
                                 + value.object().kind());
                 return Double.POSITIVE_INFINITY;
             }
+            final float[] objectDelta = new float[expected.length];
             double objectResidual = 0.0;
             int worstIndex = -1;
             double worstDx = 0.0;
@@ -628,6 +730,8 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
             for (int index = 0; index < expected.length; index += 2) {
                 final double dx = (double) expected[index] - after[index];
                 final double dy = (double) expected[index + 1] - after[index + 1];
+                objectDelta[index] = (float) dx;
+                objectDelta[index + 1] = (float) dy;
                 final double measured = Math.hypot(dx, dy);
                 final double distance = Double.isFinite(measured) ? measured : Double.POSITIVE_INFINITY;
                 if (distance > objectResidual) {
@@ -636,6 +740,9 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
                     worstDx = dx;
                     worstDy = dy;
                 }
+            }
+            if (corrections != null && objectResidual > MAX_RESIDUAL) {
+                corrections.put(value.object().id(), objectDelta);
             }
             maximum = Math.max(maximum, objectResidual);
             if (objectResidual > MAX_RESIDUAL) {
