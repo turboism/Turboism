@@ -2,14 +2,20 @@ package dev.turboism.plugin.acp;
 
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Frame;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.event.KeyEvent;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -41,6 +47,11 @@ final class AcpQuestionDialog {
     private static final Dimension MINIMUM_SIZE = new Dimension(500, 260);
     private static final int MAX_SCROLL_HEIGHT = 340;
     private static final int PREVIEW_MAX_CHARS = 600;
+    private static final int PILL_CORNER_ARC = 8;
+    private static final int PILL_FILL_ALPHA = 36;
+    private static final double PILL_LEADING_RATIO = 0.72;
+    private static final double PILL_MAX_HEIGHT_SQUASH = 0.15;
+    private static final int CARD_SLIDE_OFFSET_PX = 28;
     private static final String DIALOG_NAME = "turboism-acp.question";
     private static final String SUBMIT_NAME = "turboism-acp.question.submit";
     private static final String CANCEL_NAME = "turboism-acp.question.cancel";
@@ -62,6 +73,7 @@ final class AcpQuestionDialog {
         }
         final AtomicReference<AcpQuestion.Response> result = new AtomicReference<>(AcpQuestion.Response.CANCELLED);
         final var cancellation = request.cancellation().onCancel(() -> SwingUtilities.invokeLater(dialog::dispose));
+        Session session = null;
         try {
             if (request.cancellation().isCancelled()) {
                 return AcpQuestion.Response.CANCELLED;
@@ -69,7 +81,7 @@ final class AcpQuestionDialog {
             dialog.setName(DIALOG_NAME);
             dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
             dialog.setMinimumSize(MINIMUM_SIZE);
-            final Session session = new Session(localization, request, response -> {
+            session = new Session(localization, request, response -> {
                 result.set(response);
                 dialog.dispose();
             });
@@ -86,6 +98,7 @@ final class AcpQuestionDialog {
             dialog.setVisible(true);
             return request.cancellation().isCancelled() ? AcpQuestion.Response.CANCELLED : result.get();
         } finally {
+            if (session != null) session.stopAnimations();
             cancellation.close();
             dialog.dispose();
         }
@@ -104,9 +117,10 @@ final class AcpQuestionDialog {
         final JButton cancel = new JButton();
         private final PluginLocalization localization;
         private final List<JButton> stepTabs = new ArrayList<>();
-        private final JPanel cardHost = new JPanel(new CardLayout());
+        private final StepTabBar stepTabBar = new StepTabBar();
+        private final SlidingCardHost cardHost = new SlidingCardHost();
         private final JLabel stepLabel = new JLabel();
-        private int currentIndex;
+        private int currentIndex = -1;
 
         Session(
                 final PluginLocalization localization,
@@ -119,8 +133,6 @@ final class AcpQuestionDialog {
             final JPanel headerBar = new JPanel(new BorderLayout(8, 6));
             headerBar.setOpaque(false);
             if (request.items().size() > 1) {
-                final JPanel tabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-                tabs.setOpaque(false);
                 for (int i = 0; i < request.items().size(); i++) {
                     final int idx = i;
                     final AcpQuestion.Item item = request.items().get(i);
@@ -131,11 +143,12 @@ final class AcpQuestionDialog {
                     tab.setContentAreaFilled(false);
                     tab.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
                     tab.putClientProperty("html.disable", true);
+                    tab.putClientProperty(AcpComposerPanel.SHARED_PILL_HOST_PROPERTY, Boolean.TRUE);
                     tab.addActionListener(ignored -> showCard(idx));
                     stepTabs.add(tab);
-                    tabs.add(tab);
+                    stepTabBar.add(tab);
                 }
-                headerBar.add(tabs, BorderLayout.CENTER);
+                headerBar.add(stepTabBar, BorderLayout.CENTER);
                 stepLabel.putClientProperty(AcpThemeControls.PRESERVE_FOREGROUND_PROPERTY, Boolean.TRUE);
                 stepLabel.setForeground(AcpChatTheme.muted());
                 headerBar.add(stepLabel, BorderLayout.EAST);
@@ -198,16 +211,34 @@ final class AcpQuestionDialog {
             return new AcpQuestion.Response(false, answers);
         }
 
+        void stopAnimations() {
+            stepTabBar.stopAnimations();
+            cardHost.stopAnimations();
+        }
+
         private void showCard(final int index) {
             if (index < 0 || index >= cards.size()) return;
+            final int previousIndex = currentIndex;
+            final boolean animate = previousIndex >= 0 && previousIndex != index;
+            final int direction = index > previousIndex ? 1 : -1;
+            final int durationMs = AcpMotion.effectiveDurationMs(AcpMotion.TAB_PILL_MS, AcpMotion.TAB_PILL_KEYBOARD_MS);
+            if (animate) {
+                cardHost.captureOutgoingFrame();
+            }
             currentIndex = index;
             ((CardLayout) cardHost.getLayout()).show(cardHost, String.valueOf(index));
+            if (animate) {
+                cardHost.startTransition(direction, durationMs);
+            }
             if (cards.size() > 1) {
                 stepLabel.setText(localization.format("question.step-of", index + 1, cards.size()));
             }
             for (int i = 0; i < stepTabs.size(); i++) {
                 stepTabs.get(i).putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, i == index);
                 stepTabs.get(i).repaint();
+            }
+            if (index < stepTabs.size()) {
+                stepTabBar.selectTab(stepTabs.get(index), animate, durationMs);
             }
             refreshState();
             cards.get(index).focusDefaultControl();
@@ -233,6 +264,166 @@ final class AcpQuestionDialog {
             final var rootPane = SwingUtilities.getRootPane(root);
             if (rootPane != null) {
                 rootPane.setDefaultButton(primaryAction());
+            }
+        }
+    }
+
+    /** Paints a single stretching selection pill shared across all step tab buttons. */
+    private static final class StepTabBar extends JPanel {
+        private final AcpMotion.Track pillLeft = new AcpMotion.Track(-1.0);
+        private final AcpMotion.Track pillRight = new AcpMotion.Track(-1.0);
+        private JButton activeTab;
+        private double restingWidth;
+        private boolean initialized;
+
+        private StepTabBar() {
+            super(new FlowLayout(FlowLayout.LEFT, 4, 0));
+            setOpaque(false);
+        }
+
+        void selectTab(final JButton target, final boolean animate, final int durationMs) {
+            activeTab = target;
+            if (target == null || target.getWidth() <= 0) {
+                initialized = false;
+                repaint();
+                return;
+            }
+            final double nextLeft = target.getX();
+            final double nextRight = target.getX() + target.getWidth();
+            restingWidth = target.getWidth();
+            if (!animate || !initialized || AcpMotion.isReduceMotion()) {
+                pillLeft.snapTo(nextLeft);
+                pillRight.snapTo(nextRight);
+                initialized = true;
+                repaint();
+                return;
+            }
+            final boolean movingRight = nextLeft >= pillLeft.value();
+            final int leadingMs = Math.max(1, (int) Math.round(durationMs * PILL_LEADING_RATIO));
+            if (movingRight) {
+                pillRight.animateTo(nextRight, leadingMs, AcpMotion.EMPHASIZED, this::repaint, this::repaint);
+                pillLeft.animateTo(nextLeft, durationMs, AcpMotion.EASE_IN_OUT, this::repaint, this::repaint);
+            } else {
+                pillLeft.animateTo(nextLeft, leadingMs, AcpMotion.EMPHASIZED, this::repaint, this::repaint);
+                pillRight.animateTo(nextRight, durationMs, AcpMotion.EASE_IN_OUT, this::repaint, this::repaint);
+            }
+        }
+
+        void stopAnimations() {
+            pillLeft.stop();
+            pillRight.stop();
+        }
+
+        @Override
+        protected void paintComponent(final Graphics graphics) {
+            super.paintComponent(graphics);
+            if (activeTab == null || activeTab.getWidth() <= 0 || activeTab.getHeight() <= 0) return;
+            if (!initialized) {
+                pillLeft.snapTo(activeTab.getX());
+                pillRight.snapTo(activeTab.getX() + activeTab.getWidth());
+                restingWidth = activeTab.getWidth();
+                initialized = true;
+            } else if (!pillLeft.isRunning() && !pillRight.isRunning()) {
+                pillLeft.snapTo(activeTab.getX());
+                pillRight.snapTo(activeTab.getX() + activeTab.getWidth());
+                restingWidth = activeTab.getWidth();
+            }
+            final double left = Math.min(pillLeft.value(), pillRight.value());
+            final double right = Math.max(pillLeft.value(), pillRight.value());
+            final int x = (int) Math.round(left);
+            final int width = Math.max(1, (int) Math.round(right - left));
+            final double stretch = restingWidth > 0.0 ? Math.max(0.0, (width - restingWidth) / restingWidth) : 0.0;
+            final double squash = Math.min(PILL_MAX_HEIGHT_SQUASH, stretch * PILL_MAX_HEIGHT_SQUASH);
+            final int baseHeight = activeTab.getHeight();
+            final int height = Math.max(2, (int) Math.round(baseHeight * (1.0 - squash)));
+            final int y = activeTab.getY() + (baseHeight - height) / 2;
+
+            final Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                final Color accent = AcpChatTheme.accent();
+                g.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), PILL_FILL_ALPHA));
+                g.fillRoundRect(x, y, width, height, PILL_CORNER_ARC, PILL_CORNER_ARC);
+                g.setColor(accent);
+                g.drawRoundRect(x, y, width - 1, height - 1, PILL_CORNER_ARC, PILL_CORNER_ARC);
+            } finally {
+                g.dispose();
+            }
+        }
+    }
+
+    /** Card host that slides and crossfades outgoing and incoming question cards directionally. */
+    private static final class SlidingCardHost extends JPanel {
+        private final AcpMotion.Track transition = new AcpMotion.Track(1.0);
+        private BufferedImage outgoingSnapshot;
+        private int slideDirection = 1;
+
+        private SlidingCardHost() {
+            super(new CardLayout());
+            setOpaque(false);
+        }
+
+        void captureOutgoingFrame() {
+            final int width = getWidth();
+            final int height = getHeight();
+            if (width <= 0 || height <= 0) {
+                outgoingSnapshot = null;
+                return;
+            }
+            final BufferedImage snapshot = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            final Graphics2D g = snapshot.createGraphics();
+            try {
+                super.paint(g);
+            } finally {
+                g.dispose();
+            }
+            outgoingSnapshot = snapshot;
+        }
+
+        void startTransition(final int direction, final int durationMs) {
+            slideDirection = direction >= 0 ? 1 : -1;
+            transition.snapTo(0.0);
+            final AcpMotion.Curve curve = AcpMotion.isReduceMotion() ? AcpMotion.LINEAR : AcpMotion.EMPHASIZED;
+            transition.animateTo(1.0, durationMs, curve, this::repaint, () -> {
+                outgoingSnapshot = null;
+                repaint();
+            });
+        }
+
+        void stopAnimations() {
+            transition.snapTo(1.0);
+            outgoingSnapshot = null;
+        }
+
+        @Override
+        public void paint(final Graphics graphics) {
+            if (!transition.isRunning() || outgoingSnapshot == null) {
+                super.paint(graphics);
+                return;
+            }
+            final double progress = AcpMotion.clamp01(transition.value());
+            final boolean reduceMotion = AcpMotion.isReduceMotion();
+            final float outAlpha = AcpMotion.exitAlpha(progress);
+            final float inAlpha = AcpMotion.enterAlpha(progress);
+            final int outOffset =
+                    reduceMotion ? 0 : (int) Math.round(-slideDirection * CARD_SLIDE_OFFSET_PX * progress);
+            final int inOffset =
+                    reduceMotion ? 0 : (int) Math.round(slideDirection * CARD_SLIDE_OFFSET_PX * (1.0 - progress));
+
+            final Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.clipRect(0, 0, getWidth(), getHeight());
+                if (outAlpha > 0.0F) {
+                    g.setComposite(AlphaComposite.SrcOver.derive(outAlpha));
+                    g.drawImage(outgoingSnapshot, outOffset, 0, null);
+                }
+                if (inAlpha > 0.0F) {
+                    g.setComposite(AlphaComposite.SrcOver.derive(inAlpha));
+                    g.translate(inOffset, 0);
+                    super.paint(g);
+                }
+            } finally {
+                g.dispose();
             }
         }
     }

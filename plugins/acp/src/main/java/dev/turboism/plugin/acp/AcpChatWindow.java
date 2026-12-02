@@ -84,6 +84,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int MAX_INLINE_MARKDOWN_IMAGES = 8;
     private static final int TASK_TIMER_MILLIS = 250;
     private static final int STICKY_SCROLL_THRESHOLD_PX = 36;
+    private static final int SMOOTH_SCROLL_MIN_DELTA_PX = 4;
     private static final int MAX_OPTION_BUTTON_WIDTH = 176;
     private static final int MAX_PILL_TEXT_CHARS = 32;
     private static final int POPOVER_MAX_SCROLL_HEIGHT = 220;
@@ -123,36 +124,39 @@ final class AcpChatWindow implements AcpChatController.View {
     private final JButton saveSettings = new JButton();
     private final JButton authenticate = new JButton();
     private final DefaultListModel<SessionItem> sessions = new DefaultListModel<>();
-    private final JList<SessionItem> sessionList = new JList<>(sessions);
+    private final AnimatedSessionList sessionList = new AnimatedSessionList(sessions);
     private final JButton newSession = new JButton();
     private final JButton refreshSessions = new JButton();
     private final JButton openSettings = new JButton();
     private final Map<String, SessionItem> sessionDisplay = new LinkedHashMap<>();
-    private final JTextPane transcript = new JTextPane();
+    private final AnimatedTranscriptPane transcript = new AnimatedTranscriptPane();
     private final JScrollPane transcriptScroll = new JScrollPane(
             transcript, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
     private final JTextArea prompt = new AcpComposerPanel.PromptArea();
     private final JButton send = new JButton();
     private final JButton attach = new AcpComposerPanel.OptionButton("");
-    private final JPanel attachmentStrip = new JPanel(new AcpComposerPanel.WrapLayout());
+    private final AttachmentStripPanel attachmentStrip = new AttachmentStripPanel();
     private final List<AcpAttachment> pendingAttachments = new ArrayList<>();
     private int attachmentLoads;
     private final Map<AcpAttachment, javax.swing.ImageIcon> attachmentPreviews = new LinkedHashMap<>();
     private final java.util.Set<AcpAttachment> loadingPreviews = new java.util.HashSet<>();
     private java.nio.file.Path attachmentBaseDirectory;
     private final JButton cancel = new JButton();
-    private final JPanel submitSlot = new JPanel(new CardLayout());
+    private final SubmitSlotPanel submitSlot = new SubmitSlotPanel();
+    private AcpComposerPanel composerCard;
     private final JButton composerAgent = new AcpComposerPanel.OptionButton("");
     private final JButton composerPermissionMode = new AcpComposerPanel.OptionButton("");
     private final JPanel composerOptions = new JPanel(new AcpComposerPanel.WrapLayout());
     private final Map<String, JButton> composerOptionButtons = new LinkedHashMap<>();
-    private final JPanel composerTrack = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+    private final AcpThemeControls.CollapsibleStripPanel composerTrack =
+            new AcpThemeControls.CollapsibleStripPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
     private final JButton todoPill = new AcpComposerPanel.OptionButton("");
     private final JButton tpsPill = new AcpComposerPanel.OptionButton("");
-    private final JLabel connectionDot = new JLabel("●");
+    private final StatusDotLabel connectionDot = new StatusDotLabel();
     private final JLabel agentStatus = new JLabel();
     private final java.util.function.LongSupplier taskClock;
     private final javax.swing.Timer taskTimer;
+    private final AcpMotion.Track scrollTrack = new AcpMotion.Track(0.0);
     private final TaskbarAttention taskbarAttention = new TaskbarAttention();
     private final AcpPlanTracker planTracker = new AcpPlanTracker();
     private final AcpTurnMeter turnMeter;
@@ -322,6 +326,14 @@ final class AcpChatWindow implements AcpChatController.View {
         UIManager.removePropertyChangeListener(uiDefaultsListener);
         taskTimer.stop();
         taskbarAttention.stop();
+        submitSlot.stopAnimations();
+        connectionDot.stopAnimations();
+        sessionList.stopAnimations();
+        transcript.stopAnimations();
+        attachmentStrip.stopAnimations();
+        composerTrack.stopAnimations();
+        scrollTrack.stop();
+        if (composerCard != null) composerCard.stopAnimations();
         agentFrame.dispose();
         settingsFrame.dispose();
         if (agentManager != null) agentManager.dispose();
@@ -617,7 +629,7 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void appendUser(final String text) {
         appendEntry(Sender.USER, null, null, null, text, false);
-        scheduleScrollToBottom(true);
+        scheduleScrollToBottom(true, true);
     }
 
     @Override
@@ -1090,7 +1102,10 @@ final class AcpChatWindow implements AcpChatController.View {
         sessionList.addListSelectionListener(ignored -> {
             if (ignored.getValueIsAdjusting() || applyingSessions) return;
             final SessionItem selected = sessionList.getSelectedValue();
-            if (selected != null) onSelectSession.accept(selected.sessionId());
+            if (selected != null) {
+                transcript.triggerPaneFade();
+                onSelectSession.accept(selected.sessionId());
+            }
         });
     }
 
@@ -1245,6 +1260,10 @@ final class AcpChatWindow implements AcpChatController.View {
         transcriptScroll.setName("turboism-acp.transcript-scroll");
         transcriptScroll.setBorder(BorderFactory.createEmptyBorder());
         AcpThemeControls.configureScrollPane(transcriptScroll, false);
+        transcriptScroll.addMouseWheelListener(ignored -> scrollTrack.stop());
+        transcriptScroll.getVerticalScrollBar().addAdjustmentListener(event -> {
+            if (event.getValueIsAdjusting()) scrollTrack.stop();
+        });
         conversation.add(transcriptScroll, BorderLayout.CENTER);
         conversation.add(composer(), BorderLayout.SOUTH);
 
@@ -1382,6 +1401,7 @@ final class AcpChatWindow implements AcpChatController.View {
 
     private JPanel promptPanel() {
         final AcpComposerPanel panel = new AcpComposerPanel();
+        composerCard = panel;
         panel.setLayout(new BorderLayout(0, 8));
         panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         final JScrollPane promptScroll = new JScrollPane(
@@ -1612,15 +1632,13 @@ final class AcpChatWindow implements AcpChatController.View {
 
     private void updateComposerTrackVisibility() {
         final boolean visible = todoPill.isVisible() || tpsPill.isVisible();
-        if (composerTrack.isVisible() != visible) {
-            composerTrack.setVisible(visible);
-        }
+        composerTrack.setExpanded(visible, AcpMotion.STRIP_EXPAND_MS, null);
         composerTrack.revalidate();
         composerTrack.repaint();
     }
 
     JPopupMenu buildTodoPopover() {
-        final JPopupMenu popup = new JPopupMenu();
+        final JPopupMenu popup = new AcpThemeControls.AnimatedPopupMenu();
         popup.setUI(new javax.swing.plaf.basic.BasicPopupMenuUI());
         popup.setOpaque(true);
         popup.setBackground(AcpChatTheme.surface());
@@ -1688,7 +1706,7 @@ final class AcpChatWindow implements AcpChatController.View {
 
     private JPopupMenu buildTpsPopover() {
         final AcpTurnMeter.Snapshot snap = turnMeter.snapshot();
-        final JPopupMenu popup = new JPopupMenu();
+        final JPopupMenu popup = new AcpThemeControls.AnimatedPopupMenu();
         popup.setUI(new javax.swing.plaf.basic.BasicPopupMenuUI());
         popup.setOpaque(true);
         popup.setBackground(AcpChatTheme.surface());
@@ -1812,6 +1830,7 @@ final class AcpChatWindow implements AcpChatController.View {
         if (dialog == null) return AcpListener.PermissionDecision.CANCELLED;
         activePermissionDialog = dialog;
         final var cancellation = request.cancellation().onCancel(() -> SwingUtilities.invokeLater(dialog::dispose));
+        AcpThemeControls.CollapsibleStripPanel detailContainer = null;
         try {
             if (request.cancellation().isCancelled()) return AcpListener.PermissionDecision.CANCELLED;
             dialog.setName("turboism-acp.permission");
@@ -1897,23 +1916,32 @@ final class AcpChatWindow implements AcpChatController.View {
                 detailScroll.setBorder(AcpThemeControls.dynamicLineBorder());
                 AcpThemeControls.configureScrollPane(detailScroll, true);
                 detailScroll.setPreferredSize(new Dimension(440, PERMISSION_DETAIL_SCROLL_HEIGHT));
-                detailScroll.setVisible(formatted.summaryRows().isEmpty());
+                final boolean initiallyVisible = formatted.summaryRows().isEmpty();
+                final AcpThemeControls.CollapsibleStripPanel detailsWrap =
+                        new AcpThemeControls.CollapsibleStripPanel(new BorderLayout());
+                detailsWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+                detailsWrap.add(detailScroll, BorderLayout.CENTER);
+                detailsWrap.setExpanded(initiallyVisible, 0, null);
+                detailContainer = detailsWrap;
 
-                final JButton toggleDetails = new JButton(localization.text(
-                        detailScroll.isVisible() ? "permission.hide-details" : "permission.show-details"));
+                final JButton toggleDetails = new JButton(
+                        localization.text(initiallyVisible ? "permission.hide-details" : "permission.show-details"));
                 toggleDetails.setAlignmentX(Component.LEFT_ALIGNMENT);
                 AcpThemeControls.styleButton(toggleDetails, AcpThemeControls.ButtonVariant.GHOST);
+                final boolean[] detailsExpanded = {initiallyVisible};
                 toggleDetails.addActionListener(ignored -> {
-                    final boolean nextVisible = !detailScroll.isVisible();
-                    detailScroll.setVisible(nextVisible);
+                    final boolean nextVisible = !detailsExpanded[0];
+                    detailsExpanded[0] = nextVisible;
                     toggleDetails.setText(
                             localization.text(nextVisible ? "permission.hide-details" : "permission.show-details"));
-                    dialog.pack();
-                    ensureMinimumSize(dialog, permissionDialogMinimum());
+                    detailsWrap.setExpanded(nextVisible, AcpMotion.DETAILS_EXPAND_MS, () -> {
+                        dialog.pack();
+                        ensureMinimumSize(dialog, permissionDialogMinimum());
+                    });
                 });
                 body.add(toggleDetails);
                 body.add(javax.swing.Box.createVerticalStrut(4));
-                body.add(detailScroll);
+                body.add(detailsWrap);
             }
 
             final JButton reject = permissionButton(
@@ -1981,6 +2009,7 @@ final class AcpChatWindow implements AcpChatController.View {
             dialog.setVisible(true);
             return request.cancellation().isCancelled() ? AcpListener.PermissionDecision.CANCELLED : decision.get();
         } finally {
+            if (detailContainer != null) detailContainer.stopAnimations();
             activePermissionDialog = null;
             cancellation.close();
             dialog.dispose();
@@ -2160,11 +2189,7 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void refreshAttachmentStrip() {
-        attachmentStrip.removeAll();
         for (AcpAttachment attachment : pendingAttachments) {
-            final AcpAttachmentCard chip =
-                    new AcpAttachmentCard(attachment, localization.format("attachment.remove", attachment.name()));
-            chip.setPreview(attachmentPreviews.get(attachment));
             if (attachment.mimeType().startsWith("image/")
                     && !attachmentPreviews.containsKey(attachment)
                     && loadingPreviews.add(attachment)) {
@@ -2187,6 +2212,10 @@ final class AcpChatWindow implements AcpChatController.View {
                     }
                 }.execute();
             }
+        }
+        attachmentStrip.syncAttachments(pendingAttachments, attachmentPreviews, attachment -> {
+            final AcpAttachmentCard chip =
+                    new AcpAttachmentCard(attachment, localization.format("attachment.remove", attachment.name()));
             chip.addActionListener(ignored -> {
                 if (prompting) return;
                 pendingAttachments.remove(attachment);
@@ -2194,11 +2223,8 @@ final class AcpChatWindow implements AcpChatController.View {
                 refreshAttachmentStrip();
                 updateSendEnabled();
             });
-            attachmentStrip.add(chip);
-        }
-        attachmentStrip.setVisible(!pendingAttachments.isEmpty());
-        attachmentStrip.revalidate();
-        attachmentStrip.repaint();
+            return chip;
+        });
     }
 
     private void attachmentFailure(final Throwable failure) {
@@ -2384,7 +2410,7 @@ final class AcpChatWindow implements AcpChatController.View {
         updateSendEnabled();
         attach.setEnabled(!busy && attachmentLoads == 0);
         cancel.setEnabled(connectionReady && busy);
-        ((CardLayout) submitSlot.getLayout()).show(submitSlot, busy ? "stop" : "send");
+        submitSlot.setStopMode(busy);
         composerAgent.setEnabled(!connecting && !busy);
         composerPermissionMode.setEnabled(!busy);
         newSession.setEnabled(connectionReady && !busy);
@@ -2423,6 +2449,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private void setStatusText(final String text, final Color color) {
         taskTimer.stop();
         taskState = "";
+        connectionDot.setPulsing(false);
         connectionDot.setText("●");
         agentStatus.setToolTipText(null);
         agentStatus.setText(text);
@@ -2459,6 +2486,7 @@ final class AcpChatWindow implements AcpChatController.View {
         agentStatus.setToolTipText(text);
         managerStatus.setText(text);
         connectionDot.setForeground(taskState.equals("failed") ? AcpChatTheme.error() : AcpChatTheme.success());
+        connectionDot.setPulsing(taskState.equals("working"));
         // Keep the dot's layout slot stable while blinking; do not hide the component.
         final boolean lit =
                 !taskState.equals("working") || ((taskClock.getAsLong() - taskStartedNanos) / 500_000_000L) % 2 == 0;
@@ -2539,15 +2567,43 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void scheduleScrollToBottom(final boolean shouldScroll) {
+        scheduleScrollToBottom(shouldScroll, false);
+    }
+
+    private void scheduleScrollToBottom(final boolean shouldScroll, final boolean smooth) {
         if (!shouldScroll || scrollToBottomScheduled) return;
         scrollToBottomScheduled = true;
         SwingUtilities.invokeLater(() -> {
             scrollToBottomScheduled = false;
             if (!acceptingEvents.get()) return;
             final javax.swing.JScrollBar bar = transcriptScroll.getVerticalScrollBar();
-            if (bar != null && !bar.getValueIsAdjusting()) {
+            if (bar == null || bar.getValueIsAdjusting()) return;
+            final int target = Math.max(0, bar.getMaximum() - bar.getVisibleAmount());
+            if (!smooth
+                    || AcpMotion.isReduceMotion()
+                    || !transcriptScroll.isShowing()
+                    || Math.abs(target - bar.getValue()) <= SMOOTH_SCROLL_MIN_DELTA_PX) {
+                scrollTrack.stop();
                 bar.setValue(bar.getMaximum());
+                return;
             }
+            scrollTrack.snapTo(bar.getValue());
+            scrollTrack.animateTo(
+                    target,
+                    AcpMotion.SCROLL_TO_BOTTOM_MS,
+                    AcpMotion.EMPHASIZED,
+                    () -> {
+                        if (!acceptingEvents.get() || bar.getValueIsAdjusting()) {
+                            scrollTrack.stop();
+                            return;
+                        }
+                        bar.setValue((int) Math.round(scrollTrack.value()));
+                    },
+                    () -> {
+                        if (acceptingEvents.get() && !bar.getValueIsAdjusting()) {
+                            bar.setValue(bar.getMaximum());
+                        }
+                    });
         });
     }
 
@@ -3361,12 +3417,18 @@ final class AcpChatWindow implements AcpChatController.View {
         final int anchorOffset = groupFirst.renderedStart >= 0 ? groupFirst.renderedStart : offset;
         final boolean togglingGroupHeader =
                 target == groupFirst && offset < anchorOffset + groupFirst.cachedSummary.length();
+        final boolean expanding;
         if (togglingGroupHeader) {
             groupFirst.expanded = !groupFirst.expanded;
+            expanding = groupFirst.expanded;
         } else {
             target.detailExpanded = !target.detailExpanded;
+            expanding = target.detailExpanded;
         }
         updateActivityGroupAt(index);
+        if (expanding && transcript.isShowing()) {
+            triggerDisclosureReveal(groupFirst, target, togglingGroupHeader);
+        }
         if (!fromMouse) {
             final int caretTarget =
                     togglingGroupHeader || target.detailHeaderOffset < 0 ? anchorOffset : target.detailHeaderOffset;
@@ -3375,6 +3437,30 @@ final class AcpChatWindow implements AcpChatController.View {
         }
         if (vBar != null) {
             vBar.setValue(Math.min(scrollValue, vBar.getMaximum()));
+        }
+    }
+
+    private void triggerDisclosureReveal(
+            final TranscriptEntry groupFirst, final TranscriptEntry target, final boolean togglingGroupHeader) {
+        final int docLen = transcript.getDocument().getLength();
+        if (docLen <= 0 || groupFirst.renderedStart < 0) return;
+        final int revealStart = togglingGroupHeader
+                ? Math.min(docLen - 1, groupFirst.renderedStart + groupFirst.cachedSummary.length())
+                : Math.min(docLen - 1, Math.max(0, target.detailHeaderOffset));
+        final int revealEnd =
+                Math.min(docLen - 1, Math.max(revealStart, groupFirst.renderedStart + groupFirst.renderedLength - 1));
+        if (revealEnd <= revealStart) return;
+        try {
+            final java.awt.geom.Rectangle2D startRect = transcript.modelToView2D(revealStart);
+            final java.awt.geom.Rectangle2D endRect = transcript.modelToView2D(revealEnd);
+            if (startRect == null || endRect == null) return;
+            final int topY = (int) Math.floor(startRect.getY());
+            final int bottomY = (int) Math.ceil(endRect.getY() + endRect.getHeight());
+            if (bottomY > topY) {
+                transcript.triggerRevealFade(topY, bottomY - topY);
+            }
+        } catch (javax.swing.text.BadLocationException ignored) {
+            // Skip visual reveal when offsets shift concurrently.
         }
     }
 
@@ -3701,12 +3787,472 @@ final class AcpChatWindow implements AcpChatController.View {
                 final boolean focus) {
             title.setText(value.label());
             date.setText(value.dateTime());
+            setOpaque(!(list instanceof AnimatedSessionList));
             setBackground(selected ? list.getSelectionBackground() : list.getBackground());
             title.setForeground(selected ? list.getSelectionForeground() : list.getForeground());
             date.setForeground(selected ? list.getSelectionForeground() : secondaryForeground());
             setToolTipText(value.label() + (value.dateTime().isBlank() ? "" : " · " + value.dateTime()));
             getAccessibleContext().setAccessibleName(getToolTipText());
             return this;
+        }
+    }
+
+    /** Session sidebar list that slides a single rounded selection pill between rows. */
+    private static final class AnimatedSessionList extends JList<SessionItem> {
+        private static final int PILL_CORNER_ARC = 8;
+        private final AcpMotion.Track pillY = new AcpMotion.Track(-1.0);
+        private final AcpMotion.Track pillHeight = new AcpMotion.Track(0.0);
+        private boolean pillInitialized;
+
+        private AnimatedSessionList(final DefaultListModel<SessionItem> model) {
+            super(model);
+            setOpaque(false);
+            addListSelectionListener(event -> {
+                if (event.getValueIsAdjusting()) return;
+                syncSelectionPill(true);
+            });
+        }
+
+        void stopAnimations() {
+            pillY.stop();
+            pillHeight.stop();
+        }
+
+        private void syncSelectionPill(final boolean animate) {
+            final int index = getSelectedIndex();
+            if (index < 0) {
+                pillInitialized = false;
+                pillY.stop();
+                pillHeight.stop();
+                repaint();
+                return;
+            }
+            final java.awt.Rectangle bounds = getCellBounds(index, index);
+            if (bounds == null || bounds.height <= 0) {
+                pillInitialized = false;
+                return;
+            }
+            if (!animate || !pillInitialized || AcpMotion.isReduceMotion()) {
+                pillY.snapTo(bounds.y);
+                pillHeight.snapTo(bounds.height);
+                pillInitialized = true;
+                repaint();
+                return;
+            }
+            final int durationMs =
+                    AcpMotion.effectiveDurationMs(AcpMotion.SESSION_PILL_MS, AcpMotion.SESSION_PILL_KEYBOARD_MS);
+            pillY.animateTo(bounds.y, durationMs, AcpMotion.EMPHASIZED, this::repaint, this::repaint);
+            pillHeight.animateTo(bounds.height, durationMs, AcpMotion.EMPHASIZED, this::repaint, this::repaint);
+        }
+
+        @Override
+        protected void paintComponent(final java.awt.Graphics graphics) {
+            final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
+            try {
+                g.setColor(getBackground());
+                g.fillRect(0, 0, getWidth(), getHeight());
+                final int selected = getSelectedIndex();
+                if (selected >= 0) {
+                    final java.awt.Rectangle bounds = getCellBounds(selected, selected);
+                    if (bounds != null && bounds.height > 0) {
+                        if (!pillInitialized || (!pillY.isRunning() && !pillHeight.isRunning())) {
+                            pillY.snapTo(bounds.y);
+                            pillHeight.snapTo(bounds.height);
+                            pillInitialized = true;
+                        }
+                        final Insets insets = getInsets();
+                        final int width = getWidth() - insets.left - insets.right;
+                        final int y = (int) Math.round(pillY.value());
+                        final int height = (int) Math.round(pillHeight.value());
+                        if (width > 0 && height > 2) {
+                            g.setRenderingHint(
+                                    java.awt.RenderingHints.KEY_ANTIALIASING,
+                                    java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                            g.setColor(getSelectionBackground());
+                            g.fillRoundRect(insets.left, y + 1, width, height - 2, PILL_CORNER_ARC, PILL_CORNER_ARC);
+                        }
+                    }
+                }
+            } finally {
+                g.dispose();
+            }
+            super.paintComponent(graphics);
+        }
+    }
+
+    /** Attachment strip that reuses card instances and applies FLIP reflow on insert and removal. */
+    private static final class AttachmentStripPanel extends AcpThemeControls.CollapsibleStripPanel {
+        private final Map<AcpAttachment, AcpAttachmentCard> cards = new LinkedHashMap<>();
+        private final Map<AcpAttachmentCard, double[]> flipOffsets = new java.util.IdentityHashMap<>();
+        private final java.util.Set<AcpAttachmentCard> enteringCards =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        private final AcpMotion.Track cardFlipTrack = new AcpMotion.Track(1.0);
+
+        private AttachmentStripPanel() {
+            super(new AcpComposerPanel.WrapLayout());
+        }
+
+        void syncAttachments(
+                final List<AcpAttachment> attachments,
+                final Map<AcpAttachment, javax.swing.ImageIcon> previews,
+                final java.util.function.Function<AcpAttachment, AcpAttachmentCard> cardFactory) {
+            final boolean captureFlip = isShowing() && getWidth() > 0 && getHeight() > 0;
+            final double activeProgress = AcpMotion.clamp01(cardFlipTrack.value());
+            final Map<AcpAttachmentCard, double[]> previousPositions = new java.util.IdentityHashMap<>();
+            if (captureFlip) {
+                for (AcpAttachmentCard existing : cards.values()) {
+                    final double[] prior = flipOffsets.get(existing);
+                    final double offsetX =
+                            cardFlipTrack.isRunning() && prior != null ? prior[0] * (1.0 - activeProgress) : 0.0;
+                    final double offsetY =
+                            cardFlipTrack.isRunning() && prior != null ? prior[1] * (1.0 - activeProgress) : 0.0;
+                    previousPositions.put(
+                            existing, new double[] {existing.getX() + offsetX, existing.getY() + offsetY});
+                }
+            }
+
+            final Map<AcpAttachment, AcpAttachmentCard> nextCards = new LinkedHashMap<>();
+            removeAll();
+            for (AcpAttachment attachment : attachments) {
+                AcpAttachmentCard card = cards.get(attachment);
+                if (card == null) {
+                    card = cardFactory.apply(attachment);
+                }
+                card.setPreview(previews.get(attachment));
+                nextCards.put(attachment, card);
+                add(card);
+            }
+            cards.clear();
+            cards.putAll(nextCards);
+
+            setExpanded(!attachments.isEmpty(), AcpMotion.STRIP_EXPAND_MS, null);
+            revalidate();
+            if (captureFlip) {
+                doLayout();
+                flipOffsets.clear();
+                enteringCards.clear();
+                boolean hasMotion = false;
+                for (AcpAttachmentCard card : cards.values()) {
+                    final double[] oldPos = previousPositions.get(card);
+                    if (oldPos == null) {
+                        enteringCards.add(card);
+                        hasMotion = true;
+                    } else {
+                        final double dx = oldPos[0] - card.getX();
+                        final double dy = oldPos[1] - card.getY();
+                        if (Math.abs(dx) >= 1.0 || Math.abs(dy) >= 1.0) {
+                            flipOffsets.put(card, new double[] {dx, dy});
+                            hasMotion = true;
+                        }
+                    }
+                }
+                if (hasMotion) {
+                    final int durationMs =
+                            AcpMotion.isReduceMotion() ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.CARD_REFLOW_MS;
+                    cardFlipTrack.snapTo(0.0);
+                    cardFlipTrack.animateTo(1.0, durationMs, AcpMotion.EASE_IN_OUT, this::repaint, () -> {
+                        flipOffsets.clear();
+                        enteringCards.clear();
+                        repaint();
+                    });
+                }
+            }
+            repaint();
+        }
+
+        @Override
+        void stopAnimations() {
+            super.stopAnimations();
+            cardFlipTrack.snapTo(1.0);
+            flipOffsets.clear();
+            enteringCards.clear();
+        }
+
+        @Override
+        protected void paintChildren(final java.awt.Graphics graphics) {
+            if (!cardFlipTrack.isRunning()) {
+                super.paintChildren(graphics);
+                return;
+            }
+            final double progress = AcpMotion.clamp01(cardFlipTrack.value());
+            final boolean reduceMotion = AcpMotion.isReduceMotion();
+            for (int i = getComponentCount() - 1; i >= 0; i--) {
+                final Component child = getComponent(i);
+                if (!child.isVisible()) continue;
+                int dx = 0;
+                int dy = 0;
+                float alpha = 1.0F;
+                if (child instanceof AcpAttachmentCard card) {
+                    final double[] delta = flipOffsets.get(card);
+                    if (delta != null && !reduceMotion) {
+                        dx = (int) Math.round(delta[0] * (1.0 - progress));
+                        dy = (int) Math.round(delta[1] * (1.0 - progress));
+                    }
+                    if (enteringCards.contains(card)) {
+                        alpha = AcpMotion.enterAlpha(progress);
+                    }
+                }
+                if (alpha <= 0.0F) continue;
+                final java.awt.Graphics2D cg = (java.awt.Graphics2D) graphics.create();
+                try {
+                    cg.translate(child.getX() + dx, child.getY() + dy);
+                    cg.clipRect(0, 0, child.getWidth(), child.getHeight());
+                    if (alpha < 1.0F) {
+                        cg.setComposite(java.awt.AlphaComposite.SrcOver.derive(alpha));
+                    }
+                    child.paint(cg);
+                } finally {
+                    cg.dispose();
+                }
+            }
+        }
+    }
+
+    /** Transcript pane that applies subtle opacity transitions inside the conversation split pane. */
+    private static final class AnimatedTranscriptPane extends JTextPane {
+        private final AcpMotion.Track paneFade = new AcpMotion.Track(1.0);
+        private final AcpMotion.Track revealFade = new AcpMotion.Track(1.0);
+        private int revealTopY;
+        private int revealHeight;
+
+        void triggerPaneFade() {
+            if (!isShowing()) return;
+            final int durationMs =
+                    AcpMotion.isReduceMotion() ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.PANE_FADE_MS;
+            paneFade.snapTo(0.0);
+            paneFade.animateTo(1.0, durationMs, AcpMotion.EASE_IN_OUT, this::repaint, this::repaint);
+        }
+
+        void triggerRevealFade(final int topY, final int height) {
+            if (!isShowing() || height <= 0) return;
+            revealTopY = topY;
+            revealHeight = height;
+            final int durationMs =
+                    AcpMotion.isReduceMotion() ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.DISCLOSURE_FADE_MS;
+            revealFade.snapTo(0.0);
+            revealFade.animateTo(1.0, durationMs, AcpMotion.EASE_IN_OUT, this::repaint, () -> {
+                revealHeight = 0;
+                repaint();
+            });
+        }
+
+        void stopAnimations() {
+            paneFade.snapTo(1.0);
+            revealFade.snapTo(1.0);
+            revealHeight = 0;
+        }
+
+        @Override
+        protected void paintComponent(final java.awt.Graphics graphics) {
+            final boolean fadingPane = paneFade.isRunning() || paneFade.value() < 1.0;
+            if (!fadingPane) {
+                super.paintComponent(graphics);
+            } else {
+                final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
+                try {
+                    g.setColor(getBackground());
+                    g.fillRect(0, 0, getWidth(), getHeight());
+                    final float alpha = (float) AcpMotion.clamp01(paneFade.value());
+                    g.setComposite(java.awt.AlphaComposite.SrcOver.derive(alpha));
+                    super.paintComponent(g);
+                } finally {
+                    g.dispose();
+                }
+            }
+            if (revealFade.isRunning() && revealHeight > 0) {
+                final float veilAlpha = (float) AcpMotion.clamp01(1.0 - revealFade.value());
+                if (veilAlpha > 0.0F) {
+                    final java.awt.Graphics2D veil = (java.awt.Graphics2D) graphics.create();
+                    try {
+                        veil.setComposite(java.awt.AlphaComposite.SrcOver.derive(veilAlpha));
+                        veil.setColor(getBackground());
+                        veil.fillRect(0, revealTopY, getWidth(), revealHeight);
+                    } finally {
+                        veil.dispose();
+                    }
+                }
+            }
+        }
+    }
+
+    /** Morphs the circular submit disc and icon smoothly between send and stop modes. */
+    private final class SubmitSlotPanel extends JPanel {
+        private static final int DISC_DIAMETER = 34;
+        private static final int GLYPH_OFFSET = 8;
+        private static final double MIN_GLYPH_SCALE = 0.65;
+        private final AcpMotion.Track morphTrack = new AcpMotion.Track(0.0);
+        private boolean stopMode;
+
+        private SubmitSlotPanel() {
+            super(new CardLayout());
+            setOpaque(false);
+        }
+
+        void setStopMode(final boolean stop) {
+            final boolean changed = stopMode != stop;
+            stopMode = stop;
+            ((CardLayout) getLayout()).show(this, stop ? "stop" : "send");
+            if (!changed) return;
+            final double target = stop ? 1.0 : 0.0;
+            final int durationMs =
+                    AcpMotion.isReduceMotion() ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.SUBMIT_MORPH_MS;
+            final AcpMotion.Curve curve = AcpMotion.isReduceMotion() ? AcpMotion.LINEAR : AcpMotion.EMPHASIZED;
+            morphTrack.animateTo(target, durationMs, curve, this::repaint, this::repaint);
+        }
+
+        void stopAnimations() {
+            morphTrack.stop();
+        }
+
+        @Override
+        public void paint(final java.awt.Graphics graphics) {
+            if (!morphTrack.isRunning()) {
+                super.paint(graphics);
+                return;
+            }
+            final double value = AcpMotion.clamp01(morphTrack.value());
+            final double progress = stopMode ? value : 1.0 - value;
+            final boolean reduceMotion = AcpMotion.isReduceMotion();
+            final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(
+                        java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                final Color sendDisc = send.isEnabled() ? AcpChatTheme.foreground() : AcpChatTheme.surface();
+                final Color stopDisc = cancel.isEnabled() ? AcpChatTheme.error() : AcpChatTheme.surface();
+                g.setColor(AcpMotion.blendColor(sendDisc, stopDisc, value));
+                g.fillOval(1, 1, DISC_DIAMETER, DISC_DIAMETER);
+
+                final Color sendGlyph = send.isEnabled() ? AcpChatTheme.inputBackground() : AcpChatTheme.muted();
+                final Color stopGlyph = cancel.isEnabled() ? AcpChatTheme.inputBackground() : AcpChatTheme.muted();
+                final AcpIcons.Kind outKind = stopMode ? AcpIcons.Kind.SEND : AcpIcons.Kind.STOP;
+                final AcpIcons.Kind inKind = stopMode ? AcpIcons.Kind.STOP : AcpIcons.Kind.SEND;
+                final Color outColor = stopMode ? sendGlyph : stopGlyph;
+                final Color inColor = stopMode ? stopGlyph : sendGlyph;
+
+                final float outAlpha = AcpMotion.exitAlpha(progress);
+                if (outAlpha > 0.0F) {
+                    final double scale = reduceMotion ? 1.0 : AcpMotion.lerp(1.0, MIN_GLYPH_SCALE, progress);
+                    paintMorphGlyph(g, outKind, outColor, outAlpha, scale);
+                }
+                final float inAlpha = AcpMotion.enterAlpha(progress);
+                if (inAlpha > 0.0F) {
+                    final double scale = reduceMotion ? 1.0 : AcpMotion.lerp(MIN_GLYPH_SCALE, 1.0, progress);
+                    paintMorphGlyph(g, inKind, inColor, inAlpha, scale);
+                }
+            } finally {
+                g.dispose();
+            }
+        }
+
+        private void paintMorphGlyph(
+                final java.awt.Graphics2D graphics,
+                final AcpIcons.Kind kind,
+                final Color color,
+                final float alpha,
+                final double scale) {
+            final java.awt.Graphics2D layer = (java.awt.Graphics2D) graphics.create();
+            try {
+                layer.setComposite(java.awt.AlphaComposite.SrcOver.derive(alpha));
+                final double center = getWidth() / 2.0;
+                layer.translate(center, getHeight() / 2.0);
+                layer.scale(scale, scale);
+                layer.translate(-center, -getHeight() / 2.0);
+                final JLabel glyph = new JLabel();
+                glyph.setForeground(color);
+                AcpIcons.icon(kind).paintIcon(glyph, layer, GLYPH_OFFSET, GLYPH_OFFSET);
+            } finally {
+                layer.dispose();
+            }
+        }
+    }
+
+    /** Status indicator that smoothly blends semantic colors and breathes while a task runs. */
+    private static final class StatusDotLabel extends JLabel {
+        private static final int DOT_DIAMETER = 8;
+        private static final double PULSE_MIN_ALPHA = 0.35;
+        private static final double PULSE_MAX_ALPHA = 1.0;
+        private static final double TWO_PI = Math.PI * 2.0;
+        private final AcpMotion.Track colorTrack = new AcpMotion.Track(1.0);
+        private final javax.swing.Timer pulseTimer;
+        private Color previousColor;
+        private Color targetColor;
+        private long pulseStartNanos;
+        private boolean pulsing;
+
+        private StatusDotLabel() {
+            super("●");
+            this.pulseTimer = new javax.swing.Timer(AcpMotion.FRAME_INTERVAL_MS, ignored -> repaint());
+            this.pulseTimer.setCoalesce(true);
+        }
+
+        @Override
+        public void setForeground(final Color color) {
+            final Color current = targetColor != null ? displayedColor() : getForeground();
+            super.setForeground(color);
+            if (color == null) return;
+            if (targetColor == null || targetColor.equals(color)) {
+                previousColor = color;
+                targetColor = color;
+                return;
+            }
+            previousColor = current == null ? color : current;
+            targetColor = color;
+            if (AcpMotion.isReduceMotion()) {
+                colorTrack.snapTo(1.0);
+                repaint();
+            } else {
+                colorTrack.snapTo(0.0);
+                colorTrack.animateTo(
+                        1.0, AcpMotion.STATUS_COLOR_MS, AcpMotion.EASE_IN_OUT, this::repaint, this::repaint);
+            }
+        }
+
+        void setPulsing(final boolean active) {
+            if (pulsing == active) return;
+            pulsing = active;
+            if (active && !AcpMotion.isReduceMotion()) {
+                pulseStartNanos = System.nanoTime();
+                if (!pulseTimer.isRunning()) pulseTimer.start();
+            } else {
+                pulseTimer.stop();
+                repaint();
+            }
+        }
+
+        void stopAnimations() {
+            colorTrack.stop();
+            pulseTimer.stop();
+        }
+
+        private Color displayedColor() {
+            if (previousColor == null || targetColor == null) return getForeground();
+            return colorTrack.isRunning()
+                    ? AcpMotion.blendColor(previousColor, targetColor, colorTrack.value())
+                    : targetColor;
+        }
+
+        @Override
+        protected void paintComponent(final java.awt.Graphics graphics) {
+            final Color color = displayedColor();
+            if (color == null) return;
+            float alpha = 1.0F;
+            if (pulsing && !AcpMotion.isReduceMotion()) {
+                final double elapsedMs = (System.nanoTime() - pulseStartNanos) / 1_000_000.0;
+                final double wave = 0.5 + 0.5 * Math.cos(TWO_PI * elapsedMs / AcpMotion.PULSE_PERIOD_MS);
+                alpha = (float) AcpMotion.lerp(PULSE_MIN_ALPHA, PULSE_MAX_ALPHA, wave);
+            }
+            final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(
+                        java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setComposite(java.awt.AlphaComposite.SrcOver.derive(alpha));
+                g.setColor(color);
+                final int x = (getWidth() - DOT_DIAMETER) / 2;
+                final int y = (getHeight() - DOT_DIAMETER) / 2;
+                g.fillOval(x, y, DOT_DIAMETER, DOT_DIAMETER);
+            } finally {
+                g.dispose();
+            }
         }
     }
 
