@@ -312,6 +312,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | target-classes/`edit-drag-responsiveness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`file-chooser-history.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`float-array-parse.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`gl-error-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`image-archive-reuse.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`incremental-update.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`matrix-scratch.json` | `TargetClassTable` | 5.0.00–5.3.05 |
