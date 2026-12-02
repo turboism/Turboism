@@ -1,13 +1,20 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
-import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/** Version-pinned Cubism internal names for temporary deform handler hooks and rendering. */
+/**
+ * Version-pinned Cubism internal names for temporary deform handler hooks and rendering.
+ *
+ * <p>The {@code temporary-deform} target-class table owns every obfuscated owner and member name,
+ * so a newly reviewed generation changes data only. The table also declares the two classes the
+ * transformer may rewrite, and the profile refuses a table whose scoping disagrees with the names
+ * it resolves.</p>
+ */
 public record TemporaryDeformHostProfile(
         String editorVersion,
         String managerInternalName,
@@ -27,33 +34,29 @@ public record TemporaryDeformHostProfile(
         String hitRadiusMethodName,
         boolean hasHandlerTypeMethod) {
 
-    private static final String TEMP_PKG = "com/live2d/cubism/view/context/temporaryHandler/";
-    private static final String MGR_LEGACY = TEMP_PKG + "TemporaryHandlerManager";
-    private static final String MGR_5300 = TEMP_PKG + "g";
-    private static final String MGR_5302 = TEMP_PKG + "f";
-    private static final String IFACE_D = TEMP_PKG + "d";
-    private static final String IFACE_E = TEMP_PKG + "e";
-    private static final String ENUM_LEGACY = TEMP_PKG + "TemporaryHandlerManager$Type";
-    private static final String ENUM_5300 = TEMP_PKG + "TemporaryHandlerType";
+    private static final String TABLE = "temporary-deform";
 
-    private static final String LOCK_LEGACY = "c";
-    private static final String UNLOCK_LEGACY = "d";
-    private static final String LOCK_5300 = "d";
-    private static final String UNLOCK_5300 = "e";
+    // ---- Table value ids; the reviewed obfuscated names live in the table, not here ----
+    private static final String MANAGER = "managerInternalName";
+    private static final String HANDLER_INTERFACE = "handlerInterfaceInternalName";
+    private static final String SNAPSHOT = "snapshotInternalName";
+    private static final String ENUM = "enumInternalName";
+    private static final String TOOL_DETAIL = "toolDetailInternalName";
+    private static final String LOCK = "lockMethodName";
+    private static final String UNLOCK = "unlockMethodName";
+    private static final String POINT_SHADER_CLASS = "pointShaderClassName";
+    private static final String POINT_SHADER_METHOD = "pointShaderMethodName";
+    private static final String CURSOR_CLASS = "cursorClassName";
+    private static final String SHIFT = "shiftMethodName";
+    private static final String CTRL = "ctrlMethodName";
+    private static final String HIT_RADIUS = "hitRadiusMethodName";
+    private static final String HAS_HANDLER_TYPE = "hasHandlerTypeMethod";
 
-    private static final String SHADER_METHOD_LEGACY = "j";
-    private static final String SHADER_METHOD_5300 = "p";
+    /** Hover-cursor accessor every reviewed generation declares under this name. */
     private static final String HOVER_CURSOR_METHOD = "G";
+
+    /** Default-cursor accessor every reviewed generation declares under this name. */
     private static final String DEFAULT_CURSOR_METHOD = "C";
-
-    private static final String SHIFT_LEGACY = "aB";
-    private static final String CTRL_LEGACY = "az";
-    private static final String HIT_LEGACY = "aM";
-    private static final String SHIFT_5304 = "aE";
-    private static final String CTRL_5304 = "aC";
-    private static final String HIT_5304 = "aP";
-
-    private static final Map<String, TemporaryDeformHostProfile> PROFILES = buildProfiles();
 
     public TemporaryDeformHostProfile {
         Objects.requireNonNull(editorVersion, "editorVersion");
@@ -76,10 +79,10 @@ public record TemporaryDeformHostProfile(
 
     /** Returns the verified host profile for an exact Cubism Editor version, if supported. */
     public static Optional<TemporaryDeformHostProfile> forVersion(final String version) {
-        if (version == null) {
+        if (version == null || !ReviewedHostArtifacts.reviewedCubismVersions().contains(version)) {
             return Optional.empty();
         }
-        return Optional.ofNullable(PROFILES.get(version));
+        return Optional.of(profileFor(version));
     }
 
     /** Resolves the verified host profile from an admitted Editor-model resolver. */
@@ -91,168 +94,36 @@ public record TemporaryDeformHostProfile(
                         new IllegalStateException("temporary deform tools do not support Cubism version " + version));
     }
 
-    private static Map<String, TemporaryDeformHostProfile> buildProfiles() {
-        final Map<String, TemporaryDeformHostProfile> map = new java.util.HashMap<>();
-        register(
-                map,
-                ReviewedVersions.line("5.0"),
-                MGR_LEGACY,
-                IFACE_D,
-                "ad",
-                ENUM_LEGACY,
-                "af",
-                LOCK_LEGACY,
-                UNLOCK_LEGACY,
-                "com.live2d.cubism.setting.ec",
-                SHADER_METHOD_LEGACY,
-                "com.live2d.cubism.setting.P",
-                SHIFT_LEGACY,
-                CTRL_LEGACY,
-                HIT_LEGACY,
-                false);
-        register(
-                map,
-                ReviewedVersions.line("5.1"),
-                MGR_LEGACY,
-                IFACE_D,
-                "ad",
-                ENUM_LEGACY,
-                "af",
-                LOCK_LEGACY,
-                UNLOCK_LEGACY,
-                "com.live2d.cubism.setting.eb",
-                SHADER_METHOD_LEGACY,
-                "com.live2d.cubism.setting.P",
-                SHIFT_LEGACY,
-                CTRL_LEGACY,
-                HIT_LEGACY,
-                false);
-        register(
-                map,
-                ReviewedVersions.line("5.2"),
-                MGR_LEGACY,
-                IFACE_D,
-                "V",
-                ENUM_LEGACY,
-                "X",
-                LOCK_LEGACY,
-                UNLOCK_LEGACY,
-                "com.live2d.cubism.setting.ej",
-                SHADER_METHOD_LEGACY,
-                "com.live2d.cubism.setting.Q",
-                SHIFT_LEGACY,
-                CTRL_LEGACY,
-                HIT_LEGACY,
-                false);
-        register(
-                map,
-                ReviewedVersions.between("5.3.00", "5.3.01"),
-                MGR_5300,
-                IFACE_E,
-                "V",
-                ENUM_5300,
-                "X",
-                LOCK_5300,
-                UNLOCK_5300,
-                "com.live2d.cubism.setting.el",
-                SHADER_METHOD_5300,
-                "com.live2d.cubism.setting.S",
-                SHIFT_LEGACY,
-                CTRL_LEGACY,
-                HIT_LEGACY,
-                true);
-        register(
-                map,
-                ReviewedVersions.between("5.3.02", "5.3.02"),
-                MGR_5302,
-                IFACE_D,
-                "W",
-                ENUM_5300,
-                "Y",
-                LOCK_5300,
-                UNLOCK_5300,
-                "com.live2d.cubism.setting.el",
-                SHADER_METHOD_5300,
-                "com.live2d.cubism.setting.S",
-                SHIFT_LEGACY,
-                CTRL_LEGACY,
-                HIT_LEGACY,
-                true);
-        register(
-                map,
-                ReviewedVersions.between("5.3.03", "5.3.03"),
-                MGR_5302,
-                IFACE_D,
-                "R",
-                ENUM_5300,
-                "T",
-                LOCK_5300,
-                UNLOCK_5300,
-                "com.live2d.cubism.setting.em",
-                SHADER_METHOD_5300,
-                "com.live2d.cubism.setting.T",
-                SHIFT_LEGACY,
-                CTRL_LEGACY,
-                HIT_LEGACY,
-                true);
-        register(
-                map,
-                ReviewedVersions.since("5.3.04"),
-                MGR_5302,
-                IFACE_D,
-                "R",
-                ENUM_5300,
-                "T",
-                LOCK_5300,
-                UNLOCK_5300,
-                "com.live2d.cubism.setting.em",
-                SHADER_METHOD_5300,
-                "com.live2d.cubism.setting.T",
-                SHIFT_5304,
-                CTRL_5304,
-                HIT_5304,
-                true);
-        return Map.copyOf(map);
+    /** Returns the host classes the reviewed table admits for rewriting. */
+    public Set<String> targetClassNames() {
+        return Set.copyOf(TargetClassTable.classes(TABLE, editorVersion));
     }
 
-    private static void register(
-            final Map<String, TemporaryDeformHostProfile> map,
-            final Set<String> versions,
-            final String managerInternalName,
-            final String handlerInterfaceInternalName,
-            final String snapshotInternalName,
-            final String enumInternalName,
-            final String toolDetailInternalName,
-            final String lockMethodName,
-            final String unlockMethodName,
-            final String pointShaderClassName,
-            final String pointShaderMethodName,
-            final String cursorClassName,
-            final String shiftMethodName,
-            final String ctrlMethodName,
-            final String hitRadiusMethodName,
-            final boolean hasHandlerTypeMethod) {
-        for (final String v : versions) {
-            map.put(
-                    v,
-                    new TemporaryDeformHostProfile(
-                            v,
-                            managerInternalName,
-                            handlerInterfaceInternalName,
-                            snapshotInternalName,
-                            enumInternalName,
-                            toolDetailInternalName,
-                            lockMethodName,
-                            unlockMethodName,
-                            pointShaderClassName,
-                            pointShaderMethodName,
-                            cursorClassName,
-                            HOVER_CURSOR_METHOD,
-                            DEFAULT_CURSOR_METHOD,
-                            shiftMethodName,
-                            ctrlMethodName,
-                            hitRadiusMethodName,
-                            hasHandlerTypeMethod));
+    private static TemporaryDeformHostProfile profileFor(final String version) {
+        final TemporaryDeformHostProfile profile = new TemporaryDeformHostProfile(
+                version,
+                TargetClassTable.value(TABLE, version, MANAGER),
+                TargetClassTable.value(TABLE, version, HANDLER_INTERFACE),
+                TargetClassTable.value(TABLE, version, SNAPSHOT),
+                TargetClassTable.value(TABLE, version, ENUM),
+                TargetClassTable.value(TABLE, version, TOOL_DETAIL),
+                TargetClassTable.value(TABLE, version, LOCK),
+                TargetClassTable.value(TABLE, version, UNLOCK),
+                TargetClassTable.value(TABLE, version, POINT_SHADER_CLASS),
+                TargetClassTable.value(TABLE, version, POINT_SHADER_METHOD),
+                TargetClassTable.value(TABLE, version, CURSOR_CLASS),
+                HOVER_CURSOR_METHOD,
+                DEFAULT_CURSOR_METHOD,
+                TargetClassTable.value(TABLE, version, SHIFT),
+                TargetClassTable.value(TABLE, version, CTRL),
+                TargetClassTable.value(TABLE, version, HIT_RADIUS),
+                TargetClassTable.flag(TABLE, version, HAS_HANDLER_TYPE));
+        final Set<String> declared = profile.targetClassNames();
+        final Set<String> named = Set.of(profile.managerInternalName(), profile.toolDetailInternalName());
+        if (!declared.equals(named)) {
+            throw new IllegalStateException("temporary-deform table scopes " + declared + " for version " + version
+                    + " but the reviewed names are " + named);
         }
+        return profile;
     }
 }

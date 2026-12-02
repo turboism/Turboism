@@ -1,0 +1,404 @@
+{
+  "default": [
+    "com/live2d/cubism/view/context/temporaryHandler/f",
+    "T"
+  ],
+  "overrides": {
+    "5.0.00": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.0.01": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.0.02": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.0.03": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.0.04": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.0.05": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.0.06": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.1.00": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.1.01": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.1.02": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.1.03": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "af"
+    ],
+    "5.2.00": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "X"
+    ],
+    "5.2.01": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "X"
+    ],
+    "5.2.02": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "X"
+    ],
+    "5.2.03": [
+      "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "X"
+    ],
+    "5.3.00": [
+      "com/live2d/cubism/view/context/temporaryHandler/g",
+      "X"
+    ],
+    "5.3.01": [
+      "com/live2d/cubism/view/context/temporaryHandler/g",
+      "X"
+    ],
+    "5.3.02": [
+      "com/live2d/cubism/view/context/temporaryHandler/f",
+      "Y"
+    ]
+  },
+  "values": {
+    "default": {
+      "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/f",
+      "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+      "snapshotInternalName": "R",
+      "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType",
+      "toolDetailInternalName": "T",
+      "lockMethodName": "d",
+      "unlockMethodName": "e",
+      "pointShaderClassName": "com.live2d.cubism.setting.em",
+      "pointShaderMethodName": "p",
+      "cursorClassName": "com.live2d.cubism.setting.T",
+      "shiftMethodName": "aE",
+      "ctrlMethodName": "aC",
+      "hitRadiusMethodName": "aP",
+      "hasHandlerTypeMethod": "true"
+    },
+    "overrides": {
+      "5.0.00": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ec",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.0.01": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ec",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.0.02": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ec",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.0.03": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ec",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.0.04": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ec",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.0.05": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ec",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.0.06": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ec",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.1.00": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.eb",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.1.01": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.eb",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.1.02": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.eb",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.1.03": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.eb",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.2.00": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "V",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "X",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ej",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.Q",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.2.01": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "V",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "X",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ej",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.Q",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.2.02": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "V",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "X",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ej",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.Q",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.2.03": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "V",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "X",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.ej",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.Q",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false"
+      },
+      "5.3.00": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/g",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/e",
+        "snapshotInternalName": "V",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType",
+        "toolDetailInternalName": "X",
+        "lockMethodName": "d",
+        "unlockMethodName": "e",
+        "pointShaderClassName": "com.live2d.cubism.setting.el",
+        "pointShaderMethodName": "p",
+        "cursorClassName": "com.live2d.cubism.setting.S",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "true"
+      },
+      "5.3.01": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/g",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/e",
+        "snapshotInternalName": "V",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType",
+        "toolDetailInternalName": "X",
+        "lockMethodName": "d",
+        "unlockMethodName": "e",
+        "pointShaderClassName": "com.live2d.cubism.setting.el",
+        "pointShaderMethodName": "p",
+        "cursorClassName": "com.live2d.cubism.setting.S",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "true"
+      },
+      "5.3.02": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/f",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "W",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType",
+        "toolDetailInternalName": "Y",
+        "lockMethodName": "d",
+        "unlockMethodName": "e",
+        "pointShaderClassName": "com.live2d.cubism.setting.el",
+        "pointShaderMethodName": "p",
+        "cursorClassName": "com.live2d.cubism.setting.S",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "true"
+      },
+      "5.3.03": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/f",
+        "handlerInterfaceInternalName": "com/live2d/cubism/view/context/temporaryHandler/d",
+        "snapshotInternalName": "R",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType",
+        "toolDetailInternalName": "T",
+        "lockMethodName": "d",
+        "unlockMethodName": "e",
+        "pointShaderClassName": "com.live2d.cubism.setting.em",
+        "pointShaderMethodName": "p",
+        "cursorClassName": "com.live2d.cubism.setting.T",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "true"
+      }
+    }
+  }
+}
