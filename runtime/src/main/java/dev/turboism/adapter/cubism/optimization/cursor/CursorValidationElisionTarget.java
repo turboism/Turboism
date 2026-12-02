@@ -81,6 +81,21 @@ public record CursorValidationElisionTarget(HostArtifactDigest digest, String ve
                 .map(version -> new CursorValidationElisionTarget(digest, version));
     }
 
+    /**
+     * Resolves the reviewed contract for a host that declares {@code cubismVersion}.
+     *
+     * <p>A compatibility-bound host carries a digest that no review covers, so the digest-keyed
+     * lookup cannot answer it. The declared reviewed generation selects the same contract, and the
+     * installer still proves that contract against the loaded bytes before it weaves.</p>
+     *
+     * @param cubismVersion exact reviewed Cubism version string
+     * @return the contract of that generation, or empty when this family has no reviewed target
+     * @throws NullPointerException when {@code cubismVersion} is null
+     */
+    public static Optional<CursorValidationElisionTarget> forReviewedVersion(final String cubismVersion) {
+        return ReviewedHostArtifacts.artifactOf(cubismVersion).flatMap(CursorValidationElisionTarget::of);
+    }
+
     /** Returns every reviewed target in version order. */
     public static List<CursorValidationElisionTarget> all() {
         return ReviewedHostArtifacts.all().stream()

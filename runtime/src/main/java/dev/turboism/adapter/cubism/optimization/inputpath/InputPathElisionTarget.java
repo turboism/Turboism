@@ -65,6 +65,21 @@ public record InputPathElisionTarget(HostArtifactDigest digest, String version) 
                 .map(version -> new InputPathElisionTarget(digest, version));
     }
 
+    /**
+     * Resolves the reviewed contract for a host that declares {@code cubismVersion}.
+     *
+     * <p>A compatibility-bound host carries a digest that no review covers, so the digest-keyed
+     * lookup cannot answer it. The declared reviewed generation selects the same contract, and the
+     * installer still proves that contract against the loaded bytes before it weaves.</p>
+     *
+     * @param cubismVersion exact reviewed Cubism version string
+     * @return the contract of that generation, or empty when this family has no reviewed target
+     * @throws NullPointerException when {@code cubismVersion} is null
+     */
+    public static Optional<InputPathElisionTarget> forReviewedVersion(final String cubismVersion) {
+        return ReviewedHostArtifacts.artifactOf(cubismVersion).flatMap(InputPathElisionTarget::of);
+    }
+
     /** Every reviewed target, oldest supported version first. */
     public static List<InputPathElisionTarget> all() {
         return ReviewedHostArtifacts.all().stream()
