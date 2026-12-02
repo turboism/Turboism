@@ -77,14 +77,7 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedSkippedFrameMeshSetupElisionInstaller::resolve);
     }
 
     private WeaveSpec<SkippedFrameMeshSetupElisionTarget> spec() {
@@ -190,7 +183,7 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
         if (hook != null) return;
         if (!(VerifiedInstall.install(spec(), context)
                 instanceof VerifiedInstall.Attempt.Installed<SkippedFrameMeshSetupElisionTarget> installed)) {
-            throw new IllegalStateException("mesh setup elision refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("mesh setup elision"));
         }
         hook = installed.hook();
     }

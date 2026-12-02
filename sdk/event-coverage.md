@@ -57,12 +57,17 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 
 Not every `*Before` state is a synchronous interceptor:
 
-- `ParameterValueEvent.Before` is a **synchronous transform**: each subscriber
-  receives a distinct mutable candidate inside a callback scope, and the
-  validated result feeds the next subscriber before the host write proceeds.
-  Receiving this state requires `turboism.cubism.model.intercept`, including
-  delivery through either wildcard root. The observe permission alone does
-  not grant it.
+- The thirteen object-state `Before` families are **synchronous transforms**:
+  `ParameterValueEvent`, `PartOpacityEvent`, `PartNameEvent`,
+  `DrawableOpacityEvent`, `DrawableVisibilityEvent`, `DrawableLockEvent`,
+  `DrawableGeometryEvent`, `DeformerOpacityEvent`, `DeformerVisibilityEvent`,
+  `DeformerLockEvent`, `WarpDeformerGridEvent`,
+  `RotationDeformerBaseAngleEvent`, and `RotationDeformerFormEvent`. Each
+  subscriber receives a distinct mutable candidate inside a callback scope,
+  and the validated result feeds the next subscriber before the host write
+  proceeds. Receiving these states requires
+  `turboism.cubism.model.intercept`, including delivery through either wildcard
+  root. The observe permission alone does not grant them.
 - Immutable `Before` records — for example `CubismOperationLifecycleEvent.Before`
   — are **asynchronous observations** of an operation that already started.
   They are delivered through the mailbox like any other event; a subscriber
@@ -133,6 +138,11 @@ The project/document operation values (`OPEN_PROJECT`, `CLOSE_PROJECT`,
 `CHANGE_SELECTION`, and `SET_PARAMETER_GROUP_LABEL_COLOR` still have no
 semantic-operation producer. A document identity transition seen by the
 selection observer does not emit `SWITCH_DOCUMENT`.
+
+The model-maintenance and context-menu values (`REINITIALIZE_MODEL`,
+`REINITIALIZE_TEXTURE_ATLAS`, `IMPORT_PARAMETER_VALUES`,
+`EXPORT_PARAMETER_VALUES`, `OPEN_CONTEXT_MENU`) also have no
+semantic-operation producer yet.
 
 ## Trusted compatibility paths
 

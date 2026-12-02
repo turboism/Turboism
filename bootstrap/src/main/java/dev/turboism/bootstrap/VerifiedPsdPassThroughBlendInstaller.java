@@ -18,8 +18,7 @@ final class VerifiedPsdPassThroughBlendInstaller implements VerifiedHookInstalle
 
     private static final int EXPECTED_MATCHES = 1;
     private static final String DESCRIPTION = "PSD Pass Through blend fix";
-    private static final String REFUSAL_MESSAGE =
-            "PSD Pass Through blend fix refused: host-not-supported-or-hook-disabled";
+    private static final String REFUSAL_MESSAGE = VerifiedInstall.refusedMessage("PSD Pass Through blend fix");
 
     private static final List<ReviewedHostContract.Candidate<String>> CANDIDATES =
             ReviewedHostContract.candidates(PsdPassThroughBlendTransformer.targetClasses(), version -> HOOK_ID);

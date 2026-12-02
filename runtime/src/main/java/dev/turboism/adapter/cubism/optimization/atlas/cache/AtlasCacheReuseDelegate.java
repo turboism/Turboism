@@ -104,7 +104,7 @@ public final class AtlasCacheReuseDelegate {
     private AtlasCacheReuseDelegate() {}
 
     /**
-     * Creates a thread-safe per-batch pixel-digest memoization cache for parallel Phase-2 workers.
+     * Creates a thread-safe per-batch pixel-digest memoization cache shared by the parallel workers.
      *
      * @return fresh batch digest cache
      */
@@ -113,8 +113,8 @@ public final class AtlasCacheReuseDelegate {
     }
 
     /**
-     * Evaluates atlas reuse eligibility and copies retained outputs off the owner thread during
-     * Phase 2.
+     * Evaluates atlas reuse eligibility and copies retained outputs off the owner thread while the
+     * worker pool runs.
      *
      * @param hostClass patched {@code CTextureAtlas} class
      * @param atlas target atlas page instance

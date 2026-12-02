@@ -158,7 +158,7 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
         if (!(VerifiedInstall.install(SPEC, context)
                 instanceof
                 VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> installed)) {
-            throw new IllegalStateException("model-update skip refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("model-update skip"));
         }
         hook = installed.hook();
     }

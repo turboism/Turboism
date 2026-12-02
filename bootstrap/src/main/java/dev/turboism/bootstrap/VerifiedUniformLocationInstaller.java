@@ -377,7 +377,7 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
                 VerifiedInstall.Attempt.Installed<
                                 ReviewedHostContract.Bound<Map<UniformLocationLifecycleTransformer.Role, String>>>
                         installed)) {
-            throw new IllegalStateException("uniform cache refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("uniform cache"));
         }
         hook = installed.hook();
         hook.weave();

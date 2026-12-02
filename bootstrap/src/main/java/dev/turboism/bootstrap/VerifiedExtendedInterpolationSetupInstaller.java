@@ -101,7 +101,7 @@ final class VerifiedExtendedInterpolationSetupInstaller implements AutoCloseable
         if (hook != null) return;
         if (!(VerifiedInstall.install(spec(), context)
                 instanceof VerifiedInstall.Attempt.Installed<String> installed)) {
-            throw new IllegalStateException("incremental setup refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("incremental setup"));
         }
         hook = installed.hook();
     }

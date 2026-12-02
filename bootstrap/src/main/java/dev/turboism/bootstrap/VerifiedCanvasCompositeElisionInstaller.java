@@ -181,8 +181,7 @@ final class VerifiedCanvasCompositeElisionInstaller implements AutoCloseable {
         if (hook == null) {
             if (!(VerifiedInstall.bind(spec(production), context)
                     instanceof VerifiedInstall.Attempt.Installed<CanvasCompositeElisionTarget> bound)) {
-                throw new IllegalStateException(
-                        "canvas composite elision refused: host-not-supported-or-hook-disabled");
+                throw new IllegalStateException(VerifiedInstall.refusedMessage("canvas composite elision"));
             }
             hook = bound.hook();
         }

@@ -415,7 +415,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         if (hook != null) return;
         if (!(VerifiedInstall.bind(spec(), context)
                 instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException("matrix scratch refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("matrix scratch"));
         }
         hook = installed.hook();
         hook.weave();

@@ -161,7 +161,7 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
         if (hook == null) {
             if (!(VerifiedInstall.bind(spec(), context)
                     instanceof VerifiedInstall.Attempt.Installed<SkippedFrameUploadElisionTarget> bound)) {
-                throw new IllegalStateException("upload elision refused: host-not-supported-or-hook-disabled");
+                throw new IllegalStateException(VerifiedInstall.refusedMessage("upload elision"));
             }
             hook = bound.hook();
         }

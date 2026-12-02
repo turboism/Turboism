@@ -297,9 +297,9 @@ public final class NativeWarpAltMirrorBridge {
             final int height = width;
             final int row = index / step;
             final int column = index % step;
-            // User-facing semantics (r32 feedback): 垂直镜像 moves the counterpart
-            // vertically (up/down, y negated); 水平镜像 moves it horizontally
-            // (left/right, x negated).
+            // The vertical mirror moves the counterpart up or down along the same column, so
+            // the row flips and y negates. The horizontal mirror moves it left or right along
+            // the same row, so the column flips and x negates.
             final int counterpartRow = vertical ? height - 1 - row : row;
             final int counterpartColumn = vertical ? column : step - 1 - column;
             final int counterpart = counterpartRow * step + counterpartColumn;
@@ -361,10 +361,10 @@ public final class NativeWarpAltMirrorBridge {
      * participates, an axis is armed, and the ref is a reviewed
      * {@code WarpPointRef} (including its transform-carrying subtype). The
      * counterpart is recomputed through the same armed-axis mapping as
-     * {@link #mirrorPointMove} — 垂直镜像 flips the row, 水平镜像 flips the
-     * column — then the identical native selector operation runs recursively
-     * under a thread-local reentrancy guard, so selection-list, weight-map and
-     * undo semantics stay exactly the host's own.
+     * {@link #mirrorPointMove} — the vertical mirror flips the row, the horizontal
+     * mirror flips the column — then the identical native selector operation runs
+     * recursively under a thread-local reentrancy guard, so selection-list, weight-map
+     * and undo semantics stay exactly the host's own.
      */
     private static void mirrorWeightWrite(
             final Object selector, final Object ref, final float weight, final boolean reorder, final boolean setOnly) {
@@ -710,11 +710,6 @@ public final class NativeWarpAltMirrorBridge {
         }
     }
 
-    private static boolean invokeBoolean(final Object target, final String name) throws ReflectiveOperationException {
-        final Object value = invoke(target, name, new Class<?>[0]);
-        return value instanceof Boolean enabled && enabled;
-    }
-
     private static int invokeInt(final Object target, final String name) throws ReflectiveOperationException {
         final Object value = invoke(target, name, new Class<?>[0]);
         return value instanceof Number number ? number.intValue() : -1;
@@ -893,10 +888,11 @@ public final class NativeWarpAltMirrorBridge {
      * handle-vector write would leave the symmetric side without the native
      * linkage (user report: neighbors' handles move, symmetric ones don't).
      *
-     * <p>Axis semantics (r32 feedback): 垂直镜像 = counterpart moves vertically
+     * <p>Axis semantics: the vertical mirror moves the counterpart vertically
      * (mirror across the horizontal line: row flips, dy negated, dx follows,
-     * CONTROL_N/CONTROL_S swap); 水平镜像 = horizontally (mirror across the
-     * vertical line: col flips, dx negated, dy follows, CONTROL_W/E swap).</p>
+     * CONTROL_N/CONTROL_S swap); the horizontal mirror moves it horizontally
+     * (mirror across the vertical line: col flips, dx negated, dy follows,
+     * CONTROL_W/E swap).</p>
      */
     public static void mirrorGreenTick(final Object action, final Object event) {
         try {
@@ -1303,8 +1299,8 @@ public final class NativeWarpAltMirrorBridge {
 
     /** Maps a dragged handle type to the axis-mirrored counterpart handle type. */
     private static String counterpartHandleType(final String draggedType, final boolean vertical) {
-        // 垂直镜像 (Y flip, up/down): CONTROL_N <-> CONTROL_S; W/E keep.
-        // 水平镜像 (X flip, left/right): CONTROL_W <-> CONTROL_E; N/S keep.
+        // Vertical mirror flips the row: CONTROL_N <-> CONTROL_S; W/E keep.
+        // Horizontal mirror flips the column: CONTROL_W <-> CONTROL_E; N/S keep.
         return switch (draggedType) {
             case "CONTROL_N" -> vertical ? "CONTROL_S" : "CONTROL_N";
             case "CONTROL_S" -> vertical ? "CONTROL_N" : "CONTROL_S";

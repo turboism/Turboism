@@ -23,7 +23,7 @@ final class UniformLocationCacheHookContributor extends NativeOptimizationHookCo
                 true,
                 Runtime.version().feature())) {
             debug(environment, id() + " installation=NOT_ADMITTED");
-            return refused("host-not-supported-or-hook-disabled");
+            return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
         final VerifiedUniformLocationInstaller installer =
                 new VerifiedUniformLocationInstaller(InstallContext.of(environment));

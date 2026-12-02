@@ -165,16 +165,12 @@ public record PhysicsAccelerationTarget(
     /**
      * Resolves the reviewed contract for a host that declares {@code cubismVersion}.
      *
-     * <p>A compatibility-bound host carries a digest that no review covers, so the digest-keyed
-     * lookup cannot answer it. The declared reviewed generation selects the same contract, and the
-     * installer still proves that contract against the loaded bytes before it weaves.</p>
-     *
      * @param cubismVersion exact reviewed Cubism version string
      * @return the contract of that generation, or empty when this family has no reviewed target
      * @throws NullPointerException when {@code cubismVersion} is null
      */
     public static Optional<PhysicsAccelerationTarget> forReviewedVersion(final String cubismVersion) {
-        return ReviewedHostArtifacts.artifactOf(cubismVersion).flatMap(PhysicsAccelerationTarget::of);
+        return ReviewedHostArtifacts.forReviewedVersion(cubismVersion, PhysicsAccelerationTarget::of);
     }
 
     /**

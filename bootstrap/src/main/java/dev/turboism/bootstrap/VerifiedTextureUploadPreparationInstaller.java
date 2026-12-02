@@ -103,7 +103,7 @@ final class VerifiedTextureUploadPreparationInstaller implements VerifiedHookIns
         if (hook != null) return;
         if (!(VerifiedInstall.install(SPEC, context)
                 instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException("texture upload preparation refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("texture upload preparation"));
         }
         hook = installed.hook();
     }

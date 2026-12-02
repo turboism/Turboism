@@ -115,16 +115,14 @@ public record IncrementalUpdateTarget(
     }
 
     /**
-     * The reviewed target for a declared reviewed version, independent of the
-     * whole-artifact digest. Callers must still verify the pinned class digests in
-     * {@link #targetClasses()} against the actual artifact.
+     * Resolves the reviewed contract for a host that declares {@code cubismVersion}.
+     *
+     * @param cubismVersion exact reviewed Cubism version string
+     * @return the contract of that generation, or empty when this family has no reviewed target
+     * @throws NullPointerException when {@code cubismVersion} is null
      */
-    public static Optional<IncrementalUpdateTarget> forReviewedVersion(final String version) {
-        Objects.requireNonNull(version, "version");
-        for (final IncrementalUpdateTarget target : all()) {
-            if (target.version().equals(version)) return Optional.of(target);
-        }
-        return Optional.empty();
+    public static Optional<IncrementalUpdateTarget> forReviewedVersion(final String cubismVersion) {
+        return ReviewedHostArtifacts.artifactOf(cubismVersion).flatMap(IncrementalUpdateTarget::of);
     }
 
     /**

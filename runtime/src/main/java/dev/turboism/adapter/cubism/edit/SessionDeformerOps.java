@@ -20,7 +20,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Deformer family routed through the session's verified member surface (spec 046, T3):
+ * Deformer family routed through the session's verified member surface:
  * {@code GetDeformerStructure}, {@code AddRotationDeformer}, {@code AddWarpDeformer},
  * {@code EditRotationDeformer}, and {@code EditWarpDeformer}.
  *
@@ -36,7 +36,7 @@ import java.util.Set;
  * admission. The {@code parameters} keyform condition is likewise unverifiable — no verified
  * member resolves a form by key coordinate — so conditioned requests are rejected. Reparenting
  * an existing object under a part requires {@code part-source.remove-child}, which no admitted
- * record carries, so {@code ParentId} requests are rejected (T7).</p>
+ * record carries, so {@code ParentId} requests are rejected.</p>
  */
 final class SessionDeformerOps implements DeformerOps {
 
@@ -482,7 +482,7 @@ final class SessionDeformerOps implements DeformerOps {
             ops.addUndo(access, undo, label);
         } else if (parentId != null) {
             // Reparenting under a part requires part-source.remove-child, which no admitted
-            // record carries — fail closed until T7 verifies it.
+            // record carries — fail closed until a verified record admits it.
             throw new EditUnavailableException(
                     "cubism.edit.op-unverified", label + " ParentId reparenting is not verified on this Cubism host");
         }
@@ -573,7 +573,7 @@ final class SessionDeformerOps implements DeformerOps {
     private void rejectConditions(final List<?> parameters, final String label) throws EditUnavailableException {
         if (parameters != null && !parameters.isEmpty()) {
             // No verified member resolves a form by key coordinate; conditioned requests stay
-            // fail-closed until the record admits a keyform-selection path (T7).
+            // fail-closed until the record admits a keyform-selection path.
             throw new EditUnavailableException(
                     "cubism.edit.op-unverified",
                     label + " Parameters[] condition selection is not verified on this Cubism host");

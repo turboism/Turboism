@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * or close can never leave edits dangling.</p>
  *
  * <p>The five operation families are routed through {@link SessionOpsGate}: the delegates are
- * the Phase 3 routed implementations (spec 046, T3), so an open session dispatches verified
+ * the routed implementations, so an open session dispatches verified
  * member calls to the host UI thread while a cancelled one always reports cancellation.</p>
  */
 final class RuntimeEditSession implements EditSession {
@@ -182,7 +182,7 @@ final class RuntimeEditSession implements EditSession {
     }
 
     /**
-     * Dispatches one operation family call to the host UI thread (spec 046, T3). The session
+     * Dispatches one operation family call to the host UI thread. The session
      * gate already re-validated the session state; the host dispatch bounds the wait.
      */
     <T> T dispatchToHost(final String label, final EditorEditSessionHost.HostTask<T> task) throws EditSessionException {

@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Runtime-owned manager for external-application edit sessions (spec 046, T2) — the port of the
+ * Runtime-owned manager for external-application edit sessions — the port of the
  * official session-manager semantics:
  *
  * <ul>
@@ -94,7 +94,7 @@ public final class RuntimeEditSessionManager {
     }
 
     /**
-     * The native session boundary the operation families dispatch through (spec 046, T3):
+     * The native session boundary the operation families dispatch through:
      * {@link EditorEditSessionHost#dispatch} reaches the host UI thread and {@link
      * EditorEditSessionHost#opsAccess} opens the binding-scoped member surface.
      */

@@ -26,9 +26,7 @@ final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHookInsta
     static final int EXPECTED_OWNERS = AtlasInteractiveRenderTarget.EXPECTED_MATCHES;
 
     private static final String FEATURE_NAME = "atlas interactive render";
-    private static final String SITES_PREFIX = "sites=";
-    private static final String REFUSED_MESSAGE =
-            "atlas interactive render refused: host-not-supported-or-hook-disabled";
+    private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("atlas interactive render");
 
     static final WeaveSpec<AtlasInteractiveRenderTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
@@ -117,7 +115,7 @@ final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHookInsta
         final int sites = targets.get(0)
                 .transformer(AtlasInteractiveRenderTransformer.class)
                 .sites();
-        return sites == AtlasInteractiveRenderTarget.EXPECTED_SITES ? null : SITES_PREFIX + sites;
+        return sites == AtlasInteractiveRenderTarget.EXPECTED_SITES ? null : VerifiedInstall.SITES_PREFIX + sites;
     }
 
     /**
@@ -131,14 +129,7 @@ final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHookInsta
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedAtlasInteractiveRenderInstaller::resolve);
     }
 
     @Override

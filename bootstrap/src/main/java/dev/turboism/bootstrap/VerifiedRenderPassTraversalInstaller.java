@@ -29,10 +29,9 @@ final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstalle
     static final int EXPECTED_OWNERS = 5;
 
     private static final String FEATURE_NAME = "render pass traversal";
-    private static final String SITES_PREFIX = "sites=";
     private static final String POOL_SITES_PREFIX = "pool-sites=";
     private static final String ENTITY_MATERIAL_SITES_PREFIX = "entity-material-sites=";
-    private static final String REFUSED_MESSAGE = "render pass traversal refused: host-not-supported-or-hook-disabled";
+    private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("render pass traversal");
 
     static final WeaveSpec<RenderPassTraversalTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
@@ -172,7 +171,7 @@ final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstalle
         final int actual = transformer.sites();
         final int expected = transformer.expectedSites();
         if (actual != expected) {
-            return SITES_PREFIX + actual;
+            return VerifiedInstall.SITES_PREFIX + actual;
         }
         final RenderTextureColorPoolTransformer poolTransformer =
                 targets.get(1).transformer(RenderTextureColorPoolTransformer.class);
@@ -200,14 +199,7 @@ final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstalle
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedRenderPassTraversalInstaller::resolve);
     }
 
     @Override

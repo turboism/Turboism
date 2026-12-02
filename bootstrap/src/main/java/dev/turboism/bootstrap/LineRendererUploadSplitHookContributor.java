@@ -30,7 +30,7 @@ final class LineRendererUploadSplitHookContributor extends NativeOptimizationHoo
         final InstallContext context = InstallContext.of(environment);
         if (!VerifiedLineRendererUploadSplitInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
-            return refused("host-not-supported-or-hook-disabled");
+            return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
         final VerifiedLineRendererUploadSplitInstaller installer =
                 new VerifiedLineRendererUploadSplitInstaller(context);

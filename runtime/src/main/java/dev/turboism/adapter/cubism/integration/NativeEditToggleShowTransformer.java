@@ -14,8 +14,7 @@ import org.objectweb.asm.Opcodes;
 
 /**
  * Injects a {@link Runnable} ingress call at every {@code RETURN} of the host dialog's
- * private build/reuse method {@code com.live2d.cubism.doc.webSocket.y.b(owner)} (spec 051,
- * Phase-2 seam).
+ * private build/reuse method {@code com.live2d.cubism.doc.webSocket.y.b(owner)}.
  *
  * <p>The seam is the return of {@code y.b}, not the {@code y.a} show entry: javap evidence
  * shows {@code y.a} ends in {@code aa.a(...)} → {@code JDialog.setVisible(true)} on a

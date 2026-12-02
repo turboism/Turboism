@@ -24,7 +24,7 @@ final class MatrixScratchHookContributor extends NativeOptimizationHookContribut
                 true,
                 Runtime.version().feature())) {
             debug(environment, id() + " installation=NOT_ADMITTED");
-            return refused("host-not-supported-or-hook-disabled");
+            return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
         final VerifiedMatrixScratchInstaller installer =
                 new VerifiedMatrixScratchInstaller(InstallContext.of(environment));

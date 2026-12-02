@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Parameter-key (keyform) family routed through the session's verified member surface
- * (spec 046, T3): {@code AddParameterKey}, {@code DeleteParameterKey},
+ * Parameter-key (keyform) family routed through the session's verified member surface:
+ * {@code AddParameterKey}, {@code DeleteParameterKey},
  * {@code MoveParameterKey}, {@code GetParameterKeys}, and {@code GetObjectsByParameterKeys}.
  *
  * <p>Each operation gates on its declared capability row and member set before touching the
@@ -23,9 +23,9 @@ import java.util.Objects;
  * <p>OPEN: {@code MoveParameterKey}'s {@code forceOverwrite} has no verified collision
  * semantics on the host ({@code rearrangeKeyformsOnParameter} behavior toward an existing
  * destination key is unverified) — requests carrying it fail closed until host verification
- * lands (T7). {@code DeleteParameterKey} loose matching deletes whole bindings matched by any
- * supplied filter, mirroring the official "任一匹配" shape; exact host confirmation is deferred
- * to T7.</p>
+ * lands. {@code DeleteParameterKey} loose matching deletes whole bindings matched by any
+ * supplied filter, mirroring the official any-match shape; exact host confirmation is deferred
+ * until a verified host record exists.</p>
  */
 final class SessionParameterKeyOps implements ParameterKeyOps {
 
@@ -123,7 +123,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
         if (request.forceOverwrite()) {
             // OPEN: rearrangeKeyformsOnParameter's collision behavior toward an existing
             // destination key is unverified — the overwrite request fails closed until host
-            // verification lands (T7).
+            // verification lands.
             throw new EditUnavailableException(
                     "cubism.edit.op-unverified", "MoveParameterKey forceOverwrite is not verified on this Cubism host");
         }

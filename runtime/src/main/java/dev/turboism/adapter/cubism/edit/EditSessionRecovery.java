@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.sdk.cubism.edit.EditSessionException;
 
 /**
- * One cancellation-recovery strategy for an edit session (spec 046, T6).
+ * One cancellation-recovery strategy for an edit session.
  *
  * <p>Both supported strategies expose identical external semantics — the model is restored to
  * its pre-session state, no new history entry remains, and subsequent session operations fail

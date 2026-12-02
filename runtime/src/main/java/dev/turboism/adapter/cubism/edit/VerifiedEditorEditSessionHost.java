@@ -20,7 +20,7 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
- * Verified Editor-model implementation of the edit-session host boundary (spec 046, T2).
+ * Verified Editor-model implementation of the edit-session host boundary.
  *
  * <p>Every native member resolves through the {@link VerifiedMemberResolver}: session admission
  * requires the {@code cubism.editor-model.edit.session.edit-begin} capability row over {@link
@@ -32,7 +32,7 @@ import java.util.function.Supplier;
  */
 public final class VerifiedEditorEditSessionHost implements EditorEditSessionHost {
 
-    /** Bounded synchronous wait for host-thread dispatch (spec 046, decision 6). */
+    /** Bounded synchronous wait for host-thread dispatch. */
     public static final long DEFAULT_DISPATCH_TIMEOUT_MS = 30_000;
 
     private static final String COMPONENT = "edit-session";
@@ -319,7 +319,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
     }
 
     /**
-     * Verified member surface bound to one session's native binding (spec 046, T3). Every member
+     * Verified member surface bound to one session's native binding. Every member
      * call resolves through the {@link VerifiedMemberResolver}; {@link #authorizesFeature} gates
      * each operation on its declared capability row before a member is reached.
      */
