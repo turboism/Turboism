@@ -88,8 +88,8 @@ public final class TextureAtlasAutoLayoutDispatcher {
             lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, applied, selectedAlgorithm);
             return applied;
         } catch (RuntimeException | Error failure) {
-            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, false, selectedAlgorithm);
             FatalErrors.rethrowIfFatal(failure);
+            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, false, selectedAlgorithm);
             dev.turboism.runtime.log.RuntimeDiagnostics.error(
                     "texture-atlas", "Texture-atlas automatic-layout dispatch failed safely", failure);
             return false;

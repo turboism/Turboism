@@ -138,12 +138,13 @@ public final class RuntimeActionRegistry implements ActionRegistry {
             handler.handler().accept(context);
             publish(invocation, true, System.nanoTime() - startedNanos, java.util.Optional.empty());
         } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
             publish(
                     invocation,
                     false,
                     System.nanoTime() - startedNanos,
                     java.util.Optional.of(failure.getClass().getName()));
-            FatalErrors.rethrowIfFatal(failure);
+            throw failure;
         }
     }
 
