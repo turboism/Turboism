@@ -1,12 +1,11 @@
 package dev.turboism.adapter.cubism.profile;
 
-import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Exact reviewed object context-menu bindings for one supported Cubism artifact.
@@ -16,9 +15,29 @@ import java.util.Set;
  * rather than in {@code :bootstrap} is what lets the composition layer stay free of host-package
  * literals.</p>
  *
+ * <p>The {@code object-context-menu} target-class table owns the per-generation owners, append
+ * methods, and cardinalities, so a newly reviewed generation changes data only. The profile
+ * refuses a table whose scoping list disagrees with the bound owners.</p>
+ *
  * @param bindings the four reviewed bindings, in deformer, parameter, parts, workspace order
  */
 public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings) {
+
+    private static final String TABLE = "object-context-menu";
+
+    // ---- Table value ids; the reviewed owners and cardinalities live in the table, not here ----
+    private static final String WORKSPACE_OWNER = "workspaceOwner";
+    private static final String DEFORMER_APPEND_METHOD = "deformerAppendMethod";
+    private static final String PARAMETER_APPEND_METHOD = "parameterAppendMethod";
+    private static final String DEFORMER_APPENDS = "deformerAppends";
+    private static final String PARAMETER_OWNER = "parameterOwner";
+    private static final String PARAMETER_METHOD = "parameterMethod";
+    private static final String PARAMETER_APPENDS = "parameterAppends";
+    private static final String PARTS_OWNER = "partsOwner";
+    private static final String PARTS_APPENDS = "partsAppends";
+    private static final String WORKSPACE_APPENDS = "workspaceAppends";
+    private static final String DEFORMER_INJECTION_POINT = "deformerInjectionPoint";
+    private static final String PARTS_INJECTION_POINT = "partsInjectionPoint";
 
     /** Menu class every append binding writes into. */
     private static final String MENU = "com/live2d/ui/menu/k";
@@ -26,17 +45,8 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
     /** Descriptor of the menu item an append binding adds. */
     private static final String ITEM = "Lcom/live2d/ui/menu/CMenuItem;";
 
-    /** Deformer palette owner that opens the deformer-tab menu. */
+    /** Deformer palette owner that opens the deformer-tab menu on every reviewed generation. */
     private static final String DEFORMER_OWNER = "com/live2d/cubism/view/palette/deformer/b";
-
-    /** Parameter palette owner prefix; the reviewed generation supplies the class letter. */
-    private static final String PARAMETER_OWNER_PREFIX = "com/live2d/cubism/view/palette/parameter/";
-
-    /** Parts palette owner prefix; the reviewed generation supplies the class letter. */
-    private static final String PARTS_OWNER_PREFIX = "com/live2d/cubism/view/palette/parts/";
-
-    /** Workspace context owner prefix; the reviewed generation supplies the class letter. */
-    private static final String WORKSPACE_OWNER_PREFIX = "com/live2d/cubism/view/context/";
 
     /** Mouse-event descriptor every reviewed menu-opening method declares. */
     private static final String MOUSE_DESCRIPTOR = "(Ljava/awt/event/MouseEvent;)V";
@@ -46,6 +56,9 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
 
     /** Descriptor of the workspace menu-item append method, which also places the item. */
     private static final String WORKSPACE_APPEND_DESCRIPTOR = "(" + ITEM + "Ljava/awt/GridBagConstraints;)V";
+
+    /** Workspace menu-opening method descriptor, shared by every reviewed generation. */
+    private static final String WORKSPACE_OPERATION_DESCRIPTOR = "(Lcom/live2d/cubism/view/context/actionManager/N;)V";
 
     /** Deformer-tab menu-opening method name, identical on every reviewed generation. */
     private static final String DEFORMER_METHOD = "a";
@@ -59,43 +72,26 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
     /** Workspace append method name, identical on every reviewed generation. */
     private static final String WORKSPACE_APPEND_METHOD = "a";
 
+    /** Append point the parameter item is injected at, identical on every reviewed generation. */
+    private static final int PARAMETER_INJECTION_POINT = 3;
+
+    /** Append point the workspace item is injected at, identical on every reviewed generation. */
+    private static final int WORKSPACE_INJECTION_POINT = 1;
+
+    /** Local slots the injected deformer item reads, in order. */
+    private static final int[] DEFORMER_SOURCE_LOCALS = {2, 3};
+
+    /** Local slots the injected parameter item reads, in order. */
+    private static final int[] PARAMETER_SOURCE_LOCALS = {2};
+
+    /** Local slots the injected parts item reads, in order. */
+    private static final int[] PARTS_SOURCE_LOCALS = {5};
+
+    /** Local slots the injected workspace item reads, in order. */
+    private static final int[] WORKSPACE_SOURCE_LOCALS = {1};
+
     /** The four bindings a profile declares, one per menu location. */
     private static final int BINDING_COUNT = 4;
-
-    private record GenerationProfile(Set<String> versions, ObjectContextMenuHostProfile profile) {}
-
-    private static final List<GenerationProfile> GENERATION_PROFILES = List.of(
-            new GenerationProfile(
-                    ReviewedVersions.between("5.0.00", "5.0.02"),
-                    profile("S", "a", "b", 6, "am", "a", 7, "O", 15, 22, 3, 2)),
-            new GenerationProfile(
-                    ReviewedVersions.between("5.0.03", "5.0.04"),
-                    profile("S", "a", "b", 6, "ap", "a", 7, "O", 15, 22, 3, 2)),
-            new GenerationProfile(
-                    ReviewedVersions.between("5.0.05", "5.0.06"),
-                    profile("S", "a", "b", 9, "ap", "a", 7, "O", 18, 22, 3, 2)),
-            new GenerationProfile(
-                    ReviewedVersions.between("5.1.00", "5.1.01"),
-                    profile("U", "b", "c", 11, "av", "a", 7, "Q", 19, 22, 3, 2)),
-            new GenerationProfile(
-                    ReviewedVersions.between("5.1.02", "5.1.03"),
-                    profile("U", "b", "c", 11, "az", "a", 7, "Q", 19, 22, 3, 2)),
-            new GenerationProfile(
-                    ReviewedVersions.between("5.2.00", "5.2.02"),
-                    profile("U", "b", "c", 11, "aL", "a", 7, "Q", 19, 22, 3, 2)),
-            new GenerationProfile(
-                    ReviewedVersions.between("5.2.03", "5.2.03"),
-                    profile("U", "b", "c", 11, "aL", "a", 7, "R", 21, 23, 3, 2)),
-            new GenerationProfile(
-                    ReviewedVersions.between("5.3.00", "5.3.02"),
-                    profile("U", "b", "c", 11, "aL", "a", 7, "T", 22, 22, 1, 1)),
-            new GenerationProfile(
-                    ReviewedVersions.between("5.3.03", "5.3.03"),
-                    profile("U", "b", "c", 11, "aM", "a", 10, "T", 22, 22, 3, 1)),
-            // Menu-building mouse handler moved from aM.a(MouseEvent) to aM.b(MouseEvent);
-            // aM.a became a public delegate in 5.3.04.
-            new GenerationProfile(
-                    ReviewedVersions.since("5.3.04"), profile("U", "b", "c", 11, "aM", "b", 10, "T", 22, 22, 3, 1)));
 
     public ObjectContextMenuHostProfile {
         bindings = List.copyOf(Objects.requireNonNull(bindings, "bindings"));
@@ -125,82 +121,76 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
      */
     public static Optional<ObjectContextMenuHostProfile> forReviewedVersion(final String cubismVersion) {
         Objects.requireNonNull(cubismVersion, "cubismVersion");
-        for (final GenerationProfile entry : GENERATION_PROFILES) {
-            if (entry.versions().contains(cubismVersion)) {
-                return Optional.of(entry.profile());
-            }
+        if (!ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)) {
+            return Optional.empty();
         }
-        return Optional.empty();
+        return Optional.of(profileFor(cubismVersion));
     }
 
-    /**
-     * Builds the four reviewed bindings of one generation.
-     *
-     * @param workspaceOwner class letter of the workspace context owner
-     * @param deformerAndPartsAppendMethod append method shared by the deformer and parts menus
-     * @param parameterAppendMethod append method of the parameter menu
-     * @param deformerAppends append points the deformer menu declares
-     * @param parameterOwner class letter of the parameter palette owner
-     * @param parameterMethod menu-opening method of the parameter palette owner
-     * @param parameterAppends append points the parameter menu declares
-     * @param partsOwner class letter of the parts palette owner
-     * @param partsAppends append points the parts menu declares
-     * @param workspaceAppends append points the workspace menu declares
-     * @param deformerInjectionPoint append point the deformer item is injected at
-     * @param partsInjectionPoint append point the parts item is injected at
-     * @return the profile for that generation
-     */
-    private static ObjectContextMenuHostProfile profile(
-            final String workspaceOwner,
-            final String deformerAndPartsAppendMethod,
-            final String parameterAppendMethod,
-            final int deformerAppends,
-            final String parameterOwner,
-            final String parameterMethod,
-            final int parameterAppends,
-            final String partsOwner,
-            final int partsAppends,
-            final int workspaceAppends,
-            final int deformerInjectionPoint,
-            final int partsInjectionPoint) {
-        return new ObjectContextMenuHostProfile(List.of(
+    private static ObjectContextMenuHostProfile profileFor(final String version) {
+        final String deformerAndPartsAppendMethod = TargetClassTable.value(TABLE, version, DEFORMER_APPEND_METHOD);
+        final ObjectContextMenuHostProfile profile = new ObjectContextMenuHostProfile(List.of(
                 append(
                         DEFORMER_OWNER,
                         DEFORMER_METHOD,
                         deformerAndPartsAppendMethod,
                         ContextMenuBindingSpec.Location.DEFORMER_TAB,
-                        deformerAppends,
-                        deformerInjectionPoint,
-                        2,
-                        3),
+                        count(version, DEFORMER_APPENDS),
+                        count(version, DEFORMER_INJECTION_POINT),
+                        DEFORMER_SOURCE_LOCALS),
                 append(
-                        PARAMETER_OWNER_PREFIX + parameterOwner,
-                        parameterMethod,
-                        parameterAppendMethod,
+                        TargetClassTable.value(TABLE, version, PARAMETER_OWNER),
+                        TargetClassTable.value(TABLE, version, PARAMETER_METHOD),
+                        TargetClassTable.value(TABLE, version, PARAMETER_APPEND_METHOD),
                         ContextMenuBindingSpec.Location.PARAMETER_TAB,
-                        parameterAppends,
-                        3,
-                        2),
+                        count(version, PARAMETER_APPENDS),
+                        PARAMETER_INJECTION_POINT,
+                        PARAMETER_SOURCE_LOCALS),
                 append(
-                        PARTS_OWNER_PREFIX + partsOwner,
+                        TargetClassTable.value(TABLE, version, PARTS_OWNER),
                         PARTS_METHOD,
                         deformerAndPartsAppendMethod,
                         ContextMenuBindingSpec.Location.PART_TAB,
-                        partsAppends,
-                        partsInjectionPoint,
-                        5),
+                        count(version, PARTS_APPENDS),
+                        count(version, PARTS_INJECTION_POINT),
+                        PARTS_SOURCE_LOCALS),
                 new ContextMenuBindingSpec(
-                        WORKSPACE_OWNER_PREFIX + workspaceOwner,
+                        TargetClassTable.value(TABLE, version, WORKSPACE_OWNER),
                         WORKSPACE_METHOD,
-                        "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+                        WORKSPACE_OPERATION_DESCRIPTOR,
                         MENU,
                         WORKSPACE_APPEND_METHOD,
                         WORKSPACE_APPEND_DESCRIPTOR,
                         ContextMenuBindingSpec.Location.WORKSPACE_OBJECT,
                         ContextMenuBindingSpec.Shape.APPEND_POINT,
-                        workspaceAppends,
-                        1,
-                        new int[] {1})));
+                        count(version, WORKSPACE_APPENDS),
+                        WORKSPACE_INJECTION_POINT,
+                        WORKSPACE_SOURCE_LOCALS)));
+        final List<String> declared = TargetClassTable.classes(TABLE, version);
+        final List<String> bound = profile.bindings().stream()
+                .map(ContextMenuBindingSpec::operationOwner)
+                .toList();
+        if (!declared.equals(bound)) {
+            throw new IllegalStateException("object-context-menu table scopes " + declared + " for version " + version
+                    + " but the bindings open " + bound);
+        }
+        return profile;
+    }
+
+    /**
+     * Reads one reviewed append cardinality.
+     *
+     * <p>A table entry that is not a decimal count refuses the profile instead of defaulting, so a
+     * malformed row can never admit a transform with the wrong proven cardinality.</p>
+     */
+    private static int count(final String version, final String id) {
+        final String raw = TargetClassTable.value(TABLE, version, id);
+        try {
+            return Integer.parseInt(raw);
+        } catch (NumberFormatException failure) {
+            throw new IllegalStateException(
+                    "object-context-menu table declares '" + id + "' as '" + raw + "' for version " + version, failure);
+        }
     }
 
     private static ContextMenuBindingSpec append(

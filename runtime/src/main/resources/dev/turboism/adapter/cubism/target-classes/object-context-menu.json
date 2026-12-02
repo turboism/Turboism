@@ -1,0 +1,402 @@
+{
+  "default": [
+    "com/live2d/cubism/view/palette/deformer/b",
+    "com/live2d/cubism/view/palette/parameter/aM",
+    "com/live2d/cubism/view/palette/parts/T",
+    "com/live2d/cubism/view/context/U"
+  ],
+  "overrides": {
+    "5.0.00": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/am",
+      "com/live2d/cubism/view/palette/parts/O",
+      "com/live2d/cubism/view/context/S"
+    ],
+    "5.0.01": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/am",
+      "com/live2d/cubism/view/palette/parts/O",
+      "com/live2d/cubism/view/context/S"
+    ],
+    "5.0.02": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/am",
+      "com/live2d/cubism/view/palette/parts/O",
+      "com/live2d/cubism/view/context/S"
+    ],
+    "5.0.03": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/ap",
+      "com/live2d/cubism/view/palette/parts/O",
+      "com/live2d/cubism/view/context/S"
+    ],
+    "5.0.04": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/ap",
+      "com/live2d/cubism/view/palette/parts/O",
+      "com/live2d/cubism/view/context/S"
+    ],
+    "5.0.05": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/ap",
+      "com/live2d/cubism/view/palette/parts/O",
+      "com/live2d/cubism/view/context/S"
+    ],
+    "5.0.06": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/ap",
+      "com/live2d/cubism/view/palette/parts/O",
+      "com/live2d/cubism/view/context/S"
+    ],
+    "5.1.00": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/av",
+      "com/live2d/cubism/view/palette/parts/Q",
+      "com/live2d/cubism/view/context/U"
+    ],
+    "5.1.01": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/av",
+      "com/live2d/cubism/view/palette/parts/Q",
+      "com/live2d/cubism/view/context/U"
+    ],
+    "5.1.02": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/az",
+      "com/live2d/cubism/view/palette/parts/Q",
+      "com/live2d/cubism/view/context/U"
+    ],
+    "5.1.03": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/az",
+      "com/live2d/cubism/view/palette/parts/Q",
+      "com/live2d/cubism/view/context/U"
+    ],
+    "5.2.00": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/aL",
+      "com/live2d/cubism/view/palette/parts/Q",
+      "com/live2d/cubism/view/context/U"
+    ],
+    "5.2.01": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/aL",
+      "com/live2d/cubism/view/palette/parts/Q",
+      "com/live2d/cubism/view/context/U"
+    ],
+    "5.2.02": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/aL",
+      "com/live2d/cubism/view/palette/parts/Q",
+      "com/live2d/cubism/view/context/U"
+    ],
+    "5.2.03": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/aL",
+      "com/live2d/cubism/view/palette/parts/R",
+      "com/live2d/cubism/view/context/U"
+    ],
+    "5.3.00": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/aL",
+      "com/live2d/cubism/view/palette/parts/T",
+      "com/live2d/cubism/view/context/U"
+    ],
+    "5.3.01": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/aL",
+      "com/live2d/cubism/view/palette/parts/T",
+      "com/live2d/cubism/view/context/U"
+    ],
+    "5.3.02": [
+      "com/live2d/cubism/view/palette/deformer/b",
+      "com/live2d/cubism/view/palette/parameter/aL",
+      "com/live2d/cubism/view/palette/parts/T",
+      "com/live2d/cubism/view/context/U"
+    ]
+  },
+  "values": {
+    "default": {
+      "workspaceOwner": "com/live2d/cubism/view/context/U",
+      "deformerAppendMethod": "b",
+      "parameterAppendMethod": "c",
+      "deformerAppends": "11",
+      "parameterOwner": "com/live2d/cubism/view/palette/parameter/aM",
+      "parameterMethod": "b",
+      "parameterAppends": "10",
+      "partsOwner": "com/live2d/cubism/view/palette/parts/T",
+      "partsAppends": "22",
+      "workspaceAppends": "22",
+      "deformerInjectionPoint": "3",
+      "partsInjectionPoint": "1"
+    },
+    "overrides": {
+      "5.0.00": {
+        "workspaceOwner": "com/live2d/cubism/view/context/S",
+        "deformerAppendMethod": "a",
+        "parameterAppendMethod": "b",
+        "deformerAppends": "6",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/am",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/O",
+        "partsAppends": "15",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.0.01": {
+        "workspaceOwner": "com/live2d/cubism/view/context/S",
+        "deformerAppendMethod": "a",
+        "parameterAppendMethod": "b",
+        "deformerAppends": "6",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/am",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/O",
+        "partsAppends": "15",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.0.02": {
+        "workspaceOwner": "com/live2d/cubism/view/context/S",
+        "deformerAppendMethod": "a",
+        "parameterAppendMethod": "b",
+        "deformerAppends": "6",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/am",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/O",
+        "partsAppends": "15",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.0.03": {
+        "workspaceOwner": "com/live2d/cubism/view/context/S",
+        "deformerAppendMethod": "a",
+        "parameterAppendMethod": "b",
+        "deformerAppends": "6",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/ap",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/O",
+        "partsAppends": "15",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.0.04": {
+        "workspaceOwner": "com/live2d/cubism/view/context/S",
+        "deformerAppendMethod": "a",
+        "parameterAppendMethod": "b",
+        "deformerAppends": "6",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/ap",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/O",
+        "partsAppends": "15",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.0.05": {
+        "workspaceOwner": "com/live2d/cubism/view/context/S",
+        "deformerAppendMethod": "a",
+        "parameterAppendMethod": "b",
+        "deformerAppends": "9",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/ap",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/O",
+        "partsAppends": "18",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.0.06": {
+        "workspaceOwner": "com/live2d/cubism/view/context/S",
+        "deformerAppendMethod": "a",
+        "parameterAppendMethod": "b",
+        "deformerAppends": "9",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/ap",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/O",
+        "partsAppends": "18",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.1.00": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/av",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/Q",
+        "partsAppends": "19",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.1.01": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/av",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/Q",
+        "partsAppends": "19",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.1.02": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/az",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/Q",
+        "partsAppends": "19",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.1.03": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/az",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/Q",
+        "partsAppends": "19",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.2.00": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/aL",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/Q",
+        "partsAppends": "19",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.2.01": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/aL",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/Q",
+        "partsAppends": "19",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.2.02": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/aL",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/Q",
+        "partsAppends": "19",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.2.03": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/aL",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/R",
+        "partsAppends": "21",
+        "workspaceAppends": "23",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "2"
+      },
+      "5.3.00": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/aL",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/T",
+        "partsAppends": "22",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "1",
+        "partsInjectionPoint": "1"
+      },
+      "5.3.01": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/aL",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/T",
+        "partsAppends": "22",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "1",
+        "partsInjectionPoint": "1"
+      },
+      "5.3.02": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/aL",
+        "parameterMethod": "a",
+        "parameterAppends": "7",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/T",
+        "partsAppends": "22",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "1",
+        "partsInjectionPoint": "1"
+      },
+      "5.3.03": {
+        "workspaceOwner": "com/live2d/cubism/view/context/U",
+        "deformerAppendMethod": "b",
+        "parameterAppendMethod": "c",
+        "deformerAppends": "11",
+        "parameterOwner": "com/live2d/cubism/view/palette/parameter/aM",
+        "parameterMethod": "a",
+        "parameterAppends": "10",
+        "partsOwner": "com/live2d/cubism/view/palette/parts/T",
+        "partsAppends": "22",
+        "workspaceAppends": "22",
+        "deformerInjectionPoint": "3",
+        "partsInjectionPoint": "1"
+      }
+    }
+  }
+}
