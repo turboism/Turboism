@@ -1,0 +1,106 @@
+{
+  "default": [
+    "com/live2d/graphics3d/rendering/d"
+  ],
+  "overrides": {
+    "5.3.00": [
+      "com/live2d/graphics3d/rendering/e"
+    ],
+    "5.3.01": [
+      "com/live2d/graphics3d/rendering/e"
+    ],
+    "5.3.02": [
+      "com/live2d/graphics3d/rendering/e"
+    ],
+    "5.3.03": [
+      "com/live2d/graphics3d/rendering/e"
+    ],
+    "5.3.04": [
+      "com/live2d/graphics3d/rendering/e"
+    ],
+    "5.3.05": [
+      "com/live2d/graphics3d/rendering/e"
+    ]
+  },
+  "values": {
+    "default": {
+      "renderSystemOwner": "com/live2d/graphics3d/rendering/d",
+      "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V",
+      "shaderHelperOwner": "com/live2d/graphics3d/shader/w",
+      "hasRecursiveTraverseMethod": "false",
+      "expectedSites": "8"
+    },
+    "overrides": {
+      "5.2.00": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/d",
+        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V",
+        "shaderHelperOwner": "com/live2d/graphics3d/shader/y",
+        "hasRecursiveTraverseMethod": "false",
+        "expectedSites": "8"
+      },
+      "5.2.01": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/d",
+        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V",
+        "shaderHelperOwner": "com/live2d/graphics3d/shader/y",
+        "hasRecursiveTraverseMethod": "false",
+        "expectedSites": "8"
+      },
+      "5.2.02": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/d",
+        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V",
+        "shaderHelperOwner": "com/live2d/graphics3d/shader/y",
+        "hasRecursiveTraverseMethod": "false",
+        "expectedSites": "8"
+      },
+      "5.2.03": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/d",
+        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V",
+        "shaderHelperOwner": "com/live2d/graphics3d/shader/y",
+        "hasRecursiveTraverseMethod": "false",
+        "expectedSites": "8"
+      },
+      "5.3.00": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e",
+        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
+        "shaderHelperOwner": "com/live2d/graphics3d/shader/A",
+        "hasRecursiveTraverseMethod": "true",
+        "expectedSites": "9"
+      },
+      "5.3.01": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e",
+        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
+        "shaderHelperOwner": "com/live2d/graphics3d/shader/A",
+        "hasRecursiveTraverseMethod": "true",
+        "expectedSites": "9"
+      },
+      "5.3.02": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e",
+        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
+        "shaderHelperOwner": "com/live2d/graphics3d/shader/A",
+        "hasRecursiveTraverseMethod": "true",
+        "expectedSites": "9"
+      },
+      "5.3.03": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e",
+        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
+        "shaderHelperOwner": "com/live2d/graphics3d/shader/A",
+        "hasRecursiveTraverseMethod": "true",
+        "expectedSites": "9"
+      },
+      "5.3.04": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e",
+        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
+        "shaderHelperOwner": "com/live2d/graphics3d/shader/A",
+        "hasRecursiveTraverseMethod": "true",
+        "expectedSites": "9"
+      },
+      "5.3.05": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e",
+        "renderImplDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
+        "shaderHelperOwner": "com/live2d/graphics3d/shader/A",
+        "hasRecursiveTraverseMethod": "true",
+        "expectedSites": "9"
+      }
+    }
+  }
+}

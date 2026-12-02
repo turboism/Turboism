@@ -416,6 +416,29 @@ class VersionMonotonicityTest(unittest.TestCase):
                 violations,
             )
 
+    def test_version_branch_guard_rejects_named_prefix_literal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            leak_file = root / "runtime/src/main/java/dev/turboism/ConstantPrefixLeak.java"
+            leak_file.parent.mkdir(parents=True, exist_ok=True)
+            leak_file.write_text(
+                "class ConstantPrefixLeak {\n"
+                '    private static final String PREFIX = "5.3.";\n'
+                "    boolean f(String v) { return v.startsWith(PREFIX); }\n"
+                "}\n"
+            )
+            exact_file = root / "runtime/src/main/java/dev/turboism/ExactVersion.java"
+            exact_file.write_text('class ExactVersion { String f() { return "5.3.02"; } }\n')
+            violations = gate.r3_check_version_branch_guard(root)
+            self.assertTrue(
+                any("ConstantPrefixLeak.java" in v and "prefix literal" in v for v in violations),
+                violations,
+            )
+            self.assertFalse(
+                any("ExactVersion.java" in v for v in violations),
+                violations,
+            )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

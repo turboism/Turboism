@@ -437,7 +437,6 @@ final class EditSubtreeCoordinator {
             }
         }
 
-        // Check if any dirty glue touches a host version without subset affecter support.
         final boolean[] dirtyMesh = new boolean[nMesh];
         for (int m = 0; m < nMesh; m++) {
             final int p = c.meshParentDeformerIdx[m];
@@ -461,7 +460,6 @@ final class EditSubtreeCoordinator {
 
         final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
 
-        // Verify all dirty root deformers with morph targets have resolved morphTarget helper.
         for (int i = 0; i < nDef; i++) {
             if (needsReinterp[i]) {
                 final Object src = acc.deformerGetSource(c.deformers[i]);
@@ -1181,12 +1179,6 @@ final class EditSubtreeCoordinator {
         final Object deformer = c.deformers[defIdx];
         acc.updateDeformerTotals(deformer, parent, c.isRotation[defIdx]);
         acc.transformDeformerIfChild(deformer, parent);
-    }
-
-    private static void prepareAndTransformArtMeshUnchecked(
-            final EditModelTopologyCache c, final int mIdx, final EditSubtreeCompiledAccessors.HostOps acc) {
-        final Object parent = parentOrNull(c, c.meshParentDeformerIdx[mIdx]);
-        acc.prepareAndTransformArtMesh(c.visibleMeshes[mIdx], parent, null);
     }
 
     private static int[] collectTrueIndices(final boolean[] flags) {
