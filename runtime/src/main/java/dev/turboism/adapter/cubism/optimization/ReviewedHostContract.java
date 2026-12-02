@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization;
 
 import dev.turboism.compatibility.policy.ReviewedCubismReleases;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
 import dev.turboism.mapping.verification.CubismHostIdentity;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -386,7 +387,8 @@ public final class ReviewedHostContract {
         final boolean declaredRelease = ReviewedCubismReleases.isReviewed(identity.version(), identity.build());
         try {
             final Resolution<T> resolution;
-            try (JarFile jar = new JarFile(artifact.toFile())) {
+            try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(artifact)) {
+                final JarFile jar = handle.jar();
                 if (declaredRelease) {
                     final String declared = identity.version();
                     final List<Candidate<T>> own = new ArrayList<>();

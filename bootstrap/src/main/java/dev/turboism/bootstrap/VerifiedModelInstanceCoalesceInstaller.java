@@ -75,7 +75,8 @@ final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseable {
         undoGroup = Class.forName(UNDO_GROUP.replace('/', '.'), false, loader);
 
         final Map<Class<?>, byte[]> observed = new HashMap<>();
-        try (JarFile jar = new JarFile(artifact.toFile())) {
+        try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(artifact)) {
+            final JarFile jar = jarHandle.jar();
             for (final Class<?> type : List.of(source, document, editMode, undoManager, undoGroup)) {
                 VerifiedHookInstallerSupport.attestClassSource(
                         type, loader, artifact, "model-instance coalescer dependency loader/source mismatch");

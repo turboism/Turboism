@@ -83,7 +83,8 @@ final class VerifiedInspectorPropertyBypassInstaller implements AutoCloseable {
     }
 
     private static Optional<String> verifySeamsPresent(final Path artifact, final String version) throws Exception {
-        try (JarFile jar = new JarFile(artifact.toFile())) {
+        try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(artifact)) {
+            final JarFile jar = jarHandle.jar();
             for (final InspectorPropertyBypassTarget.Seam seam : InspectorPropertyBypassTarget.SEAMS) {
                 if (jar.getJarEntry(seam.owner() + ".class") == null) return Optional.empty();
             }
