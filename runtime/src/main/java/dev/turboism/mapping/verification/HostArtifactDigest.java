@@ -13,6 +13,8 @@ import java.util.Objects;
 /** Version-independent size and SHA-256 digest of a local host artifact. */
 public record HostArtifactDigest(long size, String sha256) {
 
+    private static final int STREAM_BUFFER_BYTES = 131_072;
+
     public HostArtifactDigest {
         if (size < 0) {
             throw new IllegalArgumentException("size must not be negative");
@@ -34,7 +36,7 @@ public record HostArtifactDigest(long size, String sha256) {
         Objects.requireNonNull(artifact, "artifact");
         final MessageDigest digest = Sha256.digest();
         try (InputStream input = Files.newInputStream(artifact)) {
-            final byte[] buffer = new byte[8192];
+            final byte[] buffer = new byte[STREAM_BUFFER_BYTES];
             int read;
             while ((read = input.read(buffer)) >= 0) {
                 digest.update(buffer, 0, read);

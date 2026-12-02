@@ -91,17 +91,19 @@ public final class StaticSelectorVerifier {
     static final class CachedArtifact implements AutoCloseable {
         final Path path;
         final HostArtifactDigest initialDigest;
+        final ArtifactJarSession.JarHandle jarHandle;
         final JarFile jar;
         final Map<String, ClassMetadata> metadataCache = new HashMap<>();
 
         CachedArtifact(final Path path) throws IOException {
             this.path = path;
-            this.initialDigest = HostArtifactDigest.from(path);
-            this.jar = new JarFile(path.toFile(), false);
+            this.initialDigest = HostArtifactDigest.cached(path);
+            this.jarHandle = ArtifactJarSession.openJar(path);
+            this.jar = jarHandle.jar();
         }
 
         void verifyUnchanged() throws IOException {
-            final HostArtifactDigest current = HostArtifactDigest.from(path);
+            final HostArtifactDigest current = HostArtifactDigest.cached(path);
             if (!initialDigest.equals(current)) {
                 throw new IllegalStateException("host artifact changed during admission: " + path);
             }
@@ -110,7 +112,7 @@ public final class StaticSelectorVerifier {
         @Override
         public void close() throws IOException {
             try {
-                jar.close();
+                jarHandle.close();
             } finally {
                 metadataCache.clear();
             }
@@ -148,7 +150,7 @@ public final class StaticSelectorVerifier {
             throw new IllegalArgumentException("selectors must not be empty");
         }
 
-        final HostArtifactDigest actualDigest = HostArtifactDigest.from(artifact);
+        final HostArtifactDigest actualDigest = HostArtifactDigest.cached(artifact);
         final HostArtifactFingerprint actual =
                 new HostArtifactFingerprint("artifact-version-unattested", actualDigest.size(), actualDigest.sha256());
         if (actual.size() != expectedFingerprint.size() || !actual.sha256().equals(expectedFingerprint.sha256())) {
@@ -165,8 +167,8 @@ public final class StaticSelectorVerifier {
         }
 
         final List<StaticSelectorResult> results;
-        try (JarFile jar = new JarFile(artifact.toFile(), false)) {
-            results = verifySelectors(jar, requested, new HashMap<>());
+        try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(artifact)) {
+            results = verifySelectors(handle.jar(), requested, ArtifactJarSession.metadataCache(artifact));
         }
         return new StaticVerificationReport(expectedFingerprint, actual, true, results);
     }
@@ -195,10 +197,10 @@ public final class StaticSelectorVerifier {
         if (requested.isEmpty()) {
             throw new IllegalArgumentException("selectors must not be empty");
         }
-        final HostArtifactDigest digest = HostArtifactDigest.from(artifact);
+        final HostArtifactDigest digest = HostArtifactDigest.cached(artifact);
         final List<StaticSelectorResult> results;
-        try (JarFile jar = new JarFile(artifact.toFile(), false)) {
-            results = verifySelectors(jar, requested, new HashMap<>());
+        try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(artifact)) {
+            results = verifySelectors(handle.jar(), requested, ArtifactJarSession.metadataCache(artifact));
         }
         return new StructureVerificationReport(digest, results);
     }
@@ -225,7 +227,7 @@ public final class StaticSelectorVerifier {
                             report.results().stream()
                                     .map(StaticSelectorResult::selector)
                                     .toList());
-            final HostArtifactDigest endDigest = HostArtifactDigest.from(artifact);
+            final HostArtifactDigest endDigest = HostArtifactDigest.cached(artifact);
             if (!report.artifact().equals(endDigest)) {
                 throw new IllegalArgumentException("host artifact changed during runtime attestation");
             }
@@ -474,7 +476,7 @@ public final class StaticSelectorVerifier {
         }
     }
 
-    private record ClassMetadata(
+    record ClassMetadata(
             int accessFlags,
             String internalName,
             String superName,

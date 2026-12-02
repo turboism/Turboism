@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstal
 import dev.turboism.bootstrap.KernelRuntimeLauncher.ResolvedHost;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.kernel.KernelRuntime;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -159,23 +160,31 @@ public final class TurboismAgent {
                                     .forPremain(instrumentation, TurboismAgent.class.getName())
                                     .instrumentation()
                             : instrumentation;
-            JvmShims.install(attachmentMode, hookInstrumentation, options);
-            final HookEnvironment premainEnvironment = HookEnvironment.builder()
-                    .instrumentation(hookInstrumentation)
-                    .attachmentMode(attachmentMode)
-                    .options(options)
-                    .classPath(System.getProperty("java.class.path", ""))
-                    .workingDirectory(Path.of(System.getProperty("user.dir", ".")))
-                    .startupPolicy(dev.turboism.config.RuntimeStartupConfig.load(options.home()))
-                    .build();
-            final OptimizationPlan launchPlan = premainEnvironment.plan();
-            final boolean premain = MeshMirrorHookContributor.premainOnly(attachmentMode);
             final List<HookContributor> premainInstalled = new ArrayList<>();
-            final List<HookContributor> contributors = loadHookManifest();
-            for (HookContributor contributor : contributors) {
-                if (contributor.phase() == HookContributor.Phase.PREMAIN) {
-                    if (premain && installPhaseHook(contributor, premainEnvironment)) {
-                        premainInstalled.add(contributor);
+            final List<HookContributor> contributors;
+            final OptimizationPlan launchPlan;
+            try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
+                JvmShims.install(attachmentMode, hookInstrumentation, options);
+                final dev.turboism.config.RuntimeStartupConfig loadedStartupPolicy = JvmShims.startupPolicy();
+                final HookEnvironment premainEnvironment = HookEnvironment.builder()
+                        .instrumentation(hookInstrumentation)
+                        .attachmentMode(attachmentMode)
+                        .options(options)
+                        .classPath(System.getProperty("java.class.path", ""))
+                        .workingDirectory(Path.of(System.getProperty("user.dir", ".")))
+                        .startupPolicy(
+                                loadedStartupPolicy != null
+                                        ? loadedStartupPolicy
+                                        : dev.turboism.config.RuntimeStartupConfig.load(options.home()))
+                        .build();
+                launchPlan = premainEnvironment.plan();
+                final boolean premain = MeshMirrorHookContributor.premainOnly(attachmentMode);
+                contributors = loadHookManifest();
+                for (HookContributor contributor : contributors) {
+                    if (contributor.phase() == HookContributor.Phase.PREMAIN) {
+                        if (premain && installPhaseHook(contributor, premainEnvironment)) {
+                            premainInstalled.add(contributor);
+                        }
                     }
                 }
             }
@@ -229,18 +238,21 @@ public final class TurboismAgent {
         final StartupLoadingWindow loading = StartupLoadingWindow.open();
         try {
             RuntimeDiagnostics.debug("bootstrap", "Agent active; waiting for the Cubism host");
-            final Optional<ResolvedHost> located = KernelRuntimeLauncher.resolveHost(instrumentation, options);
-            if (located.isEmpty()) {
-                loading.phase(StartupLoadingWindow.Phase.TIMED_OUT);
-                System.out.println("Turboism agent stopped: Cubism host class was not observed");
-                return;
+            final ResolvedHost resolved;
+            try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
+                final Optional<ResolvedHost> located = KernelRuntimeLauncher.resolveHost(instrumentation, options);
+                if (located.isEmpty()) {
+                    loading.phase(StartupLoadingWindow.Phase.TIMED_OUT);
+                    System.out.println("Turboism agent stopped: Cubism host class was not observed");
+                    return;
+                }
+                loading.phase(StartupLoadingWindow.Phase.INITIALIZING);
+                resolved = located.orElseThrow();
+                bound.addAll(installPhase(
+                        contributors,
+                        HookContributor.Phase.HOST_RESOLVED,
+                        environment(instrumentation, attachmentMode, options, resolved, null, launchPlan)));
             }
-            loading.phase(StartupLoadingWindow.Phase.INITIALIZING);
-            final ResolvedHost resolved = located.orElseThrow();
-            bound.addAll(installPhase(
-                    contributors,
-                    HookContributor.Phase.HOST_RESOLVED,
-                    environment(instrumentation, attachmentMode, options, resolved, null, launchPlan)));
             final KernelRuntime runtime = KernelRuntimeLauncher.startKernelRuntime(
                     meshMirrorHook,
                     warpAltMirrorHook,
@@ -260,7 +272,13 @@ public final class TurboismAgent {
                                             }
                                         },
                                         contributor -> bindRuntimeHook(contributor, runtimeEnvironment));
-                                installPhase(contributors, HookContributor.Phase.RUNTIME_STARTED, runtimeEnvironment);
+                                try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
+                                    installPhase(
+                                            contributors, HookContributor.Phase.RUNTIME_STARTED, runtimeEnvironment);
+                                } catch (java.io.IOException closeFailure) {
+                                    runtimeWarn("Turboism archive session cleanup failed safely: "
+                                            + closeFailure.getMessage());
+                                }
                                 loading.phase(StartupLoadingWindow.Phase.PLUGINS);
                             },
                             prepared -> {

@@ -34,7 +34,7 @@ final class PinnedVerifiedResolverWorkflow {
         Objects.requireNonNull(manifest, "manifest");
 
         final StaticVerificationRecord record = requireReviewedRecord(reviewedRecord, manifest);
-        final HostArtifactDigest before = HostArtifactDigest.from(verifiedArtifact);
+        final HostArtifactDigest before = HostArtifactDigest.cached(verifiedArtifact);
         if (before.size() != manifest.artifactSize() || !before.sha256().equals(manifest.artifactSha256())) {
             throw new IllegalArgumentException("host artifact is not the reviewed Cubism artifact");
         }
@@ -50,7 +50,7 @@ final class PinnedVerifiedResolverWorkflow {
             throw new IllegalArgumentException("record selectors do not match the runtime-owned manifest");
         }
         attestor.attest(verifiedArtifact, hostClassLoader, verifiedPlan.selectors());
-        final HostArtifactDigest after = HostArtifactDigest.from(verifiedArtifact);
+        final HostArtifactDigest after = HostArtifactDigest.cached(verifiedArtifact);
         if (!after.equals(before)) {
             throw new IllegalArgumentException("verified artifact changed during runtime attestation");
         }
@@ -86,7 +86,7 @@ final class PinnedVerifiedResolverWorkflow {
                 || !record.cubismVersion().equals(contract.sourceVersion())) {
             throw new IllegalArgumentException("verification record does not match the admitted contract");
         }
-        final HostArtifactDigest before = HostArtifactDigest.from(hostArtifact);
+        final HostArtifactDigest before = HostArtifactDigest.cached(hostArtifact);
         if (!before.equals(contract.probedArtifact())) {
             throw new IllegalArgumentException("host artifact changed since compatibility probing");
         }
@@ -98,7 +98,7 @@ final class PinnedVerifiedResolverWorkflow {
                 contract.declaredVersion(),
                 new HostArtifactFingerprint(contract.declaredVersion(), before.size(), before.sha256()));
         attestor.attest(hostArtifact, hostClassLoader, verifiedPlan.selectors());
-        final HostArtifactDigest after = HostArtifactDigest.from(hostArtifact);
+        final HostArtifactDigest after = HostArtifactDigest.cached(hostArtifact);
         if (!after.equals(before)) {
             throw new IllegalArgumentException("admitted artifact changed during runtime attestation");
         }

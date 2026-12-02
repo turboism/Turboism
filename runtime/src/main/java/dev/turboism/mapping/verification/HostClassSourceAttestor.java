@@ -20,18 +20,25 @@ final class HostClassSourceAttestor {
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         Objects.requireNonNull(selectors, "selectors");
         final Set<String> owners = new HashSet<>();
-        try (JarFile jar = new JarFile(verifiedArtifact.toFile(), false)) {
+        final Path expectedRealPath = verifiedArtifact.toRealPath();
+        try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(verifiedArtifact)) {
+            final JarFile jar = handle.jar();
             for (StaticSelector selector : selectors) {
-                if (!owners.add(selector.ownerInternalName())) {
+                final String owner = selector.ownerInternalName();
+                if (!owners.add(owner)) {
                     continue;
                 }
-                attestOwner(verifiedArtifact, jar, hostClassLoader, selector.ownerInternalName());
+                if (ArtifactJarSession.isOwnerAttested(verifiedArtifact, hostClassLoader, owner)) {
+                    continue;
+                }
+                attestOwner(expectedRealPath, jar, hostClassLoader, owner);
+                ArtifactJarSession.markOwnerAttested(verifiedArtifact, hostClassLoader, owner);
             }
         }
     }
 
     private void attestOwner(
-            final Path verifiedArtifact,
+            final Path expectedRealPath,
             final JarFile jar,
             final ClassLoader hostClassLoader,
             final String ownerInternalName)
@@ -62,7 +69,7 @@ final class HostClassSourceAttestor {
         } catch (java.net.URISyntaxException exception) {
             throw new IllegalArgumentException("runtime selector owner code source is invalid");
         }
-        if (!runtimeSource.equals(verifiedArtifact.toRealPath())) {
+        if (!runtimeSource.equals(expectedRealPath)) {
             throw new IllegalArgumentException("runtime selector owner code source is not the verified artifact: "
                     + ownerInternalName + " loaded from " + runtimeSource);
         }

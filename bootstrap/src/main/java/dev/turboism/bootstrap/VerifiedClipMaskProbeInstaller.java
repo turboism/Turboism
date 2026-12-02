@@ -77,7 +77,8 @@ final class VerifiedClipMaskProbeInstaller implements AutoCloseable {
             throw new IllegalStateException("clip mask probe requires class retransformation");
         }
         final Map<String, byte[]> references = new LinkedHashMap<>();
-        try (JarFile jar = new JarFile(artifact.toFile())) {
+        try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(artifact)) {
+            final JarFile jar = jarHandle.jar();
             for (final String owner : owners) {
                 final var entry = jar.getJarEntry(owner + ".class");
                 if (entry == null) {

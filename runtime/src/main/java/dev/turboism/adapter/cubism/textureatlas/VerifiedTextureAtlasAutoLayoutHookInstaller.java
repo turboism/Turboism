@@ -328,13 +328,14 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
             System.getProperties().put(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
             instrumentation.addTransformer(scaleLockTransformer, true);
         }
+        final Class<?>[] allLoaded = instrumentation.getAllLoadedClasses();
         try {
             if (scaleLockTransformer != null) {
                 scaleLockLifecycle.registerCompletionListener(scaleLockCompletion);
                 final String owner = resolver.verifiedSelector(TextureAtlasScaleLockEditor.CANVAS_PAINT)
                         .ownerInternalName()
                         .replace('/', '.');
-                for (final Class<?> loaded : instrumentation.getAllLoadedClasses()) {
+                for (final Class<?> loaded : allLoaded) {
                     if (loaded.getName().equals(owner)
                             && loaded.getClassLoader() == hostClassLoader
                             && instrumentation.isModifiableClass(loaded)) {
@@ -344,7 +345,7 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
                     }
                 }
             }
-            for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
+            for (Class<?> loaded : allLoaded) {
                 if (loaded.getName().equals(targetClassName)
                         && loaded.getClassLoader() == hostClassLoader
                         && instrumentation.isModifiableClass(loaded)) {
@@ -361,7 +362,7 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         // Dialog contribution is a best-effort augmentation: a retransformation failure
         // must not tear down the core automatic-layout hook (fail-open isolation).
         try {
-            for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
+            for (Class<?> loaded : allLoaded) {
                 if (loaded.getName().equals(dialogOwnerName)
                         && loaded.getClassLoader() == hostClassLoader
                         && instrumentation.isModifiableClass(loaded)) {
@@ -379,8 +380,9 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
             if (statisticsTransformer == null) {
                 return currentInstallation();
             }
-            for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
-                if (loaded.getName().equals(statisticsTransformerOwnerName())
+            final String statisticsOwner = statisticsTransformerOwnerName();
+            for (Class<?> loaded : allLoaded) {
+                if (loaded.getName().equals(statisticsOwner)
                         && loaded.getClassLoader() == hostClassLoader
                         && instrumentation.isModifiableClass(loaded)) {
                     instrumentation.retransformClasses(loaded);

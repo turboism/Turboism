@@ -9,7 +9,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.jar.JarFile;
 
 /**
  * Exact admission and restoration for the opt-in pipelined canvas readback on the bundled JOGL
@@ -79,9 +78,9 @@ final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
         // The rewritten bytecode calls the bridge statically, so it must link from the JOGL loader.
         Class.forName(AsyncReadbackTarget.BRIDGE_CLASS, false, entry.getClassLoader());
         final byte[] reference;
-        try (JarFile jar = new JarFile(jogl.toFile())) {
+        try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(jogl)) {
             reference = VerifiedHookInstallerSupport.readReferenceBytes(
-                    jar, entry, "async readback reference class missing");
+                    jarHandle.jar(), entry, "async readback reference class missing");
         }
         final AsyncReadbackTransformer transformer =
                 new AsyncReadbackTransformer(entry.getClassLoader(), jogl, reference);
