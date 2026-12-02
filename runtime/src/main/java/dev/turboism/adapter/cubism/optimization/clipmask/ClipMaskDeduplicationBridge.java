@@ -175,7 +175,6 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     public ClipMaskDeduplicationBridge(final ClassLoader loader, final String cubismVersion)
             throws ReflectiveOperationException {
         this.loader = Objects.requireNonNull(loader, "loader");
-        final boolean isVersion53 = cubismVersion != null && cubismVersion.startsWith("5.3.");
 
         final String renderSystemOwner =
                 ClipMaskDeduplicationTarget.renderSystemOwner(Objects.requireNonNull(cubismVersion, "cubismVersion"));
@@ -242,8 +241,8 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         getTextureWidth = accessor(renderTextureClass, "getWidth", MethodType.methodType(int.class, Object.class));
         getTextureHeight = accessor(renderTextureClass, "getHeight", MethodType.methodType(int.class, Object.class));
 
-        final Class<?> poolClass = HostHandles.load(
-                loader, isVersion53 ? "com/live2d/graphics3d/rendering/b" : "com/live2d/graphics3d/rendering/a");
+        final Class<?> poolClass =
+                HostHandles.load(loader, ClipMaskDeduplicationTarget.maskLeasePoolOwner(cubismVersion));
         try {
             poolInstance = HostHandles.field(poolClass, "a").get(null);
         } catch (Throwable failure) {

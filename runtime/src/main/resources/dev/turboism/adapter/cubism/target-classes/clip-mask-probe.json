@@ -1,0 +1,85 @@
+{
+  "default": [
+    "com/live2d/cubism/view/context/CEViewContext",
+    "com/live2d/graphics3d/component/GClipping",
+    "com/live2d/graphics3d/component/GGroupRenderer",
+    "com/live2d/graphics3d/component/GRemovableClipping",
+    "com/live2d/graphics3d/rendering/d",
+    "com/live2d/graphics3d/texture/GRenderTexture"
+  ],
+  "overrides": {
+    "5.3.00": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/graphics3d/component/GClipping",
+      "com/live2d/graphics3d/component/GGroupRenderer",
+      "com/live2d/graphics3d/component/GRemovableClipping",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GRenderTexture"
+    ],
+    "5.3.01": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/graphics3d/component/GClipping",
+      "com/live2d/graphics3d/component/GGroupRenderer",
+      "com/live2d/graphics3d/component/GRemovableClipping",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GRenderTexture"
+    ],
+    "5.3.02": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/graphics3d/component/GClipping",
+      "com/live2d/graphics3d/component/GGroupRenderer",
+      "com/live2d/graphics3d/component/GRemovableClipping",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GRenderTexture"
+    ],
+    "5.3.03": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/graphics3d/component/GClipping",
+      "com/live2d/graphics3d/component/GGroupRenderer",
+      "com/live2d/graphics3d/component/GRemovableClipping",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GRenderTexture"
+    ],
+    "5.3.04": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/graphics3d/component/GClipping",
+      "com/live2d/graphics3d/component/GGroupRenderer",
+      "com/live2d/graphics3d/component/GRemovableClipping",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GRenderTexture"
+    ],
+    "5.3.05": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/graphics3d/component/GClipping",
+      "com/live2d/graphics3d/component/GGroupRenderer",
+      "com/live2d/graphics3d/component/GRemovableClipping",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GRenderTexture"
+    ]
+  },
+  "values": {
+    "default": {
+      "renderSystemOwner": "com/live2d/graphics3d/rendering/d"
+    },
+    "overrides": {
+      "5.3.00": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e"
+      },
+      "5.3.01": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e"
+      },
+      "5.3.02": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e"
+      },
+      "5.3.03": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e"
+      },
+      "5.3.04": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e"
+      },
+      "5.3.05": {
+        "renderSystemOwner": "com/live2d/graphics3d/rendering/e"
+      }
+    }
+  }
+}

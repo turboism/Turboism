@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.clipmask;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -28,14 +29,43 @@ final class ClipMaskDeduplicationTest {
 
     @Test
     void targetOwnerResolvesBothMajorVersionFamilies() {
-        assertEquals(
-                ClipMaskDeduplicationTarget.RENDER_SYSTEM_53, ClipMaskDeduplicationTarget.renderSystemOwner("5.3.00"));
-        assertEquals(
-                ClipMaskDeduplicationTarget.RENDER_SYSTEM_53, ClipMaskDeduplicationTarget.renderSystemOwner("5.3.04"));
-        assertEquals(
-                ClipMaskDeduplicationTarget.RENDER_SYSTEM_50, ClipMaskDeduplicationTarget.renderSystemOwner("5.0.01"));
-        assertEquals(
-                ClipMaskDeduplicationTarget.RENDER_SYSTEM_50, ClipMaskDeduplicationTarget.renderSystemOwner("5.2.03"));
+        assertEquals("com/live2d/graphics3d/rendering/e", ClipMaskDeduplicationTarget.renderSystemOwner("5.3.00"));
+        assertEquals("com/live2d/graphics3d/rendering/e", ClipMaskDeduplicationTarget.renderSystemOwner("5.3.04"));
+        assertEquals("com/live2d/graphics3d/rendering/d", ClipMaskDeduplicationTarget.renderSystemOwner("5.0.01"));
+        assertEquals("com/live2d/graphics3d/rendering/d", ClipMaskDeduplicationTarget.renderSystemOwner("5.2.03"));
+    }
+
+    /**
+     * The reviewed table must reproduce the retired prefix rule on every reviewed version.
+     *
+     * <p>{@code javap} of all 21 official JARs shows one render system carrying the mask pass and
+     * one pool leasing its render targets per generation, so the oracle states exactly that rule
+     * and the table may not drift from it.</p>
+     */
+    @Test
+    void tableMatchesTheRetiredPrefixRuleOnEveryReviewedVersion() {
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final boolean modern = version.startsWith("5.3.");
+            assertEquals(
+                    "com/live2d/graphics3d/rendering/" + (modern ? "e" : "d"),
+                    ClipMaskDeduplicationTarget.renderSystemOwner(version),
+                    version);
+            assertEquals(
+                    modern
+                            ? "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V"
+                            : "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V",
+                    ClipMaskDeduplicationTarget.renderMethodDescriptor(version),
+                    version);
+            assertEquals(
+                    "com/live2d/graphics3d/rendering/" + (modern ? "b" : "a"),
+                    ClipMaskDeduplicationTarget.maskLeasePoolOwner(version),
+                    version);
+            assertEquals(
+                    ClipMaskDeduplicationTarget.renderSystemOwner(version),
+                    ClipMaskDeduplicationTarget.forReviewedVersion(version).orElseThrow(),
+                    version);
+        }
+        assertTrue(ClipMaskDeduplicationTarget.forReviewedVersion("5.9.99").isEmpty(), "unreviewed version");
     }
 
     @Test

@@ -307,11 +307,15 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 |---|---|---|
 | target-classes/`animation-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`atlas-tile-bbox.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`clip-mask-dedup.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`clip-mask-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`edit-drag-responsiveness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`file-chooser-history.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`float-array-parse.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`gl-error-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`image-archive-reuse.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`incremental-update.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`inspector-property-bypass.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`matrix-scratch.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`memory-leak-mitigation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`mesh-interpolation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
@@ -321,6 +325,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`physics-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`reinit-pair-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`shader-uniform.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`skipped-frame-upload-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`startup-suppression.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`texture-upload-preparation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`uniform-location-lifecycle.json` | `TargetClassTable` | 5.0.00–5.3.05 |

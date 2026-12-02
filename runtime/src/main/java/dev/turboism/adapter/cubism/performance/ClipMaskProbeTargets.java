@@ -1,8 +1,10 @@
 package dev.turboism.adapter.cubism.performance;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -11,20 +13,23 @@ import java.util.Optional;
  * probe observes on each admitted Cubism build.
  *
  * <p>Every owner, name and descriptor here was read off the reviewed JARs with
- * {@code javap -c -p}. The mask pass itself lives in
- * {@code com/live2d/graphics3d/rendering/e} on 5.3.x and in
- * {@code .../rendering/d} on 5.0.x-5.2.x (the same private
- * {@code a(AGRenderer, a, CRect)} body, byte-identical across the four 5.0-5.2
- * artifacts and across the three 5.3 artifacts apart from the pool call and the
- * defaulted-argument layout), so {@link #renderSystemOwner(String)} selects the
- * family owner. All six selectors exist on every reviewed version; none is
- * version-gated.</p>
+ * {@code javap -c -p}. The mask pass lives in a render-system class whose internal name changes
+ * with the host generation, so the reviewed {@code target-classes/clip-mask-probe} table selects
+ * that owner and this class only names the selection. The private
+ * {@code a(AGRenderer, a, CRect)} body is byte-identical across the artifacts that share an owner,
+ * and all six selectors exist on every reviewed version; none is version-gated.</p>
  *
  * <p>The probe is measurement-only: the woven bytes consult JDK functional
  * interfaces and never change control flow, so an absent, mistyped or failing
  * callback simply measures nothing.</p>
  */
 public final class ClipMaskProbeTargets {
+
+    /** Target class table resource base name. */
+    public static final String TARGET_TABLE_NAME = "clip-mask-probe";
+
+    /** Table value id naming the render system that carries the mask pass. */
+    private static final String RENDER_SYSTEM_OWNER = "renderSystemOwner";
 
     /** Frame boundary: {@code CEViewContext.renderScene_exe(a, CRect, CRect)V}. */
     public static final String FRAME_OWNER = "com/live2d/cubism/view/context/CEViewContext";
@@ -58,12 +63,6 @@ public final class ClipMaskProbeTargets {
 
     public static final String GROUP_DESCRIPTOR = "(Lcom/live2d/graphics3d/a;)V";
 
-    /** Render system on Cubism 5.0.x-5.2.x. */
-    public static final String LEGACY_RENDER_SYSTEM_OWNER = "com/live2d/graphics3d/rendering/d";
-
-    /** Render system on Cubism 5.3.x. */
-    public static final String CURRENT_RENDER_SYSTEM_OWNER = "com/live2d/graphics3d/rendering/e";
-
     public static final String MASK_DISPATCH_METHOD = "a";
 
     public static final String MASK_DISPATCH_DESCRIPTOR =
@@ -74,15 +73,16 @@ public final class ClipMaskProbeTargets {
     /**
      * @param version exact reviewed Cubism version
      * @return the render system owner carrying the mask pass on that version
+     * @throws IllegalStateException when the reviewed table does not declare the version
      */
     public static String renderSystemOwner(final String version) {
-        Objects.requireNonNull(version, "version");
-        return version.startsWith("5.3.") ? CURRENT_RENDER_SYSTEM_OWNER : LEGACY_RENDER_SYSTEM_OWNER;
+        return TargetClassTable.value(
+                TARGET_TABLE_NAME, Objects.requireNonNull(version, "version"), RENDER_SYSTEM_OWNER);
     }
 
     /**
      * @param version exact reviewed Cubism version
-     * @return the seven selectors the probe weaves on that version
+     * @return the selectors the probe weaves on that version
      */
     public static List<Slot> forVersion(final String version) {
         return List.of(
@@ -105,6 +105,17 @@ public final class ClipMaskProbeTargets {
     }
 
     /**
+     * @param version reviewed Cubism version
+     * @return the selectors for that reviewed version, or empty when the version is not reviewed
+     */
+    public static Optional<List<Slot>> forReviewedVersion(final String version) {
+        Objects.requireNonNull(version, "version");
+        return ReviewedHostArtifacts.reviewedCubismVersions().contains(version)
+                ? Optional.of(forVersion(version))
+                : Optional.empty();
+    }
+
+    /**
      * @return the selectors of every reviewed version, oldest first
      */
     public static List<Slot> all() {
@@ -112,6 +123,11 @@ public final class ClipMaskProbeTargets {
                 .flatMap(artifact -> of(artifact).stream())
                 .flatMap(List::stream)
                 .toList();
+    }
+
+    /** @return the host classes the probe weaves, keyed by reviewed version */
+    public static Map<String, List<String>> targetClasses() {
+        return TargetClassTable.load(TARGET_TABLE_NAME);
     }
 
     /** One woven method entry, identified exactly. */

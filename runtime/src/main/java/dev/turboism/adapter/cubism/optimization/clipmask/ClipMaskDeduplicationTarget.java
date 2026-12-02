@@ -1,7 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -9,24 +12,33 @@ import java.util.Optional;
  * Reviewed selectors and descriptors for the zero-quality-loss clipping-mask
  * deduplication optimization across admitted Cubism versions.
  *
- * <p>The mask pass lives in {@code com/live2d/graphics3d/rendering/e} on 5.3.x and
- * in {@code .../rendering/d} on 5.0.x-5.2.x. Inside the mask pass
- * {@code a(AGRenderer, a, CRect)}, multiple clipped renderers in the same frame
- * often reference identical ordered mask sets. On a dedupe hit, the expensive FBO
- * acquire, bind, full-canvas clear and mask mesh draws are skipped; the cached
- * mask texture and uniforms are applied to the material directly.</p>
+ * <p>The render system that carries the mask pass, its top-level render descriptor and the mask
+ * lease pool share one lifetime, but their obfuscated internal names change with the host
+ * generation, so the reviewed {@code target-classes/clip-mask-dedup} table selects them and this
+ * class only names the selection.</p>
+ *
+ * <p>Inside the mask pass {@code a(AGRenderer, a, CRect)}, multiple clipped renderers in the same
+ * frame often reference identical ordered mask sets. On a dedupe hit, the expensive FBO acquire,
+ * bind, full-canvas clear and mask mesh draws are skipped; the cached mask texture and uniforms
+ * are applied to the material directly.</p>
  *
  * <p>The same transform wraps the remaining mask clears in
- * {@link ClipMaskScissorBridge}, which narrows each clear to the union of the mask
- * mesh screen bounds and the pooled texture's previous dirty rectangle.</p>
+ * {@link ClipMaskScissorBridge}, which narrows each clear to the union of the mask mesh screen
+ * bounds and the pooled texture's previous dirty rectangle.</p>
  */
 public final class ClipMaskDeduplicationTarget {
 
-    /** Render system owner on Cubism 5.0.x-5.2.x. */
-    public static final String RENDER_SYSTEM_50 = "com/live2d/graphics3d/rendering/d";
+    /** Target class table resource base name. */
+    public static final String TARGET_TABLE_NAME = "clip-mask-dedup";
 
-    /** Render system owner on Cubism 5.3.x. */
-    public static final String RENDER_SYSTEM_53 = "com/live2d/graphics3d/rendering/e";
+    /** Table value id naming the render system that carries the mask pass. */
+    private static final String RENDER_SYSTEM_OWNER = "renderSystemOwner";
+
+    /** Table value id naming the top-level scene render descriptor. */
+    private static final String RENDER_METHOD_DESCRIPTOR = "renderMethodDescriptor";
+
+    /** Table value id naming the pool that leases the mask render targets. */
+    private static final String MASK_LEASE_POOL_OWNER = "maskLeasePoolOwner";
 
     /** Mask pass method name in the render system. */
     public static final String MASK_PASS_METHOD = "a";
@@ -50,21 +62,31 @@ public final class ClipMaskDeduplicationTarget {
     /**
      * @param version exact reviewed Cubism version
      * @return the render system owner carrying the mask pass on that version
+     * @throws IllegalStateException when the reviewed table does not declare the version
      */
     public static String renderSystemOwner(final String version) {
-        Objects.requireNonNull(version, "version");
-        return version.startsWith("5.3.") ? RENDER_SYSTEM_53 : RENDER_SYSTEM_50;
+        return TargetClassTable.value(
+                TARGET_TABLE_NAME, Objects.requireNonNull(version, "version"), RENDER_SYSTEM_OWNER);
     }
 
     /**
      * @param version exact reviewed Cubism version
      * @return top-level scene render descriptor for that version
+     * @throws IllegalStateException when the reviewed table does not declare the version
      */
     public static String renderMethodDescriptor(final String version) {
-        Objects.requireNonNull(version, "version");
-        return version.startsWith("5.3.")
-                ? "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V"
-                : "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V";
+        return TargetClassTable.value(
+                TARGET_TABLE_NAME, Objects.requireNonNull(version, "version"), RENDER_METHOD_DESCRIPTOR);
+    }
+
+    /**
+     * @param version exact reviewed Cubism version
+     * @return the pool that leases and releases the mask render targets on that version
+     * @throws IllegalStateException when the reviewed table does not declare the version
+     */
+    public static String maskLeasePoolOwner(final String version) {
+        return TargetClassTable.value(
+                TARGET_TABLE_NAME, Objects.requireNonNull(version, "version"), MASK_LEASE_POOL_OWNER);
     }
 
     /**
@@ -74,5 +96,26 @@ public final class ClipMaskDeduplicationTarget {
     public static Optional<String> renderSystemOwnerOf(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest).map(ClipMaskDeduplicationTarget::renderSystemOwner);
+    }
+
+    /**
+     * Resolves the render system owner from a reviewed generation alone.
+     *
+     * <p>A compatibility-bound host carries no reviewed digest, so the admitted generation is the
+     * only input available. An unreviewed string answers empty and never selects a class.</p>
+     *
+     * @param version reviewed Cubism version
+     * @return the render system owner for that reviewed version, or empty when it is unreviewed
+     */
+    public static Optional<String> forReviewedVersion(final String version) {
+        Objects.requireNonNull(version, "version");
+        return ReviewedHostArtifacts.reviewedCubismVersions().contains(version)
+                ? Optional.of(renderSystemOwner(version))
+                : Optional.empty();
+    }
+
+    /** @return the host classes the deduplication rewrites or reads, keyed by reviewed version */
+    public static Map<String, List<String>> targetClasses() {
+        return TargetClassTable.load(TARGET_TABLE_NAME);
     }
 }
