@@ -45,6 +45,27 @@ public final class ReviewedHostArtifacts {
     }
 
     /**
+     * Returns the reviewed artifact that declares {@code cubismVersion}.
+     *
+     * <p>A compatibility-bound host carries a digest no review covers, so a digest-keyed profile
+     * cannot answer it. The declared generation still can, and this reverse lookup converts that
+     * generation back to the reviewed identity whose contract the generation's records describe.</p>
+     *
+     * @param cubismVersion exact reviewed Cubism version string
+     * @return the reviewed artifact of that version, or empty when the version was never reviewed
+     * @throws NullPointerException when {@code cubismVersion} is null
+     */
+    public static Optional<HostArtifactDigest> artifactOf(final String cubismVersion) {
+        Objects.requireNonNull(cubismVersion, "cubismVersion");
+        for (final HostArtifactDigest artifact : all()) {
+            if (cubismVersion.equals(cubismVersionOf(artifact).orElse(null))) {
+                return Optional.of(artifact);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Returns whether an observed artifact is one of the reviewed Cubism artifacts.
      *
      * @param artifact the observed host artifact identity
