@@ -23,6 +23,9 @@ final class AcpComposerPanel extends JPanel {
 
     static final String ACTIVE_MODE_PROPERTY = "acp.active-mode";
 
+    /** Defers active-pill painting to a parent container that draws a shared sliding pill. */
+    static final String SHARED_PILL_HOST_PROPERTY = "acp.shared-pill-host";
+
     /** Opts a compact button into the trailing menu caret that is painted, never typed into the label. */
     static final String CARET_PROPERTY = "acp.show-caret";
 
@@ -35,6 +38,7 @@ final class AcpComposerPanel extends JPanel {
     private static final int SUBMIT_GLYPH_OFFSET = 8;
     private static final int OPTION_CORNER_ARC = 8;
     private static final int ACTIVE_FILL_ALPHA = 36;
+    private final AcpMotion.Track focusTrack = new AcpMotion.Track(0.0);
     private boolean inputFocused;
 
     AcpComposerPanel() {
@@ -44,7 +48,17 @@ final class AcpComposerPanel extends JPanel {
     void setInputFocused(final boolean focused) {
         if (inputFocused == focused) return;
         inputFocused = focused;
-        repaint();
+        final double target = focused ? 1.0 : 0.0;
+        if (AcpMotion.isReduceMotion()) {
+            focusTrack.snapTo(target);
+            repaint();
+        } else {
+            focusTrack.animateTo(target, AcpMotion.FOCUS_RING_MS, AcpMotion.EASE_IN_OUT, this::repaint, this::repaint);
+        }
+    }
+
+    void stopAnimations() {
+        focusTrack.stop();
     }
 
     @Override
@@ -54,7 +68,8 @@ final class AcpComposerPanel extends JPanel {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(AcpChatTheme.inputBackground());
             g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, CARD_CORNER_ARC, CARD_CORNER_ARC);
-            g.setColor(inputFocused ? AcpChatTheme.accent() : AcpChatTheme.border());
+            final double focusProgress = focusTrack.isRunning() ? focusTrack.value() : (inputFocused ? 1.0 : 0.0);
+            g.setColor(AcpMotion.blendColor(AcpChatTheme.border(), AcpChatTheme.accent(), focusProgress));
             g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, CARD_CORNER_ARC, CARD_CORNER_ARC);
         } finally {
             g.dispose();
@@ -228,7 +243,8 @@ final class AcpComposerPanel extends JPanel {
             try {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 final boolean active = Boolean.TRUE.equals(getClientProperty(ACTIVE_MODE_PROPERTY));
-                if (active) {
+                final boolean deferPill = Boolean.TRUE.equals(getClientProperty(SHARED_PILL_HOST_PROPERTY));
+                if (active && !deferPill) {
                     final java.awt.Color accent = AcpChatTheme.accent();
                     g.setColor(new java.awt.Color(
                             accent.getRed(), accent.getGreen(), accent.getBlue(), ACTIVE_FILL_ALPHA));

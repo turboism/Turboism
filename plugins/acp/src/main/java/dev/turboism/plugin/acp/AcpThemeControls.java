@@ -1,8 +1,10 @@
 package dev.turboism.plugin.acp;
 
+import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Composite;
 import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -46,6 +48,8 @@ import javax.swing.border.AbstractBorder;
 import javax.swing.border.TitledBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
 import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.plaf.basic.BasicComboBoxUI;
 import javax.swing.plaf.basic.BasicComboPopup;
@@ -88,6 +92,9 @@ final class AcpThemeControls {
     private static final int HOVER_ALPHA = 38;
     private static final int PRESSED_ALPHA = 64;
     private static final int SELECTED_ALPHA = 28;
+    private static final double POPUP_REVEAL_MIN_RATIO = 0.72;
+    private static final int POPUP_SLIDE_OFFSET_PX = 8;
+    private static final double POPUP_OPACITY_RAMP = 0.45;
     private static final String SELECTED_MARK = "✓";
     private static final String COMBO_CHEVRON = "▾";
     private static final String ELLIPSIS = "…";
@@ -288,10 +295,15 @@ final class AcpThemeControls {
                 x = Math.min(0, usableRight - (onScreen.x + size.width));
             }
         }
-        if (popup instanceof ThemedPopupMenu themed) {
-            themed.opensUpward = opensUpward;
+        if (popup instanceof AnimatedPopupMenu animated) {
+            animated.opensUpward = opensUpward;
         }
         popup.show(invoker, x, y);
+        if (popup instanceof AnimatedPopupMenu animated) {
+            animated.startOpenAnimation(
+                    opensUpward,
+                    AcpMotion.effectiveDurationMs(AcpMotion.POPUP_EXPAND_MS, AcpMotion.POPUP_EXPAND_KEYBOARD_MS));
+        }
         if (popup instanceof ThemedPopupMenu themed) {
             themed.focusInitialControl();
         }
@@ -324,6 +336,11 @@ final class AcpThemeControls {
             clampedY = Math.max(minY, Math.min(clampedY, Math.max(minY, maxY)));
         }
         popup.show(invoker, clampedX, clampedY);
+        if (popup instanceof AnimatedPopupMenu animated) {
+            animated.startOpenAnimation(
+                    false,
+                    AcpMotion.effectiveDurationMs(AcpMotion.POPUP_EXPAND_MS, AcpMotion.POPUP_EXPAND_KEYBOARD_MS));
+        }
         if (popup instanceof ThemedPopupMenu themed) {
             themed.focusInitialControl();
         }
@@ -339,19 +356,204 @@ final class AcpThemeControls {
     }
 
     /**
+     * Panel that smoothly expands and collapses its height while fading content along the
+     * desktop continuity timing windows, collapsing to a pure opacity fade under Reduce Motion.
+     */
+    static class CollapsibleStripPanel extends JPanel {
+        private final AcpMotion.Track expandTrack = new AcpMotion.Track(0.0);
+        private boolean targetExpanded;
+
+        CollapsibleStripPanel(final java.awt.LayoutManager layout) {
+            super(layout);
+            setOpaque(false);
+            setVisible(false);
+        }
+
+        void setExpanded(final boolean expanded, final int durationMs, final Runnable onFrame) {
+            if (targetExpanded == expanded && !expandTrack.isRunning() && isVisible() == expanded) {
+                return;
+            }
+            targetExpanded = expanded;
+            final Runnable tick = () -> {
+                revalidateAncestors();
+                repaint();
+                if (onFrame != null) onFrame.run();
+            };
+            if (!isShowing()
+                    && (!expanded || getParent() == null || !getParent().isShowing())) {
+                expandTrack.snapTo(expanded ? 1.0 : 0.0);
+                setVisible(expanded);
+                tick.run();
+                return;
+            }
+            if (expanded) {
+                setVisible(true);
+            }
+            final int effectiveMs = AcpMotion.isReduceMotion() ? AcpMotion.REDUCE_MOTION_FADE_MS : durationMs;
+            final AcpMotion.Curve curve = AcpMotion.isReduceMotion() ? AcpMotion.LINEAR : AcpMotion.EMPHASIZED;
+            expandTrack.animateTo(expanded ? 1.0 : 0.0, effectiveMs, curve, tick, () -> {
+                if (!targetExpanded) {
+                    setVisible(false);
+                }
+                tick.run();
+            });
+        }
+
+        void stopAnimations() {
+            expandTrack.stop();
+        }
+
+        private void revalidateAncestors() {
+            revalidate();
+            final Container parent = getParent();
+            if (parent != null) {
+                parent.revalidate();
+                parent.repaint();
+            }
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            final Dimension preferred = super.getPreferredSize();
+            if (!expandTrack.isRunning() || AcpMotion.isReduceMotion()) {
+                return preferred;
+            }
+            final int height = Math.max(0, (int) Math.round(preferred.height * AcpMotion.clamp01(expandTrack.value())));
+            return new Dimension(preferred.width, height);
+        }
+
+        @Override
+        public void paint(final Graphics graphics) {
+            if (!expandTrack.isRunning() && expandTrack.value() >= 1.0) {
+                super.paint(graphics);
+                return;
+            }
+            final double progress = AcpMotion.clamp01(expandTrack.value());
+            final float alpha = AcpMotion.isReduceMotion()
+                    ? (float) progress
+                    : targetExpanded ? AcpMotion.enterAlpha(progress) : AcpMotion.exitAlpha(1.0 - progress);
+            if (alpha <= 0.0F) return;
+            final Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.clipRect(0, 0, getWidth(), getHeight());
+                g.setComposite(AlphaComposite.SrcOver.derive(alpha));
+                super.paint(g);
+            } finally {
+                g.dispose();
+            }
+        }
+    }
+
+    /**
+     * Popup menu base that unfolds from its anchor edge without shifting click targets and falls
+     * back to a short opacity fade under Reduce Motion.
+     */
+    static class AnimatedPopupMenu extends JPopupMenu {
+        private final AcpMotion.Track openTrack = new AcpMotion.Track(1.0);
+        private int openDurationMs;
+        boolean opensUpward;
+
+        AnimatedPopupMenu() {
+            addPopupMenuListener(new PopupMenuListener() {
+                @Override
+                public void popupMenuWillBecomeVisible(final PopupMenuEvent event) {}
+
+                @Override
+                public void popupMenuWillBecomeInvisible(final PopupMenuEvent event) {
+                    stopAnimations();
+                }
+
+                @Override
+                public void popupMenuCanceled(final PopupMenuEvent event) {
+                    stopAnimations();
+                }
+            });
+        }
+
+        void startOpenAnimation(final boolean upward, final int durationMs) {
+            opensUpward = upward;
+            openDurationMs = durationMs;
+            openTrack.snapTo(0.0);
+            final AcpMotion.Curve curve = AcpMotion.isReduceMotion() ? AcpMotion.LINEAR : AcpMotion.EMPHASIZED;
+            openTrack.animateTo(1.0, durationMs, curve, this::repaint, this::repaint);
+        }
+
+        void stopAnimations() {
+            openTrack.snapTo(1.0);
+        }
+
+        boolean isOpening() {
+            return openTrack.isRunning();
+        }
+
+        long openElapsedMillis() {
+            return openTrack.elapsedMillis();
+        }
+
+        int openDurationMillis() {
+            return openDurationMs;
+        }
+
+        double openProgressForTest() {
+            return openTrack.value();
+        }
+
+        @Override
+        public void paint(final Graphics graphics) {
+            if (!openTrack.isRunning() && openTrack.value() >= 1.0) {
+                super.paint(graphics);
+                return;
+            }
+            final double progress = AcpMotion.clamp01(openTrack.value());
+            final Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                if (AcpMotion.isReduceMotion()) {
+                    g.setComposite(AlphaComposite.SrcOver.derive((float) progress));
+                    super.paint(g);
+                    return;
+                }
+                final int width = getWidth();
+                final int height = getHeight();
+                if (width <= 0 || height <= 0) {
+                    super.paint(g);
+                    return;
+                }
+                final int revealHeight = Math.max(1, (int)
+                        Math.round(height * (POPUP_REVEAL_MIN_RATIO + (1.0 - POPUP_REVEAL_MIN_RATIO) * progress)));
+                final int clipY = opensUpward ? height - revealHeight : 0;
+                final int slideY = (int) Math.round((1.0 - progress) * POPUP_SLIDE_OFFSET_PX * (opensUpward ? 1 : -1));
+                final float alpha = (float) AcpMotion.clamp01(progress / POPUP_OPACITY_RAMP);
+                g.clipRect(0, clipY, width, revealHeight);
+                g.setComposite(AlphaComposite.SrcOver.derive(alpha));
+                g.translate(0, slideY);
+                super.paint(g);
+                g.translate(0, -slideY);
+                g.setColor(AcpChatTheme.border());
+                g.drawRect(0, clipY, width - 1, revealHeight - 1);
+            } finally {
+                g.dispose();
+            }
+        }
+    }
+
+    /**
      * Bounded, theme-styled popup menu. Small option sets stay flat for zero overhead; large sets
      * (such as 20–100 model choices) automatically gain a compact scroll viewport and instant
      * filter input so the popup never grows taller than {@link #MAX_POPUP_SCROLL_HEIGHT}.
      */
-    static final class ThemedPopupMenu extends JPopupMenu {
+    static final class ThemedPopupMenu extends AnimatedPopupMenu {
         private final List<ThemedMenuItem> choices = new ArrayList<>();
         private final List<Component> footerItems = new ArrayList<>();
         private final String filterPlaceholder;
+        private final AcpMotion.Track highlightY = new AcpMotion.Track(-1.0);
+        private final AcpMotion.Track highlightHeight = new AcpMotion.Track(0.0);
+        private final AcpMotion.Track filterFlipTrack = new AcpMotion.Track(1.0);
         private JTextField filterField;
         private JPanel listContainer;
         private JScrollPane scrollPane;
+        private ThemedMenuItem highlightedItem;
+        private boolean highlightVisible;
         private boolean built;
-        boolean opensUpward;
 
         ThemedPopupMenu() {
             this("");
@@ -406,7 +608,45 @@ final class AcpThemeControls {
                 return this;
             }
             setLayout(new BorderLayout(0, POPUP_INSET));
-            listContainer = new JPanel();
+            listContainer = new JPanel() {
+                @Override
+                protected void paintComponent(final Graphics graphics) {
+                    super.paintComponent(graphics);
+                    paintSlidingHighlight(graphics, this);
+                }
+
+                @Override
+                protected void paintChildren(final Graphics graphics) {
+                    if (!filterFlipTrack.isRunning()) {
+                        super.paintChildren(graphics);
+                        return;
+                    }
+                    final double progress = AcpMotion.clamp01(filterFlipTrack.value());
+                    final boolean reduceMotion = AcpMotion.isReduceMotion();
+                    for (int i = getComponentCount() - 1; i >= 0; i--) {
+                        final Component child = getComponent(i);
+                        if (!child.isVisible()) continue;
+                        final int dy = child instanceof ThemedMenuItem item && !reduceMotion
+                                ? (int) Math.round(item.flipDeltaY * (1.0 - progress))
+                                : 0;
+                        final float alpha = child instanceof ThemedMenuItem item && item.flipEntering
+                                ? AcpMotion.enterAlpha(progress)
+                                : 1.0F;
+                        if (alpha <= 0.0F) continue;
+                        final Graphics2D cg = (Graphics2D) graphics.create();
+                        try {
+                            cg.translate(child.getX(), child.getY() + dy);
+                            cg.clipRect(0, 0, child.getWidth(), child.getHeight());
+                            if (alpha < 1.0F) {
+                                cg.setComposite(AlphaComposite.SrcOver.derive(alpha));
+                            }
+                            child.paint(cg);
+                        } finally {
+                            cg.dispose();
+                        }
+                    }
+                }
+            };
             listContainer.setLayout(new BoxLayout(listContainer, BoxLayout.Y_AXIS));
             listContainer.setOpaque(false);
             int preferredWidth = MIN_POPUP_WIDTH;
@@ -504,7 +744,73 @@ final class AcpThemeControls {
             setKeyboardHighlight(target);
         }
 
+        @Override
+        void stopAnimations() {
+            super.stopAnimations();
+            highlightY.stop();
+            highlightHeight.stop();
+            filterFlipTrack.snapTo(1.0);
+            for (ThemedMenuItem item : choices) {
+                item.flipDeltaY = 0.0;
+                item.flipEntering = false;
+            }
+        }
+
+        @Override
+        protected void paintComponent(final Graphics graphics) {
+            super.paintComponent(graphics);
+            if (listContainer == null) {
+                paintSlidingHighlight(graphics, this);
+            }
+        }
+
+        boolean paintsSlidingHighlight(final ThemedMenuItem item) {
+            final Container host = listContainer != null ? listContainer : this;
+            return item != null && item.getParent() == host && highlightVisible;
+        }
+
+        int visibleIndexOf(final ThemedMenuItem item) {
+            int index = 0;
+            for (ThemedMenuItem candidate : choices) {
+                if (!candidate.isVisible()) continue;
+                if (candidate == item) return index;
+                index++;
+            }
+            for (Component footer : footerItems) {
+                if (!footer.isVisible()) continue;
+                if (footer == item) return index;
+                index++;
+            }
+            return index;
+        }
+
+        private void paintSlidingHighlight(final Graphics graphics, final Container host) {
+            if (highlightedItem == null || !highlightedItem.isVisible() || highlightedItem.getParent() != host) {
+                return;
+            }
+            if (!highlightVisible || highlightHeight.value() <= 0.0) {
+                if (highlightedItem.getHeight() <= 0) return;
+                highlightY.snapTo(highlightedItem.getY());
+                highlightHeight.snapTo(highlightedItem.getHeight());
+                highlightVisible = true;
+            }
+            final int x = highlightedItem.getX();
+            final int width = highlightedItem.getWidth();
+            final int y = (int) Math.round(highlightY.value());
+            final int height = (int) Math.round(highlightHeight.value());
+            if (width <= 0 || height <= 2) return;
+            final Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(withAlpha(AcpChatTheme.accent(), HOVER_ALPHA));
+                g.fillRoundRect(x, y + 1, width, height - 2, MENU_CORNER_ARC, MENU_CORNER_ARC);
+            } finally {
+                g.dispose();
+            }
+        }
+
         void setKeyboardHighlight(final ThemedMenuItem target) {
+            highlightedItem = target;
             for (ThemedMenuItem item : choices) {
                 item.keyboardHighlighted = item == target;
             }
@@ -512,6 +818,33 @@ final class AcpThemeControls {
                 if (footer instanceof ThemedMenuItem item) {
                     item.keyboardHighlighted = item == target;
                 }
+            }
+            final Container host = listContainer != null ? listContainer : this;
+            if (target == null || !target.isVisible() || target.getParent() != host) {
+                highlightVisible = false;
+                highlightY.stop();
+                highlightHeight.stop();
+            } else if (target.getHeight() > 0) {
+                if (!highlightVisible || highlightHeight.value() <= 0.0 || AcpMotion.isReduceMotion()) {
+                    highlightY.snapTo(target.getY());
+                    highlightHeight.snapTo(target.getHeight());
+                    highlightVisible = true;
+                } else {
+                    highlightY.animateTo(
+                            target.getY(),
+                            AcpMotion.POPUP_HIGHLIGHT_MS,
+                            AcpMotion.EASE_IN_OUT,
+                            host::repaint,
+                            host::repaint);
+                    highlightHeight.animateTo(
+                            target.getHeight(),
+                            AcpMotion.POPUP_HIGHLIGHT_MS,
+                            AcpMotion.EASE_IN_OUT,
+                            host::repaint,
+                            host::repaint);
+                }
+            } else {
+                highlightVisible = false;
             }
             repaint();
         }
@@ -634,6 +967,18 @@ final class AcpThemeControls {
         void applyFilter(final String rawQuery) {
             if (listContainer == null || scrollPane == null) return;
             final String query = rawQuery == null ? "" : rawQuery.strip().toLowerCase(Locale.ROOT);
+            final boolean captureFlip = isShowing() && listContainer.getHeight() > 0;
+            final double activeProgress = AcpMotion.clamp01(filterFlipTrack.value());
+            final java.util.Map<ThemedMenuItem, Double> previousY = new java.util.IdentityHashMap<>();
+            if (captureFlip) {
+                for (ThemedMenuItem item : choices) {
+                    if (item.isVisible()) {
+                        final double currentOffset =
+                                filterFlipTrack.isRunning() ? item.flipDeltaY * (1.0 - activeProgress) : 0.0;
+                        previousY.put(item, item.getY() + currentOffset);
+                    }
+                }
+            }
             int visibleCount = 0;
             ThemedMenuItem firstVisible = null;
             ThemedMenuItem selectedVisible = null;
@@ -661,6 +1006,39 @@ final class AcpThemeControls {
                     setLocation(getLocationOnScreen().x, invokerLoc.y - pref.height - POPUP_GAP);
                 }
                 pack();
+                listContainer.doLayout();
+            }
+            if (captureFlip) {
+                boolean hasMotion = false;
+                for (ThemedMenuItem item : choices) {
+                    if (!item.isVisible()) {
+                        item.flipDeltaY = 0.0;
+                        item.flipEntering = false;
+                        continue;
+                    }
+                    final Double oldY = previousY.get(item);
+                    if (oldY == null) {
+                        item.flipDeltaY = 0.0;
+                        item.flipEntering = true;
+                        hasMotion = true;
+                    } else {
+                        item.flipDeltaY = oldY - item.getY();
+                        item.flipEntering = false;
+                        if (Math.abs(item.flipDeltaY) >= 1.0) hasMotion = true;
+                    }
+                }
+                if (hasMotion) {
+                    final int durationMs =
+                            AcpMotion.isReduceMotion() ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.FILTER_REFLOW_MS;
+                    filterFlipTrack.snapTo(0.0);
+                    filterFlipTrack.animateTo(1.0, durationMs, AcpMotion.EASE_IN_OUT, listContainer::repaint, () -> {
+                        for (ThemedMenuItem item : choices) {
+                            item.flipDeltaY = 0.0;
+                            item.flipEntering = false;
+                        }
+                        listContainer.repaint();
+                    });
+                }
             }
             repaint();
         }
@@ -704,6 +1082,8 @@ final class AcpThemeControls {
         private final ThemedPopupMenu owner;
         private final Runnable onSelect;
         private boolean keyboardHighlighted;
+        double flipDeltaY;
+        boolean flipEntering;
 
         ThemedMenuItem(
                 final String label,
@@ -823,11 +1203,22 @@ final class AcpThemeControls {
             try {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                if (owner != null && owner.isOpening() && !AcpMotion.isReduceMotion()) {
+                    final float stagger = AcpMotion.staggeredAlpha(
+                            owner.openElapsedMillis(),
+                            owner.visibleIndexOf(this),
+                            owner.openDurationMillis(),
+                            AcpMotion.POPUP_ITEM_STAGGER_MS);
+                    final Composite existing = g.getComposite();
+                    final float baseAlpha = existing instanceof AlphaComposite ac ? ac.getAlpha() : 1.0F;
+                    g.setComposite(AlphaComposite.SrcOver.derive(baseAlpha * stagger));
+                }
                 final boolean hovered = isArmed() || getModel().isRollover() || keyboardHighlighted;
-                if (hovered && isEnabled()) {
+                final boolean containerPaintsHighlight = owner != null && owner.paintsSlidingHighlight(this);
+                if (hovered && isEnabled() && !containerPaintsHighlight) {
                     g.setColor(withAlpha(AcpChatTheme.accent(), HOVER_ALPHA));
                     g.fillRoundRect(0, 1, getWidth(), getHeight() - 2, MENU_CORNER_ARC, MENU_CORNER_ARC);
-                } else if (selectedChoice) {
+                } else if (selectedChoice && (!hovered || !isEnabled())) {
                     g.setColor(withAlpha(AcpChatTheme.accent(), SELECTED_ALPHA));
                     g.fillRoundRect(0, 1, getWidth(), getHeight() - 2, MENU_CORNER_ARC, MENU_CORNER_ARC);
                 }
