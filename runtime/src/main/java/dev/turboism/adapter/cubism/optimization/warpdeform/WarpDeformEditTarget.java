@@ -103,6 +103,12 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     /** Internal name of {@code GPointRenderer}. */
     public static final String GPOINT_RENDERER_OWNER = "com/live2d/graphics3d/component/GPointRenderer";
 
+    /** Internal name of base renderer component {@code AGRenderer}. */
+    public static final String RENDERER_OWNER = "com/live2d/graphics3d/component/AGRenderer";
+
+    /** Internal name of sorting-layer enum {@code c}. */
+    public static final String SORTING_LAYER_OWNER = "com/live2d/graphics3d/component/a/c";
+
     /** Internal name of sorting-layer enum subclass {@code c$c}. */
     public static final String SORTING_LAYER_VALUE_OWNER = "com/live2d/graphics3d/component/a/c$c";
 
@@ -126,6 +132,18 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
 
     /** Internal name of {@code CColor$a}. */
     public static final String CCOLOR_COMPANION_OWNER = "com/live2d/type/CColor$a";
+
+    /** Internal name of {@code CArrayList}. */
+    public static final String CARRAY_LIST_OWNER = "com/live2d/type/CArrayList";
+
+    /** Internal name of coordinate transform interface {@code com.live2d.doc.selection.d}. */
+    public static final String TRANSFORM_INTERFACE_OWNER = "com/live2d/doc/selection/d";
+
+    /** Internal name of copy information holder {@code com.live2d.core.a}. */
+    public static final String COPY_INFO_OWNER = "com/live2d/core/a";
+
+    /** Internal name of copy mode enum {@code com.live2d.core.a$c}. */
+    public static final String COPY_MODE_OWNER = "com/live2d/core/a$c";
 
     /** Internal name of {@code SimpleGrid}. */
     public static final String LEGACY_SIMPLE_GRID_OWNER = "jp/noids/grid/bezierGrid/SimpleGrid";
@@ -478,9 +496,177 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     /** Reviewed {@code updateModel} method name on {@code aj..ay} updater classes. */
     public static final String UPDATE_MODEL_METHOD = "a";
 
-    private static final String VERSION_5_0_PREFIX = "5.0.";
+    /** Table value id naming the overlay loop owner. */
+    static final String OVERLAY_OWNER_VALUE = "overlayOwner";
+
+    /** Table value id naming the selection-draw view owner. */
+    static final String OVERLAY_VIEW_OWNER_VALUE = "overlayViewOwner";
+
+    /** Table value id naming the overlay loop descriptor. */
+    static final String OVERLAY_METHOD_DESCRIPTOR_VALUE = "overlayMethodDescriptor";
+
+    /** Table flag id stating whether the generation hosts the legacy overlay model. */
+    static final String LEGACY_OVERLAY_MODEL_FLAG = "legacyOverlayModel";
+
+    /** Table flag id stating whether the generation exposes the subset affecter update. */
+    static final String SUPPORTS_SUBSET_AFFECTERS_FLAG = "supportsSubsetAffecters";
+
+    /** Table value id naming the action pack owner. */
+    static final String ACTION_PACK_OWNER_VALUE = "actionPackOwner";
+
+    /** Table value id naming the action pack base owner. */
+    static final String ACTION_PACK_BASE_OWNER_VALUE = "actionPackBaseOwner";
+
+    /** Table value id naming the {@code CDeformerGuid} companion. */
+    static final String DEFORMER_GUID_COMPANION_OWNER_VALUE = "deformerGuidCompanionOwner";
+
+    /** Table value id naming the {@code CoordType} companion. */
+    static final String COORD_TYPE_COMPANION_OWNER_VALUE = "coordTypeCompanionOwner";
+
+    /** Table value id naming the {@code KeyFormMorphTarget} companion. */
+    static final String KEYFORM_MORPH_COMPANION_OWNER_VALUE = "keyformMorphCompanionOwner";
+
+    /** Table value id naming the copy information holder owner. */
+    static final String COPY_INFO_OWNER_VALUE = "copyInfoOwner";
+
+    /** Table value id naming the copy mode enum owner. */
+    static final String COPY_MODE_OWNER_VALUE = "copyModeOwner";
+
+    /** Table value id naming the host utility {@code util.B}. */
+    static final String UTIL_B_OWNER_VALUE = "utilBOwner";
+
+    /** Table value id naming the canvas-to-local transform interface. */
+    static final String TRANSFORM_INTERFACE_OWNER_VALUE = "transformInterfaceOwner";
+
+    /** Table value id naming the warp deformer helper {@code warp.o}. */
+    static final String WARP_O_OWNER_VALUE = "warpOOwner";
+
+    /** Table value id naming the form animation holder {@code formAnimation.t}. */
+    static final String FORM_ANIM_T_OWNER_VALUE = "formAnimTOwner";
+
+    /** Table value id naming the morph target helper {@code morphTarget.C}. */
+    static final String MORPH_C_OWNER_VALUE = "morphCOwner";
+
+    /** Table value id naming the morph target helper {@code morphTarget.y}. */
+    static final String MORPH_Y_OWNER_VALUE = "morphYOwner";
+
+    /** Table value id naming the morph target helper {@code morphTarget.x}. */
+    static final String MORPH_X_OWNER_VALUE = "morphXOwner";
+
+    /** Table value id naming the conflict polygon owner. */
+    static final String CONFLICT_POLY_OWNER_VALUE = "conflictPolyOwner";
+
+    /** Table value id naming the rotation helper {@code CRotationDeformer$a}. */
+    static final String ROT_HELPER_OWNER_VALUE = "rotHelperOwner";
+
+    /** Table value id naming the sorting-layer enum owner. */
+    static final String SORTING_LAYER_OWNER_VALUE = "sortingLayerOwner";
+
+    /** Table value id naming the sorting-layer enum value owner. */
+    static final String SORTING_LAYER_VALUE_OWNER_VALUE = "sortingLayerValueOwner";
+
+    /** Table value id naming the base mesh owner. */
+    static final String MESH_BASE_OWNER_VALUE = "meshBaseOwner";
+
+    /** Table value id naming the float GPU buffer owner. */
+    static final String FLOAT_BUFFER_OWNER_VALUE = "floatBufferOwner";
+
+    /** Table value id naming the int GPU buffer owner. */
+    static final String INT_BUFFER_OWNER_VALUE = "intBufferOwner";
+
+    /** Table value id naming the {@code CColor} companion. */
+    static final String CCOLOR_COMPANION_OWNER_VALUE = "ccolorCompanionOwner";
+
+    /** Table value id naming the host debug gate owner. */
+    static final String DEBUG_FLAG_OWNER_VALUE = "debugFlagOwner";
 
     private static final Map<String, List<String>> REVIEWED_TABLES = TargetClassTable.load(TARGET_TABLE);
+
+    /**
+     * Reviewed value ids backed by a compile-time owner constant of this family.
+     *
+     * <p>Other hooks quote these owners inside constant descriptors, so the table cannot drive
+     * those descriptors directly. Every remaining value id lives only in the table and reaches
+     * the hook through {@link #hostValue(String, String)}.</p>
+     */
+    private static final Map<String, String> PINNED_HOST_VALUES = Map.ofEntries(
+            Map.entry(COPY_INFO_OWNER_VALUE, COPY_INFO_OWNER),
+            Map.entry(COPY_MODE_OWNER_VALUE, COPY_MODE_OWNER),
+            Map.entry(TRANSFORM_INTERFACE_OWNER_VALUE, TRANSFORM_INTERFACE_OWNER),
+            Map.entry(ROT_HELPER_OWNER_VALUE, ROT_HELPER_OWNER),
+            Map.entry(SORTING_LAYER_OWNER_VALUE, SORTING_LAYER_OWNER),
+            Map.entry(SORTING_LAYER_VALUE_OWNER_VALUE, SORTING_LAYER_VALUE_OWNER),
+            Map.entry(MESH_BASE_OWNER_VALUE, MESH_BASE_OWNER),
+            Map.entry(FLOAT_BUFFER_OWNER_VALUE, FLOAT_BUFFER_OWNER),
+            Map.entry(INT_BUFFER_OWNER_VALUE, INT_BUFFER_OWNER),
+            Map.entry(CCOLOR_COMPANION_OWNER_VALUE, CCOLOR_COMPANION_OWNER),
+            Map.entry(DEBUG_FLAG_OWNER_VALUE, DEBUG_FLAG_OWNER));
+
+    static {
+        verifyReviewedTable();
+    }
+
+    /**
+     * Returns one reviewed table value for an admitted generation.
+     *
+     * @param cubismVersion reviewed Cubism version
+     * @param id table value id this record declares
+     * @return the reviewed value
+     */
+    static String hostValue(final String cubismVersion, final String id) {
+        return TargetClassTable.value(TARGET_TABLE, cubismVersion, id);
+    }
+
+    /**
+     * Returns one reviewed behavioural flag for an admitted generation.
+     *
+     * @param cubismVersion reviewed Cubism version
+     * @param id table flag id this record declares
+     * @return the reviewed flag
+     */
+    static boolean hostFlag(final String cubismVersion, final String id) {
+        return TargetClassTable.flag(TARGET_TABLE, cubismVersion, id);
+    }
+
+    /**
+     * Proves that every reviewed table block agrees with this family's owner constants.
+     *
+     * <p>Other hooks in this family quote some owners inside compile-time descriptors, so the
+     * table cannot drive those descriptors directly. This check keeps one reviewed statement: a
+     * table block that disagrees with a constant refuses the family instead of weaving a stale
+     * descriptor. The overlay shape must also stay consistent, because the loop owner, its
+     * descriptor, and the subset affecter support follow the same host generation.</p>
+     */
+    private static void verifyReviewedTable() {
+        for (final String cubismVersion : REVIEWED_TABLES.keySet()) {
+            final Map<String, String> values = TargetClassTable.values(TARGET_TABLE, cubismVersion);
+            for (final Map.Entry<String, String> pinned : PINNED_HOST_VALUES.entrySet()) {
+                final String declared = values.get(pinned.getKey());
+                if (!pinned.getValue().equals(declared)) {
+                    throw new IllegalStateException("target class table '" + TARGET_TABLE + "' declares '"
+                            + pinned.getKey() + "' as " + declared + " but the owner constant is "
+                            + pinned.getValue() + " for version " + cubismVersion);
+                }
+            }
+            final boolean legacyOverlayModel = hostFlag(cubismVersion, LEGACY_OVERLAY_MODEL_FLAG);
+            final boolean subsetAffecters = hostFlag(cubismVersion, SUPPORTS_SUBSET_AFFECTERS_FLAG);
+            final boolean overlayOwnerReviewed = (legacyOverlayModel ? LEGACY_OVERLAY_VIEW_OWNER : OVERLAY_HELPER_OWNER)
+                    .equals(values.get(OVERLAY_OWNER_VALUE));
+            final boolean viewOwnerReviewed = (legacyOverlayModel ? LEGACY_OVERLAY_VIEW_OWNER : OVERLAY_VIEW_OWNER)
+                    .equals(values.get(OVERLAY_VIEW_OWNER_VALUE));
+            final boolean descriptorReviewed = (legacyOverlayModel
+                            ? LEGACY_OVERLAY_DESCRIPTOR
+                            : OVERLAY_HELPER_DESCRIPTOR)
+                    .equals(values.get(OVERLAY_METHOD_DESCRIPTOR_VALUE));
+            if (!overlayOwnerReviewed
+                    || !viewOwnerReviewed
+                    || !descriptorReviewed
+                    || (legacyOverlayModel && subsetAffecters)) {
+                throw new IllegalStateException("target class table '" + TARGET_TABLE
+                        + "' declares an inconsistent overlay shape for version " + cubismVersion);
+            }
+        }
+    }
 
     public WarpDeformEditTarget {
         Objects.requireNonNull(digest, "digest");
@@ -513,12 +699,12 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
 
     /** Returns the reviewed overlay loop owner internal name for this artifact version. */
     public String overlayOwner() {
-        return version.startsWith(VERSION_5_0_PREFIX) ? LEGACY_OVERLAY_VIEW_OWNER : OVERLAY_HELPER_OWNER;
+        return hostValue(version, OVERLAY_OWNER_VALUE);
     }
 
     /** Returns the reviewed overlay loop method descriptor for this artifact version. */
     public String overlayMethodDescriptor() {
-        return version.startsWith(VERSION_5_0_PREFIX) ? LEGACY_OVERLAY_DESCRIPTOR : OVERLAY_HELPER_DESCRIPTOR;
+        return hostValue(version, OVERLAY_METHOD_DESCRIPTOR_VALUE);
     }
 
     private ModelUpdateTargetTable.Row modelUpdateRow() {

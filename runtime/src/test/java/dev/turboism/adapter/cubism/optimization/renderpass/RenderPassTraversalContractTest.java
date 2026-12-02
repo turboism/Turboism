@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -25,40 +26,43 @@ import org.junit.jupiter.api.io.TempDir;
 final class RenderPassTraversalContractTest {
 
     private static final int EXPECTED_TOTAL_TARGETS = 21;
-    private static final int EXPECTED_PRE_53_TARGETS = 15;
-    private static final int EXPECTED_53_TARGETS = 6;
+    private static final int EXPECTED_RECURSIVE_TARGETS = 6;
+    private static final String TABLE = RenderPassTraversalTarget.TARGET_TABLE;
+    private static final String RENDER_SYSTEM_OWNER_VALUE = "renderSystemOwner";
+    private static final String RENDER_IMPL_DESCRIPTOR_VALUE = "renderImplDescriptor";
+    private static final String SHADER_HELPER_OWNER_VALUE = "shaderHelperOwner";
+    private static final String HAS_RECURSIVE_TRAVERSE_METHOD_FLAG = "hasRecursiveTraverseMethod";
+    private static final String EXPECTED_SITES_VALUE = "expectedSites";
     private static final HostArtifactDigest UNREVIEWED_DIGEST = new HostArtifactDigest(1024, "0".repeat(64));
 
     @Test
-    void targetsCoverAllReviewedReleasesWithVersionRoutedDescriptors() {
+    void targetsCoverAllReviewedReleasesWithTableRoutedContracts() {
         final List<RenderPassTraversalTarget> targets = RenderPassTraversalTarget.all();
         assertEquals(EXPECTED_TOTAL_TARGETS, targets.size());
         assertTrue(RenderPassTraversalTarget.of(UNREVIEWED_DIGEST).isEmpty());
 
-        final long pre53 =
-                targets.stream().filter(t -> !t.hasRecursiveTraverseMethod()).count();
-        final long v53 = targets.stream()
+        final long recursive = targets.stream()
                 .filter(RenderPassTraversalTarget::hasRecursiveTraverseMethod)
                 .count();
-        assertEquals(EXPECTED_PRE_53_TARGETS, pre53);
-        assertEquals(EXPECTED_53_TARGETS, v53);
+        assertEquals(EXPECTED_RECURSIVE_TARGETS, recursive);
 
         for (final RenderPassTraversalTarget target : targets) {
-            if (target.version().startsWith("5.3.")) {
-                assertEquals(RenderPassTraversalTarget.RENDER_SYSTEM_53, target.renderSystemOwner());
-                assertEquals(RenderPassTraversalTarget.RENDER_IMPL_DESCRIPTOR_53, target.renderImplDescriptor());
-                assertEquals(RenderPassTraversalTarget.SHADER_HELPER_53, target.shaderHelperOwner());
-                assertEquals(RenderPassTraversalTarget.EXPECTED_SITES_53, target.expectedSites());
-            } else {
-                assertEquals(RenderPassTraversalTarget.RENDER_SYSTEM_50, target.renderSystemOwner());
-                assertEquals(RenderPassTraversalTarget.RENDER_IMPL_DESCRIPTOR_50, target.renderImplDescriptor());
-                assertEquals(
-                        target.version().startsWith("5.2.")
-                                ? RenderPassTraversalTarget.SHADER_HELPER_52
-                                : RenderPassTraversalTarget.SHADER_HELPER_50,
-                        target.shaderHelperOwner());
-                assertEquals(RenderPassTraversalTarget.EXPECTED_SITES_50, target.expectedSites());
-            }
+            final String version = target.version();
+            assertEquals(TargetClassTable.value(TABLE, version, RENDER_SYSTEM_OWNER_VALUE), target.renderSystemOwner());
+            assertEquals(
+                    TargetClassTable.value(TABLE, version, RENDER_IMPL_DESCRIPTOR_VALUE),
+                    target.renderImplDescriptor());
+            assertEquals(TargetClassTable.value(TABLE, version, SHADER_HELPER_OWNER_VALUE), target.shaderHelperOwner());
+            assertEquals(
+                    TargetClassTable.flag(TABLE, version, HAS_RECURSIVE_TRAVERSE_METHOD_FLAG),
+                    target.hasRecursiveTraverseMethod());
+            assertEquals(
+                    Integer.parseInt(TargetClassTable.value(TABLE, version, EXPECTED_SITES_VALUE)),
+                    target.expectedSites());
+            assertTrue(TargetClassTable.classes(TABLE, version).contains(target.renderSystemOwner()));
+            assertTrue(
+                    target.shaderDefaultDescriptor().startsWith("(L" + target.shaderHelperOwner() + ";"),
+                    target.shaderDefaultDescriptor());
             assertFalse(target.dependencies().isEmpty());
         }
     }
