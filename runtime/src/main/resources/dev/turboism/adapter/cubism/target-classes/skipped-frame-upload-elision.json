@@ -1,0 +1,107 @@
+{
+  "default": [
+    "com/live2d/graphics3d/mesh/a/a",
+    "com/live2d/graphics3d/mesh/a/b",
+    "com/live2d/graphics3d/mesh/a/c",
+    "com/live2d/graphics3d/shader/w"
+  ],
+  "overrides": {
+    "5.2.00": [
+      "com/live2d/graphics3d/mesh/a/a",
+      "com/live2d/graphics3d/mesh/a/b",
+      "com/live2d/graphics3d/mesh/a/c",
+      "com/live2d/graphics3d/shader/y"
+    ],
+    "5.2.01": [
+      "com/live2d/graphics3d/mesh/a/a",
+      "com/live2d/graphics3d/mesh/a/b",
+      "com/live2d/graphics3d/mesh/a/c",
+      "com/live2d/graphics3d/shader/y"
+    ],
+    "5.2.02": [
+      "com/live2d/graphics3d/mesh/a/a",
+      "com/live2d/graphics3d/mesh/a/b",
+      "com/live2d/graphics3d/mesh/a/c",
+      "com/live2d/graphics3d/shader/y"
+    ],
+    "5.2.03": [
+      "com/live2d/graphics3d/mesh/a/a",
+      "com/live2d/graphics3d/mesh/a/b",
+      "com/live2d/graphics3d/mesh/a/c",
+      "com/live2d/graphics3d/shader/y"
+    ],
+    "5.3.00": [
+      "com/live2d/graphics3d/mesh/a/a",
+      "com/live2d/graphics3d/mesh/a/b",
+      "com/live2d/graphics3d/mesh/a/c",
+      "com/live2d/graphics3d/shader/A"
+    ],
+    "5.3.01": [
+      "com/live2d/graphics3d/mesh/a/a",
+      "com/live2d/graphics3d/mesh/a/b",
+      "com/live2d/graphics3d/mesh/a/c",
+      "com/live2d/graphics3d/shader/A"
+    ],
+    "5.3.02": [
+      "com/live2d/graphics3d/mesh/a/a",
+      "com/live2d/graphics3d/mesh/a/b",
+      "com/live2d/graphics3d/mesh/a/c",
+      "com/live2d/graphics3d/shader/A"
+    ],
+    "5.3.03": [
+      "com/live2d/graphics3d/mesh/a/a",
+      "com/live2d/graphics3d/mesh/a/b",
+      "com/live2d/graphics3d/mesh/a/c",
+      "com/live2d/graphics3d/shader/A"
+    ],
+    "5.3.04": [
+      "com/live2d/graphics3d/mesh/a/a",
+      "com/live2d/graphics3d/mesh/a/b",
+      "com/live2d/graphics3d/mesh/a/c",
+      "com/live2d/graphics3d/shader/A"
+    ],
+    "5.3.05": [
+      "com/live2d/graphics3d/mesh/a/a",
+      "com/live2d/graphics3d/mesh/a/b",
+      "com/live2d/graphics3d/mesh/a/c",
+      "com/live2d/graphics3d/shader/A"
+    ]
+  },
+  "values": {
+    "default": {
+      "sizeOwner": "com/live2d/graphics3d/shader/w"
+    },
+    "overrides": {
+      "5.2.00": {
+        "sizeOwner": "com/live2d/graphics3d/shader/y"
+      },
+      "5.2.01": {
+        "sizeOwner": "com/live2d/graphics3d/shader/y"
+      },
+      "5.2.02": {
+        "sizeOwner": "com/live2d/graphics3d/shader/y"
+      },
+      "5.2.03": {
+        "sizeOwner": "com/live2d/graphics3d/shader/y"
+      },
+      "5.3.00": {
+        "sizeOwner": "com/live2d/graphics3d/shader/A"
+      },
+      "5.3.01": {
+        "sizeOwner": "com/live2d/graphics3d/shader/A"
+      },
+      "5.3.02": {
+        "sizeOwner": "com/live2d/graphics3d/shader/A"
+      },
+      "5.3.03": {
+        "sizeOwner": "com/live2d/graphics3d/shader/A"
+      },
+      "5.3.04": {
+        "sizeOwner": "com/live2d/graphics3d/shader/A"
+      },
+      "5.3.05": {
+        "sizeOwner": "com/live2d/graphics3d/shader/A"
+      }
+    }
+  }
+}

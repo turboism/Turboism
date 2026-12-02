@@ -463,7 +463,8 @@ class WarpDeformEditAccelerationTest {
 
             try (WarpDeformEditBridge warpEditBridge = new WarpDeformEditBridge(rewLoader);
                     ModelUpdateSkipBridge skipBridge = new ModelUpdateSkipBridge(updateSkipTarget, rewLoader);
-                    SkippedFrameUploadElisionBridge uploadBridge = new SkippedFrameUploadElisionBridge(rewLoader);
+                    SkippedFrameUploadElisionBridge uploadBridge =
+                            new SkippedFrameUploadElisionBridge(rewLoader, uploadTarget.sizeOwner());
                     WarpGridInterpolationBridge warpGridBridge = WarpGridInterpolationBridge.open(rewLoader);
                     MemoryLeakMitigationBridge memoryBridge = new MemoryLeakMitigationBridge(rewLoader, memoryTarget)) {
                 warpEditBridge.install();
