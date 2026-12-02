@@ -7,6 +7,7 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -25,24 +26,17 @@ import java.util.function.Supplier;
  * <ul>
  *   <li>{@link #CONSULT_PROPERTY} - {@code Function<Object, Object>} receiving the
  *       {@code CExtendedInterpolationExtension} the setup entry was about to rebuild. Returning
- *       {@link Boolean#TRUE} means the bridge already applied the host's own incremental update,
- *       so the forced whole-model form rebuild is skipped.</li>
+ *       {@link Boolean#TRUE} means the bridge verified that extended-interpolation enablement,
+ *       binding structure, curve type, scale, insert-point count, and morph-target structure match
+ *       the extension's retained baseline, then applied {@code updateInterpolatedForms(false)}.</li>
  *   <li>{@link #STATS_PROPERTY} - {@code Supplier<Map<String, Long>>} reporting how often the
  *       incremental path was taken and why the native forced rebuild was kept.</li>
  * </ul>
  *
- * <p>Admission requires an active native-edit intent recorded on the current thread: runtime
- * hierarchy writes, native edit starts and native history transitions mark it. Within that
- * window the bridge delegates to the host's own {@code updateInterpolatedForms(false)}. That
- * method is the authoritative per-form dirty set: it compares every live {@code editVersion}
- * with the extension's retained {@code keyformUpdateMap} using direct host calls, updates only
- * the forms whose versions changed, and performs its own structural rebuild when the binding or
- * morph-target shape changed. Re-implementing that comparison in the bridge required a
- * reflective read of every form; on the 763 MB fixture that scan alone cost about 248 ms, while
- * the host's direct comparison of the same inputs costs a few milliseconds.</p>
- *
- * <p>Any missing member, any thrown error and any unexpected host state falls back to the
- * unmodified forced call, so a bridge failure can only make setup slower, never different.</p>
+ * <p>Admission requires an active native-edit intent recorded on the current thread, an already
+ * enabled and primed extension, and matching binding/morph-target metadata. Any disabled extension,
+ * binding transition, missing member, thrown error, or unexpected host state falls back to the
+ * unmodified forced {@code setupFormStructure} call.</p>
  */
 public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
 
@@ -64,20 +58,49 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
 
     /**
      * How long a recorded native-edit intent keeps admitting the incremental path. Every native
-     * edit start, history transition and runtime hierarchy write refreshes it; the host's own
-     * per-form version comparison remains the actual gate.
+     * edit start, history transition and runtime hierarchy write refreshes it.
      */
     static final long INTENT_WINDOW_NANOS = TimeUnit.SECONDS.toNanos(30);
+
+    private static final String CONTROLLABLE_SOURCE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllableSource";
+    private static final String KEYFORM_GRID_OWNER = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
+    private static final String KEYFORM_BINDING_OWNER = "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource";
+    private static final String EXT_INTERP_TYPE_OWNER =
+            "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType";
+    private static final String MORPH_TARGET_SET_OWNER =
+            "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet";
+    private static final String LINEAR_ENUM_NAME = "LINEAR";
+    private static final int MIN_KEYS_FOR_INSERTION = 2;
+    private static final int MAX_BITMASK_BINDINGS = Long.SIZE;
 
     private static final ThreadLocal<long[]> EDIT_INTENT = ThreadLocal.withInitial(() -> new long[1]);
 
     private final Class<?> extensionType;
+    private final Object linearType;
     private final MethodHandle updateInterpolatedForms;
+    private final MethodHandle isExtendedInterpolationEnabled;
+    private final MethodHandle getOwner;
+    private final MethodHandle getExtendedKeyformGridSource;
+    private final MethodHandle getNormalExtendedKeyforms;
+    private final MethodHandle getMorphTargetExtendedKeyforms;
+    private final MethodHandle getExtendedKeyformMorphTargetSet;
+    private final MethodHandle getOwnerKeyformGridSource;
+    private final MethodHandle getKeyformBindings;
+    private final MethodHandle getParameterGuid;
+    private final MethodHandle getExtendedInterpolationType;
+    private final MethodHandle getExtendedInterpolationScale;
+    private final MethodHandle getInsertPointCount;
+    private final MethodHandle getBindingKeys;
+    private final MethodHandle morphIsEnabled;
+    private final MethodHandle morphNeedsSetup;
 
     private final LongAdder consults = new LongAdder();
     private final LongAdder incremental = new LongAdder();
     private final LongAdder nativeFallbacks = new LongAdder();
     private final LongAdder noIntent = new LongAdder();
+    private final LongAdder notEnabled = new LongAdder();
+    private final LongAdder notPrimed = new LongAdder();
+    private final LongAdder bindingChanged = new LongAdder();
     private final LongAdder hostRebuilds = new LongAdder();
     private final LongAdder failures = new LongAdder();
 
@@ -90,11 +113,54 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     public ExtendedInterpolationSetupBridge(final ClassLoader loader) throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
         extensionType = HostHandles.load(loader, ExtendedInterpolationSetupTarget.EXTENSION);
-        // The reviewed return type of the host's own update is not pinned by the target table, so the
-        // member is discovered by name and exact parameter types and opened through HostHandles.
+        final Class<?> controllableType = HostHandles.load(loader, CONTROLLABLE_SOURCE_OWNER);
+        final Class<?> gridType = HostHandles.load(loader, KEYFORM_GRID_OWNER);
+        final Class<?> bindingType = HostHandles.load(loader, KEYFORM_BINDING_OWNER);
+        final Class<?> extTypeClass = HostHandles.load(loader, EXT_INTERP_TYPE_OWNER);
+        final Class<?> morphSetType = HostHandles.load(loader, MORPH_TARGET_SET_OWNER);
+
+        linearType = extTypeClass.getField(LINEAR_ENUM_NAME).get(null);
+
         final Method update = extensionType.getMethod("updateInterpolatedForms", boolean.class);
         updateInterpolatedForms =
                 HostHandles.virtual(update, MethodType.methodType(boolean.class, Object.class, boolean.class));
+        isExtendedInterpolationEnabled = HostHandles.virtual(
+                extensionType.getMethod("isExtendedInterpolationEnabled"),
+                MethodType.methodType(boolean.class, Object.class));
+        getOwner = HostHandles.virtual(
+                extensionType.getMethod("getOwner"), MethodType.methodType(Object.class, Object.class));
+        getExtendedKeyformGridSource = HostHandles.virtual(
+                extensionType.getMethod("getExtendedKeyformGridSource"),
+                MethodType.methodType(Object.class, Object.class));
+        getNormalExtendedKeyforms = HostHandles.virtual(
+                extensionType.getMethod("getNormalExtendedKeyforms"), MethodType.methodType(List.class, Object.class));
+        getMorphTargetExtendedKeyforms = HostHandles.virtual(
+                extensionType.getMethod("getMorphTargetExtendedKeyforms"),
+                MethodType.methodType(List.class, Object.class));
+        getExtendedKeyformMorphTargetSet = HostHandles.virtual(
+                extensionType.getMethod("getExtendedKeyformMorphTargetSet"),
+                MethodType.methodType(Object.class, Object.class));
+        getOwnerKeyformGridSource = HostHandles.virtual(
+                controllableType.getMethod("getKeyformGridSource"), MethodType.methodType(Object.class, Object.class));
+        getKeyformBindings = HostHandles.virtual(
+                gridType.getMethod("getKeyformBindings"), MethodType.methodType(List.class, Object.class));
+        getParameterGuid = HostHandles.virtual(
+                bindingType.getMethod("getParameterGuid"), MethodType.methodType(Object.class, Object.class));
+        getExtendedInterpolationType = HostHandles.virtual(
+                bindingType.getMethod("getExtendedInterpolationType"),
+                MethodType.methodType(Object.class, Object.class));
+        getExtendedInterpolationScale = HostHandles.virtual(
+                bindingType.getMethod("getExtendedInterpolationScale"),
+                MethodType.methodType(float.class, Object.class));
+        getInsertPointCount = HostHandles.virtual(
+                bindingType.getMethod("getInsertPointCount"), MethodType.methodType(int.class, Object.class));
+        getBindingKeys =
+                HostHandles.virtual(bindingType.getMethod("getKeys"), MethodType.methodType(List.class, Object.class));
+        morphIsEnabled = HostHandles.virtual(
+                morphSetType.getMethod("isExtendedInterpolationEnabled"),
+                MethodType.methodType(boolean.class, Object.class));
+        morphNeedsSetup = HostHandles.virtual(
+                morphSetType.getMethod("isNeedSetupFormStructure"), MethodType.methodType(boolean.class, Object.class));
     }
 
     /** {@return whether the feature is requested for this launch; enabled by default} */
@@ -165,6 +231,9 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         values.put("incremental", incremental.sum());
         values.put("nativeFallbacks", nativeFallbacks.sum());
         values.put("fallback.noIntent", noIntent.sum());
+        values.put("fallback.notEnabled", notEnabled.sum());
+        values.put("fallback.notPrimed", notPrimed.sum());
+        values.put("fallback.bindingChanged", bindingChanged.sum());
         values.put("hostRebuilds", hostRebuilds.sum());
         values.put("failures", failures.sum());
         return Collections.unmodifiableMap(values);
@@ -185,8 +254,24 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
             return Boolean.FALSE;
         }
         try {
-            // This is the host's own dirty-set-driven update: live edit versions against the
-            // retained keyformUpdateMap, plus its own binding and morph-target structure check.
+            // Disabled extensions must run native setupFormStructure so newly enabled bindings activate.
+            if (!(boolean) isExtendedInterpolationEnabled.invokeExact(extension)) {
+                notEnabled.increment();
+                nativeFallbacks.increment();
+                return Boolean.FALSE;
+            }
+            final Object owner = (Object) getOwner.invokeExact(extension);
+            final Object rebuiltGrid = (Object) getExtendedKeyformGridSource.invokeExact(extension);
+            if (owner == null || rebuiltGrid == null || !hasPrimedKeyforms(extension)) {
+                notPrimed.increment();
+                nativeFallbacks.increment();
+                return Boolean.FALSE;
+            }
+            if (!structureUnchanged(extension, owner, rebuiltGrid)) {
+                bindingChanged.increment();
+                nativeFallbacks.increment();
+                return Boolean.FALSE;
+            }
             final boolean rebuilt = (boolean) updateInterpolatedForms.invokeExact(extension, false);
             if (rebuilt) hostRebuilds.increment();
             incremental.increment();
@@ -197,5 +282,154 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
             nativeFallbacks.increment();
             return Boolean.FALSE;
         }
+    }
+
+    private boolean hasPrimedKeyforms(final Object extension) throws Throwable {
+        final List<?> normal = (List<?>) getNormalExtendedKeyforms.invokeExact(extension);
+        if (normal != null && !normal.isEmpty()) {
+            return true;
+        }
+        final List<?> morph = (List<?>) getMorphTargetExtendedKeyforms.invokeExact(extension);
+        return morph != null && !morph.isEmpty();
+    }
+
+    private boolean structureUnchanged(final Object extension, final Object owner, final Object rebuiltGrid)
+            throws Throwable {
+        final Object ownerGrid = (Object) getOwnerKeyformGridSource.invokeExact(owner);
+        final Object morphTargets = (Object) getExtendedKeyformMorphTargetSet.invokeExact(extension);
+        if (ownerGrid == null || morphTargets == null) {
+            return false;
+        }
+        if ((boolean) morphNeedsSetup.invokeExact(morphTargets)) {
+            return false;
+        }
+        final List<?> ownerBindings = (List<?>) getKeyformBindings.invokeExact(ownerGrid);
+        final List<?> rebuiltBindings = (List<?>) getKeyformBindings.invokeExact(rebuiltGrid);
+        if (ownerBindings == null || rebuiltBindings == null) {
+            return false;
+        }
+        final int count = ownerBindings.size();
+        if (count != rebuiltBindings.size() || count > MAX_BITMASK_BINDINGS) {
+            return false;
+        }
+        long matchedMask = 0L;
+        boolean anyExtendedBinding = false;
+        for (int i = 0; i < count; i++) {
+            final Object ownerBinding = ownerBindings.get(i);
+            if (ownerBinding == null) {
+                return false;
+            }
+            final Object ownerGuid = (Object) getParameterGuid.invokeExact(ownerBinding);
+            final Object ownerType = (Object) getExtendedInterpolationType.invokeExact(ownerBinding);
+            if (ownerGuid == null || ownerType == null) {
+                return false;
+            }
+            final boolean isExtended = ownerType != linearType;
+            if (isExtended) {
+                anyExtendedBinding = true;
+            }
+            final float ownerScale = (float) getExtendedInterpolationScale.invokeExact(ownerBinding);
+            final int ownerInsertPoints = (int) getInsertPointCount.invokeExact(ownerBinding);
+            final List<?> ownerKeys = (List<?>) getBindingKeys.invokeExact(ownerBinding);
+            if (ownerKeys == null) {
+                return false;
+            }
+            final int matchIndex = findMatchingRebuiltBinding(
+                    rebuiltBindings,
+                    matchedMask,
+                    i,
+                    ownerGuid,
+                    ownerType,
+                    isExtended,
+                    ownerScale,
+                    ownerInsertPoints,
+                    ownerKeys.size());
+            if (matchIndex < 0) {
+                return false;
+            }
+            matchedMask |= 1L << matchIndex;
+        }
+        return anyExtendedBinding || (boolean) morphIsEnabled.invokeExact(morphTargets);
+    }
+
+    private int findMatchingRebuiltBinding(
+            final List<?> rebuiltBindings,
+            final long matchedMask,
+            final int preferredIndex,
+            final Object ownerGuid,
+            final Object ownerType,
+            final boolean isExtended,
+            final float ownerScale,
+            final int ownerInsertPoints,
+            final int ownerKeyCount)
+            throws Throwable {
+        if ((matchedMask & (1L << preferredIndex)) == 0L
+                && bindingMatches(
+                        rebuiltBindings.get(preferredIndex),
+                        ownerGuid,
+                        ownerType,
+                        isExtended,
+                        ownerScale,
+                        ownerInsertPoints,
+                        ownerKeyCount)) {
+            return preferredIndex;
+        }
+        final int count = rebuiltBindings.size();
+        for (int j = 0; j < count; j++) {
+            if (j == preferredIndex || (matchedMask & (1L << j)) != 0L) {
+                continue;
+            }
+            if (bindingMatches(
+                    rebuiltBindings.get(j),
+                    ownerGuid,
+                    ownerType,
+                    isExtended,
+                    ownerScale,
+                    ownerInsertPoints,
+                    ownerKeyCount)) {
+                return j;
+            }
+        }
+        return -1;
+    }
+
+    private boolean bindingMatches(
+            final Object rebuiltBinding,
+            final Object ownerGuid,
+            final Object ownerType,
+            final boolean isExtended,
+            final float ownerScale,
+            final int ownerInsertPoints,
+            final int ownerKeyCount)
+            throws Throwable {
+        if (rebuiltBinding == null) {
+            return false;
+        }
+        final Object rebuiltGuid = (Object) getParameterGuid.invokeExact(rebuiltBinding);
+        if (!Objects.equals(ownerGuid, rebuiltGuid)) {
+            return false;
+        }
+        final Object rebuiltType = (Object) getExtendedInterpolationType.invokeExact(rebuiltBinding);
+        if (ownerType != rebuiltType) {
+            return false;
+        }
+        final List<?> rebuiltKeys = (List<?>) getBindingKeys.invokeExact(rebuiltBinding);
+        if (rebuiltKeys == null) {
+            return false;
+        }
+        if (!isExtended) {
+            return rebuiltKeys.size() == ownerKeyCount;
+        }
+        final float rebuiltScale = (float) getExtendedInterpolationScale.invokeExact(rebuiltBinding);
+        if (Float.floatToRawIntBits(ownerScale) != Float.floatToRawIntBits(rebuiltScale)) {
+            return false;
+        }
+        final int rebuiltInsertPoints = (int) getInsertPointCount.invokeExact(rebuiltBinding);
+        if (ownerInsertPoints != rebuiltInsertPoints) {
+            return false;
+        }
+        final int effectiveInsert = ownerKeyCount <= MIN_KEYS_FOR_INSERTION ? 0 : ownerInsertPoints;
+        final int expectedRebuiltKeys = (ownerKeyCount - 1) * effectiveInsert + ownerKeyCount;
+        return rebuiltKeys.size() == expectedRebuiltKeys;
     }
 }

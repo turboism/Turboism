@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.objectweb.asm.Opcodes.*;
 
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,13 @@ import org.objectweb.asm.MethodVisitor;
 final class ExtendedInterpolationSetupBridgeTest {
 
     private static final String EXTENSION = ExtendedInterpolationSetupTarget.EXTENSION;
+    private static final String CONTROLLABLE = "com/live2d/cubism/doc/model/ACParameterControllableSource";
+    private static final String GRID = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
+    private static final String BINDING = "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource";
+    private static final String EXT_TYPE =
+            "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType";
+    private static final String MORPH_SET =
+            "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet";
 
     private FixtureLoader loader;
     private ExtendedInterpolationSetupBridge bridge;
@@ -41,9 +49,15 @@ final class ExtendedInterpolationSetupBridgeTest {
     }
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         loader = new FixtureLoader();
+        loader.define(EXT_TYPE, fixtureExtType());
+        loader.define(BINDING, fixtureBinding());
+        loader.define(GRID, fixtureGrid());
+        loader.define(CONTROLLABLE, fixtureControllable());
+        loader.define(MORPH_SET, fixtureMorphSet());
         loader.define(EXTENSION, fixtureExtension());
+        seedHealthyFixtureState();
         bridge = newBridge();
         bridge.install();
     }
@@ -77,6 +91,33 @@ final class ExtendedInterpolationSetupBridgeTest {
         System.setProperty(ExtendedInterpolationSetupBridge.GENERAL_INCREMENTAL_PROPERTY, "true");
         assertEquals(Boolean.TRUE, consult(currentExtension()));
         assertEquals(1, updates());
+    }
+
+    @Test
+    void disabledExtensionFallsBackToForcedRebuild() throws Exception {
+        loader.setStatic(EXTENSION, "enabledFlag", Boolean.FALSE);
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+        assertEquals(Boolean.FALSE, consult(currentExtension()));
+        assertEquals(0, updates());
+        assertEquals(1L, bridge.snapshot().get("fallback.notEnabled"));
+    }
+
+    @Test
+    void bindingCurveTypeOrScaleChangeFallsBackToForcedRebuild() throws Exception {
+        final Object sns = loader.getStatic(EXT_TYPE, "SNS_CURVE");
+        final Object ownerBinding = newBinding("p1", sns, 1.0f, 1, List.of(-1.0f, 0.0f, 1.0f));
+        loader.setStatic(CONTROLLABLE, "grid", newGrid(List.of(ownerBinding)));
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+        assertEquals(Boolean.FALSE, consult(currentExtension()));
+        assertEquals(0, updates());
+        assertEquals(1L, bridge.snapshot().get("fallback.bindingChanged"));
+
+        final Object ellipse = loader.getStatic(EXT_TYPE, "ELLIPSE");
+        final Object rescaledBinding = newBinding("p1", ellipse, 0.5f, 1, List.of(-1.0f, 0.0f, 1.0f));
+        loader.setStatic(CONTROLLABLE, "grid", newGrid(List.of(rescaledBinding)));
+        assertEquals(Boolean.FALSE, consult(currentExtension()));
+        assertEquals(0, updates());
+        assertEquals(2L, bridge.snapshot().get("fallback.bindingChanged"));
     }
 
     @Test
@@ -127,6 +168,42 @@ final class ExtendedInterpolationSetupBridgeTest {
         assertEquals(null, System.getProperties().get(ExtendedInterpolationSetupBridge.STATS_PROPERTY));
     }
 
+    private void seedHealthyFixtureState() throws Exception {
+        final Object ellipse = loader.getStatic(EXT_TYPE, "ELLIPSE");
+        final Object ownerBinding = newBinding("p1", ellipse, 1.0f, 1, List.of(-1.0f, 0.0f, 1.0f));
+        final Object rebuiltBinding = newBinding("p1", ellipse, 1.0f, 1, List.of(-1.0f, -0.5f, 0.0f, 0.5f, 1.0f));
+        final Object ownerGrid = newGrid(List.of(ownerBinding));
+        final Object rebuiltGrid = newGrid(List.of(rebuiltBinding));
+        final Object owner = loader.type(CONTROLLABLE).getDeclaredConstructor().newInstance();
+        final Object morph = loader.type(MORPH_SET).getDeclaredConstructor().newInstance();
+        loader.setStatic(CONTROLLABLE, "grid", ownerGrid);
+        loader.setStatic(EXTENSION, "enabledFlag", Boolean.TRUE);
+        loader.setStatic(EXTENSION, "ownerObj", owner);
+        loader.setStatic(EXTENSION, "rebuiltGridObj", rebuiltGrid);
+        loader.setStatic(EXTENSION, "normalForms", List.of(new Object()));
+        loader.setStatic(EXTENSION, "morphForms", List.of());
+        loader.setStatic(EXTENSION, "morphSetObj", morph);
+    }
+
+    private Object newGrid(final List<?> bindings) throws Exception {
+        final Object grid = loader.type(GRID).getDeclaredConstructor().newInstance();
+        loader.type(GRID).getField("bindings").set(grid, bindings);
+        return grid;
+    }
+
+    private Object newBinding(
+            final Object guid, final Object type, final float scale, final int insertPoints, final List<?> keys)
+            throws Exception {
+        final Class<?> cls = loader.type(BINDING);
+        final Object binding = cls.getDeclaredConstructor().newInstance();
+        cls.getField("guid").set(binding, guid);
+        cls.getField("type").set(binding, type);
+        cls.getField("scale").setFloat(binding, scale);
+        cls.getField("insertPoints").setInt(binding, insertPoints);
+        cls.getField("keys").set(binding, keys);
+        return binding;
+    }
+
     private ExtendedInterpolationSetupBridge newBridge() {
         try {
             return new ExtendedInterpolationSetupBridge(loader);
@@ -157,7 +234,120 @@ final class ExtendedInterpolationSetupBridgeTest {
         return new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
     }
 
-    /** Minimal extension fixture exposing the reviewed incremental entry and its counters. */
+    private static void emitDefaultCtor(final ClassWriter writer) {
+        final MethodVisitor init = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+    }
+
+    private static void emitStaticGetter(
+            final ClassWriter writer, final String owner, final String method, final String field, final String desc) {
+        final MethodVisitor mv = writer.visitMethod(ACC_PUBLIC, method, "()" + desc, null, null);
+        mv.visitCode();
+        mv.visitFieldInsn(GETSTATIC, owner, field, desc);
+        mv.visitInsn(returnOpcode(desc));
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
+    private static void emitFieldGetter(
+            final ClassWriter writer, final String owner, final String method, final String field, final String desc) {
+        final MethodVisitor mv = writer.visitMethod(ACC_PUBLIC, method, "()" + desc, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, owner, field, desc);
+        mv.visitInsn(returnOpcode(desc));
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
+    private static int returnOpcode(final String desc) {
+        return switch (desc) {
+            case "Z", "I" -> IRETURN;
+            case "F" -> FRETURN;
+            default -> ARETURN;
+        };
+    }
+
+    private static byte[] fixtureExtType() {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, EXT_TYPE, null, "java/lang/Object", null);
+        for (final String name : new String[] {"LINEAR", "ELLIPSE", "SNS_CURVE"}) {
+            writer.visitField(ACC_PUBLIC | ACC_STATIC | ACC_FINAL, name, "Ljava/lang/Object;", null, null)
+                    .visitEnd();
+        }
+        emitDefaultCtor(writer);
+        final MethodVisitor clinit = writer.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
+        clinit.visitCode();
+        for (final String name : new String[] {"LINEAR", "ELLIPSE", "SNS_CURVE"}) {
+            clinit.visitLdcInsn(name);
+            clinit.visitFieldInsn(PUTSTATIC, EXT_TYPE, name, "Ljava/lang/Object;");
+        }
+        clinit.visitInsn(RETURN);
+        clinit.visitMaxs(0, 0);
+        clinit.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] fixtureBinding() {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, BINDING, null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC, "guid", "Ljava/lang/Object;", null, null).visitEnd();
+        writer.visitField(ACC_PUBLIC, "type", "Ljava/lang/Object;", null, null).visitEnd();
+        writer.visitField(ACC_PUBLIC, "scale", "F", null, null).visitEnd();
+        writer.visitField(ACC_PUBLIC, "insertPoints", "I", null, null).visitEnd();
+        writer.visitField(ACC_PUBLIC, "keys", "Ljava/util/List;", null, null).visitEnd();
+        emitDefaultCtor(writer);
+        emitFieldGetter(writer, BINDING, "getParameterGuid", "guid", "Ljava/lang/Object;");
+        emitFieldGetter(writer, BINDING, "getExtendedInterpolationType", "type", "Ljava/lang/Object;");
+        emitFieldGetter(writer, BINDING, "getExtendedInterpolationScale", "scale", "F");
+        emitFieldGetter(writer, BINDING, "getInsertPointCount", "insertPoints", "I");
+        emitFieldGetter(writer, BINDING, "getKeys", "keys", "Ljava/util/List;");
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] fixtureGrid() {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, GRID, null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC, "bindings", "Ljava/util/List;", null, null)
+                .visitEnd();
+        emitDefaultCtor(writer);
+        emitFieldGetter(writer, GRID, "getKeyformBindings", "bindings", "Ljava/util/List;");
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] fixtureControllable() {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, CONTROLLABLE, null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "grid", "Ljava/lang/Object;", null, null)
+                .visitEnd();
+        emitDefaultCtor(writer);
+        emitStaticGetter(writer, CONTROLLABLE, "getKeyformGridSource", "grid", "Ljava/lang/Object;");
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] fixtureMorphSet() {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, MORPH_SET, null, "java/lang/Object", null);
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "enabled", "Z", null, null).visitEnd();
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "needsSetup", "Z", null, null)
+                .visitEnd();
+        emitDefaultCtor(writer);
+        emitStaticGetter(writer, MORPH_SET, "isExtendedInterpolationEnabled", "enabled", "Z");
+        emitStaticGetter(writer, MORPH_SET, "isNeedSetupFormStructure", "needsSetup", "Z");
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** Minimal extension fixture exposing the reviewed incremental entry and parity getters. */
     private static byte[] fixtureExtension() {
         final ClassWriter writer = writer();
         writer.visit(V17, ACC_PUBLIC | ACC_FINAL, EXTENSION, null, "java/lang/Object", null);
@@ -166,14 +356,26 @@ final class ExtendedInterpolationSetupBridgeTest {
         writer.visitField(ACC_PUBLIC | ACC_STATIC, "rebuilds", "Z", null, null).visitEnd();
         writer.visitField(ACC_PUBLIC | ACC_STATIC, "throwsOnUpdate", "Z", null, null)
                 .visitEnd();
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "enabledFlag", "Z", null, null)
+                .visitEnd();
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "ownerObj", "Ljava/lang/Object;", null, null)
+                .visitEnd();
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "rebuiltGridObj", "Ljava/lang/Object;", null, null)
+                .visitEnd();
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "normalForms", "Ljava/util/List;", null, null)
+                .visitEnd();
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "morphForms", "Ljava/util/List;", null, null)
+                .visitEnd();
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "morphSetObj", "Ljava/lang/Object;", null, null)
+                .visitEnd();
 
-        final MethodVisitor init = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
-        init.visitCode();
-        init.visitVarInsn(ALOAD, 0);
-        init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
-        init.visitInsn(RETURN);
-        init.visitMaxs(0, 0);
-        init.visitEnd();
+        emitDefaultCtor(writer);
+        emitStaticGetter(writer, EXTENSION, "isExtendedInterpolationEnabled", "enabledFlag", "Z");
+        emitStaticGetter(writer, EXTENSION, "getOwner", "ownerObj", "Ljava/lang/Object;");
+        emitStaticGetter(writer, EXTENSION, "getExtendedKeyformGridSource", "rebuiltGridObj", "Ljava/lang/Object;");
+        emitStaticGetter(writer, EXTENSION, "getNormalExtendedKeyforms", "normalForms", "Ljava/util/List;");
+        emitStaticGetter(writer, EXTENSION, "getMorphTargetExtendedKeyforms", "morphForms", "Ljava/util/List;");
+        emitStaticGetter(writer, EXTENSION, "getExtendedKeyformMorphTargetSet", "morphSetObj", "Ljava/lang/Object;");
 
         final MethodVisitor update = writer.visitMethod(ACC_PUBLIC, "updateInterpolatedForms", "(Z)Z", null, null);
         update.visitCode();
