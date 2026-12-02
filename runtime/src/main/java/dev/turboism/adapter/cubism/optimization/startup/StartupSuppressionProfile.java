@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.startup;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -21,11 +20,23 @@ record StartupSuppressionProfile(
     private static final String TARGET_OWNER = "com/live2d/cubism/CECubismEditorApp";
     private static final String APP_CONTROLLER_OWNER = "com/live2d/cubism/CEAppCtrl";
     private static final String STARTUP_DESCRIPTOR = "([Ljava/lang/String;)V";
-    private static final String SPLASH_Y_DESCRIPTOR = "()Lcom/live2d/ui/window/Y;";
-    private static final String SPLASH_X_DESCRIPTOR = "()Lcom/live2d/ui/window/X;";
-    private static final String SPLASH_V_DESCRIPTOR = "()Lcom/live2d/ui/window/V;";
+    private static final String STARTUP_METHOD = "a";
+    private static final String UPDATE_CHECK_CALL_DESCRIPTOR = "()V";
+
+    /** Target-class table stating the reviewed suppression shape of every release. */
+    private static final String TABLE = "startup-suppression";
+
+    /** Table value id naming the splash-factory accessor on the editor application. */
+    private static final String SPLASH_METHOD_VALUE = "splashMethod";
+
+    /** Table value id naming the descriptor of the splash-factory accessor. */
+    private static final String SPLASH_DESCRIPTOR_VALUE = "splashDescriptor";
+
+    /** Table flag id reporting whether the startup entry invokes the information dialog. */
+    private static final String INFORMATION_CALL_FLAG = "informationCall";
+
     private static final MethodSelector UPDATE_CHECK_CALL =
-            new MethodSelector(APP_CONTROLLER_OWNER, "command_checkUpdate", "()V");
+            new MethodSelector(APP_CONTROLLER_OWNER, "command_checkUpdate", UPDATE_CHECK_CALL_DESCRIPTOR);
 
     /**
      * Canonical {@code CEAppCtrl.showInformation()V} target, present on every reviewed
@@ -55,23 +66,31 @@ record StartupSuppressionProfile(
      * carrying the artifact's own observed digest — never a reviewed digest — so
      * downstream evidence stays honest for repackaged hosts. Callers must still
      * verify {@link #targetClasses()} entries against the actual artifact.
+     *
+     * <p>The {@code startup-suppression} table states the splash-factory selector and whether the
+     * startup entry invokes the information dialog, so a newly reviewed host is admitted by data
+     * alone.</p>
      */
     static Optional<StartupSuppressionProfile> forReviewedVersion(
             final String version, final HostArtifactDigest observedArtifact) {
         Objects.requireNonNull(version, "version");
         Objects.requireNonNull(observedArtifact, "observedArtifact");
-        final SuppressionShape shape = SHAPES.get(version);
-        if (shape == null) {
+        if (!reviewedCubismVersions().contains(version)) {
             return Optional.empty();
         }
         return Optional.of(new StartupSuppressionProfile(
                 version,
                 observedArtifact,
                 TARGET_OWNER,
-                new MethodSelector(TARGET_OWNER, "a", STARTUP_DESCRIPTOR),
+                new MethodSelector(TARGET_OWNER, STARTUP_METHOD, STARTUP_DESCRIPTOR),
                 UPDATE_CHECK_CALL,
-                shape.informationCall() ? Optional.of(INFORMATION_CALL) : Optional.empty(),
-                new MethodSelector(TARGET_OWNER, shape.splashName(), shape.splashDescriptor())));
+                TargetClassTable.flag(TABLE, version, INFORMATION_CALL_FLAG)
+                        ? Optional.of(INFORMATION_CALL)
+                        : Optional.empty(),
+                new MethodSelector(
+                        TARGET_OWNER,
+                        TargetClassTable.value(TABLE, version, SPLASH_METHOD_VALUE),
+                        TargetClassTable.value(TABLE, version, SPLASH_DESCRIPTOR_VALUE))));
     }
 
     /**
@@ -85,42 +104,10 @@ record StartupSuppressionProfile(
 
     /** The reviewed Cubism versions carrying an admitted suppression profile. */
     static java.util.Set<String> reviewedCubismVersions() {
-        return SHAPES.keySet();
+        return TargetClassTable.load(TABLE).keySet();
     }
 
-    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load("startup-suppression");
-
-    /**
-     * The reviewed suppression shape per admitted generation: the splash-factory
-     * selector and whether the startup entry invokes {@code CEAppCtrl.showInformation}.
-     * Every tuple is the VERIFIED_STATIC contract of
-     * {@code build/generated/verification/cubism-<version>-startup-suppression.json};
-     * the startup entry {@code a([Ljava/lang/String;)V} and the update-check call
-     * {@code CEAppCtrl.command_checkUpdate()V} are identical on all reviewed
-     * generations. On 5.0.x the startup entry never invokes an information
-     * dialog (CEAppCtrl has no such member), so those generations carry no
-     * information selector and the skip is vacuously satisfied.
-     */
-    private static final Map<String, SuppressionShape> SHAPES = java.util.stream.Stream.of(
-                    Map.entry(
-                            ReviewedVersions.between("5.0.00", "5.0.02"),
-                            new SuppressionShape("c", SPLASH_Y_DESCRIPTOR, false)),
-                    Map.entry(
-                            ReviewedVersions.between("5.0.03", "5.0.06"),
-                            new SuppressionShape("e", SPLASH_X_DESCRIPTOR, false)),
-                    Map.entry(
-                            ReviewedVersions.between("5.1.00", "5.2.03"),
-                            new SuppressionShape("e", SPLASH_X_DESCRIPTOR, true)),
-                    Map.entry(ReviewedVersions.since("5.3.00"), new SuppressionShape("e", SPLASH_V_DESCRIPTOR, true)))
-            .flatMap(entry -> entry.getKey().stream().map(version -> Map.entry(version, entry.getValue())))
-            .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
-
-    private record SuppressionShape(String splashName, String splashDescriptor, boolean informationCall) {
-        private SuppressionShape {
-            Objects.requireNonNull(splashName, "splashName");
-            Objects.requireNonNull(splashDescriptor, "splashDescriptor");
-        }
-    }
+    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load(TABLE);
 
     record MethodSelector(String owner, String name, String descriptor) {
         MethodSelector {

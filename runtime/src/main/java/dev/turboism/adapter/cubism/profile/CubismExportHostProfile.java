@@ -12,8 +12,6 @@ public final class CubismExportHostProfile {
     public static final String SETTINGS_DIALOG_SETTING_DATA =
             "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData";
     public static final String SETTINGS_MODEL_SOURCE = "com/live2d/cubism/doc/model/CModelSource";
-    public static final String SETTINGS_WINDOW_PANEL_5_2 = "com/live2d/ui/window/X";
-    public static final String SETTINGS_WINDOW_PANEL_5_3 = "com/live2d/ui/window/V";
     public static final String SETTINGS_WINDOW_BASE = "com/live2d/ui/window/y";
     public static final String CHOOSER_EXPORTER = "com/live2d/cubism/doc/model/exporter/b";
     public static final Set<String> STANDARD_EXTENSION_CLASSES = Set.of(

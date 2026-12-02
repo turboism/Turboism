@@ -1,0 +1,232 @@
+{
+  "default": [
+    "com/live2d/cubism/view/palette/parameter/m",
+    "com/live2d/cubism/doc/model/morphTarget/Y$f",
+    "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+    "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+  ],
+  "overrides": {
+    "5.0.00": [
+      "com/live2d/cubism/view/palette/parameter/k",
+      "com/live2d/cubism/doc/model/morphTarget/Y$f",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.0.01": [
+      "com/live2d/cubism/view/palette/parameter/k",
+      "com/live2d/cubism/doc/model/morphTarget/Y$f",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.0.02": [
+      "com/live2d/cubism/view/palette/parameter/k",
+      "com/live2d/cubism/doc/model/morphTarget/Y$f",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.2.00": [
+      "com/live2d/cubism/view/palette/parameter/s",
+      "com/live2d/cubism/doc/model/morphTarget/Y$f",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.2.01": [
+      "com/live2d/cubism/view/palette/parameter/s",
+      "com/live2d/cubism/doc/model/morphTarget/Y$f",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.2.02": [
+      "com/live2d/cubism/view/palette/parameter/s",
+      "com/live2d/cubism/doc/model/morphTarget/Y$f",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.2.03": [
+      "com/live2d/cubism/view/palette/parameter/s",
+      "com/live2d/cubism/doc/model/morphTarget/Y$f",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.3.00": [
+      "com/live2d/cubism/view/palette/parameter/s",
+      "com/live2d/cubism/doc/model/morphTarget/ab$h",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.3.01": [
+      "com/live2d/cubism/view/palette/parameter/s",
+      "com/live2d/cubism/doc/model/morphTarget/ab$h",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.3.02": [
+      "com/live2d/cubism/view/palette/parameter/s",
+      "com/live2d/cubism/doc/model/morphTarget/ab$h",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.3.03": [
+      "com/live2d/cubism/view/palette/parameter/s",
+      "com/live2d/cubism/doc/model/morphTarget/ab$h",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.3.04": [
+      "com/live2d/cubism/view/palette/parameter/s",
+      "com/live2d/cubism/doc/model/morphTarget/ag$h",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ],
+    "5.3.05": [
+      "com/live2d/cubism/view/palette/parameter/s",
+      "com/live2d/cubism/doc/model/morphTarget/ag$h",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    ]
+  },
+  "values": {
+    "default": {
+      "controllerOwner": "com/live2d/cubism/view/palette/parameter/s",
+      "highlightField": "y",
+      "showKeyformsMethod": "o",
+      "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/ag$h",
+      "legacyMorphBind": "false"
+    },
+    "overrides": {
+      "5.0.00": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/k",
+        "highlightField": "z",
+        "showKeyformsMethod": "q",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "true"
+      },
+      "5.0.01": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/k",
+        "highlightField": "z",
+        "showKeyformsMethod": "q",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.0.02": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/k",
+        "highlightField": "z",
+        "showKeyformsMethod": "q",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.0.03": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/m",
+        "highlightField": "z",
+        "showKeyformsMethod": "q",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.0.04": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/m",
+        "highlightField": "z",
+        "showKeyformsMethod": "q",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.0.05": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/m",
+        "highlightField": "z",
+        "showKeyformsMethod": "q",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.0.06": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/m",
+        "highlightField": "z",
+        "showKeyformsMethod": "q",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.1.00": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/m",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.1.01": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/m",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.1.02": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/m",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.1.03": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/m",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.2.00": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/s",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.2.01": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/s",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.2.02": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/s",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.2.03": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/s",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "legacyMorphBind": "false"
+      },
+      "5.3.00": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/s",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/ab$h",
+        "legacyMorphBind": "false"
+      },
+      "5.3.01": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/s",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/ab$h",
+        "legacyMorphBind": "false"
+      },
+      "5.3.02": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/s",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/ab$h",
+        "legacyMorphBind": "false"
+      },
+      "5.3.03": {
+        "controllerOwner": "com/live2d/cubism/view/palette/parameter/s",
+        "highlightField": "y",
+        "showKeyformsMethod": "o",
+        "morphRowInfoOwner": "com/live2d/cubism/doc/model/morphTarget/ab$h",
+        "legacyMorphBind": "false"
+      }
+    }
+  }
+}

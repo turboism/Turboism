@@ -137,6 +137,40 @@ class ParameterRowRepaintArtifactTest {
         assertTrue(rewritten > 0, "no reviewed exact artifact found under " + root);
     }
 
+    /**
+     * Pins the reviewed palette contract of every release.
+     *
+     * <p>javap on every reviewed jar shows the palette controller growing from {@code k} through
+     * {@code m} to {@code s}, the selected-row highlight record moving from {@code z} to
+     * {@code y}, the keyform accessor from {@code q} to {@code o}, and the morph-target row
+     * collector from {@code Y$f} to {@code ab$h} to {@code ag$h}. Only 5.0.00 mutates a morph
+     * target through {@code bind(CParameterGuid, Float, ACForm)}.</p>
+     */
+    @Test
+    void everyReviewedReleaseResolvesItsReviewedPaletteContract() {
+        int resolved = 0;
+        for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
+            final var maybeVersion = ReviewedHostArtifacts.cubismVersionOf(artifact);
+            if (maybeVersion.isEmpty()) {
+                continue;
+            }
+            final String version = maybeVersion.get();
+            final ParameterRowRepaintTarget target =
+                    ParameterRowRepaintTarget.of(artifact).orElseThrow();
+
+            assertEquals(version, target.version());
+            assertEquals(expectedControllerOwner(version), target.controllerOwner(), version);
+            assertEquals(expectedHighlightField(version), target.highlightField(), version);
+            assertEquals(expectedShowKeyformsMethod(version), target.showKeyformsMethod(), version);
+            assertEquals(expectedMorphRowInfoOwner(version), target.morphRowInfoOwner(), version);
+            assertEquals("5.0.00".equals(version), target.usesLegacyMorphTargetBind(), version);
+            assertTrue(target.rewrittenOwners().contains(target.controllerOwner()), version);
+            assertTrue(target.rewrittenOwners().contains(target.morphRowInfoOwner()), version);
+            resolved++;
+        }
+        assertTrue(resolved > 0, "no reviewed Cubism version carried a palette contract");
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void incrementalGuardElidesUnchangedRowsAndDetectsEveryVisualChange() throws Exception {
@@ -924,6 +958,30 @@ class ParameterRowRepaintArtifactTest {
     private static ProtectionDomain domain(final Path artifact) throws Exception {
         return new ProtectionDomain(
                 new CodeSource(artifact.toUri().toURL(), (java.security.cert.Certificate[]) null), null);
+    }
+
+    private static String expectedControllerOwner(final String version) {
+        final String palette = "com/live2d/cubism/view/palette/parameter/";
+        if (version.compareTo("5.0.03") < 0) {
+            return palette + "k";
+        }
+        return version.compareTo("5.2.00") < 0 ? palette + "m" : palette + "s";
+    }
+
+    private static String expectedHighlightField(final String version) {
+        return version.compareTo("5.1.00") < 0 ? "z" : "y";
+    }
+
+    private static String expectedShowKeyformsMethod(final String version) {
+        return version.compareTo("5.1.00") < 0 ? "q" : "o";
+    }
+
+    private static String expectedMorphRowInfoOwner(final String version) {
+        final String morphTarget = "com/live2d/cubism/doc/model/morphTarget/";
+        if (version.compareTo("5.3.00") < 0) {
+            return morphTarget + "Y$f";
+        }
+        return version.compareTo("5.3.04") < 0 ? morphTarget + "ab$h" : morphTarget + "ag$h";
     }
 
     private static Path referenceRoot() {

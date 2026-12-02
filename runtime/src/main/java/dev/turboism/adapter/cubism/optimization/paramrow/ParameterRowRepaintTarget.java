@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
-import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -31,13 +31,23 @@ public record ParameterRowRepaintTarget(
     public static final String MORPH_ROW_INFO_DESCRIPTOR =
             "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/type/CParameterGuid;)V";
 
-    private static final String MORPH_ROW_INFO_LEGACY_OWNER = "com/live2d/cubism/doc/model/morphTarget/Y$f";
-    private static final String MORPH_ROW_INFO_MID_OWNER = "com/live2d/cubism/doc/model/morphTarget/ab$h";
-    private static final String MORPH_ROW_INFO_MODERN_OWNER = "com/live2d/cubism/doc/model/morphTarget/ag$h";
+    /** Target-class table carrying every version-varying selector of this family. */
+    private static final String TABLE = "parameter-row-repaint";
 
-    private static final Set<String> LEGACY_MORPH_INFO_VERSIONS = ReviewedVersions.between("5.0.00", "5.2.03");
-    private static final Set<String> MID_MORPH_INFO_VERSIONS = ReviewedVersions.between("5.3.00", "5.3.03");
-    private static final Set<String> LEGACY_MORPH_BIND_VERSIONS = ReviewedVersions.between("5.0.00", "5.0.00");
+    /** Table value id naming the palette controller owner. */
+    private static final String CONTROLLER_OWNER_VALUE = "controllerOwner";
+
+    /** Table value id naming the controller field holding the selected-row highlight record. */
+    private static final String HIGHLIGHT_FIELD_VALUE = "highlightField";
+
+    /** Table value id naming the controller keyform-visibility method. */
+    private static final String SHOW_KEYFORMS_METHOD_VALUE = "showKeyformsMethod";
+
+    /** Table value id naming the morph-target parameter-row collector owner. */
+    private static final String MORPH_ROW_INFO_OWNER_VALUE = "morphRowInfoOwner";
+
+    /** Table flag id reporting whether the morph target still mutates through {@code bind(...)}. */
+    private static final String LEGACY_MORPH_BIND_FLAG = "legacyMorphBind";
 
     private static final int CONTROLLER_SITES = 3;
     private static final int MORPH_INFO_SITES = 1;
@@ -48,22 +58,9 @@ public record ParameterRowRepaintTarget(
     /** Explicit system-property switch overriding the derived preference. */
     public static final String ENABLE_PROPERTY = "turboism.optimization.parameterRowRepaint";
 
-    /** All reviewed Cubism 5.0.00 through 5.3.04 versions carrying the palette controller. */
-    public static final Set<String> SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
-
-    private static final Set<String> LINE_5_0_EARLY = ReviewedVersions.between("5.0.00", "5.0.02");
-    private static final Set<String> LINE_5_0_LATE = ReviewedVersions.between("5.0.03", "5.0.06");
-    private static final Set<String> LINE_5_1 = ReviewedVersions.line("5.1");
-
-    private static final String CONTROLLER_OWNER_5_0_EARLY = "com/live2d/cubism/view/palette/parameter/k";
-    private static final String CONTROLLER_OWNER_5_0_TO_5_1 = "com/live2d/cubism/view/palette/parameter/m";
-    private static final String CONTROLLER_OWNER_5_2_PLUS = "com/live2d/cubism/view/palette/parameter/s";
-
-    private static final String HIGHLIGHT_FIELD_5_0 = "z";
-    private static final String HIGHLIGHT_FIELD_5_1_PLUS = "y";
-
-    private static final String SHOW_KEYFORMS_METHOD_5_0 = "q";
-    private static final String SHOW_KEYFORMS_METHOD_5_1_PLUS = "o";
+    /** Reviewed versions the target-class table scopes; the table is the admission source. */
+    public static final Set<String> SUPPORTED_VERSIONS =
+            TargetClassTable.load(TABLE).keySet();
 
     /** Controller palette refresh entry point. */
     public static final String UPDATE_METHOD = "a";
@@ -509,24 +506,12 @@ public record ParameterRowRepaintTarget(
     }
 
     private static ParameterRowRepaintTarget targetForVersion(final HostArtifactDigest digest, final String version) {
-        if (LINE_5_0_EARLY.contains(version)) {
-            return new ParameterRowRepaintTarget(
-                    digest, version, CONTROLLER_OWNER_5_0_EARLY, HIGHLIGHT_FIELD_5_0, SHOW_KEYFORMS_METHOD_5_0);
-        }
-        if (LINE_5_0_LATE.contains(version)) {
-            return new ParameterRowRepaintTarget(
-                    digest, version, CONTROLLER_OWNER_5_0_TO_5_1, HIGHLIGHT_FIELD_5_0, SHOW_KEYFORMS_METHOD_5_0);
-        }
-        if (LINE_5_1.contains(version)) {
-            return new ParameterRowRepaintTarget(
-                    digest,
-                    version,
-                    CONTROLLER_OWNER_5_0_TO_5_1,
-                    HIGHLIGHT_FIELD_5_1_PLUS,
-                    SHOW_KEYFORMS_METHOD_5_1_PLUS);
-        }
         return new ParameterRowRepaintTarget(
-                digest, version, CONTROLLER_OWNER_5_2_PLUS, HIGHLIGHT_FIELD_5_1_PLUS, SHOW_KEYFORMS_METHOD_5_1_PLUS);
+                digest,
+                version,
+                TargetClassTable.value(TABLE, version, CONTROLLER_OWNER_VALUE),
+                TargetClassTable.value(TABLE, version, HIGHLIGHT_FIELD_VALUE),
+                TargetClassTable.value(TABLE, version, SHOW_KEYFORMS_METHOD_VALUE));
     }
 
     /** Returns the descriptor of the highlight field on {@link #controllerOwner}. */
@@ -541,18 +526,12 @@ public record ParameterRowRepaintTarget(
 
     /** Returns the version-specific {@code SingleParameterRowWidget$a$a} morph-target collector owner. */
     public String morphRowInfoOwner() {
-        if (LEGACY_MORPH_INFO_VERSIONS.contains(version)) {
-            return MORPH_ROW_INFO_LEGACY_OWNER;
-        }
-        if (MID_MORPH_INFO_VERSIONS.contains(version)) {
-            return MORPH_ROW_INFO_MID_OWNER;
-        }
-        return MORPH_ROW_INFO_MODERN_OWNER;
+        return TargetClassTable.value(TABLE, version, MORPH_ROW_INFO_OWNER_VALUE);
     }
 
     /** Returns whether {@code KeyFormMorphTarget} uses legacy {@code bind(...)} instead of {@code setParameter*}. */
     public boolean usesLegacyMorphTargetBind() {
-        return LEGACY_MORPH_BIND_VERSIONS.contains(version);
+        return TargetClassTable.flag(TABLE, version, LEGACY_MORPH_BIND_FLAG);
     }
 
     /** Returns the expected weave site count for {@link #MORPH_TARGET_IMPL_OWNER} on this host version. */
@@ -562,7 +541,7 @@ public record ParameterRowRepaintTarget(
 
     /** Returns all class owners rewritten by {@link ParameterRowRepaintTransformer} in stable order. */
     public List<String> rewrittenOwners() {
-        return List.of(controllerOwner, morphRowInfoOwner(), MORPH_TARGET_SET_IMPL_OWNER, MORPH_TARGET_IMPL_OWNER);
+        return TargetClassTable.classes(TABLE, version);
     }
 
     /** Returns the total expected weave sites across all four rewritten owners. */

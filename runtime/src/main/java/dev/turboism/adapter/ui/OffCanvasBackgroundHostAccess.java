@@ -1,7 +1,7 @@
 package dev.turboism.adapter.ui;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.ReflectAccess;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.Color;
@@ -12,7 +12,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -180,20 +179,30 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         return result;
     }
 
-    private static final Map<java.util.Set<String>, String> APPEARANCE_CLASSES = Map.ofEntries(
-            Map.entry(ReviewedVersions.between("5.0.00", "5.0.06"), "bG"),
-            Map.entry(ReviewedVersions.between("5.1.00", "5.1.03"), "bJ"),
-            Map.entry(ReviewedVersions.between("5.2.00", "5.2.02"), "bO"),
-            Map.entry(ReviewedVersions.between("5.2.03", "5.3.02"), "bR"),
-            Map.entry(ReviewedVersions.between("5.3.03", "5.3.03"), "bS"),
-            Map.entry(ReviewedVersions.between("5.3.04", "5.3.05"), "bT"));
+    /** Target-class table naming the per-generation off-canvas appearance settings class. */
+    private static final String TABLE = "off-canvas-background";
 
-    private static String appearanceClass(final String version) {
-        final String owner = APPEARANCE_CLASSES.entrySet().stream()
-                .filter(entry -> entry.getKey().contains(version))
-                .map(Map.Entry::getValue)
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Unsupported off-canvas appearance version"));
-        return "com.live2d.cubism.view.context." + owner + "$a";
+    /** Table value id naming the appearance settings owner inside the view-context package. */
+    private static final String APPEARANCE_OWNER_VALUE = "appearanceOwner";
+
+    /** Binary name of the inner class carrying the background panel of an appearance setting. */
+    private static final String APPEARANCE_SETTING_INNER_SUFFIX = "$a";
+
+    /** Package every reviewed appearance settings class lives in. */
+    private static final String VIEW_CONTEXT_PACKAGE = "com.live2d.cubism.view.context.";
+
+    /**
+     * Returns the appearance settings class of a reviewed generation.
+     *
+     * <p>The table states the obfuscated owner; the containing package and the inner-class suffix
+     * stayed stable across every reviewed release.</p>
+     *
+     * @param version an exact reviewed Cubism version string
+     * @return the binary name of the generation's appearance settings class
+     */
+    static String appearanceClass(final String version) {
+        return VIEW_CONTEXT_PACKAGE
+                + TargetClassTable.value(TABLE, version, APPEARANCE_OWNER_VALUE)
+                + APPEARANCE_SETTING_INNER_SUFFIX;
     }
 }

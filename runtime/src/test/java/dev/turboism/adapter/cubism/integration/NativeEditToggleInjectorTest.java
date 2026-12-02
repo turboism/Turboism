@@ -92,12 +92,23 @@ class NativeEditToggleInjectorTest {
         onEdt(() -> assertNull(findInjected(host.row), "row stays native"));
     }
 
+    /**
+     * A record that omits the capability fails closed on every reviewed generation. That
+     * capability is the whole version gate: the reviewed record decides which generations carry
+     * the toggle surface, not a Java range.
+     */
     @Test
-    void unsupportedVersionFailsClosed() {
-        final FakeHost host = new FakeHost();
-        final VerifiedMemberResolver resolver = host.resolver("5.4.00");
+    void aRecordWithoutTheCapabilityFailsClosedOnEveryReviewedVersion() {
+        for (final String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final VerifiedMemberResolver withoutCapability = TestVerifiedResolvers.create(
+                    version,
+                    "adapter.editor-model.readwrite",
+                    Set.of("cubism.editor-model.read"),
+                    selectors(internal(FakeDialogY.class), internal(FakeCheckBox.class)),
+                    FakeHost.class.getClassLoader());
 
-        assertEquals(Optional.empty(), NativeEditToggleInjector.fromVerifiedResolver(resolver));
+            assertEquals(Optional.empty(), NativeEditToggleInjector.fromVerifiedResolver(withoutCapability), version);
+        }
     }
 
     @Test

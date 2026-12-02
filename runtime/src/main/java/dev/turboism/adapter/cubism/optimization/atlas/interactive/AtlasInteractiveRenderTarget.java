@@ -285,8 +285,6 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     }
 
     /**
-<<<<<<< HEAD
-=======
      * Builds one reviewed target and proves its scoping list against the table.
      *
      * @throws IllegalStateException when the table scopes classes other than the rewritten ones
@@ -303,7 +301,6 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     }
 
     /**
->>>>>>> refactor/wave2-large-profiles
      * Resolves the reviewed contract for a host that declares {@code cubismVersion}.
      *
      * <p>A compatibility-bound host carries a digest that no review covers, so the digest-keyed

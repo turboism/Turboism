@@ -1,13 +1,12 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /** Exact selector tuple recovered from the reviewed legacy 5.2/5.3 path. */
 public record MeshMirrorHostProfile(
@@ -122,32 +121,20 @@ public record MeshMirrorHostProfile(
     }
 
     /**
-     * Reviewed 5.0.x generations: the mirror selectors share the 5.2 obfuscation
-     * generation, the guide context is {@code context/J}, and the mirror-axis draw
-     * is inlined in its {@code C()} pass, so the legacy axis-draw weave applies.
-     * No native mirror-linked deletion — the backport selectors are installed.
+     * Reviewed generations sharing one obfuscation family. The mirror selectors are identical
+     * across all of them; the {@code mesh-mirror} target-class table states the guide context and
+     * whether the generation needs the axis-draw or linked-deletion weave.
      */
-    private static final Set<String> REVIEWED_50_VERSIONS = ReviewedVersions.line("5.0");
+    private static final String TABLE = "mesh-mirror";
 
-    /**
-     * Reviewed 5.1.x generations: identical to 5.0.x except the guide context is
-     * {@code context/K}.
-     */
-    private static final Set<String> REVIEWED_51_VERSIONS = ReviewedVersions.line("5.1");
+    /** Table value id naming the guide-rendering view context of the generation. */
+    private static final String GUIDE_CONTEXT_OWNER_VALUE = "guideContextOwner";
 
-    /**
-     * Reviewed 5.2.x generations: the mirror selectors share one obfuscation
-     * generation and none of these hosts delete mirror counterparts natively, so
-     * every 5.2 profile carries the linked-deletion backport selectors.
-     */
-    private static final Set<String> REVIEWED_52_VERSIONS = ReviewedVersions.line("5.2");
+    /** Table flag id reporting whether the guide pass inlines the mirror-axis draw. */
+    private static final String LEGACY_AXIS_DRAW_FLAG = "legacyAxisDraw";
 
-    /**
-     * Reviewed 5.3.x generations: the same selector tuple as 5.2, but every one
-     * of these hosts deletes mirror counterparts natively, so no backport
-     * selectors are installed.
-     */
-    private static final Set<String> REVIEWED_53_VERSIONS = ReviewedVersions.line("5.3");
+    /** Table flag id reporting whether the generation needs the linked-deletion backport. */
+    private static final String LINKED_DELETION_BACKPORT_FLAG = "linkedDeletion";
 
     /** Returns the exact reviewed selector profile for the artifact, if it is supported. */
     public static Optional<MeshMirrorHostProfile> forArtifact(final HostArtifactDigest artifact) {
@@ -161,19 +148,11 @@ public record MeshMirrorHostProfile(
      * artifact — the version alone is never proof.
      */
     public static Optional<MeshMirrorHostProfile> forReviewedVersion(final String version) {
-        if (REVIEWED_50_VERSIONS.contains(version)) {
-            return Optional.of(reviewed5051("com/live2d/cubism/view/context/J"));
+        Objects.requireNonNull(version, "version");
+        if (!TargetClassTable.load(TABLE).containsKey(version)) {
+            return Optional.empty();
         }
-        if (REVIEWED_51_VERSIONS.contains(version)) {
-            return Optional.of(reviewed5051("com/live2d/cubism/view/context/K"));
-        }
-        if (REVIEWED_52_VERSIONS.contains(version)) {
-            return Optional.of(reviewed52());
-        }
-        if (REVIEWED_53_VERSIONS.contains(version)) {
-            return Optional.of(reviewed52And53());
-        }
-        return Optional.empty();
+        return Optional.of(reviewedProfile(version));
     }
 
     /**
@@ -185,14 +164,151 @@ public record MeshMirrorHostProfile(
         return REVIEWED_CLASSES;
     }
 
-    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load("mesh-mirror");
+    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load(TABLE);
+
+    /** Palette mirror-edit target of the reviewed mesh-editor tool mode. */
+    private static final String MIRROR_POINT_OWNER = "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g";
+
+    /** Mirror-point write entry point on {@link #MIRROR_POINT_OWNER}. */
+    private static final String MIRROR_POINT_METHOD = "a";
+
+    /** Mirror-axis point accessor on {@link #MIRROR_POINT_OWNER}. */
+    private static final String MIRROR_AXIS_POINT_METHOD = "b";
+
+    /** Descriptor of {@link #MIRROR_POINT_METHOD}: reflects one point across the mirror axis. */
+    private static final String MIRROR_POINT_DESCRIPTOR =
+            "(Lcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;";
+
+    /** Mirror hit test on {@link #MIRROR_POINT_OWNER}. */
+    private static final String MIRROR_HIT_METHOD = "a";
+
+    /** Descriptor of {@link #MIRROR_HIT_METHOD}. */
+    private static final String MIRROR_HIT_DESCRIPTOR = "(Lcom/live2d/graphics3d/type/GVector2;F)Z";
+
+    /** Mesh-edit tool panel that owns the mirror checkbox. */
+    private static final String MIRROR_WIDGET_OWNER =
+            "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit";
+
+    /** Mirror checkbox factory on the mesh-edit tool panel. */
+    private static final String MIRROR_WIDGET_METHOD = "createWidgetMirrorEditForMeshEdit";
+
+    /** Descriptor of {@link #MIRROR_WIDGET_METHOD}. */
+    private static final String MIRROR_WIDGET_DESCRIPTOR =
+            "(Lcom/live2d/ui/control/CCheckBox;)Lcom/live2d/ui/container/CVBox;";
+
+    /** Dedicated mirror-axis draw on the guide-rendering view context from 5.2.00 onward. */
+    private static final String MIRROR_AXIS_DRAW_METHOD = "a";
+
+    /** Descriptor of {@link #MIRROR_AXIS_DRAW_METHOD}. */
+    private static final String MIRROR_AXIS_DRAW_DESCRIPTOR = "(FZFLcom/live2d/type/CColor;)V";
+
+    /** Native mirror/subtool eligibility predicate the linked-deletion backport guards. */
+    private static final ToolEligibility BACKPORT_TOOL_ELIGIBILITY = new ToolEligibility(
+            "a", "(Lcom/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a;)Z");
+
+    /** Selected-point movement loop the linked-deletion backport extends with counterparts. */
+    private static final SelectedPointMove BACKPORT_SELECTED_POINT_MOVE = new SelectedPointMove(
+            "com/live2d/cubism/view/context/action/action_meshEditor/d",
+            "c",
+            "(Lcom/live2d/cubism/view/context/actionManager/Z;)V");
+
+    /** Mirror-linked deletion selectors for hosts that do not delete counterparts natively. */
+    private static final LinkedDeletion BACKPORT_LINKED_DELETION = new LinkedDeletion(
+            "com/live2d/cubism/view/context/action/action_meshEditor/d$g",
+            "b",
+            "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+            "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
+            "delete_exe",
+            "(Ljava/util/List;Lcom/live2d/undo/GroupUndo;)V",
+            "com/live2d/cubism/view/context/action/action_meshEditor/d$f",
+            "b",
+            "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+            "com/live2d/cubism/view/context/actionManager/N",
+            "a",
+            "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+            "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+            "removeEdge",
+            "(Lcom/live2d/graphics3d/editableMesh/MEdge;)V",
+            "com/live2d/cubism/view/context/action/p$b",
+            "a",
+            "(Lcom/live2d/cubism/view/context/actionManager/Z;Lcom/live2d/ui/event/l;Lcom/live2d/undo/GroupUndo;)V",
+            "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
+            "a",
+            "(Ljava/util/List;)Lcom/live2d/undo/GroupUndo;",
+            "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
+            "a",
+            "(Ljava/util/List;Z)Lcom/live2d/undo/GroupUndo;");
 
     /**
-     * 5.0/5.1 uses the 5.2 mirror selectors with the linked-deletion backport, but the
-     * guide-rendering context has no dedicated axis-draw method: on all eleven reviewed
-     * artifacts the axis line is emitted inline by {@code C()} as the first
-     * {@code a/d.a(d, GVector2, GVector2, CColor, F, F, I, Object)V} call, so the
-     * transformer intercepts that call instead.
+     * Returns the profile one table generation declares.
+     *
+     * <p>The guide context and the two weave decisions come from the {@code mesh-mirror} table, so
+     * a newly reviewed host is admitted by data alone. Callers must still verify the pinned
+     * classes against the actual artifact; a table row alone does not authorize the hook.</p>
+     *
+     * @param version reviewed Cubism version the table declares
+     * @return the profile of that generation
+     * @throws IllegalStateException when the table does not declare the version
+     */
+    private static MeshMirrorHostProfile reviewedProfile(final String version) {
+        final String guideContextOwner = TargetClassTable.value(TABLE, version, GUIDE_CONTEXT_OWNER_VALUE);
+        final boolean legacyAxisDraw = TargetClassTable.flag(TABLE, version, LEGACY_AXIS_DRAW_FLAG);
+        final boolean linkedDeletionBackport = TargetClassTable.flag(TABLE, version, LINKED_DELETION_BACKPORT_FLAG);
+        return new MeshMirrorHostProfile(
+                MIRROR_POINT_OWNER,
+                MIRROR_POINT_METHOD,
+                MIRROR_AXIS_POINT_METHOD,
+                MIRROR_POINT_DESCRIPTOR,
+                MIRROR_HIT_METHOD,
+                MIRROR_HIT_DESCRIPTOR,
+                MIRROR_WIDGET_OWNER,
+                MIRROR_WIDGET_METHOD,
+                MIRROR_WIDGET_DESCRIPTOR,
+                legacyAxisDraw ? null : guideContextOwner,
+                legacyAxisDraw ? null : MIRROR_AXIS_DRAW_METHOD,
+                legacyAxisDraw ? null : MIRROR_AXIS_DRAW_DESCRIPTOR,
+                legacyAxisDraw ? legacyAxisDraw(guideContextOwner) : null,
+                linkedDeletionBackport ? BACKPORT_TOOL_ELIGIBILITY : null,
+                linkedDeletionBackport ? BACKPORT_SELECTED_POINT_MOVE : null,
+                linkedDeletionBackport ? BACKPORT_LINKED_DELETION : null);
+    }
+
+    /** Returns every reviewed profile in table order, oldest generation first. */
+    private static List<MeshMirrorHostProfile> reviewedProfiles() {
+        return TargetClassTable.load(TABLE).keySet().stream()
+                .map(MeshMirrorHostProfile::reviewedProfile)
+                .toList();
+    }
+
+    /**
+     * Returns the 5.0/5.1 axis-draw weave for a guide context.
+     *
+     * <p>Those hosts emit the axis line inline inside {@code C()} as the first
+     * {@code a/d.a(d, GVector2, GVector2, CColor, F, F, I, Object)V} call, so the transformer
+     * intercepts that call instead of a dedicated method.</p>
+     */
+    private static LegacyAxisDraw legacyAxisDraw(final String guideContextOwner) {
+        return new LegacyAxisDraw(
+                guideContextOwner,
+                "C",
+                "()V",
+                "com/live2d/graphics3d/a/d",
+                "a",
+                "(Lcom/live2d/graphics3d/a/d;"
+                        + "Lcom/live2d/graphics3d/type/GVector2;"
+                        + "Lcom/live2d/graphics3d/type/GVector2;"
+                        + "Lcom/live2d/type/CColor;FFILjava/lang/Object;)V",
+                0);
+    }
+
+    /**
+     * Returns the 5.0/5.1 profile for a fixture guide context.
+     *
+     * <p>Those generations pass the axis draw inline and still need the linked-deletion backport.
+     * Unit fixtures supply their own guide owner, so the owner stays a parameter here.</p>
+     *
+     * @param guideContextOwner guide-rendering view context of the fixture
+     * @return a profile carrying the axis-draw weave and the backport selectors
      */
     static MeshMirrorHostProfile reviewed5051(final String guideContextOwner) {
         final MeshMirrorHostProfile shared = reviewed52();
@@ -209,92 +325,39 @@ public record MeshMirrorHostProfile(
                 null,
                 null,
                 null,
-                new LegacyAxisDraw(
-                        guideContextOwner,
-                        "C",
-                        "()V",
-                        "com/live2d/graphics3d/a/d",
-                        "a",
-                        "(Lcom/live2d/graphics3d/a/d;"
-                                + "Lcom/live2d/graphics3d/type/GVector2;"
-                                + "Lcom/live2d/graphics3d/type/GVector2;"
-                                + "Lcom/live2d/type/CColor;FFILjava/lang/Object;)V",
-                        0),
+                legacyAxisDraw(guideContextOwner),
                 shared.toolEligibility(),
                 shared.selectedPointMove(),
                 shared.linkedDeletion());
     }
 
     /**
-     * 5.2.x adds the linked-deletion selectors; 5.3.x must not receive them because it
-     * already deletes mirror counterparts natively.
+     * Returns the newest reviewed profile.
+     *
+     * <p>5.3.x deletes mirror counterparts natively, so it carries no backport selectors. Unit
+     * fixtures need one admitted profile without a host artifact.</p>
      */
-    static MeshMirrorHostProfile reviewed52() {
-        final MeshMirrorHostProfile shared = reviewed52And53();
-        return new MeshMirrorHostProfile(
-                shared.meshEditorOwner(),
-                shared.mirrorPointMethod(),
-                shared.mirrorAxisPointMethod(),
-                shared.mirrorPointDescriptor(),
-                shared.mirrorHitMethod(),
-                shared.mirrorHitDescriptor(),
-                shared.mirrorWidgetOwner(),
-                shared.mirrorWidgetMethod(),
-                shared.mirrorWidgetDescriptor(),
-                shared.mirrorAxisDrawOwner(),
-                shared.mirrorAxisDrawMethod(),
-                shared.mirrorAxisDrawDescriptor(),
-                null,
-                new ToolEligibility(
-                        "a", "(Lcom/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a;)Z"),
-                new SelectedPointMove(
-                        "com/live2d/cubism/view/context/action/action_meshEditor/d",
-                        "c",
-                        "(Lcom/live2d/cubism/view/context/actionManager/Z;)V"),
-                new LinkedDeletion(
-                        "com/live2d/cubism/view/context/action/action_meshEditor/d$g",
-                        "b",
-                        "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
-                        "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
-                        "delete_exe",
-                        "(Ljava/util/List;Lcom/live2d/undo/GroupUndo;)V",
-                        "com/live2d/cubism/view/context/action/action_meshEditor/d$f",
-                        "b",
-                        "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
-                        "com/live2d/cubism/view/context/actionManager/N",
-                        "a",
-                        "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
-                        "com/live2d/graphics3d/editableMesh/GEditableMesh2",
-                        "removeEdge",
-                        "(Lcom/live2d/graphics3d/editableMesh/MEdge;)V",
-                        "com/live2d/cubism/view/context/action/p$b",
-                        "a",
-                        "(Lcom/live2d/cubism/view/context/actionManager/Z;Lcom/live2d/ui/event/l;Lcom/live2d/undo/GroupUndo;)V",
-                        "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
-                        "a",
-                        "(Ljava/util/List;)Lcom/live2d/undo/GroupUndo;",
-                        "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
-                        "a",
-                        "(Ljava/util/List;Z)Lcom/live2d/undo/GroupUndo;"));
+    static MeshMirrorHostProfile reviewed52And53() {
+        final List<String> versions = List.copyOf(TargetClassTable.load(TABLE).keySet());
+        return reviewedProfile(versions.get(versions.size() - 1));
     }
 
-    static MeshMirrorHostProfile reviewed52And53() {
-        return new MeshMirrorHostProfile(
-                "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-                "a",
-                "b",
-                "(Lcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;",
-                "a",
-                "(Lcom/live2d/graphics3d/type/GVector2;F)Z",
-                "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-                "createWidgetMirrorEditForMeshEdit",
-                "(Lcom/live2d/ui/control/CCheckBox;)Lcom/live2d/ui/container/CVBox;",
-                "com/live2d/cubism/view/context/K",
-                "a",
-                "(FZFLcom/live2d/type/CColor;)V",
-                null,
-                null,
-                null,
-                null);
+    /**
+     * Returns the newest reviewed generation that still needs the linked-deletion backport.
+     *
+     * <p>5.2.x keeps the dedicated axis draw and gains the backport; that combination separates it
+     * from the 5.0/5.1 axis-draw weave and the native 5.3 deletion.</p>
+     */
+    static MeshMirrorHostProfile reviewed52() {
+        MeshMirrorHostProfile match = null;
+        for (final MeshMirrorHostProfile profile : reviewedProfiles()) {
+            if (profile.linkedDeletion() != null && profile.legacyAxisDraw() == null) {
+                match = profile;
+            }
+        }
+        if (match == null) {
+            throw new IllegalStateException("mesh-mirror table declares no linked-deletion generation");
+        }
+        return match;
     }
 }

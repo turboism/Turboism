@@ -1,5 +1,6 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.compatibility.policy.ReviewedReleaseTable;
 import dev.turboism.internal.Requirements;
@@ -21,9 +22,11 @@ import java.util.Set;
  * base {@code com/live2d/ui/window/y}. The installer refuses any host whose dialog mismatches its
  * exact tuple, and the transformer fails closed on unexpected method cardinality.</p>
  *
- * <p>Reviewed builds from 5.1.00 through 5.2.03 take the abstract window panel
- * {@code com/live2d/ui/window/X}, while builds from 5.3.00 onward take
- * {@code com/live2d/ui/window/V}. Earlier or unreviewed artifacts yield empty.</p>
+ * <p>Reviewed builds take one of three abstract window panels: {@code com/live2d/ui/window/Y}
+ * before 5.0.03, {@code com/live2d/ui/window/X} from 5.0.03 through 5.2.03, and
+ * {@code com/live2d/ui/window/V} from 5.3.00 onward. The {@code export-settings} target-class
+ * table states the panel per release, and only releases that carry a reviewed
+ * export-settings record are admitted.</p>
  */
 public record ExportSettingsHostProfile(
         String hostVersion,
@@ -56,12 +59,17 @@ public record ExportSettingsHostProfile(
     private static final String DIALOG_OWNER = CubismExportHostProfile.SETTINGS_DIALOG_OWNER;
     private static final String DIALOG_SETTING_DATA = CubismExportHostProfile.SETTINGS_DIALOG_SETTING_DATA;
     private static final String MODEL_SOURCE = CubismExportHostProfile.SETTINGS_MODEL_SOURCE;
-    private static final String WINDOW_PANEL_5_2 = CubismExportHostProfile.SETTINGS_WINDOW_PANEL_5_2;
-    private static final String WINDOW_PANEL_5_3 = CubismExportHostProfile.SETTINGS_WINDOW_PANEL_5_3;
     private static final String WINDOW_BASE = CubismExportHostProfile.SETTINGS_WINDOW_BASE;
 
-    private static final Set<String> WINDOW_PANEL_5_2_VERSIONS = ReviewedVersions.between("5.1.00", "5.2.03");
-    private static final Set<String> WINDOW_PANEL_5_3_VERSIONS = ReviewedVersions.since("5.3.00");
+    /** Target-class table stating the reviewed window panel of every release. */
+    private static final String TABLE = "export-settings";
+
+    /** Table value id naming the abstract window panel the dialog signature carries. */
+    private static final String WINDOW_PANEL_VALUE = "windowPanel";
+
+    /** Reviewed releases whose artifacts carry an export-settings record. */
+    private static final Set<String> SUPPORTED_HOST_VERSIONS = ReviewedVersions.since("5.1.00");
+
     private static final Map<HostArtifactDigest, ExportSettingsHostProfile> BY_ARTIFACT = buildProfilesByArtifact();
 
     private static ExportSettingsHostProfile reviewedProfile(
@@ -165,9 +173,8 @@ public record ExportSettingsHostProfile(
 
     /** @return the host versions whose reviewed artifacts carry an export-settings profile */
     public static List<String> supportedHostVersions() {
-        final Set<String> supported = ReviewedVersions.since("5.1.00");
         return ReviewedReleaseTable.versions().stream()
-                .filter(supported::contains)
+                .filter(SUPPORTED_HOST_VERSIONS::contains)
                 .toList();
     }
 
@@ -186,22 +193,23 @@ public record ExportSettingsHostProfile(
     /**
      * Resolves the reviewed export-settings selectors for a reviewed Cubism version.
      *
+     * <p>The {@code export-settings} table states the window panel each release carries, so the
+     * dialog descriptor follows the reviewed bytes rather than a Java version range. A release
+     * outside the supported window fails closed.</p>
+     *
      * @param hostVersion exact reviewed Cubism version string
      * @return the matching profile, or empty when unsupported
      * @throws NullPointerException if {@code hostVersion} is {@code null}
      */
     public static Optional<ExportSettingsHostProfile> forReviewedVersion(final String hostVersion) {
         Objects.requireNonNull(hostVersion, "hostVersion");
-        final String windowPanel;
-        if (WINDOW_PANEL_5_2_VERSIONS.contains(hostVersion)) {
-            windowPanel = WINDOW_PANEL_5_2;
-        } else if (WINDOW_PANEL_5_3_VERSIONS.contains(hostVersion)) {
-            windowPanel = WINDOW_PANEL_5_3;
-        } else {
+        if (!SUPPORTED_HOST_VERSIONS.contains(hostVersion)) {
             return Optional.empty();
         }
         return Optional.of(reviewedProfile(
-                hostVersion, windowPanel, "cubism.mapping.v" + hostVersion.replace('.', '_') + ".export_settings."));
+                hostVersion,
+                TargetClassTable.value(TABLE, hostVersion, WINDOW_PANEL_VALUE),
+                "cubism.mapping.v" + hostVersion.replace('.', '_') + ".export_settings."));
     }
 
     private static Map<HostArtifactDigest, ExportSettingsHostProfile> buildProfilesByArtifact() {
