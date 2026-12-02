@@ -2,7 +2,6 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTarget;
 import dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTransformer;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.List;
@@ -56,8 +55,7 @@ final class VerifiedGlGetErrorElisionInstaller implements AutoCloseable {
     }
 
     private static Optional<GlGetErrorElisionTarget> resolve(final InstallContext context) throws Exception {
-        final Path artifact = context.artifact();
-        return GlGetErrorElisionTarget.of(HostArtifactDigest.cached(artifact));
+        return context.hostProfile(GlGetErrorElisionTarget::of, GlGetErrorElisionTarget::forReviewedVersion);
     }
 
     /** The experiment declares exactly one target, so the post-check reads that one. */

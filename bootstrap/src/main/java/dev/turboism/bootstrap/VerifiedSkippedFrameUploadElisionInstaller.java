@@ -101,8 +101,8 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
     }
 
     private static Optional<SkippedFrameUploadElisionTarget> resolve(final InstallContext context) throws Exception {
-        final Path artifact = context.artifact();
-        return SkippedFrameUploadElisionTarget.of(HostArtifactDigest.cached(artifact));
+        return context.hostProfile(
+                SkippedFrameUploadElisionTarget::of, SkippedFrameUploadElisionTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final SkippedFrameUploadElisionTarget target, final WeaveSource source)

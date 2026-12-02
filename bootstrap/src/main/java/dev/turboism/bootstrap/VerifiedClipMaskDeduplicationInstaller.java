@@ -6,7 +6,6 @@ import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskDeduplicationTr
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskScissorBridge;
 import dev.turboism.config.NativeOptimizationDiagnostics;
 import dev.turboism.config.optimization.OptimizationCatalog;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -88,8 +87,10 @@ final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseable {
     }
 
     private static Optional<String> resolve(final InstallContext context) throws Exception {
-        final Path artifact = context.artifact();
-        return ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigest.cached(artifact));
+        return context.hostProfile(
+                ReviewedHostArtifacts::cubismVersionOf,
+                generation -> ClipMaskDeduplicationTarget.forReviewedVersion(generation)
+                        .map(ignored -> generation));
     }
 
     private static List<WeaveTarget> targets(final String cubismVersion, final WeaveSource source) throws Exception {
