@@ -302,6 +302,11 @@ final class EditSubtreeHandles {
     final MethodHandle sourceGetMorphSet;
     final MethodHandle sourceGetExtMorphSet;
     final MethodHandle sourceIsVisibleHierarchy;
+    /** {@code ACParameterControllableSource.getExtensions()} — detects the Warp Bezier cage extension. */
+    final MethodHandle sourceGetExtensions;
+    /** {@code ACDeformerSource.setUpdatedFlag()} — publishes an edit to version-keyed host caches. */
+    final MethodHandle sourceSetUpdatedFlag;
+
     final MethodHandle rotSourceGetUseBoneUi;
 
     final MethodHandle formGetEditVersion;
@@ -873,6 +878,9 @@ final class EditSubtreeHandles {
                 "()L" + EXT_MORPH_SET_OWNER + ";",
                 objUnary);
         sourceIsVisibleHierarchy = HostHandles.virtual(acDeformerSourceClass, "isVisibleInHierarchy", "()Z", boolUnary);
+        sourceGetExtensions =
+                tryOptionalVirtual(acControllableSourceClass, "getExtensions", "()Ljava/util/List;", objUnary);
+        sourceSetUpdatedFlag = tryOptionalVirtual(acDeformerSourceClass, "setUpdatedFlag", "()V", voidUnary);
         rotSourceGetUseBoneUi = HostHandles.virtual(rotSourceClass, "getUseBoneUi_testImpl", "()Z", boolUnary);
 
         formGetEditVersion = HostHandles.virtual(acFormClass, "getEditVersion", "()I", intUnary);

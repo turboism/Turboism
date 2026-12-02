@@ -44,6 +44,9 @@ class EditorObjectReadAccessTest {
     private static final float[] GLUED_MESH_POSITIONS = {1, 0, 0, 0, 0, 1};
     private static final int FIRST_VERTEX_Y = 1;
     private static final float GLUE_WEIGHT = 0.5f;
+    /** Fraction of a stored-position write that the damped evaluation below applies. */
+    private static final float DAMPED_EVALUATION_GAIN = 0.5f;
+
     private static final int XY_STRIDE = 2;
     private static final float MORPH_OFFSET_Y = 75f;
 
@@ -273,6 +276,44 @@ class EditorObjectReadAccessTest {
         assertArrayEquals(beforeMesh, mesh.calculated.positions());
         assertArrayEquals(beforeMeshKeyform, mesh.form.positions());
         assertEquals(2, fixture.document.editMode.edits.get(0).undoAddCount);
+    }
+
+    @Test
+    void warpMirrorConvergesWhenDescendantEvaluationAppliesHalfOfTheWrite() {
+        final Fixture fixture = new Fixture();
+        final var root = (Warp) fixture.source.model.deformers.get(0);
+        final var rootSource = (WarpSource) root.source;
+        final var rootForm = (WarpForm) root.form;
+        final var mesh = fixture.source.model.artMeshes.get(0);
+        rootSource.row = 1;
+        rootSource.col = 1;
+        rootSource.targetDeformer = null;
+        rootForm.positions = SHEARED_WARP.clone();
+        mesh.form.positions = GLUED_MESH_POSITIONS.clone();
+        final float[] baseline = mesh.form.positions.clone();
+        fixture.source.evaluate = () -> {
+            final float[] stored = mesh.form.positions();
+            final float[] partial = new float[stored.length];
+            for (int index = 0; index < stored.length; index++) {
+                partial[index] = baseline[index] + DAMPED_EVALUATION_GAIN * (stored[index] - baseline[index]);
+            }
+            mesh.calculated.positions = transformMirrorFixture(root, partial);
+        };
+        fixture.source.updateInstances();
+        final float[] beforeMesh = mesh.calculated.positions();
+
+        final var result = warpMirror(
+                        fixture,
+                        () -> new EditorAuthoringTransactionCoordinator.Binding(
+                                "probe", "doc", 1, "session", 1, Thread.currentThread()))
+                .apply(new WarpMirrorRequest(new DeformerId("WarpFace"), WarpMirrorDirection.LEFT_TO_RIGHT, true));
+
+        assertEquals(
+                WarpMirrorOutcome.APPLIED,
+                result.outcome(),
+                () -> result.blockers().toString());
+        assertArrayEquals(MIRRORED_WARP, rootForm.positions());
+        assertArrayEquals(beforeMesh, mesh.calculated.positions(), 1.0E-3F);
     }
 
     private static float[] transformMirrorFixture(final Warp warp, final float[] positions) {

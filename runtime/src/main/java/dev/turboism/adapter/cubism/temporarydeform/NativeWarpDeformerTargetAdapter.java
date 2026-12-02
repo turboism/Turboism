@@ -25,6 +25,9 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
     private static final String BEZIER_CACHE_KEY_CLASS = "com.live2d.cubism.doc.model.extension.warpBezier.d";
     private static final String GUID_CLASS = "com.live2d.type.Guid";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
+    /** Host version counter that invalidates the cached Bezier controller grid after an edit. */
+    private static final String SET_UPDATED_FLAG_METHOD = "setUpdatedFlag";
+
     private static final String LOG_COMPONENT = "temporary-deform";
 
     private static final int STRIDE_2D = 2;
@@ -187,6 +190,7 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
                 moveCanvasMethod.invoke(ref, targetVec, FULL_WEIGHT);
             }
             propagateModelChanges();
+            notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to apply conversion deltas", failure);
         }
@@ -269,6 +273,7 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
                 }
             }
             propagateModelChanges();
+            notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to apply bezier deltas", failure);
         }
@@ -466,6 +471,26 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
             model.getClass().getMethod("update").invoke(model);
         } catch (NoSuchMethodException ignored) {
             // Live Cubism updates calculated deformer forms via CECompletePack.updateParameter(false).
+        }
+    }
+
+    /**
+     * Marks the edited Warp source after a stroke write.
+     *
+     * <p>The modeling view caches the Bezier controller grid per edit level. It rebuilds that
+     * grid from the stored positions only when the source update version, the parameter
+     * version, or the grid dimensions change. Native edits publish the source version through
+     * {@code ACDeformerSource.setUpdatedFlag}; without it the green anchor overlay keeps the
+     * pre-stroke lattice while the gray mesh grid already moved.</p>
+     */
+    private void notifySourceUpdated() {
+        try {
+            source.getClass().getMethod(SET_UPDATED_FLAG_METHOD).invoke(source);
+        } catch (ReflectiveOperationException failure) {
+            RuntimeDiagnostics.warn(
+                    LOG_COMPONENT,
+                    "Warp source update flag failed safely: "
+                            + failure.getClass().getSimpleName());
         }
     }
 
