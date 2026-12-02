@@ -24,14 +24,12 @@ final class SortingInfoCacheHookContributor extends NativeOptimizationHookContri
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused("preference-disabled");
         }
-        final var host = environment.host().orElseThrow();
-        if (!VerifiedSortingInfoCacheInstaller.admitted(
-                host.artifact(), environment.plan().policy(), true)) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedSortingInfoCacheInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused("host-not-supported-or-hook-disabled");
         }
-        final VerifiedSortingInfoCacheInstaller installer =
-                new VerifiedSortingInfoCacheInstaller(InstallContext.of(environment));
+        final VerifiedSortingInfoCacheInstaller installer = new VerifiedSortingInfoCacheInstaller(context);
         installer.install();
         log(environment, id() + " sortingCache=ACTIVE meshContainerIndexed=ACTIVE");
         return installer;

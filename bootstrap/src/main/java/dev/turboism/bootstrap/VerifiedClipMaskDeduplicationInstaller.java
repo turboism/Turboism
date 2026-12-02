@@ -87,7 +87,8 @@ final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseable {
                 });
     }
 
-    private static Optional<String> resolve(final Path artifact) throws Exception {
+    private static Optional<String> resolve(final InstallContext context) throws Exception {
+        final Path artifact = context.artifact();
         return ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigest.cached(artifact));
     }
 

@@ -312,11 +312,35 @@ final class HookEnvironment {
             final HostArtifactDigest artifact,
             final java.util.function.Function<HostArtifactDigest, Optional<P>> exact,
             final java.util.function.Function<String, Optional<P>> generation) {
+        return hostProfile(artifact, admittedRuntimeGeneration(), exact, generation);
+    }
+
+    /**
+     * The one compatibility-host fallback rule: resolve the exact reviewed artifact first, and fall
+     * back to the declared reviewed generation only when the caller's admission bound one.
+     *
+     * <p>The rule lives once here because two callers need it and neither may restate it: the agent
+     * gates a contributor with this environment, while a verified installer gates and resolves with
+     * the {@link InstallContext} built from that environment. Both pass the generation their own
+     * admission established, and an empty generation leaves the digest as the only selector.</p>
+     *
+     * @param artifact digest of the host jar actually loaded
+     * @param declaredGeneration reviewed generation the caller's admission bound, or empty
+     * @param exact resolves a profile from an exact reviewed artifact digest
+     * @param generation resolves a profile from a reviewed Cubism version string
+     * @return the exact profile, else the bound generation's profile, else empty
+     */
+    static <P> Optional<P> hostProfile(
+            final HostArtifactDigest artifact,
+            final Optional<String> declaredGeneration,
+            final java.util.function.Function<HostArtifactDigest, Optional<P>> exact,
+            final java.util.function.Function<String, Optional<P>> generation) {
         Objects.requireNonNull(artifact, "artifact");
+        Objects.requireNonNull(declaredGeneration, "declaredGeneration");
         Objects.requireNonNull(exact, "exact");
         Objects.requireNonNull(generation, "generation");
         final Optional<P> resolved = exact.apply(artifact);
-        return resolved.isPresent() ? resolved : admittedRuntimeGeneration().flatMap(generation);
+        return resolved.isPresent() ? resolved : declaredGeneration.flatMap(generation);
     }
 
     /**

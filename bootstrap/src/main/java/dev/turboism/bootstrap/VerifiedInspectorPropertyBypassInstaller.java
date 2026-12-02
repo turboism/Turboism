@@ -61,6 +61,10 @@ final class VerifiedInspectorPropertyBypassInstaller implements AutoCloseable {
         }
     }
 
+    private static Optional<String> resolve(final InstallContext context) throws Exception {
+        return resolve(context.artifact());
+    }
+
     /**
      * @return the reviewed generation when the artifact is a reviewed 5.3 host carrying every setter
      *     seam this hook rewrites

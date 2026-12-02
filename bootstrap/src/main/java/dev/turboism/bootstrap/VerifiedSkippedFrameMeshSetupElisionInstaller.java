@@ -7,7 +7,6 @@ import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupE
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +66,27 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
                 () -> SkippedFrameMeshSetupElisionTarget.of(digest).isPresent());
     }
 
+    /**
+     * Admission for one launch, including the reviewed generation the compatibility binding declared.
+     *
+     * <p>The generation branch reaches the same resolution {@link #resolve} performs, so a
+     * compatibility-bound host is admitted exactly when this installer could bind its contract. The
+     * shared gate runs first, so a refused launch never opens the artifact.</p>
+     *
+     * @param context the launch facts for this attempt
+     * @return whether the installer's reviewed contract admits the host
+     */
+    static boolean admitted(final InstallContext context) {
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
+            return false;
+        }
+        try {
+            return resolve(context).isPresent();
+        } catch (final Exception unreadable) {
+            return false;
+        }
+    }
+
     private WeaveSpec<SkippedFrameMeshSetupElisionTarget> spec() {
         return new WeaveSpec<SkippedFrameMeshSetupElisionTarget>(
                 ADMISSION,
@@ -82,8 +102,9 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
                 WeaveEffects.none());
     }
 
-    private static Optional<SkippedFrameMeshSetupElisionTarget> resolve(final Path artifact) throws Exception {
-        return SkippedFrameMeshSetupElisionTarget.of(HostArtifactDigest.cached(artifact));
+    private static Optional<SkippedFrameMeshSetupElisionTarget> resolve(final InstallContext context) throws Exception {
+        return context.hostProfile(
+                SkippedFrameMeshSetupElisionTarget::of, SkippedFrameMeshSetupElisionTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final SkippedFrameMeshSetupElisionTarget target, final WeaveSource source)

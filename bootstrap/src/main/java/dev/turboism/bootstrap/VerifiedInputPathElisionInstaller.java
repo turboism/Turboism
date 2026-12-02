@@ -51,6 +51,13 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
     static final int EXPECTED_OWNERS = 1;
 
     /** Exact production admission: reviewed digest + JVM17 + hook policy. */
+    /**
+     * Digest-only admission: the exact reviewed artifact or nothing.
+     *
+     * <p>The launch gate {@link #admitted(InstallContext)} additionally reaches the reviewed
+     * generation the compatibility binding declared, so this overload stays the narrower truth table
+     * of a session that bound no generation.</p>
+     */
     static boolean admitted(
             final HostArtifactDigest digest,
             final RuntimeStartupConfig config,
@@ -62,6 +69,27 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
                 requested,
                 jvm.feature(),
                 () -> InputPathElisionTarget.of(digest).isPresent());
+    }
+
+    /**
+     * Admission for one launch, including the reviewed generation the compatibility binding declared.
+     *
+     * <p>The generation branch reaches the same resolution {@link #resolve} performs, so a
+     * compatibility-bound host is admitted exactly when this installer could bind its contract. The
+     * shared gate runs first, so a refused launch never opens the artifact.</p>
+     *
+     * @param context the launch facts for this attempt
+     * @return whether the installer's reviewed contract admits the host
+     */
+    static boolean admitted(final InstallContext context) {
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
+            return false;
+        }
+        try {
+            return resolve(context).isPresent();
+        } catch (final Exception unreadable) {
+            return false;
+        }
     }
 
     private final InstallContext context;
@@ -91,8 +119,8 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
                 WeaveEffects.none());
     }
 
-    private static Optional<InputPathElisionTarget> resolve(final Path artifact) throws Exception {
-        return InputPathElisionTarget.of(HostArtifactDigest.cached(artifact));
+    private static Optional<InputPathElisionTarget> resolve(final InstallContext context) throws Exception {
+        return context.hostProfile(InputPathElisionTarget::of, InputPathElisionTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final InputPathElisionTarget target, final WeaveSource source)

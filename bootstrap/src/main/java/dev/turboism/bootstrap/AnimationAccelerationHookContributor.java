@@ -21,14 +21,12 @@ final class AnimationAccelerationHookContributor extends NativeOptimizationHookC
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused(REFUSED_PREFERENCE_DISABLED);
         }
-        final var host = environment.host().orElseThrow();
-        if (!VerifiedAnimationAccelerationInstaller.admitted(
-                host.artifact(), environment.plan().policy(), true)) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedAnimationAccelerationInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
-        final VerifiedAnimationAccelerationInstaller installer =
-                new VerifiedAnimationAccelerationInstaller(InstallContext.of(environment));
+        final VerifiedAnimationAccelerationInstaller installer = new VerifiedAnimationAccelerationInstaller(context);
         installer.install();
         log(environment, id() + " animationAcceleration=ACTIVE");
         return installer;

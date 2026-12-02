@@ -212,7 +212,8 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
     }
 
     private static Optional<ReviewedHostContract.Bound<Map<UniformLocationLifecycleTransformer.Role, String>>> resolve(
-            final Path artifact) {
+            final InstallContext context) {
+        final Path artifact = context.artifact();
         return ReviewedHostContract.resolve(artifact, CANDIDATES)
                         instanceof
                         ReviewedHostContract.Bound<Map<UniformLocationLifecycleTransformer.Role, String>> bound

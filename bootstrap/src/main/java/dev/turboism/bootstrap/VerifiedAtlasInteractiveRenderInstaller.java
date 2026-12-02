@@ -51,6 +51,13 @@ final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHookInsta
         this.context = context;
     }
 
+    /**
+     * Digest-only admission: the exact reviewed artifact or nothing.
+     *
+     * <p>The launch gate {@link #admitted(InstallContext)} additionally reaches the reviewed
+     * generation the compatibility binding declared, so this overload stays the narrower truth table
+     * of a session that bound no generation.</p>
+     */
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)
             throws IOException {
@@ -61,8 +68,8 @@ final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHookInsta
                         .isPresent();
     }
 
-    private static Optional<AtlasInteractiveRenderTarget> resolve(final Path artifact) throws Exception {
-        return AtlasInteractiveRenderTarget.of(HostArtifactDigest.cached(artifact));
+    private static Optional<AtlasInteractiveRenderTarget> resolve(final InstallContext context) throws Exception {
+        return context.hostProfile(AtlasInteractiveRenderTarget::of, AtlasInteractiveRenderTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final AtlasInteractiveRenderTarget target, final WeaveSource source)
@@ -113,13 +120,30 @@ final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHookInsta
         return sites == AtlasInteractiveRenderTarget.EXPECTED_SITES ? null : SITES_PREFIX + sites;
     }
 
-    @Override
-    public boolean admits(final InstallContext context) {
-        try {
-            return admitted(context.artifact(), context.policy(), true, context.jvmFeature());
-        } catch (final java.io.IOException unreadable) {
+    /**
+     * Admission for one launch, including the reviewed generation the compatibility binding declared.
+     *
+     * <p>The generation branch reaches the same resolution {@link #resolve} performs, so a
+     * compatibility-bound host is admitted exactly when this installer could bind its contract. The
+     * shared gate runs first, so a refused launch never opens the artifact.</p>
+     *
+     * @param context the launch facts for this attempt
+     * @return whether the installer's reviewed contract admits the host
+     */
+    static boolean admitted(final InstallContext context) {
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
             return false;
         }
+        try {
+            return resolve(context).isPresent();
+        } catch (final Exception unreadable) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean admits(final InstallContext context) {
+        return admitted(context);
     }
 
     @Override

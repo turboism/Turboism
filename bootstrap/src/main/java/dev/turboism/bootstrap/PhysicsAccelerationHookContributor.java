@@ -21,14 +21,12 @@ final class PhysicsAccelerationHookContributor extends NativeOptimizationHookCon
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused(REFUSED_PREFERENCE_DISABLED);
         }
-        final var host = environment.host().orElseThrow();
-        if (!VerifiedPhysicsAccelerationInstaller.admitted(
-                host.artifact(), environment.plan().policy(), true)) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedPhysicsAccelerationInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
-        final VerifiedPhysicsAccelerationInstaller installer =
-                new VerifiedPhysicsAccelerationInstaller(InstallContext.of(environment));
+        final VerifiedPhysicsAccelerationInstaller installer = new VerifiedPhysicsAccelerationInstaller(context);
         installer.install();
         log(environment, id() + " physicsAcceleration=ACTIVE");
         return installer;

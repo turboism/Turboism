@@ -100,7 +100,8 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
                 WeaveEffects.none());
     }
 
-    private static Optional<SkippedFrameUploadElisionTarget> resolve(final Path artifact) throws Exception {
+    private static Optional<SkippedFrameUploadElisionTarget> resolve(final InstallContext context) throws Exception {
+        final Path artifact = context.artifact();
         return SkippedFrameUploadElisionTarget.of(HostArtifactDigest.cached(artifact));
     }
 

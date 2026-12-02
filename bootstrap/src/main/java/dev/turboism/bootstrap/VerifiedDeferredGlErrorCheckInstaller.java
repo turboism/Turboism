@@ -9,7 +9,6 @@ import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridg
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -75,6 +74,13 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
                 WeaveEffects.none());
     }
 
+    /**
+     * Digest-only admission: the exact reviewed artifact or nothing.
+     *
+     * <p>The launch gate {@link #admitted(InstallContext)} additionally reaches the reviewed
+     * generation the compatibility binding declared, so this overload stays the narrower truth table
+     * of a session that bound no generation.</p>
+     */
     static boolean admitted(
             final HostArtifactDigest digest,
             final RuntimeStartupConfig config,
@@ -88,8 +94,29 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
                 () -> DeferredGlErrorCheckTarget.of(digest).isPresent());
     }
 
-    private static Optional<DeferredGlErrorCheckTarget> resolve(final Path artifact) throws Exception {
-        return DeferredGlErrorCheckTarget.of(HostArtifactDigest.cached(artifact));
+    /**
+     * Admission for one launch, including the reviewed generation the compatibility binding declared.
+     *
+     * <p>The generation branch reaches the same resolution {@link #resolve} performs, so a
+     * compatibility-bound host is admitted exactly when this installer could bind its contract. The
+     * shared gate runs first, so a refused launch never opens the artifact.</p>
+     *
+     * @param context the launch facts for this attempt
+     * @return whether the installer's reviewed contract admits the host
+     */
+    static boolean admitted(final InstallContext context) {
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
+            return false;
+        }
+        try {
+            return resolve(context).isPresent();
+        } catch (final Exception unreadable) {
+            return false;
+        }
+    }
+
+    private static Optional<DeferredGlErrorCheckTarget> resolve(final InstallContext context) throws Exception {
+        return context.hostProfile(DeferredGlErrorCheckTarget::of, DeferredGlErrorCheckTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(

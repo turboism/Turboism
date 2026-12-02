@@ -48,6 +48,13 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
         this.context = context;
     }
 
+    /**
+     * Digest-only admission: the exact reviewed artifact or nothing.
+     *
+     * <p>The launch gate {@link #admitted(InstallContext)} additionally reaches the reviewed
+     * generation the compatibility binding declared, so this overload stays the narrower truth table
+     * of a session that bound no generation.</p>
+     */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
         if (artifact == null
@@ -59,11 +66,11 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
         return WarpDeformEditTarget.of(HostArtifactDigest.cached(artifact)).isPresent();
     }
 
-    private static Optional<WarpDeformEditTarget> resolve(final Path artifact) throws Exception {
-        if (artifact == null || !Files.isRegularFile(artifact)) {
+    private static Optional<WarpDeformEditTarget> resolve(final InstallContext context) throws Exception {
+        if (!Files.isRegularFile(context.artifact())) {
             return Optional.empty();
         }
-        return WarpDeformEditTarget.of(HostArtifactDigest.cached(artifact));
+        return context.hostProfile(WarpDeformEditTarget::of, WarpDeformEditTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final WarpDeformEditTarget target, final WeaveSource source)
@@ -100,13 +107,30 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
         return actual == expected ? null : SITES_PREFIX + actual + "/" + expected;
     }
 
-    @Override
-    public boolean admits(final InstallContext context) {
-        try {
-            return admitted(context.artifact(), context.policy(), true);
-        } catch (final IOException unreadable) {
+    /**
+     * Admission for one launch, including the reviewed generation the compatibility binding declared.
+     *
+     * <p>The generation branch reaches the same resolution {@link #resolve} performs, so a
+     * compatibility-bound host is admitted exactly when this installer could bind its contract. The
+     * shared gate runs first, so a refused launch never opens the artifact.</p>
+     *
+     * @param context the launch facts for this attempt
+     * @return whether the installer's reviewed contract admits the host
+     */
+    static boolean admitted(final InstallContext context) {
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
             return false;
         }
+        try {
+            return resolve(context).isPresent();
+        } catch (final Exception unreadable) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean admits(final InstallContext context) {
+        return admitted(context);
     }
 
     @Override

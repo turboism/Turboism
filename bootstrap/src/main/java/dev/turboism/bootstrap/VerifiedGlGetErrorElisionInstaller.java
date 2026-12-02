@@ -55,7 +55,8 @@ final class VerifiedGlGetErrorElisionInstaller implements AutoCloseable {
         context = InstallContext.of(instrumentation, artifact, loader);
     }
 
-    private static Optional<GlGetErrorElisionTarget> resolve(final Path artifact) throws Exception {
+    private static Optional<GlGetErrorElisionTarget> resolve(final InstallContext context) throws Exception {
+        final Path artifact = context.artifact();
         return GlGetErrorElisionTarget.of(HostArtifactDigest.cached(artifact));
     }
 
