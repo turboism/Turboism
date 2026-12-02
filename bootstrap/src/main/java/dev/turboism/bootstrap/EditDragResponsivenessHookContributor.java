@@ -21,14 +21,12 @@ final class EditDragResponsivenessHookContributor extends NativeOptimizationHook
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused(REFUSED_PREFERENCE_DISABLED);
         }
-        final var host = environment.host().orElseThrow();
-        if (!VerifiedEditDragResponsivenessInstaller.admitted(
-                host.artifact(), environment.plan().policy(), true)) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedEditDragResponsivenessInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
-        final VerifiedEditDragResponsivenessInstaller installer =
-                new VerifiedEditDragResponsivenessInstaller(InstallContext.of(environment));
+        final VerifiedEditDragResponsivenessInstaller installer = new VerifiedEditDragResponsivenessInstaller(context);
         installer.install();
         log(environment, id() + " dragResponsiveness=ACTIVE");
         return installer;

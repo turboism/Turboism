@@ -27,14 +27,13 @@ final class LineRendererUploadSplitHookContributor extends NativeOptimizationHoo
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused("preference-disabled");
         }
-        final var host = environment.host().orElseThrow();
-        if (!VerifiedLineRendererUploadSplitInstaller.admitted(
-                host.artifact(), environment.plan().policy(), true)) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedLineRendererUploadSplitInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused("host-not-supported-or-hook-disabled");
         }
         final VerifiedLineRendererUploadSplitInstaller installer =
-                new VerifiedLineRendererUploadSplitInstaller(InstallContext.of(environment));
+                new VerifiedLineRendererUploadSplitInstaller(context);
         installer.install();
         log(environment, id() + " uploadSplit=ACTIVE");
         return installer;

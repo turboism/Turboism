@@ -93,7 +93,7 @@ class SkippedFrameUploadElisionBridgeTest {
             oldSkipped = publishSkippedFrame
                     ? System.getProperties().put(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY, new AtomicBoolean(true))
                     : System.getProperties().get(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
-            bridge = new SkippedFrameUploadElisionBridge(loader, true);
+            bridge = new SkippedFrameUploadElisionBridge(loader, true, "com/live2d/graphics3d/shader/A");
             bridge.install();
         }
 

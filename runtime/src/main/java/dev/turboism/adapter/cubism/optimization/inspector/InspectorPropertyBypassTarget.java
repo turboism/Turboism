@@ -1,8 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.inspector;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * Reviewed host seams for the inspector visual-property bypass.
@@ -13,8 +16,18 @@ import java.util.List;
  * contain that call. The bypass keeps the native source mutation and palette refresh, replaces
  * only the full model-instance rebuild with the same drawable's own {@code setupShader(null)},
  * and falls back to the untouched native call on any mismatch or failure.</p>
+ *
+ * <p>The setter wrappers exist only on the generations whose inspector exposes the composition
+ * property, so the reviewed {@code target-classes/inspector-property-bypass} table states per
+ * version which classes the hook reads and whether every seam is present.</p>
  */
 public record InspectorPropertyBypassTarget(String version) {
+
+    /** Target class table resource base name. */
+    public static final String TARGET_TABLE_NAME = "inspector-property-bypass";
+
+    /** Table value id stating whether the generation exposes every reviewed seam. */
+    private static final String SUPPORTED = "supported";
 
     /** Owner of the full rebuild the setters call after changing a visual property. */
     public static final String SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
@@ -92,16 +105,35 @@ public record InspectorPropertyBypassTarget(String version) {
     }
 
     /**
-     * Whether the official artifact generation exposes every reviewed seam. The hook is
-     * deliberately absent on 5.0–5.2, whose inspector wrappers expose a different property
-     * surface.
+     * Whether the artifact generation exposes every reviewed seam.
+     *
+     * <p>The reviewed table states the answer per generation, so a generation whose inspector
+     * wrappers expose a different property surface refuses the hook without a version range here.</p>
      *
      * @param version reviewed Cubism version from the exact artifact
-     * @return true only for reviewed 5.3 generations
+     * @return true only for reviewed generations the table marks as carrying every seam
      */
     public static boolean supports(final String version) {
         return version != null
-                && version.startsWith("5.3.")
-                && ReviewedHostArtifacts.reviewedCubismVersions().contains(version);
+                && ReviewedHostArtifacts.reviewedCubismVersions().contains(version)
+                && TargetClassTable.flag(TARGET_TABLE_NAME, version, SUPPORTED);
+    }
+
+    /**
+     * The reviewed target for a declared reviewed version.
+     *
+     * <p>A version whose artifact has no seam carrier answers empty, and the installer still
+     * proves every setter shape against the loaded bytes before it rewrites one.</p>
+     *
+     * @param version reviewed Cubism version
+     * @return the matching target, or empty when the generation exposes no reviewed seam
+     */
+    public static Optional<InspectorPropertyBypassTarget> forReviewedVersion(final String version) {
+        return supports(version) ? Optional.of(new InspectorPropertyBypassTarget(version)) : Optional.empty();
+    }
+
+    /** @return the host classes this bypass rewrites or reads, keyed by reviewed version */
+    public static Map<String, List<String>> targetClasses() {
+        return TargetClassTable.load(TARGET_TABLE_NAME);
     }
 }

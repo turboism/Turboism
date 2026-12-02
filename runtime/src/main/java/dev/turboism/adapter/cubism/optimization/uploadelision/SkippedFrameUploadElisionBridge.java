@@ -102,24 +102,23 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     private Properties installedProperties;
 
     /**
-     * Resolves the reviewed dependency handles on the host loader, in
-     * validation mode (per-leg gate, compare mode from {@link #COMPARE_PROPERTY}).
+     * Resolves the reviewed dependency handles on the host loader, in validation mode (per-leg
+     * gate, compare mode from {@link #COMPARE_PROPERTY}).
      *
+     * @param sizeOwner the generation's payload-size helper, taken from the resolved target so the
+     *     bridge never guesses a class name
      * @throws ReflectiveOperationException when any reviewed member is absent
      */
-    public SkippedFrameUploadElisionBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        this(loader, false);
+    public SkippedFrameUploadElisionBridge(final ClassLoader loader, final String sizeOwner)
+            throws ReflectiveOperationException {
+        this(loader, false, sizeOwner);
     }
 
     /**
      * @param production true for the production opt-in: content compare, armed
      *                   at install, snapshot budget applied
+     * @param sizeOwner the generation's payload-size helper, taken from the resolved target
      */
-    public SkippedFrameUploadElisionBridge(final ClassLoader loader, final boolean production)
-            throws ReflectiveOperationException {
-        this(loader, production, SkippedFrameUploadElisionTarget.SIZE_OWNER);
-    }
-
     public SkippedFrameUploadElisionBridge(final ClassLoader loader, final boolean production, final String sizeOwner)
             throws ReflectiveOperationException {
         final Class<?> base = HostHandles.load(loader, SkippedFrameUploadElisionTarget.BASE_OWNER);

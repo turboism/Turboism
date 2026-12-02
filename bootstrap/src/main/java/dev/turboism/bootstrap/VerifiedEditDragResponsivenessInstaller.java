@@ -42,6 +42,13 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
         this.context = context;
     }
 
+    /**
+     * Digest-only admission: the exact reviewed artifact or nothing.
+     *
+     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
+     * binding declared. This overload stays the narrower truth table of a session that bound no
+     * generation.</p>
+     */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
         return admitted(artifact, config, requested, Runtime.version().feature());
@@ -59,11 +66,32 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
                 .isPresent();
     }
 
-    private static Optional<EditDragResponsivenessTarget> resolve(final Path artifact) throws Exception {
-        if (artifact == null || !Files.isRegularFile(artifact)) {
+    /**
+     * Admission for one launch, including the reviewed generation the compatibility binding declared.
+     *
+     * <p>The generation branch reaches the same resolution {@link #resolve} performs, so a
+     * compatibility-bound host is admitted exactly when this installer could bind its contract. The
+     * shared gate runs first, so a refused launch never opens the artifact.</p>
+     *
+     * @param context the launch facts for this attempt
+     * @return whether the installer's reviewed contract admits the host
+     */
+    static boolean admitted(final InstallContext context) {
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
+            return false;
+        }
+        try {
+            return resolve(context).isPresent();
+        } catch (final Exception unreadable) {
+            return false;
+        }
+    }
+
+    private static Optional<EditDragResponsivenessTarget> resolve(final InstallContext context) throws Exception {
+        if (!Files.isRegularFile(context.artifact())) {
             return Optional.empty();
         }
-        return EditDragResponsivenessTarget.of(HostArtifactDigest.cached(artifact));
+        return context.hostProfile(EditDragResponsivenessTarget::of, EditDragResponsivenessTarget::forReviewedVersion);
     }
 
     private WeaveSpec<EditDragResponsivenessTarget> spec() {

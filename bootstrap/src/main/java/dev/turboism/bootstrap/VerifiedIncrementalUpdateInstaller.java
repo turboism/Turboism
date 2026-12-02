@@ -71,7 +71,8 @@ final class VerifiedIncrementalUpdateInstaller implements VerifiedHookInstaller 
                 ADMISSION, config, requested, jvm, () -> ReviewedHostContract.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<ReviewedHostContract.Bound<IncrementalUpdateTarget>> resolve(final Path artifact) {
+    private static Optional<ReviewedHostContract.Bound<IncrementalUpdateTarget>> resolve(final InstallContext context) {
+        final Path artifact = context.artifact();
         return ReviewedHostContract.resolve(artifact, CANDIDATES)
                         instanceof ReviewedHostContract.Bound<IncrementalUpdateTarget> bound
                 ? Optional.of(bound)

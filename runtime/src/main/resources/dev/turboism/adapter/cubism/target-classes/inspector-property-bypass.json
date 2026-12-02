@@ -1,0 +1,108 @@
+{
+  "default": [
+    "com/live2d/cubism/doc/model/CModelSource",
+    "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
+    "com/live2d/cubism/doc/model/parts/CPart",
+    "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector",
+    "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector"
+  ],
+  "overrides": {
+    "5.3.00": [
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/alias/CAlias",
+      "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
+      "com/live2d/cubism/doc/model/parts/CPart",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1"
+    ],
+    "5.3.01": [
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/alias/CAlias",
+      "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
+      "com/live2d/cubism/doc/model/parts/CPart",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1"
+    ],
+    "5.3.02": [
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/alias/CAlias",
+      "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
+      "com/live2d/cubism/doc/model/parts/CPart",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1"
+    ],
+    "5.3.03": [
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/alias/CAlias",
+      "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
+      "com/live2d/cubism/doc/model/parts/CPart",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1"
+    ],
+    "5.3.04": [
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/alias/CAlias",
+      "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
+      "com/live2d/cubism/doc/model/parts/CPart",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1"
+    ],
+    "5.3.05": [
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/alias/CAlias",
+      "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
+      "com/live2d/cubism/doc/model/parts/CPart",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector",
+      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1"
+    ]
+  },
+  "values": {
+    "default": {
+      "supported": "false"
+    },
+    "overrides": {
+      "5.3.00": {
+        "supported": "true"
+      },
+      "5.3.01": {
+        "supported": "true"
+      },
+      "5.3.02": {
+        "supported": "true"
+      },
+      "5.3.03": {
+        "supported": "true"
+      },
+      "5.3.04": {
+        "supported": "true"
+      },
+      "5.3.05": {
+        "supported": "true"
+      }
+    }
+  }
+}

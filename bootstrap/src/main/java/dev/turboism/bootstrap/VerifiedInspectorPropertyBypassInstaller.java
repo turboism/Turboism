@@ -61,6 +61,16 @@ final class VerifiedInspectorPropertyBypassInstaller implements AutoCloseable {
         }
     }
 
+    private static Optional<String> resolve(final InstallContext context) throws Exception {
+        final Optional<String> version = context.hostProfile(
+                ReviewedHostArtifacts::cubismVersionOf,
+                generation -> InspectorPropertyBypassTarget.supports(generation)
+                        ? Optional.of(generation)
+                        : Optional.empty());
+        if (version.isEmpty() || !InspectorPropertyBypassTarget.supports(version.get())) return Optional.empty();
+        return verifySeamsPresent(context.artifact(), version.get());
+    }
+
     /**
      * @return the reviewed generation when the artifact is a reviewed 5.3 host carrying every setter
      *     seam this hook rewrites
@@ -69,6 +79,10 @@ final class VerifiedInspectorPropertyBypassInstaller implements AutoCloseable {
         final String version = ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigest.cached(artifact))
                 .orElse("");
         if (!InspectorPropertyBypassTarget.supports(version)) return Optional.empty();
+        return verifySeamsPresent(artifact, version);
+    }
+
+    private static Optional<String> verifySeamsPresent(final Path artifact, final String version) throws Exception {
         try (JarFile jar = new JarFile(artifact.toFile())) {
             for (final InspectorPropertyBypassTarget.Seam seam : InspectorPropertyBypassTarget.SEAMS) {
                 if (jar.getJarEntry(seam.owner() + ".class") == null) return Optional.empty();

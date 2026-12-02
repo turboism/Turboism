@@ -204,6 +204,30 @@ public class GlGetErrorElisionTransformerTest {
                 GlGetErrorElisionTarget.all().size());
     }
 
+    /**
+     * The reviewed table must reproduce the retired prefix rule on every reviewed version.
+     *
+     * <p>{@code javap} of all 21 official JARs shows exactly one of {@code shader/w},
+     * {@code shader/y} and {@code shader/A} declaring {@code a(Buffer)J} together with the
+     * {@code a(GL,String,Z)I} marker, so the oracle states the retired rule and the table may not
+     * drift from it.</p>
+     */
+    @Test
+    void tableMatchesTheRetiredPrefixRuleOnEveryReviewedVersion() {
+        for (String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final String expected = version.startsWith("5.0.") || version.startsWith("5.1.")
+                    ? "com/live2d/graphics3d/shader/w"
+                    : version.startsWith("5.2.") ? "com/live2d/graphics3d/shader/y" : "com/live2d/graphics3d/shader/A";
+            GlGetErrorElisionTarget target = GlGetErrorElisionTarget.of(
+                            GlGetErrorElisionTarget.forReviewedVersion(version)
+                                    .orElseThrow()
+                                    .digest())
+                    .orElseThrow();
+            assertEquals(expected, target.owner(), version);
+        }
+        assertTrue(GlGetErrorElisionTarget.forReviewedVersion("5.9.99").isEmpty(), "unreviewed version");
+    }
+
     @Test
     void driftedMethodBodyIsRejected() throws Exception {
         Path artifact = Files.createTempFile("host", ".jar");
@@ -259,7 +283,7 @@ public class GlGetErrorElisionTransformerTest {
         Path artifact = Files.createTempFile("host", ".jar");
         Loader loader = new Loader(artifact);
         Loader other = new Loader(artifact);
-        String owner = GlGetErrorElisionTarget.OWNER;
+        String owner = OWNER;
         try {
             assertFalse(GlGetErrorElisionTransformer.isInstalled(loader, owner));
             GlGetErrorElisionTransformer.markInstalled(loader, owner);

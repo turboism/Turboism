@@ -2,7 +2,6 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -47,19 +46,15 @@ final class DeferredGlErrorCheckHookContributor extends NativeOptimizationHookCo
         }
         final boolean standalone = !hasSeam;
         try {
-            final var host = environment.host().orElseThrow();
             // The launch startup policy snapshot, never a re-read of config.json: a hook that re-read the
             // home directory could admit differently from the agent that gated it.
-            if (!VerifiedDeferredGlErrorCheckInstaller.admitted(
-                    HostArtifactDigest.cached(host.artifact()),
-                    environment.plan().policy(),
-                    true,
-                    Runtime.version().feature())) {
+            final InstallContext context = InstallContext.of(environment);
+            if (!VerifiedDeferredGlErrorCheckInstaller.admitted(context)) {
                 warnInactive(environment, "admission-refused");
                 return refused("host-not-supported-or-hook-disabled");
             }
             final VerifiedDeferredGlErrorCheckInstaller installer =
-                    new VerifiedDeferredGlErrorCheckInstaller(InstallContext.of(environment), standalone);
+                    new VerifiedDeferredGlErrorCheckInstaller(context, standalone);
             installer.install();
             log(
                     environment,

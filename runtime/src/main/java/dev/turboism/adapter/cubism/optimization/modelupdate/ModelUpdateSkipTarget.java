@@ -30,16 +30,20 @@ public record ModelUpdateSkipTarget(
         String appearanceSetting,
         boolean conflictPolygonFlag,
         boolean extendedUpdateContext,
-        boolean appearanceAuxSettings)
+        boolean appearanceAuxSettings,
+        boolean hasExternalApp)
         implements EquivalentContract<ModelUpdateSkipTarget> {
 
-    private static final String EXTERNAL_APP_VERSION_PREFIX = "5.0.";
+    /** Target class table resource base name. */
+    private static final String TARGET_TABLE_NAME = "model-update-skip";
+
+    /** Table value id stating whether the modeling view exposes the external-app flag. */
+    private static final String HAS_EXTERNAL_APP = "hasExternalApp";
 
     @Override
     public boolean sameContract(final ModelUpdateSkipTarget other) {
         return other != null
-                && version.startsWith(EXTERNAL_APP_VERSION_PREFIX)
-                        == other.version.startsWith(EXTERNAL_APP_VERSION_PREFIX)
+                && hasExternalApp == other.hasExternalApp
                 && Objects.equals(owner, other.owner)
                 && Objects.equals(methodDescriptor, other.methodDescriptor)
                 && Objects.equals(updateContext, other.updateContext)
@@ -96,7 +100,8 @@ public record ModelUpdateSkipTarget(
                     row.appearanceSetting(),
                     row.conflictPolygonFlag(),
                     row.extendedUpdateContext(),
-                    row.appearanceAuxSettings()))
+                    row.appearanceAuxSettings(),
+                    TargetClassTable.flag(TARGET_TABLE_NAME, row.version(), HAS_EXTERNAL_APP)))
             .toList();
 
     /** The reviewed target for a host artifact digest, or empty when unsupported. */
@@ -136,7 +141,7 @@ public record ModelUpdateSkipTarget(
         return REVIEWED_CLASSES;
     }
 
-    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load("model-update-skip");
+    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load(TARGET_TABLE_NAME);
 
     /**
      * The dependency methods the bridge resolves and the installer verifies against the
@@ -160,7 +165,7 @@ public record ModelUpdateSkipTarget(
         deps.add(new Dep(CX, "getCurrentEditMode", "()Lcom/live2d/doc/IEditMode;"));
         deps.add(new Dep(EM, "isEditing", "()Z"));
         deps.add(new Dep(MV, "isRandomPoseAnimation", "()Z"));
-        if (!version.startsWith("5.0.")) {
+        if (hasExternalApp) {
             deps.add(new Dep(MV, "isExternalAppAnimation", "()Z"));
         }
         deps.add(new Dep(MV, "isRecording", "()Z"));

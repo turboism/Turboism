@@ -2,7 +2,6 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTarget;
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransformer;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 
 /**
  * Contributor for the input-path elision transform, in two modes. Validation
@@ -33,21 +32,14 @@ final class InputPathElisionHookContributor extends NativeOptimizationHookContri
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused("preference-disabled");
         }
-        final var host = environment.host().orElseThrow();
         // The launch startup policy snapshot, never a re-read of config.json: a hook that re-read the
         // home directory could admit differently from the agent that gated it.
-        if (production
-                && !validation
-                && !VerifiedInputPathElisionInstaller.admitted(
-                        HostArtifactDigest.cached(host.artifact()),
-                        environment.plan().policy(),
-                        true,
-                        Runtime.version())) {
+        final InstallContext context = InstallContext.of(environment);
+        if (production && !validation && !VerifiedInputPathElisionInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused("host-not-supported-or-hook-disabled");
         }
-        final VerifiedInputPathElisionInstaller installer =
-                new VerifiedInputPathElisionInstaller(InstallContext.of(environment));
+        final VerifiedInputPathElisionInstaller installer = new VerifiedInputPathElisionInstaller(context);
         installer.install(production && !validation);
         log(
                 environment,

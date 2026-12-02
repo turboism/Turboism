@@ -59,7 +59,8 @@ final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
         this.context = context;
     }
 
-    private static Optional<Path> resolve(final Path artifact) throws Exception {
+    private static Optional<Path> resolve(final InstallContext context) throws Exception {
+        final Path artifact = context.artifact();
         final Path jogl = joglArtifact(artifact);
         return AsyncReadbackTarget.admitted(HostArtifactDigest.cached(jogl)) ? Optional.of(jogl) : Optional.empty();
     }

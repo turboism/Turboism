@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.jar.JarEntry;
@@ -70,6 +71,28 @@ public final class ReviewedHostContract {
     private record ResolutionKey(Path realPath, HostArtifactDigest digest, List<?> candidates) {}
 
     private ReviewedHostContract() {}
+
+    /**
+     * Returns the reviewed artifact a reviewed generation declares.
+     *
+     * <p>Callers use it to build a digest-keyed hook contract from a bound generation alone; the
+     * generation string is never proof of identity, so an unreviewed string answers empty.</p>
+     *
+     * @param version reviewed Cubism version
+     * @return the reviewed artifact for that generation, or empty when the version is not reviewed
+     * @throws NullPointerException when {@code version} is null
+     */
+    public static Optional<HostArtifactDigest> reviewedArtifact(final String version) {
+        Objects.requireNonNull(version, "version");
+        for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
+            if (ReviewedHostArtifacts.cubismVersionOf(artifact)
+                    .filter(version::equals)
+                    .isPresent()) {
+                return Optional.of(artifact);
+            }
+        }
+        return Optional.empty();
+    }
 
     /**
      * One reviewed class method, identified by the constant-pool-independent shape captured
