@@ -16,6 +16,6 @@
     }
   },
   "launcher": {
-    "cubismJvm": "graalvm"
+    "cubismJvm": "bundled"
   }
 }

@@ -6,13 +6,16 @@ param(
     [string]$HomePath,
     # Retained for callers of older installers; provisioning does not use it.
     [string]$Java = "",
-    # Wizard-page integration: the installer polls StatusFile for progress and
-    # drops CancelFile to request cancellation. Both are caller-owned paths.
+    # Progress and cancellation contract for scripted callers: StatusFile receives the progress
+    # records and CancelFile requests cancellation. Windows setup no longer runs this script.
     [string]$StatusFile = "",
     [string]$CancelFile = "",
     [switch]$Gui
 )
 
+# Manual and offline provisioning path. Windows setup no longer ships a GraalVM page, and the
+# product offers the same pinned download under Settings > Performance. Keep the status and
+# cancel contract for scripted recovery runs.
 $ErrorActionPreference = "Stop"
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDir "cubism-launch-common.ps1")
@@ -26,8 +29,8 @@ function Get-ManagedGraalManifest {
     # Single source: packaging/managed-graal.json, shipped beside this script
     # (install root, temp staging dirs). In-repo runs fall back to the
     # packaging/ parent. The same file is bundled into the runtime JAR and read
-    # by ManagedGraalRuntimeService, so the pin can never drift between the
-    # installer path and the in-product download path.
+    # by ManagedGraalRuntimeService, so the pin can never drift between this
+    # helper and the in-product download path.
     foreach ($candidate in @(
         (Join-Path $scriptDir "managed-graal.json"),
         (Join-Path (Split-Path -Parent $scriptDir) "managed-graal.json"))) {

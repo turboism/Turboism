@@ -150,9 +150,9 @@ if ($JdkParserOnly) {
         Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -contains '-XX:+UseZGC') "launcher without zgc defaults to ZGC under strict mode"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"worktreeId":"turboism-runtime"}')
         Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -contains '-XX:+UseZGC') "config without launcher defaults to ZGC under strict mode"
-        Assert-ManagedLaunch ((Read-CubismJvmPreference -TurboismHome $zgcHome) -eq "graalvm") "config without launcher defaults the Cubism JVM preference under strict mode"
+        Assert-ManagedLaunch ((Read-CubismJvmPreference -TurboismHome $zgcHome) -eq "bundled") "config without launcher defaults the Cubism JVM preference to bundled Java"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"zgc":false}}')
-        Assert-ManagedLaunch ((Read-CubismJvmPreference -TurboismHome $zgcHome) -eq "graalvm") "launcher without cubismJvm defaults the preference under strict mode"
+        Assert-ManagedLaunch ((Read-CubismJvmPreference -TurboismHome $zgcHome) -eq "bundled") "launcher without cubismJvm defaults the preference to bundled Java"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"zgc":true}}')
         $optTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
         Assert-ManagedLaunch ($optTokens -notcontains '-Dturboism.optimization.modelUpdateSkip=false' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdate=true' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdate=false') "absent preferences enable reviewed frame reuse but leave incremental geometry off"
@@ -706,7 +706,7 @@ public static class SyntheticCubismProbe {
     $beforeApplicationJar = (Get-FileHash -LiteralPath $applicationJar -Algorithm SHA256).Hash
     $emptyPreferenceHome = Join-Path $temp "empty preference home"
     New-Item -ItemType Directory -Path $emptyPreferenceHome -Force | Out-Null
-    Assert-ManagedLaunch ((Read-CubismJvmPreference -TurboismHome $emptyPreferenceHome) -eq "graalvm") "missing config defaults Cubism to GraalVM"
+    Assert-ManagedLaunch ((Read-CubismJvmPreference -TurboismHome $emptyPreferenceHome) -eq "bundled") "missing config defaults Cubism to bundled Java"
     $legacyConfig = [ordered]@{ launcher = [ordered]@{ cubismJvm = "graalvm" } }
     [System.IO.File]::WriteAllText(
         (Join-Path $emptyPreferenceHome "config.json"),

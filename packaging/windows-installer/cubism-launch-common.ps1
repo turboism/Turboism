@@ -2455,15 +2455,17 @@ function ConvertTo-JdkOptionToken {
 
 function Read-CubismJvmPreference {
     param([string]$TurboismHome)
+    # An absent file or field means no choice was recorded, so the launch keeps the bundled Java
+    # instead of warning about a GraalVM runtime this installation never provisioned.
     $path = Join-Path $TurboismHome "config.json"
-    if (-not (Test-Path -LiteralPath $path)) { return "graalvm" }
+    if (-not (Test-Path -LiteralPath $path)) { return "bundled" }
     if (-not (Test-CubismNormalFile $path)) { throw "Turboism config is not a normal file" }
     try { $document = Read-CubismStateBytes $path | ConvertFrom-Json -ErrorAction Stop }
     catch { throw "Turboism config is invalid or exceeds bound" }
     $launcherProperty = $document.PSObject.Properties["launcher"]
-    if ($null -eq $launcherProperty -or $null -eq $launcherProperty.Value) { return "graalvm" }
+    if ($null -eq $launcherProperty -or $null -eq $launcherProperty.Value) { return "bundled" }
     $jvmProperty = $launcherProperty.Value.PSObject.Properties["cubismJvm"]
-    if ($null -eq $jvmProperty -or $null -eq $jvmProperty.Value) { return "graalvm" }
+    if ($null -eq $jvmProperty -or $null -eq $jvmProperty.Value) { return "bundled" }
     if ($jvmProperty.Value -isnot [string] -or
         @("graalvm", "bundled") -notcontains [string]$jvmProperty.Value) {
         throw "Turboism Cubism JVM setting is invalid"

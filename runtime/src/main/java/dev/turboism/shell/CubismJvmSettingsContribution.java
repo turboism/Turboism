@@ -95,11 +95,11 @@ final class CubismJvmSettingsContribution {
                         i18n.text("settings.cubism-jvm"),
                         List.of(
                                 new SettingsControl.Option(
-                                        CubismJvmSettingsService.CubismJvm.GRAALVM.configValue(),
-                                        i18n.text("settings.cubism-jvm.graalvm")),
-                                new SettingsControl.Option(
                                         CubismJvmSettingsService.CubismJvm.BUNDLED.configValue(),
-                                        i18n.text("settings.cubism-jvm.bundled"))),
+                                        i18n.text("settings.cubism-jvm.bundled")),
+                                new SettingsControl.Option(
+                                        CubismJvmSettingsService.CubismJvm.GRAALVM.configValue(),
+                                        i18n.text("settings.cubism-jvm.graalvm"))),
                         SettingsBinding.of(
                                 () -> acceptedInitial(settings).configValue(),
                                 value -> settings.save(CubismJvmSettingsService.CubismJvm.fromConfig(value))),

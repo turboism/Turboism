@@ -124,12 +124,13 @@ class CoreWindowsTest {
     }
 
     @Test
-    void cubismJvmContributionTargetsPerformanceAndKeepsGraalVmFirst() {
+    void cubismJvmContributionTargetsPerformanceAndKeepsBundledJavaFirst() {
         final var contribution = CubismJvmSettingsContribution.create(I18N, cubismJvm(CubismJvm.GRAALVM, true));
         final var choice = (dev.turboism.sdk.ui.settings.SettingsControl.Choice) contribution.control();
 
         assertEquals("performance", contribution.tab().id());
-        assertEquals("graalvm", choice.options().get(0).value());
+        assertEquals("bundled", choice.options().get(0).value());
+        assertEquals("graalvm", choice.options().get(1).value());
         assertEquals("graalvm", choice.binding().read());
     }
 

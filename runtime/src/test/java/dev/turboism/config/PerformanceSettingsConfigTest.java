@@ -66,7 +66,7 @@ class PerformanceSettingsConfigTest {
                 }
             }
             assertEquals("true", Field.ZGC.defaultValue(proton));
-            assertEquals("graalvm", Field.CUBISM_JVM.defaultValue(proton));
+            assertEquals("bundled", Field.CUBISM_JVM.defaultValue(proton));
         }
     }
 

@@ -337,7 +337,9 @@ public final class RuntimeConfigRepository {
         // from a build that predates it. The runtime records the dismissal here.
         root.putObject(RuntimeGuidePreferences.GUIDE_FIELD)
                 .put(RuntimeGuidePreferences.SHOW_ON_STARTUP_FIELD, RuntimeGuidePreferences.DEFAULT_SHOW_ON_STARTUP);
-        root.putObject("launcher").put("cubismJvm", "graalvm");
+        // Bundled Java keeps a fresh profile launchable: nothing provisions a GraalVM runtime,
+        // so a GraalVM preference would only warn and fall back on every launch.
+        root.putObject("launcher").put("cubismJvm", "bundled");
         return root;
     }
 }
