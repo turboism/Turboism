@@ -37,7 +37,7 @@ final class InputPathElisionHookContributor extends NativeOptimizationHookContri
         final InstallContext context = InstallContext.of(environment);
         if (production && !validation && !VerifiedInputPathElisionInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
-            return refused("host-not-supported-or-hook-disabled");
+            return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
         final VerifiedInputPathElisionInstaller installer = new VerifiedInputPathElisionInstaller(context);
         installer.install(production && !validation);

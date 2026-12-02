@@ -132,7 +132,7 @@ final class VerifiedInspectorPropertyBypassInstaller implements AutoCloseable {
         if (hook != null) return;
         if (!(VerifiedInstall.install(spec(), context)
                 instanceof VerifiedInstall.Attempt.Installed<String> installed)) {
-            throw new IllegalStateException("inspector bypass refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("inspector bypass"));
         }
         hook = installed.hook();
     }

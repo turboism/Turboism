@@ -75,14 +75,7 @@ final class VerifiedSortingInfoCacheInstaller implements AutoCloseable {
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedSortingInfoCacheInstaller::resolve);
     }
 
     private static Optional<SortingInfoCacheTarget> resolve(final InstallContext context) throws Exception {
@@ -125,7 +118,7 @@ final class VerifiedSortingInfoCacheInstaller implements AutoCloseable {
         if (hook != null) return;
         if (!(VerifiedInstall.install(SPEC, context)
                 instanceof VerifiedInstall.Attempt.Installed<SortingInfoCacheTarget> installed)) {
-            throw new IllegalStateException("sorting-info cache refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("sorting-info cache"));
         }
         hook = installed.hook();
     }

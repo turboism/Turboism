@@ -79,7 +79,7 @@ final class VerifiedReinitPairElisionInstaller implements VerifiedHookInstaller 
         if (hook != null) return;
         if (!(VerifiedInstall.install(SPEC, context)
                 instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException("reinit Pair elision refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("reinit Pair elision"));
         }
         hook = installed.hook();
     }

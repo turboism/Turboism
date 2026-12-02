@@ -12,9 +12,9 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Installs the re-injection seam for the native 「编辑」 edit checkbox: an epilogue on the
+ * Installs the re-injection seam for the native edit checkbox: an epilogue on the
  * host dialog's private build/reuse method
- * {@code com.live2d.cubism.doc.webSocket.y.b(owner)} (spec 051, Phase 2).
+ * {@code com.live2d.cubism.doc.webSocket.y.b(owner)}.
  *
  * <p>The target is the exact {@code private final void b(X|V)} evidenced across the
  * reviewed 5.1.00–5.3.04 builds in {@code host-evidence/native-edit-toggle/

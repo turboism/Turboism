@@ -65,14 +65,7 @@ final class VerifiedLineRendererUploadSplitInstaller implements AutoCloseable {
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedLineRendererUploadSplitInstaller::resolve);
     }
 
     private static Optional<LineRendererUploadSplitTarget> resolve(final InstallContext context) throws Exception {
@@ -115,7 +108,7 @@ final class VerifiedLineRendererUploadSplitInstaller implements AutoCloseable {
         if (hook != null) return;
         if (!(VerifiedInstall.install(spec(), context)
                 instanceof VerifiedInstall.Attempt.Installed<LineRendererUploadSplitTarget> installed)) {
-            throw new IllegalStateException("line-renderer upload split refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("line-renderer upload split"));
         }
         hook = installed.hook();
     }

@@ -25,8 +25,7 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
     static final int EXPECTED_OWNERS = 4;
 
     private static final String FEATURE_NAME = "parameter row repaint";
-    private static final String SITES_PREFIX = "sites=";
-    private static final String REFUSED_MESSAGE = "parameter row repaint refused: host-not-supported-or-hook-disabled";
+    private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("parameter row repaint");
 
     static final WeaveSpec<ParameterRowRepaintTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
@@ -96,7 +95,7 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
                 targets.get(0).transformer(ParameterRowRepaintTransformer.class);
         final int sites = transformer.sites();
         final int expected = transformer.expectedTotalSites();
-        return sites == expected ? null : SITES_PREFIX + sites + "/" + expected;
+        return sites == expected ? null : VerifiedInstall.SITES_PREFIX + sites + "/" + expected;
     }
 
     /**
@@ -110,14 +109,7 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedParameterRowRepaintInstaller::resolve);
     }
 
     @Override

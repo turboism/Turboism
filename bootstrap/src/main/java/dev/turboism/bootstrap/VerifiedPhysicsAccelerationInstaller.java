@@ -27,8 +27,7 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
     static final int EXPECTED_OWNERS = PhysicsAccelerationTarget.EXPECTED_OWNERS;
 
     private static final String FEATURE_NAME = "physics acceleration";
-    private static final String REFUSED_MESSAGE = "physics acceleration refused: host-not-supported-or-hook-disabled";
-    private static final String SITES_PREFIX = "sites=";
+    private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("physics acceleration");
 
     private final InstallContext context;
     private PhysicsAccelerationBridge bridge;
@@ -72,14 +71,7 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedPhysicsAccelerationInstaller::resolve);
     }
 
     private static Optional<PhysicsAccelerationTarget> resolve(final InstallContext context) throws Exception {
@@ -220,7 +212,7 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
                 targets.get(0).transformer(PhysicsAccelerationTransformer.class);
         final int actual = transformer.sites();
         final int expected = PhysicsAccelerationTarget.EXPECTED_TOTAL_SITES;
-        return actual == expected ? null : SITES_PREFIX + actual + "/" + expected;
+        return actual == expected ? null : VerifiedInstall.SITES_PREFIX + actual + "/" + expected;
     }
 
     synchronized void install() throws Exception {

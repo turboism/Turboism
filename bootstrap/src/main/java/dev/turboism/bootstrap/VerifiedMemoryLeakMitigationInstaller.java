@@ -104,14 +104,7 @@ final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHookInstall
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedMemoryLeakMitigationInstaller::resolve);
     }
 
     @Override
@@ -126,7 +119,7 @@ final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHookInstall
         }
         if (!(VerifiedInstall.install(spec(), context)
                 instanceof VerifiedInstall.Attempt.Installed<MemoryLeakMitigationTarget> installed)) {
-            throw new IllegalStateException("memory leak mitigation refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("memory leak mitigation"));
         }
         hook = installed.hook();
     }

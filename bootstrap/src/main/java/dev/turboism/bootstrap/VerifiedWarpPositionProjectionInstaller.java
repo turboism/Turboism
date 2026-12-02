@@ -166,7 +166,7 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
         if (hook != null) return;
         if (!(VerifiedInstall.install(SPEC, context)
                 instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException("warp position projection refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("warp position projection"));
         }
         hook = installed.hook();
     }

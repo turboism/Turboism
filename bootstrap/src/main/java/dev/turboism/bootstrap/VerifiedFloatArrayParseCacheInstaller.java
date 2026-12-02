@@ -89,7 +89,7 @@ final class VerifiedFloatArrayParseCacheInstaller implements VerifiedHookInstall
         if (hook != null) return;
         if (!(VerifiedInstall.install(SPEC, context)
                 instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException("float array parse cache refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("float array parse cache"));
         }
         hook = installed.hook();
     }

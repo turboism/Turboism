@@ -201,7 +201,7 @@ final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseable {
         if (hook != null) return;
         if (!(VerifiedInstall.install(spec(), context)
                 instanceof VerifiedInstall.Attempt.Installed<String> installed)) {
-            throw new IllegalStateException("clip mask dedupe refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("clip mask dedupe"));
         }
         hook = installed.hook();
     }

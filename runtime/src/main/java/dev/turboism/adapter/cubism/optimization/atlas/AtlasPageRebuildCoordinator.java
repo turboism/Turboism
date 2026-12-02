@@ -158,7 +158,7 @@ public final class AtlasPageRebuildCoordinator {
             return true;
         }
 
-        // Phase 1: Lightweight owner-thread input prewarm without SHA-256 hashing or pixel blits.
+        // The owner thread only prewarms inputs here: no hashing and no pixel blits.
         final Object[] prewarmedPages = new Object[pages.size()];
         for (int i = 0; i < pages.size(); i++) {
             final PageWork page = pages.get(i);
@@ -172,7 +172,7 @@ public final class AtlasPageRebuildCoordinator {
                 new AtlasCacheReuseDelegate.PreparedPageReuse[pages.size()];
         final Object[] bakedBuffers = new Object[pages.size()];
         try {
-            // Phase 2: Bounded parallel CPU reuse checks, image copies, tile compositing, and output digests.
+            // Workers keep reuse checks, image copies, tile compositing and output digests off the EDT.
             final List<Runnable> workerTasks = new ArrayList<>(pages.size());
             for (int i = 0; i < pages.size(); i++) {
                 final int idx = i;
@@ -209,7 +209,7 @@ public final class AtlasPageRebuildCoordinator {
             AtlasPageScheduler.forPolicy(AtlasPageScheduler.Policy.PARALLEL_UNIFORM)
                     .runPages(workerTasks);
 
-            // Phase 3: Sequential owner-thread commit of resources, cache manager, and Swing progress.
+            // Commit runs on the owner thread because host resources and Swing progress mutate only there.
             for (int i = 0; i < pages.size(); i++) {
                 if (h.isCanceled(outerProgress)) {
                     break;

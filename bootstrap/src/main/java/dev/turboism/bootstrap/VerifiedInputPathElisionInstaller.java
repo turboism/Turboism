@@ -50,7 +50,6 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
     /** The close proof restores the one rewritten class; pinned by {@code WeaveSpecTest}. */
     static final int EXPECTED_OWNERS = 1;
 
-    /** Exact production admission: reviewed digest + JVM17 + hook policy. */
     /**
      * Digest-only admission: the exact reviewed artifact or nothing.
      *
@@ -82,14 +81,7 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedInputPathElisionInstaller::resolve);
     }
 
     private final InstallContext context;
@@ -179,7 +171,7 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
         if (hook == null) {
             if (!(VerifiedInstall.bind(spec(production), context)
                     instanceof VerifiedInstall.Attempt.Installed<InputPathElisionTarget> bound)) {
-                throw new IllegalStateException("input path elision refused: host-not-supported-or-hook-disabled");
+                throw new IllegalStateException(VerifiedInstall.refusedMessage("input path elision"));
             }
             hook = bound.hook();
         }

@@ -25,8 +25,7 @@ final class VerifiedMeshHitTestInstaller implements VerifiedHookInstaller {
     static final int EXPECTED_OWNERS = 1;
 
     private static final String FEATURE_NAME = "mesh hit test";
-    private static final String SITES_PREFIX = "sites=";
-    private static final String REFUSED_MESSAGE = "mesh hit test refused: host-not-supported-or-hook-disabled";
+    private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("mesh hit test");
     private static final String SUBCLASS_ERROR_PREFIX = "unexpected mesh subclass contract: ";
 
     static final WeaveSpec<MeshHitTestTarget> SPEC = new WeaveSpec<>(
@@ -102,7 +101,7 @@ final class VerifiedMeshHitTestInstaller implements VerifiedHookInstaller {
     private static String sitesProven(final List<WeaveTarget> targets) {
         final int sites =
                 targets.get(0).transformer(MeshHitTestTransformer.class).sites();
-        return sites == MeshHitTestTransformer.EXPECTED_SITES ? null : SITES_PREFIX + sites;
+        return sites == MeshHitTestTransformer.EXPECTED_SITES ? null : VerifiedInstall.SITES_PREFIX + sites;
     }
 
     /**
@@ -116,14 +115,7 @@ final class VerifiedMeshHitTestInstaller implements VerifiedHookInstaller {
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedMeshHitTestInstaller::resolve);
     }
 
     @Override

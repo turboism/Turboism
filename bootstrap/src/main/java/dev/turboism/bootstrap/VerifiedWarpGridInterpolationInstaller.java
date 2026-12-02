@@ -108,14 +108,7 @@ final class VerifiedWarpGridInterpolationInstaller implements VerifiedHookInstal
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedWarpGridInterpolationInstaller::resolve);
     }
 
     @Override
@@ -130,7 +123,7 @@ final class VerifiedWarpGridInterpolationInstaller implements VerifiedHookInstal
         }
         if (!(VerifiedInstall.install(SPEC, context)
                 instanceof VerifiedInstall.Attempt.Installed<WarpGridInterpolationTarget> installed)) {
-            throw new IllegalStateException("warp grid interpolation refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("warp grid interpolation"));
         }
         hook = installed.hook();
     }

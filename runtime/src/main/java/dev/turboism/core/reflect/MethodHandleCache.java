@@ -5,6 +5,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Thread-safe per-signature cache of resolved {@link Method} handles for hot reflective host paths.
@@ -72,6 +73,45 @@ public final class MethodHandleCache {
 
     private MethodHandleCache() {}
 
+    /**
+     * Publishes a resolved value once, so every concurrent resolver observes the same canonical
+     * instance instead of the copy it produced itself.
+     *
+     * @param cache the cache to publish into
+     * @param key the cache key
+     * @param resolved the value this resolver produced
+     * @param <K> the cache key type
+     * @param <V> the cached value type
+     * @return the value the cache holds for {@code key}, whichever resolver stored it first
+     */
+    private static <K, V> V canonicalize(final ConcurrentMap<K, V> cache, final K key, final V resolved) {
+        final V existing = cache.putIfAbsent(key, resolved);
+        return existing == null ? resolved : existing;
+    }
+
+    /**
+     * @return the method the exact class declares, or {@code null} so a hierarchy walk continues
+     */
+    private static Method declaredMethodOrNull(
+            final Class<?> type, final String name, final Class<?>[] parameterTypes) {
+        try {
+            return type.getDeclaredMethod(name, parameterTypes);
+        } catch (NoSuchMethodException absent) {
+            return null;
+        }
+    }
+
+    /**
+     * @return the field the exact class declares, or {@code null} so a hierarchy walk continues
+     */
+    private static Field declaredFieldOrNull(final Class<?> type, final String name) {
+        try {
+            return type.getDeclaredField(name);
+        } catch (NoSuchFieldException absent) {
+            return null;
+        }
+    }
+
     private static NoSuchMethodException miss(final MethodKey key, final NoSuchMethodException failure) {
         final ReflectiveOperationException existing = MISSES.putIfAbsent(key, failure);
         return (NoSuchMethodException) (existing == null ? failure : existing);
@@ -115,9 +155,7 @@ public final class MethodHandleCache {
         } catch (NoSuchMethodException failure) {
             throw miss(key, failure);
         }
-        final Method existing = METHODS.putIfAbsent(key, resolved);
-        // Return the canonical cached instance so concurrent resolvers observe the same handle.
-        return existing == null ? resolved : existing;
+        return canonicalize(METHODS, key, resolved);
     }
 
     /**
@@ -157,17 +195,13 @@ public final class MethodHandleCache {
         rethrowCachedMiss(key);
         try {
             for (Class<?> current = type; current != null; current = current.getSuperclass()) {
-                final Method candidate;
-                try {
-                    candidate = current.getDeclaredMethod(name, parameterTypes);
-                } catch (NoSuchMethodException ignored) {
-                    // try the next superclass
-                    continue;
+                final Method declared = declaredMethodOrNull(current, name, parameterTypes);
+                if (declared != null) {
+                    return resolve(key, declared);
                 }
-                return resolve(key, candidate);
             }
-        } catch (NoSuchMethodException failure) {
-            throw miss(key, failure);
+        } catch (NoSuchMethodException inaccessible) {
+            throw miss(key, inaccessible);
         }
         throw miss(key, new NoSuchMethodException(type.getName() + "#" + name));
     }
@@ -220,8 +254,7 @@ public final class MethodHandleCache {
             }
         }
         final List<Method> stored = List.copyOf(resolved);
-        final List<Method> existing = OVERLOADS.putIfAbsent(key, stored);
-        return existing == null ? stored : existing;
+        return canonicalize(OVERLOADS, key, stored);
     }
 
     /**
@@ -247,8 +280,7 @@ public final class MethodHandleCache {
             }
         }
         final List<Method> stored = List.copyOf(resolved);
-        final List<Method> existing = OVERLOADS.putIfAbsent(key, stored);
-        return existing == null ? stored : existing;
+        return canonicalize(OVERLOADS, key, stored);
     }
 
     /**
@@ -273,9 +305,7 @@ public final class MethodHandleCache {
         } catch (NoSuchFieldException failure) {
             throw miss(key, failure);
         }
-        final Field existing = FIELDS.putIfAbsent(key, resolved);
-        // Return the canonical cached instance so concurrent resolvers observe the same handle.
-        return existing == null ? resolved : existing;
+        return canonicalize(FIELDS, key, resolved);
     }
 
     /**
@@ -296,12 +326,9 @@ public final class MethodHandleCache {
         }
         rethrowCachedFieldMiss(key);
         for (Class<?> current = type; current != null; current = current.getSuperclass()) {
-            try {
-                final Field resolved = current.getDeclaredField(name);
-                final Field existing = FIELDS.putIfAbsent(key, resolved);
-                return existing == null ? resolved : existing;
-            } catch (NoSuchFieldException ignored) {
-                // try the next superclass
+            final Field declared = declaredFieldOrNull(current, name);
+            if (declared != null) {
+                return canonicalize(FIELDS, key, declared);
             }
         }
         throw miss(key, new NoSuchFieldException(type.getName() + "#" + name));
@@ -311,8 +338,6 @@ public final class MethodHandleCache {
         if (!method.trySetAccessible() && !method.canAccess(null)) {
             throw new NoSuchMethodException("inaccessible " + method);
         }
-        final Method existing = METHODS.putIfAbsent(key, method);
-        // Return the canonical cached instance so concurrent resolvers observe the same handle.
-        return existing == null ? method : existing;
+        return canonicalize(METHODS, key, method);
     }
 }

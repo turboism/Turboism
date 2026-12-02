@@ -232,7 +232,7 @@ final class VerifiedIncrementalUpdateInstaller implements VerifiedHookInstaller 
         if (!(VerifiedInstall.install(spec(), context)
                 instanceof
                 VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<IncrementalUpdateTarget>> installed)) {
-            throw new IllegalStateException("incremental update refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("incremental update"));
         }
         hook = installed.hook();
     }

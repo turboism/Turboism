@@ -104,7 +104,7 @@ final class VerifiedImageArchiveReuseInstaller implements VerifiedHookInstaller 
         if (hook != null) return;
         if (!(VerifiedInstall.install(SPEC, context)
                 instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException("image archive reuse refused: host-not-supported-or-hook-disabled");
+            throw new IllegalStateException(VerifiedInstall.refusedMessage("image archive reuse"));
         }
         hook = installed.hook();
     }

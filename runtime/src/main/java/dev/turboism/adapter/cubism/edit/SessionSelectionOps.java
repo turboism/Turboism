@@ -11,12 +11,12 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Selection family routed through the session's verified member surface (spec 046, T3/T5):
+ * Selection family routed through the session's verified member surface:
  * {@code GetSelectedObjects}, {@code AddSelectedObjects}, and {@code ClearSelectedObjects}.
  *
  * <p>{@code GetSelectedObjects} reads {@code CEUpdateManager.getSelectionGuidList()} and
  * translates guids to object ids inside the bound model; the member is statically verified on
- * all three exact records (T5).
+ * all three exact records.
  * {@code AddSelectedObjects} implements the official "read current selection, union, write"
  * shape — it therefore requires the same guid-list member and stays rejected wherever the read
  * is unverified. {@code ClearSelectedObjects} writes an empty selection through the verified

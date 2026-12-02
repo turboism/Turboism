@@ -26,8 +26,7 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
     static final Admission ADMISSION = new Admission(HOOK_ID, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
 
     private static final String FEATURE_NAME = "animation acceleration";
-    private static final String REFUSED_MESSAGE = "animation acceleration refused: host-not-supported-or-hook-disabled";
-    private static final String SITES_PREFIX = "sites=";
+    private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("animation acceleration");
 
     private final InstallContext context;
     private AnimationAccelerationBridge bridge;
@@ -72,14 +71,7 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedAnimationAccelerationInstaller::resolve);
     }
 
     private static Optional<AnimationAccelerationTarget> resolve(final InstallContext context) throws Exception {
@@ -198,7 +190,7 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
                 targets.get(0).transformer(AnimationAccelerationTransformer.class);
         final int actual = transformer.sites();
         final int expected = transformer.expectedTotalSites();
-        return actual == expected ? null : SITES_PREFIX + actual + "/" + expected;
+        return actual == expected ? null : VerifiedInstall.SITES_PREFIX + actual + "/" + expected;
     }
 
     synchronized void install() throws Exception {
