@@ -1,10 +1,17 @@
 package dev.turboism.mapping.profile;
 
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.reflect.Modifier;
 import java.util.List;
 
-/** Preserves existing host contracts without expanding selector admission. */
+/**
+ * Preserves existing host contracts without expanding selector admission.
+ *
+ * <p>The obfuscated Scene palette owners and their single-letter members come from the
+ * {@code scene-table} table, because those names are host facts. The table declares no
+ * per-version override for them, so a newly reviewed release inherits the same names.</p>
+ */
 public final class CubismSceneTableProfile {
     private CubismSceneTableProfile() {}
 
@@ -38,53 +45,94 @@ public final class CubismSceneTableProfile {
     private static final int PUBLIC_FINAL = Modifier.PUBLIC | Modifier.FINAL;
     private static final int PUBLIC_STATIC = Modifier.PUBLIC | Modifier.STATIC;
     private static final int STATIC = Modifier.STATIC;
+
+    /** Reviewed table that states the obfuscated owners and members of the Scene palette. */
+    private static final String TABLE = "scene-table";
+
+    /** Opening token of a JVM method descriptor. */
+    private static final String PARAMETERS_OPEN = "(";
+
+    /** Closing token of a JVM method descriptor returning void. */
+    private static final String RETURNS_VOID = ")V";
+
+    /** Prefix of a JVM object type descriptor. */
+    private static final String OBJECT_TYPE_PREFIX = "L";
+
+    /** Suffix of a JVM object type descriptor. */
+    private static final String OBJECT_TYPE_SUFFIX = ";";
+
+    /** Trailing parameters of the Kotlin {@code switchScene$default} bridge: mask then marker. */
+    private static final String SWITCH_SCENE_DEFAULT_TRAILER = "ILjava/lang/Object;";
+
+    /** Non-obfuscated Scene document owner the palette opens scenes through. */
+    private static final String SCENE_DOCUMENT_OWNER = "com/live2d/cubism/doc/animation/CSceneDocument";
+
+    private static final String CONTROLLER_OWNER = shared("controllerOwner");
+    private static final String LISTENER_OWNER = shared("listenerOwner");
+    private static final String SWING_TABLE_OWNER = shared("swingTableOwner");
+    private static final String SWITCH_CONTEXT_OWNER = shared("switchContextOwner");
+
+    private static final String CONTROLLER_TABLE_DATA_MEMBER = shared("controllerTableDataField");
+    private static final String CONTROLLER_COMPLETE_PACK_MEMBER = shared("controllerCompletePackMethod");
+    private static final String CONTROLLER_SELECT_ROW_FALLBACK_MEMBER = shared("controllerSelectRowFallbackMethod");
+    private static final String CONTROLLER_SELECT_ROW_MEMBER = shared("controllerSelectRowMethod");
+    private static final String CONTROLLER_TABLE_MEMBER = shared("controllerTableMethod");
+    private static final String CONTROLLER_SELECTED_ROW_MEMBER = shared("controllerSelectedRowMethod");
+    private static final String CONTROLLER_CONTENT_MEMBER = shared("controllerContentMethod");
+    private static final String LISTENER_PALETTE_MEMBER = shared("listenerPaletteField");
+
     public static final List<StaticSelector> REVIEWED_SELECTORS = List.of(
-            StaticSelector.classSelector(CONTROLLER_CLASS, "com/live2d/cubism/view/palette/scene/b"),
-            StaticSelector.classSelector(LISTENER_CLASS, "com/live2d/cubism/view/palette/scene/m"),
+            StaticSelector.classSelector(CONTROLLER_CLASS, CONTROLLER_OWNER),
+            StaticSelector.classSelector(LISTENER_CLASS, LISTENER_OWNER),
             StaticSelector.classSelector(MODELING_DOCUMENT_CLASS, "com/live2d/cubism/doc/modeling/CModelingDocument"),
             StaticSelector.classSelector(SCENE_DOCUMENT_CLASS, "com/live2d/cubism/doc/animation/CSceneDocument"),
             selector(
                     CONTROLLER_TABLE_DATA,
                     StaticSelector.Kind.FIELD,
-                    "com/live2d/cubism/view/palette/scene/b",
-                    "h",
+                    CONTROLLER_OWNER,
+                    CONTROLLER_TABLE_DATA_MEMBER,
                     "Ljava/util/ArrayList;",
                     PRIVATE_FINAL,
                     STATIC),
             selector(
                     LISTENER_PALETTE,
                     StaticSelector.Kind.FIELD,
-                    "com/live2d/cubism/view/palette/scene/m",
-                    "a",
-                    "Lcom/live2d/cubism/view/palette/scene/b;",
+                    LISTENER_OWNER,
+                    LISTENER_PALETTE_MEMBER,
+                    typeDescriptor(CONTROLLER_OWNER),
                     Modifier.FINAL,
                     STATIC),
             method(
                     CONTROLLER_COMPLETE_PACK,
-                    "com/live2d/cubism/view/palette/scene/b",
-                    "a",
+                    CONTROLLER_OWNER,
+                    CONTROLLER_COMPLETE_PACK_MEMBER,
                     "()Lcom/live2d/cubism/pack/CECompletePack;",
                     PUBLIC_FINAL),
             method(
                     CONTROLLER_TABLE,
-                    "com/live2d/cubism/view/palette/scene/b",
-                    "c",
+                    CONTROLLER_OWNER,
+                    CONTROLLER_TABLE_MEMBER,
                     "()Lcom/live2d/ui/control/CTable;",
                     PUBLIC_FINAL),
-            method(CONTROLLER_SELECTED_ROW, "com/live2d/cubism/view/palette/scene/b", "d", "()I", PUBLIC_FINAL),
-            method(CONTROLLER_SELECT_ROW, "com/live2d/cubism/view/palette/scene/b", "b", "(I)V", PUBLIC_FINAL),
-            method(CONTROLLER_SELECT_ROW_FALLBACK, "com/live2d/cubism/view/palette/scene/b", "a", "(I)V", PUBLIC_FINAL),
+            method(CONTROLLER_SELECTED_ROW, CONTROLLER_OWNER, CONTROLLER_SELECTED_ROW_MEMBER, "()I", PUBLIC_FINAL),
+            method(CONTROLLER_SELECT_ROW, CONTROLLER_OWNER, CONTROLLER_SELECT_ROW_MEMBER, "(I)V", PUBLIC_FINAL),
+            method(
+                    CONTROLLER_SELECT_ROW_FALLBACK,
+                    CONTROLLER_OWNER,
+                    CONTROLLER_SELECT_ROW_FALLBACK_MEMBER,
+                    "(I)V",
+                    PUBLIC_FINAL),
             method(
                     CONTROLLER_CONTENT,
-                    "com/live2d/cubism/view/palette/scene/b",
-                    "e",
+                    CONTROLLER_OWNER,
+                    CONTROLLER_CONTENT_MEMBER,
                     "()Lcom/live2d/cubism/doc/animation/CAnimationFileContent;",
                     PUBLIC_FINAL),
             method(
                     TABLE_SWING,
                     "com/live2d/ui/control/CTable",
                     "getJTable",
-                    "()Lcom/live2d/ui/swingImpl/E;",
+                    "()" + typeDescriptor(SWING_TABLE_OWNER),
                     PUBLIC_FINAL),
             method(
                     CONTENT_SCENE_DOCS,
@@ -113,9 +161,13 @@ public final class CubismSceneTableProfile {
             selector(
                     DOCUMENT_SWITCH_SCENE_DEFAULT,
                     StaticSelector.Kind.METHOD,
-                    "com/live2d/cubism/doc/animation/CSceneDocument",
+                    SCENE_DOCUMENT_OWNER,
                     "switchScene$default",
-                    "(Lcom/live2d/cubism/doc/animation/CSceneDocument;Lcom/live2d/util/a/a;ILjava/lang/Object;)V",
+                    PARAMETERS_OPEN
+                            + typeDescriptor(SCENE_DOCUMENT_OWNER)
+                            + typeDescriptor(SWITCH_CONTEXT_OWNER)
+                            + SWITCH_SCENE_DEFAULT_TRAILER
+                            + RETURNS_VOID,
                     PUBLIC_STATIC,
                     0),
             method(
@@ -160,6 +212,18 @@ public final class CubismSceneTableProfile {
                     "getDoc",
                     "()Lcom/live2d/cubism/doc/IDocument;",
                     Modifier.PUBLIC));
+
+    /**
+     * @param id the value id the table declares
+     * @return the value the baseline reviewed row declares
+     */
+    private static String shared(final String id) {
+        return ReviewedResourceTable.baselineValue(TABLE, id);
+    }
+
+    private static String typeDescriptor(final String internalName) {
+        return OBJECT_TYPE_PREFIX + internalName + OBJECT_TYPE_SUFFIX;
+    }
 
     private static StaticSelector method(
             final String alias,

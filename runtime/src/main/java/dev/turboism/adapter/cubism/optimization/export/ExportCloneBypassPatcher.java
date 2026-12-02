@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.image.FastPngEncoder;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -16,20 +17,51 @@ import org.objectweb.asm.Type;
  */
 final class ExportCloneBypassPatcher {
 
+    /** Reviewed table that names the obfuscated host owners this patcher rewrites. */
+    private static final String TABLE = "export-clone-bypass";
+
+    /** Table value naming the float-array serializer. */
+    private static final String FLOAT_ARRAY_SERIALIZER_OWNER_ID = "floatArraySerializerOwner";
+
+    /** Table value naming the int-array serializer. */
+    private static final String INT_ARRAY_SERIALIZER_OWNER_ID = "intArraySerializerOwner";
+
+    /** Table value naming the double-array serializer. */
+    private static final String DOUBLE_ARRAY_SERIALIZER_OWNER_ID = "doubleArraySerializerOwner";
+
+    /** Table value naming the boolean-array serializer. */
+    private static final String BOOLEAN_ARRAY_SERIALIZER_OWNER_ID = "booleanArraySerializerOwner";
+
+    /** Table value naming the deformer re-parent target. */
+    private static final String DEFORMER_REPARENT_OWNER_ID = "deformerReparentOwner";
+
+    /** Table value naming the export progress callback type. */
+    private static final String PROGRESS_OWNER_ID = "progressOwner";
+
+    /** Prefix of a JVM object type descriptor. */
+    private static final String OBJECT_TYPE_PREFIX = "L";
+
+    /** Suffix of a JVM object type descriptor. */
+    private static final String OBJECT_TYPE_SUFFIX = ";";
+
     static final String IMAGE_RESOURCE_TARGET = "com/live2d/graphics/CImageResource";
     static final String WRITABLE_IMAGE_TARGET = "com/live2d/graphics/CWritableImage";
     static final String TEXTURE_ATLAS_TARGET = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
     static final String UU_SERIALIZE_TARGET = "com/live2d/serialize/UUSerialize";
-    static final String FLOAT_ARRAY_SERIALIZER_TARGET = "com/live2d/serialize/impl/G";
-    static final String INT_ARRAY_SERIALIZER_TARGET = "com/live2d/serialize/impl/H";
-    static final String DOUBLE_ARRAY_SERIALIZER_TARGET = "com/live2d/serialize/impl/D";
-    static final String BOOLEAN_ARRAY_SERIALIZER_TARGET = "com/live2d/serialize/impl/z";
-    static final String DEFORMER_REPARENT_TARGET = "com/live2d/cubism/doc/model/deformer/k";
+    static final String FLOAT_ARRAY_SERIALIZER_TARGET = owner(FLOAT_ARRAY_SERIALIZER_OWNER_ID);
+    static final String INT_ARRAY_SERIALIZER_TARGET = owner(INT_ARRAY_SERIALIZER_OWNER_ID);
+    static final String DOUBLE_ARRAY_SERIALIZER_TARGET = owner(DOUBLE_ARRAY_SERIALIZER_OWNER_ID);
+    static final String BOOLEAN_ARRAY_SERIALIZER_TARGET = owner(BOOLEAN_ARRAY_SERIALIZER_OWNER_ID);
+    static final String DEFORMER_REPARENT_TARGET = owner(DEFORMER_REPARENT_OWNER_ID);
 
     private static final String EXPORTER_PKG_PREFIX = "com/live2d/cubism/doc/model/exporter/";
+    private static final String MODEL_SOURCE_NAME = "com/live2d/cubism/doc/model/CModelSource";
     private static final String CLONER_METHOD = "a";
-    private static final String CLONER_DESC = "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)"
-            + "Lcom/live2d/cubism/doc/model/CModelSource;";
+    private static final String CLONER_DESC = "("
+            + typeDescriptor(MODEL_SOURCE_NAME)
+            + typeDescriptor(owner(PROGRESS_OWNER_ID))
+            + ")"
+            + typeDescriptor(MODEL_SOURCE_NAME);
     private static final String ORIGIN_REPARENT_METHOD = "a";
     private static final String ORIGIN_REPARENT_DESC =
             "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/exporter/CMocExportSetting;)V";
@@ -60,7 +92,6 @@ final class ExportCloneBypassPatcher {
     private static final String STORE_ARRAY_DESC = "(Ljava/lang/Object;)Ljava/lang/String;";
     private static final String CREATE_ELEMENT_HELPER_NAME = "a";
     private static final String MODEL_SOURCE_INTERNAL = "com/live2d/cubism/doc/model/CModelSource";
-    private static final String PROGRESS_INTERNAL = "com/live2d/util/a/a";
     private static final String SERIALIZE_DESC = "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlWriter;)V";
     private static final String DESERIALIZE_DESC = "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V";
     private static final String FORCE_COPY_DESC = "(Ljava/awt/image/BufferedImage;I)Ljava/awt/image/BufferedImage;";
@@ -103,6 +134,15 @@ final class ExportCloneBypassPatcher {
     private static final int CLONER_PARAM_SLOTS = 3;
 
     private ExportCloneBypassPatcher() {}
+
+    /** @return the host owner the reviewed table declares for {@code id} */
+    private static String owner(final String id) {
+        return TargetClassTable.baselineValue(TABLE, id);
+    }
+
+    private static String typeDescriptor(final String internalName) {
+        return OBJECT_TYPE_PREFIX + internalName + OBJECT_TYPE_SUFFIX;
+    }
 
     static boolean isSupportedTarget(final String internalName) {
         return IMAGE_RESOURCE_TARGET.equals(internalName)

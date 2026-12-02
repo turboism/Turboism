@@ -1610,13 +1610,9 @@ r3_PREFIX_CHECK = re.compile(r'\.startsWith\(\s*"5\.')
 r3_VERSION_PREFIX_LITERAL = re.compile(r'"5\.\d+\."')
 r3_RANGE_BRANCH = re.compile(r'\bReviewedVersions\.(?:between|line)\(')
 # Frozen residual runtime/bootstrap sites that still select by reviewed range or line.
-# Entries may only be removed as each site moves into a target-class table or record.
-r3_FROZEN_RANGE_BRANCH_SITES = frozenset({
-    "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java",
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorModelStatisticsAccess.java",
-    "runtime/src/main/java/dev/turboism/automesh/host/AutoMeshHostProfile.java",
-    "runtime/src/main/java/dev/turboism/exportsettings/VerifiedProtectedExportHostOperations.java",
-})
+# Empty on purpose: the last four sites moved into target-classes tables. Keep it empty —
+# a new entry needs a documented reason and its own removal plan.
+r3_FROZEN_RANGE_BRANCH_SITES = frozenset()
 
 
 def r3_check_version_branch_guard(root: Path) -> list[str]:

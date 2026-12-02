@@ -57,19 +57,12 @@ public final class AtlasTileBboxDelegate {
     private static final String BOOTSTRAP_UNREACHABLE =
             "atlas tile-bbox: patched class is bootstrap-loaded; host unreachable";
     private static final String MISSING_HELPER_PREFIX = "atlas tile-bbox host helper missing: ";
-    private static final Map<String, Set<String>> REQUIRED_HELPER_SIGNATURES = Map.of(
-            "jp/noids/util/UtCache",
-            Set.of("getBufferedImage(III)Ljava/awt/image/BufferedImage;", "release(Ljava/lang/Object;)V"),
-            "jp/noids/graphics/f",
-            Set.of(
-                    "a(Ljava/awt/image/BufferedImage;Ljava/awt/image/BufferedImage;I)V",
-                    "a(Ljava/awt/image/BufferedImage;I)V",
-                    "c(Ljava/awt/image/BufferedImage;)[I",
-                    "f(Ljava/awt/image/BufferedImage;)[B"),
-            "jp/noids/graphics/h",
-            Set.of("a(Ljava/awt/image/BufferedImage;I)V"),
-            "jp/noids/graphics/i",
-            Set.of("a(Ljava/awt/Graphics;)V", "b(Ljava/awt/Graphics;)V", "c(Ljava/awt/Graphics;)V"));
+    private static final char INTERNAL_NAME_SEPARATOR = '/';
+    private static final char BINARY_NAME_SEPARATOR = '.';
+
+    /** Host helper owners and members, as the reviewed atlas-tile-bbox table declares them. */
+    private static final Map<String, Set<String>> REQUIRED_HELPER_SIGNATURES = requiredHelperSignatures();
+
     private static volatile Helpers helpers;
 
     private AtlasTileBboxDelegate() {}
@@ -291,25 +284,63 @@ public final class AtlasTileBboxDelegate {
             throw new IllegalStateException("atlas tile-bbox: patched class is bootstrap-loaded; host unreachable");
         }
         try {
-            final Class<?> utCache = Class.forName("jp.noids.util.UtCache", false, loader);
-            final Class<?> raster = Class.forName("jp.noids.graphics.f", false, loader);
-            final Class<?> edge = Class.forName("jp.noids.graphics.h", false, loader);
-            final Class<?> hints = Class.forName("jp.noids.graphics.i", false, loader);
+            final Class<?> utCache = Class.forName(binaryName(AtlasTileBboxPatcher.POOL_OWNER), false, loader);
+            final Class<?> raster = Class.forName(binaryName(AtlasTileBboxPatcher.RASTER_OWNER), false, loader);
+            final Class<?> edge = Class.forName(binaryName(AtlasTileBboxPatcher.EDGE_OWNER), false, loader);
+            final Class<?> hints = Class.forName(binaryName(AtlasTileBboxPatcher.HINTS_OWNER), false, loader);
             return new Helpers(
                     loader,
-                    utCache.getMethod("getBufferedImage", int.class, int.class, int.class),
-                    utCache.getMethod("release", Object.class),
-                    raster.getMethod("a", BufferedImage.class, BufferedImage.class, int.class),
-                    raster.getMethod("a", BufferedImage.class, int.class),
-                    raster.getMethod("c", BufferedImage.class),
-                    raster.getMethod("f", BufferedImage.class),
-                    edge.getMethod("a", BufferedImage.class, int.class),
-                    hints.getMethod("a", Graphics.class),
-                    hints.getMethod("b", Graphics.class),
-                    hints.getMethod("c", Graphics.class));
+                    utCache.getMethod(AtlasTileBboxPatcher.POOL_GET_MEMBER, int.class, int.class, int.class),
+                    utCache.getMethod(AtlasTileBboxPatcher.POOL_RELEASE_MEMBER, Object.class),
+                    raster.getMethod(
+                            AtlasTileBboxPatcher.RASTER_COPY_MEMBER,
+                            BufferedImage.class,
+                            BufferedImage.class,
+                            int.class),
+                    raster.getMethod(AtlasTileBboxPatcher.RASTER_FILL_MEMBER, BufferedImage.class, int.class),
+                    raster.getMethod(AtlasTileBboxPatcher.RASTER_INT_MEMBER, BufferedImage.class),
+                    raster.getMethod(AtlasTileBboxPatcher.RASTER_BYTE_MEMBER, BufferedImage.class),
+                    edge.getMethod(AtlasTileBboxPatcher.EDGE_FILL_MEMBER, BufferedImage.class, int.class),
+                    hints.getMethod(AtlasTileBboxPatcher.HINTS_QUALITY_MEMBER, Graphics.class),
+                    hints.getMethod(AtlasTileBboxPatcher.HINTS_SPEED_MEMBER, Graphics.class),
+                    hints.getMethod(AtlasTileBboxPatcher.HINTS_MASK_MEMBER, Graphics.class));
         } catch (ReflectiveOperationException missing) {
             throw new IllegalStateException("atlas tile-bbox host helper missing", missing);
         }
+    }
+
+    /**
+     * @return the helper owners and members the reviewed table declares, keyed for the
+     *     existence probe and for the reflective resolution
+     */
+    private static Map<String, Set<String>> requiredHelperSignatures() {
+        final Map<String, Set<String>> required = new java.util.LinkedHashMap<>();
+        required.put(
+                AtlasTileBboxPatcher.POOL_OWNER,
+                Set.of(
+                        AtlasTileBboxPatcher.POOL_GET_MEMBER + AtlasTileBboxPatcher.POOL_GET_DESC,
+                        AtlasTileBboxPatcher.POOL_RELEASE_MEMBER + AtlasTileBboxPatcher.POOL_RELEASE_DESC));
+        required.put(
+                AtlasTileBboxPatcher.RASTER_OWNER,
+                Set.of(
+                        AtlasTileBboxPatcher.RASTER_COPY_MEMBER + AtlasTileBboxPatcher.RASTER_COPY_DESC,
+                        AtlasTileBboxPatcher.RASTER_FILL_MEMBER + AtlasTileBboxPatcher.RASTER_FILL_DESC,
+                        AtlasTileBboxPatcher.RASTER_INT_MEMBER + AtlasTileBboxPatcher.RASTER_INT_DESC,
+                        AtlasTileBboxPatcher.RASTER_BYTE_MEMBER + AtlasTileBboxPatcher.RASTER_BYTE_DESC));
+        required.put(
+                AtlasTileBboxPatcher.EDGE_OWNER,
+                Set.of(AtlasTileBboxPatcher.EDGE_FILL_MEMBER + AtlasTileBboxPatcher.EDGE_FILL_DESC));
+        required.put(
+                AtlasTileBboxPatcher.HINTS_OWNER,
+                Set.of(
+                        AtlasTileBboxPatcher.HINTS_QUALITY_MEMBER + AtlasTileBboxPatcher.HINT_DESC,
+                        AtlasTileBboxPatcher.HINTS_SPEED_MEMBER + AtlasTileBboxPatcher.HINT_DESC,
+                        AtlasTileBboxPatcher.HINTS_MASK_MEMBER + AtlasTileBboxPatcher.HINT_DESC));
+        return java.util.Collections.unmodifiableMap(required);
+    }
+
+    private static String binaryName(final String internalName) {
+        return internalName.replace(INTERNAL_NAME_SEPARATOR, BINARY_NAME_SEPARATOR);
     }
 
     private static Object call(final Method method, final Object... args) {

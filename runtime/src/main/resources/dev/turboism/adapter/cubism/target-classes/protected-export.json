@@ -67,53 +67,69 @@
   },
   "values": {
     "default": {
-      "windowPanel": "com/live2d/ui/window/V"
+      "windowPanel": "com/live2d/ui/window/V",
+      "legacySurface": "false"
     },
     "overrides": {
       "5.0.00": {
-        "windowPanel": "com/live2d/ui/window/Y"
+        "windowPanel": "com/live2d/ui/window/Y",
+        "legacySurface": "false"
       },
       "5.0.01": {
-        "windowPanel": "com/live2d/ui/window/Y"
+        "windowPanel": "com/live2d/ui/window/Y",
+        "legacySurface": "false"
       },
       "5.0.02": {
-        "windowPanel": "com/live2d/ui/window/Y"
+        "windowPanel": "com/live2d/ui/window/Y",
+        "legacySurface": "false"
       },
       "5.0.03": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "false"
       },
       "5.0.04": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "false"
       },
       "5.0.05": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "false"
       },
       "5.0.06": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "false"
       },
       "5.1.00": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "true"
       },
       "5.1.01": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "true"
       },
       "5.1.02": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "true"
       },
       "5.1.03": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "true"
       },
       "5.2.00": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "true"
       },
       "5.2.01": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "true"
       },
       "5.2.02": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "true"
       },
       "5.2.03": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "true"
       }
     }
   }

@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.performance.NativePerformanceProbeBridge;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeMethodTransformer;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeMetric;
@@ -10,7 +11,6 @@ import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCallback;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCarrier;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
@@ -38,11 +38,18 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     private static final Duration ADMISSION_POLL_INTERVAL = Duration.ofMillis(500);
     private static final Duration TRIGGER_POLL_INTERVAL = Duration.ofMillis(500);
 
-    /** Reviewed generations the timing probe instruments at all. */
-    private static final Set<String> PROBE_GENERATIONS = ReviewedVersions.line("5.3");
+    /** Reviewed table that declares the admitted generations, their kernels and owners. */
+    private static final String PROBE_TABLE = "performance-probe";
 
-    /** Reviewed generations that carry the 5303 probe kernel rather than the 5302 kernel. */
-    private static final Set<String> CUBISM_5303_GENERATIONS = ReviewedVersions.since("5.3.03");
+    /** Table flag stating the timing probe instruments the generation at all. */
+    private static final String PROBE_SUPPORTED_FLAG = "probeSupported";
+
+    /** Table flag stating the generation carries the modern probe kernel. */
+    private static final String MODERN_PROBE_KERNEL_FLAG = "usesModernProbeKernel";
+
+    /** Reviewed generations as the table declares them, oldest first. */
+    private static final Set<String> PROBE_GENERATIONS =
+            TargetClassTable.load(PROBE_TABLE).keySet();
 
     private final Instrumentation instrumentation;
     private final ClassLoader hostClassLoader;
@@ -169,14 +176,14 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      * Probe profile keyed by the declared reviewed generation a compatibility
      * host bound to, instead of the artifact digest.
      *
-     * <p>The target families split where the reviewed jars split: 5.3.00–5.3.02 carry the
-     * 5302 kernel and 5.3.03 onward carry the 5303 kernel. Both admissions read the reviewed
-     * release list, so a newly reviewed 5.3 patch joins the newer family instead of silently
-     * keeping a stale roster.</p>
+     * <p>The target families split where the reviewed jars split, so the
+     * {@code performance-probe} table states both the admission and the kernel of every
+     * generation. A newly reviewed patch therefore declares its own row instead of
+     * inheriting a stale roster from an inlined version range.</p>
      */
     private static ProbeProfile profileForVersion(final String cubismVersion, final String scenario) {
         if ("images".equals(scenario)) {
-            if (!PROBE_GENERATIONS.contains(cubismVersion)) {
+            if (!probeSupported(cubismVersion)) {
                 throw new IllegalArgumentException(
                         "image performance diagnostics require a reviewed Cubism 5.3.x version");
             }
@@ -185,14 +192,23 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         if (!"camera".equals(scenario) && !"edit".equals(scenario)) {
             throw new IllegalArgumentException("unsupported performance probe scenario");
         }
-        if (CUBISM_5303_GENERATIONS.contains(cubismVersion)) {
+        if (!probeSupported(cubismVersion)) {
+            throw new IllegalArgumentException(
+                    "unsupported declared Cubism version for performance probe: " + cubismVersion);
+        }
+        if (TargetClassTable.flag(PROBE_TABLE, cubismVersion, MODERN_PROBE_KERNEL_FLAG)) {
             return new ProbeProfile(cubismVersion, PerformanceProbeTargets.cubism5303());
         }
-        if (PROBE_GENERATIONS.contains(cubismVersion)) {
-            return new ProbeProfile(cubismVersion, PerformanceProbeTargets.cubism5302());
-        }
-        throw new IllegalArgumentException(
-                "unsupported declared Cubism version for performance probe: " + cubismVersion);
+        return new ProbeProfile(cubismVersion, PerformanceProbeTargets.cubism5302());
+    }
+
+    /**
+     * @param cubismVersion the declared Cubism Editor version
+     * @return whether the reviewed table admits the timing probe on that version
+     */
+    static boolean probeSupported(final String cubismVersion) {
+        return PROBE_GENERATIONS.contains(cubismVersion)
+                && TargetClassTable.flag(PROBE_TABLE, cubismVersion, PROBE_SUPPORTED_FLAG);
     }
 
     void install(

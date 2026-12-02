@@ -48,5 +48,23 @@
     "5.2.03": [
       "com/live2d/util/e/g"
     ]
+  },
+  "values": {
+    "default": {
+      "poolOwner": "jp/noids/util/UtCache",
+      "poolGetMember": "getBufferedImage",
+      "poolReleaseMember": "release",
+      "rasterOwner": "jp/noids/graphics/f",
+      "rasterCopyMember": "a",
+      "rasterFillMember": "a",
+      "rasterIntMember": "c",
+      "rasterByteMember": "f",
+      "edgeOwner": "jp/noids/graphics/h",
+      "edgeFillMember": "a",
+      "hintsOwner": "jp/noids/graphics/i",
+      "hintsQualityMember": "a",
+      "hintsSpeedMember": "b",
+      "hintsMaskMember": "c"
+    }
   }
 }

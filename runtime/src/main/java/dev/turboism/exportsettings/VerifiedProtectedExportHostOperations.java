@@ -2,7 +2,7 @@ package dev.turboism.exportsettings;
 
 import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
-import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.io.File;
@@ -336,11 +336,30 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
             withoutGates(FEATURE_GATES, CUBISM_5_3_ONLY_ALIASES);
 
     /**
-     * Exact versions whose reviewed record carries the legacy protected-export surface — the
+     * Table flag stating the reviewed record carries the legacy protected-export surface — the
      * {@code cubism52} selector roster without the 5.3-only alias family, matching
      * {@code ProtectedExportVerificationManifest#cubism52Aliases()}.
+     *
+     * <p>The {@code protected-export} table states the admission per version, so a newly reviewed
+     * release declares its own row instead of inheriting an inlined range.</p>
      */
-    private static final Set<String> CUBISM_LEGACY_SURFACE_VERSIONS = ReviewedVersions.between("5.1.00", "5.2.03");
+    private static final String LEGACY_SURFACE_FLAG = "legacySurface";
+
+    /** Reviewed table that states the legacy protected-export surface per version. */
+    private static final String TABLE = "protected-export";
+
+    /** Reviewed versions the table declares, used to refuse an unreviewed version. */
+    private static final Set<String> REVIEWED_VERSIONS =
+            TargetClassTable.load(TABLE).keySet();
+
+    /**
+     * @param cubismVersion the exact host version the resolver bound to
+     * @return whether the reviewed table states the legacy surface on that version
+     */
+    private static boolean legacySurface(final String cubismVersion) {
+        return REVIEWED_VERSIONS.contains(cubismVersion)
+                && TargetClassTable.flag(TABLE, cubismVersion, LEGACY_SURFACE_FLAG);
+    }
 
     private static Map<String, String> featureGates() {
         final Map<String, String> gates = new LinkedHashMap<>();
@@ -372,7 +391,9 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
 
     public VerifiedProtectedExportHostOperations(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        final boolean cubism52 = CUBISM_LEGACY_SURFACE_VERSIONS.stream().anyMatch(resolver::isExactCubismVersion);
+        // Only an exact binding admits the legacy roster: a compatibility-bound plan keeps the
+        // full alias family even when its contract generation is flagged.
+        final boolean cubism52 = !resolver.isCompatibilityBinding() && legacySurface(resolver.cubismVersion());
         final Map<String, String> admittedFeatureGates = cubism52 ? CUBISM_5_2_FEATURE_GATES : FEATURE_GATES;
         if (!resolver.authorizes(
                 ProtectedExportVerificationManifest.ADAPTER_SLICE_ID,

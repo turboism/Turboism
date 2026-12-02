@@ -1,0 +1,111 @@
+{
+  "default": [
+    "com/live2d/cubism/view/context/CEViewContext"
+  ],
+  "overrides": {
+    "5.3.00": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/K",
+      "com/live2d/cubism/doc/model/CModel",
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+      "com/live2d/graphics/CImageResource",
+      "com/live2d/graphics/CWritableImage",
+      "com/live2d/graphics/CWritableImage$b",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GTexture2D"
+    ],
+    "5.3.01": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/K",
+      "com/live2d/cubism/doc/model/CModel",
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+      "com/live2d/graphics/CImageResource",
+      "com/live2d/graphics/CWritableImage",
+      "com/live2d/graphics/CWritableImage$b",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GTexture2D"
+    ],
+    "5.3.02": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/K",
+      "com/live2d/cubism/doc/model/CModel",
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+      "com/live2d/graphics/CImageResource",
+      "com/live2d/graphics/CWritableImage",
+      "com/live2d/graphics/CWritableImage$b",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GTexture2D"
+    ],
+    "5.3.03": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/K",
+      "com/live2d/cubism/doc/model/CModel",
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+      "com/live2d/graphics/CImageResource",
+      "com/live2d/graphics/CWritableImage",
+      "com/live2d/graphics/CWritableImage$b",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GTexture2D"
+    ],
+    "5.3.04": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/K",
+      "com/live2d/cubism/doc/model/CModel",
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+      "com/live2d/graphics/CImageResource",
+      "com/live2d/graphics/CWritableImage",
+      "com/live2d/graphics/CWritableImage$b",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GTexture2D"
+    ],
+    "5.3.05": [
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/K",
+      "com/live2d/cubism/doc/model/CModel",
+      "com/live2d/cubism/doc/model/CModelSource",
+      "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+      "com/live2d/graphics/CImageResource",
+      "com/live2d/graphics/CWritableImage",
+      "com/live2d/graphics/CWritableImage$b",
+      "com/live2d/graphics3d/rendering/e",
+      "com/live2d/graphics3d/texture/GTexture2D"
+    ]
+  },
+  "values": {
+    "default": {
+      "probeSupported": "false",
+      "usesModernProbeKernel": "false"
+    },
+    "overrides": {
+      "5.3.00": {
+        "probeSupported": "true",
+        "usesModernProbeKernel": "false"
+      },
+      "5.3.01": {
+        "probeSupported": "true",
+        "usesModernProbeKernel": "false"
+      },
+      "5.3.02": {
+        "probeSupported": "true",
+        "usesModernProbeKernel": "false"
+      },
+      "5.3.03": {
+        "probeSupported": "true",
+        "usesModernProbeKernel": "true"
+      },
+      "5.3.04": {
+        "probeSupported": "true",
+        "usesModernProbeKernel": "true"
+      },
+      "5.3.05": {
+        "probeSupported": "true",
+        "usesModernProbeKernel": "true"
+      }
+    }
+  }
+}
