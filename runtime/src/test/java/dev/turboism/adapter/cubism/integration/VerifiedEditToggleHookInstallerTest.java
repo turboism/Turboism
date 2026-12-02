@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.integration;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -16,8 +17,8 @@ import org.junit.jupiter.api.Test;
  * Pins the show-hook's admission gate.
  *
  * <p>The selectors use the exact reviewed owner names but are resolved through an in-memory
- * plan, so these assertions are about the gate's shape — version, capability, alias, and the
- * exact per-version private-final {@code y.b(X|V)} signature — never about a live artifact.
+ * plan, so these assertions are about the gate's shape — capability, alias, and the exact
+ * private-final {@code y.b(X|V)} seam the record declares — never about a live artifact.
  * The live artifact is pinned by the reviewed records and the manifest.</p>
  */
 class VerifiedEditToggleHookInstallerTest {
@@ -39,12 +40,26 @@ class VerifiedEditToggleHookInstallerTest {
                 instrumentation(), resolver("5.3.03", buildSelector(DESC_530X)), LOADER));
     }
 
+    /**
+     * A record that omits the capability never admits the hook, on every reviewed generation.
+     * That capability is the whole version gate: the reviewed record decides which generations
+     * carry the seam, not a Java range.
+     */
     @Test
-    void unsupportedVersionsAreRefused() {
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> VerifiedEditToggleHookInstaller.fromVerifiedResolver(
-                        instrumentation(), resolver("5.4.00", buildSelector(DESC_530X)), LOADER));
+    void aRecordWithoutTheCapabilityIsRefusedOnEveryReviewedVersion() {
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final VerifiedMemberResolver withoutCapability = TestVerifiedResolvers.create(
+                    version,
+                    "adapter.editor-model.readwrite",
+                    Set.of("cubism.editor-model.read"),
+                    buildSelector(DESC_530X),
+                    LOADER);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> VerifiedEditToggleHookInstaller.fromVerifiedResolver(
+                            instrumentation(), withoutCapability, LOADER),
+                    version);
+        }
     }
 
     @Test
@@ -72,13 +87,17 @@ class VerifiedEditToggleHookInstallerTest {
                 () -> VerifiedEditToggleHookInstaller.fromVerifiedResolver(instrumentation(), noCapability, LOADER));
     }
 
+    /**
+     * The reviewed record states the dialog descriptor, so the installer binds the record. A
+     * resolver whose record declares the 5.3 window on a 5.2-generation contract is admitted:
+     * the record is the reviewed fact, and the weave then fails closed on the real bytes.
+     */
     @Test
-    void theDescriptorMustMatchTheRunningVersion() {
-        // The 5.2.03 window type is X, not V — a cross-version descriptor is refused.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> VerifiedEditToggleHookInstaller.fromVerifiedResolver(
-                        instrumentation(), resolver("5.2.03", buildSelector(DESC_530X)), LOADER));
+    void theBuildDescriptorComesFromTheReviewedRecord() {
+        assertDoesNotThrow(() -> VerifiedEditToggleHookInstaller.fromVerifiedResolver(
+                instrumentation(), resolver("5.2.03", buildSelector(DESC_530X)), LOADER));
+        assertDoesNotThrow(() -> VerifiedEditToggleHookInstaller.fromVerifiedResolver(
+                instrumentation(), resolver("5.3.02", buildSelector(DESC_5203)), LOADER));
     }
 
     @Test

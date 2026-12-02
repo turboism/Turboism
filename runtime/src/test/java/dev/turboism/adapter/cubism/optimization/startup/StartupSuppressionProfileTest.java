@@ -58,10 +58,41 @@ class StartupSuppressionProfileTest {
         assertTrue(cubism5103.informationCall().isPresent());
     }
 
+    /**
+     * Pins the splash-factory shape and the information call of every reviewed release.
+     *
+     * <p>javap on every reviewed jar places the splash factory at
+     * {@code c()Lcom/live2d/ui/window/Y;} on 5.0.00–5.0.02, at
+     * {@code e()Lcom/live2d/ui/window/X;} on 5.0.03–5.2.03 and at
+     * {@code e()Lcom/live2d/ui/window/V;} from 5.3.00 on. {@code CEAppCtrl.showInformation()V}
+     * exists from 5.1.00 on and is absent on every 5.0.x release.</p>
+     */
     @Test
-    void keepsEveryReviewedVersionAliasSetConsistentWithItsTargetClassTable() {
-        assertEquals(
-                StartupSuppressionProfile.targetClasses().keySet(), StartupSuppressionProfile.reviewedCubismVersions());
+    void everyReviewedReleaseResolvesItsReviewedSuppressionShape() {
+        int resolved = 0;
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final StartupSuppressionProfile profile = StartupSuppressionProfile.forArtifact(
+                            ReviewedHostArtifacts.artifactOf(version).orElseThrow())
+                    .orElseThrow();
+
+            assertEquals(version, profile.cubismVersion());
+            assertEquals(expectedSplashMethod(version), profile.splashMethod().name(), version);
+            assertEquals(
+                    expectedSplashDescriptor(version), profile.splashMethod().descriptor(), version);
+            assertEquals(
+                    version.compareTo("5.1.00") >= 0, profile.informationCall().isPresent(), version);
+            resolved++;
+        }
+        assertTrue(resolved > 0, "no reviewed Cubism version carried a suppression shape");
+    }
+
+    private static String expectedSplashMethod(final String version) {
+        return version.compareTo("5.0.03") < 0 ? "c" : "e";
+    }
+
+    private static String expectedSplashDescriptor(final String version) {
+        if (version.compareTo("5.0.03") < 0) return "()Lcom/live2d/ui/window/Y;";
+        return version.compareTo("5.3.00") < 0 ? "()Lcom/live2d/ui/window/X;" : "()Lcom/live2d/ui/window/V;";
     }
 
     @Test

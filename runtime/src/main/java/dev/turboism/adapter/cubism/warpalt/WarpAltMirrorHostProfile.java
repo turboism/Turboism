@@ -1,13 +1,12 @@
 package dev.turboism.adapter.cubism.warpalt;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Exact selector tuple for the Warp Deformer temporary-handler drag tick, recovered
@@ -30,8 +29,9 @@ import java.util.Set;
  *
  * <p>The strip selectors differ between obfuscation generations: the mount pass is
  * {@code L()V} on 5.2.x and {@code R()V} on 5.3.x — 5.2's own {@code R()}
- * is an unrelated delegate, so the mount name must come from the per-version
- * profile rather than a shared constant.</p>
+ * is an unrelated delegate, so the mount name, the strip class, the icon-button
+ * group field and the green drag-delta accessor all come from the {@code warp-alt-mirror}
+ * target-class table rather than from Java version branches.</p>
  *
  * <p>These profiles supply reviewed selector contracts. Runtime binding verifies
  * each candidate's pinned classes against the actual host artifact; a declaration
@@ -64,7 +64,9 @@ public record WarpAltMirrorHostProfile(
         String actionClaimDescriptor,
         String inputIngressOwner,
         String inputIngressMethod,
-        String inputIngressDescriptor) {
+        String inputIngressDescriptor,
+        String stripGroupField,
+        String greenDeltaMethod) {
 
     /** Returns the native ArtMesh point-movement hook owner. */
     public String artMeshMoveOwner() {
@@ -83,7 +85,7 @@ public record WarpAltMirrorHostProfile(
 
     /** Native Bezier drag delta; 5.3.04 moved this vector accessor from aH to aK. */
     public String greenDeltaMethod() {
-        return stripOwner.equals("com/live2d/cubism/view/context/b/b") ? "aK" : "aH";
+        return greenDeltaMethod;
     }
 
     /**
@@ -92,7 +94,7 @@ public record WarpAltMirrorHostProfile(
      * In 5.3.00–5.3.04 (stripMountMethod="R"), this field is "H".
      */
     public String stripGroupField() {
-        return "L".equals(stripMountMethod) ? "E" : "H";
+        return stripGroupField;
     }
 
     /** Returns the internal owner name of the 7-slot icon set class. */
@@ -100,28 +102,20 @@ public record WarpAltMirrorHostProfile(
         return "com/live2d/cubism/view/context/guiEntity/q";
     }
 
-    /**
-     * Reviewed 5.0.x/5.1.x generations sharing the 5.2.03 obfuscation generation: every
-     * profile selector resolves to the same member names, including the
-     * {@code L()V} strip mount pass — bytecode-identical to the 5.2.x mount on
-     * every reviewed 5.0/5.1 jar.
-     */
-    private static final Set<String> REVIEWED_50_51_VERSIONS = ReviewedVersions.between("5.0.00", "5.1.03");
+    /** Target-class table carrying the reviewed class scope and every version-varying name. */
+    private static final String TABLE = "warp-alt-mirror";
 
-    /**
-     * Reviewed 5.2.x generations sharing the 5.2.03 obfuscation generation: every
-     * profile selector resolves to the same member names, including the
-     * {@code L()V} strip mount pass.
-     */
-    private static final Set<String> REVIEWED_52_VERSIONS = ReviewedVersions.line("5.2");
+    /** Table value id naming the strip class of the reviewed generation. */
+    private static final String STRIP_OWNER_VALUE = "stripOwner";
 
-    /**
-     * Reviewed 5.3.x generations share the method signatures, including the
-     * {@code R()V} strip mount pass. 5.3.04 uses a different strip owner.
-     */
-    private static final Set<String> REVIEWED_53_VERSIONS = ReviewedVersions.line("5.3");
+    /** Table value id naming the strip view-context mount pass. */
+    private static final String STRIP_MOUNT_METHOD_VALUE = "stripMountMethod";
 
-    private static final Set<String> REVIEWED_RELOCATED_STRIP_VERSIONS = ReviewedVersions.between("5.3.04", "5.3.05");
+    /** Table value id naming the strip field holding the left tool button group list. */
+    private static final String STRIP_GROUP_FIELD_VALUE = "stripGroupField";
+
+    /** Table value id naming the native Bezier drag-delta accessor of the modifier event. */
+    private static final String GREEN_DELTA_METHOD_VALUE = "greenDeltaMethod";
 
     /** Returns the exact reviewed selector profile for the artifact, if it is supported. */
     public static Optional<WarpAltMirrorHostProfile> forArtifact(final HostArtifactDigest artifact) {
@@ -135,14 +129,11 @@ public record WarpAltMirrorHostProfile(
      * artifact — the version alone is never proof.
      */
     public static Optional<WarpAltMirrorHostProfile> forReviewedVersion(final String version) {
-        if (REVIEWED_50_51_VERSIONS.contains(version) || REVIEWED_52_VERSIONS.contains(version)) {
-            return Optional.of(reviewed5203());
+        Objects.requireNonNull(version, "version");
+        if (!TargetClassTable.load(TABLE).containsKey(version)) {
+            return Optional.empty();
         }
-        if (REVIEWED_53_VERSIONS.contains(version)) {
-            return Optional.of(
-                    reviewed53(REVIEWED_RELOCATED_STRIP_VERSIONS.contains(version) ? RELOCATED_STRIP : STRIP));
-        }
-        return Optional.empty();
+        return Optional.of(reviewedProfile(version));
     }
 
     /**
@@ -157,71 +148,38 @@ public record WarpAltMirrorHostProfile(
 
     private static final String WARP_POINT_REF = "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef";
     private static final String DRAG_TICK = "com/live2d/cubism/view/context/temporaryHandler/a";
-    private static final String STRIP = "com/live2d/cubism/view/context/a/b";
-    private static final String RELOCATED_STRIP = "com/live2d/cubism/view/context/b/b";
     private static final String GREEN_TICK = "com/live2d/cubism/doc/model/deformer/warp/a$b";
     private static final String POINT_SELECTOR = "com/live2d/doc/selection/PointSelector";
     private static final String ACTION_DISPATCH = "com/live2d/cubism/view/context/actionManager/CEActionManager";
     private static final String INPUT_INGRESS = "com/live2d/cubism/view/context/CEViewContext";
 
-    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load("warp-alt-mirror");
+    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load(TABLE);
 
     /**
-     * 5.2.03 uses a different obfuscation generation for the strip mount pass
-     * ({@code L()V}); every other selector is shared with 5.3.x.
+     * Returns the profile one table generation declares.
+     *
+     * <p>Every selector that changed between obfuscation generations comes from the table, so a
+     * newly reviewed host is admitted by data alone. Callers must still verify the pinned classes
+     * against the actual artifact; a table row alone does not authorize the hook.</p>
+     *
+     * @param version reviewed Cubism version the table declares
+     * @return the profile of that generation
+     * @throws IllegalStateException when the table does not declare the version
      */
-    static WarpAltMirrorHostProfile reviewed5203() {
-        final WarpAltMirrorHostProfile shared = reviewed5302And5303();
+    private static WarpAltMirrorHostProfile reviewedProfile(final String version) {
         return new WarpAltMirrorHostProfile(
-                shared.pointMoveOwner(),
-                shared.pointMoveMethod(),
-                shared.pointMoveDescriptor(),
-                shared.dragTickOwner(),
-                shared.dragTickMethod(),
-                shared.dragTickDescriptor(),
-                shared.stripOwner(),
-                "L",
-                "()V",
-                shared.stripLayoutMethod(),
-                shared.stripLayoutDescriptor(),
-                shared.greenTickOwner(),
-                shared.greenTickMethod(),
-                shared.greenTickDescriptor(),
-                shared.weightWriteOwner(),
-                shared.weightAddMethod(),
-                shared.weightAddDescriptor(),
-                shared.weightSetMethod(),
-                shared.weightSetDescriptor(),
-                shared.actionDispatchOwner(),
-                shared.actionDispatchMethod(),
-                shared.actionDispatchDescriptor(),
-                shared.actionClaimMethod(),
-                shared.actionClaimDescriptor(),
-                shared.inputIngressOwner(),
-                shared.inputIngressMethod(),
-                shared.inputIngressDescriptor());
-    }
-
-    /** Selectors verified identical between the reviewed 5.3.02 and 5.3.03 artifacts. */
-    static WarpAltMirrorHostProfile reviewed5302And5303() {
-        return reviewed53(STRIP);
-    }
-
-    /** 5.3.04 moved the strip to context.b.b; its mount/layout signatures are unchanged. */
-    private static WarpAltMirrorHostProfile reviewed53(final String stripOwner) {
-        return new WarpAltMirrorHostProfile(
-                "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+                WARP_POINT_REF,
                 "moveToOnLocal",
                 "(Lcom/live2d/graphics3d/type/GVector2;F)V",
-                "com/live2d/cubism/view/context/temporaryHandler/a",
+                DRAG_TICK,
                 "b",
                 "(Lcom/live2d/graphics3d/type/GVector2;" + "Lcom/live2d/cubism/view/context/actionManager/aG;)V",
-                stripOwner,
-                "R",
+                TargetClassTable.value(TABLE, version, STRIP_OWNER_VALUE),
+                TargetClassTable.value(TABLE, version, STRIP_MOUNT_METHOD_VALUE),
                 "()V",
                 "a",
                 "(Lcom/live2d/cubism/view/context/actionManager/N;" + "Lcom/live2d/graphics3d/entity/GEntity;)V",
-                "com/live2d/cubism/doc/model/deformer/warp/a$b",
+                GREEN_TICK,
                 "b",
                 "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
                 POINT_SELECTOR,
@@ -237,6 +195,46 @@ public record WarpAltMirrorHostProfile(
                         + "Lcom/live2d/cubism/view/context/actionManager/N;)V",
                 INPUT_INGRESS,
                 "onInputEvent_exe",
-                "(Lcom/live2d/ui/event/h;)V");
+                "(Lcom/live2d/ui/event/h;)V",
+                TargetClassTable.value(TABLE, version, STRIP_GROUP_FIELD_VALUE),
+                TargetClassTable.value(TABLE, version, GREEN_DELTA_METHOD_VALUE));
+    }
+
+    /** Returns every reviewed profile in table order, oldest generation first. */
+    private static List<WarpAltMirrorHostProfile> reviewedProfiles() {
+        return TargetClassTable.load(TABLE).keySet().stream()
+                .map(WarpAltMirrorHostProfile::reviewedProfile)
+                .toList();
+    }
+
+    /**
+     * Returns the earliest reviewed strip generation.
+     *
+     * <p>Callers that model the pre-5.3 strip layout need one admitted profile without a host
+     * artifact. The 5.0 jars carry the same members as the 5.2.03 generation.</p>
+     */
+    static WarpAltMirrorHostProfile reviewed5203() {
+        return reviewedProfiles().get(0);
+    }
+
+    /**
+     * Returns the newest reviewed generation that keeps the earliest generation's strip class.
+     *
+     * <p>The 5.3.04 relocation separates it, and callers that model the unrelocated strip stay on
+     * this generation.</p>
+     */
+    static WarpAltMirrorHostProfile reviewed5302And5303() {
+        final List<WarpAltMirrorHostProfile> profiles = reviewedProfiles();
+        final String sharedStrip = profiles.get(0).stripOwner();
+        WarpAltMirrorHostProfile match = null;
+        for (final WarpAltMirrorHostProfile profile : profiles) {
+            if (profile.stripOwner().equals(sharedStrip)) {
+                match = profile;
+            }
+        }
+        if (match == null) {
+            throw new IllegalStateException("warp-alt-mirror table declares no unrelocated strip class");
+        }
+        return match;
     }
 }

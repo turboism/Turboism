@@ -37,7 +37,7 @@ class VerifiedNativeEditBeginHookInstallerTest {
     private static final ClassLoader LOADER = VerifiedNativeEditBeginHookInstallerTest.class.getClassLoader();
 
     @Test
-    void theHookRequiresTheReviewedVersionAndTheAdmittedAliases() {
+    void theHookRequiresTheAdmittedAliases() {
         assertDoesNotThrow(
                 () -> VerifiedNativeEditBeginHookInstaller.fromVerifiedResolver(
                         instrumentation(), resolver("5.3.03", bothEntries()), LOADER),

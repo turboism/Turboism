@@ -42,6 +42,34 @@ class OffCanvasBackgroundHostAccessTest {
         }
     }
 
+    /**
+     * Pins the appearance settings class of every reviewed release.
+     *
+     * <p>javap on every reviewed jar places the class at {@code bG} on 5.0.x, {@code bJ} on 5.1.x,
+     * {@code bO} on 5.2.00–5.2.02, {@code bR} on 5.2.03–5.3.02, {@code bS} on 5.3.03 and
+     * {@code bT} from 5.3.04 on. The table's class scope must name exactly that class, so a
+     * table edit that disagrees with the Java resolution fails here.</p>
+     */
+    @Test
+    void everyReviewedReleaseResolvesItsAppearanceSettingsClass() {
+        for (final String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final String expected = "com.live2d.cubism.view.context." + expectedAppearanceOwner(version) + "$a";
+            assertEquals(expected, OffCanvasBackgroundHostAccess.appearanceClass(version), version);
+            assertEquals(
+                    List.of(expected.replace('.', '/')),
+                    dev.turboism.adapter.cubism.optimization.TargetClassTable.classes("off-canvas-background", version),
+                    version);
+        }
+    }
+
+    private static String expectedAppearanceOwner(final String version) {
+        if (version.compareTo("5.1.00") < 0) return "bG";
+        if (version.compareTo("5.2.00") < 0) return "bJ";
+        if (version.compareTo("5.2.03") < 0) return "bO";
+        if (version.compareTo("5.3.03") < 0) return "bR";
+        return version.compareTo("5.3.04") < 0 ? "bS" : "bT";
+    }
+
     @Test
     void probesIndexedSignatureWithoutInferringTheMinorLine() throws Exception {
         assertEquals(

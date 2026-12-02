@@ -1,0 +1,136 @@
+{
+  "default": [
+    "com/live2d/cubism/doc/model/exporter/e",
+    "com/live2d/ui/window/V",
+    "com/live2d/ui/window/y"
+  ],
+  "overrides": {
+    "5.0.00": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/Y",
+      "com/live2d/ui/window/y"
+    ],
+    "5.0.01": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/Y",
+      "com/live2d/ui/window/y"
+    ],
+    "5.0.02": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/Y",
+      "com/live2d/ui/window/y"
+    ],
+    "5.0.03": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.0.04": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.0.05": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.0.06": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.1.00": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.1.01": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.1.02": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.1.03": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.2.00": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.2.01": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.2.02": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ],
+    "5.2.03": [
+      "com/live2d/cubism/doc/model/exporter/e",
+      "com/live2d/ui/window/X",
+      "com/live2d/ui/window/y"
+    ]
+  },
+  "values": {
+    "default": {
+      "windowPanel": "com/live2d/ui/window/V"
+    },
+    "overrides": {
+      "5.0.00": {
+        "windowPanel": "com/live2d/ui/window/Y"
+      },
+      "5.0.01": {
+        "windowPanel": "com/live2d/ui/window/Y"
+      },
+      "5.0.02": {
+        "windowPanel": "com/live2d/ui/window/Y"
+      },
+      "5.0.03": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.0.04": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.0.05": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.0.06": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.1.00": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.1.01": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.1.02": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.1.03": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.2.00": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.2.01": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.2.02": {
+        "windowPanel": "com/live2d/ui/window/X"
+      },
+      "5.2.03": {
+        "windowPanel": "com/live2d/ui/window/X"
+      }
+    }
+  }
+}

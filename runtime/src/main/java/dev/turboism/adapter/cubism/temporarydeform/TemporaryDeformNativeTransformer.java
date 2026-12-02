@@ -64,7 +64,7 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
         this.switchMethodDescriptor =
                 "(L" + profile.enumInternalName() + ";Lcom/live2d/cubism/view/context/actionManager/aG;)V";
-        this.targets = Set.of(profile.managerInternalName(), profile.toolDetailInternalName());
+        this.targets = profile.targetClassNames();
     }
 
     /** Returns the verified internal class names targeted by this transformer. */

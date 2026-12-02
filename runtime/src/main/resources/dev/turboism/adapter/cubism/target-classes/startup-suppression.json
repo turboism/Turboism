@@ -16,5 +16,89 @@
       "com/live2d/cubism/CECubismEditorApp",
       "com/live2d/cubism/CEAppCtrl"
     ]
+  },
+  "values": {
+    "default": {
+      "splashMethod": "e",
+      "splashDescriptor": "()Lcom/live2d/ui/window/V;",
+      "informationCall": "true"
+    },
+    "overrides": {
+      "5.0.00": {
+        "splashMethod": "c",
+        "splashDescriptor": "()Lcom/live2d/ui/window/Y;",
+        "informationCall": "false"
+      },
+      "5.0.01": {
+        "splashMethod": "c",
+        "splashDescriptor": "()Lcom/live2d/ui/window/Y;",
+        "informationCall": "false"
+      },
+      "5.0.02": {
+        "splashMethod": "c",
+        "splashDescriptor": "()Lcom/live2d/ui/window/Y;",
+        "informationCall": "false"
+      },
+      "5.0.03": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "false"
+      },
+      "5.0.04": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "false"
+      },
+      "5.0.05": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "false"
+      },
+      "5.0.06": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "false"
+      },
+      "5.1.00": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "true"
+      },
+      "5.1.01": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "true"
+      },
+      "5.1.02": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "true"
+      },
+      "5.1.03": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "true"
+      },
+      "5.2.00": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "true"
+      },
+      "5.2.01": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "true"
+      },
+      "5.2.02": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "true"
+      },
+      "5.2.03": {
+        "splashMethod": "e",
+        "splashDescriptor": "()Lcom/live2d/ui/window/X;",
+        "informationCall": "true"
+      }
+    }
   }
 }

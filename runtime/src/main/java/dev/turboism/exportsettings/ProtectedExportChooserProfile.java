@@ -1,8 +1,8 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Exact reviewed selectors for the embedded-model exporter chooser seam.
@@ -20,9 +19,11 @@ import java.util.Set;
  * continuation methods {@code b} and {@code c} each invoke one private chooser once. The
  * installer refuses mismatched tuples, and the transformer fails closed on cardinality drift.</p>
  *
- * <p>Reviewed builds from 5.1.00 through 5.2.03 take the abstract window panel
- * {@code com/live2d/ui/window/X}, while builds from 5.3.00 onward take
- * {@code com/live2d/ui/window/V}. Earlier or unreviewed artifacts yield empty.</p>
+ * <p>Reviewed builds take one of three abstract window panels: {@code com/live2d/ui/window/Y}
+ * before 5.0.03, {@code com/live2d/ui/window/X} from 5.0.03 through 5.2.03, and
+ * {@code com/live2d/ui/window/V} from 5.3.00 onward. The {@code protected-export} target-class
+ * table states the panel per release, so the chooser descriptors follow reviewed bytes.
+ * Only releases that carry a protected-export record are admitted.</p>
  */
 public record ProtectedExportChooserProfile(
         String hostVersion,
@@ -53,13 +54,15 @@ public record ProtectedExportChooserProfile(
     private static final int FORBID_STATIC = StaticSelector.ACCESS_STATIC;
 
     private static final String EXPORTER = CubismExportHostProfile.CHOOSER_EXPORTER;
-    private static final String WINDOW_PANEL_5_2 = CubismExportHostProfile.SETTINGS_WINDOW_PANEL_5_2;
-    private static final String WINDOW_PANEL_5_3 = CubismExportHostProfile.SETTINGS_WINDOW_PANEL_5_3;
     private static final String MODEL_SOURCE = CubismExportHostProfile.SETTINGS_MODEL_SOURCE;
     private static final String FUNCTION2 = "kotlin/jvm/functions/Function2";
 
-    private static final Set<String> WINDOW_PANEL_5_2_VERSIONS = ReviewedVersions.between("5.1.00", "5.2.03");
-    private static final Set<String> WINDOW_PANEL_5_3_VERSIONS = ReviewedVersions.since("5.3.00");
+    /** Target-class table stating the reviewed window panel of every release. */
+    private static final String TABLE = "protected-export";
+
+    /** Table value id naming the abstract window panel the chooser signatures carry. */
+    private static final String WINDOW_PANEL_VALUE = "windowPanel";
+
     private static final Map<HostArtifactDigest, ProtectedExportChooserProfile> BY_ARTIFACT = buildProfilesByArtifact();
 
     private static ProtectedExportChooserProfile reviewedProfile(
@@ -154,22 +157,24 @@ public record ProtectedExportChooserProfile(
     /**
      * Resolves the reviewed chooser-redirect selectors for a reviewed Cubism version.
      *
+     * <p>The {@code protected-export} table states the window panel each release carries, so the
+     * chooser descriptors follow the reviewed bytes rather than a Java version range. Admission
+     * stays on the export-settings review window, which is the record that authorizes this
+     * chooser seam.</p>
+     *
      * @param hostVersion exact reviewed Cubism version string
      * @return the matching profile, or empty when unsupported
      * @throws NullPointerException if {@code hostVersion} is {@code null}
      */
     public static Optional<ProtectedExportChooserProfile> forReviewedVersion(final String hostVersion) {
         Objects.requireNonNull(hostVersion, "hostVersion");
-        final String windowPanel;
-        if (WINDOW_PANEL_5_2_VERSIONS.contains(hostVersion)) {
-            windowPanel = WINDOW_PANEL_5_2;
-        } else if (WINDOW_PANEL_5_3_VERSIONS.contains(hostVersion)) {
-            windowPanel = WINDOW_PANEL_5_3;
-        } else {
+        if (!ExportSettingsHostProfile.supportsHostVersion(hostVersion)) {
             return Optional.empty();
         }
         return Optional.of(reviewedProfile(
-                hostVersion, windowPanel, "cubism.mapping.v" + hostVersion.replace(".", "") + ".protected_export."));
+                hostVersion,
+                TargetClassTable.value(TABLE, hostVersion, WINDOW_PANEL_VALUE),
+                "cubism.mapping.v" + hostVersion.replace(".", "") + ".protected_export."));
     }
 
     private static Map<HostArtifactDigest, ProtectedExportChooserProfile> buildProfilesByArtifact() {
