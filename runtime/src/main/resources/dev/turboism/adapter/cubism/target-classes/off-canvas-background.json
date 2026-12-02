@@ -1,0 +1,128 @@
+{
+  "default": [
+    "com/live2d/cubism/view/context/bT$a"
+  ],
+  "overrides": {
+    "5.0.00": [
+      "com/live2d/cubism/view/context/bG$a"
+    ],
+    "5.0.01": [
+      "com/live2d/cubism/view/context/bG$a"
+    ],
+    "5.0.02": [
+      "com/live2d/cubism/view/context/bG$a"
+    ],
+    "5.0.03": [
+      "com/live2d/cubism/view/context/bG$a"
+    ],
+    "5.0.04": [
+      "com/live2d/cubism/view/context/bG$a"
+    ],
+    "5.0.05": [
+      "com/live2d/cubism/view/context/bG$a"
+    ],
+    "5.0.06": [
+      "com/live2d/cubism/view/context/bG$a"
+    ],
+    "5.1.00": [
+      "com/live2d/cubism/view/context/bJ$a"
+    ],
+    "5.1.01": [
+      "com/live2d/cubism/view/context/bJ$a"
+    ],
+    "5.1.02": [
+      "com/live2d/cubism/view/context/bJ$a"
+    ],
+    "5.1.03": [
+      "com/live2d/cubism/view/context/bJ$a"
+    ],
+    "5.2.00": [
+      "com/live2d/cubism/view/context/bO$a"
+    ],
+    "5.2.01": [
+      "com/live2d/cubism/view/context/bO$a"
+    ],
+    "5.2.02": [
+      "com/live2d/cubism/view/context/bO$a"
+    ],
+    "5.2.03": [
+      "com/live2d/cubism/view/context/bR$a"
+    ],
+    "5.3.00": [
+      "com/live2d/cubism/view/context/bR$a"
+    ],
+    "5.3.01": [
+      "com/live2d/cubism/view/context/bR$a"
+    ],
+    "5.3.02": [
+      "com/live2d/cubism/view/context/bR$a"
+    ],
+    "5.3.03": [
+      "com/live2d/cubism/view/context/bS$a"
+    ]
+  },
+  "values": {
+    "default": {
+      "appearanceOwner": "bT"
+    },
+    "overrides": {
+      "5.0.00": {
+        "appearanceOwner": "bG"
+      },
+      "5.0.01": {
+        "appearanceOwner": "bG"
+      },
+      "5.0.02": {
+        "appearanceOwner": "bG"
+      },
+      "5.0.03": {
+        "appearanceOwner": "bG"
+      },
+      "5.0.04": {
+        "appearanceOwner": "bG"
+      },
+      "5.0.05": {
+        "appearanceOwner": "bG"
+      },
+      "5.0.06": {
+        "appearanceOwner": "bG"
+      },
+      "5.1.00": {
+        "appearanceOwner": "bJ"
+      },
+      "5.1.01": {
+        "appearanceOwner": "bJ"
+      },
+      "5.1.02": {
+        "appearanceOwner": "bJ"
+      },
+      "5.1.03": {
+        "appearanceOwner": "bJ"
+      },
+      "5.2.00": {
+        "appearanceOwner": "bO"
+      },
+      "5.2.01": {
+        "appearanceOwner": "bO"
+      },
+      "5.2.02": {
+        "appearanceOwner": "bO"
+      },
+      "5.2.03": {
+        "appearanceOwner": "bR"
+      },
+      "5.3.00": {
+        "appearanceOwner": "bR"
+      },
+      "5.3.01": {
+        "appearanceOwner": "bR"
+      },
+      "5.3.02": {
+        "appearanceOwner": "bR"
+      },
+      "5.3.03": {
+        "appearanceOwner": "bS"
+      }
+    }
+  }
+}

@@ -322,6 +322,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`mesh-mirror.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`mesh-triangulation-hash.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`off-canvas-background.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`parameter-row-repaint.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`physics-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`psd-pass-through-blend.json` | `TargetClassTable` | 5.0.00–5.3.05 |
