@@ -1390,9 +1390,9 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
 
     /**
      * Loads the bundled managed-Graal pin ({@link #MANAGED_GRAAL_RESOURCE}): the
-     * single manifest shared with install-managed-graal.ps1 so the install-time
-     * and in-product download pins can never drift. A missing or malformed
-     * manifest fails class initialization closed.
+     * single manifest the in-product download and the standalone
+     * install-managed-graal.ps1 helper both read, so the two pins can never
+     * drift. A missing or malformed manifest fails class initialization closed.
      */
     private static JsonNode loadManagedGraalManifest() {
         try (InputStream in = ManagedGraalRuntimeService.class.getResourceAsStream(MANAGED_GRAAL_RESOURCE)) {
