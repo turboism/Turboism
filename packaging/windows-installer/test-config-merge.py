@@ -742,15 +742,43 @@ def check_managed_graal_installer_contract():
     bridge = bridge_path.read_text(encoding="utf-8")
     configure = INSTALLER_NSI.with_name("configure_turboism.ps1").read_text(encoding="utf-8")
     helper_references = [line.strip() for line in text.splitlines() if bridge_path.name in line]
+    page_flow = [line for line in text.splitlines() if line.startswith("; ---------- Page flow:")]
     check("GI1 wizard has no GraalVM download pages or worker invocation",
           "Page custom Graal" not in text and "Function GraalInstall" not in text
           and all(line.startswith("Delete ") for line in helper_references))
+    check("GI1b page flow comment lists no GraalVM page",
+          len(page_flow) == 1 and "Graal" not in page_flow[0])
+    check("GI1c uninstall still removes the shipped helper and the managed runtime",
+          'Delete "$INSTDIR\\install-managed-graal.ps1"' in helper_references
+          and 'RMDir /r "$INSTDIR\\graal"' in text)
     finish = [line for line in text.splitlines() if line.startswith("LangString FinishBodyText ")]
-    check("GI2 finish page explains manual GraalVM setup in every installer language",
-          len(finish) == 4 and all("graalvm.org/downloads" in line and "GraalVM" in line for line in finish))
-    config_selection = configure.split("function Invoke-InstallerPluginSelection", 1)[1].split("\nfunction ", 1)[0]
+    finish_languages = set(re.findall(r"^LangString FinishBodyText \$\{LANG_(\w+)\}", text, re.M))
+    # The plugin selection page keys already carry the four installer languages; reuse that set
+    # instead of a second hard-coded language count.
+    page_languages = set(
+        re.findall(r"^LangString Plugin(?:Selection|SelectAll)\w+ \$\{LANG_(\w+)\}", text, re.M))
+    check("GI2 finish page names the in-app install and the manual download in every language",
+          len(finish) == len(finish_languages) == len(page_languages)
+          and all("graalvm.org/downloads" in line and "GraalVM" in line for line in finish)
+          and not any("configure_turboism" in line for line in finish))
+    selection_match = re.search(
+        r"(?ms)^function Invoke-InstallerPluginSelection\b.*?(?=^function )", configure)
+    config_selection = selection_match.group(0) if selection_match else ""
     check("GI3 both fresh Windows installer branches use bundled Java",
           config_selection.count('launcher = [pscustomobject][ordered]@{ cubismJvm = "bundled" }') == 2)
+    stale_preference = configure.split("function Remove-StaleGraalVmPreference", 1)[-1]
+    stale_preference = stale_preference.split("\nfunction ", 1)[0]
+    check("GP1 stale GraalVM preference falls back to bundled Java",
+          '$jvmProperty.Value -cne "graalvm"' in stale_preference
+          and '$jvmProperty.Value = "bundled"' in stale_preference
+          and "graal\\runtime\\bin\\java.exe" in stale_preference
+          and "graalvm\\bin\\java.exe" in stale_preference)
+    check("GP2 a runtime or a saved custom path keeps the GraalVM preference",
+          "$pathProperty.Value.Trim().Length -gt 0) { return $false }" in stale_preference
+          and "Test-Path -LiteralPath $candidate -PathType Leaf) { return $false }" in stale_preference)
+    check("GP3 both selection branches migrate the preference and never skip the write",
+          configure.count("$staleJvm = Remove-StaleGraalVmPreference $document") == 2
+          and configure.count("-not $staleJvm -and -not $defaultsMigrated") == 2)
     service = (INSTALLER_NSI.parents[2] / "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeService.java").read_text(encoding="utf-8")
     # packaging/managed-graal.json is the single source of the pinned value. Both consumers, the
     # PS1 by file name and Java by packaged resource path, must reference it, and the list content

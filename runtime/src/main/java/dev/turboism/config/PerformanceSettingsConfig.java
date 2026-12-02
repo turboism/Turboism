@@ -61,7 +61,7 @@ public final class PerformanceSettingsConfig {
         RUNTIME_EXPORT_ACCELERATION("runtimeExportAcceleration", false),
         MEMORY_LEAK_MITIGATION("memoryLeakMitigation", false),
         PSD_PASS_THROUGH_BLEND("psdPassThroughBlend", false),
-        CUBISM_JVM("cubismJvm", true, "graalvm"),
+        CUBISM_JVM("cubismJvm", true, "bundled"),
         GRAAL_VM_PATH("graalVmPath", true, ""),
         REDUCE_AUTO_BACKUP("reduceAutoBackup", false, "false"),
         ZGC("zgc", true, "true"),

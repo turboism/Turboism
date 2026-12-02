@@ -1003,6 +1003,29 @@ function Remove-StaleGraalVmPath {
     return $true
 }
 
+function Remove-StaleGraalVmPreference {
+    # A saved GraalVM preference without a runtime warns and falls back on every launch, so the
+    # installer moves it back to bundled Java exactly like a stale custom path. The caller runs
+    # Remove-StaleGraalVmPath first, so a remaining custom path already pointed at a real java.exe.
+    param([object]$Document)
+    $launcher = $Document.PSObject.Properties["launcher"]
+    if ($null -eq $launcher -or $launcher.Value -isnot [pscustomobject]) { return $false }
+    $jvmProperty = $launcher.Value.PSObject.Properties["cubismJvm"]
+    if ($null -eq $jvmProperty -or $jvmProperty.Value -isnot [string]) { return $false }
+    if ($jvmProperty.Value -cne "graalvm") { return $false }
+    foreach ($candidate in @(
+            (Join-Path $turboismHome "graal\runtime\bin\java.exe"),
+            (Join-Path $turboismHome "graalvm\bin\java.exe"))) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $false }
+    }
+    $pathProperty = $launcher.Value.PSObject.Properties["graalVmPath"]
+    if ($null -ne $pathProperty -and $pathProperty.Value -is [string] -and
+        $pathProperty.Value.Trim().Length -gt 0) { return $false }
+    $jvmProperty.Value = "bundled"
+    Write-Host "TURBOISM_CONFIG moved stale launcher.cubismJvm to bundled"
+    return $true
+}
+
 function Invoke-InstallerPluginSelection {
     if ($Variant -ieq "thin") {
         # Thin installer: zero bundled first-party plugins.
@@ -1034,6 +1057,7 @@ function Invoke-InstallerPluginSelection {
 
         $defaultsMigrated = Invoke-OptimizationDefaultsMigration $document
         $staleGraal = Remove-StaleGraalVmPath $document
+        $staleJvm = Remove-StaleGraalVmPreference $document
         $existing = @()
         $existingProperty = $document.PSObject.Properties["disabledPlugins"]
         if ($null -ne $existingProperty) {
@@ -1054,7 +1078,7 @@ function Invoke-InstallerPluginSelection {
         $desiredList.Sort([System.StringComparer]::Ordinal)
         $desired = [string[]]$desiredList.ToArray()
 
-        if ($hadConfig -and $wasValid -and -not $staleGraal -and -not $defaultsMigrated `
+        if ($hadConfig -and $wasValid -and -not $staleGraal -and -not $staleJvm -and -not $defaultsMigrated `
             -and (Test-RuntimeStringSetEquals ([string[]]$existing) $desired)) {
             Write-Host "TURBOISM_CONFIG unchanged schemaVersion=1 selection=current"
             return
@@ -1119,6 +1143,7 @@ function Invoke-InstallerPluginSelection {
 
     $defaultsMigrated = Invoke-OptimizationDefaultsMigration $document
     $staleGraal = Remove-StaleGraalVmPath $document
+    $staleJvm = Remove-StaleGraalVmPreference $document
     $existing = @()
     $existingProperty = $document.PSObject.Properties["disabledPlugins"]
     if ($null -ne $existingProperty) {
@@ -1142,7 +1167,7 @@ function Invoke-InstallerPluginSelection {
     $desiredList.Sort([System.StringComparer]::Ordinal)
     $desired = [string[]]$desiredList.ToArray()
 
-    if ($hadConfig -and $wasValid -and -not $staleGraal -and -not $defaultsMigrated `
+    if ($hadConfig -and $wasValid -and -not $staleGraal -and -not $staleJvm -and -not $defaultsMigrated `
         -and (Test-RuntimeStringSetEquals ([string[]]$existing) $desired)) {
         Write-Host "TURBOISM_CONFIG unchanged schemaVersion=1 selection=current"
         return
