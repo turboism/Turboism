@@ -134,7 +134,8 @@ public final class CubismEditorReleaseDetector {
     }
 
     private static HostIdentityProbe probeArchive(final Path editorJar, final HostArtifactDigest artifact) {
-        try (JarFile jar = new JarFile(editorJar.toFile())) {
+        try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(editorJar)) {
+            final JarFile jar = handle.jar();
             if (jar.getJarEntry(HOST_ANCHOR_CLASS) == null) {
                 return HostIdentityProbe.rejected(
                         HostIdentityProbe.Status.NOT_CUBISM, "cubism editor anchor class absent");
@@ -154,6 +155,7 @@ public final class CubismEditorReleaseDetector {
     private static HostIdentityProbe scanDeclaration(final JarFile jar, final HostArtifactDigest artifact) {
         final List<JarEntry> declarations = new ArrayList<>();
         final List<JarEntry> scanEntries = new ArrayList<>();
+        final Set<String> seenScanNames = new java.util.HashSet<>();
         final Set<String> duplicateNames = new LinkedHashSet<>();
         jar.stream().forEach(entry -> {
             final String name = entry.getName();
@@ -164,8 +166,7 @@ public final class CubismEditorReleaseDetector {
                     && name.endsWith(".class")
                     && name.startsWith(DECLARATION_SCAN_PREFIX)
                     && name.indexOf('/', DECLARATION_SCAN_PREFIX.length()) < 0) {
-                if (!scanEntries.isEmpty()
-                        && scanEntries.stream().anyMatch(e -> e.getName().equals(name))) {
+                if (!seenScanNames.add(name)) {
                     duplicateNames.add(name);
                 } else {
                     scanEntries.add(entry);
@@ -287,8 +288,8 @@ public final class CubismEditorReleaseDetector {
         } catch (IOException | RuntimeException failure) {
             return Optional.empty();
         }
-        try (JarFile jar = new JarFile(editorJar.toFile())) {
-            final HostIdentityProbe probe = scanDeclaration(jar, artifact);
+        try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(editorJar)) {
+            final HostIdentityProbe probe = scanDeclaration(handle.jar(), artifact);
             if (!probe.declared() || probe.identity().orElseThrow().date().isEmpty()) {
                 return Optional.empty();
             }

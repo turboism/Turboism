@@ -1,16 +1,21 @@
 package dev.turboism.bootstrap;
 
+import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.security.ProtectionDomain;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 final class HostClassLocator {
 
-    private static final long POLL_INTERVAL_MILLIS = 200L;
+    private static final long FALLBACK_POLL_INTERVAL_MILLIS = 50L;
+    private static final long POST_SIGNAL_RETRY_MILLIS = 5L;
 
     Optional<LocatedHost> await(
             final Instrumentation instrumentation, final String hostClassName, final Duration timeout)
@@ -18,15 +23,71 @@ final class HostClassLocator {
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(hostClassName, "hostClassName");
         Objects.requireNonNull(timeout, "timeout");
-        final long deadline = System.nanoTime() + timeout.toNanos();
-        do {
-            final Optional<LocatedHost> located = findLoaded(instrumentation, hostClassName);
-            if (located.isPresent()) {
-                return located;
+        final Optional<LocatedHost> immediate = findLoaded(instrumentation, hostClassName);
+        if (immediate.isPresent()) {
+            return immediate;
+        }
+        final String hostInternalName = hostClassName.replace('.', '/');
+        final CountDownLatch hostClassDefined = new CountDownLatch(1);
+        final ClassFileTransformer observer = new ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    final Module module,
+                    final ClassLoader loader,
+                    final String className,
+                    final Class<?> classBeingRedefined,
+                    final ProtectionDomain protectionDomain,
+                    final byte[] classfileBuffer) {
+                if (hostInternalName.equals(className)) {
+                    hostClassDefined.countDown();
+                }
+                return null;
             }
-            Thread.sleep(POLL_INTERVAL_MILLIS);
-        } while (System.nanoTime() < deadline);
-        return Optional.empty();
+        };
+        boolean registered = false;
+        try {
+            instrumentation.addTransformer(observer, false);
+            registered = true;
+        } catch (RuntimeException unsupported) {
+            // Fall back to bounded polling when a test stub rejects transformer registration.
+        }
+        try {
+            final long deadline = System.nanoTime() + timeout.toNanos();
+            do {
+                final Optional<LocatedHost> located = findLoaded(instrumentation, hostClassName);
+                if (located.isPresent()) {
+                    return located;
+                }
+                final long remainingNanos = deadline - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    break;
+                }
+                if (registered && hostClassDefined.getCount() > 0L) {
+                    final long waitNanos =
+                            Math.min(remainingNanos, TimeUnit.MILLISECONDS.toNanos(FALLBACK_POLL_INTERVAL_MILLIS));
+                    if (hostClassDefined.await(waitNanos, TimeUnit.NANOSECONDS)) {
+                        // Allow the JVM to finish publishing the newly defined class to the system dictionary.
+                        Thread.sleep(Math.min(
+                                POST_SIGNAL_RETRY_MILLIS,
+                                Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()))));
+                    }
+                } else {
+                    final long sleepMillis = Math.min(
+                            registered ? POST_SIGNAL_RETRY_MILLIS : FALLBACK_POLL_INTERVAL_MILLIS,
+                            Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos)));
+                    Thread.sleep(sleepMillis);
+                }
+            } while (System.nanoTime() < deadline);
+            return findLoaded(instrumentation, hostClassName);
+        } finally {
+            if (registered) {
+                try {
+                    instrumentation.removeTransformer(observer);
+                } catch (RuntimeException ignored) {
+                    // Best-effort cleanup for test stubs.
+                }
+            }
+        }
     }
 
     Optional<LocatedHost> findLoaded(final Instrumentation instrumentation, final String hostClassName) {

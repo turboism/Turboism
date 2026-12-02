@@ -412,13 +412,21 @@ final class HookEnvironment {
         final String resource = "/META-INF/turboism/verification/" + fileName;
         final Path target =
                 verificationDirectory.resolve(fileName).toAbsolutePath().normalize();
-        java.nio.file.Files.createDirectories(target.getParent());
+        final byte[] expected;
         try (java.io.InputStream source = HookEnvironment.class.getResourceAsStream(resource)) {
             if (source == null) {
                 throw new java.io.IOException("Embedded Cubism verification record is missing");
             }
-            java.nio.file.Files.copy(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            expected = source.readAllBytes();
         }
+        // Skip rewriting unchanged records to avoid redundant disk I/O and antivirus scans on startup.
+        if (java.nio.file.Files.isRegularFile(target)
+                && java.nio.file.Files.size(target) == expected.length
+                && java.util.Arrays.equals(java.nio.file.Files.readAllBytes(target), expected)) {
+            return target;
+        }
+        java.nio.file.Files.createDirectories(target.getParent());
+        java.nio.file.Files.write(target, expected);
         return target;
     }
 

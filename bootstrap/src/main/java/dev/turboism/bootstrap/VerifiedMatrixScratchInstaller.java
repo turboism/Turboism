@@ -129,7 +129,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         HostMemberVerifier.requireMethod(mesh, GET_STEP, "()I");
         HostMemberVerifier.requireMethod(camera, GET_WORLD_TO_CAMERA, "()L" + MatrixScratchTransformer.MATRIX + ";");
         Map<Class<?>, byte[]> captured = new LinkedHashMap<>();
-        try (JarFile jar = new JarFile(source.toFile())) {
+        try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(source)) {
+            final JarFile jar = jarHandle.jar();
             require(
                     jar,
                     source,

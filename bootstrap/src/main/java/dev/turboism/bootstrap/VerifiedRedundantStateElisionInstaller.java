@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.jar.JarFile;
 
 /**
  * Exact admission and restoration for the test-only redundant-GL-state elision
@@ -96,9 +95,9 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
         VerifiedHookInstallerSupport.attestClassSource(
                 entry, entry.getClassLoader(), jogl, "state elision loader/source mismatch: " + entry.getName());
         final byte[] reference;
-        try (JarFile jar = new JarFile(jogl.toFile())) {
+        try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(jogl)) {
             reference = VerifiedHookInstallerSupport.readReferenceBytes(
-                    jar, entry, "state elision reference class missing");
+                    jarHandle.jar(), entry, "state elision reference class missing");
         }
         final RedundantStateElisionTransformer transformer =
                 new RedundantStateElisionTransformer(entry.getClassLoader(), jogl, reference);

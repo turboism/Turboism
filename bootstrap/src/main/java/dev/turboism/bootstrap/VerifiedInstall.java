@@ -2,6 +2,7 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;
@@ -214,8 +215,8 @@ final class VerifiedInstall<T> implements AutoCloseable {
         // publishes a single slot, so a refused weave never leaves a callback behind. Registration then
         // happens after the bridge, because a woven site calling an unpublished slot is the one ordering
         // that can fault inside the host.
-        try (JarFile jar = new JarFile(context.artifact().toFile())) {
-            final WeaveSource source = new WeaveSource(spec.feature(), context, jar);
+        try (ArtifactJarSession.JarHandle jarHandle = ArtifactJarSession.openJar(context.artifact())) {
+            final WeaveSource source = new WeaveSource(spec.feature(), context, jarHandle.jar());
             for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
                 if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
                     throw new IllegalStateException(spec.feature() + " target unmodifiable: "

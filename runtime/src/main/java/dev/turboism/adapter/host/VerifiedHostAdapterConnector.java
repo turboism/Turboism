@@ -12,6 +12,7 @@ import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasLayoutProvid
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract;
 import dev.turboism.core.runtime.UncheckedThrowableException;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.BoundingBoxOverlayButtonVerificationManifest;
 import dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -508,7 +509,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final UiResourceOwnerFactory resourceOwnerFactory)
             throws Exception {
         RuntimeCoreModelBackend ownedCore = null;
-        try {
+        try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
             Objects.requireNonNull(descriptor, "descriptor");
             final HostVerificationEvidence evidence = descriptor.verificationEvidence();
             final RuntimeHostAdapters adapters = factory.create(evidence);

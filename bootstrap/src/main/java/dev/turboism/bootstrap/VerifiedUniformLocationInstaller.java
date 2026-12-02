@@ -100,8 +100,10 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
         }
         bridge = new UniformLocationHookBridge(loader);
         Map<Class<?>, byte[]> observed = new HashMap<>();
-        try (JarFile cubism = new JarFile(artifact.toFile());
-                JarFile jogl = new JarFile(joglArtifact.toFile())) {
+        try (var cubismHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(artifact);
+                var joglHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(joglArtifact)) {
+            final JarFile cubism = cubismHandle.jar();
+            final JarFile jogl = joglHandle.jar();
             verifyMutationInventory(jogl);
             Class<?> shader = Class.forName(UniformLocationCallSiteTransformer.OWNER.replace('/', '.'), false, loader);
             VerifiedHookInstallerSupport.attestClassSource(
