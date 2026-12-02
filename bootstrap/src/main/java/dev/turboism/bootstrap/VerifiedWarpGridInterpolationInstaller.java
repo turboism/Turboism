@@ -48,6 +48,13 @@ final class VerifiedWarpGridInterpolationInstaller implements VerifiedHookInstal
         this.context = context;
     }
 
+    /**
+     * Digest-only admission: the exact reviewed artifact or nothing.
+     *
+     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
+     * binding declared. This overload stays the narrower truth table of a session that bound no
+     * generation.</p>
+     */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
         // Evaluate shared admission before opening the artifact digest.
@@ -57,8 +64,8 @@ final class VerifiedWarpGridInterpolationInstaller implements VerifiedHookInstal
                         .isPresent();
     }
 
-    private static Optional<WarpGridInterpolationTarget> resolve(final Path artifact) throws Exception {
-        return WarpGridInterpolationTarget.of(HostArtifactDigest.cached(artifact));
+    private static Optional<WarpGridInterpolationTarget> resolve(final InstallContext context) throws Exception {
+        return context.hostProfile(WarpGridInterpolationTarget::of, WarpGridInterpolationTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final WarpGridInterpolationTarget target, final WeaveSource source)
@@ -90,13 +97,30 @@ final class VerifiedWarpGridInterpolationInstaller implements VerifiedHookInstal
                         borderGridOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
-    @Override
-    public boolean admits(final InstallContext context) {
-        try {
-            return admitted(context.artifact(), context.policy(), true);
-        } catch (final java.io.IOException unreadable) {
+    /**
+     * Admission for one launch, including the reviewed generation the compatibility binding declared.
+     *
+     * <p>The generation branch reaches the same resolution {@link #resolve} performs, so a
+     * compatibility-bound host is admitted exactly when this installer could bind its contract. The
+     * shared gate runs first, so a refused launch never opens the artifact.</p>
+     *
+     * @param context the launch facts for this attempt
+     * @return whether the installer's reviewed contract admits the host
+     */
+    static boolean admitted(final InstallContext context) {
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
             return false;
         }
+        try {
+            return resolve(context).isPresent();
+        } catch (final Exception unreadable) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean admits(final InstallContext context) {
+        return admitted(context);
     }
 
     @Override

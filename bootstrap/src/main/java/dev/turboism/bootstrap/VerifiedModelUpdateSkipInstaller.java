@@ -72,7 +72,8 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
                 ADMISSION, config, requested, jvm, () -> ReviewedHostContract.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> resolve(final Path artifact) {
+    private static Optional<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> resolve(final InstallContext context) {
+        final Path artifact = context.artifact();
         return ReviewedHostContract.resolve(artifact, CANDIDATES)
                         instanceof ReviewedHostContract.Bound<ModelUpdateSkipTarget> bound
                 ? Optional.of(bound)

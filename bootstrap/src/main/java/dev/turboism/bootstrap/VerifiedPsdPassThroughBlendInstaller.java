@@ -48,8 +48,9 @@ final class VerifiedPsdPassThroughBlendInstaller implements VerifiedHookInstalle
                 () -> ReviewedHostContract.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<ReviewedHostContract.Bound<String>> resolve(final Path artifact) {
-        return ReviewedHostContract.resolve(artifact, CANDIDATES) instanceof ReviewedHostContract.Bound<String> bound
+    private static Optional<ReviewedHostContract.Bound<String>> resolve(final InstallContext context) {
+        return ReviewedHostContract.resolve(context.artifact(), CANDIDATES)
+                        instanceof ReviewedHostContract.Bound<String> bound
                 ? Optional.of(bound)
                 : Optional.empty();
     }

@@ -1,14 +1,18 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * The launch facts one verified hook may see, resolved once per launch by the caller: the
  * instrumentation it registers through, the located artifact, the host loader, the launch startup
- * policy, the running JVM feature and the loaded-class snapshot of this install phase.
+ * policy, the running JVM feature, the loaded-class snapshot of this install phase and the reviewed
+ * generation admission bound to the host.
  *
  * <p>The startup policy is the launch snapshot, never a re-read of {@code config.json}: a hook that
  * re-read the home directory could admit or refuse differently from the agent that gated it.</p>
@@ -19,6 +23,8 @@ import java.util.Objects;
  * @param policy the launch startup policy, {@code null} for a hook that never consults it
  * @param jvmFeature {@code Runtime.version().feature()} of the running JVM
  * @param loadedClasses the provider of the loaded-class snapshot shared by this install phase
+ * @param declaredGeneration the reviewed generation the launch admission bound to this host, empty
+ *     when admission bound none
  */
 record InstallContext(
         Instrumentation instrumentation,
@@ -26,13 +32,36 @@ record InstallContext(
         ClassLoader hostLoader,
         RuntimeStartupConfig policy,
         int jvmFeature,
-        LoadedClassSnapshot loadedClasses) {
+        LoadedClassSnapshot loadedClasses,
+        Optional<String> declaredGeneration) {
 
     InstallContext {
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(artifact, "artifact");
         Objects.requireNonNull(hostLoader, "hostLoader");
         Objects.requireNonNull(loadedClasses, "loadedClasses");
+        Objects.requireNonNull(declaredGeneration, "declaredGeneration");
+    }
+
+    /**
+     * Builds a context that carries no declared generation, for a caller whose host was admitted by
+     * digest alone.
+     *
+     * @param instrumentation the instrumentation the hook registers through
+     * @param artifact the located host artifact
+     * @param hostLoader the host class loader
+     * @param policy the launch startup policy, {@code null} for a hook that never consults it
+     * @param jvmFeature {@code Runtime.version().feature()} of the running JVM
+     * @param loadedClasses the provider of the loaded-class snapshot shared by this install phase
+     */
+    InstallContext(
+            final Instrumentation instrumentation,
+            final Path artifact,
+            final ClassLoader hostLoader,
+            final RuntimeStartupConfig policy,
+            final int jvmFeature,
+            final LoadedClassSnapshot loadedClasses) {
+        this(instrumentation, artifact, hostLoader, policy, jvmFeature, loadedClasses, Optional.empty());
     }
 
     /**
@@ -68,7 +97,28 @@ record InstallContext(
                 host.classLoader(),
                 environment.plan().policy(),
                 Runtime.version().feature(),
-                environment.loadedClassSnapshot());
+                environment.loadedClassSnapshot(),
+                environment.admittedRuntimeGeneration());
+    }
+
+    /**
+     * Resolves a digest-keyed hook profile through the generation this launch admission bound, with
+     * the fallback rule {@link HookEnvironment} owns.
+     *
+     * <p>A compatibility-bound host carries a digest no review covers, so an installer that consults
+     * the digest alone silently loses its hook. The generation branch is reachable only when the
+     * launch admission bound one, so this widens no admission gate.</p>
+     *
+     * @param exact resolves a profile from an exact reviewed artifact digest
+     * @param generation resolves a profile from a reviewed Cubism version string
+     * @param <P> the profile type the hook installs with
+     * @return the exact profile, else the bound generation's profile, else empty
+     * @throws java.io.IOException when the host artifact cannot be measured
+     */
+    <P> Optional<P> hostProfile(
+            final Function<HostArtifactDigest, Optional<P>> exact, final Function<String, Optional<P>> generation)
+            throws java.io.IOException {
+        return HookEnvironment.hostProfile(HostArtifactDigest.cached(artifact), declaredGeneration, exact, generation);
     }
 
     /**

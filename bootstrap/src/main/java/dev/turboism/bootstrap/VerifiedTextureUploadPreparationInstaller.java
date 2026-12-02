@@ -64,7 +64,8 @@ final class VerifiedTextureUploadPreparationInstaller implements VerifiedHookIns
                 ADMISSION, config, requested, jvmFeature, () -> ReviewedHostContract.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<ReviewedHostContract.Bound<String>> resolve(final Path artifact) {
+    private static Optional<ReviewedHostContract.Bound<String>> resolve(final InstallContext context) {
+        final Path artifact = context.artifact();
         return ReviewedHostContract.resolve(artifact, CANDIDATES) instanceof ReviewedHostContract.Bound<String> bound
                 ? Optional.of(bound)
                 : Optional.empty();

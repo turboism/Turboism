@@ -68,6 +68,12 @@ public final class TargetClassTable {
     /** Compact-shape key naming the per-version named-value block. */
     private static final String VALUES_KEY = "values";
 
+    /** Text a named value uses for a true behavioural flag. */
+    private static final String TRUE_FLAG = "true";
+
+    /** Text a named value uses for a false behavioural flag. */
+    private static final String FALSE_FLAG = "false";
+
     /** Parsed tables keyed by resource base name; values are deeply immutable. */
     private static final Map<String, Table> CACHE = new ConcurrentHashMap<>();
 
@@ -121,6 +127,30 @@ public final class TargetClassTable {
                     "target class table '" + name + "' has no value '" + id + "' for version " + version);
         }
         return value;
+    }
+
+    /**
+     * Loads a table and returns one named boolean for one version.
+     *
+     * <p>A flag states exactly {@code "true"} or {@code "false"}, so a mistyped flag refuses the
+     * hook that reads it instead of silently reading as false.</p>
+     *
+     * @param name the resource base name, as in {@link #load(String)}
+     * @param version the Cubism Editor version key
+     * @param id the flag id the table declares
+     * @return the declared flag
+     * @throws IllegalStateException if the table, the version, or the flag value is not declared
+     */
+    public static boolean flag(final String name, final String version, final String id) {
+        final String value = value(name, version, id);
+        if (TRUE_FLAG.equals(value)) {
+            return true;
+        }
+        if (FALSE_FLAG.equals(value)) {
+            return false;
+        }
+        throw new IllegalStateException("target class table '" + name + "' declares flag '" + id + "' as '" + value
+                + "' for version " + version);
     }
 
     private static Table table(final String name) {

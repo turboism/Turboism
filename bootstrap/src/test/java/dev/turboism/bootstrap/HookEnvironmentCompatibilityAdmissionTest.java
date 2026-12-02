@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
+import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTarget;
+import dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheTarget;
+import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTarget;
 import dev.turboism.automesh.host.AutoMeshHostProfile;
 import dev.turboism.exportsettings.ExportSettingsHostProfile;
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
@@ -13,16 +17,24 @@ import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.HostIdentityProbe;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.SliceContract;
+import java.lang.instrument.Instrumentation;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class HookEnvironmentCompatibilityAdmissionTest {
 
+    @TempDir
+    Path temporary;
+
     @Test
-    void missingReviewedProfileCannotAuthorizeRuntimeHooks() {
+    void missingReviewedProfileCannotAuthorizeRuntimeHooks() throws Exception {
         final var environment =
                 HookEnvironment.builder().fullRuntimeAdmission(true).build();
 
@@ -33,7 +45,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
     }
 
     @Test
-    void independentCoreGenerationDoesNotDisableRepackedEditorsHooks() {
+    void independentCoreGenerationDoesNotDisableRepackedEditorsHooks() throws Exception {
         final var environment = environment("5.3.03", 503030001, "5.3.03", true);
 
         assertFalse(environment.declaredGenerationBound(), "the Core source is intentionally different");
@@ -42,7 +54,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
     }
 
     @Test
-    void unrelatedSliceBindingDoesNotAuthorizeAnUnmatchedEditorGeneration() {
+    void unrelatedSliceBindingDoesNotAuthorizeAnUnmatchedEditorGeneration() throws Exception {
         assertFalse(environment("5.3.03", 503030001, "5.3.02", true).hookRuntimeAdmitted());
         assertFalse(environment("5.3.99", 503990001, "5.3.02", true).hookRuntimeAdmitted());
         assertFalse(environment("5.3.03", 503030002, "5.3.03", true).hookRuntimeAdmitted());
@@ -50,7 +62,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
     }
 
     @Test
-    void targetProvingHooksMayAttemptAMatchedUnknownGeneration() {
+    void targetProvingHooksMayAttemptAMatchedUnknownGeneration() throws Exception {
         final var compatible = environment("5.3.99", 503990001, "5.3.02", true);
         assertTrue(compatible.runtimeSliceAdmitted("editor-model"));
         assertFalse(compatible.runtimeSliceAdmitted("missing-slice"));
@@ -61,7 +73,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
     }
 
     @Test
-    void capabilityAdmissionReadsTheBoundContractOnly() {
+    void capabilityAdmissionReadsTheBoundContractOnly() throws Exception {
         final var environment = environment("5.3.03", 503030001, "5.3.03", true);
         assertTrue(environment.capabilityAdmitted("editor-model", "cubism.editor-model.read"));
         assertFalse(environment.capabilityAdmitted("editor-model", "cubism.protected-export.orchestration"));
@@ -73,7 +85,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
     }
 
     @Test
-    void repackedHostResolvesTheDigestKeyedProfileOfItsAdmittedGeneration() {
+    void repackedHostResolvesTheDigestKeyedProfileOfItsAdmittedGeneration() throws Exception {
         final var environment = environment("5.3.03", 503030001, "5.3.03", true);
         final HostArtifactDigest repacked = new HostArtifactDigest(2, "b".repeat(64));
 
@@ -85,7 +97,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
     }
 
     @Test
-    void exactReviewedDigestWinsOverTheAdmittedGeneration() {
+    void exactReviewedDigestWinsOverTheAdmittedGeneration() throws Exception {
         final var environment = environment("5.3.03", 503030001, "5.3.02", true);
         final HostArtifactDigest exact = ReviewedHostArtifacts.all().stream()
                 .filter(artifact -> ReviewedHostArtifacts.cubismVersionOf(artifact)
@@ -101,7 +113,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
     }
 
     @Test
-    void unreviewedGenerationAndUnboundSessionResolveNothing() {
+    void unreviewedGenerationAndUnboundSessionResolveNothing() throws Exception {
         final HostArtifactDigest repacked = new HostArtifactDigest(3, "c".repeat(64));
 
         final var unreviewed = environment("5.3.99", 503990001, "5.3.99", true);
@@ -126,7 +138,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
     }
 
     @Test
-    void aGenerationTheProfileDoesNotCoverResolvesNothing() {
+    void aGenerationTheProfileDoesNotCoverResolvesNothing() throws Exception {
         final var environment = environment("5.3.03", 503030001, "5.0.05", true);
         final HostArtifactDigest repacked = new HostArtifactDigest(4, "d".repeat(64));
 
@@ -140,8 +152,104 @@ class HookEnvironmentCompatibilityAdmissionTest {
                 "the export-settings selectors do not exist on 5.0.x, so the family refuses that generation");
     }
 
-    private static HookEnvironment environment(
-            final String version, final int build, final String editorSource, final boolean baseAdmitted) {
+    @Test
+    void everyMigratedDigestKeyedFamilyResolvesItsAdmittedGeneration() throws Exception {
+        final var environment = environment("5.3.03", 503030001, "5.3.03", true);
+        final HostArtifactDigest repacked = new HostArtifactDigest(5, "e".repeat(64));
+        final HostArtifactDigest reviewed = reviewedArtifact("5.3.03");
+        final InstallContext context = installContext(environment);
+
+        assertEquals(
+                MemoryLeakMitigationTarget.of(reviewed),
+                environment.hostProfile(
+                        repacked, MemoryLeakMitigationTarget::of, MemoryLeakMitigationTarget::forReviewedVersion),
+                "a digest-keyed table family must answer the bound generation");
+        assertEquals(
+                MemoryLeakMitigationTarget.of(reviewed),
+                context.hostProfile(MemoryLeakMitigationTarget::of, MemoryLeakMitigationTarget::forReviewedVersion),
+                "the installer seam must answer the same contract");
+        assertEquals(
+                AnimationAccelerationTarget.of(reviewed),
+                context.hostProfile(AnimationAccelerationTarget::of, AnimationAccelerationTarget::forReviewedVersion),
+                "a target-class table family must answer the bound generation");
+        assertEquals(
+                WarpDeformEditTarget.of(reviewed),
+                context.hostProfile(WarpDeformEditTarget::of, WarpDeformEditTarget::forReviewedVersion),
+                "a per-generation class table family must answer the bound generation");
+    }
+
+    @Test
+    void anExactReviewedDigestStillWinsOverTheAdmittedGenerationForMigratedFamilies() throws Exception {
+        final var environment = environment("5.3.03", 503030001, "5.3.02", true);
+        final HostArtifactDigest exact = reviewedArtifact("5.2.03");
+
+        final var target = environment.hostProfile(
+                exact, AnimationAccelerationTarget::of, AnimationAccelerationTarget::forReviewedVersion);
+
+        assertEquals(Optional.of("5.2.03"), target.map(AnimationAccelerationTarget::version));
+    }
+
+    @Test
+    void anUnreviewedGenerationOrAnUnboundSessionResolvesNoMigratedFamily() throws Exception {
+        final HostArtifactDigest repacked = new HostArtifactDigest(6, "f".repeat(64));
+
+        final var unreviewed = environment("5.3.99", 503990001, "5.3.99", true);
+        assertTrue(
+                unreviewed
+                        .hostProfile(repacked, SortingInfoCacheTarget::of, SortingInfoCacheTarget::forReviewedVersion)
+                        .isEmpty(),
+                "an unreviewed declared generation must stay closed");
+
+        final var unbound = HookEnvironment.builder().fullRuntimeAdmission(true).build();
+        assertTrue(
+                unbound.hostProfile(repacked, SortingInfoCacheTarget::of, SortingInfoCacheTarget::forReviewedVersion)
+                        .isEmpty(),
+                "a session without a resolution must resolve nothing");
+
+        final HostArtifactDigest measured = HostArtifactDigest.from(repackedArtifact());
+        assertTrue(
+                InstallContext.of(
+                                instrumentation(),
+                                repackedArtifact(),
+                                getClass().getClassLoader())
+                        .hostProfile(SortingInfoCacheTarget::of, SortingInfoCacheTarget::forReviewedVersion)
+                        .isEmpty(),
+                "a launch that bound no generation must resolve only exact artifacts");
+        assertTrue(
+                unreviewed
+                        .hostProfile(measured, SortingInfoCacheTarget::of, SortingInfoCacheTarget::forReviewedVersion)
+                        .isEmpty(),
+                "an unreviewed generation must not reach a measured artifact either");
+    }
+
+    private static HostArtifactDigest reviewedArtifact(final String version) {
+        return ReviewedHostArtifacts.artifactOf(version).orElseThrow();
+    }
+
+    private Path repackedArtifact() throws java.io.IOException {
+        final Path artifact = temporary.resolve("repacked-host.jar");
+        Files.write(artifact, new byte[] {1, 2, 3});
+        return artifact;
+    }
+
+    /**
+     * @param environment an environment whose host is a repacked artifact no review covers
+     * @return the installer seam for that launch, carrying the generation the admission bound
+     */
+    private static InstallContext installContext(final HookEnvironment environment) {
+        return InstallContext.of(environment);
+    }
+
+    private static Instrumentation instrumentation() {
+        return (Instrumentation) Proxy.newProxyInstance(
+                HookEnvironmentCompatibilityAdmissionTest.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> null);
+    }
+
+    private HookEnvironment environment(
+            final String version, final int build, final String editorSource, final boolean baseAdmitted)
+            throws java.io.IOException {
         final HostArtifactDigest artifact = new HostArtifactDigest(1, "a".repeat(64));
         final var identity = new CubismHostIdentity(
                 "Live2D Cubism Editor", version, Optional.empty(), build, "com/live2d/cubism/h", artifact);
@@ -155,8 +263,11 @@ class HookEnvironmentCompatibilityAdmissionTest {
                 baseAdmitted,
                 "fixture");
         return HookEnvironment.builder()
+                .instrumentation(instrumentation())
+                .host(new HostClassLocator.LocatedHost(String.class, getClass().getClassLoader(), repackedArtifact()))
                 .profile(version)
                 .hostResolution(resolution)
+                .workingDirectory(temporary)
                 .build();
     }
 

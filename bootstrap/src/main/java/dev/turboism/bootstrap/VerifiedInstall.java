@@ -144,7 +144,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
         if (!admits(spec.admission(), context.policy(), true, context.jvmFeature())) {
             return new Attempt.Refused<>(ADMISSION_REFUSED);
         }
-        final Optional<T> bound = spec.resolver().resolve(context.artifact());
+        final Optional<T> bound = spec.resolver().resolve(context);
         if (bound.isEmpty()) {
             return new Attempt.Refused<>(ADMISSION_REFUSED);
         }

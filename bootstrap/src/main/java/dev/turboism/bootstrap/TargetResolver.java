@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap;
 
-import java.nio.file.Path;
 import java.util.Optional;
 
 /**
@@ -11,15 +10,20 @@ import java.util.Optional;
  * throw, which surfaces as an installation failure instead of a refusal, because the host was admitted
  * and the hook could not prove otherwise.</p>
  *
+ * <p>The resolver receives the launch facts rather than the bare path, so a digest-keyed family can
+ * fall back to the reviewed generation admission bound through
+ * {@link InstallContext#hostProfile}. It reads the artifact from those facts and adds no admission
+ * of its own.</p>
+ *
  * @param <T> the target/profile type the hook installs with
  */
 @FunctionalInterface
 interface TargetResolver<T> {
 
     /**
-     * @param artifact the located host artifact
+     * @param context the launch facts for this attempt
      * @return the reviewed target for this artifact, or empty when the artifact is not admitted
      * @throws Exception when the artifact cannot be read or inspected
      */
-    Optional<T> resolve(Path artifact) throws Exception;
+    Optional<T> resolve(InstallContext context) throws Exception;
 }

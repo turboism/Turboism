@@ -23,13 +23,30 @@ import java.util.Optional;
  * outside {@link ReviewedHostArtifacts} is not a target and fails closed.</p>
  */
 public record IncrementalUpdateTarget(
-        HostArtifactDigest digest, String version, String updater, String updateContext, String contextParam)
+        HostArtifactDigest digest,
+        String version,
+        String updater,
+        String updateContext,
+        String contextParam,
+        boolean legacyUpdateArity)
         implements EquivalentContract<IncrementalUpdateTarget> {
+
+    /** Target class table resource base name. */
+    private static final String TARGET_TABLE_NAME = "incremental-update";
+
+    /**
+     * Table value id stating whether the updater takes the narrower per-object signature.
+     *
+     * <p>The older generation omits the shared deformer work list and the parameter set from the
+     * per-object update methods, so both descriptors and the equivalent-contract check read this
+     * one flag.</p>
+     */
+    private static final String LEGACY_UPDATE_ARITY = "legacyUpdateArity";
 
     @Override
     public boolean sameContract(final IncrementalUpdateTarget other) {
         return other != null
-                && is50Or51() == other.is50Or51()
+                && legacyUpdateArity == other.legacyUpdateArity
                 && Objects.equals(updater, other.updater)
                 && Objects.equals(updateContext, other.updateContext)
                 && Objects.equals(contextParam, other.contextParam);
@@ -75,7 +92,12 @@ public record IncrementalUpdateTarget(
 
     private static final List<IncrementalUpdateTarget> TARGETS = ModelUpdateTargetTable.all().stream()
             .map(row -> new IncrementalUpdateTarget(
-                    row.digest(), row.version(), row.updater(), row.updateContext(), row.contextParam()))
+                    row.digest(),
+                    row.version(),
+                    row.updater(),
+                    row.updateContext(),
+                    row.contextParam(),
+                    TargetClassTable.flag(TARGET_TABLE_NAME, row.version(), LEGACY_UPDATE_ARITY)))
             .toList();
 
     /** The reviewed target for a host artifact digest, or empty when unsupported. */
@@ -115,7 +137,7 @@ public record IncrementalUpdateTarget(
         return REVIEWED_CLASSES;
     }
 
-    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load("incremental-update");
+    private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load(TARGET_TABLE_NAME);
 
     private String t(final String dotted) {
         return "L" + dotted.replace('.', '/') + ";";
@@ -126,20 +148,16 @@ public record IncrementalUpdateTarget(
         return "(" + t(CM) + "Ljava/util/List;" + t(updateContext) + t(CX) + t(contextParam) + ")V";
     }
 
-    private boolean is50Or51() {
-        return version.startsWith("5.0.") || version.startsWith("5.1.");
-    }
-
     /** {@code a(CModel, CParameterSet, [List<ACDeformer>,] UC, CEViewContext, bL|bK)V}. */
     public String deformerUpdateDescriptor() {
-        return is50Or51()
+        return legacyUpdateArity
                 ? "(" + t(CM) + t(PS) + t(updateContext) + t(CX) + t(contextParam) + ")V"
                 : "(" + t(CM) + t(PS) + "Ljava/util/List;" + t(updateContext) + t(CX) + t(contextParam) + ")V";
     }
 
     /** {@code a(CModel, [CParameterSet,] CArtMesh, UC, CEViewContext, bL|bK)V}. */
     public String artMeshUpdateDescriptor() {
-        return is50Or51()
+        return legacyUpdateArity
                 ? "(" + t(CM) + t(CAM) + t(updateContext) + t(CX) + t(contextParam) + ")V"
                 : "(" + t(CM) + t(PS) + t(CAM) + t(updateContext) + t(CX) + t(contextParam) + ")V";
     }

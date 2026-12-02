@@ -79,7 +79,8 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
                 });
     }
 
-    private static Optional<Path> resolve(final Path artifact) throws Exception {
+    private static Optional<Path> resolve(final InstallContext context) throws Exception {
+        final Path artifact = context.artifact();
         final Path jogl = artifact.toAbsolutePath()
                 .getParent()
                 .resolve("jogl/jogl-all.jar")

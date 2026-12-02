@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 /**
  * Read-only discovery of user-installed ACP agent executables.
  *
- * <p>Detection searches the inherited {@code PATH} plus well-known per-user install directories
+ * <p>Detection searches the inherited {@code PATH} and known install directories
  * for the executable names declared by an {@link AgentProfile}, or resolves a user-supplied
  * absolute path directly. The result is always an absolute path to a regular file so the reported
  * executable cannot silently change between detection and launch.</p>
@@ -71,7 +71,12 @@ final class AgentLocator {
     }
 
     static List<Path> findExecutables(final String baseName) {
-        return findExecutables(baseName, searchDirectories(), isWindows());
+        final boolean windows = isWindows();
+        final List<Path> discovered = findExecutables(baseName, searchDirectories(), windows);
+        if (windows && discovered.isEmpty() && WindowsDeepSeekInstallation.CLI_NAME.equalsIgnoreCase(baseName)) {
+            return findExecutables(baseName, WindowsDeepSeekInstallation.cliDirectories(), windows);
+        }
+        return discovered;
     }
 
     static List<Path> findExecutables(final String baseName, final List<Path> directories, final boolean windows) {

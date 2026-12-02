@@ -19,6 +19,7 @@ import static org.objectweb.asm.Opcodes.PUTSTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -135,6 +136,32 @@ class InspectorPropertyBypassTransformerTest {
             references.put(seam.owner(), setter(seam.owner(), seam.method(), seam.descriptor()));
         }
         return references;
+    }
+
+    /**
+     * The reviewed table must reproduce the retired prefix rule on every reviewed version.
+     *
+     * <p>{@code javap} of all 21 official JARs shows the six reviewed setter wrappers only on the
+     * 5.3 generations; every older generation lists the shared read owners and no seam carrier, so
+     * admission stays exactly as narrow as the retired rule made it.</p>
+     */
+    @Test
+    void tableMatchesTheRetiredPrefixRuleOnEveryReviewedVersion() {
+        for (String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final boolean expected = version.startsWith("5.3.");
+            assertEquals(expected, InspectorPropertyBypassTarget.supports(version), version);
+            assertEquals(
+                    expected,
+                    InspectorPropertyBypassTarget.forReviewedVersion(version).isPresent(),
+                    version);
+            assertEquals(
+                    expected,
+                    InspectorPropertyBypassTarget.targetClasses()
+                            .get(version)
+                            .contains(InspectorPropertyBypassTarget.SEAMS.get(0).owner()),
+                    "seam carrier listed for " + version);
+        }
+        assertFalse(InspectorPropertyBypassTarget.supports("5.9.99"), "unreviewed version");
     }
 
     @Test

@@ -4,7 +4,6 @@ import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionBridge;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTarget;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTransformer;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.net.URI;
@@ -59,8 +58,8 @@ final class VerifiedCanvasCompositeElisionInstaller implements AutoCloseable {
         context = InstallContext.of(instrumentation, artifact, loader);
     }
 
-    private static Optional<CanvasCompositeElisionTarget> resolve(final Path artifact) throws Exception {
-        return CanvasCompositeElisionTarget.of(HostArtifactDigest.cached(artifact));
+    private static Optional<CanvasCompositeElisionTarget> resolve(final InstallContext context) throws Exception {
+        return context.hostProfile(CanvasCompositeElisionTarget::of, CanvasCompositeElisionTarget::forReviewedVersion);
     }
 
     private WeaveSpec<CanvasCompositeElisionTarget> spec(final boolean production) {

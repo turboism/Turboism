@@ -438,5 +438,33 @@
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
       "com/live2d/graphics3d/type/GVector2"
     ]
+  },
+  "values": {
+    "default": {
+      "hasExternalApp": "true"
+    },
+    "overrides": {
+      "5.0.00": {
+        "hasExternalApp": "false"
+      },
+      "5.0.01": {
+        "hasExternalApp": "false"
+      },
+      "5.0.02": {
+        "hasExternalApp": "false"
+      },
+      "5.0.03": {
+        "hasExternalApp": "false"
+      },
+      "5.0.04": {
+        "hasExternalApp": "false"
+      },
+      "5.0.05": {
+        "hasExternalApp": "false"
+      },
+      "5.0.06": {
+        "hasExternalApp": "false"
+      }
+    }
   }
 }

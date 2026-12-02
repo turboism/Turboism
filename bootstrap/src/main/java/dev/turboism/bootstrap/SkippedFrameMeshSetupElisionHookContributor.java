@@ -2,7 +2,6 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupElisionTarget;
 import dev.turboism.config.optimization.OptimizationCatalog;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 
 /**
  * Contributor for the skipped-frame {@code GMesh2.setup} elision.
@@ -41,19 +40,15 @@ final class SkippedFrameMeshSetupElisionHookContributor extends NativeOptimizati
                 return refused(relation.get().reasonCode());
             }
         }
-        final var host = environment.host().orElseThrow();
         // The launch startup policy snapshot, never a re-read of config.json: a hook that re-read the
         // home directory could admit differently from the agent that gated it.
-        if (!VerifiedSkippedFrameMeshSetupElisionInstaller.admitted(
-                HostArtifactDigest.cached(host.artifact()),
-                environment.plan().policy(),
-                true,
-                Runtime.version().feature())) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedSkippedFrameMeshSetupElisionInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused("host-not-supported-or-hook-disabled");
         }
         final VerifiedSkippedFrameMeshSetupElisionInstaller installer =
-                new VerifiedSkippedFrameMeshSetupElisionInstaller(InstallContext.of(environment));
+                new VerifiedSkippedFrameMeshSetupElisionInstaller(context);
         installer.install();
         log(
                 environment,

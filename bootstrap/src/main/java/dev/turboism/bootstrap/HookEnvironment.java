@@ -312,11 +312,35 @@ final class HookEnvironment {
             final HostArtifactDigest artifact,
             final java.util.function.Function<HostArtifactDigest, Optional<P>> exact,
             final java.util.function.Function<String, Optional<P>> generation) {
+        return hostProfile(artifact, admittedRuntimeGeneration(), exact, generation);
+    }
+
+    /**
+     * The one compatibility-host fallback rule: the exact reviewed artifact first, then the declared
+     * reviewed generation the caller's admission bound.
+     *
+     * <p>Two callers need this rule, and neither may restate it. The agent gates a contributor through
+     * this environment. A verified installer gates and resolves through the
+     * {@link InstallContext} built from that environment. An empty generation leaves the digest as the
+     * only selector.</p>
+     *
+     * @param artifact digest of the host jar actually loaded
+     * @param declaredGeneration reviewed generation the caller's admission bound, or empty
+     * @param exact resolves a profile from an exact reviewed artifact digest
+     * @param generation resolves a profile from a reviewed Cubism version string
+     * @return the exact profile, else the bound generation's profile, else empty
+     */
+    static <P> Optional<P> hostProfile(
+            final HostArtifactDigest artifact,
+            final Optional<String> declaredGeneration,
+            final java.util.function.Function<HostArtifactDigest, Optional<P>> exact,
+            final java.util.function.Function<String, Optional<P>> generation) {
         Objects.requireNonNull(artifact, "artifact");
+        Objects.requireNonNull(declaredGeneration, "declaredGeneration");
         Objects.requireNonNull(exact, "exact");
         Objects.requireNonNull(generation, "generation");
         final Optional<P> resolved = exact.apply(artifact);
-        return resolved.isPresent() ? resolved : admittedRuntimeGeneration().flatMap(generation);
+        return resolved.isPresent() ? resolved : declaredGeneration.flatMap(generation);
     }
 
     /**
