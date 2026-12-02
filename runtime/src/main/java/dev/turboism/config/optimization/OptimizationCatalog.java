@@ -669,6 +669,19 @@ public final class OptimizationCatalog {
             "settings.optimization.memory-leak-mitigation.tooltip",
             List.of());
 
+    /** Resolves PSD folder Pass Through blend keys to CBlend_PassThrough instead of logging an error. */
+    public static final Optimization PSD_PASS_THROUGH_BLEND = new Optimization(
+            "psdPassThroughBlend",
+            "psd-pass-through-blend",
+            Optimization.Access.PERSISTED_ROOT,
+            List.of("turboism.optimization.psdPassThroughBlend"),
+            List.of("TURBOISM_PSD_PASS_THROUGH_BLEND"),
+            Set.of("cubism.psd.pass-through-blend"),
+            Optional.of(new Optimization.Placement(SECTION_ASSETS, 102)),
+            "settings.optimization.psd-pass-through-blend",
+            "settings.optimization.psd-pass-through-blend.tooltip",
+            List.of());
+
     // ---------------------------------------------------------------- diagnostic-only probe hooks
 
     /**
@@ -793,6 +806,7 @@ public final class OptimizationCatalog {
             MODEL_OPEN_ACCELERATION,
             RUNTIME_EXPORT_ACCELERATION,
             MEMORY_LEAK_MITIGATION,
+            PSD_PASS_THROUGH_BLEND,
             CANVAS_COMPOSITE_ELISION,
             CLIP_MASK_PROBE,
             GL_GET_ERROR_ELISION,
@@ -900,6 +914,7 @@ public final class OptimizationCatalog {
                     List.of(MODEL_OPEN_ACCELERATION, RUNTIME_EXPORT_ACCELERATION),
                     Optional.empty()),
             singleRow(MEMORY_LEAK_MITIGATION, 94),
+            singleRow(PSD_PASS_THROUGH_BLEND, 95),
             singleRow(INCREMENTAL_UPDATE, 121),
             singleRow(INCREMENTAL_UPDATE_AFFECTERS, 122),
             singleRow(ASYNC_READBACK, 123),

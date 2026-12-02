@@ -17,6 +17,7 @@ performance 91 toggle assets-atlas
 performance 92 toggle assets-mesh
 performance 93 toggle assets-model-io
 performance 94 toggle memory-leak-mitigation
+performance 95 toggle psd-pass-through-blend
 performance 110 note performance.section.jvm
 performance 111 toggle cubism-zgc
 performance 112 toggle cubism-disable-auto-backup

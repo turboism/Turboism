@@ -29,6 +29,7 @@ class TargetClassTableTest {
             "mesh-mirror",
             "mesh-triangulation-hash",
             "model-update-skip",
+            "psd-pass-through-blend",
             "reinit-pair-elision",
             "shader-uniform",
             "startup-suppression",
