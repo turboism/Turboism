@@ -16,6 +16,12 @@ import java.util.Optional;
 
 /** Permission-checked {@link CubismModel} view for one facade scope. */
 final class PermissionCheckedModel implements CubismModel {
+    private static final String BLEND_ACCESS_OPERATION = "model.parameterBindings.blendShapes";
+    private static final String BLEND_SNAPSHOT_OPERATION = "model.blendShapes.snapshot";
+    private static final String BLEND_BIND_OPERATION = "model.blendShapes.bind";
+    private static final String BLEND_WRITE_OPERATION = "model.blendShapes.write";
+    private static final String BLEND_LIMIT_OPERATION = "model.blendShapes.setWeightLimits";
+
     private final CubismFacadeImpl facade;
     private final Object wrapperOwner = new Object();
     private final CubismModel delegate;
@@ -537,6 +543,38 @@ final class PermissionCheckedModel implements CubismModel {
         final dev.turboism.sdk.cubism.model.ParameterBindingOperations operations =
                 delegate.parameterBindings(Objects.requireNonNull(parameterId, "parameterId"));
         return new dev.turboism.sdk.cubism.model.ParameterBindingOperations() {
+            @Override
+            public dev.turboism.sdk.cubism.model.BlendShapeOperations blendShapes(
+                    dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
+                facade.requireModelRead(BLEND_ACCESS_OPERATION);
+                var blend = operations.blendShapes(target);
+                return new dev.turboism.sdk.cubism.model.BlendShapeOperations() {
+                    @Override
+                    public Snapshot snapshot() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.snapshot();
+                    }
+
+                    @Override
+                    public void bind(List<Float> keys) {
+                        facade.requireModelWrite(BLEND_BIND_OPERATION);
+                        blend.bind(keys);
+                    }
+
+                    @Override
+                    public void write(float key, Geometry geometry) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        blend.write(key, geometry);
+                    }
+
+                    @Override
+                    public void setWeightLimits(List<WeightLimit> limits) {
+                        facade.requireModelWrite(BLEND_LIMIT_OPERATION);
+                        blend.setWeightLimits(limits);
+                    }
+                };
+            }
+
             @Override
             public dev.turboism.sdk.cubism.model.ParameterInterpolation interpolation(
                     final dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {

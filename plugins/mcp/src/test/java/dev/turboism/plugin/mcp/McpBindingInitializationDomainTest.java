@@ -86,6 +86,17 @@ class McpBindingInitializationDomainTest {
     }
 
     @Test
+    void repeatingOrdinaryParameterInitializesInOneTransaction() {
+        var f = new Fixture("art_mesh");
+        f.params.get(0).repeat = true;
+        var output = f.apply(f.request("repeat", f.plan(1)));
+        assertEquals("APPLIED", output.get("outcome"), output.toString());
+        assertEquals(true, output.get("readbackVerified"));
+        assertEquals(1, f.transactions);
+        assertEquals(1, f.writes);
+    }
+
+    @Test
     void invalidAxesAndUnsupportedParametersNeverStartTransactions() {
         for (String fault : List.of(
                 "missingDefault",
@@ -94,7 +105,6 @@ class McpBindingInitializationDomainTest {
                 "near",
                 "duplicate",
                 "nondefault",
-                "repeat",
                 "combined",
                 "pair",
                 "morph",
@@ -111,7 +121,6 @@ class McpBindingInitializationDomainTest {
                 case "near" -> axis.put("keys", List.of(-1, 0, .0000001, 1));
                 case "duplicate" -> axes.add(axis);
                 case "nondefault" -> f.params.get(0).value = .5f;
-                case "repeat" -> f.params.get(0).repeat = true;
                 case "combined" -> f.params.get(0).combined = true;
                 case "pair" -> f.params.get(0).partner = "y";
                 case "morph" -> f.params.get(0).type = ParameterType.BLEND_SHAPE;

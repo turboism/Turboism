@@ -7,6 +7,16 @@ import java.util.List;
 /** Editor-authoring operations for typed model-object parameter bindings. */
 @CubismEditor
 public interface ParameterBindingOperations {
+    final class BlendAuthoringMessages {
+        private static final String UNAVAILABLE_BLEND_AUTHORING = "Native blend authoring is unavailable.";
+
+        private BlendAuthoringMessages() {}
+    }
+
+    /** Returns native blend authoring for this parameter and one target, independent of ordinary parameter grids. */
+    default BlendShapeOperations blendShapes(ParameterBindingTarget target) {
+        throw new UnsupportedOperationException(BlendAuthoringMessages.UNAVAILABLE_BLEND_AUTHORING);
+    }
 
     /** Reads the native settings; implementations without verified support fail closed. */
     default ParameterInterpolation interpolation(ParameterBindingTarget target) {

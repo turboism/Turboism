@@ -399,7 +399,6 @@ final class McpBindingInitializationDomain {
                     .orElseThrow(Stale::new);
             if (!seen.add(guid)) throw new IllegalArgumentException();
             if (!"NORMAL".equals(p.get("type"))
-                    || !Boolean.FALSE.equals(p.get("repeat"))
                     || !Boolean.FALSE.equals(p.get("combined"))
                     || p.get("combinedWith") != null) throw new UnsupportedOperationException();
             if (!Objects.equals(p.get("value"), p.get("defaultValue"))) throw new UnsupportedOperationException();
