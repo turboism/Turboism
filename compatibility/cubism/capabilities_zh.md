@@ -306,6 +306,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | 来源 | 符号 | 版本 |
 |---|---|---|
 | target-classes/`animation-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`atlas-interactive-render.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`atlas-tile-bbox.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-dedup.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |

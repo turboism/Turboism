@@ -306,6 +306,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | Source | Symbol | Versions |
 |---|---|---|
 | target-classes/`animation-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`atlas-interactive-render.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`atlas-tile-bbox.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-dedup.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |

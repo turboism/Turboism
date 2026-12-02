@@ -306,6 +306,7 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | ソース | シンボル | バージョン |
 |---|---|---|
 | target-classes/`animation-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`atlas-interactive-render.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`atlas-tile-bbox.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-dedup.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |

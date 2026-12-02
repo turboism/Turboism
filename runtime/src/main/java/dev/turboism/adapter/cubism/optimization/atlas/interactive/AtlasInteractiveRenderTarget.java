@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -20,9 +21,27 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     /** All reviewed Cubism releases carrying the interactive atlas editor. */
     public static final Set<String> SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
 
-    private static final Set<String> EARLY_FIVE_ZERO = ReviewedVersions.between("5.0.00", "5.0.04");
-    private static final Set<String> LATE_FIVE_ZERO_TO_ONE = ReviewedVersions.between("5.0.05", "5.1.03");
-    private static final Set<String> MODERN_FIVE_TWO_TO_THREE_EARLY = ReviewedVersions.between("5.2.00", "5.3.02");
+    private static final String TABLE = "atlas-interactive-render";
+
+    // ---- Table value ids; the reviewed obfuscated names live in the table, not here ----
+    private static final String CANVAS_OWNER = "canvasOwner";
+    private static final String UNIT_PANEL_OWNER = "unitPanelOwner";
+    private static final String CAMERA_OWNER = "cameraOwner";
+    private static final String SCROLL_DRAG_OWNER = "scrollDragOwner";
+    private static final String INSPECTOR_SYNC_METHOD = "inspectorSyncMethod";
+    private static final String INSPECTOR_TABLE_SYNC_METHOD = "inspectorTableSyncMethod";
+    private static final String INSPECTOR_ICON_TIMER_METHOD = "inspectorIconTimerMethod";
+    private static final String WHEEL_ZOOM_METHOD = "wheelZoomMethod";
+    private static final String WHEEL_ZOOM_DESCRIPTOR = "wheelZoomDescriptor";
+    private static final String CAMERA_CANVAS_FIELD = "cameraCanvasField";
+    private static final String CAMERA_SCROLL_FIELD = "cameraScrollField";
+    private static final String ROBOT_MOVE_METHOD = "robotMoveMethod";
+    private static final String ROBOT_MOVE_DESCRIPTOR = "robotMoveDescriptor";
+    private static final String HI_DPI_ROBOT_HELPER = "hiDpiRobotHelper";
+    private static final String STATIC_OVERLAY_COLORS = "staticOverlayColors";
+
+    /** Table text marking a member the reviewed build does not declare. */
+    private static final String ABSENT_MEMBER = "none";
 
     private static final String ATLAS_IMPL_PREFIX = "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/";
 
@@ -159,199 +178,69 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     /** Default legacy overlay stroke ARGB used when no customizable color exists. */
     public static final int LEGACY_STROKE_ARGB = 0x20FF0000;
 
-    /** Groups reviewed Cubism releases by obfuscated atlas-editor class and method names. */
-    public enum Generation {
-        /** Early 5.0 releases without customizable overlay colors or the image table list. */
-        LEGACY_EARLY(
-                ATLAS_IMPL_PREFIX + "P",
-                ATLAS_IMPL_PREFIX + "R",
-                ATLAS_IMPL_PREFIX + "D",
-                ATLAS_IMPL_PREFIX + "F",
-                "r",
-                null,
-                "s",
-                "a",
-                "(L" + ATLAS_IMPL_PREFIX + "D;Ljava/awt/event/MouseWheelEvent;)V",
-                "g",
-                "h",
-                "a",
-                "(II)V",
-                false,
-                true),
-        /** Late 5.0 through 5.1 releases with customizable overlay colors and no image table list. */
-        DATA_MODEL_COLOR(
-                ATLAS_IMPL_PREFIX + "R",
-                ATLAS_IMPL_PREFIX + "T",
-                ATLAS_IMPL_PREFIX + "F",
-                ATLAS_IMPL_PREFIX + "H",
-                "t",
-                null,
-                "u",
-                "a",
-                "(L" + ATLAS_IMPL_PREFIX + "F;Ljava/awt/event/MouseWheelEvent;)V",
-                "h",
-                "i",
-                "a",
-                "(II)V",
-                false,
-                false),
-        /** 5.2 through early 5.3 releases with table sync and 2-arg Robot helper. */
-        TABLE_SYNC_CLASSIC_ROBOT(
-                ATLAS_IMPL_PREFIX + "T",
-                ATLAS_IMPL_PREFIX + "V",
-                ATLAS_IMPL_PREFIX + "H",
-                ATLAS_IMPL_PREFIX + "J",
-                "x",
-                "j",
-                "y",
-                "a",
-                "(Ljava/awt/event/MouseWheelEvent;)V",
-                "h",
-                "i",
-                "a",
-                "(II)V",
-                false,
-                false),
-        /** 5.3.03+ releases with table sync and HiDPI 3-arg Robot helper. */
-        TABLE_SYNC_HIDPI_ROBOT(
-                ATLAS_IMPL_PREFIX + "T",
-                ATLAS_IMPL_PREFIX + "V",
-                ATLAS_IMPL_PREFIX + "H",
-                ATLAS_IMPL_PREFIX + "J",
-                "x",
-                "j",
-                "y",
-                "a",
-                "(Ljava/awt/event/MouseWheelEvent;)V",
-                "h",
-                "i",
-                "a",
-                "(IILjava/lang/Float;)V",
-                true,
-                false);
+    /**
+     * Reviewed atlas-editor obfuscation matrix for one generation.
+     *
+     * <p>The {@code atlas-interactive-render} target-class table owns every obfuscated owner,
+     * member, descriptor, and flag, so a newly reviewed generation changes data only.</p>
+     */
+    public record Generation(
+            String canvasOwner,
+            String unitPanelOwner,
+            String cameraOwner,
+            String scrollDragOwner,
+            String inspectorSyncMethod,
+            String inspectorTableSyncMethod,
+            String inspectorIconTimerMethod,
+            String wheelZoomMethod,
+            String wheelZoomDescriptor,
+            String cameraCanvasField,
+            String cameraScrollField,
+            String robotMoveMethod,
+            String robotMoveDescriptor,
+            boolean hiDpiRobotHelper,
+            boolean staticOverlayColors) {
 
-        private final String canvasOwner;
-        private final String unitPanelOwner;
-        private final String cameraOwner;
-        private final String scrollDragOwner;
-        private final String inspectorSyncMethod;
-        private final String inspectorTableSyncMethod;
-        private final String inspectorIconTimerMethod;
-        private final String wheelZoomMethod;
-        private final String wheelZoomDescriptor;
-        private final String cameraCanvasField;
-        private final String cameraScrollField;
-        private final String robotMoveMethod;
-        private final String robotMoveDescriptor;
-        private final boolean hiDpiRobotHelper;
-        private final boolean staticOverlayColors;
-
-        Generation(
-                final String canvasOwner,
-                final String unitPanelOwner,
-                final String cameraOwner,
-                final String scrollDragOwner,
-                final String inspectorSyncMethod,
-                final String inspectorTableSyncMethod,
-                final String inspectorIconTimerMethod,
-                final String wheelZoomMethod,
-                final String wheelZoomDescriptor,
-                final String cameraCanvasField,
-                final String cameraScrollField,
-                final String robotMoveMethod,
-                final String robotMoveDescriptor,
-                final boolean hiDpiRobotHelper,
-                final boolean staticOverlayColors) {
-            this.canvasOwner = canvasOwner;
-            this.unitPanelOwner = unitPanelOwner;
-            this.cameraOwner = cameraOwner;
-            this.scrollDragOwner = scrollDragOwner;
-            this.inspectorSyncMethod = inspectorSyncMethod;
-            this.inspectorTableSyncMethod = inspectorTableSyncMethod;
-            this.inspectorIconTimerMethod = inspectorIconTimerMethod;
-            this.wheelZoomMethod = wheelZoomMethod;
-            this.wheelZoomDescriptor = wheelZoomDescriptor;
-            this.cameraCanvasField = cameraCanvasField;
-            this.cameraScrollField = cameraScrollField;
-            this.robotMoveMethod = robotMoveMethod;
-            this.robotMoveDescriptor = robotMoveDescriptor;
-            this.hiDpiRobotHelper = hiDpiRobotHelper;
-            this.staticOverlayColors = staticOverlayColors;
+        public Generation {
+            Objects.requireNonNull(canvasOwner, "canvasOwner");
+            Objects.requireNonNull(unitPanelOwner, "unitPanelOwner");
+            Objects.requireNonNull(cameraOwner, "cameraOwner");
+            Objects.requireNonNull(scrollDragOwner, "scrollDragOwner");
+            Objects.requireNonNull(inspectorSyncMethod, "inspectorSyncMethod");
+            Objects.requireNonNull(inspectorIconTimerMethod, "inspectorIconTimerMethod");
+            Objects.requireNonNull(wheelZoomMethod, "wheelZoomMethod");
+            Objects.requireNonNull(wheelZoomDescriptor, "wheelZoomDescriptor");
+            Objects.requireNonNull(cameraCanvasField, "cameraCanvasField");
+            Objects.requireNonNull(cameraScrollField, "cameraScrollField");
+            Objects.requireNonNull(robotMoveMethod, "robotMoveMethod");
+            Objects.requireNonNull(robotMoveDescriptor, "robotMoveDescriptor");
         }
 
-        /** Internal name of the atlas canvas subclass. */
-        public String canvasOwner() {
-            return canvasOwner;
-        }
-
-        /** Internal name of the unit panel owning drag event handling. */
-        public String unitPanelOwner() {
-            return unitPanelOwner;
-        }
-
-        /** Internal name of the camera viewport panel handling mouse-wheel zoom. */
-        public String cameraOwner() {
-            return cameraOwner;
-        }
-
-        /** Internal name of the middle-button drag pan handler. */
-        public String scrollDragOwner() {
-            return scrollDragOwner;
-        }
-
-        /** Inspector method synchronizing transforms, text fields, and icon timer. */
-        public String inspectorSyncMethod() {
-            return inspectorSyncMethod;
-        }
-
-        /** Inspector table rebuild method, or {@code null} on builds before the table UI. */
-        public String inspectorTableSyncMethod() {
-            return inspectorTableSyncMethod;
-        }
-
-        /** Inspector method scheduling {@code TEX_RELOC_UPDATE_ICON}. */
-        public String inspectorIconTimerMethod() {
-            return inspectorIconTimerMethod;
-        }
-
-        /** Camera wheel-zoom handler method name. */
-        public String wheelZoomMethod() {
-            return wheelZoomMethod;
-        }
-
-        /** Camera wheel-zoom handler method descriptor. */
-        public String wheelZoomDescriptor() {
-            return wheelZoomDescriptor;
-        }
-
-        /** Field storing {@code jp.noids.graphics.f.w} on the camera panel. */
-        public String cameraCanvasField() {
-            return cameraCanvasField;
-        }
-
-        /** Field storing {@code javax.swing.JScrollPane} on the camera panel. */
-        public String cameraScrollField() {
-            return cameraScrollField;
-        }
-
-        /** Cursor-warp helper method name. */
-        public String robotMoveMethod() {
-            return robotMoveMethod;
-        }
-
-        /** Cursor-warp helper descriptor when called virtually on {@code com/live2d/ui/h}. */
-        public String robotMoveDescriptor() {
-            return robotMoveDescriptor;
-        }
-
-        /** Whether wheel zoom uses the Kotlin default wrapper taking a {@code Float} scale. */
-        public boolean hiDpiRobotHelper() {
-            return hiDpiRobotHelper;
-        }
-
-        /** Whether shape overlay fill/stroke colors are fixed constants in {@code draw_exe}. */
-        public boolean staticOverlayColors() {
-            return staticOverlayColors;
+        /**
+         * Resolves the reviewed generation a Cubism version carries.
+         *
+         * @param version declared reviewed Cubism version
+         * @return the reviewed obfuscation matrix of that generation
+         * @throws IllegalStateException when the table declares no block for {@code version}
+         */
+        static Generation of(final String version) {
+            final String tableSyncMethod = TargetClassTable.value(TABLE, version, INSPECTOR_TABLE_SYNC_METHOD);
+            return new Generation(
+                    TargetClassTable.value(TABLE, version, CANVAS_OWNER),
+                    TargetClassTable.value(TABLE, version, UNIT_PANEL_OWNER),
+                    TargetClassTable.value(TABLE, version, CAMERA_OWNER),
+                    TargetClassTable.value(TABLE, version, SCROLL_DRAG_OWNER),
+                    TargetClassTable.value(TABLE, version, INSPECTOR_SYNC_METHOD),
+                    ABSENT_MEMBER.equals(tableSyncMethod) ? null : tableSyncMethod,
+                    TargetClassTable.value(TABLE, version, INSPECTOR_ICON_TIMER_METHOD),
+                    TargetClassTable.value(TABLE, version, WHEEL_ZOOM_METHOD),
+                    TargetClassTable.value(TABLE, version, WHEEL_ZOOM_DESCRIPTOR),
+                    TargetClassTable.value(TABLE, version, CAMERA_CANVAS_FIELD),
+                    TargetClassTable.value(TABLE, version, CAMERA_SCROLL_FIELD),
+                    TargetClassTable.value(TABLE, version, ROBOT_MOVE_METHOD),
+                    TargetClassTable.value(TABLE, version, ROBOT_MOVE_DESCRIPTOR),
+                    TargetClassTable.flag(TABLE, version, HI_DPI_ROBOT_HELPER),
+                    TargetClassTable.flag(TABLE, version, STATIC_OVERLAY_COLORS));
         }
     }
 
@@ -391,8 +280,24 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
             if (!SUPPORTED_VERSIONS.contains(version)) {
                 return Optional.empty();
             }
-            return Optional.of(new AtlasInteractiveRenderTarget(digest, version, generationOf(version)));
+            return Optional.of(createTarget(digest, version));
         });
+    }
+
+    /**
+     * Builds one reviewed target and proves its scoping list against the table.
+     *
+     * @throws IllegalStateException when the table scopes classes other than the rewritten ones
+     */
+    private static AtlasInteractiveRenderTarget createTarget(final HostArtifactDigest digest, final String version) {
+        final AtlasInteractiveRenderTarget target =
+                new AtlasInteractiveRenderTarget(digest, version, Generation.of(version));
+        final List<String> declared = TargetClassTable.classes(TABLE, version);
+        if (!declared.equals(target.targetOwners())) {
+            throw new IllegalStateException("atlas-interactive-render table scopes " + declared + " for version "
+                    + version + " but the target rewrites " + target.targetOwners());
+        }
+        return target;
     }
 
     /**
@@ -474,18 +379,5 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
             deps.add(new FieldDep(DATA_MODEL_OWNER, "a", "L" + DATA_MODEL_COMPANION_OWNER + ";"));
         }
         return List.copyOf(deps);
-    }
-
-    private static Generation generationOf(final String version) {
-        if (EARLY_FIVE_ZERO.contains(version)) {
-            return Generation.LEGACY_EARLY;
-        }
-        if (LATE_FIVE_ZERO_TO_ONE.contains(version)) {
-            return Generation.DATA_MODEL_COLOR;
-        }
-        if (MODERN_FIVE_TWO_TO_THREE_EARLY.contains(version)) {
-            return Generation.TABLE_SYNC_CLASSIC_ROBOT;
-        }
-        return Generation.TABLE_SYNC_HIDPI_ROBOT;
     }
 }
