@@ -10,6 +10,11 @@ import java.util.Optional;
 @dev.turboism.sdk.CubismEditor
 public interface CubismFacade {
 
+    /** Returns the optional native Skinning service. */
+    default dev.turboism.sdk.cubism.skinning.SkinningService skinning() {
+        return dev.turboism.sdk.cubism.skinning.SkinningService.unavailable();
+    }
+
     /** Returns the host runtime identity and version snapshot. */
     CubismRuntimeSnapshot runtime();
 

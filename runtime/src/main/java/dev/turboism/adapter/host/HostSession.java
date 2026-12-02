@@ -578,6 +578,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     private void connectHostScopedSurfaces(final HostInstanceDescriptor descriptor) {
         final ClassLoader hostClassLoader =
                 descriptor.verificationEvidence().projectWorkspace().hostClassLoader();
+        dev.turboism.adapter.cubism.editor.NativeSkinningBridge.connect(hostClassLoader);
         if (coordinators.cubismLog() instanceof dev.turboism.adapter.cubism.service.log.CubismLogServiceHost host) {
             host.connect(hostClassLoader);
         }
