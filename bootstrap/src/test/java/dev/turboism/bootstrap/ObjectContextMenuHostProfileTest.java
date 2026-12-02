@@ -14,13 +14,319 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 class ObjectContextMenuHostProfileTest {
+
+    /**
+     * Reviewed binding matrix captured from the pre-refactor Java rows. Every reviewed version
+     * must keep resolving exactly these bindings now that the target-class table owns them.
+     */
+    private static final String[][] RECORDED_BINDINGS = {
+        // version, workspace owner, deformer append, parameter append, parameter owner,
+        // parameter method, parameter appends, parts owner, parts appends, workspace appends,
+        // deformer appends, deformer injection point, parts injection point
+        row(
+                "5.0.00",
+                "com/live2d/cubism/view/context/S",
+                "a",
+                "b",
+                "com/live2d/cubism/view/palette/parameter/am",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/O",
+                "15",
+                "22",
+                "6",
+                "3",
+                "2"),
+        row(
+                "5.0.01",
+                "com/live2d/cubism/view/context/S",
+                "a",
+                "b",
+                "com/live2d/cubism/view/palette/parameter/am",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/O",
+                "15",
+                "22",
+                "6",
+                "3",
+                "2"),
+        row(
+                "5.0.02",
+                "com/live2d/cubism/view/context/S",
+                "a",
+                "b",
+                "com/live2d/cubism/view/palette/parameter/am",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/O",
+                "15",
+                "22",
+                "6",
+                "3",
+                "2"),
+        row(
+                "5.0.03",
+                "com/live2d/cubism/view/context/S",
+                "a",
+                "b",
+                "com/live2d/cubism/view/palette/parameter/ap",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/O",
+                "15",
+                "22",
+                "6",
+                "3",
+                "2"),
+        row(
+                "5.0.04",
+                "com/live2d/cubism/view/context/S",
+                "a",
+                "b",
+                "com/live2d/cubism/view/palette/parameter/ap",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/O",
+                "15",
+                "22",
+                "6",
+                "3",
+                "2"),
+        row(
+                "5.0.05",
+                "com/live2d/cubism/view/context/S",
+                "a",
+                "b",
+                "com/live2d/cubism/view/palette/parameter/ap",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/O",
+                "18",
+                "22",
+                "9",
+                "3",
+                "2"),
+        row(
+                "5.0.06",
+                "com/live2d/cubism/view/context/S",
+                "a",
+                "b",
+                "com/live2d/cubism/view/palette/parameter/ap",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/O",
+                "18",
+                "22",
+                "9",
+                "3",
+                "2"),
+        row(
+                "5.1.00",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/av",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/Q",
+                "19",
+                "22",
+                "11",
+                "3",
+                "2"),
+        row(
+                "5.1.01",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/av",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/Q",
+                "19",
+                "22",
+                "11",
+                "3",
+                "2"),
+        row(
+                "5.1.02",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/az",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/Q",
+                "19",
+                "22",
+                "11",
+                "3",
+                "2"),
+        row(
+                "5.1.03",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/az",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/Q",
+                "19",
+                "22",
+                "11",
+                "3",
+                "2"),
+        row(
+                "5.2.00",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/aL",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/Q",
+                "19",
+                "22",
+                "11",
+                "3",
+                "2"),
+        row(
+                "5.2.01",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/aL",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/Q",
+                "19",
+                "22",
+                "11",
+                "3",
+                "2"),
+        row(
+                "5.2.02",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/aL",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/Q",
+                "19",
+                "22",
+                "11",
+                "3",
+                "2"),
+        row(
+                "5.2.03",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/aL",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/R",
+                "21",
+                "23",
+                "11",
+                "3",
+                "2"),
+        row(
+                "5.3.00",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/aL",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/T",
+                "22",
+                "22",
+                "11",
+                "1",
+                "1"),
+        row(
+                "5.3.01",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/aL",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/T",
+                "22",
+                "22",
+                "11",
+                "1",
+                "1"),
+        row(
+                "5.3.02",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/aL",
+                "a",
+                "7",
+                "com/live2d/cubism/view/palette/parts/T",
+                "22",
+                "22",
+                "11",
+                "1",
+                "1"),
+        row(
+                "5.3.03",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/aM",
+                "a",
+                "10",
+                "com/live2d/cubism/view/palette/parts/T",
+                "22",
+                "22",
+                "11",
+                "3",
+                "1"),
+        row(
+                "5.3.04",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/aM",
+                "b",
+                "10",
+                "com/live2d/cubism/view/palette/parts/T",
+                "22",
+                "22",
+                "11",
+                "3",
+                "1"),
+        row(
+                "5.3.05",
+                "com/live2d/cubism/view/context/U",
+                "b",
+                "c",
+                "com/live2d/cubism/view/palette/parameter/aM",
+                "b",
+                "10",
+                "com/live2d/cubism/view/palette/parts/T",
+                "22",
+                "22",
+                "11",
+                "3",
+                "1"),
+    };
 
     @Test
     void pinsIndependent52And53OwnersAndAppendCardinality() {
@@ -117,6 +423,50 @@ class ObjectContextMenuHostProfileTest {
                 }
             }
         }
+    }
+
+    @Test
+    void everyReviewedVersionResolvesTheRecordedBindings() {
+        final Map<String, String[]> expected = new LinkedHashMap<>();
+        for (final String[] entry : RECORDED_BINDINGS) {
+            expected.put(entry[0], entry);
+        }
+        assertEquals(ReviewedHostArtifacts.all().size(), expected.size());
+        for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
+            final String version =
+                    ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
+            final String[] entry = expected.get(version);
+            assertNotNull(entry, "no recorded bindings for " + version);
+            final List<ContextMenuBindingSpec> bindings = ObjectContextMenuHostProfile.forArtifact(artifact)
+                    .orElseThrow()
+                    .bindings();
+            assertEquals(4, bindings.size(), version);
+
+            final ContextMenuBindingSpec deformer = bindings.get(0);
+            assertEquals(entry[2], deformer.appendMethod(), version);
+            assertEquals(Integer.parseInt(entry[10]), deformer.expectedAppendPoints(), version);
+            assertEquals(Integer.parseInt(entry[11]), deformer.injectionPoint(), version);
+
+            final ContextMenuBindingSpec parameter = bindings.get(1);
+            assertEquals(entry[4], parameter.operationOwner(), version);
+            assertEquals(entry[5], parameter.operationMethod(), version);
+            assertEquals(entry[3], parameter.appendMethod(), version);
+            assertEquals(Integer.parseInt(entry[6]), parameter.expectedAppendPoints(), version);
+
+            final ContextMenuBindingSpec parts = bindings.get(2);
+            assertEquals(entry[7], parts.operationOwner(), version);
+            assertEquals(entry[2], parts.appendMethod(), version);
+            assertEquals(Integer.parseInt(entry[8]), parts.expectedAppendPoints(), version);
+            assertEquals(Integer.parseInt(entry[12]), parts.injectionPoint(), version);
+
+            final ContextMenuBindingSpec workspace = bindings.get(3);
+            assertEquals(entry[1], workspace.operationOwner(), version);
+            assertEquals(Integer.parseInt(entry[9]), workspace.expectedAppendPoints(), version);
+        }
+    }
+
+    private static String[] row(final String... values) {
+        return values;
     }
 
     private static void assertProfile(

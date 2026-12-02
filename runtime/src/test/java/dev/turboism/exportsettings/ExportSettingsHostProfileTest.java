@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.util.List;
@@ -199,6 +200,47 @@ class ExportSettingsHostProfileTest {
                         "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00",
                         "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"),
                 ExportSettingsHostProfile.supportedHostVersions());
+    }
+
+    /**
+     * Pins the reviewed window panel of every release and keeps both export tables aligned.
+     *
+     * <p>javap on every reviewed jar puts the dialog parameter at {@code window/Y} on
+     * 5.0.00–5.0.02, {@code window/X} on 5.0.03–5.2.03 and {@code window/V} from 5.3.00 on.
+     * The export-settings and protected-export tables state the same panel, so an edit that
+     * breaks one of them fails here.</p>
+     */
+    @Test
+    void everyReviewedReleaseResolvesItsReviewedWindowPanel() {
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final String expected = expectedWindowPanel(version);
+            assertEquals(expected, TargetClassTable.value("export-settings", version, "windowPanel"), version);
+            assertEquals(expected, TargetClassTable.value("protected-export", version, "windowPanel"), version);
+            assertEquals(
+                    List.of("com/live2d/cubism/doc/model/exporter/e", expected, "com/live2d/ui/window/y"),
+                    TargetClassTable.classes("export-settings", version),
+                    version);
+            assertEquals(
+                    List.of("com/live2d/cubism/doc/model/exporter/b", expected),
+                    TargetClassTable.classes("protected-export", version),
+                    version);
+
+            final var resolved = ExportSettingsHostProfile.forReviewedVersion(version);
+            if (version.compareTo("5.1.00") < 0) {
+                assertTrue(resolved.isEmpty(), version);
+                continue;
+            }
+            assertEquals(
+                    "(L" + expected + ";Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;"
+                            + "Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;)Z",
+                    resolved.orElseThrow().dialogShow().descriptor(),
+                    version);
+        }
+    }
+
+    private static String expectedWindowPanel(final String version) {
+        if (version.compareTo("5.0.03") < 0) return "com/live2d/ui/window/Y";
+        return version.compareTo("5.3.00") < 0 ? "com/live2d/ui/window/X" : "com/live2d/ui/window/V";
     }
 
     @Test

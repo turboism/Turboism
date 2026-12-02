@@ -394,6 +394,28 @@ class VersionMonotonicityTest(unittest.TestCase):
             with self.assertRaises(gate.r2_MonotonicityError):
                 gate.r2_check(root)
 
+    def test_version_branch_guard_rejects_prefix_check_and_new_range_branch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix_file = root / "runtime/src/main/java/dev/turboism/PrefixLeak.java"
+            prefix_file.parent.mkdir(parents=True, exist_ok=True)
+            prefix_file.write_text(
+                'class PrefixLeak { boolean f(String v) { return v.startsWith("5.3."); } }\n'
+            )
+            range_file = root / "runtime/src/main/java/dev/turboism/RangeLeak.java"
+            range_file.write_text(
+                'class RangeLeak { Object f() { return ReviewedVersions.between("5.0.00", "5.2.03"); } }\n'
+            )
+            violations = gate.r3_check_version_branch_guard(root)
+            self.assertTrue(
+                any("PrefixLeak.java" in v and "startsWith" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("RangeLeak.java" in v and "between/line" in v for v in violations),
+                violations,
+            )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

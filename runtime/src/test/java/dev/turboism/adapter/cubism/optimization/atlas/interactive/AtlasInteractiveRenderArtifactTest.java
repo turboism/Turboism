@@ -57,6 +57,373 @@ import org.objectweb.asm.Opcodes;
  */
 class AtlasInteractiveRenderArtifactTest {
 
+    /**
+     * Reviewed generation matrix captured from the pre-refactor Java enum rows. Every reviewed
+     * version must keep resolving exactly these names now that the target-class table owns them.
+     */
+    private static final String[][] RECORDED_GENERATIONS = {
+        // version, canvas, unit panel, camera, scroll drag, inspector sync, inspector table sync,
+        // inspector icon timer, wheel zoom method, wheel zoom descriptor, camera canvas field,
+        // camera scroll field, robot move method, robot move descriptor, HiDPI robot, static colors
+        row(
+                "5.0.00",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "r",
+                null,
+                "s",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D;Ljava/awt/event/MouseWheelEvent;)V",
+                "g",
+                "h",
+                "a",
+                "(II)V",
+                "false",
+                "true"),
+        row(
+                "5.0.01",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "r",
+                null,
+                "s",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D;Ljava/awt/event/MouseWheelEvent;)V",
+                "g",
+                "h",
+                "a",
+                "(II)V",
+                "false",
+                "true"),
+        row(
+                "5.0.02",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "r",
+                null,
+                "s",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D;Ljava/awt/event/MouseWheelEvent;)V",
+                "g",
+                "h",
+                "a",
+                "(II)V",
+                "false",
+                "true"),
+        row(
+                "5.0.03",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "r",
+                null,
+                "s",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D;Ljava/awt/event/MouseWheelEvent;)V",
+                "g",
+                "h",
+                "a",
+                "(II)V",
+                "false",
+                "true"),
+        row(
+                "5.0.04",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "r",
+                null,
+                "s",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D;Ljava/awt/event/MouseWheelEvent;)V",
+                "g",
+                "h",
+                "a",
+                "(II)V",
+                "false",
+                "true"),
+        row(
+                "5.0.05",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "t",
+                null,
+                "u",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.0.06",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "t",
+                null,
+                "u",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.1.00",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "t",
+                null,
+                "u",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.1.01",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "t",
+                null,
+                "u",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.1.02",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "t",
+                null,
+                "u",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.1.03",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "t",
+                null,
+                "u",
+                "a",
+                "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.2.00",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+                "x",
+                "j",
+                "y",
+                "a",
+                "(Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.2.01",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+                "x",
+                "j",
+                "y",
+                "a",
+                "(Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.2.02",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+                "x",
+                "j",
+                "y",
+                "a",
+                "(Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.2.03",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+                "x",
+                "j",
+                "y",
+                "a",
+                "(Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.3.00",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+                "x",
+                "j",
+                "y",
+                "a",
+                "(Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.3.01",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+                "x",
+                "j",
+                "y",
+                "a",
+                "(Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.3.02",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+                "x",
+                "j",
+                "y",
+                "a",
+                "(Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(II)V",
+                "false",
+                "false"),
+        row(
+                "5.3.03",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+                "x",
+                "j",
+                "y",
+                "a",
+                "(Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(IILjava/lang/Float;)V",
+                "true",
+                "false"),
+        row(
+                "5.3.04",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+                "x",
+                "j",
+                "y",
+                "a",
+                "(Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(IILjava/lang/Float;)V",
+                "true",
+                "false"),
+        row(
+                "5.3.05",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+                "x",
+                "j",
+                "y",
+                "a",
+                "(Ljava/awt/event/MouseWheelEvent;)V",
+                "h",
+                "i",
+                "a",
+                "(IILjava/lang/Float;)V",
+                "true",
+                "false"),
+    };
+
     private static final String TEST_CUBISM_JAR = "Live2D_Cubism.jar";
     private static final String TEST_CLASS_SUFFIX = ".class";
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";
@@ -714,26 +1081,65 @@ class AtlasInteractiveRenderArtifactTest {
         assertNotNull(transformer.failure());
     }
 
+    @Test
+    void everyReviewedVersionResolvesTheRecordedGeneration() {
+        final Map<String, String[]> expected = new LinkedHashMap<>();
+        for (final String[] entry : RECORDED_GENERATIONS) {
+            expected.put(entry[0], entry);
+        }
+        assertEquals(ReviewedHostArtifacts.all().size(), expected.size());
+        for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
+            final String version =
+                    ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
+            final String[] entry = expected.get(version);
+            assertNotNull(entry, "no recorded generation for " + version);
+            final AtlasInteractiveRenderTarget target =
+                    AtlasInteractiveRenderTarget.of(artifact).orElseThrow();
+            final AtlasInteractiveRenderTarget.Generation generation = target.generation();
+            assertEquals(entry[1], generation.canvasOwner(), version);
+            assertEquals(entry[2], generation.unitPanelOwner(), version);
+            assertEquals(entry[3], generation.cameraOwner(), version);
+            assertEquals(entry[4], generation.scrollDragOwner(), version);
+            assertEquals(entry[5], generation.inspectorSyncMethod(), version);
+            assertEquals(entry[6], generation.inspectorTableSyncMethod(), version);
+            assertEquals(entry[7], generation.inspectorIconTimerMethod(), version);
+            assertEquals(entry[8], generation.wheelZoomMethod(), version);
+            assertEquals(entry[9], generation.wheelZoomDescriptor(), version);
+            assertEquals(entry[10], generation.cameraCanvasField(), version);
+            assertEquals(entry[11], generation.cameraScrollField(), version);
+            assertEquals(entry[12], generation.robotMoveMethod(), version);
+            assertEquals(entry[13], generation.robotMoveDescriptor(), version);
+            assertEquals("true".equals(entry[14]), generation.hiDpiRobotHelper(), version);
+            assertEquals("true".equals(entry[15]), generation.staticOverlayColors(), version);
+            assertEquals(6, target.targetOwners().size(), version);
+        }
+    }
+
+    private static String[] row(final String... values) {
+        return values;
+    }
+
+    /**
+     * The reviewed generation the synthetic host models: the oldest for a legacy host, the newest
+     * otherwise.
+     */
+    private static AtlasInteractiveRenderTarget.Generation generation(final boolean legacy) {
+        return AtlasInteractiveRenderTarget.Generation.of(legacy ? "5.0.00" : "5.3.03");
+    }
+
     private static AtlasInteractiveRenderTarget syntheticTarget(final boolean staticColors) {
         return new AtlasInteractiveRenderTarget(
                 ReviewedHostArtifacts.CUBISM_5_3_05,
                 ReviewedHostArtifacts.CUBISM_5_3_05_VERSION,
-                staticColors
-                        ? AtlasInteractiveRenderTarget.Generation.LEGACY_EARLY
-                        : AtlasInteractiveRenderTarget.Generation.TABLE_SYNC_HIDPI_ROBOT);
+                generation(staticColors));
     }
 
     private static Map<String, byte[]> buildSyntheticHostClasses(final boolean legacyCamera) {
         final Map<String, byte[]> classes = new HashMap<>();
-        final String cameraOwner = legacyCamera
-                ? AtlasInteractiveRenderTarget.Generation.LEGACY_EARLY.cameraOwner()
-                : AtlasInteractiveRenderTarget.Generation.TABLE_SYNC_HIDPI_ROBOT.cameraOwner();
-        final String canvasField = legacyCamera
-                ? AtlasInteractiveRenderTarget.Generation.LEGACY_EARLY.cameraCanvasField()
-                : AtlasInteractiveRenderTarget.Generation.TABLE_SYNC_HIDPI_ROBOT.cameraCanvasField();
-        final String scrollField = legacyCamera
-                ? AtlasInteractiveRenderTarget.Generation.LEGACY_EARLY.cameraScrollField()
-                : AtlasInteractiveRenderTarget.Generation.TABLE_SYNC_HIDPI_ROBOT.cameraScrollField();
+        final AtlasInteractiveRenderTarget.Generation generation = generation(legacyCamera);
+        final String cameraOwner = generation.cameraOwner();
+        final String canvasField = generation.cameraCanvasField();
+        final String scrollField = generation.cameraScrollField();
 
         classes.put(
                 AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.replace('/', '.'), generateEditLayerBytes(legacyCamera));

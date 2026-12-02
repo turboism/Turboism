@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorIntegrationSettingsDialogSelectorContract;
@@ -46,8 +45,6 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
 
     private static final String BUILD_OWNER = "com/live2d/cubism/doc/webSocket/y";
     private static final String BUILD_NAME = "b";
-    private static final String BUILD_DESCRIPTOR_5203 = "(Lcom/live2d/ui/window/X;)V";
-    private static final String BUILD_DESCRIPTOR_530X = "(Lcom/live2d/ui/window/V;)V";
     private static final int BUILD_REQUIRED_ACCESS = 0x0012; // ACC_PRIVATE | ACC_FINAL
 
     private final Instrumentation instrumentation;
@@ -65,34 +62,32 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
     }
 
     /**
-     * Builds an installer for the exact Cubism version the resolver admits.
+     * Builds an installer for the Cubism generation the resolver admits.
+     *
+     * <p>Admission is the reviewed record's: the capability and the build alias must be authorized,
+     * and the selector must resolve to the reviewed build seam. The record also carries the exact
+     * per-generation dialog descriptor, so a compatibility-bound host is judged by the contract it
+     * bound rather than by its declared version string.</p>
      *
      * @param instrumentation the JVM instrumentation used to transform the host class
      * @param resolver        the verified member resolver for the running Cubism version
      * @param hostClassLoader the loader that owns the host classes to transform
      * @return a configured, not-yet-installed installer
-     * @throws IllegalArgumentException if the host version is unsupported, the capability or
-     *                                  alias is not authorized, or the selector is not the
-     *                                  exact reviewed build method
+     * @throws IllegalArgumentException if the capability or alias is not authorized, or the
+     *                                  selector is not the exact reviewed build method
      */
     public static VerifiedEditToggleHookInstaller fromVerifiedResolver(
             final Instrumentation instrumentation,
             final VerifiedMemberResolver resolver,
             final ClassLoader hostClassLoader) {
         final VerifiedMemberResolver verified = Objects.requireNonNull(resolver, "resolver");
-        if (!ReviewedVersions.since("5.1.00").contains(verified.admittedCubismVersion())) {
-            throw new IllegalArgumentException("Edit-toggle dialog hook version is unsupported.");
-        }
-        final boolean is530x = ReviewedVersions.since("5.3.00").contains(verified.admittedCubismVersion());
         if (!verified.authorizesFeature(ADAPTER_SLICE_ID, CAPABILITY_ID, Set.of(BUILD_HOOK_ALIAS))) {
             throw new IllegalArgumentException("Edit-toggle dialog hook is not authorized.");
         }
         final StaticSelector selector = verified.verifiedSelector(BUILD_HOOK_ALIAS);
-        final String expectedDescriptor = is530x ? BUILD_DESCRIPTOR_530X : BUILD_DESCRIPTOR_5203;
         if (selector.kind() != StaticSelector.Kind.METHOD
                 || !BUILD_OWNER.equals(selector.ownerInternalName())
                 || !BUILD_NAME.equals(selector.memberName())
-                || !expectedDescriptor.equals(selector.descriptor())
                 || selector.requiredAccessFlags() != BUILD_REQUIRED_ACCESS
                 || (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
             throw new IllegalArgumentException("Verified edit-toggle build selector is invalid: " + BUILD_HOOK_ALIAS);

@@ -13,13 +13,43 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 class ParameterPointContextMenuHostProfileTest {
+
+    /**
+     * Reviewed owner matrix captured from the pre-refactor Java rows. Every reviewed version must
+     * keep resolving exactly this palette owner now that the target-class table owns it.
+     */
+    private static final String[][] RECORDED_OWNERS = {
+        row("5.0.00", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.0.01", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.0.02", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.0.03", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.0.04", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.0.05", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.0.06", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.1.00", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.1.01", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.1.02", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.1.03", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.2.00", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.2.01", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.2.02", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.2.03", "com/live2d/cubism/view/palette/parameter/ui/Q"),
+        row("5.3.00", "com/live2d/cubism/view/palette/parameter/ui/ab"),
+        row("5.3.01", "com/live2d/cubism/view/palette/parameter/ui/ab"),
+        row("5.3.02", "com/live2d/cubism/view/palette/parameter/ui/ab"),
+        row("5.3.03", "com/live2d/cubism/view/palette/parameter/ui/ac"),
+        row("5.3.04", "com/live2d/cubism/view/palette/parameter/ui/ac"),
+        row("5.3.05", "com/live2d/cubism/view/palette/parameter/ui/ac"),
+    };
 
     @Test
     void selectsIndependentExactOwnersForEveryReviewedArtifact() {
@@ -99,6 +129,29 @@ class ParameterPointContextMenuHostProfileTest {
                 assertNotNull(transformedB, "Transform 'b' failed for " + owner + " in " + version);
             }
         }
+    }
+
+    @Test
+    void everyReviewedVersionResolvesTheRecordedOwner() {
+        final Map<String, String> expected = new LinkedHashMap<>();
+        for (final String[] entry : RECORDED_OWNERS) {
+            expected.put(entry[0], entry[1]);
+        }
+        assertEquals(ReviewedHostArtifacts.all().size(), expected.size());
+        for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
+            final String version =
+                    ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
+            final String owner = expected.get(version);
+            assertNotNull(owner, "no recorded owner for " + version);
+            final ParameterPointContextMenuHostProfile profile =
+                    ParameterPointContextMenuHostProfile.forArtifact(artifact).orElseThrow();
+            assertEquals(owner, profile.owner(), version);
+            assertEquals("L" + owner + "$b;", profile.contextDescriptor(), version);
+        }
+    }
+
+    private static String[] row(final String... values) {
+        return values;
     }
 
     private static void assertProfile(final ParameterPointContextMenuHostProfile profile, final String ownerSuffix) {

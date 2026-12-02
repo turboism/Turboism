@@ -121,5 +121,129 @@
       "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
       "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx"
     ]
+  },
+  "values": {
+    "default": {
+      "stripOwner": "com/live2d/cubism/view/context/b/b",
+      "stripMountMethod": "R",
+      "stripGroupField": "H",
+      "greenDeltaMethod": "aK"
+    },
+    "overrides": {
+      "5.0.00": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.0.01": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.0.02": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.0.03": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.0.04": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.0.05": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.0.06": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.1.00": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.1.01": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.1.02": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.1.03": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.2.00": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.2.01": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.2.02": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.2.03": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "L",
+        "stripGroupField": "E",
+        "greenDeltaMethod": "aH"
+      },
+      "5.3.00": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "R",
+        "stripGroupField": "H",
+        "greenDeltaMethod": "aH"
+      },
+      "5.3.01": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "R",
+        "stripGroupField": "H",
+        "greenDeltaMethod": "aH"
+      },
+      "5.3.02": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "R",
+        "stripGroupField": "H",
+        "greenDeltaMethod": "aH"
+      },
+      "5.3.03": {
+        "stripOwner": "com/live2d/cubism/view/context/a/b",
+        "stripMountMethod": "R",
+        "stripGroupField": "H",
+        "greenDeltaMethod": "aH"
+      }
+    }
   }
 }

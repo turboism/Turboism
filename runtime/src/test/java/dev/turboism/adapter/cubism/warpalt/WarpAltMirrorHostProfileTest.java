@@ -22,6 +22,7 @@ final class WarpAltMirrorHostProfileTest {
             assertTrue(WarpAltMirrorHostProfile.targetClasses().get(version).contains(expected), version);
             assertEquals(version.startsWith("5.3.") ? "R" : "L", profile.stripMountMethod(), version);
             assertEquals(version.startsWith("5.3.") ? "H" : "E", profile.stripGroupField(), version);
+            assertEquals(version.compareTo("5.3.04") >= 0 ? "aK" : "aH", profile.greenDeltaMethod(), version);
             assertEquals("com/live2d/cubism/view/context/guiEntity/q", profile.stripIconSetOwner(), version);
         }
     }

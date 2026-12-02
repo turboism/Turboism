@@ -1604,6 +1604,62 @@ def index_check(root: Path) -> list[str]:
     return violations
 
 
+r3_PREFIX_CHECK = re.compile(r'\.startsWith\(\s*"5\.')
+r3_RANGE_BRANCH = re.compile(r'\bReviewedVersions\.(?:between|line)\(')
+# Frozen residual runtime/bootstrap sites that still select by reviewed range or line.
+# Entries may only be removed as each site moves into a target-class table or record.
+r3_FROZEN_RANGE_BRANCH_SITES = frozenset({
+    "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java",
+    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorModelStatisticsAccess.java",
+    "runtime/src/main/java/dev/turboism/automesh/host/AutoMeshHostProfile.java",
+    "runtime/src/main/java/dev/turboism/exportsettings/VerifiedProtectedExportHostOperations.java",
+})
+
+
+def r3_check_version_branch_guard(root: Path) -> list[str]:
+    """Blocks new Cubism version prefix checks and runtime/bootstrap range branches."""
+    violations: list[str] = []
+    shipped_roots = [
+        root / "runtime/src/main/java",
+        root / "bootstrap/src/main/java",
+        root / "sdk/src/main/java",
+    ]
+    plugins_dir = root / "plugins"
+    if plugins_dir.is_dir():
+        for plugin in sorted(plugins_dir.iterdir()):
+            src = plugin / "src/main/java"
+            if src.is_dir():
+                shipped_roots.append(src)
+
+    observed_range_sites: set[str] = set()
+    for base in shipped_roots:
+        if not base.is_dir():
+            continue
+        check_ranges = base in (root / "runtime/src/main/java", root / "bootstrap/src/main/java")
+        for source in sorted(base.rglob("*.java")):
+            relative = source.relative_to(root).as_posix()
+            code = strip_comments(read_source(source))
+            if r3_PREFIX_CHECK.search(code):
+                violations.append(
+                    f"{relative}: Cubism version prefix check (startsWith(\"5.\")) is forbidden; "
+                    "move version-varying values into target-classes/*.json or verification records"
+                )
+            if check_ranges and r3_RANGE_BRANCH.search(code):
+                observed_range_sites.add(relative)
+                if relative not in r3_FROZEN_RANGE_BRANCH_SITES:
+                    violations.append(
+                        f"{relative}: new ReviewedVersions.between/line branch is forbidden in runtime/bootstrap; "
+                        "move version-varying mappings into target-classes/*.json or verification records"
+                    )
+
+    for stale in sorted(r3_FROZEN_RANGE_BRANCH_SITES - observed_range_sites):
+        if (root / stale).is_file():
+            violations.append(
+                f"{stale}: stale entry in r3_FROZEN_RANGE_BRANCH_SITES (no longer uses between/line)"
+            )
+    return violations
+
+
 def check(root: Path) -> list[str]:
     failures = ["R1: " + p for p in r1_check(root)]
     failures.extend("R1: " + p for p in index_check(root))
@@ -1611,6 +1667,7 @@ def check(root: Path) -> list[str]:
     _, live = r2_check(root)
     failures.extend("R2: " + f.message() for f in live)
     failures.extend("R3: " + p for p in r3_check(root))
+    failures.extend("R3: " + p for p in r3_check_version_branch_guard(root))
     failures.extend("R4: " + p for p in r4_check(root))
     return failures
 

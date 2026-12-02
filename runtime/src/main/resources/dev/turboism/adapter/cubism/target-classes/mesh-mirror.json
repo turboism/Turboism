@@ -158,5 +158,89 @@
       "com/live2d/cubism/view/context/CEViewContext",
       "com/live2d/cubism/view/context/K"
     ]
+  },
+  "values": {
+    "default": {
+      "guideContextOwner": "com/live2d/cubism/view/context/K",
+      "legacyAxisDraw": "false",
+      "linkedDeletion": "false"
+    },
+    "overrides": {
+      "5.0.00": {
+        "guideContextOwner": "com/live2d/cubism/view/context/J",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.0.01": {
+        "guideContextOwner": "com/live2d/cubism/view/context/J",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.0.02": {
+        "guideContextOwner": "com/live2d/cubism/view/context/J",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.0.03": {
+        "guideContextOwner": "com/live2d/cubism/view/context/J",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.0.04": {
+        "guideContextOwner": "com/live2d/cubism/view/context/J",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.0.05": {
+        "guideContextOwner": "com/live2d/cubism/view/context/J",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.0.06": {
+        "guideContextOwner": "com/live2d/cubism/view/context/J",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.1.00": {
+        "guideContextOwner": "com/live2d/cubism/view/context/K",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.1.01": {
+        "guideContextOwner": "com/live2d/cubism/view/context/K",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.1.02": {
+        "guideContextOwner": "com/live2d/cubism/view/context/K",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.1.03": {
+        "guideContextOwner": "com/live2d/cubism/view/context/K",
+        "legacyAxisDraw": "true",
+        "linkedDeletion": "true"
+      },
+      "5.2.00": {
+        "guideContextOwner": "com/live2d/cubism/view/context/K",
+        "legacyAxisDraw": "false",
+        "linkedDeletion": "true"
+      },
+      "5.2.01": {
+        "guideContextOwner": "com/live2d/cubism/view/context/K",
+        "legacyAxisDraw": "false",
+        "linkedDeletion": "true"
+      },
+      "5.2.02": {
+        "guideContextOwner": "com/live2d/cubism/view/context/K",
+        "legacyAxisDraw": "false",
+        "linkedDeletion": "true"
+      },
+      "5.2.03": {
+        "guideContextOwner": "com/live2d/cubism/view/context/K",
+        "legacyAxisDraw": "false",
+        "linkedDeletion": "true"
+      }
+    }
   }
 }
