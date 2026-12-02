@@ -9,8 +9,8 @@ import java.util.function.Supplier;
 final class NativeCubism5MotionBridge {
     static final String AVAILABLE = "AVAILABLE";
     static final String UNAVAILABLE = "UNAVAILABLE";
-    private static final String FIRST_REVIEWED_VERSION = "5.0.00";
-    private static final String MOTION_EXTENSION_VERSION = "5.1.00";
+    private static final Set<String> BASELINE_VERSIONS = ReviewedVersions.since("5.0.00");
+    private static final Set<String> MOTION_EXTENSION_VERSIONS = ReviewedVersions.since("5.1.00");
     private static final String CLASS_SUFFIX = ".class";
     private static final String PACKAGE_SEPARATOR = ".";
     private static final String RESOURCE_SEPARATOR = "/";
@@ -34,35 +34,35 @@ final class NativeCubism5MotionBridge {
     enum Feature {
         AUTO_FACIAL(
                 "auto_facial",
-                FIRST_REVIEWED_VERSION,
+                BASELINE_VERSIONS,
                 "com.live2d.cubism.doc.model.deformer.autoface.b",
                 FACIAL_REASON),
         AUTO_SWAY(
                 "auto_sway",
-                MOTION_EXTENSION_VERSION,
+                MOTION_EXTENSION_VERSIONS,
                 "com.live2d.cubism.doc.model.deformer.autoYure.AutoYureConfig",
                 SWAY_REASON),
         APPLY_3D_ROTATION(
                 "apply_3d_rotation",
-                MOTION_EXTENSION_VERSION,
+                MOTION_EXTENSION_VERSIONS,
                 "com.live2d.cubism.doc.model.extension.rotate3d.CRotate3DExtension",
                 ROTATION_REASON),
         SKINNING(
                 "skinning",
-                FIRST_REVIEWED_VERSION,
+                BASELINE_VERSIONS,
                 "com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension",
                 DISCOVERY_REASON),
         BLEND_SHAPES(
                 "blend_shapes",
-                FIRST_REVIEWED_VERSION,
+                BASELINE_VERSIONS,
                 "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTarget",
                 DISCOVERY_REASON),
         EXTENDED_INTERPOLATION(
                 "extended_interpolation",
-                FIRST_REVIEWED_VERSION,
+                BASELINE_VERSIONS,
                 "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension",
                 DISCOVERY_REASON),
-        GLUES("glues", FIRST_REVIEWED_VERSION, "com.live2d.cubism.doc.model.affecter.glue.CGlue", DISCOVERY_REASON);
+        GLUES("glues", BASELINE_VERSIONS, "com.live2d.cubism.doc.model.affecter.glue.CGlue", DISCOVERY_REASON);
 
         final String id;
         final String minimumVersion;
@@ -70,12 +70,16 @@ final class NativeCubism5MotionBridge {
         final String invocationReason;
         final Set<String> reviewedVersions;
 
-        Feature(final String id, final String minimumVersion, final String nativeClass, final String invocationReason) {
+        Feature(
+                final String id,
+                final Set<String> reviewedVersions,
+                final String nativeClass,
+                final String invocationReason) {
             this.id = id;
-            this.minimumVersion = minimumVersion;
+            this.reviewedVersions = reviewedVersions;
+            this.minimumVersion = reviewedVersions.stream().sorted().findFirst().orElseThrow();
             this.nativeClass = nativeClass;
             this.invocationReason = invocationReason;
-            this.reviewedVersions = ReviewedVersions.since(minimumVersion);
         }
     }
 
@@ -108,7 +112,7 @@ final class NativeCubism5MotionBridge {
 
     Observation observe(final Feature feature, final String hostVersion) {
         if (hostVersion == null
-                || !ReviewedVersions.since(FIRST_REVIEWED_VERSION).contains(hostVersion)) {
+                || !ReviewedVersions.since("5.0.00").contains(hostVersion)) {
             return new Observation(UNAVAILABLE, UNAVAILABLE, UNKNOWN_VERSION_REASON);
         }
         if (!feature.reviewedVersions.contains(hostVersion)) {

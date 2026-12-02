@@ -516,6 +516,11 @@ final class McpHttpServer implements AutoCloseable {
                 new McpMeshCreationDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpArtMeshGeometryDomain meshGeometry =
                 new McpArtMeshGeometryDomain(checked.cubism(), execution, storedAuthoring::context);
+        final McpBlendShapeDomain blendShapes =
+                new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
+        final McpSkinningDomain skinning = new McpSkinningDomain(checked.cubism(), execution);
+        final McpAdvancedRiggingDomain advancedRigging =
+                new McpAdvancedRiggingDomain(execution, () -> null, () -> null);
         final McpMaskDomain masks = new McpMaskDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpGeometryValidationDomain geometryValidation =
                 new McpGeometryValidationDomain(authoringSnapshots, execution, storedAuthoring::context);
@@ -558,6 +563,9 @@ final class McpHttpServer implements AutoCloseable {
                         storedAuthoring.tools(),
                         spatialSummary.tools(),
                         meshGeometry.tools(),
+                        blendShapes.tools(),
+                        skinning.tools(),
+                        advancedRigging.tools(),
                         keyforms.tools(),
                         geometryValidation.tools(),
                         continuity.tools(),
@@ -600,6 +608,7 @@ final class McpHttpServer implements AutoCloseable {
                 properties::dropSession,
                 imageBindings::dropSession,
                 bindingInitialization::dropSession,
+                blendShapes::dropSession,
                 meshCreation::dropSession,
                 parameterStructure::dropSession,
                 documents::dropSession,

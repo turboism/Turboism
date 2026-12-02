@@ -114,9 +114,11 @@ Follow this exact sequence to minimize round-trips and prevent stale-snapshot re
      - High-detail facial parts (`face`, `eyes`, `mouth`, `brows`): `preset: "heavy"` (`6×6`) or `preset: "deformation"` (`8×8`), or custom LLM self-meshing via `turboism.authoring.meshes.replace_geometry({ artMeshId, positions })` (auto UV projection + auto Delaunay triangulation).
      - Elongated flowing hair strands, ribbons, sleeves, or skirts: pass aspect-matched custom `columns` and `rows` (e.g. `columns: 4, rows: 12` for long vertical hair locks) so bends stay silky smooth.
    - Similarly, size **WarpDeformer conversion divisions (`columns × rows`) and Bezier divisions** to match detail requirements: use `4×4`–`6×6` for standard parts, and `6×6`–`9×9` (or aspect-matched `6×9`) for high-precision facial S-curves, full-body torso/chest turns, and long flowing hair/skirts.
-5. **Target SDK, Glue, Repeat/Blend-Shape Parameters & Official Docs**:
+5. **Target SDK, Glue, Skinning, Repeat/Blend-Shape Parameters & Official Docs**:
    - Strictly obey the model's Target SDK version (Inverted Masks require SDK 4.0+, Multiply/Screen colors require SDK 4.2+, Blend Shapes require SDK 5.0+).
-   - Use `turboism.glues.*` for stitching adjacent ArtMesh seams, and `turboism.parameters.apply` to define normal, repeat (`repeat: true`), or blend-shape (`type: "blend_shape"`) parameters.
+   - **Repeat & Blend-Shape Parameters**: Use `turboism.parameters.apply` to define normal, repeat (`repeat: true`), or blend-shape (`type: "blend_shape"`) parameters. Ordinary repeat parameters are supported directly in `turboism.authoring.bindings.initialize_plan` / `initialize`; Blend Shape parameters use `turboism.authoring.blend_shapes.read` / `bind` / `write` (with `TARGET` or `DELTA` geometry and optional `weightLimits`).
+   - **Glue & Skinning**: Use `turboism.glues.*` for stitching adjacent ArtMesh seams, and `turboism.authoring.skinning.inspect` / `apply` for non-interactive Skinning from a RotationDeformer chain onto an ArtMesh.
+   - **Cubism 5.x Advanced Capabilities**: Call `turboism.rig.advanced.capabilities` to inspect host version and availability of Auto Facial Motion, Auto Sway Motion, and 3D Rotation Expression.
    - Whenever encountering unfamiliar Cubism concepts (Skinning, Extended Interpolation, Blend Shape weight limits, Auto Facial Motion, Auto Sway Motion, or 3D Rotation Expression), consult the official Live2D Cubism Editor Manual before authoring.
 
 ### Phase 2: One-Call Spatial, Style & Parameter Discovery

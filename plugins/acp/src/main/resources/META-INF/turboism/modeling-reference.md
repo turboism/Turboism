@@ -54,5 +54,5 @@ Body_Rot_Z (RotationDeformer, pivot at pelvis/waist center)
    - Inspect rendered images for clipping, folds, detached neck/hair, or inverted signs; iterate until clean, then release retained images with `turboism.render.pose_grid.release`.
 7. **Target SDK, Advanced Features, and Official Manual**:
    - Always respect the active Target SDK constraint (e.g., Inverted Masks require SDK 4.0+, Multiply/Screen colors require SDK 4.2+, Blend Shapes require SDK 5.0+).
-   - Use `turboism.glues.*` for seam stitching, and `turboism.parameters.apply` to define normal, repeat (`repeat: true`), or blend-shape (`type: "blend_shape"`) parameters.
+   - Use `turboism.glues.*` for seam stitching, `turboism.authoring.skinning.inspect`/`apply` for RotationDeformer-chain Skinning, `turboism.authoring.blend_shapes.read`/`bind`/`write` for Blend Shape authoring, `turboism.rig.advanced.capabilities` for Cubism 5.x feature discovery, and `turboism.parameters.apply` to define normal, repeat (`repeat: true`), or blend-shape (`type: "blend_shape"`) parameters.
    - When encountering unfamiliar Live2D Cubism concepts (such as Glue, Skinning, Extended Interpolation, Blend Shapes, Repeat parameters, Auto Facial Motion, Auto Sway Motion, or 3D Rotation Expression), consult the official Live2D Cubism Editor Manual before authoring.
