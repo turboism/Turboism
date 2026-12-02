@@ -315,6 +315,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`gl-error-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`image-archive-reuse.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`incremental-update.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`inspector-property-bypass.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`matrix-scratch.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`memory-leak-mitigation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`mesh-interpolation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
