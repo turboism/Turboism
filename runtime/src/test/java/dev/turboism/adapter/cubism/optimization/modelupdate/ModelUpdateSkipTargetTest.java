@@ -195,6 +195,33 @@ public class ModelUpdateSkipTargetTest {
         }
     }
 
+    /**
+     * The reviewed tables must reproduce the retired prefix rules on every reviewed version.
+     *
+     * <p>The external-app flag exists on the modeling view only from the second generation onward,
+     * and the older updaters take the narrower per-object signature; both facts moved from a
+     * prefix test into the target-class tables, so this oracle states them once.</p>
+     */
+    @Test
+    void tableFlagsMatchTheRetiredPrefixRulesOnEveryReviewedVersion() {
+        for (String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            ModelUpdateSkipTarget skip =
+                    ModelUpdateSkipTarget.forReviewedVersion(version).orElseThrow();
+            final boolean hasExternalApp = !version.startsWith("5.0.");
+            assertEquals(hasExternalApp, skip.hasExternalApp(), version);
+            assertEquals(
+                    hasExternalApp,
+                    skip.dependencies().stream().anyMatch(dep -> dep.name().equals("isExternalAppAnimation")),
+                    "dependency table must follow the flag on " + version);
+
+            IncrementalUpdateTarget incremental =
+                    IncrementalUpdateTarget.forReviewedVersion(version).orElseThrow();
+            final boolean legacyArity = version.startsWith("5.0.") || version.startsWith("5.1.");
+            assertEquals(legacyArity, !incremental.deformerUpdateDescriptor().contains("Ljava/util/List;"), version);
+            assertEquals(legacyArity, !incremental.artMeshUpdateDescriptor().contains("CParameterSet;"), version);
+        }
+    }
+
     @Test
     void generatedQueriesPreserveOrderIdentityAndUnknownVersionRejection() {
         assertEquals(

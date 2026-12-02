@@ -207,9 +207,9 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         getCurrentEditMode = handles.get(dep(CX, "getCurrentEditMode"));
         isEditModeEditing = handles.get(dep(EM, "isEditing"));
         isRandomPose = handles.get(dep(MV, "isRandomPoseAnimation"));
-        isExternalApp = target.version().startsWith("5.0.")
-                ? MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class)
-                : handles.get(dep(MV, "isExternalAppAnimation"));
+        isExternalApp = target.hasExternalApp()
+                ? handles.get(dep(MV, "isExternalAppAnimation"))
+                : MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class);
         isRecording = handles.get(dep(MV, "isRecording"));
         getCurrentViewMode = handles.get(dep(MV, "getCurrentViewMode"));
         developH = handles.get(dep(target.developSetting(), "h"));

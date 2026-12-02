@@ -522,5 +522,45 @@
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
       "com/live2d/graphics3d/type/GVector2"
     ]
+  },
+  "values": {
+    "default": {
+      "legacyUpdateArity": "false"
+    },
+    "overrides": {
+      "5.0.00": {
+        "legacyUpdateArity": "true"
+      },
+      "5.0.01": {
+        "legacyUpdateArity": "true"
+      },
+      "5.0.02": {
+        "legacyUpdateArity": "true"
+      },
+      "5.0.03": {
+        "legacyUpdateArity": "true"
+      },
+      "5.0.04": {
+        "legacyUpdateArity": "true"
+      },
+      "5.0.05": {
+        "legacyUpdateArity": "true"
+      },
+      "5.0.06": {
+        "legacyUpdateArity": "true"
+      },
+      "5.1.00": {
+        "legacyUpdateArity": "true"
+      },
+      "5.1.01": {
+        "legacyUpdateArity": "true"
+      },
+      "5.1.02": {
+        "legacyUpdateArity": "true"
+      },
+      "5.1.03": {
+        "legacyUpdateArity": "true"
+      }
+    }
   }
 }
