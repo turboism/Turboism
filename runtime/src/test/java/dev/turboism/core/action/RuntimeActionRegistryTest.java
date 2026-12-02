@@ -196,6 +196,78 @@ class RuntimeActionRegistryTest {
         assertTrue(completed.await(2, TimeUnit.SECONDS));
     }
 
+    @Test
+    void acceptedInvocationPublishesBeforeOnAndAfterInOrder() throws Exception {
+        problems.clear();
+        final List<dev.turboism.core.diagnostics.PluginWorkBudgetEvent> events = new CopyOnWriteArrayList<>();
+        scheduler = new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(), new PluginWorkExecutorRegistry(1, 2, events::add, CLOCK), events::add);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final RuntimeEventBroker.Owner observer = broker.admit("plugin.action-phases");
+        final List<String> phases = new CopyOnWriteArrayList<>();
+        final CountDownLatch settled = new CountDownLatch(4);
+        broker.subscribe(observer.key(), ActionInvocationEvent.class, ignored -> {
+            phases.add("accepted");
+            settled.countDown();
+        });
+        broker.subscribe(observer.key(), ActionInvocationEvent.Before.class, ignored -> {
+            phases.add("before");
+            settled.countDown();
+        });
+        broker.subscribe(observer.key(), ActionInvocationEvent.On.class, ignored -> {
+            phases.add("on");
+            settled.countDown();
+        });
+        final AtomicReference<ActionInvocationEvent.After> after = new AtomicReference<>();
+        broker.subscribe(observer.key(), ActionInvocationEvent.After.class, event -> {
+            after.set(event);
+            phases.add("after");
+            settled.countDown();
+        });
+        observer.activate();
+        final RuntimeActionRegistry registry =
+                new RuntimeActionRegistry(scheduler, problems::add, PLUGIN_ID, PermissionChecker.allowAll(), broker);
+        registry.register("test.action", new TestAction("test.action", "Test Action", ignored -> {}));
+
+        registry.execute("test.action", new ActionRegistry.ActionContext() {});
+
+        assertTrue(settled.await(2, TimeUnit.SECONDS));
+        assertEquals(List.of("before", "accepted", "on", "after"), phases);
+        assertTrue(after.get().succeeded());
+        assertEquals(java.util.Optional.empty(), after.get().failureType());
+        assertTrue(after.get().durationNanos() >= 0L);
+    }
+
+    @Test
+    void failingHandlerPublishesAFailedAfterStateAndStillRunsTheQueue() throws Exception {
+        problems.clear();
+        final List<dev.turboism.core.diagnostics.PluginWorkBudgetEvent> events = new CopyOnWriteArrayList<>();
+        scheduler = new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(), new PluginWorkExecutorRegistry(1, 2, events::add, CLOCK), events::add);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final RuntimeEventBroker.Owner observer = broker.admit("plugin.action-failure");
+        final AtomicReference<ActionInvocationEvent.After> after = new AtomicReference<>();
+        final CountDownLatch settled = new CountDownLatch(1);
+        broker.subscribe(observer.key(), ActionInvocationEvent.After.class, event -> {
+            after.set(event);
+            settled.countDown();
+        });
+        observer.activate();
+        final RuntimeActionRegistry registry =
+                new RuntimeActionRegistry(scheduler, problems::add, PLUGIN_ID, PermissionChecker.allowAll(), broker);
+        registry.register("test.action", new TestAction("test.action", "Test Action", ignored -> {
+            throw new IllegalStateException("handler failed");
+        }));
+
+        registry.execute("test.action", new ActionRegistry.ActionContext() {});
+
+        assertTrue(settled.await(2, TimeUnit.SECONDS));
+        assertEquals(false, after.get().succeeded());
+        assertEquals(
+                java.util.Optional.of(IllegalStateException.class.getName()),
+                after.get().failureType());
+    }
+
     private RuntimeActionRegistry registry() {
         problems.clear();
         List<dev.turboism.core.diagnostics.PluginWorkBudgetEvent> events = new CopyOnWriteArrayList<>();

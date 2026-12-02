@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.EquivalentContract;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -119,16 +120,14 @@ public record ModelUpdateSkipTarget(
     }
 
     /**
-     * The reviewed target for a declared reviewed version, independent of the
-     * whole-artifact digest. Callers must still verify the pinned class digests in
-     * {@link #targetClasses()} against the actual artifact.
+     * Resolves the reviewed contract for a host that declares {@code cubismVersion}.
+     *
+     * @param cubismVersion exact reviewed Cubism version string
+     * @return the contract of that generation, or empty when this family has no reviewed target
+     * @throws NullPointerException when {@code cubismVersion} is null
      */
-    public static Optional<ModelUpdateSkipTarget> forReviewedVersion(final String version) {
-        Objects.requireNonNull(version, "version");
-        for (final ModelUpdateSkipTarget target : all()) {
-            if (target.version().equals(version)) return Optional.of(target);
-        }
-        return Optional.empty();
+    public static Optional<ModelUpdateSkipTarget> forReviewedVersion(final String cubismVersion) {
+        return ReviewedHostArtifacts.artifactOf(cubismVersion).flatMap(ModelUpdateSkipTarget::of);
     }
 
     /**

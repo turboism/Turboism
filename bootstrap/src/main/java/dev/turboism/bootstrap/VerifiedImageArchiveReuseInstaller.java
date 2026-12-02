@@ -45,7 +45,8 @@ final class VerifiedImageArchiveReuseInstaller implements VerifiedHookInstaller 
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<ReviewedHostContract.Bound<String>> hook;
+    private final VerifiedHookHandle<ReviewedHostContract.Bound<String>> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("image archive reuse")));
 
     VerifiedImageArchiveReuseInstaller(final InstallContext context) {
         this.context = context;
@@ -68,7 +69,7 @@ final class VerifiedImageArchiveReuseInstaller implements VerifiedHookInstaller 
     }
 
     private static Class<?> load(final InstallContext context, final String internalName) throws Exception {
-        return Class.forName(internalName.replace('/', '.'), false, context.hostLoader());
+        return Class.forName(VerifiedHookInstallerSupport.toBinaryName(internalName), false, context.hostLoader());
     }
 
     private static List<WeaveTarget> targets(
@@ -76,8 +77,8 @@ final class VerifiedImageArchiveReuseInstaller implements VerifiedHookInstaller 
         final Class<?> target = source.load(ImageArchiveReuseTarget.RESOURCE_OWNER);
         // The callback writes the image class's own fields, so it must come from the same loader. The
         // hand-rolled protocol pinned the loader only, and the bridge re-checks both names.
-        final Class<?> image =
-                Class.forName(ImageArchiveReuseTarget.IMAGE_OWNER.replace('/', '.'), false, source.loader());
+        final Class<?> image = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(ImageArchiveReuseTarget.IMAGE_OWNER), false, source.loader());
         if (image.getClassLoader() != source.loader()) {
             throw new IllegalArgumentException("image archive host loader or source mismatch");
         }
@@ -101,20 +102,15 @@ final class VerifiedImageArchiveReuseInstaller implements VerifiedHookInstaller 
      */
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException("image archive reuse refused: host-not-supported-or-hook-disabled");
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

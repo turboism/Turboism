@@ -39,7 +39,8 @@ final class VerifiedObjectContextMenuHookInstaller implements AutoCloseable {
         }
         final Set<String> targetClassNames = new LinkedHashSet<>();
         for (final Binding binding : verifiedBindings) {
-            targetClassNames.add(binding.operation().ownerInternalName().replace('/', '.'));
+            targetClassNames.add(VerifiedHookInstallerSupport.toBinaryName(
+                    binding.operation().ownerInternalName()));
         }
         this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targetClassNames)
                 .loadedClasses(loadedClasses)

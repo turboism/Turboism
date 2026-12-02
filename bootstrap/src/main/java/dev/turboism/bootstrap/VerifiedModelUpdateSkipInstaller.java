@@ -60,7 +60,9 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
                     WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> hook;
+    private final VerifiedHookHandle<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> handle =
+            new VerifiedHookHandle<>(
+                    () -> new IllegalStateException(VerifiedInstall.refusedMessage("model-update skip")));
 
     VerifiedModelUpdateSkipInstaller(final InstallContext context) {
         this.context = context;
@@ -154,21 +156,15 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
      */
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof
-                VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> installed)) {
-            throw new IllegalStateException("model-update skip refused: host-not-supported-or-hook-disabled");
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

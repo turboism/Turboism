@@ -51,7 +51,8 @@ final class VerifiedCanvasCompositeElisionInstaller implements AutoCloseable {
 
     private final InstallContext context;
     private CanvasCompositeElisionBridge bridge;
-    private VerifiedInstall<CanvasCompositeElisionTarget> hook;
+    private final VerifiedHookHandle<CanvasCompositeElisionTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("canvas composite elision")));
 
     VerifiedCanvasCompositeElisionInstaller(
             final Instrumentation instrumentation, final Path artifact, final ClassLoader loader) {
@@ -86,12 +87,14 @@ final class VerifiedCanvasCompositeElisionInstaller implements AutoCloseable {
             fillReference = jar.getInputStream(jar.getJarEntry("com/formdev/flatlaf/ui/FlatPanelUI.class"))
                     .readAllBytes();
         }
-        final Class<?> paintClass =
-                Class.forName(CanvasCompositeElisionTarget.PAINT_OWNER.replace('/', '.'), false, null);
+        final Class<?> paintClass = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.PAINT_OWNER), false, null);
         VerifiedHookInstallerSupport.attestJdkClass(
                 paintClass, "canvas composite elision JDK target attestation failed: " + paintClass.getName());
-        final Class<?> fillClass =
-                Class.forName(CanvasCompositeElisionTarget.FILL_OWNER.replace('/', '.'), false, source.loader());
+        final Class<?> fillClass = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.FILL_OWNER),
+                false,
+                source.loader());
         VerifiedHookInstallerSupport.attestClassSource(
                 fillClass,
                 source.loader(),
@@ -116,8 +119,10 @@ final class VerifiedCanvasCompositeElisionInstaller implements AutoCloseable {
                 CanvasCompositeElisionTarget.PAINT_CALLER_OWNER,
                 CanvasCompositeElisionTarget.PAINT_CALLER_METHOD,
                 CanvasCompositeElisionTarget.PAINT_CALLER_DESCRIPTOR);
-        final Class<?> callerClass =
-                Class.forName(CanvasCompositeElisionTarget.PAINT_CALLER_OWNER.replace('/', '.'), false, null);
+        final Class<?> callerClass = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.PAINT_CALLER_OWNER),
+                false,
+                null);
         VerifiedHookInstallerSupport.attestJdkClass(
                 callerClass, "canvas composite elision JDK target attestation failed: " + callerClass.getName());
         if (expected == null
@@ -178,20 +183,13 @@ final class VerifiedCanvasCompositeElisionInstaller implements AutoCloseable {
      * @throws Exception when registration, retransformation or the proof fails
      */
     synchronized void install(final boolean production) throws Exception {
-        if (hook == null) {
-            if (!(VerifiedInstall.bind(spec(production), context)
-                    instanceof VerifiedInstall.Attempt.Installed<CanvasCompositeElisionTarget> bound)) {
-                throw new IllegalStateException(
-                        "canvas composite elision refused: host-not-supported-or-hook-disabled");
-            }
-            hook = bound.hook();
-        }
-        hook.weave();
+        handle.installOnceWoven(() -> VerifiedInstall.bind(spec(production), context));
     }
 
     /** Injected consult count for the install marker log. */
     int sites() {
-        return hook.targets()
+        return handle.get()
+                .targets()
                 .get(0)
                 .transformer(CanvasCompositeElisionTransformer.class)
                 .sites();
@@ -199,17 +197,17 @@ final class VerifiedCanvasCompositeElisionInstaller implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        if (hook == null) return;
+        if (!handle.bound()) return;
         final Map<String, Long> stats = bridge.snapshot();
         try {
-            hook.close();
+            handle.close();
         } catch (RuntimeException | Error failure) {
             RuntimeDiagnostics.info(
                     "bootstrap", "TURBOISM_CANVAS_COMPOSITE closed" + report(stats) + " restored=false");
             throw failure;
         }
         RuntimeDiagnostics.info(
-                "bootstrap", "TURBOISM_CANVAS_COMPOSITE closed" + report(stats) + " restored=" + hook.restored());
+                "bootstrap", "TURBOISM_CANVAS_COMPOSITE closed" + report(stats) + " restored=" + handle.restored());
     }
 
     /** Per-site counters for the close marker; gauges stay absolute. */
@@ -224,6 +222,6 @@ final class VerifiedCanvasCompositeElisionInstaller implements AutoCloseable {
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

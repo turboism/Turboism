@@ -1,58 +1,57 @@
 package dev.turboism.userfile;
 
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.io.BoundedIoLane;
 import dev.turboism.internal.Requirements;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.task.PluginCompletionFuture;
 import dev.turboism.task.RuntimePluginTaskScheduler;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 /** Runtime-owned blocking user-file I/O with plugin-executor completion delivery. */
 final class UserFileIoExecutor implements AutoCloseable {
 
     private static final long CLOSE_TIMEOUT_SECONDS = 5L;
+    private static final String THREAD_NAME_PREFIX = "turboism-user-file-";
+    private static final String UNQUIESCED = "User-file I/O did not quiesce before scope close";
+    private static final String INTERRUPTED = "Interrupted while waiting for user-file I/O quiescence";
 
     private final RuntimePluginTaskScheduler tasks;
+
+    /** The single daemon worker this service owns; the lane runs it and shuts it down. */
     private final ThreadPoolExecutor executor;
-    private final Object lifecycleLock = new Object();
-    private final Set<Operation<?>> operations = new HashSet<>();
-    private boolean active = true;
+
+    private final BoundedIoLane lane;
 
     UserFileIoExecutor(final String pluginId, final RuntimePluginTaskScheduler tasks) {
         this.tasks = Objects.requireNonNull(tasks, "tasks");
         this.executor = RuntimeThreads.serialLane(
-                64, RuntimeThreads.daemonThreads("turboism-user-file-" + Requirements.text(pluginId, "pluginId")));
+                BoundedIoLane.QUEUED_OPERATION_BOUND,
+                RuntimeThreads.daemonThreads(THREAD_NAME_PREFIX + Requirements.text(pluginId, "pluginId")));
+        this.lane = new BoundedIoLane(
+                executor,
+                this::dispatch,
+                () -> new IllegalStateException(UNQUIESCED),
+                cause -> new IllegalStateException(INTERRUPTED, cause),
+                CLOSE_TIMEOUT_SECONDS);
     }
 
+    /**
+     * @param action the blocking user-file work; it runs on the lane worker
+     * @param canceled the value an interrupted operation and a close-cancelled operation report
+     * @param unavailable the value a submission the closed scope refuses reports
+     * @param failed the value a failed operation reports, so the plugin never sees the host path
+     * @return the plugin-facing completion of {@code action}
+     */
     <T> CompletionStage<T> submit(
             final Supplier<T> action,
             final Supplier<T> canceled,
             final Supplier<T> unavailable,
             final Supplier<T> failed) {
         final PluginCompletionFuture<T> completion = future();
-        final Operation<T> operation = new Operation<>(action, canceled, failed, completion);
-        synchronized (lifecycleLock) {
-            if (!active) {
-                dispatch(() -> completion.settle(unavailable.get()));
-                return completion.stage();
-            }
-            operations.add(operation);
-            try {
-                executor.execute(operation);
-            } catch (RejectedExecutionException exception) {
-                operations.remove(operation);
-                dispatch(() -> completion.settle(unavailable.get()));
-            }
-        }
+        lane.submit(action, canceled, unavailable, completion::settle, failure -> completion.settle(failed.get()));
         return completion.stage();
     }
 
@@ -64,24 +63,7 @@ final class UserFileIoExecutor implements AutoCloseable {
 
     @Override
     public void close() {
-        final ArrayList<Operation<?>> toCancel;
-        synchronized (lifecycleLock) {
-            if (!active) {
-                return;
-            }
-            active = false;
-            toCancel = new ArrayList<>(operations);
-        }
-        toCancel.forEach(Operation::cancel);
-        executor.shutdownNow();
-        try {
-            if (!executor.awaitTermination(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("User-file I/O did not quiesce before scope close");
-            }
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while waiting for user-file I/O quiescence", exception);
-        }
+        lane.close();
     }
 
     private <T> PluginCompletionFuture<T> future() {
@@ -90,60 +72,5 @@ final class UserFileIoExecutor implements AutoCloseable {
 
     private void dispatch(final Runnable continuation) {
         tasks.dispatchContinuation(continuation);
-    }
-
-    private void remove(final Operation<?> operation) {
-        synchronized (lifecycleLock) {
-            operations.remove(operation);
-        }
-    }
-
-    private final class Operation<T> implements Runnable {
-        private final Supplier<T> action;
-        private final Supplier<T> canceled;
-        private final Supplier<T> failed;
-        private final PluginCompletionFuture<T> completion;
-        private final AtomicBoolean started = new AtomicBoolean(false);
-        private final AtomicBoolean settled = new AtomicBoolean(false);
-
-        private Operation(
-                final Supplier<T> action,
-                final Supplier<T> canceled,
-                final Supplier<T> failed,
-                final PluginCompletionFuture<T> completion) {
-            this.action = Objects.requireNonNull(action, "action");
-            this.canceled = Objects.requireNonNull(canceled, "canceled");
-            this.failed = Objects.requireNonNull(failed, "failed");
-            this.completion = Objects.requireNonNull(completion, "completion");
-        }
-
-        @Override
-        public void run() {
-            if (!started.compareAndSet(false, true) || settled.get()) {
-                remove(this);
-                return;
-            }
-            try {
-                settle(Thread.currentThread().isInterrupted() ? canceled.get() : action.get());
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                settle(failed.get());
-            } finally {
-                remove(this);
-            }
-        }
-
-        private void cancel() {
-            if (!started.get()) {
-                settle(canceled.get());
-                remove(this);
-            }
-        }
-
-        private void settle(final T value) {
-            if (settled.compareAndSet(false, true)) {
-                dispatch(() -> completion.settle(value));
-            }
-        }
     }
 }

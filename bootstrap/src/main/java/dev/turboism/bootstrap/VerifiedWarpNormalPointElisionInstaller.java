@@ -36,7 +36,8 @@ final class VerifiedWarpNormalPointElisionInstaller implements VerifiedHookInsta
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<WarpNormalPointElisionTarget> hook;
+    private final VerifiedHookHandle<WarpNormalPointElisionTarget> handle = new VerifiedHookHandle<>(
+            () -> new IllegalStateException(VerifiedInstall.refusedMessage("warp normal-point elision")));
 
     VerifiedWarpNormalPointElisionInstaller(final InstallContext context) {
         this.context = context;
@@ -94,14 +95,7 @@ final class VerifiedWarpNormalPointElisionInstaller implements VerifiedHookInsta
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedWarpNormalPointElisionInstaller::resolve);
     }
 
     @Override
@@ -111,20 +105,15 @@ final class VerifiedWarpNormalPointElisionInstaller implements VerifiedHookInsta
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) return;
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<WarpNormalPointElisionTarget> installed)) {
-            throw new IllegalStateException("warp normal-point elision refused: host-not-supported-or-hook-disabled");
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

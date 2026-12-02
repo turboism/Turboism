@@ -49,7 +49,7 @@ final class VerifiedDockTabPopupHookInstaller implements AutoCloseable {
         this.session = HookInstallSession.builder(
                         instrumentation,
                         hostClassLoader,
-                        Set.of(operation.ownerInternalName().replace('/', '.')))
+                        Set.of(VerifiedHookInstallerSupport.toBinaryName(operation.ownerInternalName())))
                 .loadedClasses(loadedClasses)
                 .transformerFactory(() -> List.of(new DockTabPopupNativeMethodTransformer(
                         operation.ownerInternalName(),

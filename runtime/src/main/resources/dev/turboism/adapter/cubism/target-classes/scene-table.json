@@ -1,0 +1,24 @@
+{
+  "default": [
+    "com/live2d/cubism/view/palette/scene/b",
+    "com/live2d/cubism/view/palette/scene/m",
+    "com/live2d/ui/swingImpl/E",
+    "com/live2d/util/a/a"
+  ],
+  "values": {
+    "default": {
+      "controllerOwner": "com/live2d/cubism/view/palette/scene/b",
+      "listenerOwner": "com/live2d/cubism/view/palette/scene/m",
+      "swingTableOwner": "com/live2d/ui/swingImpl/E",
+      "switchContextOwner": "com/live2d/util/a/a",
+      "controllerTableDataField": "h",
+      "controllerCompletePackMethod": "a",
+      "controllerSelectRowFallbackMethod": "a",
+      "controllerSelectRowMethod": "b",
+      "controllerTableMethod": "c",
+      "controllerSelectedRowMethod": "d",
+      "controllerContentMethod": "e",
+      "listenerPaletteField": "a"
+    }
+  }
+}

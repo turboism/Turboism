@@ -27,7 +27,7 @@ final class SortingInfoCacheHookContributor extends NativeOptimizationHookContri
         final InstallContext context = InstallContext.of(environment);
         if (!VerifiedSortingInfoCacheInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
-            return refused("host-not-supported-or-hook-disabled");
+            return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
         final VerifiedSortingInfoCacheInstaller installer = new VerifiedSortingInfoCacheInstaller(context);
         installer.install();

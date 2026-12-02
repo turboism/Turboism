@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.image;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -46,7 +47,121 @@ public final class AtlasTileBboxPatcher {
      */
     static final String DELEGATE_DESC = "(Ljava/lang/Class;" + METHOD_DESC.substring(1);
 
+    /** Reviewed table that names the obfuscated host helpers this patch calls. */
+    static final String HOST_TABLE = "atlas-tile-bbox";
+
+    /** Separator between an internal owner name and its member name in a call site. */
+    private static final String CALL_SEPARATOR = ".";
+
+    // Table value ids; each names one host helper fact the patch reads.
+    private static final String POOL_OWNER_ID = "poolOwner";
+    private static final String POOL_GET_MEMBER_ID = "poolGetMember";
+    private static final String POOL_RELEASE_MEMBER_ID = "poolReleaseMember";
+    private static final String RASTER_OWNER_ID = "rasterOwner";
+    private static final String RASTER_COPY_MEMBER_ID = "rasterCopyMember";
+    private static final String RASTER_FILL_MEMBER_ID = "rasterFillMember";
+    private static final String RASTER_INT_MEMBER_ID = "rasterIntMember";
+    private static final String RASTER_BYTE_MEMBER_ID = "rasterByteMember";
+    private static final String EDGE_OWNER_ID = "edgeOwner";
+    private static final String EDGE_FILL_MEMBER_ID = "edgeFillMember";
+    private static final String HINTS_OWNER_ID = "hintsOwner";
+    private static final String HINTS_QUALITY_MEMBER_ID = "hintsQualityMember";
+    private static final String HINTS_SPEED_MEMBER_ID = "hintsSpeedMember";
+    private static final String HINTS_MASK_MEMBER_ID = "hintsMaskMember";
+
+    /** Internal name of the host's pooled-image cache. */
+    static final String POOL_OWNER = host(POOL_OWNER_ID);
+
+    /** Member of the pooled-image cache that borrows a scratch image. */
+    static final String POOL_GET_MEMBER = host(POOL_GET_MEMBER_ID);
+
+    /** Member of the pooled-image cache that returns a scratch image. */
+    static final String POOL_RELEASE_MEMBER = host(POOL_RELEASE_MEMBER_ID);
+
+    /** Internal name of the host raster helper class. */
+    static final String RASTER_OWNER = host(RASTER_OWNER_ID);
+
+    /** Raster helper that copies one image into another at an offset. */
+    static final String RASTER_COPY_MEMBER = host(RASTER_COPY_MEMBER_ID);
+
+    /** Raster helper that fills an image with one colour. */
+    static final String RASTER_FILL_MEMBER = host(RASTER_FILL_MEMBER_ID);
+
+    /** Raster helper that exposes the int raster of an image. */
+    static final String RASTER_INT_MEMBER = host(RASTER_INT_MEMBER_ID);
+
+    /** Raster helper that exposes the byte raster of an image. */
+    static final String RASTER_BYTE_MEMBER = host(RASTER_BYTE_MEMBER_ID);
+
+    /** Internal name of the host edge-fill helper class. */
+    static final String EDGE_OWNER = host(EDGE_OWNER_ID);
+
+    /** Edge helper that fills the transparent rim of an image. */
+    static final String EDGE_FILL_MEMBER = host(EDGE_FILL_MEMBER_ID);
+
+    /** Internal name of the host rendering-hint helper class. */
+    static final String HINTS_OWNER = host(HINTS_OWNER_ID);
+
+    /** Hint helper that selects the quality interpolation. */
+    static final String HINTS_QUALITY_MEMBER = host(HINTS_QUALITY_MEMBER_ID);
+
+    /** Hint helper that selects the fastest interpolation. */
+    static final String HINTS_SPEED_MEMBER = host(HINTS_SPEED_MEMBER_ID);
+
+    /** Hint helper that selects the mask interpolation. */
+    static final String HINTS_MASK_MEMBER = host(HINTS_MASK_MEMBER_ID);
+
+    /** Descriptor of the pooled-image borrow member. */
+    static final String POOL_GET_DESC = "(III)Ljava/awt/image/BufferedImage;";
+
+    /** Descriptor of the pooled-image return member. */
+    static final String POOL_RELEASE_DESC = "(Ljava/lang/Object;)V";
+
+    /** Descriptor of the raster copy helper. */
+    static final String RASTER_COPY_DESC = "(Ljava/awt/image/BufferedImage;Ljava/awt/image/BufferedImage;I)V";
+
+    /** Descriptor of the raster fill helper. */
+    static final String RASTER_FILL_DESC = "(Ljava/awt/image/BufferedImage;I)V";
+
+    /** Descriptor of the int-raster accessor. */
+    static final String RASTER_INT_DESC = "(Ljava/awt/image/BufferedImage;)[I";
+
+    /** Descriptor of the byte-raster accessor. */
+    static final String RASTER_BYTE_DESC = "(Ljava/awt/image/BufferedImage;)[B";
+
+    /** Descriptor of the edge-fill helper. */
+    static final String EDGE_FILL_DESC = "(Ljava/awt/image/BufferedImage;I)V";
+
+    /** Descriptor shared by the three rendering-hint helpers. */
+    static final String HINT_DESC = "(Ljava/awt/Graphics;)V";
+
+    /** Fully qualified {@code Graphics2D.drawImage} anchor. */
+    private static final String DRAW_IMAGE_CALL = "java/awt/Graphics2D.drawImage";
+
+    /** Fully qualified {@code Arrays.fill} anchor. */
+    private static final String ARRAYS_FILL_CALL = "java/util/Arrays.fill";
+
+    private static final String POOL_GET_CALL = call(POOL_OWNER, POOL_GET_MEMBER);
+    private static final String POOL_RELEASE_CALL = call(POOL_OWNER, POOL_RELEASE_MEMBER);
+    private static final String RASTER_COPY_CALL = call(RASTER_OWNER, RASTER_COPY_MEMBER);
+    private static final String RASTER_FILL_CALL = call(RASTER_OWNER, RASTER_FILL_MEMBER);
+    private static final String RASTER_INT_CALL = call(RASTER_OWNER, RASTER_INT_MEMBER);
+    private static final String RASTER_BYTE_CALL = call(RASTER_OWNER, RASTER_BYTE_MEMBER);
+    private static final String EDGE_FILL_CALL = call(EDGE_OWNER, EDGE_FILL_MEMBER);
+    private static final String HINTS_QUALITY_CALL = call(HINTS_OWNER, HINTS_QUALITY_MEMBER);
+    private static final String HINTS_SPEED_CALL = call(HINTS_OWNER, HINTS_SPEED_MEMBER);
+    private static final String HINTS_MASK_CALL = call(HINTS_OWNER, HINTS_MASK_MEMBER);
+
     private AtlasTileBboxPatcher() {}
+
+    /** @return the helper owner or member the reviewed table declares */
+    private static String host(final String id) {
+        return TargetClassTable.baselineValue(HOST_TABLE, id);
+    }
+
+    private static String call(final String owner, final String member) {
+        return owner + CALL_SEPARATOR + member;
+    }
 
     /** Thrown when the observed method shape differs from the reviewed 5.3.03 structure. */
     public static final class NotApplicable extends Exception {
@@ -105,31 +220,36 @@ public final class AtlasTileBboxPatcher {
                                             final String nm,
                                             final String desc,
                                             final boolean isInterface) {
-                                        switch (owner + "." + nm) {
-                                            case "jp/noids/util/UtCache.getBufferedImage" ->
-                                                anchors.merge("pool.get", 1, Integer::sum);
-                                            case "jp/noids/util/UtCache.release" ->
-                                                anchors.merge("pool.release", 1, Integer::sum);
-                                            case "jp/noids/graphics/h.a" ->
-                                                anchors.merge("h.edgefill", 1, Integer::sum);
-                                            case "jp/noids/graphics/i.a" -> anchors.merge("i.a", 1, Integer::sum);
-                                            case "jp/noids/graphics/i.b" -> anchors.merge("i.b", 1, Integer::sum);
-                                            case "jp/noids/graphics/i.c" -> anchors.merge("i.c", 1, Integer::sum);
-                                            case "java/awt/Graphics2D.drawImage" ->
-                                                anchors.merge("drawImage", 1, Integer::sum);
-                                            case "java/util/Arrays.fill" ->
-                                                anchors.merge("arraysFill", 1, Integer::sum);
-                                            case "jp/noids/graphics/f.c" -> anchors.merge("f.c", 1, Integer::sum);
-                                            case "jp/noids/graphics/f.f" -> anchors.merge("f.f", 1, Integer::sum);
-                                            case "jp/noids/graphics/f.a" -> {
-                                                if (desc.equals(
-                                                        "(Ljava/awt/image/BufferedImage;Ljava/awt/image/BufferedImage;I)V")) {
-                                                    anchors.merge("f.copy", 1, Integer::sum);
-                                                } else if (desc.equals("(Ljava/awt/image/BufferedImage;I)V")) {
-                                                    anchors.merge("f.fill", 1, Integer::sum);
-                                                }
+                                        // The host helper names come from the reviewed
+                                        // table, so they are not compile-time constants.
+                                        final String callSite = owner + CALL_SEPARATOR + nm;
+                                        if (POOL_GET_CALL.equals(callSite)) {
+                                            anchors.merge("pool.get", 1, Integer::sum);
+                                        } else if (POOL_RELEASE_CALL.equals(callSite)) {
+                                            anchors.merge("pool.release", 1, Integer::sum);
+                                        } else if (EDGE_FILL_CALL.equals(callSite)) {
+                                            anchors.merge("h.edgefill", 1, Integer::sum);
+                                        } else if (HINTS_QUALITY_CALL.equals(callSite)) {
+                                            anchors.merge("i.a", 1, Integer::sum);
+                                        } else if (HINTS_SPEED_CALL.equals(callSite)) {
+                                            anchors.merge("i.b", 1, Integer::sum);
+                                        } else if (HINTS_MASK_CALL.equals(callSite)) {
+                                            anchors.merge("i.c", 1, Integer::sum);
+                                        } else if (DRAW_IMAGE_CALL.equals(callSite)) {
+                                            anchors.merge("drawImage", 1, Integer::sum);
+                                        } else if (ARRAYS_FILL_CALL.equals(callSite)) {
+                                            anchors.merge("arraysFill", 1, Integer::sum);
+                                        } else if (RASTER_INT_CALL.equals(callSite)) {
+                                            anchors.merge("f.c", 1, Integer::sum);
+                                        } else if (RASTER_BYTE_CALL.equals(callSite)) {
+                                            anchors.merge("f.f", 1, Integer::sum);
+                                        } else if (RASTER_COPY_CALL.equals(callSite)
+                                                || RASTER_FILL_CALL.equals(callSite)) {
+                                            if (desc.equals(RASTER_COPY_DESC)) {
+                                                anchors.merge("f.copy", 1, Integer::sum);
+                                            } else if (desc.equals(RASTER_FILL_DESC)) {
+                                                anchors.merge("f.fill", 1, Integer::sum);
                                             }
-                                            default -> {}
                                         }
                                     }
                                 };

@@ -11,6 +11,7 @@ import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.ui.contribution.EditorUiContribution;
 import dev.turboism.ui.contribution.EditorUiContributionAuthority;
 import dev.turboism.ui.contribution.EditorUiContributionIdentity;
+import dev.turboism.ui.contribution.LocalizationBinding;
 import dev.turboism.ui.host.EditorUiFamily;
 import dev.turboism.ui.host.RuntimeEditorUiHostLifecycle;
 import java.util.List;
@@ -19,12 +20,16 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Per-plugin registry for palette tab filter-box contributions. */
+/**
+ * Per-plugin registry for palette tab filter-box contributions.
+ *
+ * <p>Localization ownership is one-shot, and {@link LocalizationBinding} owns it, so a placeholder key
+ * the host already resolved stays pinned to the context that resolved it.</p>
+ */
 public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry {
 
     private static final String UI_TASK_TYPE = "ui.schedule";
     private static final String DEFAULT_CAPABILITY = "none";
-    private static final String LOCALIZATION_OWNERSHIP_LOCKED = "localization ownership is already locked";
 
     private final PermissionChecker permissionChecker;
     private final RuntimeScheduler scheduler;
@@ -32,8 +37,7 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
     private Optional<PaletteFilterVisibilitySink> visibilitySink;
     private EditorUiContributionAuthority contributionAuthority;
     private final Map<String, StoredContribution> contributions = new ConcurrentHashMap<>();
-    private PluginLocalization localization;
-    private boolean localizationLocked;
+    private final LocalizationBinding localizationBinding = new LocalizationBinding();
 
     public RuntimePaletteFilterRegistry(
             final PermissionChecker permissionChecker, final RuntimeScheduler scheduler, final String pluginId) {
@@ -102,26 +106,12 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
 
     /** Binds the localization context owned by this registry's contributing plugin. */
     public synchronized void bindLocalization(final PluginLocalization pluginLocalization) {
-        final PluginLocalization requested = Objects.requireNonNull(pluginLocalization, "pluginLocalization");
-        if (!localizationLocked) {
-            localization = requested;
-            localizationLocked = true;
-            return;
-        }
-        if (localization != requested) {
-            throw new IllegalStateException(LOCALIZATION_OWNERSHIP_LOCKED);
-        }
+        localizationBinding.bind(pluginLocalization);
     }
 
     /** Locks this registry to raw placeholder keys when no localization service is available. */
     public synchronized void lockWithoutLocalization() {
-        if (!localizationLocked) {
-            localizationLocked = true;
-            return;
-        }
-        if (localization != null) {
-            throw new IllegalStateException(LOCALIZATION_OWNERSHIP_LOCKED);
-        }
+        localizationBinding.lockWithoutLocalization();
     }
 
     @Override
@@ -160,7 +150,7 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
     }
 
     private PaletteFilterContribution resolvePlaceholder(final PaletteFilterContribution contribution) {
-        final PluginLocalization pluginLocalization = lockLocalizationForContribution();
+        final PluginLocalization pluginLocalization = localizationBinding.lockForContribution();
         if (pluginLocalization == null) {
             return contribution;
         }
@@ -169,11 +159,6 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
                 contribution.paletteId(),
                 pluginLocalization.text(Requirements.text(contribution.placeholderKey(), "placeholderKey")),
                 contribution.order());
-    }
-
-    private synchronized PluginLocalization lockLocalizationForContribution() {
-        localizationLocked = true;
-        return localization;
     }
 
     private void dispatchVisibilityUpdate(final PaletteFilterContribution contribution) {

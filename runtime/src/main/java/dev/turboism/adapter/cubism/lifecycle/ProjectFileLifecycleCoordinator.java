@@ -27,6 +27,7 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
     private final LifecycleCallbackExecutor callbacks;
     private final Object registrationLock = new Object();
     private volatile RuntimeEventBroker eventBroker;
+    private final ProjectDocumentLifecycleEvents documentEvents = new ProjectDocumentLifecycleEvents();
     private final CopyOnWriteArrayList<Consumer<ProjectFileOperation>> beforeListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<Consumer<ProjectFileOperationResult>> completionListeners =
             new CopyOnWriteArrayList<>();
@@ -49,6 +50,7 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             }
             eventBroker = value;
         }
+        documentEvents.attachEventBroker(value);
     }
 
     /**
@@ -154,6 +156,7 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
                 }
             }
         }
+        documentEvents.before(request);
         final RuntimeEventBroker broker = eventBroker;
         if (broker != null) {
             broker.publishRuntime(new ProjectFileLifecycleEvent.Before(request));
@@ -184,6 +187,10 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
                 // Runtime cleanup listeners fail open and must not block plugin callbacks.
             }
         }
+        if (completedSuccessfully) {
+            documentEvents.on(current.operation());
+        }
+        documentEvents.after(current.operation(), completedSuccessfully);
         final RuntimeEventBroker broker = eventBroker;
         if (broker != null) {
             if (completedSuccessfully) {

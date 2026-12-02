@@ -49,7 +49,7 @@ final class VerifiedProjectLifecycleHookInstaller implements AutoCloseable {
                 Objects.requireNonNull(editor, "editor"),
                 reviewed.hostVersion());
         final Set<String> targetClassNames = reviewed.bindings().stream()
-                .map(binding -> binding.ownerInternalName().replace('/', '.'))
+                .map(binding -> VerifiedHookInstallerSupport.toBinaryName(binding.ownerInternalName()))
                 .collect(Collectors.toUnmodifiableSet());
         this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targetClassNames)
                 .loadedClasses(loadedClasses)

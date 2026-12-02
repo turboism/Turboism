@@ -61,6 +61,55 @@ class AppearanceCoordinatorTest {
     }
 
     @Test
+    void successfulApplyPublishesBeforeOnAndAfterInOrder() {
+        RecordingProvider provider = new RecordingProvider();
+        RuntimeScheduler scheduler = scheduler();
+        RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        RuntimeEventBroker.Owner observer = broker.admit("plugin.phase-observer");
+        List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+        broker.subscribe(
+                observer.key(),
+                AppearanceChangedEvent.Before.class,
+                event -> phases.add("before:" + event.target().base()));
+        broker.subscribe(
+                observer.key(),
+                AppearanceChangedEvent.On.class,
+                event -> phases.add("on:" + event.current().base()));
+        broker.subscribe(
+                observer.key(),
+                AppearanceChangedEvent.After.class,
+                event -> phases.add("after:" + event.change().current().base()));
+        observer.activate();
+        AppearanceCoordinator coordinator = new AppearanceCoordinator(provider);
+        coordinator.attachEventBroker(broker);
+
+        coordinator.apply("plugin.one", 1, request("theme.one", 0));
+
+        awaitSize(phases, 3);
+        assertEquals(List.of("before:DARK", "on:DARK", "after:DARK"), phases);
+        scheduler.shutdown();
+    }
+
+    @Test
+    void rejectedApplyPublishesNoPhase() {
+        RecordingProvider provider = new RecordingProvider();
+        RuntimeScheduler scheduler = scheduler();
+        RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        RuntimeEventBroker.Owner observer = broker.admit("plugin.rejected-observer");
+        List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+        broker.subscribe(observer.key(), AppearanceChangedEvent.Before.class, event -> phases.add("before"));
+        observer.activate();
+        AppearanceCoordinator coordinator = new AppearanceCoordinator(provider);
+        coordinator.attachEventBroker(broker);
+
+        assertEquals(
+                AppearanceApplyResult.Outcome.REJECTED,
+                coordinator.apply("plugin.one", 1, request("stale", 5)).outcome());
+        assertEquals(List.of(), phases, "a rejected apply never announced a transition");
+        scheduler.shutdown();
+    }
+
+    @Test
     void rejectsRevisionAndForeignOwnerBeforeProviderMutation() {
         RecordingProvider provider = new RecordingProvider();
         AppearanceCoordinator coordinator = new AppearanceCoordinator(provider);

@@ -787,6 +787,61 @@ class AutoBackupCoordinatorTest {
 
     // ---- helpers ----
 
+    @Test
+    void backupNowPublishesBeforeThenDiscoveredArtifactsThenAfter() throws Exception {
+        FakeHost host = new FakeHost();
+        List<dev.turboism.sdk.event.TurboismEvent> phases = new CopyOnWriteArrayList<>();
+        AutoBackupCoordinator service = new AutoBackupCoordinator(
+                AutoBackupAdapter.connected(host.operations()),
+                ignored -> {},
+                Clock.systemUTC(),
+                60_000L,
+                reason -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                phases::add);
+
+        service.backupNow().toCompletableFuture().get(30, TimeUnit.SECONDS);
+
+        assertEquals(3, phases.size());
+        dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Before before =
+                (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Before) phases.get(0);
+        assertEquals(AutoBackupCoordinator.TRIGGER_BACKUP_NOW, before.trigger());
+        dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.On discovered =
+                (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.On) phases.get(1);
+        assertTrue(
+                discovered.discoveredArtifacts().get(0).fileName().startsWith("model_backup"),
+                "the discovered artifact must match the <name>_backup<ts>.cmo3 pattern");
+        dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.After after =
+                (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.After) phases.get(2);
+        assertEquals(1, after.completion().artifacts().size());
+        service.close();
+    }
+
+    @Test
+    void failingLifecycleObserverNeverChangesTheBackupResult() throws Exception {
+        FakeHost host = new FakeHost();
+        AutoBackupCoordinator service = new AutoBackupCoordinator(
+                AutoBackupAdapter.connected(host.operations()),
+                ignored -> {},
+                Clock.systemUTC(),
+                60_000L,
+                reason -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                event -> {
+                    throw new IllegalStateException("observer failed");
+                });
+
+        BackupRunResult result = service.backupNow().toCompletableFuture().get(30, TimeUnit.SECONDS);
+
+        assertEquals(1, result.artifacts().size());
+        assertTrue(result.artifacts().get(0).sizeBytes() > 0);
+        service.close();
+    }
+
     private AutoBackupCoordinator coordinator(final FakeHost host, final long timeout) {
         return coordinator(host.resolver(true), timeout);
     }

@@ -34,10 +34,31 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class GraalHostMain {
 
     static final int PROTOCOL_VERSION = 1;
-    private static final int MAX_MESSAGE_CHARS = 4 * 1024 * 1024;
-    private static final int MAX_SOURCE_CHARS = 384 * 1024;
+    /** Characters per kibibyte, used to state protocol limits in readable units. */
+    private static final int CHARS_PER_KIB = 1024;
+
+    private static final int MAX_MESSAGE_CHARS = 4 * CHARS_PER_KIB * CHARS_PER_KIB;
+    private static final int MAX_SOURCE_KIB = 384;
+    private static final int MAX_SOURCE_CHARS = MAX_SOURCE_KIB * CHARS_PER_KIB;
     private static final int EXECUTION_QUEUE_CAPACITY = 32;
     private static final Duration HOST_CALL_TIMEOUT = Duration.ofSeconds(30);
+    /** Largest accepted execution identifier, in characters. */
+    private static final int MAX_EXECUTION_ID_CHARS = 128;
+    /** Largest accepted host operation name, in characters. */
+    private static final int MAX_OPERATION_NAME_CHARS = 256;
+    /** Largest accepted host call payload, in characters. */
+    private static final int MAX_HOST_CALL_PAYLOAD_CHARS = 512 * CHARS_PER_KIB;
+    /** Largest accepted script argument count. */
+    private static final int MAX_ARGUMENT_COUNT = 64;
+
+    private static final int MAX_ARGUMENT_KEY_CHARS = 128;
+    private static final int MAX_ARGUMENT_VALUE_CHARS = 4096;
+    /** Largest failure detail copied into a protocol message, in characters. */
+    private static final int MAX_ERROR_DETAIL_CHARS = 1024;
+    /** Grace period that lets running executions stop during shutdown. */
+    private static final long SHUTDOWN_GRACE_SECONDS = 2L;
+
+    private static final String EXECUTION_THREAD_NAME = "turboism-graal-execution";
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final BoundedLineReader input;
@@ -78,7 +99,7 @@ public final class GraalHostMain {
                                 this.beforeExecution.run();
                                 runnable.run();
                             },
-                            "turboism-graal-execution");
+                            EXECUTION_THREAD_NAME);
                     thread.setDaemon(false);
                     return thread;
                 },
@@ -126,7 +147,7 @@ public final class GraalHostMain {
             active.clear();
             queuedExecutions.clear();
             executions.shutdownNow();
-            executions.awaitTermination(2, TimeUnit.SECONDS);
+            executions.awaitTermination(SHUTDOWN_GRACE_SECONDS, TimeUnit.SECONDS);
             hostCalls
                     .values()
                     .forEach(future ->
@@ -153,12 +174,17 @@ public final class GraalHostMain {
         final String executionId = text(message, "executionId");
         final String scriptId = text(message, "scriptId");
         final String source = text(message, "source");
-        if (executionId.isBlank() || executionId.length() > 128) {
+        if (executionId.isBlank() || executionId.length() > MAX_EXECUTION_ID_CHARS) {
             send(executionFailure(executionId, "FAILED", "INVALID_EXECUTION_ID", "Invalid execution id.", ""));
             return;
         }
         if (source.length() > MAX_SOURCE_CHARS) {
-            send(executionFailure(executionId, "FAILED", "SCRIPT_TOO_LARGE", "Script source exceeded 384 KiB.", ""));
+            send(executionFailure(
+                    executionId,
+                    "FAILED",
+                    "SCRIPT_TOO_LARGE",
+                    "Script source exceeded " + MAX_SOURCE_KIB + " KiB.",
+                    ""));
             return;
         }
         final Map<String, String> arguments;
@@ -236,10 +262,10 @@ public final class GraalHostMain {
 
     private String callHost(final String executionId, final String operation, final String payloadJson)
             throws Exception {
-        if (operation == null || operation.isBlank() || operation.length() > 256) {
+        if (operation == null || operation.isBlank() || operation.length() > MAX_OPERATION_NAME_CHARS) {
             throw new IllegalArgumentException("Invalid host operation");
         }
-        if (payloadJson == null || payloadJson.length() > 512 * 1024) {
+        if (payloadJson == null || payloadJson.length() > MAX_HOST_CALL_PAYLOAD_CHARS) {
             throw new IllegalArgumentException("Host call payload exceeded the size limit");
         }
         final ReflectiveGraalJsRuntime.ExecutionControl control = active.get(executionId);
@@ -422,8 +448,9 @@ public final class GraalHostMain {
         if (node == null || node.isMissingNode() || node.isNull()) {
             return Map.of();
         }
-        if (!node.isObject() || node.size() > 64) {
-            throw new IllegalArgumentException("Script arguments must be an object with at most 64 entries.");
+        if (!node.isObject() || node.size() > MAX_ARGUMENT_COUNT) {
+            throw new IllegalArgumentException(
+                    "Script arguments must be an object with at most " + MAX_ARGUMENT_COUNT + " entries.");
         }
         final Map<String, String> result = new HashMap<>();
         node.fields().forEachRemaining(entry -> {
@@ -432,7 +459,7 @@ public final class GraalHostMain {
             }
             final String key = entry.getKey();
             final String value = entry.getValue().textValue();
-            if (key.isBlank() || key.length() > 128 || value.length() > 4096) {
+            if (key.isBlank() || key.length() > MAX_ARGUMENT_KEY_CHARS || value.length() > MAX_ARGUMENT_VALUE_CHARS) {
                 throw new IllegalArgumentException("Script argument exceeded the size limit.");
             }
             result.put(key, value);
@@ -456,7 +483,9 @@ public final class GraalHostMain {
         }
         final String normalized =
                 failure.getMessage().replace('\r', ' ').replace('\n', ' ').trim();
-        return normalized.length() <= 1024 ? normalized : normalized.substring(0, 1024);
+        return normalized.length() <= MAX_ERROR_DETAIL_CHARS
+                ? normalized
+                : normalized.substring(0, MAX_ERROR_DETAIL_CHARS);
     }
 
     static final class ExecutionCancelledException extends Exception {

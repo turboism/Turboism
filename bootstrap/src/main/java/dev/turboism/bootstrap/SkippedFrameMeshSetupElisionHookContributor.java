@@ -45,7 +45,7 @@ final class SkippedFrameMeshSetupElisionHookContributor extends NativeOptimizati
         final InstallContext context = InstallContext.of(environment);
         if (!VerifiedSkippedFrameMeshSetupElisionInstaller.admitted(context)) {
             debug(environment, id() + " installation=NOT_ADMITTED");
-            return refused("host-not-supported-or-hook-disabled");
+            return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
         final VerifiedSkippedFrameMeshSetupElisionInstaller installer =
                 new VerifiedSkippedFrameMeshSetupElisionInstaller(context);

@@ -14,8 +14,8 @@ import javax.swing.JCheckBox;
 import javax.swing.SwingUtilities;
 
 /**
- * Injects the 「编辑」 edit checkbox into the host's native external-application integration
- * settings dialog (spec 051, Phase 1 skeleton).
+ * Injects the edit checkbox into the host's native external-application integration
+ * settings dialog.
  *
  * <p>The dialog is the Kotlin object singleton {@code com.live2d.cubism.doc.webSocket.y}
  * (the semantic {@code CExternalAppSettingDialog} role; that class name does not exist on
@@ -30,10 +30,11 @@ import javax.swing.SwingUtilities;
  * window (evidence: {@code y.b(owner)} disposes the cached {@code window.m} and re-parents
  * the static controls into a fresh {@code CHBox}). {@link #ensureInjected()} therefore
  * locates the row by {@code remoteJCheckBox.getParent()} on every call, treats a same-parent
- * injected checkbox as already installed, and re-adds after rebuilds. Phase 2 automates the
- * call: {@link VerifiedEditToggleHookInstaller} instruments the return of {@code y.b(owner)}
- * — the seam chosen over the {@code y.a} show entry because the modal show blocks until the
- * dialog closes — so the checkbox is (re)installed on the EDT before every open.</p>
+ * injected checkbox as already installed, and re-adds after rebuilds.
+ * {@link VerifiedEditToggleHookInstaller} automates the call: it instruments the return of
+ * {@code y.b(owner)} — the seam chosen over the {@code y.a} show entry because the modal show
+ * blocks until the dialog closes — so the checkbox is (re)installed on the EDT before every
+ * open.</p>
  *
  * <p>Admission is fail-closed: {@link #fromVerifiedResolver} requires an exact reviewed
  * version and the complete capability/alias set from
@@ -45,7 +46,7 @@ import javax.swing.SwingUtilities;
  *
  * <p>The injected component is a plain {@link JCheckBox} whose
  * {@link java.awt.event.ItemListener} forwards the selection into {@link EditToggleState};
- * {@link EditToggleApprovalGate} answers the 050 protocol bridge's approval queries from that
+ * {@link EditToggleApprovalGate} answers the protocol bridge's approval queries from that
  * state (live-state semantics — no prompt, instant flip), and
  * {@link EditToggleConfigStore} persists it under the host-domain UUConfig key
  * {@code CExternalAppSettingDialog.EditEnabled}. No native control, close, or persistence
@@ -57,8 +58,8 @@ public final class NativeEditToggleInjector {
     public static final String ENABLED_PROPERTY = "dev.turboism.integration.edit-toggle.enabled";
 
     /**
-     * Label shown by the injected checkbox — the 5.4 row's edit toggle text. Phase-2
-     * decision (evidence §12.4): no standalone edit key exists in the artifacts'
+     * Label shown by the injected checkbox — the 5.4 row's edit toggle text. Evidence §12.4
+     * records the decision: no standalone edit key exists in the artifacts'
      * {@code res/i18n/I18N_cubism3*} catalogs — every CUB3 key with edit semantics is a
      * compound label — so the label stays hardcoded rather than resolving through the
      * {@code b/c.a} localization chain.

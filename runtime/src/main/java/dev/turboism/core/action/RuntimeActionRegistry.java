@@ -4,6 +4,7 @@ import dev.turboism.core.diagnostics.StartupReport;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.contract.PluginTask;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionInvocationEvent;
@@ -98,7 +99,11 @@ public final class RuntimeActionRegistry implements ActionRegistry {
      * Executes the action registered under {@code id} asynchronously.
      *
      * <p>If no action is registered for the ID, a diagnostic warning is
-     * emitted and the call returns without scheduling work.
+     * emitted and the call returns without scheduling work. An accepted
+     * invocation publishes {@code Before} before the handler is queued,
+     * {@code On} when the handler actually starts, and {@code After} once it
+     * settles — so an observer sees the acceptance decision and the settled
+     * outcome as separate facts.
      */
     public void execute(String id, ActionContext context) {
         String key = Requirements.text(id, "id");
@@ -111,18 +116,65 @@ public final class RuntimeActionRegistry implements ActionRegistry {
             return;
         }
 
+        final ActionInvocationEvent invocation = invocationOf(key, context);
+        final Action handler = registered.action();
         PluginTask task = new PluginTask("action.handle", ownerPluginId, "action:" + key, "none");
-        final boolean accepted = scheduler.dispatchAction(
-                task, () -> registered.action().handler().accept(context), () -> {});
-        final RuntimeEventBroker broker = eventBroker;
-        if (accepted && broker != null) {
-            broker.publishRuntime(new ActionInvocationEvent(
-                    ownerPluginId,
-                    key,
-                    context.uiEvent(),
-                    context.contextMenuSelection().isPresent(),
-                    context.panelTabSelection().isPresent()));
+        scheduler.dispatchAction(task, () -> runHandler(invocation, handler, context), () -> {});
+    }
+
+    /**
+     * Runs one accepted handler and publishes the accepted, started and settled states.
+     *
+     * <p>Every phase is published from this lane so the order is deterministic: an invoker-thread
+     * publication would race the handler start. A dispatch the scheduler refused never reaches this
+     * method, so no phase is published for an invocation that never ran.</p>
+     */
+    private void runHandler(final ActionInvocationEvent invocation, final Action handler, final ActionContext context) {
+        publishRuntime(new ActionInvocationEvent.Before(invocation));
+        publishRuntime(invocation);
+        publishRuntime(new ActionInvocationEvent.On(invocation));
+        final long startedNanos = System.nanoTime();
+        try {
+            handler.handler().accept(context);
+            publish(invocation, true, System.nanoTime() - startedNanos, java.util.Optional.empty());
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            publish(
+                    invocation,
+                    false,
+                    System.nanoTime() - startedNanos,
+                    java.util.Optional.of(failure.getClass().getName()));
+            throw failure;
         }
+    }
+
+    private void publish(
+            final ActionInvocationEvent invocation,
+            final boolean succeeded,
+            final long durationNanos,
+            final java.util.Optional<String> failureType) {
+        publishRuntime(new ActionInvocationEvent.After(invocation, succeeded, durationNanos, failureType));
+    }
+
+    private void publishRuntime(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker != null) {
+            try {
+                broker.publishRuntime(event);
+            } catch (RuntimeException | Error failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                // Observation publication never changes whether the action ran.
+            }
+        }
+    }
+
+    private ActionInvocationEvent invocationOf(final String key, final ActionContext context) {
+        return new ActionInvocationEvent(
+                ownerPluginId,
+                key,
+                context.uiEvent(),
+                context.contextMenuSelection().isPresent(),
+                context.panelTabSelection().isPresent());
     }
 
     /**

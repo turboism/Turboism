@@ -146,8 +146,9 @@ final class PremainLifecycleHookSession implements AutoCloseable {
             FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException(labels.targetEnumerationFailedCode(), failure);
         }
-        final List<String> targetNames =
-                targetInternalNames.stream().map(name -> name.replace('/', '.')).toList();
+        final List<String> targetNames = targetInternalNames.stream()
+                .map(name -> VerifiedHookInstallerSupport.toBinaryName(name))
+                .toList();
         final var seen = new HashSet<String>();
         final List<Class<?>> exact = new ArrayList<>();
         for (final Class<?> type : loaded) {

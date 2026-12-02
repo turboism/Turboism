@@ -50,7 +50,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     static final int EXPECTED_OWNERS = 3;
 
     private static final String FEATURE_NAME = "matrix scratch";
-    private static final String PRODUCT_CLASS = MatrixScratchTarget.PRODUCT_OWNER.replace('/', '.');
+    private static final String PRODUCT_CLASS =
+            VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTarget.PRODUCT_OWNER);
     private static final String PRODUCT_METHOD = MatrixScratchTarget.PRODUCT_METHOD;
     private static final String GET_LOCAL_TO_PARENT = "getLocalToParentMatrix";
     private static final String GET_ENTITY = "getEntity";
@@ -84,7 +85,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     private final ClassFileTransformer dependencyGuard;
     private Properties properties;
     private boolean closed;
-    private VerifiedInstall<ReviewedHostContract.Bound<String>> hook;
+    private final VerifiedHookHandle<ReviewedHostContract.Bound<String>> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(VerifiedInstall.refusedMessage("matrix scratch")));
 
     private record Body(String name, String descriptor, List<String> shape) {}
 
@@ -107,19 +109,25 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         if (context.jvmFeature() < 17 || !instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException("matrix scratch requires JVM17+ retransformation");
         }
-        target = Class.forName(MatrixScratchTransformer.OWNER.replace('/', '.'), false, loader);
-        Class<?> matrix = Class.forName(MatrixScratchTransformer.MATRIX.replace('/', '.'), false, loader);
+        target =
+                Class.forName(VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTransformer.OWNER), false, loader);
+        Class<?> matrix = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTransformer.MATRIX), false, loader);
         Class<?> product = Class.forName(PRODUCT_CLASS, false, loader);
-        Class<?> meshRenderer =
-                Class.forName(RenderMatrixTransformer.MESH_RENDERER_OWNER.replace('/', '.'), false, loader);
-        Class<?> lineRenderer =
-                Class.forName(RenderMatrixTransformer.LINE_RENDERER_OWNER.replace('/', '.'), false, loader);
-        Class<?> meshContainer =
-                Class.forName(RenderMatrixTransformer.MESH_CONTAINER_OWNER.replace('/', '.'), false, loader);
-        Class<?> mesh = Class.forName(RenderMatrixTransformer.MESH_OWNER.replace('/', '.'), false, loader);
-        Class<?> camera = Class.forName(RenderMatrixTransformer.CAMERA_OWNER.replace('/', '.'), false, loader);
-        Class<?> material = Class.forName(RenderMatrixTransformer.MATERIAL_OWNER.replace('/', '.'), false, loader);
-        Class<?> shader = Class.forName(RenderMatrixTransformer.SHADER_OWNER.replace('/', '.'), false, loader);
+        Class<?> meshRenderer = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_RENDERER_OWNER), false, loader);
+        Class<?> lineRenderer = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.LINE_RENDERER_OWNER), false, loader);
+        Class<?> meshContainer = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_CONTAINER_OWNER), false, loader);
+        Class<?> mesh = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_OWNER), false, loader);
+        Class<?> camera = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.CAMERA_OWNER), false, loader);
+        Class<?> material = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MATERIAL_OWNER), false, loader);
+        Class<?> shader = Class.forName(
+                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.SHADER_OWNER), false, loader);
         if (!Modifier.isFinal(shader.getModifiers())) {
             throw new IllegalStateException("GShader must be final for non-escaping render scratch");
         }
@@ -413,22 +421,16 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
      */
     synchronized void install() throws Exception {
         if (closed) throw new IllegalStateException("matrix installer is closed");
-        if (hook != null) return;
-        if (!(VerifiedInstall.bind(spec(), context)
-                instanceof VerifiedInstall.Attempt.Installed<ReviewedHostContract.Bound<String>> installed)) {
-            throw new IllegalStateException("matrix scratch refused: host-not-supported-or-hook-disabled");
-        }
-        hook = installed.hook();
-        hook.weave();
+        handle.installOnceWoven(() -> VerifiedInstall.bind(spec(), context));
     }
 
     @Override
     public synchronized void close() {
         closed = true;
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

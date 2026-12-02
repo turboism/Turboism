@@ -14,8 +14,8 @@ import java.util.ArrayList;
 import java.util.Objects;
 
 /**
- * Parameter-structure family routed through the session's verified member surface
- * (spec 046, T3): {@code GetParameterStructure}, {@code AddParameter},
+ * Parameter-structure family routed through the session's verified member surface:
+ * {@code GetParameterStructure}, {@code AddParameter},
  * {@code AddParameterGroup}, {@code EditParameter}, {@code EditParameterGroup},
  * {@code DeleteParameter}, {@code DeleteParameterGroup}, {@code MoveParameter}, and
  * {@code MoveParameterGroup}.

@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Host-domain persistence for the native 「编辑」 edit-checkbox state (spec 051, Phase 2).
+ * Host-domain persistence for the native edit-checkbox state.
  *
  * <p>Persistence decision (recorded in {@code host-evidence/native-edit-toggle/
  * native-toggle-internals.md} §12.2): the toggle rides the host's own

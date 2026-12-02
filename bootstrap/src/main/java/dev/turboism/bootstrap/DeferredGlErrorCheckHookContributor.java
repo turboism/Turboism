@@ -51,7 +51,7 @@ final class DeferredGlErrorCheckHookContributor extends NativeOptimizationHookCo
             final InstallContext context = InstallContext.of(environment);
             if (!VerifiedDeferredGlErrorCheckInstaller.admitted(context)) {
                 warnInactive(environment, "admission-refused");
-                return refused("host-not-supported-or-hook-disabled");
+                return refused(VerifiedInstall.ADMISSION_REFUSED);
             }
             final VerifiedDeferredGlErrorCheckInstaller installer =
                     new VerifiedDeferredGlErrorCheckInstaller(context, standalone);

@@ -78,7 +78,9 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
 
     private final boolean seamComposed;
     private boolean closed;
-    private VerifiedInstall<ReviewedHostContract.Bound<Map<UniformLocationLifecycleTransformer.Role, String>>> hook;
+    private final VerifiedHookHandle<ReviewedHostContract.Bound<Map<UniformLocationLifecycleTransformer.Role, String>>>
+            handle = new VerifiedHookHandle<>(
+                    () -> new IllegalStateException(VerifiedInstall.refusedMessage("uniform cache")));
 
     VerifiedUniformLocationInstaller(final InstallContext context) throws Exception {
         this.context = context;
@@ -105,7 +107,8 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
             final JarFile cubism = cubismHandle.jar();
             final JarFile jogl = joglHandle.jar();
             verifyMutationInventory(jogl);
-            Class<?> shader = Class.forName(UniformLocationCallSiteTransformer.OWNER.replace('/', '.'), false, loader);
+            Class<?> shader = Class.forName(
+                    VerifiedHookInstallerSupport.toBinaryName(UniformLocationCallSiteTransformer.OWNER), false, loader);
             VerifiedHookInstallerSupport.attestClassSource(
                     shader, loader, artifact, "uniform dependency loader/source mismatch: " + shader.getName());
             byte[] before = VerifiedHookInstallerSupport.captureLoadedBytes(
@@ -136,8 +139,8 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
             }
             targets.add(WeaveTarget.single(shader, query, EXPECTED_MATCHES, query::matches, query::failure));
             for (var role : UniformLocationLifecycleTransformer.Role.values()) {
-                Class<?> type =
-                        Class.forName(role.ownerForVersion(editorVersion).replace('/', '.'), false, loader);
+                Class<?> type = Class.forName(
+                        VerifiedHookInstallerSupport.toBinaryName(role.ownerForVersion(editorVersion)), false, loader);
                 Path source = role.programMutations() ? joglArtifact : artifact;
                 ClassLoader ownerLoader = role.programMutations() ? type.getClassLoader() : loader;
                 VerifiedHookInstallerSupport.attestClassSource(
@@ -373,25 +376,16 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
      */
     synchronized void install() throws Exception {
         if (closed) throw new IllegalStateException("uniform installer is closed");
-        if (hook != null) return;
-        if (!(VerifiedInstall.bind(spec(), context)
-                instanceof
-                VerifiedInstall.Attempt.Installed<
-                                ReviewedHostContract.Bound<Map<UniformLocationLifecycleTransformer.Role, String>>>
-                        installed)) {
-            throw new IllegalStateException("uniform cache refused: host-not-supported-or-hook-disabled");
-        }
-        hook = installed.hook();
-        hook.weave();
+        handle.installOnceWoven(() -> VerifiedInstall.bind(spec(), context));
     }
 
     @Override
     public synchronized void close() {
         closed = true;
-        if (hook != null) hook.close();
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

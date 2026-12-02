@@ -107,12 +107,14 @@ public final class AppearanceCoordinator implements AutoCloseable {
                 activeOwner = requester;
             }
             try {
+                publishPhase(new AppearanceChangedEvent.Before(previous, plannedStatus(request, previous)));
                 final AppearanceHostProvider.ApplyOutcome outcome = provider.apply(request);
                 status = appliedStatus(
                         request,
                         previous.revision() + (outcome == AppearanceHostProvider.ApplyOutcome.APPLIED ? 1 : 0));
                 if (outcome == AppearanceHostProvider.ApplyOutcome.APPLIED) {
-                    publish(new AppearanceChangedEvent(previous, status, pluginId));
+                    publishPhase(new AppearanceChangedEvent.On(status));
+                    publishChanged(new AppearanceChangedEvent(previous, status, pluginId));
                     return applyResult(AppearanceApplyResult.Outcome.APPLIED, null);
                 }
                 return applyResult(AppearanceApplyResult.Outcome.NO_CHANGE, null);
@@ -154,12 +156,14 @@ public final class AppearanceCoordinator implements AutoCloseable {
             }
             final AppearanceStatus previous = status;
             try {
+                publishPhase(new AppearanceChangedEvent.Before(previous, hostTarget(previous)));
                 provider.restore(restorePoint);
                 status = provider.readStatus();
                 activeOwner = null;
                 restorePoint = null;
                 if (!status.equals(previous)) {
-                    publish(new AppearanceChangedEvent(previous, status, pluginId));
+                    publishPhase(new AppearanceChangedEvent.On(status));
+                    publishChanged(new AppearanceChangedEvent(previous, status, pluginId));
                 }
                 return restoreResult(AppearanceRestoreResult.Outcome.RESTORED, null);
             } catch (RuntimeException restoreFailure) {
@@ -202,11 +206,38 @@ public final class AppearanceCoordinator implements AutoCloseable {
         }
     }
 
-    private void publish(final AppearanceChangedEvent event) {
+    private void publishChanged(final AppearanceChangedEvent event) {
+        publishPhase(event);
+        publishPhase(new AppearanceChangedEvent.After(event));
+    }
+
+    /** Publishes one observation without letting the event bus change the host outcome. */
+    private void publishPhase(final dev.turboism.sdk.event.TurboismEvent event) {
         final RuntimeEventBroker broker = eventBroker;
-        if (broker != null) {
-            broker.publishRuntime(event);
+        if (broker == null) {
+            return;
         }
+        try {
+            broker.publishRuntime(event);
+        } catch (RuntimeException | Error failure) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    /** Builds the status the pending apply is expected to install, so Before and On agree. */
+    private AppearanceStatus plannedStatus(final AppearanceRequest request, final AppearanceStatus previous) {
+        return appliedStatus(request, previous.revision() + 1L);
+    }
+
+    /** Builds the host-owned baseline status a restore is expected to return to. */
+    private AppearanceStatus hostTarget(final AppearanceStatus previous) {
+        return new AppearanceStatus(
+                previous.availability(),
+                AppearanceStatus.Source.NATIVE,
+                Optional.empty(),
+                previous.base(),
+                previous.revision() + 1L,
+                Optional.empty());
     }
 
     private AppearanceStatus appliedStatus(final AppearanceRequest request, final long revision) {

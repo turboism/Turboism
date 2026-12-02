@@ -683,12 +683,6 @@ public final class CoreShell implements ShellHandle {
         }
     }
 
-    private void openUpdatePage() {
-        if (!windows.openUpdateDownloadPage()) {
-            logger.warn("Update download page could not be opened");
-        }
-    }
-
     private String format(final String key, final String fallback, final Object... arguments) {
         try {
             final String value = localization(context).format(key, arguments);

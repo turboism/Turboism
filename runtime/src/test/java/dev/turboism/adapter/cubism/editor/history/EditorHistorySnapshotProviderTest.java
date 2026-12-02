@@ -259,6 +259,52 @@ class EditorHistorySnapshotProviderTest {
     }
 
     @Test
+    void moveToPublishesOrderedHistoryLifecycleStates() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final Manager manager = new Manager();
+            manager.entries.add(new Entry("First", true));
+            manager.entries.add(new Entry("Second", true));
+            manager.entries.add(new Entry("Third", true));
+            manager.position = 3;
+            Host.document = new Document(manager);
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("history-observer");
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before.class,
+                    event -> phases.add("before:" + event.kind() + ":"
+                            + event.targetPosition().orElse(-1)));
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class,
+                    event -> phases.add("on:" + event.kind() + ":" + event.position() + "/" + event.entryCount()));
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class,
+                    event -> phases.add("after:" + event.kind() + ":" + event.succeeded()));
+            observer.activate();
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(() -> Optional.of(resolver()), () -> 7);
+            provider.attachEventBroker(broker);
+            final HistorySnapshot before = provider.snapshot();
+
+            final HistoryMoveResult result = provider.moveTo(before, 1);
+
+            assertEquals(HistoryMoveResult.Outcome.MOVED, result.outcome());
+            final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+            while (phases.size() < 3 && System.nanoTime() < deadline) {
+                Thread.sleep(10L);
+            }
+            assertEquals(List.of("before:MOVE_TO:1", "on:MOVE_TO:1/3", "after:MOVE_TO:true"), phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void bindingIdentityRejectsDocumentAndManagerFocusDrift() {
         final Manager firstManager = managerAt(1);
         final Document firstDocument = new Document(firstManager);

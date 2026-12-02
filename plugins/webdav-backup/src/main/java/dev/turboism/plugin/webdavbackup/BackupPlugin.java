@@ -6,12 +6,15 @@ import dev.turboism.plugin.webdavbackup.application.WebDavSettingsDialog;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavSyncTarget;
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
+import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
 import dev.turboism.sdk.cubism.hook.ModelFileHooks;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.AbstractTurboismPlugin;
@@ -539,6 +542,75 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             requireContext()
                     .logger()
                     .info("BACKUP_COMPLETED artifacts=" + event.artifacts().size());
+        }
+    }
+
+    /**
+     * Uploads the artifacts the runtime coordinator discovered for one backup pass.
+     *
+     * <p>The runtime publishes this as soon as the pass produced artifacts, so the plugin no longer
+     * waits for the next blind directory scan. Artifacts the plugin already uploaded are skipped by
+     * {@link #scannedArtifacts}, so an overlapping scan cannot upload one artifact twice.</p>
+     */
+    @SubscribeEvent
+    public void onBackupLifecycle(final BackupLifecycleEvent event) {
+        if (!enabled || !(event instanceof BackupLifecycleEvent.On discovered)) {
+            return;
+        }
+        final List<BackupArtifactHandle> handles = currentArtifactHandles();
+        if (handles.isEmpty()) {
+            return;
+        }
+        final List<BackupArtifactHandle> fresh = handles.stream()
+                .filter(handle -> scannedArtifacts.add(
+                        handle.artifact().fileName() + ":" + handle.artifact().sizeBytes()))
+                .sorted(java.util.Comparator.comparing(
+                        handle -> handle.artifact().fileName()))
+                .toList();
+        if (fresh.isEmpty()) {
+            return;
+        }
+        submitUpload(requireContext(), fresh);
+    }
+
+    /**
+     * Records the config document one write changed, so the plugin can re-read its endpoint when
+     * another writer altered the same document.
+     */
+    @SubscribeEvent
+    public void onPluginConfigChanged(final PluginConfigChangedEvent event) {
+        if (!(event instanceof PluginConfigChangedEvent.After after) || !after.succeeded()) {
+            return;
+        }
+        if (!WebDavSettingsBinding.CONFIG_PATH.equals(after.documentPath())) {
+            return;
+        }
+        refreshTarget();
+    }
+
+    /**
+     * Reports whether a pre-write veto applies to this plugin's endpoint document.
+     *
+     * <p>The guard keeps the cancellable contract visible to this consumer: a veto from any
+     * observer of {@link PluginConfigChangedEvent.Before} prevents the endpoint write.</p>
+     */
+    static boolean isCancelledWrite(final CancellableEvent pendingWrite) {
+        return Objects.requireNonNull(pendingWrite, "pendingWrite").isCancelled();
+    }
+
+    /** Reads the artifacts the runtime currently exposes through the auto-backup service. */
+    private List<BackupArtifactHandle> currentArtifactHandles() {
+        final PluginContext current = currentContext();
+        if (current == null) {
+            return List.of();
+        }
+        try {
+            return current.services().require(EditorAutoBackupService.class).artifacts();
+        } catch (RuntimeException unavailable) {
+            current.logger()
+                    .warn("WEBDAV_ARTIFACTS_UNAVAILABLE reason="
+                            + unavailable.getClass().getSimpleName());
+            return List.of();
         }
     }
 

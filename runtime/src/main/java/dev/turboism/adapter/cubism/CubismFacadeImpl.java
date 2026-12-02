@@ -393,7 +393,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     /**
      * Full production construction seam including history, authoring transactions, and the
-     * external-application editing-session service (spec 046, T2).
+     * external-application editing-session service.
      */
     public CubismFacadeImpl(
             final HostSnapshotSource source,

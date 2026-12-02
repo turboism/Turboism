@@ -103,6 +103,45 @@ final class RecentPreviewPluginLifecycleTest {
     }
 
     @Test
+    void documentSwitchSchedulesAnIdleSafeCaptureOfTheActiveDocument() {
+        final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
+        final List<RecentPreviewRenderer> renderers = new ArrayList<>();
+        final int[] captures = {0};
+        final AtomicInteger refreshes = new AtomicInteger();
+        final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
+
+        plugin.init(context(file, renderers, captures, refreshes, List.of()));
+        plugin.enable();
+
+        plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                true,
+                Optional.of("content-1"),
+                Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+
+        assertTrue(plugin.hasPendingDeferredCapture(), "a document switch must arm the idle-safe capture");
+        plugin.shutdown();
+    }
+
+    @Test
+    void failedDocumentLifecycleNeverArmsACapture() {
+        final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
+        final List<RecentPreviewRenderer> renderers = new ArrayList<>();
+        final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
+        plugin.init(context(file, renderers, new int[] {0}, new AtomicInteger(), List.of()));
+        plugin.enable();
+
+        plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.CLOSE,
+                false,
+                Optional.of("content-1"),
+                Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+
+        assertFalse(plugin.hasPendingDeferredCapture());
+        plugin.shutdown();
+    }
+
+    @Test
     void requestReplayPublishesPreviouslyCapturedPreviewsForLateSubscribers() {
         final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
         final List<RecentPreviewRenderer> renderers = new ArrayList<>();

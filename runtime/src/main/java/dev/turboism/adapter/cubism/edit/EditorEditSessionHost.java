@@ -7,7 +7,7 @@ import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import java.util.Optional;
 
 /**
- * Native boundary for one external-application edit session (spec 046, T2).
+ * Native boundary for one external-application edit session.
  *
  * <p>The production implementation resolves every member through the verified member resolver;
  * session admission additionally requires the declared {@code cubism.editor-model.edit.session.*}
@@ -57,7 +57,7 @@ public interface EditorEditSessionHost {
      *
      * <p>OPEN: the meaning of the first argument is inferred from the 5.4 alpha2 port and from
      * the existing {@code VerifiedEditorAuthoringTransactionHost} usage ({@code true} = abort).
-     * Direct host evidence is deferred to T7; this member must not be described as verified.</p>
+     * Direct host evidence is absent; this member must not be described as verified.</p>
      */
     void endEdit(EditorAuthoringTransactionCoordinator.Binding binding, Object edit, boolean cancel);
 
@@ -130,7 +130,7 @@ public interface EditorEditSessionHost {
 
     /**
      * Opens the session-scoped verified member surface the operation families orchestrate
-     * through (spec 046, T3). The returned accessor is bound to this exact binding: every member
+     * through. The returned accessor is bound to this exact binding: every member
      * call re-validates staleness on the verified host, and every alias it invokes is resolved
      * through the verified member resolver. The default is fail-closed — hosts that cannot
      * supply a verified surface report typed unavailability instead of an accessor.

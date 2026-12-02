@@ -25,8 +25,7 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
     static final int EXPECTED_OWNERS = 4;
 
     private static final String FEATURE_NAME = "parameter row repaint";
-    private static final String SITES_PREFIX = "sites=";
-    private static final String REFUSED_MESSAGE = "parameter row repaint refused: host-not-supported-or-hook-disabled";
+    private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("parameter row repaint");
 
     static final WeaveSpec<ParameterRowRepaintTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
@@ -41,7 +40,8 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<ParameterRowRepaintTarget> hook;
+    private final VerifiedHookHandle<ParameterRowRepaintTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
 
     VerifiedParameterRowRepaintInstaller(final InstallContext context) {
         this.context = context;
@@ -96,7 +96,7 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
                 targets.get(0).transformer(ParameterRowRepaintTransformer.class);
         final int sites = transformer.sites();
         final int expected = transformer.expectedTotalSites();
-        return sites == expected ? null : SITES_PREFIX + sites + "/" + expected;
+        return sites == expected ? null : VerifiedInstall.SITES_PREFIX + sites + "/" + expected;
     }
 
     /**
@@ -110,14 +110,7 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedParameterRowRepaintInstaller::resolve);
     }
 
     @Override
@@ -127,24 +120,15 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<ParameterRowRepaintTarget> installed)) {
-            throw new IllegalStateException(REFUSED_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 }

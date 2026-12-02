@@ -1,0 +1,64 @@
+package dev.turboism.adapter.cubism.textureatlas;
+
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Publishes {@link TextureAtlasLifecycleEvent} states for one texture-atlas producer.
+ *
+ * <p>A producer that receives no broker publishes nothing, so unit-level layout services stay usable
+ * without a session event bus. Publication failures are contained: the atlas operation's own result
+ * never depends on an observer.</p>
+ */
+public final class TextureAtlasLifecycleEvents {
+
+    private volatile RuntimeEventBroker eventBroker;
+
+    /** Attaches the session broker used for runtime-owned texture-atlas observations. */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
+        synchronized (this) {
+            if (eventBroker != null && eventBroker != value) {
+                throw new IllegalStateException("Texture-atlas lifecycle events already belong to another broker.");
+            }
+            eventBroker = value;
+        }
+    }
+
+    /** Announces that one texture-atlas operation is starting. */
+    public void before(final TextureAtlasLifecycleEvent.Operation operation, final Optional<String> algorithmId) {
+        publish(new TextureAtlasLifecycleEvent.Before(
+                Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(algorithmId, "algorithmId")));
+    }
+
+    /** Announces that one texture-atlas operation took effect. */
+    public void on(final TextureAtlasLifecycleEvent.Operation operation) {
+        publish(new TextureAtlasLifecycleEvent.On(Objects.requireNonNull(operation, "operation")));
+    }
+
+    /** Announces that one texture-atlas operation settled. */
+    public void after(
+            final TextureAtlasLifecycleEvent.Operation operation,
+            final boolean succeeded,
+            final Optional<String> algorithmId) {
+        publish(new TextureAtlasLifecycleEvent.After(
+                Objects.requireNonNull(operation, "operation"),
+                succeeded,
+                Objects.requireNonNull(algorithmId, "algorithmId")));
+    }
+
+    private void publish(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntime(event);
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+}

@@ -1584,16 +1584,6 @@ final class CoreWindows implements AutoCloseable {
                 }));
     }
 
-    private void openPluginMarketFromDialog() {
-        if (!openPluginMarketPage()) {
-            CoreDialogs.message(pluginsDialog, text("common.turboism"), text("plugins.details.open-failed"));
-        }
-    }
-
-    boolean openUpdateDownloadPage() {
-        return openUpdateHttpLink(UPDATE_DOWNLOAD_PAGE);
-    }
-
     boolean openPluginMarketPage() {
         return openUpdateHttpLink(PLUGIN_MARKET_PAGE);
     }

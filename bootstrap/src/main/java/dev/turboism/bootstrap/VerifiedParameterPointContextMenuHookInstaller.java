@@ -33,7 +33,8 @@ final class VerifiedParameterPointContextMenuHookInstaller implements AutoClosea
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(contextDescriptor, "contextDescriptor");
         Objects.requireNonNull(loader, "loader");
-        this.session = HookInstallSession.builder(instrumentation, loader, Set.of(owner.replace('/', '.')))
+        this.session = HookInstallSession.builder(
+                        instrumentation, loader, Set.of(VerifiedHookInstallerSupport.toBinaryName(owner)))
                 .loadedClasses(loadedClasses)
                 .transformerFactory(() -> List.of(
                         new ParameterPointContextMenuNativeMethodTransformer(

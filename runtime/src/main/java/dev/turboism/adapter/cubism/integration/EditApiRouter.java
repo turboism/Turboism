@@ -156,10 +156,10 @@ final class EditApiRouter {
      */
     private void requireApproval(final EditConnectionState state, final EditConnectionInfo info) throws EditApiFailure {
         if (env.approvalGate().isLiveState()) {
-            // 051: the native 「编辑」 checkbox is a mutable global state — every gated
-            // request resolves against it live, so a flip takes effect on the next call in
-            // both directions. The per-connection latch below belongs to the one-shot
-            // prompt decision and does not apply here.
+            // The native edit checkbox is a mutable global state — every gated request
+            // resolves against it live, so a flip takes effect on the next call in both
+            // directions. The per-connection latch below belongs to the one-shot prompt
+            // decision and does not apply here.
             final boolean live;
             try {
                 live = env.approvalGate().requestApproval(info);

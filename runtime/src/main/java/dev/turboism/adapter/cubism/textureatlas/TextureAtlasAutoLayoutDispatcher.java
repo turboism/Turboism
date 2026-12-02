@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyResult;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlanner;
@@ -32,14 +33,29 @@ public final class TextureAtlasAutoLayoutDispatcher {
     private final RuntimeTextureAtlasLayoutAlgorithmRegistry algorithms;
     private final TextureAtlasAutoLayoutSelection selection;
     private final TextureAtlasLayoutService layouts;
+    private final TextureAtlasLifecycleEvents lifecycleEvents;
 
     public TextureAtlasAutoLayoutDispatcher(
             final RuntimeTextureAtlasLayoutAlgorithmRegistry algorithms,
             final TextureAtlasAutoLayoutSelection selection,
             final TextureAtlasLayoutService layouts) {
+        this(algorithms, selection, layouts, new TextureAtlasLifecycleEvents());
+    }
+
+    public TextureAtlasAutoLayoutDispatcher(
+            final RuntimeTextureAtlasLayoutAlgorithmRegistry algorithms,
+            final TextureAtlasAutoLayoutSelection selection,
+            final TextureAtlasLayoutService layouts,
+            final TextureAtlasLifecycleEvents lifecycleEvents) {
         this.algorithms = Objects.requireNonNull(algorithms, "algorithms");
         this.selection = Objects.requireNonNull(selection, "selection");
         this.layouts = Objects.requireNonNull(layouts, "layouts");
+        this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
+    }
+
+    /** Attaches the session broker used for runtime-owned texture-atlas observations. */
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        lifecycleEvents.attachEventBroker(broker);
     }
 
     /** @return the dispatch callback the verified hook wraps in the native invocation scope. */
@@ -65,10 +81,15 @@ public final class TextureAtlasAutoLayoutDispatcher {
         if (lease == null) {
             return false;
         }
+        final java.util.Optional<String> selectedAlgorithm = java.util.Optional.of(algorithmId);
+        lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, selectedAlgorithm);
         try {
-            return invoke(lease, selected.parallel());
+            final boolean applied = invoke(lease, selected.parallel());
+            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, applied, selectedAlgorithm);
+            return applied;
         } catch (RuntimeException | Error failure) {
             FatalErrors.rethrowIfFatal(failure);
+            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, false, selectedAlgorithm);
             dev.turboism.runtime.log.RuntimeDiagnostics.error(
                     "texture-atlas", "Texture-atlas automatic-layout dispatch failed safely", failure);
             return false;

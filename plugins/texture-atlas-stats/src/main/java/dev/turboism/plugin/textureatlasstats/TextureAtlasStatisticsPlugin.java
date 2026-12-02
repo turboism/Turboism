@@ -1,7 +1,9 @@
 package dev.turboism.plugin.textureatlasstats;
 
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSummary;
+import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.TurboismPlugin;
@@ -11,30 +13,25 @@ import dev.turboism.sdk.ui.HostViewPanelHandle;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiScheduler;
 import java.util.Objects;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Contributes a single-line model-image counter into the native texture-atlas editor
  * window through the framework host-view and session capabilities:
  * {@code Total model images: 849, current texture model images: 37}.
  *
- * <p>The one-second tick is only a gate: while the contributed panel is not on screen
- * (editor view closed, minimized, or being rebuilt) it reads nothing from the host and
- * dispatches nothing to the UI thread. A visible panel is refreshed only when the
- * rendered text actually changed, so stable counts cost no host repaints either.</p>
+ * <p>The counter refreshes from {@link TextureAtlasLifecycleEvent}: the runtime already
+ * publishes atlas open, layout and data-model changes, so the plugin reads the host only when the
+ * atlas actually changed. The panel handle still gates every read: an off-screen panel is never
+ * read, and a visible panel dispatches only when the rendered text changed.</p>
  */
 public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
 
-    private static final long POLL_SECONDS = 1L;
     private static final int PANEL_ORDER = 0;
     private static final String LINE_KEY = "texture-atlas-stats.line";
     private static final String UNAVAILABLE_KEY = "texture-atlas-stats.unavailable";
 
     private PluginContext context;
     private UiScheduler uiScheduler;
-    private ScheduledExecutorService scheduler;
     private TextureAtlasEditorSession session;
     private PluginLocalization localization;
     private HostViewPanelHandle panel;
@@ -61,25 +58,27 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
             publishedText = localization.text(LINE_KEY);
             panel = hostViewPanel.attach(
                     HostViewAnchors.TEXTURE_ATLAS_EDITOR, PanelView.text(publishedText), PANEL_ORDER);
-            scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
-                final Thread thread = new Thread(runnable, "turboism-texture-atlas-stats");
-                thread.setDaemon(true);
-                return thread;
-            });
-            scheduler.scheduleWithFixedDelay(this::refresh, POLL_SECONDS, POLL_SECONDS, TimeUnit.SECONDS);
+            refresh();
         } catch (RuntimeException failure) {
             disable();
             context.logger().warn("Texture Atlas Statistics panel unavailable: " + failure);
         }
     }
 
+    /**
+     * Refreshes the counter after a texture-atlas lifecycle change.
+     *
+     * <p>The subscription exists on the entrypoint so the runtime can register it from the
+     * generated subscriber catalog; a closed plugin ignores the callback.</p>
+     */
+    @SubscribeEvent
+    public void onTextureAtlasLifecycle(final TextureAtlasLifecycleEvent event) {
+        refresh();
+    }
+
     @Override
     public void disable() {
         enabled = false;
-        if (scheduler != null) {
-            scheduler.shutdownNow();
-            scheduler = null;
-        }
         if (panel != null) {
             panel.close();
             panel = null;
@@ -97,9 +96,11 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
     }
 
     /**
-     * One poll tick. The panel handle owns the visibility flag, so an off-screen panel
-     * costs nothing beyond this local check: no host session read, no UI-thread hop.
-     * Package-private so the lifecycle tests can drive one tick deterministically.
+     * Re-reads the counts and publishes the line when it changed.
+     *
+     * <p>The panel handle owns the visibility flag, so an off-screen panel costs nothing beyond
+     * this local check: no host session read, no UI-thread hop. Package-private so the lifecycle
+     * tests can drive one refresh deterministically.</p>
      */
     void refresh() {
         final HostViewPanelHandle target = panel;
@@ -120,7 +121,7 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
         }
     }
 
-    /** Dispatches a refresh only when the rendered text changed. Callers stay on the poll thread. */
+    /** Dispatches a refresh only when the rendered text changed. */
     private void publish(final HostViewPanelHandle target, final String text) {
         if (text.equals(publishedText)) return;
         publishedText = text;
@@ -143,7 +144,7 @@ public final class TextureAtlasStatisticsPlugin implements TurboismPlugin {
                 }
             });
         } catch (IllegalStateException fenced) {
-            // The plugin generation is fenced; the polling executor is shutting down.
+            // The plugin generation is fenced; late event callbacks are dropped.
         }
     }
 

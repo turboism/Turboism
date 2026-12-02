@@ -5,6 +5,7 @@ import dev.turboism.plugin.recentpreview.cache.PreviewCacheWriteResult;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
@@ -15,6 +16,7 @@ import dev.turboism.sdk.cubism.recentpreview.RecentPreviewDeletedEvent;
 import dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureService;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotImage;
+import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.task.FixedDelayTaskRequest;
@@ -54,6 +56,10 @@ import javax.swing.Timer;
  * and contributes popup content (thumbnail + file name / last edit time) to
  * the host Recent Files hover bridge. All host services are optional: an unavailable
  * service logs a warning and the plugin degrades to no capture/no popup.
+ *
+ * <p>Document open, save and active-document switches arrive as
+ * {@link ProjectDocumentLifecycleEvent} states, so a document identity change schedules an
+ * idle-safe capture without waiting for the poll track.</p>
  */
 public final class RecentPreviewPlugin implements CubismPlugin {
 
@@ -218,6 +224,39 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     public void onModelSaved(final ProjectContentSnapshot model) {
         if (!enabled || model == null) return;
         deferSavedPreview(model.name(), fileNameHint);
+    }
+
+    /**
+     * Schedules one idle-safe preview after a document-level lifecycle change.
+     *
+     * <p>The event carries a document identity rather than a file name, so the capture resolves the
+     * recent-file entry from the identity the controller observes. A switched or saved document
+     * therefore refreshes its thumbnail even when no model-file hook fired.</p>
+     */
+    @SubscribeEvent
+    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
+        if (!enabled || !(event instanceof ProjectDocumentLifecycleEvent.After after) || !after.succeeded()) {
+            return;
+        }
+        if (after.operation() != ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE
+                && after.operation() != ProjectDocumentLifecycleEvent.Operation.OPEN
+                && after.operation() != ProjectDocumentLifecycleEvent.Operation.SAVE) {
+            return;
+        }
+        deferDocumentPreview(after.documentId());
+    }
+
+    /**
+     * Arms the idle-safe capture for one document identity transition.
+     *
+     * <p>An identity the controller cannot resolve leaves any already-armed capture untouched, so a
+     * document the recent list does not know never cancels a pending capture for one it does.</p>
+     */
+    private void deferDocumentPreview(final java.util.Optional<String> documentId) {
+        if (!enabled || documentId.isEmpty()) {
+            return;
+        }
+        deferSavedPreview(documentId.orElseThrow(), Optional.empty());
     }
 
     /** Coalesces saves and opens until the editor has been idle; any editing input postpones the capture. */

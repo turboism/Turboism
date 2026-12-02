@@ -29,7 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Parts/object family routed through the session's verified member surface (spec 046, T3):
+ * Parts/object family routed through the session's verified member surface:
  * {@code GetPartStructure}, {@code GetObject}, {@code DeleteObject},
  * {@code MoveObjectOnPartsPalette}, {@code AddPart}, {@code EditPart}, {@code EditArtMesh}, and
  * {@code EditGlue}.
@@ -43,13 +43,13 @@ import java.util.Set;
  * glue object, so glue targets resolve through the glue enumeration by id alone — the
  * declared reference kind is not consulted on that route. {@code Parameters[]} keyform
  * conditions stay rejected: the official condition gate rewrites the model's parameter
- * set during the read, which is not host-validated here (T7).</p>
+ * set during the read, which is not host-validated here.</p>
  *
  * <p>{@code DeleteObject} follows the official envelope — selection cleared through the
  * verified {@code set-selection} member, then the {@code model-handler.remove-objects} batch —
  * and rejects ArtPath objects (host-validated deletion evidence is still open). Reparenting
  * an existing object under a part requires {@code part-source.remove-child}, which no admitted
- * record carries, so {@code ParentId} requests are rejected (T7).</p>
+ * record carries, so {@code ParentId} requests are rejected.</p>
  */
 final class SessionPartObjectOps implements PartObjectOps {
 
@@ -154,7 +154,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                 ops.addUndo(access, undo, "Turboism: Move Object On Parts Palette");
             } else {
                 // Reparenting under a part requires part-source.remove-child, which no
-                // admitted record carries — fail closed until T7 verifies it.
+                // admitted record carries — fail closed until a verified record admits it.
                 throw new EditUnavailableException(
                         "cubism.edit.op-unverified",
                         "MoveObjectOnPartsPalette reparenting is not verified on this Cubism host");

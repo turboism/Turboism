@@ -48,7 +48,7 @@ public final class EditorAuthoringTransactionCoordinator {
 
     /**
      * Creates a coordinator over one verified host adapter, mutually exclusive with external
-     * edit sessions (spec 046, T2).
+     * edit sessions.
      *
      * @param host native edit, history, refresh, and diagnostic boundary
      * @param editScopeGate the editing-scope gate shared with the edit session manager: the

@@ -100,7 +100,7 @@ final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
             throw new IllegalArgumentException(
                     "Verified protected-export selectors do not match the exact exporter shape.");
         }
-        return owner.replace('/', '.');
+        return VerifiedHookInstallerSupport.toBinaryName(owner);
     }
 
     private static boolean isPrivateInstance(final StaticSelector selector) {

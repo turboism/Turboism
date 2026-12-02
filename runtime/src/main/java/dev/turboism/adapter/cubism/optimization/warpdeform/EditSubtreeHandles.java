@@ -17,12 +17,12 @@ import java.util.Set;
  */
 final class EditSubtreeHandles {
 
-    private static final String CMODEL_OWNER = "com/live2d/cubism/doc/model/CModel";
+    static final String CMODEL_OWNER = "com/live2d/cubism/doc/model/CModel";
     private static final String CMODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
-    private static final String CPARAM_SET_OWNER = "com/live2d/cubism/doc/model/param/CParameterSet";
-    private static final String CPARAM_OWNER = "com/live2d/cubism/doc/model/param/CParameter";
-    private static final String CPARAM_SRC_OWNER = "com/live2d/cubism/doc/model/param/CParameterSource";
-    private static final String CPARAM_GUID_OWNER = "com/live2d/type/CParameterGuid";
+    static final String CPARAM_SET_OWNER = "com/live2d/cubism/doc/model/param/CParameterSet";
+    static final String CPARAM_OWNER = "com/live2d/cubism/doc/model/param/CParameter";
+    static final String CPARAM_SRC_OWNER = "com/live2d/cubism/doc/model/param/CParameterSource";
+    static final String CPARAM_GUID_OWNER = "com/live2d/type/CParameterGuid";
     private static final String CE_VIEW_OWNER = "com/live2d/cubism/view/context/CEViewContext";
     private static final String CE_MODELING_VIEW_OWNER = "com/live2d/cubism/view/context/CEViewContext_ModelingView";
     private static final String CE_FORM_ANIM_VIEW_OWNER =
@@ -34,16 +34,13 @@ final class EditSubtreeHandles {
     private static final String EDIT_MODE_MAIN_OWNER = "com/live2d/cubism/doc/modeling/CModelingEditMode_Main";
     private static final String SELECTOR_MAIN_OWNER = "com/live2d/cubism/doc/modeling/CModelingSelector_Main";
     private static final String GUID_SELECTOR_OWNER = "com/live2d/cubism/doc/selection/ACGuidSelector";
-    private static final String ACTION_PACK_OWNER = "com/live2d/cubism/view/context/actionManager/aG";
-    private static final String ACTION_PACK_BASE_OWNER = "com/live2d/cubism/view/context/actionManager/b";
-    private static final String AC_DEFORMER_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformer";
-    private static final String AC_DEFORMER_SOURCE_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformerSource";
-    private static final String AC_DEFORMER_FORM_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformerForm";
-    private static final String AC_CONTROLLABLE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllable";
-    private static final String AC_CONTROLLABLE_SOURCE_OWNER =
-            "com/live2d/cubism/doc/model/ACParameterControllableSource";
-    private static final String AC_FORM_OWNER = "com/live2d/cubism/doc/model/ACForm";
-    private static final String ROT_DEFORMER_OWNER = "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer";
+    static final String AC_DEFORMER_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformer";
+    static final String AC_DEFORMER_SOURCE_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformerSource";
+    static final String AC_DEFORMER_FORM_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformerForm";
+    static final String AC_CONTROLLABLE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllable";
+    static final String AC_CONTROLLABLE_SOURCE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllableSource";
+    static final String AC_FORM_OWNER = "com/live2d/cubism/doc/model/ACForm";
+    static final String ROT_DEFORMER_OWNER = "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer";
     private static final String ROT_FORM_OWNER = "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm";
     private static final String ROT_SOURCE_OWNER =
             "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerSource";
@@ -56,42 +53,33 @@ final class EditSubtreeHandles {
             "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_ArtMesh_Selection";
     private static final String AC_DRAWABLE_OWNER = "com/live2d/cubism/doc/model/drawable/ACDrawable";
     private static final String ART_PATH_OWNER = "com/live2d/cubism/doc/model/drawable/artPath/CArtPath";
-    private static final String CPART_OWNER = "com/live2d/cubism/doc/model/parts/CPart";
-    private static final String CPART_SOURCE_OWNER = "com/live2d/cubism/doc/model/parts/CPartSource";
-    private static final String CPART_GUID_OWNER = "com/live2d/type/CPartGuid";
+    static final String CPART_OWNER = "com/live2d/cubism/doc/model/parts/CPart";
+    static final String CPART_SOURCE_OWNER = "com/live2d/cubism/doc/model/parts/CPartSource";
+    static final String CPART_GUID_OWNER = "com/live2d/type/CPartGuid";
     private static final String CALIAS_OWNER = "com/live2d/cubism/doc/model/alias/CAlias";
-    private static final String GLUE_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlue";
-    private static final String GLUE_SOURCE_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlueSource";
-    private static final String GLUE_FORM_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlueForm";
-    private static final String AC_AFFECTER_OWNER = "com/live2d/cubism/doc/model/affecter/ACAffecter";
-    private static final String DEFORMER_GUID_OWNER = "com/live2d/type/CDeformerGuid";
-    private static final String DEFORMER_GUID_COMPANION_OWNER = "com/live2d/type/CDeformerGuid$a";
-    private static final String DRAWABLE_GUID_OWNER = "com/live2d/type/CDrawableGuid";
-    private static final String COORD_TYPE_OWNER = "com/live2d/doc/CoordType";
-    private static final String COORD_TYPE_COMPANION_OWNER = "com/live2d/doc/CoordType$a";
-    private static final String CFLOAT_COLOR_OWNER = "com/live2d/type/CFloatColor";
+    static final String GLUE_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlue";
+    static final String GLUE_SOURCE_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlueSource";
+    static final String GLUE_FORM_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlueForm";
+    static final String AC_AFFECTER_OWNER = "com/live2d/cubism/doc/model/affecter/ACAffecter";
+    static final String DEFORMER_GUID_OWNER = "com/live2d/type/CDeformerGuid";
+    static final String DRAWABLE_GUID_OWNER = "com/live2d/type/CDrawableGuid";
+    static final String COORD_TYPE_OWNER = "com/live2d/doc/CoordType";
+    static final String CFLOAT_COLOR_OWNER = "com/live2d/type/CFloatColor";
     private static final String CCOLOR_OWNER = WarpDeformEditTarget.CCOLOR_OWNER;
-    private static final String KEYFORM_GRID_SOURCE_OWNER =
-            "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
-    private static final String MORPH_SET_OWNER = "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet";
-    private static final String EXT_MORPH_SET_OWNER =
+    static final String KEYFORM_GRID_SOURCE_OWNER = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
+    static final String MORPH_SET_OWNER = "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet";
+    static final String EXT_MORPH_SET_OWNER =
             "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet";
     private static final String I_MORPH_SET_OWNER = "com/live2d/cubism/doc/model/morphTarget/IKeyFormMorphTargetSet";
     private static final String I_MORPH_ITEM_OWNER = "com/live2d/cubism/doc/model/morphTarget/IKeyFormMorphTarget";
-    private static final String KEYFORM_MORPH_COMPANION_OWNER =
-            "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget$a";
     private static final String KEYFORM_MORPH_OWNER = "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget";
     private static final String MORPH_UTILS_OWNER = "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils";
     private static final String MORPH_CONSTRAINT_SET_OWNER =
             "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet";
-    private static final String COPY_INFO_OWNER = "com/live2d/core/a";
-    private static final String COPY_MODE_OWNER = "com/live2d/core/a$c";
-    private static final String ICOPYABLE_OWNER = "com/live2d/core/ICopyable";
-    private static final String IBLENDABLE_OWNER = "com/live2d/core/IBlendable";
-    private static final String UTIL_B_OWNER = "com/live2d/util/B";
+    static final String ICOPYABLE_OWNER = "com/live2d/core/ICopyable";
+    static final String IBLENDABLE_OWNER = "com/live2d/core/IBlendable";
     private static final String CPOINT_OWNER = "com/live2d/type/CPoint";
     private static final String CAMERA_WRAPPER_OWNER = "com/live2d/graphics3d/sceneGraph/GCameraManager$GCameraWrapper";
-    private static final String TRANSFORM_INTERFACE_OWNER = "com/live2d/doc/selection/d";
     private static final String SCENE_GRAPH_OWNER = "com/live2d/graphics3d/sceneGraph/GSceneGraph";
     private static final String CAMERA_MGR_OWNER = "com/live2d/cubism/view/context/CECameraManager";
     private static final String APP_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting";
@@ -102,24 +90,16 @@ final class EditSubtreeHandles {
     private static final String ROT_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$RotationDeformer";
     private static final String ROT_MODE_OWNER = "com/live2d/cubism/setting/AppSetting$RotationDeformer$Mode";
     private static final String DEV_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$DeveloperSetting";
-    private static final String WARP_O_OWNER = "com/live2d/cubism/doc/model/deformer/warp/o";
-    private static final String FORM_ANIM_T_OWNER = "com/live2d/cubism/doc/animation/formAnimation/t";
-    private static final String MORPH_C_OWNER = "com/live2d/cubism/doc/model/morphTarget/C";
-    private static final String MORPH_Y_OWNER = "com/live2d/cubism/doc/model/morphTarget/y";
-    private static final String MORPH_X_OWNER = "com/live2d/cubism/doc/model/morphTarget/x";
     private static final String ROT_DRAW_NORMAL_OWNER =
             "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawNormal";
     private static final String ROT_DRAW_BONE_OWNER =
             "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone";
-    private static final String CONFLICT_POLY_OWNER = "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h";
     private static final String GUID_OWNER = "com/live2d/type/Guid";
     private static final String AC_GUID_SELECTION_OWNER = "com/live2d/cubism/doc/selection/ACGuidSelection";
 
     private static final String SINGLETON_FIELD = "a";
     private static final String INSTANCE_FIELD = "INSTANCE";
     private static final String COMPANION_FIELD = "Companion";
-    private static final String LEGACY_VERSION_PREFIX = "5.0.";
-    private static final String PRE_SUBSET_AFFECTER_PREFIX = "5.1.";
     private static final long COLOR_HASH_MIX_A = 0x9E3779B97F4A7C15L;
     private static final long COLOR_HASH_MIX_B = 0xBF58476D1CE4E5B9L;
     private static final long COLOR_HASH_MIX_C = 0x94D049BB133111EBL;
@@ -458,6 +438,30 @@ final class EditSubtreeHandles {
         final MethodType setFloat = MethodType.methodType(void.class, Object.class, float.class);
         final MethodType setObj = MethodType.methodType(void.class, Object.class, Object.class);
 
+        final String version = updater.row().version();
+        final String actionPackOwner =
+                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.ACTION_PACK_OWNER_VALUE);
+        final String actionPackBaseOwner =
+                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.ACTION_PACK_BASE_OWNER_VALUE);
+        final String deformerGuidCompanionOwner =
+                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.DEFORMER_GUID_COMPANION_OWNER_VALUE);
+        final String coordTypeCompanionOwner =
+                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.COORD_TYPE_COMPANION_OWNER_VALUE);
+        final String keyformMorphCompanionOwner =
+                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.KEYFORM_MORPH_COMPANION_OWNER_VALUE);
+        final String copyInfoOwner =
+                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.COPY_INFO_OWNER_VALUE);
+        final String copyModeOwner =
+                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.COPY_MODE_OWNER_VALUE);
+        final String utilBOwner = WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.UTIL_B_OWNER_VALUE);
+        final String transformInterfaceOwner =
+                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.TRANSFORM_INTERFACE_OWNER_VALUE);
+        final String warpOOwner = WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.WARP_O_OWNER_VALUE);
+        final String formAnimTOwner =
+                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.FORM_ANIM_T_OWNER_VALUE);
+        final String conflictPolyOwner =
+                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.CONFLICT_POLY_OWNER_VALUE);
+
         final Class<?> modelClass = HostHandles.load(loader, CMODEL_OWNER);
         final Class<?> modelSourceClass = HostHandles.load(loader, CMODEL_SOURCE_OWNER);
         final Class<?> paramSetClass = HostHandles.load(loader, CPARAM_SET_OWNER);
@@ -476,8 +480,8 @@ final class EditSubtreeHandles {
         final Class<?> guidSelectionClass = HostHandles.load(loader, AC_GUID_SELECTION_OWNER);
         deformerGuidClass = HostHandles.load(loader, DEFORMER_GUID_OWNER);
         drawableGuidClass = HostHandles.load(loader, DRAWABLE_GUID_OWNER);
-        actionPackClass = HostHandles.load(loader, ACTION_PACK_OWNER);
-        final Class<?> actionPackBaseClass = HostHandles.load(loader, ACTION_PACK_BASE_OWNER);
+        actionPackClass = HostHandles.load(loader, actionPackOwner);
+        final Class<?> actionPackBaseClass = HostHandles.load(loader, actionPackBaseOwner);
         final Class<?> acDeformerClass = HostHandles.load(loader, AC_DEFORMER_OWNER);
         final Class<?> acDeformerSourceClass = HostHandles.load(loader, AC_DEFORMER_SOURCE_OWNER);
         final Class<?> acDeformerFormClass = HostHandles.load(loader, AC_DEFORMER_FORM_OWNER);
@@ -499,8 +503,8 @@ final class EditSubtreeHandles {
         glueClass = HostHandles.load(loader, GLUE_OWNER);
         final Class<?> glueSourceClass = HostHandles.load(loader, GLUE_SOURCE_OWNER);
         final Class<?> glueFormClass = HostHandles.load(loader, GLUE_FORM_OWNER);
-        final Class<?> deformerGuidCompanionClass = HostHandles.load(loader, DEFORMER_GUID_COMPANION_OWNER);
-        final Class<?> coordTypeCompanionClass = HostHandles.load(loader, COORD_TYPE_COMPANION_OWNER);
+        final Class<?> deformerGuidCompanionClass = HostHandles.load(loader, deformerGuidCompanionOwner);
+        final Class<?> coordTypeCompanionClass = HostHandles.load(loader, coordTypeCompanionOwner);
         final Class<?> floatColorClass = HostHandles.load(loader, CFLOAT_COLOR_OWNER);
         final Class<?> colorClass = HostHandles.load(loader, CCOLOR_OWNER);
         final Class<?> sceneGraphClass = HostHandles.load(loader, SCENE_GRAPH_OWNER);
@@ -508,17 +512,17 @@ final class EditSubtreeHandles {
         final Class<?> cameraMgrClass = HostHandles.load(loader, CAMERA_MGR_OWNER);
         final Class<?> cameraWrapperClass = tryOptionalLoad(loader, CAMERA_WRAPPER_OWNER);
         final Class<?> vec3Class = tryOptionalLoad(loader, WarpDeformEditTarget.GVECTOR3_OWNER);
-        final Class<?> utilBClass = tryOptionalLoad(loader, UTIL_B_OWNER);
+        final Class<?> utilBClass = tryOptionalLoad(loader, utilBOwner);
         final Class<?> cPointClass = tryOptionalLoad(loader, CPOINT_OWNER);
-        final Class<?> copyInfoClass = tryOptionalLoad(loader, COPY_INFO_OWNER);
-        final Class<?> copyModeClass = tryOptionalLoad(loader, COPY_MODE_OWNER);
+        final Class<?> copyInfoClass = tryOptionalLoad(loader, copyInfoOwner);
+        final Class<?> copyModeClass = tryOptionalLoad(loader, copyModeOwner);
         final Class<?> iCopyableClass = tryOptionalLoad(loader, ICOPYABLE_OWNER);
         final Class<?> iBlendableClass = tryOptionalLoad(loader, IBLENDABLE_OWNER);
         final Class<?> morphUtilsClass = tryOptionalLoad(loader, MORPH_UTILS_OWNER);
         final Class<?> iMorphSetClass = tryOptionalLoad(loader, I_MORPH_SET_OWNER);
         final Class<?> iMorphItemClass = tryOptionalLoad(loader, I_MORPH_ITEM_OWNER);
         final Class<?> morphConstraintSetClass = tryOptionalLoad(loader, MORPH_CONSTRAINT_SET_OWNER);
-        final Class<?> keyFormMorphCompanionClass = tryOptionalLoad(loader, KEYFORM_MORPH_COMPANION_OWNER);
+        final Class<?> keyFormMorphCompanionClass = tryOptionalLoad(loader, keyformMorphCompanionOwner);
         this.artMeshSelectionClass = tryOptionalLoad(loader, ART_MESH_SELECTION_OWNER);
         final Class<?> selectionDrawMeshClass = tryOptionalLoad(loader, SELECTION_DRAW_MESH_OWNER);
         final Class<?> appSettingClass = HostHandles.load(loader, APP_SETTING_OWNER);
@@ -529,17 +533,16 @@ final class EditSubtreeHandles {
         final Class<?> rotSettingClass = HostHandles.load(loader, ROT_SETTING_OWNER);
         final Class<?> rotModeClass = HostHandles.load(loader, ROT_MODE_OWNER);
         final Class<?> devSettingClass = HostHandles.load(loader, DEV_SETTING_OWNER);
-        final Class<?> warpOClass = HostHandles.load(loader, WARP_O_OWNER);
-        final Class<?> formAnimTClass = HostHandles.load(loader, FORM_ANIM_T_OWNER);
+        final Class<?> warpOClass = HostHandles.load(loader, warpOOwner);
+        final Class<?> formAnimTClass = HostHandles.load(loader, formAnimTOwner);
         final Class<?> meshContainerClass = HostHandles.load(loader, WarpDeformEditTarget.GMESH_CONTAINER_OWNER);
         final Class<?> meshBaseClass = HostHandles.load(loader, WarpDeformEditTarget.MESH_BASE_OWNER);
         warpDrawClass = HostHandles.load(loader, WarpDeformEditTarget.WARP_DRAW_OWNER);
         rotDrawNormalClass = HostHandles.load(loader, ROT_DRAW_NORMAL_OWNER);
         rotDrawBoneClass = HostHandles.load(loader, ROT_DRAW_BONE_OWNER);
 
-        final String version = updater.row().version();
         conflictPolygonFlag = updater.row().conflictPolygonFlag();
-        legacyOverlayModel = version.startsWith(LEGACY_VERSION_PREFIX);
+        legacyOverlayModel = WarpDeformEditTarget.hostFlag(version, WarpDeformEditTarget.LEGACY_OVERLAY_MODEL_FLAG);
         final String updCtxInternal = updater.row().updateContext();
 
         try {
@@ -574,7 +577,7 @@ final class EditSubtreeHandles {
             throw new ReflectiveOperationException("Failed loading singleton/enum constants", failure);
         }
 
-        if (!legacyOverlayModel && !version.startsWith(PRE_SUBSET_AFFECTER_PREFIX)) {
+        if (WarpDeformEditTarget.hostFlag(version, WarpDeformEditTarget.SUPPORTS_SUBSET_AFFECTERS_FLAG)) {
             updaterUpdateAffectersSubset = HostHandles.virtual(
                     updater.updaterClass(),
                     "a",
@@ -683,7 +686,7 @@ final class EditSubtreeHandles {
         modelingViewGetCameraManager =
                 HostHandles.virtual(modelingViewClass, "getCameraManager", "()L" + CAMERA_MGR_OWNER + ";", objUnary);
         modelingViewGetLastActionPack = HostHandles.virtual(
-                modelingViewClass, "getLastActionPack", "()L" + ACTION_PACK_BASE_OWNER + ";", objUnary);
+                modelingViewClass, "getLastActionPack", "()L" + actionPackBaseOwner + ";", objUnary);
         cameraGetScale = HostHandles.virtual(cameraMgrClass, "getCameraScale", "()F", floatUnary);
         cameraGetWrapper = cameraWrapperClass == null
                 ? null
@@ -752,7 +755,7 @@ final class EditSubtreeHandles {
                 "(L" + CE_VIEW_OWNER + ";L" + CMODEL_OWNER + ";)Z",
                 MethodType.methodType(boolean.class, Object.class, Object.class, Object.class));
 
-        final Object[] morphResolved = resolveMorphTarget(loader);
+        final Object[] morphResolved = resolveMorphTarget(loader, version);
         morphTargetInstance = morphResolved[0];
         morphTargetApply = (MethodHandle) morphResolved[1];
         morphConstraintEvalInstance = morphResolved[2];
@@ -842,7 +845,7 @@ final class EditSubtreeHandles {
         deformerGetCalcTotalScreenColor = HostHandles.virtual(
                 acDeformerClass, "getCalculatedTotalScreenColor", "()L" + CFLOAT_COLOR_OWNER + ";", objUnary);
         deformerGetCreateTransform = HostHandles.virtual(
-                acDeformerClass, "getCreateLocalToCanvasTransform", "()L" + TRANSFORM_INTERFACE_OWNER + ";", objUnary);
+                acDeformerClass, "getCreateLocalToCanvasTransform", "()L" + transformInterfaceOwner + ";", objUnary);
         deformerTransformTestImpl = HostHandles.virtual(
                 acDeformerClass, "transformDeformer_testImpl", "(L" + AC_DEFORMER_OWNER + ";)V", setObj);
         deformerGetChildren = HostHandles.virtual(
@@ -904,14 +907,14 @@ final class EditSubtreeHandles {
                 : tryOptionalInterface(
                         iCopyableClass,
                         "deepCopy",
-                        "(L" + COPY_INFO_OWNER + ";)L" + ICOPYABLE_OWNER + ";",
+                        "(L" + copyInfoOwner + ";)L" + ICOPYABLE_OWNER + ";",
                         MethodType.methodType(Object.class, Object.class, Object.class));
         formReinit = (iCopyableClass == null || copyInfoClass == null)
                 ? null
                 : tryOptionalInterface(
                         iCopyableClass,
                         "reinit",
-                        "(L" + ICOPYABLE_OWNER + ";L" + COPY_INFO_OWNER + ";)V",
+                        "(L" + ICOPYABLE_OWNER + ";L" + copyInfoOwner + ";)V",
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class));
         deformerFormInterpolate = HostHandles.virtual(
                 acDeformerFormClass,
@@ -997,7 +1000,7 @@ final class EditSubtreeHandles {
         meshFormTransform = HostHandles.virtual(
                 artMeshFormClass,
                 "transform",
-                "(L" + TRANSFORM_INTERFACE_OWNER + ";L" + AC_FORM_OWNER + ";)L" + ART_MESH_FORM_OWNER + ";",
+                "(L" + transformInterfaceOwner + ";L" + AC_FORM_OWNER + ";)L" + ART_MESH_FORM_OWNER + ";",
                 MethodType.methodType(Object.class, Object.class, Object.class, Object.class));
         meshFormIsCompatible = HostHandles.virtual(
                 artMeshFormClass,
@@ -1034,7 +1037,7 @@ final class EditSubtreeHandles {
         glueFormGetIntensity = HostHandles.virtual(glueFormClass, "getIntensity", "()F", floatUnary);
 
         if (conflictPolygonFlag) {
-            conflictPolyInterface = HostHandles.load(loader, CONFLICT_POLY_OWNER);
+            conflictPolyInterface = HostHandles.load(loader, conflictPolyOwner);
             conflictGetCount =
                     HostHandles.virtual(conflictPolyInterface, "getCalcConflictPolygonCount", "()I", intUnary);
         } else {
@@ -1074,10 +1077,7 @@ final class EditSubtreeHandles {
         actionPackLazyBField = tryOptionalField(actionPackBaseClass, "B");
 
         final Class<?> overlayViewClass = HostHandles.load(
-                loader,
-                legacyOverlayModel
-                        ? WarpDeformEditTarget.LEGACY_OVERLAY_VIEW_OWNER
-                        : WarpDeformEditTarget.OVERLAY_VIEW_OWNER);
+                loader, WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.OVERLAY_VIEW_OWNER_VALUE));
         overlayViewGetModelingView =
                 tryOptionalVirtual(overlayViewClass, "a", "()L" + CE_MODELING_VIEW_OWNER + ";", objUnary);
         overlayViewGetCompletePack =
@@ -1103,7 +1103,7 @@ final class EditSubtreeHandles {
         meshSourceGetSelection = tryOptionalVirtual(
                 artMeshSourceClass, "getSelection", "()L" + ART_MESH_SELECTION_OWNER + ";", objUnary);
         final MethodType drawUpdateType = MethodType.methodType(void.class, Object.class, Object.class, boolean.class);
-        final String drawUpdateDesc = "(L" + ACTION_PACK_OWNER + ";Z)V";
+        final String drawUpdateDesc = "(L" + actionPackOwner + ";Z)V";
         warpDrawUpdate = HostHandles.virtual(warpDrawClass, "update", drawUpdateDesc, drawUpdateType);
         rotNormalDrawUpdate = HostHandles.virtual(rotDrawNormalClass, "update", drawUpdateDesc, drawUpdateType);
         rotBoneDrawUpdate = HostHandles.virtual(rotDrawBoneClass, "update", drawUpdateDesc, drawUpdateType);
@@ -1165,8 +1165,12 @@ final class EditSubtreeHandles {
         throw new ReflectiveOperationException("No reviewed updater build matched classloader " + loader);
     }
 
-    private static Object[] resolveMorphTarget(final ClassLoader loader) {
-        final String[] owners = {MORPH_C_OWNER, MORPH_Y_OWNER, MORPH_X_OWNER};
+    private static Object[] resolveMorphTarget(final ClassLoader loader, final String version) {
+        final String[] owners = {
+            WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.MORPH_C_OWNER_VALUE),
+            WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.MORPH_Y_OWNER_VALUE),
+            WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.MORPH_X_OWNER_VALUE),
+        };
         for (final String owner : owners) {
             try {
                 final Class<?> cls = HostHandles.load(loader, owner);

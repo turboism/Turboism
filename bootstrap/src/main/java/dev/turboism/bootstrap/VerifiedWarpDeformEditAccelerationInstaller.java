@@ -24,9 +24,7 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
     static final Admission ADMISSION = new Admission(HOOK_ID, PolicyCheck.REQUIRED, JvmCheck.ANY);
 
     private static final String FEATURE_NAME = "warp deform edit acceleration";
-    private static final String SITES_PREFIX = "sites=";
-    private static final String REFUSED_MESSAGE =
-            "warp deform edit acceleration refused: host-not-supported-or-hook-disabled";
+    private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("warp deform edit acceleration");
 
     static final WeaveSpec<WarpDeformEditTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
@@ -42,7 +40,8 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
             WeaveEffects.none());
 
     private final InstallContext context;
-    private VerifiedInstall<WarpDeformEditTarget> hook;
+    private final VerifiedHookHandle<WarpDeformEditTarget> handle =
+            new VerifiedHookHandle<>(() -> new IllegalStateException(REFUSED_MESSAGE));
 
     VerifiedWarpDeformEditAccelerationInstaller(final InstallContext context) {
         this.context = context;
@@ -104,7 +103,7 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
         final WarpDeformEditTransformer transformer = targets.get(0).transformer(WarpDeformEditTransformer.class);
         final int actual = transformer.sites();
         final int expected = transformer.expectedTotalSites();
-        return actual == expected ? null : SITES_PREFIX + actual + "/" + expected;
+        return actual == expected ? null : VerifiedInstall.SITES_PREFIX + actual + "/" + expected;
     }
 
     /**
@@ -118,14 +117,7 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
      * @return whether the installer's reviewed contract admits the host
      */
     static boolean admitted(final InstallContext context) {
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature())) {
-            return false;
-        }
-        try {
-            return resolve(context).isPresent();
-        } catch (final Exception unreadable) {
-            return false;
-        }
+        return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedWarpDeformEditAccelerationInstaller::resolve);
     }
 
     @Override
@@ -135,25 +127,16 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
 
     @Override
     public synchronized void install() throws Exception {
-        if (hook != null) {
-            return;
-        }
-        if (!(VerifiedInstall.install(SPEC, context)
-                instanceof VerifiedInstall.Attempt.Installed<WarpDeformEditTarget> installed)) {
-            throw new IllegalStateException(REFUSED_MESSAGE);
-        }
-        hook = installed.hook();
+        handle.installOnce(() -> VerifiedInstall.install(SPEC, context));
     }
 
     /** Returns whether the weave removed and restored all rewritten classes cleanly. */
     boolean restored() {
-        return hook != null && hook.restored();
+        return handle.restored();
     }
 
     @Override
     public synchronized void close() {
-        if (hook != null) {
-            hook.close();
-        }
+        handle.close();
     }
 }

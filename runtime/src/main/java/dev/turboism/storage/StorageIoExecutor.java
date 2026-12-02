@@ -1,32 +1,33 @@
 package dev.turboism.storage;
 
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.io.BoundedIoLane;
 import dev.turboism.internal.Requirements;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.task.PluginCompletionFuture;
 import dev.turboism.task.RuntimePluginTaskScheduler;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 /** Runtime-owned blocking-I/O executor with plugin-executor completion dispatch. */
 final class StorageIoExecutor implements AutoCloseable {
 
     private static final long CLOSE_TIMEOUT_SECONDS = 5L;
+    private static final String THREAD_NAME_PREFIX = "turboism-storage-";
+    private static final String UNQUIESCED = "Plugin storage I/O did not quiesce before scope close";
+    private static final String INTERRUPTED = "Interrupted while waiting for plugin storage I/O quiescence";
+
+    /** A storage failure can name host paths, so a failed operation publishes this text instead. */
+    private static final String SANITIZED_FAILURE = "Plugin storage operation failed safely.";
 
     private final RuntimePluginTaskScheduler taskScheduler;
+
+    /** The single daemon worker this service owns; the lane runs it and shuts it down. */
     private final ThreadPoolExecutor executor;
-    private final Object lifecycleLock = new Object();
-    private final Set<Operation<?>> operations = new HashSet<>();
-    private boolean active = true;
+
+    private final BoundedIoLane lane;
 
     StorageIoExecutor(
             final String pluginId,
@@ -34,31 +35,36 @@ final class StorageIoExecutor implements AutoCloseable {
             final DisposableScope disposableScope) {
         this.taskScheduler = Objects.requireNonNull(taskScheduler, "taskScheduler");
         this.executor = RuntimeThreads.serialLane(
-                64, RuntimeThreads.daemonThreads("turboism-storage-" + Requirements.text(pluginId, "pluginId")));
+                BoundedIoLane.QUEUED_OPERATION_BOUND,
+                RuntimeThreads.daemonThreads(THREAD_NAME_PREFIX + Requirements.text(pluginId, "pluginId")));
+        this.lane = new BoundedIoLane(
+                executor,
+                this::dispatch,
+                () -> new IllegalStateException(UNQUIESCED),
+                cause -> new IllegalStateException(INTERRUPTED, cause),
+                CLOSE_TIMEOUT_SECONDS);
         try {
             Objects.requireNonNull(disposableScope, "disposableScope").register(this);
-        } catch (RuntimeException exception) {
+        } catch (final RuntimeException exception) {
             executor.shutdownNow();
             throw exception;
         }
     }
 
+    /**
+     * @param action the blocking storage work; it runs on the lane worker
+     * @param canceled the value an interrupted operation and a close-cancelled operation report
+     * @param unavailable the value a submission the closed scope refuses reports
+     * @return the plugin-facing completion of {@code action}
+     */
     <T> CompletionStage<T> submit(final Supplier<T> action, final Supplier<T> canceled, final Supplier<T> unavailable) {
         final PluginCompletionFuture<T> completion = completionFuture();
-        final Operation<T> operation = new Operation<>(action, canceled, completion);
-        synchronized (lifecycleLock) {
-            if (!active) {
-                dispatch(() -> completion.settle(unavailable.get()));
-                return completion.stage();
-            }
-            operations.add(operation);
-            try {
-                executor.execute(operation);
-            } catch (RejectedExecutionException exception) {
-                operations.remove(operation);
-                dispatch(() -> completion.settle(unavailable.get()));
-            }
-        }
+        lane.submit(
+                action,
+                canceled,
+                unavailable,
+                completion::settle,
+                failure -> completion.settleExceptionally(new IllegalStateException(SANITIZED_FAILURE)));
         return completion.stage();
     }
 
@@ -70,24 +76,7 @@ final class StorageIoExecutor implements AutoCloseable {
 
     @Override
     public void close() {
-        final ArrayList<Operation<?>> toCancel;
-        synchronized (lifecycleLock) {
-            if (!active) {
-                return;
-            }
-            active = false;
-            toCancel = new ArrayList<>(operations);
-        }
-        toCancel.forEach(Operation::cancel);
-        executor.shutdownNow();
-        try {
-            if (!executor.awaitTermination(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("Plugin storage I/O did not quiesce before scope close");
-            }
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while waiting for plugin storage I/O quiescence", exception);
-        }
+        lane.close();
     }
 
     private <T> PluginCompletionFuture<T> completionFuture() {
@@ -96,63 +85,5 @@ final class StorageIoExecutor implements AutoCloseable {
 
     private void dispatch(final Runnable continuation) {
         taskScheduler.dispatchContinuation(continuation);
-    }
-
-    private void remove(final Operation<?> operation) {
-        synchronized (lifecycleLock) {
-            operations.remove(operation);
-        }
-    }
-
-    private final class Operation<T> implements Runnable {
-        private final Supplier<T> action;
-        private final Supplier<T> canceled;
-        private final PluginCompletionFuture<T> completion;
-        private final AtomicBoolean started = new AtomicBoolean(false);
-        private final AtomicBoolean settled = new AtomicBoolean(false);
-
-        private Operation(
-                final Supplier<T> action, final Supplier<T> canceled, final PluginCompletionFuture<T> completion) {
-            this.action = Objects.requireNonNull(action, "action");
-            this.canceled = Objects.requireNonNull(canceled, "canceled");
-            this.completion = Objects.requireNonNull(completion, "completion");
-        }
-
-        @Override
-        public void run() {
-            if (!started.compareAndSet(false, true) || settled.get()) {
-                remove(this);
-                return;
-            }
-            try {
-                settle(Thread.currentThread().isInterrupted() ? canceled.get() : action.get());
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                settleExceptionally(failure);
-            } finally {
-                remove(this);
-            }
-        }
-
-        private void cancel() {
-            if (!started.get()) {
-                settle(canceled.get());
-                remove(this);
-            }
-        }
-
-        private void settle(final T value) {
-            if (settled.compareAndSet(false, true)) {
-                dispatch(() -> completion.settle(value));
-            }
-        }
-
-        private void settleExceptionally(final Throwable failure) {
-            Objects.requireNonNull(failure, "failure");
-            if (settled.compareAndSet(false, true)) {
-                dispatch(() -> completion.settleExceptionally(
-                        new IllegalStateException("Plugin storage operation failed safely.")));
-            }
-        }
     }
 }

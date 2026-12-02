@@ -154,6 +154,11 @@ final class KernelPluginServicesFactory implements AutoCloseable {
         Objects.requireNonNull(partLifecycle, "partLifecycle").attachEventBroker(eventBroker);
         Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle").attachEventBroker(eventBroker);
         Objects.requireNonNull(hostAccess, "hostAccess").appearanceCoordinator().attachEventBroker(eventBroker);
+        if (hostAccess.history()
+                instanceof dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider history) {
+            history.attachEventBroker(eventBroker);
+        }
+        hostAccess.textureAtlasLayouts().attachEventBroker(eventBroker);
         if (hostAccess.sceneTable() instanceof dev.turboism.ui.table.RuntimeSceneTableService sceneTable) {
             sceneTable.attachEventBroker(eventBroker);
         }
@@ -437,7 +442,8 @@ final class KernelPluginServicesFactory implements AutoCloseable {
                 evidence,
                 failureCollector,
                 pluginName,
-                dev.turboism.ui.settings.ProcessSettingsContributions.forHost(hostAccess)::register);
+                dev.turboism.ui.settings.ProcessSettingsContributions.forHost(hostAccess)::register,
+                eventBroker);
     }
 
     static UserFileGrantSource newUserFileGrantSource(

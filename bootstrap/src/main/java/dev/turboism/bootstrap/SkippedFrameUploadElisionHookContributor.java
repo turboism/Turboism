@@ -59,7 +59,7 @@ final class SkippedFrameUploadElisionHookContributor extends NativeOptimizationH
                         true,
                         Runtime.version().feature())) {
             debug(environment, id() + " installation=NOT_ADMITTED");
-            return refused("host-not-supported-or-hook-disabled");
+            return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
         final VerifiedSkippedFrameUploadElisionInstaller installer = new VerifiedSkippedFrameUploadElisionInstaller(
                 InstallContext.of(environment), production && !validation);

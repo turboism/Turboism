@@ -2,11 +2,14 @@ package dev.turboism.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import java.util.Set;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 final class VerifiedPerformanceProbeInstallerProfileTest {
@@ -65,12 +68,11 @@ final class VerifiedPerformanceProbeInstallerProfileTest {
 
     @Test
     void everyReviewedReleaseKeepsItsTargetFamily() {
-        final Set<String> probe = dev.turboism.internal.ReviewedVersions.line("5.3");
-        final Set<String> modern = dev.turboism.internal.ReviewedVersions.since("5.3.03");
+        final Map<String, List<String>> owners = TargetClassTable.load("performance-probe");
         for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
             final String version =
                     ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
-            if (!probe.contains(version)) {
+            if (!VerifiedPerformanceProbeInstaller.probeSupported(version)) {
                 assertThrows(
                         IllegalArgumentException.class,
                         () -> VerifiedPerformanceProbeInstaller.profileForArtifact(artifact),
@@ -80,7 +82,7 @@ final class VerifiedPerformanceProbeInstallerProfileTest {
             final var profile = VerifiedPerformanceProbeInstaller.profileForArtifact(artifact);
             assertEquals(version, profile.cubismVersion(), version);
             assertEquals(
-                    modern.contains(version)
+                    TargetClassTable.flag("performance-probe", version, "usesModernProbeKernel")
                             ? PerformanceProbeTargets.cubism5303()
                             : PerformanceProbeTargets.cubism5302(),
                     profile.targets(),
@@ -91,6 +93,11 @@ final class VerifiedPerformanceProbeInstallerProfileTest {
                             .targets()
                             .size(),
                     version);
+            for (final var target : profile.targets()) {
+                assertTrue(
+                        owners.get(version).contains(target.ownerInternalName()),
+                        version + " declares " + target.ownerInternalName());
+            }
         }
     }
 }

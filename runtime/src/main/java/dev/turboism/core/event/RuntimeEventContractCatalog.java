@@ -2,7 +2,9 @@ package dev.turboism.core.event;
 
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
+import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
+import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
@@ -14,14 +16,17 @@ import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
@@ -52,12 +57,16 @@ final class RuntimeEventContractCatalog {
             CubismOperationLifecycleEvent.class,
             ModelUpdateEvent.class,
             ProjectFileLifecycleEvent.class,
+            ProjectDocumentLifecycleEvent.class,
+            HistoryLifecycleEvent.class,
+            TextureAtlasLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             EditorStartupEvent.class,
             EditorExitEvent.class,
             PartNameEvent.class,
             AppearanceChangedEvent.class,
             BackupCompletedEvent.class,
+            BackupLifecycleEvent.class,
             SelectionChangedEvent.class,
             SceneTableHeaderClickEvent.class,
             SceneTableSnapshotEvent.class,
@@ -65,7 +74,8 @@ final class RuntimeEventContractCatalog {
             CubismLogBatchEvent.class,
             PerformanceSampleEvent.class,
             ActionInvocationEvent.class,
-            PluginLifecycleEvent.class);
+            PluginLifecycleEvent.class,
+            PluginConfigChangedEvent.class);
 
     void requirePluginPublicationAllowed(final PluginEventOwnerKey publisher, final EventBus.TurboismEvent event) {
         Objects.requireNonNull(publisher, "publisher");

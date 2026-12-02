@@ -2,9 +2,9 @@ package dev.turboism.automesh.host;
 
 import dev.turboism.compatibility.policy.ReviewedReleaseTable;
 import dev.turboism.internal.Requirements;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,7 +22,7 @@ import java.util.Set;
  * cardinality.</p>
  *
  * <p>The funnel package and both method names stay identical across all reviewed builds. Builds
- * from 5.0.00 through 5.0.05 pass the extension list only; builds from 5.0.06 onward append
+ * that predate the undo-group funnel pass the extension list only; later builds also pass
  * {@code GroupUndo} and {@code Function0}. Each artifact keeps its own mapping identities.</p>
  *
  * <p>Three container constructor selectors anchor each profile because every reviewed build
@@ -65,44 +65,60 @@ public record AutoMeshHostProfile(
 
     private static final int ACCESS_PUBLIC = StaticSelector.ACCESS_PUBLIC;
 
-    private static final String FUNNEL_PACKAGE = "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/";
-    private static final String AUTO_MESH_UTIL = FUNNEL_PACKAGE + "AutoMeshUtil";
-    private static final String AUTO_MESH_UTIL_IN_MESH_EDITOR = FUNNEL_PACKAGE + "AutoMeshUtil_InMeshEditor";
-    private static final String MODELING_FUNNEL_NAME = "updateMeshFromInspector_inModelingMode";
-    private static final String MESH_EDITOR_FUNNEL_NAME = "updateMeshFromInspector_inMeshEditorMode";
+    /** Reviewed table that scopes the funnel and container owners of every build. */
+    private static final String FUNNEL_TABLE = "automesh-funnel";
 
-    private static final String CONTAINER_PACKAGE = "com/live2d/cubism/doc/model/extension/meshGenerator/ui/";
-    private static final String MODELING_DIALOG_PANEL =
-            CONTAINER_PACKAGE + "AutoMeshGenerate_DialogType$AutoGenerateMeshPanel";
-    private static final String MODELING_POPUP_DIALOG =
-            CONTAINER_PACKAGE + "AutoMeshGenerate_PopupType$AutoGenerateMeshDialog";
-    private static final String MESH_EDITOR_POPUP_DIALOG =
-            CONTAINER_PACKAGE + "AutoMeshGenerate_PopupType_InMeshEditor$AutoGenerateMeshDialog";
+    /** Table value naming the modeling-mode funnel owner. */
+    private static final String FUNNEL_OWNER_ID = "funnelOwner";
 
-    /** The only container constructor every reviewed build declares: the pack, and nothing else. */
-    private static final String CONTAINER_CONSTRUCTOR_DESCRIPTOR = "(Lcom/live2d/cubism/pack/CECompletePack;)V";
+    /** Table value naming the modeling-mode funnel member. */
+    private static final String MODELING_FUNNEL_NAME_ID = "modelingFunnelName";
 
-    private static final String COMPLETE_PACK = "Lcom/live2d/cubism/pack/CECompletePack;";
-    private static final String EVENT = "Lcom/live2d/ui/event/z;";
-    private static final String LIST = "Ljava/util/List;";
+    /** Table value naming the mesh-editor funnel owner. */
+    private static final String MESH_EDITOR_FUNNEL_OWNER_ID = "meshEditorFunnelOwner";
 
-    /**
-     * Modeling-mode descriptor of 5.0.00 to 5.0.05: the funnel takes the extension list only.
-     */
-    private static final String MODELING_FUNNEL_DESCRIPTOR_EXTENSIONS_ONLY = "(" + COMPLETE_PACK + EVENT + LIST + ")V";
+    /** Table value naming the mesh-editor funnel member. */
+    private static final String MESH_EDITOR_FUNNEL_NAME_ID = "meshEditorFunnelName";
 
-    /**
-     * Modeling-mode descriptor of 5.0.06 onward: the funnel also takes the undo group the caller
-     * began and the completion callback it runs after the mesh update.
-     */
-    private static final String MODELING_FUNNEL_DESCRIPTOR_WITH_UNDO_GROUP =
-            "(" + COMPLETE_PACK + EVENT + LIST + "Lcom/live2d/undo/GroupUndo;Lkotlin/jvm/functions/Function0;)V";
+    /** Table value naming the pack parameter type shared by every funnel. */
+    private static final String COMPLETE_PACK_TYPE_ID = "completePackType";
 
-    /** Mesh-editor descriptor of every reviewed build: pack, event and the mesh targets. */
-    private static final String MESH_EDITOR_FUNNEL_DESCRIPTOR = "(" + COMPLETE_PACK + EVENT + LIST + ")V";
+    /** Table value naming the UI event parameter type shared by every funnel. */
+    private static final String EVENT_TYPE_ID = "eventType";
 
-    private static final Set<String> EXTENSIONS_ONLY_VERSIONS = ReviewedVersions.between("5.0.00", "5.0.05");
-    private static final Set<String> WITH_UNDO_GROUP_VERSIONS = ReviewedVersions.since("5.0.06");
+    /** Table value naming the mesh-target list parameter type shared by every funnel. */
+    private static final String MESH_LIST_TYPE_ID = "meshListType";
+
+    /** Table value naming the undo-group parameter type of the grouped modeling funnel. */
+    private static final String UNDO_GROUP_TYPE_ID = "undoGroupType";
+
+    /** Table value naming the completion-callback parameter type of the grouped funnel. */
+    private static final String COMPLETION_CALLBACK_TYPE_ID = "completionCallbackType";
+
+    /** Table value naming the top-toolbar dialog panel owner. */
+    private static final String MODELING_DIALOG_PANEL_ID = "modelingDialogPanelOwner";
+
+    /** Table value naming the modeling-mode popup dialog owner. */
+    private static final String MODELING_POPUP_DIALOG_ID = "modelingPopupDialogOwner";
+
+    /** Table value naming the mesh-editor popup dialog owner. */
+    private static final String MESH_EDITOR_POPUP_DIALOG_ID = "meshEditorPopupDialogOwner";
+
+    /** Table value naming the only container constructor every build declares. */
+    private static final String CONTAINER_CONSTRUCTOR_DESCRIPTOR_ID = "containerConstructorDescriptor";
+
+    /** Table flag stating the funnel takes the undo group and completion callback. */
+    private static final String UNDO_GROUP_FLAG = "includesUndoGroup";
+
+    /** Reviewed versions the funnel table declares. */
+    private static final Set<String> REVIEWED_VERSIONS =
+            ReviewedResourceTable.load(FUNNEL_TABLE).keySet();
+
+    /** Opening token of a JVM method descriptor. */
+    private static final String DESCRIPTOR_PREFIX = "(";
+
+    /** Closing token of a JVM method descriptor, stating the void return. */
+    private static final String DESCRIPTOR_SUFFIX = ")V";
 
     /** Exact artifact-to-profile table derived from {@link ReviewedHostArtifacts#all()}. */
     private static final Map<HostArtifactDigest, AutoMeshHostProfile> BY_ARTIFACT = buildProfilesByArtifact();
@@ -173,16 +189,40 @@ public record AutoMeshHostProfile(
      */
     public static Optional<AutoMeshHostProfile> forReviewedVersion(final String hostVersion) {
         Objects.requireNonNull(hostVersion, "hostVersion");
-        final String modelingDescriptor;
-        if (EXTENSIONS_ONLY_VERSIONS.contains(hostVersion)) {
-            modelingDescriptor = MODELING_FUNNEL_DESCRIPTOR_EXTENSIONS_ONLY;
-        } else if (WITH_UNDO_GROUP_VERSIONS.contains(hostVersion)) {
-            modelingDescriptor = MODELING_FUNNEL_DESCRIPTOR_WITH_UNDO_GROUP;
-        } else {
-            return Optional.empty();
-        }
-        return Optional.of(reviewedProfile(
-                hostVersion, modelingDescriptor, "cubism.mapping.v" + hostVersion.replace('.', '_') + ".automesh."));
+        if (!REVIEWED_VERSIONS.contains(hostVersion)) return Optional.empty();
+        return Optional.of(
+                reviewedProfile(hostVersion, "cubism.mapping.v" + hostVersion.replace('.', '_') + ".automesh."));
+    }
+
+    /**
+     * Builds the modeling-mode funnel descriptor the table declares for one version.
+     *
+     * <p>The {@code includesUndoGroup} flag decides whether the caller also passes the undo group
+     * it began and the completion callback it runs after the mesh update.</p>
+     */
+    private static String modelingFunnelDescriptor(final String hostVersion) {
+        final String parameters = value(hostVersion, COMPLETE_PACK_TYPE_ID)
+                + value(hostVersion, EVENT_TYPE_ID)
+                + value(hostVersion, MESH_LIST_TYPE_ID);
+        final String grouped = ReviewedResourceTable.flag(FUNNEL_TABLE, hostVersion, UNDO_GROUP_FLAG)
+                ? value(hostVersion, UNDO_GROUP_TYPE_ID) + value(hostVersion, COMPLETION_CALLBACK_TYPE_ID)
+                : "";
+        return DESCRIPTOR_PREFIX + parameters + grouped + DESCRIPTOR_SUFFIX;
+    }
+
+    private static String value(final String hostVersion, final String id) {
+        return ReviewedResourceTable.value(FUNNEL_TABLE, hostVersion, id);
+    }
+
+    /**
+     * Builds the mesh-editor funnel descriptor: pack, event and the mesh targets, and nothing else.
+     */
+    private static String meshEditorFunnelDescriptor(final String hostVersion) {
+        return DESCRIPTOR_PREFIX
+                + value(hostVersion, COMPLETE_PACK_TYPE_ID)
+                + value(hostVersion, EVENT_TYPE_ID)
+                + value(hostVersion, MESH_LIST_TYPE_ID)
+                + DESCRIPTOR_SUFFIX;
     }
 
     private static Map<HostArtifactDigest, AutoMeshHostProfile> buildProfilesByArtifact() {
@@ -197,53 +237,65 @@ public record AutoMeshHostProfile(
         return Map.copyOf(profiles);
     }
 
-    private static AutoMeshHostProfile reviewedProfile(
-            final String hostVersion, final String modelingDescriptor, final String mappingIdPrefix) {
+    private static AutoMeshHostProfile reviewedProfile(final String hostVersion, final String mappingIdPrefix) {
+        final String funnelOwner = value(hostVersion, FUNNEL_OWNER_ID);
+        final String modelingFunnelName = value(hostVersion, MODELING_FUNNEL_NAME_ID);
+        final String meshEditorFunnelOwner = value(hostVersion, MESH_EDITOR_FUNNEL_OWNER_ID);
+        final String meshEditorFunnelName = value(hostVersion, MESH_EDITOR_FUNNEL_NAME_ID);
         return new AutoMeshHostProfile(
                 hostVersion,
                 StaticSelector.classSelector(
-                        mappingIdPrefix + "modeling_mode_owner", MODELING_FUNNEL_OWNER_ALIAS, AUTO_MESH_UTIL),
+                        mappingIdPrefix + "modeling_mode_owner", MODELING_FUNNEL_OWNER_ALIAS, funnelOwner),
                 StaticSelector.method(
                         mappingIdPrefix + "modeling_mode_funnel",
                         MODELING_FUNNEL_ALIAS,
-                        AUTO_MESH_UTIL,
-                        MODELING_FUNNEL_NAME,
-                        modelingDescriptor,
+                        funnelOwner,
+                        modelingFunnelName,
+                        modelingFunnelDescriptor(hostVersion),
                         ACCESS_PUBLIC),
                 StaticSelector.classSelector(
                         mappingIdPrefix + "mesh_editor_mode_owner",
                         MESH_EDITOR_FUNNEL_OWNER_ALIAS,
-                        AUTO_MESH_UTIL_IN_MESH_EDITOR),
+                        meshEditorFunnelOwner),
                 StaticSelector.method(
                         mappingIdPrefix + "mesh_editor_mode_funnel",
                         MESH_EDITOR_FUNNEL_ALIAS,
-                        AUTO_MESH_UTIL_IN_MESH_EDITOR,
-                        MESH_EDITOR_FUNNEL_NAME,
-                        MESH_EDITOR_FUNNEL_DESCRIPTOR,
+                        meshEditorFunnelOwner,
+                        meshEditorFunnelName,
+                        meshEditorFunnelDescriptor(hostVersion),
                         ACCESS_PUBLIC),
                 containerConstructor(
                         mappingIdPrefix + "modeling_dialog_panel_constructor",
                         MODELING_DIALOG_PANEL_CONSTRUCTOR_ALIAS,
-                        MODELING_DIALOG_PANEL),
+                        hostVersion,
+                        MODELING_DIALOG_PANEL_ID),
                 containerConstructor(
                         mappingIdPrefix + "modeling_popup_dialog_constructor",
                         MODELING_POPUP_DIALOG_CONSTRUCTOR_ALIAS,
-                        MODELING_POPUP_DIALOG),
+                        hostVersion,
+                        MODELING_POPUP_DIALOG_ID),
                 containerConstructor(
                         mappingIdPrefix + "mesh_editor_popup_dialog_constructor",
                         MESH_EDITOR_POPUP_DIALOG_CONSTRUCTOR_ALIAS,
-                        MESH_EDITOR_POPUP_DIALOG));
+                        hostVersion,
+                        MESH_EDITOR_POPUP_DIALOG_ID));
     }
 
+    /**
+     * Builds the constructor selector of one container.
+     *
+     * <p>The constructor every reviewed build declares takes the complete pack and nothing else,
+     * so the table states that single descriptor once per row.</p>
+     */
     private static StaticSelector containerConstructor(
-            final String mappingId, final String alias, final String ownerInternalName) {
+            final String mappingId, final String alias, final String hostVersion, final String ownerId) {
         return new StaticSelector(
                 mappingId,
                 alias,
                 StaticSelector.Kind.CONSTRUCTOR,
-                ownerInternalName,
+                value(hostVersion, ownerId),
                 "<init>",
-                CONTAINER_CONSTRUCTOR_DESCRIPTOR,
+                value(hostVersion, CONTAINER_CONSTRUCTOR_DESCRIPTOR_ID),
                 ACCESS_PUBLIC,
                 StaticSelector.ACCESS_STATIC);
     }
