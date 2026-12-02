@@ -7,7 +7,12 @@ import java.util.Objects;
  * Runtime-owned observation published after the effective appearance changes, carrying both sides
  * of the transition and the plugin that caused it.
  *
- * <p>The compact constructor rejects {@code null} components and a blank origin plugin id.
+ * <p>The record is the settled change. Its nested states report the surrounding phases:
+ * {@link Before} announces the transition the coordinator is about to attempt, {@link On} reports
+ * the appearance that became effective, and {@link After} reports the settled change. All three are
+ * asynchronous observations: an appearance subscriber never vetoes the host apply.</p>
+ *
+ * <p>The compact constructor rejects {@code null} components and a blank origin plugin id.</p>
  *
  * @param previous the appearance status in force before the change
  * @param current the appearance status in force after the change
@@ -21,6 +26,41 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
         Objects.requireNonNull(originPluginId, "originPluginId");
         if (originPluginId.isBlank()) {
             throw new IllegalArgumentException("originPluginId must not be blank");
+        }
+    }
+
+    /**
+     * State published when the coordinator decided to apply {@code target}.
+     *
+     * @param previous the appearance status in force before the attempt
+     * @param target the appearance status the apply is expected to install
+     */
+    public record Before(AppearanceStatus previous, AppearanceStatus target) implements TurboismEvent {
+        public Before {
+            previous = Objects.requireNonNull(previous, "previous");
+            target = Objects.requireNonNull(target, "target");
+        }
+    }
+
+    /**
+     * State published when {@code current} became the effective appearance.
+     *
+     * @param current the appearance status in force
+     */
+    public record On(AppearanceStatus current) implements TurboismEvent {
+        public On {
+            current = Objects.requireNonNull(current, "current");
+        }
+    }
+
+    /**
+     * State published after the appearance change settled.
+     *
+     * @param change the settled transition
+     */
+    public record After(AppearanceChangedEvent change) implements TurboismEvent {
+        public After {
+            change = Objects.requireNonNull(change, "change");
         }
     }
 }

@@ -2,9 +2,12 @@ package dev.turboism.plugin.historypanel;
 
 import dev.turboism.plugin.historypanel.service.HistoryPanelService;
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
@@ -21,6 +24,10 @@ import java.util.function.Consumer;
  * Clicking it toggles a small history pane beside the strip (embedded dock
  * panel); clicking again closes it. Entry actions use snapshot-bound Undo/Redo
  * operations and remain unavailable when the reviewed host history service is absent.</p>
+ *
+ * <p>The pane refreshes from {@link HistoryLifecycleEvent} and {@link SelectionChangedEvent}
+ * rather than a fixed-delay poll: every host history change and document switch already produces
+ * an event, so a timer would only add latency and idle host reads.</p>
  */
 public final class HistoryPanelPlugin implements TurboismPlugin {
 
@@ -33,6 +40,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     private PluginLogger logger;
     private dev.turboism.sdk.i18n.PluginLocalization localization;
     private Registration panelRegistration;
+    private volatile HistoryPanelService panelService;
     private boolean panelVisible;
 
     @Override
@@ -66,6 +74,29 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         logger.info("HistoryPanelPlugin enabled: vertical History tool-strip enrolled in disposable scope");
     }
 
+    /**
+     * Refreshes the open pane after a host history change.
+     *
+     * <p>The subscription exists on the entrypoint so the runtime can register it from the
+     * generated subscriber catalog; a closed pane ignores the callback.</p>
+     */
+    @SubscribeEvent
+    public void onHistoryLifecycle(final HistoryLifecycleEvent event) {
+        final HistoryPanelService service = panelService;
+        if (service != null) {
+            service.refreshNow();
+        }
+    }
+
+    /** Refreshes the open pane after the active document or selection changed. */
+    @SubscribeEvent
+    public void onSelectionChanged(final SelectionChangedEvent event) {
+        final HistoryPanelService service = panelService;
+        if (service != null) {
+            service.refreshNow();
+        }
+    }
+
     private void toggle() {
         if (panelVisible) {
             dismissPanel();
@@ -88,7 +119,9 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
                         logger,
                         localization,
                         this::registerMoveActions);
-                panelRegistration = service.enable();
+                // Event-driven mode: history and selection lifecycle events drive the refresh.
+                panelRegistration = service.enable(false);
+                panelService = service;
             } catch (RuntimeException failure) {
                 // A previous incomplete close may have left the panel contributed;
                 // fall through to activation so the toggle still works.
@@ -122,6 +155,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         unregisterMoveActions();
         final Registration current = panelRegistration;
         panelRegistration = null;
+        panelService = null;
         if (current != null) {
             try {
                 current.close();

@@ -22,6 +22,18 @@ public interface TextureAtlasLayoutProvider {
      */
     ApplyOutcome apply(TextureAtlasAuthoringState expected, TextureAtlasLayoutPlan plan);
 
+    /**
+     * Attaches the session broker used for runtime-owned texture-atlas observations.
+     *
+     * <p>A provider that captures host data models forwards the broker to its capture, so an
+     * atlas change is observable even when no runtime layout apply caused it.</p>
+     *
+     * @param broker the session event broker
+     */
+    default void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        // A provider without a host capture has nothing to observe.
+    }
+
     /** How a {@link #apply} attempt ended. */
     enum ApplyOutcome {
         /** The plan was applied to the host atlas. */

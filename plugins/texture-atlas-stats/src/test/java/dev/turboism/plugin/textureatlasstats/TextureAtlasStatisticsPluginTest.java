@@ -147,6 +147,42 @@ class TextureAtlasStatisticsPluginTest {
         plugin.disable();
     }
 
+    @Test
+    void atlasLifecycleEventsRefreshThePanelWithoutAPluginThread() {
+        final RecordingHostViewPanels ui = new RecordingHostViewPanels();
+        final CountingSession session = new CountingSession();
+        final TextureAtlasStatisticsPlugin plugin = new TextureAtlasStatisticsPlugin();
+        plugin.init(new ShellPluginContext(session, ui));
+        plugin.enable();
+        final FakePanelHandle panel = ui.attached;
+        panel.dispatches.set(0);
+        panel.visible = true;
+
+        plugin.onTextureAtlasLifecycle(new dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On(
+                dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT));
+
+        assertEquals(2, session.reads.get(), "one lifecycle event reads both summaries once");
+        assertEquals(1, panel.dispatches.get(), "the changed line is dispatched once");
+        assertEquals("texture-atlas-stats.line[849,37]", panel.text);
+        plugin.disable();
+    }
+
+    @Test
+    void disabledPluginIgnoresAtlasLifecycleEvents() {
+        final RecordingHostViewPanels ui = new RecordingHostViewPanels();
+        final CountingSession session = new CountingSession();
+        final TextureAtlasStatisticsPlugin plugin = new TextureAtlasStatisticsPlugin();
+        plugin.init(new ShellPluginContext(session, ui));
+        plugin.enable();
+        plugin.disable();
+        final int readsAfterDisable = session.reads.get();
+
+        plugin.onTextureAtlasLifecycle(new dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On(
+                dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT));
+
+        assertEquals(readsAfterDisable, session.reads.get());
+    }
+
     private static final class CountingSession implements TextureAtlasEditorSession {
         final AtomicInteger reads = new AtomicInteger();
         int whole = 849;

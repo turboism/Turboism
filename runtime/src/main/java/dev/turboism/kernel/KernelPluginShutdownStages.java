@@ -18,9 +18,11 @@ import java.util.List;
 final class KernelPluginShutdownStages {
 
     private final KernelLog log;
+    private final PluginLifecycleEvents lifecycleEvents;
 
-    KernelPluginShutdownStages(final KernelLog log) {
+    KernelPluginShutdownStages(final KernelLog log, final PluginLifecycleEvents lifecycleEvents) {
         this.log = log;
+        this.lifecycleEvents = java.util.Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
     }
 
     /** @return {@code false} when backup work did not quiesce; the caller defers the pass */
@@ -48,6 +50,8 @@ final class KernelPluginShutdownStages {
             return "NOT_REQUIRED";
         }
         log.info(id, "Plugin lifecycle: disable started");
+        final long generation = loadedPlugin.eventOwner().key().generation();
+        lifecycleEvents.phaseStarted(id, generation, dev.turboism.sdk.runtime.PluginLifecycleEvent.Phase.DISABLE);
         boolean failed = false;
         for (int index = loadedPlugin.entrypoints().size() - 1; index >= 0; index--) {
             try (ContextClassLoaderScope ignored = ContextClassLoaderScope.bind(loadedPlugin.classLoader())) {
@@ -63,6 +67,12 @@ final class KernelPluginShutdownStages {
                 .runtime()
                 .transitionTo(failed ? PluginLifecycleState.DISABLE_FAILED : PluginLifecycleState.DISABLED);
         log.info(id, "Plugin lifecycle: disable " + (failed ? "failed" : "succeeded"));
+        if (failed) {
+            lifecycleEvents.disableFailed(id, generation);
+        } else {
+            lifecycleEvents.phaseReached(id, generation, dev.turboism.sdk.runtime.PluginLifecycleEvent.Phase.DISABLE);
+            lifecycleEvents.disabled(id, generation);
+        }
         return failed ? "FAILED" : "SUCCEEDED";
     }
 

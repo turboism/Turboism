@@ -56,10 +56,21 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
         outcome = Objects.requireNonNull(outcome, "outcome");
     }
 
-    /** The lifecycle transition whose verdict this event reports. */
+    /**
+     * The lifecycle transition whose verdict this event reports.
+     *
+     * <p>{@link #LOAD} covers the whole construct/init/enable/commit sequence and
+     * {@link #UNLOAD} the whole fenced disable/shutdown/scope/classloader cleanup.
+     * {@link #ENABLE} and {@link #DISABLE} report the entrypoint callbacks alone, so an
+     * observer can separate "the entrypoint enabled" from "the generation committed".</p>
+     */
     public enum Phase {
         /** Plugin construct/init/enable/commit. */
         LOAD,
+        /** Plugin entrypoint enable callbacks alone, before the generation commits. */
+        ENABLE,
+        /** Plugin entrypoint disable callbacks alone, before shutdown and scope close. */
+        DISABLE,
         /** Plugin fenced disable/shutdown/scope/classloader cleanup. */
         UNLOAD
     }
@@ -73,5 +84,59 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
         /** The phase exceeded its bounded deadline; the fenced generation may be
          *  retained until its in-flight work actually settles. */
         TIMED_OUT
+    }
+
+    /**
+     * State published when the runtime starts one lifecycle phase.
+     *
+     * @param pluginId the admitted plugin id, never blank
+     * @param admittedGeneration the event-owner generation the phase belongs to
+     * @param phase the phase that is starting
+     */
+    public record Before(String pluginId, long admittedGeneration, Phase phase) implements TurboismEvent {
+        public Before {
+            pluginId = requireId(pluginId);
+            if (admittedGeneration < NO_ADMITTED_GENERATION) {
+                throw new IllegalArgumentException("admittedGeneration must not be less than NO_ADMITTED_GENERATION");
+            }
+            phase = Objects.requireNonNull(phase, "phase");
+        }
+    }
+
+    /**
+     * State published when one lifecycle phase reached its intermediate success point — for
+     * {@link Phase#ENABLE} and {@link Phase#DISABLE} that is the completed entrypoint callbacks.
+     *
+     * @param pluginId the admitted plugin id, never blank
+     * @param admittedGeneration the event-owner generation the phase belongs to
+     * @param phase the phase that reached its success point
+     */
+    public record On(String pluginId, long admittedGeneration, Phase phase) implements TurboismEvent {
+        public On {
+            pluginId = requireId(pluginId);
+            if (admittedGeneration < NO_ADMITTED_GENERATION) {
+                throw new IllegalArgumentException("admittedGeneration must not be less than NO_ADMITTED_GENERATION");
+            }
+            phase = Objects.requireNonNull(phase, "phase");
+        }
+    }
+
+    /**
+     * State published after one lifecycle phase settled with {@code verdict}.
+     *
+     * @param verdict the settled verdict this state reports
+     */
+    public record After(PluginLifecycleEvent verdict) implements TurboismEvent {
+        public After {
+            verdict = Objects.requireNonNull(verdict, "verdict");
+        }
+    }
+
+    private static String requireId(final String pluginId) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        if (pluginId.isBlank()) {
+            throw new IllegalArgumentException("pluginId must not be blank");
+        }
+        return pluginId;
     }
 }

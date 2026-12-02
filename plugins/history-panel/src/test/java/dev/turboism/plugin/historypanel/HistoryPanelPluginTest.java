@@ -55,6 +55,55 @@ class HistoryPanelPluginTest {
     }
 
     @Test
+    void enabledPanelRefreshesFromLifecycleEventsWithoutPolling() {
+        final RecordingContext context = new RecordingContext();
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+        assertEquals(1, context.uiHost().panels().size());
+        final EmbeddedPanelContribution initial = context.uiHost().panels().get(0);
+        context.historySnapshot = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                7,
+                12,
+                1,
+                List.of(new HistoryEntry(
+                        0,
+                        "First",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("entry-a")),
+                        Optional.empty())),
+                true,
+                false);
+
+        plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On(
+                dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, 1, 0));
+
+        assertEquals(1, context.uiHost().panels().size(), "the same pane identity is re-contributed in place");
+        assertTrue(
+                context.uiHost().panels().get(0).content() != initial.content(),
+                "the refreshed pane renders the new history projection");
+    }
+
+    @Test
+    void noPanelMeansLifecycleEventsAreIgnored() {
+        final RecordingContext context = new RecordingContext();
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On(
+                dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, 1, 0));
+        plugin.onSelectionChanged(new dev.turboism.sdk.cubism.event.SelectionChangedEvent(
+                dev.turboism.sdk.cubism.service.query.SelectionSummary.empty(),
+                dev.turboism.sdk.cubism.service.query.SelectionSummary.empty()));
+
+        assertEquals(0, context.uiHost().panels().size());
+    }
+
+    @Test
     void entryNavigationUsesStableIdentityAndRejectsChangedSnapshotBinding() {
         final RecordingContext context = new RecordingContext();
         context.historySnapshot = new HistorySnapshot(

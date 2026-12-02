@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyResult;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
@@ -11,9 +12,20 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(TextureAtlasLayoutCoordinator.class.getName());
 
+    private final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
     private TextureAtlasLayoutProvider provider;
+    private dev.turboism.core.event.RuntimeEventBroker attachedBroker;
     private long generation;
     private boolean closed;
+
+    /** Attaches the session broker used for runtime-owned texture-atlas observations. */
+    public synchronized void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        lifecycleEvents.attachEventBroker(broker);
+        attachedBroker = Objects.requireNonNull(broker, "broker");
+        if (provider != null) {
+            provider.attachEventBroker(attachedBroker);
+        }
+    }
 
     /**
      * Attaches the layout provider that subsequent reads and applies will target.
@@ -29,6 +41,7 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
     public synchronized void connect(final TextureAtlasLayoutProvider provider) {
         requireOpen();
         this.provider = Objects.requireNonNull(provider, "provider");
+        provider.attachEventBroker(attachedBroker);
         generation++;
     }
 
@@ -85,19 +98,33 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
         if (current.isEmpty() || !samePlanningState(expected, current.orElseThrow())) {
             return failed(TextureAtlasLayoutFailureCode.TARGET_STALE, "The texture atlas target is stale.");
         }
+        lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty());
         try {
-            return switch (Objects.requireNonNull(provider.apply(current.orElseThrow(), plan), "provider.apply()")) {
-                case APPLIED -> TextureAtlasLayoutApplyResult.applied();
-                case NO_CHANGE -> TextureAtlasLayoutApplyResult.noChange();
-                case REJECTED ->
-                    failed(
-                            TextureAtlasLayoutFailureCode.PROVIDER_REJECTED,
-                            "Texture atlas provider rejected the validated plan.");
-            };
+            final TextureAtlasLayoutProvider.ApplyOutcome outcome =
+                    Objects.requireNonNull(provider.apply(current.orElseThrow(), plan), "provider.apply()");
+            final TextureAtlasLayoutApplyResult result =
+                    switch (outcome) {
+                        case APPLIED -> TextureAtlasLayoutApplyResult.applied();
+                        case NO_CHANGE -> TextureAtlasLayoutApplyResult.noChange();
+                        case REJECTED ->
+                            failed(
+                                    TextureAtlasLayoutFailureCode.PROVIDER_REJECTED,
+                                    "Texture atlas provider rejected the validated plan.");
+                    };
+            if (outcome != TextureAtlasLayoutProvider.ApplyOutcome.REJECTED) {
+                lifecycleEvents.on(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT);
+            }
+            lifecycleEvents.after(
+                    TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT,
+                    result.status().isPresent(),
+                    Optional.empty());
+            return result;
         } catch (Error error) {
+            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, false, Optional.empty());
             deactivateAfterProviderFailure();
             throw error;
         } catch (RuntimeException exception) {
+            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, false, Optional.empty());
             return failed(TextureAtlasLayoutFailureCode.PROVIDER_FAILED, "Texture atlas provider failed safely.");
         }
     }

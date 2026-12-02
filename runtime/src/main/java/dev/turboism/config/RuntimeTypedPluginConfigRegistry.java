@@ -1,6 +1,7 @@
 package dev.turboism.config;
 
 import dev.turboism.cleanup.CleanupEvidenceCollector;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.failure.RuntimeFailureSink;
 import dev.turboism.internal.Requirements;
 import dev.turboism.persistence.config.RegisteredKey;
@@ -51,6 +52,7 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
     private final TypedConfigIoExecutor io;
     private final CleanupEvidenceCollector cleanupEvidence;
     private final TypedConfigFailureReporter failureReporter;
+    private final PluginConfigChangePublisher changePublisher;
     private final ConfigSchemaSettingsPublisher settingsPublisher;
     private final Object lifecycleLock = new Object();
     private final Map<String, RegisteredSchema> schemas = new HashMap<>();
@@ -109,11 +111,38 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
             final RuntimeFailureSink failureSink,
             final String pluginName,
             final SettingsContributionRegistrar settingsContributions) {
+        this(
+                legacy,
+                pluginId,
+                configRoot,
+                permissions,
+                tasks,
+                scope,
+                cleanupEvidence,
+                failureSink,
+                pluginName,
+                settingsContributions,
+                null);
+    }
+
+    public RuntimeTypedPluginConfigRegistry(
+            final PluginConfigRegistry legacy,
+            final String pluginId,
+            final Path configRoot,
+            final Set<String> permissions,
+            final RuntimePluginTaskScheduler tasks,
+            final DisposableScope scope,
+            final CleanupEvidenceCollector cleanupEvidence,
+            final RuntimeFailureSink failureSink,
+            final String pluginName,
+            final SettingsContributionRegistrar settingsContributions,
+            final RuntimeEventBroker eventBroker) {
         this.legacy = Objects.requireNonNull(legacy, "legacy");
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.permissions = Set.copyOf(Objects.requireNonNull(permissions, "permissions"));
         this.cleanupEvidence = Objects.requireNonNull(cleanupEvidence, "cleanupEvidence");
         this.failureReporter = new TypedConfigFailureReporter(this.pluginId, failureSink);
+        this.changePublisher = new PluginConfigChangePublisher(eventBroker, this.pluginId);
         try {
             this.store = new TypedConfigDocumentStore(Objects.requireNonNull(configRoot, "configRoot"));
         } catch (IOException exception) {
@@ -262,18 +291,43 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
                     "config.write",
                     PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE));
         }
+        final String documentPath = registered.schema().schema().relativePath();
+        final Optional<String> changedKey = Optional.of(registered.key().name());
+        final Optional<String> veto = changePublisher.before(documentPath, changedKey);
+        if (veto.isPresent()) {
+            return io.immediate(failureReporter.observe(
+                    writeFailure(registered.key().name(), ConfigErrorCode.PERMISSION_DENIED, 0),
+                    "config.write",
+                    PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE));
+        }
         final Optional<String> encoded = TypedConfigCodecSupport.encode(registered.key(), value);
         return io.submit(
                 () -> failureReporter.observe(
-                        encoded.isPresent()
-                                ? writeNow(registered, encoded.orElseThrow(), expectedRevision)
-                                : invalidWriteNow(registered, expectedRevision),
+                        publishWriteOutcome(
+                                documentPath,
+                                changedKey,
+                                encoded.isPresent()
+                                        ? writeNow(registered, encoded.orElseThrow(), expectedRevision)
+                                        : invalidWriteNow(registered, expectedRevision)),
                         "config.write",
                         null),
                 () -> failureReporter.observe(
-                        writeFailure(registered.key().name(), ConfigErrorCode.RUNTIME_UNAVAILABLE, 0),
+                        publishWriteOutcome(
+                                documentPath,
+                                changedKey,
+                                writeFailure(registered.key().name(), ConfigErrorCode.RUNTIME_UNAVAILABLE, 0)),
                         "config.write",
                         null));
+    }
+
+    /** Publishes the committed and settled phases of one write attempt. */
+    private ConfigWriteResult publishWriteOutcome(
+            final String documentPath, final Optional<String> key, final ConfigWriteResult result) {
+        if (result.written()) {
+            changePublisher.committed(documentPath, key);
+        }
+        changePublisher.settled(documentPath, key, result.written());
+        return result;
     }
 
     @Override

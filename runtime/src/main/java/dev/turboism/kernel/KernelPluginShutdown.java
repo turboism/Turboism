@@ -50,7 +50,7 @@ final class KernelPluginShutdown {
             final PluginLifecycleEvents lifecycleEvents) {
         this.log = log;
         this.closeHook = closeHook;
-        this.stages = new KernelPluginShutdownStages(log);
+        this.stages = new KernelPluginShutdownStages(log, lifecycleEvents);
         this.parameterHookRegistry = java.util.Objects.requireNonNull(parameterHookRegistry, "parameterHookRegistry");
         this.partHookRegistry = java.util.Objects.requireNonNull(partHookRegistry, "partHookRegistry");
         this.editorObjectHookRegistry =

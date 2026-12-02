@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.permissions.CubismPermissionGate;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyResult;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode;
@@ -28,6 +29,7 @@ public final class RuntimeTextureAtlasLayoutService
     public static final String WRITE_PERMISSION = PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;
     private static final String CAPABILITY = "cubism.texture-atlas.layout";
 
+    private final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
     private final TextureAtlasLayoutCoordinator coordinator;
     private final CubismPermissionGate permissionGate;
     private final TextureAtlasNativeInvocationCoordinator nativeInvocations;
@@ -45,6 +47,11 @@ public final class RuntimeTextureAtlasLayoutService
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.permissionGate = Objects.requireNonNull(permissionGate, "permissionGate");
         this.nativeInvocations = Objects.requireNonNull(nativeInvocations, "nativeInvocations");
+    }
+
+    /** Attaches the session broker used for runtime-owned texture-atlas observations. */
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        lifecycleEvents.attachEventBroker(broker);
     }
 
     /**
@@ -110,13 +117,18 @@ public final class RuntimeTextureAtlasLayoutService
             if (issue.isPresent()) {
                 return failed(TextureAtlasLayoutFailureCode.PLAN_INVALID, issue.orElseThrow());
             }
+            lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, java.util.Optional.empty());
             final TextureAtlasLayoutProvider.ApplyOutcome outcome =
                     invocation.session().apply(plan);
             if (outcome == TextureAtlasLayoutProvider.ApplyOutcome.REJECTED) {
+                lifecycleEvents.after(
+                        TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, false, java.util.Optional.empty());
                 return failed(
                         TextureAtlasLayoutFailureCode.PROVIDER_REJECTED,
                         "Native texture atlas invocation rejected the validated plan.");
             }
+            lifecycleEvents.on(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT);
+            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, true, java.util.Optional.empty());
             invocation.handled(true);
             return outcome == TextureAtlasLayoutProvider.ApplyOutcome.NO_CHANGE
                     ? TextureAtlasLayoutApplyResult.noChange()

@@ -3,7 +3,9 @@ package dev.turboism.core.event;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
+import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
+import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
@@ -15,15 +17,19 @@ import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.permission.PermissionIds;
@@ -116,11 +122,27 @@ public final class EventSubscriptionPermissionCatalog {
                 || subscriptionType.isAssignableFrom(ModelUpdateEvent.Before.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT);
         }
-        if (subscriptionType.isAssignableFrom(AppearanceChangedEvent.class)) {
+        if (covers(subscriptionType, AppearanceChangedEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_UI_APPEARANCE_OBSERVE);
         }
-        if (subscriptionType.isAssignableFrom(BackupCompletedEvent.class)) {
+        if (covers(subscriptionType, BackupCompletedEvent.class)
+                || covers(subscriptionType, BackupLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
+        }
+        if (covers(subscriptionType, PluginConfigChangedEvent.On.class)
+                || covers(subscriptionType, PluginConfigChangedEvent.After.class)) {
+            permissions.add(PermissionIds.TURBOISM_CONFIG_PLUGIN_READ);
+        }
+        if (subscriptionType.isAssignableFrom(CancellableEvent.class)
+                || covers(subscriptionType, PluginConfigChangedEvent.Before.class)) {
+            permissions.add(PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE);
+        }
+        if (covers(subscriptionType, ProjectDocumentLifecycleEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
+        }
+        if (covers(subscriptionType, HistoryLifecycleEvent.class)
+                || covers(subscriptionType, TextureAtlasLifecycleEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }
         if (subscriptionType.isAssignableFrom(SelectionChangedEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_SELECTION_OBSERVE);
@@ -139,10 +161,10 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType.isAssignableFrom(PerformanceSampleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_PERFORMANCE_SAMPLE_OBSERVE);
         }
-        if (subscriptionType.isAssignableFrom(ActionInvocationEvent.class)) {
+        if (covers(subscriptionType, ActionInvocationEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_ACTION_INVOCATION_OBSERVE);
         }
-        if (subscriptionType.isAssignableFrom(PluginLifecycleEvent.class)) {
+        if (covers(subscriptionType, PluginLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE);
         }
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.On.class)
@@ -187,5 +209,31 @@ public final class EventSubscriptionPermissionCatalog {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }
         return Set.copyOf(permissions);
+    }
+
+    /**
+     * Reports whether a subscription on {@code subscriptionType} observes {@code state}.
+     *
+     * <p>Three cases count: the subscription is the state itself, the state implements the
+     * subscription type, or the subscription type is the state's declaring family root. A family
+     * root subscription therefore covers every member state, while a member-state subscription
+     * covers only itself.</p>
+     */
+    private static boolean covers(
+            final Class<? extends EventBus.TurboismEvent> subscriptionType,
+            final Class<? extends EventBus.TurboismEvent> state) {
+        if (subscriptionType.isAssignableFrom(state)) {
+            return true;
+        }
+        return topLevelType(subscriptionType) == state;
+    }
+
+    /** Returns the outermost declaring type of {@code type}, or {@code type} itself. */
+    private static Class<?> topLevelType(final Class<?> type) {
+        Class<?> current = type;
+        while (current.getDeclaringClass() != null) {
+            current = current.getDeclaringClass();
+        }
+        return current;
     }
 }

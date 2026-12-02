@@ -102,9 +102,22 @@ public final class HistoryPanelService {
 
     /** Starts the pane and its polling; the returned handle stops both. */
     public Registration enable() {
+        return enable(true);
+    }
+
+    /**
+     * Starts the pane; the returned handle stops it.
+     *
+     * <p>{@code polling} is {@code false} in event-driven mode, where the owner refreshes the pane
+     * from lifecycle events instead of a fixed-delay tick. The initial refresh always runs, so a
+     * pane opened while the history is already settled still shows it.</p>
+     *
+     * @param polling whether the pane also polls the history snapshot on a fixed delay
+     */
+    public Registration enable(final boolean polling) {
         refresh();
         final PluginTaskScheduler scheduler = tasks;
-        if (scheduler != null) {
+        if (polling && scheduler != null) {
             try {
                 final TaskSubmission submission = scheduler.scheduleWithFixedDelay(new FixedDelayTaskRequest(
                         new TaskId(POLL_TASK_ID),
@@ -129,6 +142,20 @@ public final class HistoryPanelService {
             }
         }
         return this::close;
+    }
+
+    /**
+     * Re-reads the history and re-contributes the pane when the projection changed.
+     *
+     * <p>Event-driven owners call this from a history or selection lifecycle event. It runs inline
+     * on the delivery lane, so a pane that is already showing the same projection costs one
+     * fingerprint computation and no host repaint.</p>
+     */
+    public void refreshNow() {
+        if (closed.get()) {
+            return;
+        }
+        refresh();
     }
 
     private void close() {
