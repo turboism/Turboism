@@ -33,8 +33,9 @@ final class OptimizationPresetTest {
 
     @Test
     void balancedMatchesCatalogDefaultEnabledSetAndExcludesDefaultOffOptimizations() {
+        final int persistedCount = OptimizationCatalog.persisted().size();
         final Map<String, Boolean> balanced = OptimizationPreset.BALANCED.flags();
-        assertEquals(43, balanced.size());
+        assertEquals(persistedCount, balanced.size());
         assertEquals(
                 OptimizationCatalog.defaultEnabled().size(),
                 balanced.values().stream().filter(Boolean::booleanValue).count());
@@ -44,11 +45,11 @@ final class OptimizationPresetTest {
         }
 
         final Map<String, Boolean> off = OptimizationPreset.OFF.flags();
-        assertEquals(43, off.size());
+        assertEquals(persistedCount, off.size());
         assertTrue(off.values().stream().noneMatch(Boolean::booleanValue));
 
         final Map<String, Boolean> heavy = OptimizationPreset.HEAVY_EDITING.flags();
-        assertEquals(43, heavy.size());
+        assertEquals(persistedCount, heavy.size());
         assertTrue(heavy.values().stream().allMatch(Boolean::booleanValue));
     }
 

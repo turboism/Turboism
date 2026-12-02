@@ -1027,7 +1027,7 @@ function Invoke-InstallerPluginSelection {
                 worktreeId = "turboism-runtime"
                 pluginDirs = @("plugins")
                 useTextIcon = $false
-                launcher = [pscustomobject][ordered]@{ cubismJvm = "graalvm" }
+                launcher = [pscustomobject][ordered]@{ cubismJvm = "bundled" }
             }
             Assert-RuntimeConfigV1 $document
         }
@@ -1112,7 +1112,7 @@ function Invoke-InstallerPluginSelection {
             worktreeId = "turboism-runtime"
             pluginDirs = @("plugins")
             useTextIcon = $false
-            launcher = [pscustomobject][ordered]@{ cubismJvm = "graalvm" }
+            launcher = [pscustomobject][ordered]@{ cubismJvm = "bundled" }
         }
         Assert-RuntimeConfigV1 $document
     }
