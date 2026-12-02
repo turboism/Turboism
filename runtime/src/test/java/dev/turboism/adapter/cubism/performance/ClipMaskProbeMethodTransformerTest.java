@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.CodeSource;
@@ -190,6 +191,24 @@ class ClipMaskProbeMethodTransformerTest {
         // counters empty; the dispatch still ran (behaviour is never changed).
         assertEquals(1, probe.renderSystemDispatches());
         assertEquals(0L, probe.dispatchCount());
+    }
+
+    /**
+     * The reviewed table must reproduce the retired prefix rule on every reviewed version.
+     *
+     * <p>{@code javap} of all 21 official JARs shows exactly one render system declaring the mask
+     * dispatch per generation, so the oracle states the retired rule and the table may not drift.</p>
+     */
+    @Test
+    void tableMatchesTheRetiredPrefixRuleOnEveryReviewedVersion() {
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            assertEquals(
+                    "com/live2d/graphics3d/rendering/" + (version.startsWith("5.3.") ? "e" : "d"),
+                    ClipMaskProbeTargets.renderSystemOwner(version),
+                    version);
+            assertTrue(ClipMaskProbeTargets.forReviewedVersion(version).isPresent(), version);
+        }
+        assertTrue(ClipMaskProbeTargets.forReviewedVersion("5.9.99").isEmpty(), "unreviewed version");
     }
 
     private static long counter(final Map<String, Long> stats, final String key) {
