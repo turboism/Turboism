@@ -51,7 +51,8 @@ class PerformanceSettingsConfigTest {
             Field.MODEL_OPEN_ACCELERATION,
             Field.RUNTIME_EXPORT_ACCELERATION,
             Field.MESH_EDIT_ACCELERATION,
-            Field.MEMORY_LEAK_MITIGATION);
+            Field.MEMORY_LEAK_MITIGATION,
+            Field.PSD_PASS_THROUGH_BLEND);
 
     @Test
     void nativeOptimizationsUseTheirReviewedDefaultsOnBothPlatforms() {
@@ -107,7 +108,7 @@ class PerformanceSettingsConfigTest {
             PerformanceSettingsConfig.save(repository, field, value);
         }
         var first = PerformanceSettingsConfig.load(home, ignored -> {});
-        assertEquals(48, Field.values().length);
+        assertEquals(49, Field.values().length);
         for (Field field : Field.values()) {
             assertEquals("global-config", first.value(field).source());
             assertEquals(

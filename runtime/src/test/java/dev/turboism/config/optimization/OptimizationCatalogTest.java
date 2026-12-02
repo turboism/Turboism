@@ -46,17 +46,17 @@ final class OptimizationCatalogTest {
 
     @Test
     void everyDeclaredOptimizationIsTheOneTheProductShips() {
-        assertEquals(48, OptimizationCatalog.all().size());
-        assertEquals(43, OptimizationCatalog.persisted().size());
+        assertEquals(49, OptimizationCatalog.all().size());
+        assertEquals(44, OptimizationCatalog.persisted().size());
         assertEquals(
                 5,
                 OptimizationCatalog.all().size()
                         - OptimizationCatalog.persisted().size());
-        assertEquals(43, OptimizationCatalog.placed().size());
+        assertEquals(44, OptimizationCatalog.placed().size());
         assertEquals(32, OptimizationCatalog.launcherFieldNames().size());
         assertEquals(32, OptimizationCatalog.booleanLauncherFieldNames().size());
-        assertEquals(11, OptimizationCatalog.rootFieldNames().size());
-        assertEquals(52, OptimizationCatalog.protocols().size(), "47 reported protocols plus 5 probe protocols");
+        assertEquals(12, OptimizationCatalog.rootFieldNames().size());
+        assertEquals(53, OptimizationCatalog.protocols().size(), "48 reported protocols plus 5 probe protocols");
     }
 
     private static final java.util.Set<Optimization> DEFAULT_ON = java.util.Set.of(
@@ -91,7 +91,8 @@ final class OptimizationCatalogTest {
             OptimizationCatalog.MODEL_OPEN_ACCELERATION,
             OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION,
             OptimizationCatalog.MESH_EDIT_ACCELERATION,
-            OptimizationCatalog.MEMORY_LEAK_MITIGATION);
+            OptimizationCatalog.MEMORY_LEAK_MITIGATION,
+            OptimizationCatalog.PSD_PASS_THROUGH_BLEND);
 
     /**
      * I1: every persisted entry keeps the {@code config.json} key, the {@code launcher.} vs root
