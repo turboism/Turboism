@@ -8,7 +8,7 @@
   "entrypoints": [
     "dev.turboism.plugin.recentpreview.RecentPreviewPlugin"
   ],
-  "turboismApi": "[0.70.1,)",
+  "turboismApi": "[0.70.3,)",
   "authors": [
     {
       "name": "Turboism Contributors"

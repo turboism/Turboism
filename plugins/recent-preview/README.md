@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: recent-files, preview, navigation
-turboismApi: "[0.70.1,)"
+turboismApi: "[0.70.3,)"
 requiresCubism: true
 interface: swing
 ---
@@ -36,7 +36,7 @@ Captures bounded thumbnails and shows them in Cubism's Recent Files hover popup.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.1,)`.
+- **SDK API range:** `[0.70.3,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -153,7 +153,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.68.1
 
-- Raised the minimum Turboism API to `[0.70.1,)` because the replay contract (`RecentPreviewCacheService$ReplayHandler`, `requestReplay()`) first shipped in `[0.70.1,)`.
+- Raised the minimum Turboism API to `[0.70.3,)` because the replay contract (`RecentPreviewCacheService$ReplayHandler`, `requestReplay()`) first shipped in `[0.70.3,)`.
 
 ### 0.68.0
 
