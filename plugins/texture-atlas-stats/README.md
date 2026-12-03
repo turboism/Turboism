@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Shows total and current-texture model-image counts in Cubism's native texture-at
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.3` |
+| Version | `0.68.4` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-stats` |
 | Category | `analysis` |
 | Tags | texture-atlas, metrics, inspection |
@@ -31,7 +31,7 @@ Shows total and current-texture model-image counts in Cubism's native texture-at
 ## What it does
 
 - Attaches one localized statistics line to the active texture-atlas editor UI through the framework host-view panel capability.
-- Refreshes total model-image and selected-texture image counts once per second while the panel is visible; a hidden or closed editor view is not polled.
+- Refreshes model-image and selected-texture image counts when the texture atlas changes.
 - Displays an unavailable state instead of propagating read failures to the host UI.
 
 ## Requirements and compatibility
@@ -71,6 +71,8 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | Read model-image counts from the active texture-atlas editor session. |
 | `turboism.ui.panel.contribute` | `application` | Attach the statistics line to the native texture-atlas editor window. |
+| `turboism.event.subscribe` | `application` | Subscribes to texture atlas changes. |
+| `turboism.cubism.model.observe` | `application` | Observes the texture atlas lifecycle events that update the counts. |
 
 ## Privacy and data
 
@@ -103,6 +105,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Unavailable text appears | Check the Turboism log for texture-atlas session read failure. |
 
 ## Changelog
+
+### 0.68.4
+
+- Refresh statistics when the editor reports texture atlas changes.
 
 ### 0.68.3
 

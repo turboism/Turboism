@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-preview
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Captures bounded thumbnails and shows them in Cubism's Recent Files hover popup.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.6` |
+| Version | `0.68.7` |
 | Plugin ID | `dev.turboism.plugin.recent-preview` |
 | Category | `workflow` |
 | Tags | recent-files, preview, navigation |
@@ -64,7 +64,7 @@ The plugin exports two public events (contract `1.0.0` each):
 - `thumbnail.captured` — the SDK-owned payload `RecentPreviewCapturedEvent` carries the opaque recent-file id, display name, captured `ScreenshotImage`, and a ready-to-use thumbnail `PanelView`.
 - `thumbnail.deleted` — the SDK-owned payload `RecentPreviewDeletedEvent` carries only the opaque recent-file id and reports that the cached thumbnail was removed.
 
-A consumer declares a dependency on `dev.turboism.plugin.recent-preview` with `ordering: after`, imports the event, and declares `turboism.event.subscribe`:
+A consumer declares a dependency on `dev.turboism.plugin.recent-preview` with `ordering: after`, imports the event, and declares the event subscription permission:
 
 ```json
 "dependencies": [{
@@ -104,6 +104,8 @@ The plugin registers as the preview cache provider through the runtime-mediated 
 | `turboism.file.read` | `application` | Reads cached preview PNGs from plugin-confined cache storage. |
 | `turboism.file.write` | `application` | Atomically writes preview PNGs and the no-path index into plugin-confined cache storage. |
 | `turboism.event.publish` | `application` | Publishes committed thumbnails and deletions to dependent plugins that import the public `thumbnail.captured` / `thumbnail.deleted` events. |
+| `turboism.event.subscribe` | `application` | Subscribes to document changes that schedule preview captures. |
+| `turboism.cubism.project.read` | `application` | Reads the active document identity from project lifecycle events. |
 
 ## Privacy and data
 
@@ -136,6 +138,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Cache grows | Clear this plugin's cache through Turboism's storage management or remove the plugin cache while Turboism is stopped. |
 
 ## Changelog
+
+### 0.68.7
+
+- Capture previews when the editor is idle after a document lifecycle event.
 
 ### 0.68.6
 
