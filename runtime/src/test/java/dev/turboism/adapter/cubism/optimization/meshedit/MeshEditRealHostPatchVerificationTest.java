@@ -55,6 +55,10 @@ final class MeshEditRealHostPatchVerificationTest {
     private static final float SHIFT_X = 1.5f;
     private static final float SHIFT_Y = -0.75f;
     private static final long TEST_UID_BASE = 1000L;
+    private static final int DENSE_REGRESSION_VERTEX_COUNT = 128;
+    private static final int DRAGGED_VERTEX_INDEX = 1;
+    private static final float DRAG_DELTA_X = 12.5f;
+    private static final float DRAG_DELTA_Y = -7.25f;
 
     private static final List<String> ALL_TARGETS = List.of(
             MeshEditGeometryPatcher.PITD_COMPANION_INTERNAL,
@@ -204,6 +208,146 @@ final class MeshEditRealHostPatchVerificationTest {
 
             final List<Integer> rawChecks = runTenThousandEdgeIncrementalLoop(rawLoader, false);
             assertEquals(rawChecks, optChecks, "Incremental edge lookup and promotion parity mismatch");
+        }
+    }
+
+    @Test
+    void denseMeshRenderAndTopologyCachesDetectSingleVertexDragWithoutVersionBump(@TempDir final Path tempDir)
+            throws Exception {
+        final List<Path> jars = discoverAllTwentyOneJars();
+        Assumptions.assumeTrue(
+                jars.size() == EXPECTED_TOTAL_JARS,
+                "All 21 Cubism JARs (5.0.00-5.3.05) must exist locally; found " + jars.size());
+
+        final Path jarPath = jars.get(jars.size() - 1);
+        final Path patchedDir = tempDir.resolve("patched-drag");
+        Files.createDirectories(patchedDir);
+
+        final MeshEditAccelerationTransformer transformer = new MeshEditAccelerationTransformer();
+        try (JarFile jar = new JarFile(jarPath.toFile(), false)) {
+            for (final String internalName : List.of(
+                    MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
+                    MeshEditGeometryPatcher.DRAW_EDITABLE_MESH_INTERNAL)) {
+                final byte[] original = jar.getInputStream(jar.getJarEntry(internalName + CLASS_SUFFIX))
+                        .readAllBytes();
+                final byte[] patched = transformer.transform(null, internalName, null, null, original);
+                assertNotNull(patched);
+                final Path out = patchedDir.resolve(internalName + CLASS_SUFFIX);
+                Files.createDirectories(out.getParent());
+                Files.write(out, patched);
+            }
+        }
+
+        try (PatchedJarLoader optLoader =
+                new PatchedJarLoader(jarPath, patchedDir, getClass().getClassLoader())) {
+            final Class<?> meshCls =
+                    Class.forName("com.live2d.graphics3d.editableMesh.GEditableMesh2", true, optLoader);
+            final Class<?> ptType =
+                    Class.forName("com.live2d.graphics3d.editableMesh.MPoint2$PointType", true, optLoader);
+            final Class<?> edgeType =
+                    Class.forName("com.live2d.graphics3d.editableMesh.MEdge$EdgeType", true, optLoader);
+            final Class<?> coordTypeCls = Class.forName("com.live2d.doc.CoordType", true, optLoader);
+            final Object normalPt = enumConstant(ptType, "NORMAL");
+            final Object normalEdge = enumConstant(edgeType, "NORMAL");
+            final Object lockedEdge = enumConstant(edgeType, "LOCKED");
+            final Object coordCompanion = coordTypeCls.getField("Companion").get(null);
+            final Object canvasCoord = coordCompanion.getClass().getMethod("c").invoke(coordCompanion);
+
+            final Method addPoint = meshCls.getMethod("addPoint", float.class, float.class, ptType, long.class);
+            final Method addEdge =
+                    meshCls.getMethod("addEdge", int.class, int.class, edgeType, boolean.class, boolean.class);
+            final Method initByEditableMesh =
+                    meshCls.getMethod("initByEditableMesh", meshCls, float[].class, boolean.class, coordTypeCls);
+            final Method posVersion = meshCls.getMethod("get_postion_edit_version");
+            final Method edgeVersion = meshCls.getMethod("get_edge_edit_version");
+
+            final Object sourceMesh = meshCls.getConstructor().newInstance();
+            final float[] canvasPositions = new float[DENSE_REGRESSION_VERTEX_COUNT * STRIDE_XY];
+            for (int i = 0; i < DENSE_REGRESSION_VERTEX_COUNT; i++) {
+                final float x = (float) i;
+                final float y = (float) (i % 7);
+                addPoint.invoke(sourceMesh, x, y, normalPt, TEST_UID_BASE + i);
+                canvasPositions[i * STRIDE_XY] = x;
+                canvasPositions[i * STRIDE_XY + 1] = y;
+            }
+            for (int i = 0; i < DENSE_REGRESSION_VERTEX_COUNT - 1; i++) {
+                addEdge.invoke(sourceMesh, i, i + 1, normalEdge, false, false);
+            }
+
+            final Object displayMesh = meshCls.getConstructor().newInstance();
+            initByEditableMesh.invoke(displayMesh, sourceMesh, canvasPositions, true, canvasCoord);
+
+            final Object entity = new Object();
+            final Object baseSetting = new Object();
+            final Object drawSetting = new Object();
+            final Object selection = meshCls.getMethod("getSelection").invoke(sourceMesh);
+
+            final float[] initialConnected = EditableMeshRenderOptimizer.extractPointPositions(displayMesh, true);
+            assertNotNull(initialConnected);
+            assertEquals(
+                    canvasPositions[DRAGGED_VERTEX_INDEX * STRIDE_XY],
+                    initialConnected[DRAGGED_VERTEX_INDEX * STRIDE_XY],
+                    FLOAT_TOL);
+
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, displayMesh, baseSetting, drawSetting);
+            EditableMeshRenderOptimizer.recordSelectionUpdate(entity, null, displayMesh, selection, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(
+                    entity, displayMesh, baseSetting, drawSetting, null));
+            assertTrue(EditableMeshRenderOptimizer.isSelectionCacheValid(
+                    entity, null, displayMesh, selection, drawSetting, null));
+
+            final int posVerBefore = (int) posVersion.invoke(displayMesh);
+            final int edgeVerBefore = (int) edgeVersion.invoke(displayMesh);
+
+            // Simulate dragging vertex 1 on the canvas while initByEditableMesh reuses displayMesh without bumping
+            // versions.
+            canvasPositions[DRAGGED_VERTEX_INDEX * STRIDE_XY] += DRAG_DELTA_X;
+            canvasPositions[DRAGGED_VERTEX_INDEX * STRIDE_XY + 1] += DRAG_DELTA_Y;
+            initByEditableMesh.invoke(displayMesh, sourceMesh, canvasPositions, true, canvasCoord);
+            assertEquals(posVerBefore, (int) posVersion.invoke(displayMesh));
+
+            assertFalse(
+                    EditableMeshRenderOptimizer.isOverlayCacheValid(
+                            entity, displayMesh, baseSetting, drawSetting, null),
+                    "Overlay cache must invalidate when any vertex moves during drag");
+            assertFalse(
+                    EditableMeshRenderOptimizer.isSelectionCacheValid(
+                            entity, null, displayMesh, selection, drawSetting, null),
+                    "Selection cache must invalidate when any vertex moves during drag");
+
+            final float[] draggedConnected = EditableMeshRenderOptimizer.extractPointPositions(displayMesh, true);
+            assertNotNull(draggedConnected);
+            assertEquals(
+                    canvasPositions[DRAGGED_VERTEX_INDEX * STRIDE_XY],
+                    draggedConnected[DRAGGED_VERTEX_INDEX * STRIDE_XY],
+                    FLOAT_TOL,
+                    "Extracted point positions must reflect dragged vertex X");
+            assertEquals(
+                    canvasPositions[DRAGGED_VERTEX_INDEX * STRIDE_XY + 1],
+                    draggedConnected[DRAGGED_VERTEX_INDEX * STRIDE_XY + 1],
+                    FLOAT_TOL,
+                    "Extracted point positions must reflect dragged vertex Y");
+
+            // Record dragged state, then change a single edge type at index 1 without changing edge count or edge
+            // version.
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, displayMesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(
+                    entity, displayMesh, baseSetting, drawSetting, null));
+
+            @SuppressWarnings("unchecked")
+            final List<Object> sourceEdges =
+                    (List<Object>) meshCls.getMethod("getEdges").invoke(sourceMesh);
+            final Class<?> edgeCls = Class.forName("com.live2d.graphics3d.editableMesh.MEdge", true, optLoader);
+            final Object replacedEdge = edgeCls.getConstructor(int.class, int.class, edgeType)
+                    .newInstance(DRAGGED_VERTEX_INDEX, DRAGGED_VERTEX_INDEX + 1, lockedEdge);
+            sourceEdges.set(DRAGGED_VERTEX_INDEX, replacedEdge);
+            initByEditableMesh.invoke(displayMesh, sourceMesh, canvasPositions, true, canvasCoord);
+            assertEquals(edgeVerBefore, (int) edgeVersion.invoke(displayMesh));
+
+            assertFalse(
+                    EditableMeshRenderOptimizer.isOverlayCacheValid(
+                            entity, displayMesh, baseSetting, drawSetting, null),
+                    "Overlay cache must invalidate when any edge type changes");
         }
     }
 
@@ -650,7 +794,9 @@ final class MeshEditRealHostPatchVerificationTest {
             }
         }
         final Path jar5305 = home.resolve(JAR_5305_REL);
-        if (Files.isRegularFile(jar5305)) {
+        final boolean has5305InArchive =
+                Files.isRegularFile(artifactsDir.resolve("5.3.05").resolve(JAR_NAME));
+        if (!has5305InArchive && Files.isRegularFile(jar5305)) {
             jars.add(jar5305);
         }
         return jars;
