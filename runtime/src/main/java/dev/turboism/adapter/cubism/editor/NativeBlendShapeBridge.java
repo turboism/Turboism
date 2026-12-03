@@ -16,66 +16,67 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private static final int SINGLE_ENTRY = 1;
     private static final int FIRST_INDEX = 0;
 
-    private static final String ROTATION_FORM_ANGLE = "rotation-form.angle";
-    private static final String ROTATION_FORM_ORIGIN_X = "rotation-form.origin-x";
-    private static final String ROTATION_FORM_ORIGIN_Y = "rotation-form.origin-y";
-    private static final String ROTATION_FORM_SCALE = "rotation-form.scale";
-    private static final String ROTATION_FORM_REFLECT_X = "rotation-form.reflect-x";
-    private static final String ROTATION_FORM_REFLECT_Y = "rotation-form.reflect-y";
-    private static final String ART_MESH_FORM_POSITIONS = "art-mesh-form.positions";
-    private static final String WARP_FORM_POSITIONS = "warp-form.positions";
-    private static final String ROTATION_FORM_SET_ANGLE = "rotation-form.set-angle";
-    private static final String ROTATION_FORM_SET_ORIGIN_X = "rotation-form.set-origin-x";
-    private static final String ROTATION_FORM_SET_ORIGIN_Y = "rotation-form.set-origin-y";
-    private static final String ROTATION_FORM_SET_SCALE = "rotation-form.set-scale";
-    private static final String ROTATION_FORM_SET_REFLECT_X = "rotation-form.set-reflect-x";
-    private static final String ROTATION_FORM_SET_REFLECT_Y = "rotation-form.set-reflect-y";
-    private static final String ART_MESH_FORM_SET_POSITIONS = "art-mesh-form.set-positions";
-    private static final String WARP_FORM_SET_POSITIONS = "warp-form.set-positions";
-    private static final String ART_MESH_SOURCE_KEYFORMS = "art-mesh-source.keyforms";
-    private static final String WARP_SOURCE_KEYFORMS = "warp-source.keyforms";
-    private static final String ROTATION_SOURCE_KEYFORMS = "rotation-source.keyforms";
-    private static final String ART_MESH_SOURCE_GUID = "art-mesh-source.guid";
-    private static final String DEFORMER_SOURCE_GUID = "deformer-source.guid";
+    private static final String ROTATION_FORM_ANGLE = "cubism.editor-model.rotation-form.angle";
+    private static final String ROTATION_FORM_ORIGIN_X = "cubism.editor-model.rotation-form.origin-x";
+    private static final String ROTATION_FORM_ORIGIN_Y = "cubism.editor-model.rotation-form.origin-y";
+    private static final String ROTATION_FORM_SCALE = "cubism.editor-model.rotation-form.scale";
+    private static final String ROTATION_FORM_REFLECT_X = "cubism.editor-model.rotation-form.reflect-x";
+    private static final String ROTATION_FORM_REFLECT_Y = "cubism.editor-model.rotation-form.reflect-y";
+    private static final String ART_MESH_FORM_POSITIONS = "cubism.editor-model.art-mesh-form.positions";
+    private static final String WARP_FORM_POSITIONS = "cubism.editor-model.warp-form.positions";
+    private static final String ROTATION_FORM_SET_ANGLE = "cubism.editor-model.rotation-form.set-angle";
+    private static final String ROTATION_FORM_SET_ORIGIN_X = "cubism.editor-model.rotation-form.set-origin-x";
+    private static final String ROTATION_FORM_SET_ORIGIN_Y = "cubism.editor-model.rotation-form.set-origin-y";
+    private static final String ROTATION_FORM_SET_SCALE = "cubism.editor-model.rotation-form.set-scale";
+    private static final String ROTATION_FORM_SET_REFLECT_X = "cubism.editor-model.rotation-form.set-reflect-x";
+    private static final String ROTATION_FORM_SET_REFLECT_Y = "cubism.editor-model.rotation-form.set-reflect-y";
+    private static final String ART_MESH_FORM_SET_POSITIONS = "cubism.editor-model.art-mesh-form.set-positions";
+    private static final String WARP_FORM_SET_POSITIONS = "cubism.editor-model.warp-form.set-positions";
+    private static final String ART_MESH_SOURCE_KEYFORMS = "cubism.editor-model.art-mesh-source.keyforms";
+    private static final String WARP_SOURCE_KEYFORMS = "cubism.editor-model.warp-source.keyforms";
+    private static final String ROTATION_SOURCE_KEYFORMS = "cubism.editor-model.rotation-source.keyforms";
+    private static final String ART_MESH_SOURCE_GUID = "cubism.editor-model.art-mesh-source.guid";
+    private static final String DEFORMER_SOURCE_GUID = "cubism.editor-model.deformer-source.guid";
 
     private static final String LABEL = "Edit blend shapes", OPERATION = "cubism.object.blend-shapes";
-    private static final String MODEL = "cubism.editor-model.", SEMANTIC = "cubism.editor-history.semantic.";
-    private static final String SEMANTIC_FORM_GUID = SEMANTIC + "form.guid";
-    private static final String GUID = MODEL + "guid.value", FORM_GUID = MODEL + "form-guid.value";
-    private static final String TARGET_SET = MODEL + "parameter-controllable.morph-target-set";
-    private static final String TARGETS = MODEL + "morph-target-set.morph-targets";
-    private static final String CONSTRAINTS = MODEL + "morph-target-set.constraints";
-    private static final String ENTRIES = MODEL + "morph-constraints.entries";
-    private static final String KEY_GUID = MODEL + "morph-target.parameter-guid",
-            KEY_VALUE = MODEL + "morph-target.key-value";
-    private static final String KEY_FORM = MODEL + "morph-target.keyform-guid";
-    private static final String PARAMETER_GUID = MODEL + "parameter-source.guid";
-    private static final String MINIMUM = MODEL + "parameter-source.minimum",
-            MAXIMUM = MODEL + "parameter-source.maximum";
-    private static final String DEFAULT = MODEL + "parameter-source.default",
-            EPSILON = MODEL + "parameter-source.snap-epsilon";
-    private static final String MORPH = MODEL + "parameter-source.morph-target",
-            REPEAT = MODEL + "parameter-source.repeat";
-    private static final String GRID = MODEL + "parameter-controllable.keyform-grid",
-            BINDINGS = MODEL + "keyform-grid.bindings";
-    private static final String BASE = MODEL + "parameter-controllable-source.default-key-form";
-    private static final String LOCKED = MODEL + "parameter-controllable-source.locked-in-hierarchy";
-    private static final String EXTENDED = MODEL + "parameter-controllable-source.extended-morph-set";
-    private static final String EXTENSIONS = MODEL + "parameter-controllable-source.extensions";
-    private static final String EXTENSION_CLASS = MODEL + "extended-interpolation.class";
-    private static final String CAN_ADD = MODEL + "morph-target-set.can-add-key";
-    private static final String UTILS = MODEL + "morph-authoring-utils.instance",
-            CREATE = MODEL + "morph-authoring-utils.create-key";
-    private static final String UPDATE = MODEL + "model-source.update-instances";
-    private static final String APP = MODEL + "app-controller.instance", PACK = MODEL + "app-controller.complete-pack";
-    private static final String PARTS = MODEL + "complete-pack.update-part-palette",
-            DEFORMERS = MODEL + "complete-pack.update-deformer-palette";
-    private static final String CANVAS = MODEL + "complete-pack.repaint-canvas";
-    private static final String PARAMETERS = MODEL + "model.parameter-set",
-            PARAMETER_LIST = MODEL + "parameter-set.parameters";
-    private static final String PARAMETER_SOURCE = MODEL + "parameter.source",
-            PARAMETER_ID = MODEL + "parameter-source.id";
-    private static final String ID = MODEL + "id.value";
+    private static final String SEMANTIC_FORM_GUID = "cubism.editor-history.semantic.form.guid";
+    private static final String GUID = "cubism.editor-model.guid.value",
+            FORM_GUID = "cubism.editor-model.form-guid.value";
+    private static final String TARGET_SET = "cubism.editor-model.parameter-controllable.morph-target-set";
+    private static final String TARGETS = "cubism.editor-model.morph-target-set.morph-targets";
+    private static final String CONSTRAINTS = "cubism.editor-model.morph-target-set.constraints";
+    private static final String ENTRIES = "cubism.editor-model.morph-constraints.entries";
+    private static final String KEY_GUID = "cubism.editor-model.morph-target.parameter-guid",
+            KEY_VALUE = "cubism.editor-model.morph-target.key-value";
+    private static final String KEY_FORM = "cubism.editor-model.morph-target.keyform-guid";
+    private static final String PARAMETER_GUID = "cubism.editor-model.parameter-source.guid";
+    private static final String MINIMUM = "cubism.editor-model.parameter-source.minimum",
+            MAXIMUM = "cubism.editor-model.parameter-source.maximum";
+    private static final String DEFAULT = "cubism.editor-model.parameter-source.default",
+            EPSILON = "cubism.editor-model.parameter-source.snap-epsilon";
+    private static final String MORPH = "cubism.editor-model.parameter-source.morph-target",
+            REPEAT = "cubism.editor-model.parameter-source.repeat";
+    private static final String GRID = "cubism.editor-model.parameter-controllable.keyform-grid",
+            BINDINGS = "cubism.editor-model.keyform-grid.bindings";
+    private static final String BASE = "cubism.editor-model.parameter-controllable-source.default-key-form";
+    private static final String LOCKED = "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy";
+    private static final String EXTENDED = "cubism.editor-model.parameter-controllable-source.extended-morph-set";
+    private static final String EXTENSIONS = "cubism.editor-model.parameter-controllable-source.extensions";
+    private static final String EXTENSION_CLASS = "cubism.editor-model.extended-interpolation.class";
+    private static final String CAN_ADD = "cubism.editor-model.morph-target-set.can-add-key";
+    private static final String UTILS = "cubism.editor-model.morph-authoring-utils.instance",
+            CREATE = "cubism.editor-model.morph-authoring-utils.create-key";
+    private static final String UPDATE = "cubism.editor-model.model-source.update-instances";
+    private static final String APP = "cubism.editor-model.app-controller.instance",
+            PACK = "cubism.editor-model.app-controller.complete-pack";
+    private static final String PARTS = "cubism.editor-model.complete-pack.update-part-palette",
+            DEFORMERS = "cubism.editor-model.complete-pack.update-deformer-palette";
+    private static final String CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
+    private static final String PARAMETERS = "cubism.editor-model.model.parameter-set",
+            PARAMETER_LIST = "cubism.editor-model.parameter-set.parameters";
+    private static final String PARAMETER_SOURCE = "cubism.editor-model.parameter.source",
+            PARAMETER_ID = "cubism.editor-model.parameter-source.id";
+    private static final String ID = "cubism.editor-model.id.value";
     private static final String CONSTRAINT_TYPE =
             "com.live2d.cubism.doc.model.morphTarget.MorphTargetBlendWeightConstraint";
     private static final String CONSTRAINT_SET_TYPE =
@@ -382,17 +383,17 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             geometry = new Geometry(
                     List.of(),
                     new RotationDeformerForm(
-                            number(call(MODEL + ROTATION_FORM_ANGLE, nativeForm)),
-                                    number(call(MODEL + ROTATION_FORM_ORIGIN_X, nativeForm)),
-                            number(call(MODEL + ROTATION_FORM_ORIGIN_Y, nativeForm)),
-                                    number(call(MODEL + ROTATION_FORM_SCALE, nativeForm)),
-                            Boolean.TRUE.equals(call(MODEL + ROTATION_FORM_REFLECT_X, nativeForm)),
-                                    Boolean.TRUE.equals(call(MODEL + ROTATION_FORM_REFLECT_Y, nativeForm))));
+                            number(call(ROTATION_FORM_ANGLE, nativeForm)),
+                            number(call(ROTATION_FORM_ORIGIN_X, nativeForm)),
+                            number(call(ROTATION_FORM_ORIGIN_Y, nativeForm)),
+                            number(call(ROTATION_FORM_SCALE, nativeForm)),
+                            Boolean.TRUE.equals(call(ROTATION_FORM_REFLECT_X, nativeForm)),
+                            Boolean.TRUE.equals(call(ROTATION_FORM_REFLECT_Y, nativeForm))));
         } else {
             Object raw = call(
                     target.type() == ParameterBindingTargetType.ART_MESH
-                            ? MODEL + ART_MESH_FORM_POSITIONS
-                            : MODEL + WARP_FORM_POSITIONS,
+                            ? ART_MESH_FORM_POSITIONS
+                            : WARP_FORM_POSITIONS,
                     nativeForm);
             if (!(raw instanceof float[] values)
                     || values.length > MAX_POINTS * COMPONENTS
@@ -408,12 +409,12 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private void setGeometry(Object form, Geometry geometry) {
         if (geometry.rotation() != null) {
             var r = geometry.rotation();
-            call(MODEL + ROTATION_FORM_SET_ANGLE, form, r.angle());
-            call(MODEL + ROTATION_FORM_SET_ORIGIN_X, form, r.originX());
-            call(MODEL + ROTATION_FORM_SET_ORIGIN_Y, form, r.originY());
-            call(MODEL + ROTATION_FORM_SET_SCALE, form, r.scale());
-            call(MODEL + ROTATION_FORM_SET_REFLECT_X, form, r.reflectedX());
-            call(MODEL + ROTATION_FORM_SET_REFLECT_Y, form, r.reflectedY());
+            call(ROTATION_FORM_SET_ANGLE, form, r.angle());
+            call(ROTATION_FORM_SET_ORIGIN_X, form, r.originX());
+            call(ROTATION_FORM_SET_ORIGIN_Y, form, r.originY());
+            call(ROTATION_FORM_SET_SCALE, form, r.scale());
+            call(ROTATION_FORM_SET_REFLECT_X, form, r.reflectedX());
+            call(ROTATION_FORM_SET_REFLECT_Y, form, r.reflectedY());
         } else {
             float[] positions = new float[geometry.positions().size() * COMPONENTS];
             for (int index = FIRST_INDEX; index < geometry.positions().size(); index++) {
@@ -423,8 +424,8 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             }
             call(
                     target.type() == ParameterBindingTargetType.ART_MESH
-                            ? MODEL + ART_MESH_FORM_SET_POSITIONS
-                            : MODEL + WARP_FORM_SET_POSITIONS,
+                            ? ART_MESH_FORM_SET_POSITIONS
+                            : WARP_FORM_SET_POSITIONS,
                     form,
                     positions);
         }
@@ -432,17 +433,15 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
 
     private String formsAlias() {
         return switch (target.type()) {
-            case ART_MESH -> MODEL + ART_MESH_SOURCE_KEYFORMS;
-            case WARP_DEFORMER -> MODEL + WARP_SOURCE_KEYFORMS;
-            case ROTATION_DEFORMER -> MODEL + ROTATION_SOURCE_KEYFORMS;
+            case ART_MESH -> ART_MESH_SOURCE_KEYFORMS;
+            case WARP_DEFORMER -> WARP_SOURCE_KEYFORMS;
+            case ROTATION_DEFORMER -> ROTATION_SOURCE_KEYFORMS;
             default -> throw unavailable();
         };
     }
 
     private String sourceGuidAlias() {
-        return target.type() == ParameterBindingTargetType.ART_MESH
-                ? MODEL + ART_MESH_SOURCE_GUID
-                : MODEL + DEFORMER_SOURCE_GUID;
+        return target.type() == ParameterBindingTargetType.ART_MESH ? ART_MESH_SOURCE_GUID : DEFORMER_SOURCE_GUID;
     }
 
     private void refresh() {
