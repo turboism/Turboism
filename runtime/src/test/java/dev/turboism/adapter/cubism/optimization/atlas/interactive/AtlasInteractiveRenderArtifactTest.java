@@ -908,6 +908,14 @@ class AtlasInteractiveRenderArtifactTest {
                 frame.dispose();
             }
 
+            // SHOWING_CHANGED is delivered asynchronously on the EDT, so wait for the flush.
+            for (int attempt = 0;
+                    attempt < 400 && bridge.snapshot().getOrDefault("linkedFlushes", 0L) < 1L;
+                    attempt++) {
+                javax.swing.SwingUtilities.invokeAndWait(() -> {});
+                Thread.sleep(5L);
+            }
+
             assertEquals(LINKED_ZOOM_TARGET, (double) getField(viewportCanvas, "lastZoom"), 1.0e-6d);
             assertEquals(
                     new Point(LINKED_PAN_X, LINKED_PAN_Y),
