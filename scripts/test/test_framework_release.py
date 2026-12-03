@@ -925,7 +925,7 @@ class WorkflowContractTest(unittest.TestCase):
             ],
             "admit",
         )
-        # Only the staging step may see the R2 credentials.
+        # Only the two R2 writers may see the R2 credentials.
         token_steps = [
             step.get("name")
             for step in job["steps"]
@@ -933,7 +933,10 @@ class WorkflowContractTest(unittest.TestCase):
         ]
         self.assertEqual(
             token_steps,
-            ["Stage immutable framework objects and request feed admission"],
+            [
+                "Mirror the verified active plugin catalog to private R2",
+                "Stage immutable framework objects and request feed admission",
+            ],
         )
 
 
