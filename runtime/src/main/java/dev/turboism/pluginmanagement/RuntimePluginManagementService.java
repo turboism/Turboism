@@ -245,6 +245,15 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         return marketService;
     }
 
+    /**
+     * Binds the runtime load failures so the market reports a plugin that failed to load.
+     *
+     * @param supplier supplier of plugin id to human-readable failure detail
+     */
+    public void bindLoadFailures(final Supplier<Map<String, String>> supplier) {
+        marketService.bindLoadFailures(supplier);
+    }
+
     /** Binds the background official-plugin auto-updater owned by this management service. */
     public void bindAutoUpdater(final PluginAutoUpdateControl autoUpdater) {
         this.autoUpdater = Objects.requireNonNull(autoUpdater, "autoUpdater");

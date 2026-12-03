@@ -350,7 +350,7 @@ class PluginMarketServiceTest {
             assertEquals("0.68.1", status.installedVersion().orElseThrow());
             assertTrue(status.targetRelease().isEmpty());
             assertTrue(
-                    status.incompatibleReason().orElseThrow().contains("channel"),
+                    status.reason().orElseThrow().contains("channel"),
                     "the reason must explain that the only releases are on another channel");
         }
     }
@@ -407,7 +407,33 @@ class PluginMarketServiceTest {
                         ignored -> {})) {
             final PluginMarketStatus status = market.resolveStatus(plugin);
             assertEquals(StatusType.INCOMPATIBLE, status.type());
-            assertTrue(status.incompatibleReason().orElseThrow().contains("dev.missing.provider"));
+            assertTrue(status.reason().orElseThrow().contains("dev.missing.provider"));
+        }
+    }
+
+    @Test
+    void runtimeLoadFailureIsReportedEvenWhenThePluginNeverLoaded() {
+        final RuntimePluginManagementService mgmt =
+                new RuntimePluginManagementService(home, () -> Optional.empty(), List::of);
+        final CatalogPlugin plugin = createPlugin("dev.broken", "0.1.0", "5.3.04", "[0.67.0,1.0.0)");
+
+        try (var service = mgmt;
+                var market = new PluginMarketService(
+                        home,
+                        new PluginCatalogClient(),
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        service,
+                        () -> Optional.of("5.3.04"),
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            market.bindLoadFailures(() -> Map.of("dev.broken", "dev/turboism/sdk/New"));
+
+            final PluginMarketStatus status = market.resolveStatus(plugin);
+
+            assertEquals(StatusType.LOAD_FAILED, status.type());
+            assertTrue(status.reason().orElseThrow().contains("dev/turboism/sdk/New"));
         }
     }
 
@@ -538,14 +564,14 @@ class PluginMarketServiceTest {
         final CatalogPlugin p4 = createPlugin("dev.cubism.incompat", "2.0.0", "5.0.00", "[0.67.0,1.0.0)");
         final PluginMarketStatus st4 = market.resolveStatus(p4);
         assertEquals(StatusType.INCOMPATIBLE, st4.type());
-        assertTrue(st4.incompatibleReason().orElseThrow().contains("Cubism"));
+        assertTrue(st4.reason().orElseThrow().contains("Cubism"));
 
         // 5. Incompatible due to Turboism API
         final CatalogPlugin p5 = createPlugin("dev.api.incompat", "2.0.0", "5.3.04", "[0.1.0,0.2.0)");
         final PluginMarketStatus st5 = market.resolveStatus(p5);
         assertEquals(StatusType.INCOMPATIBLE, st5.type());
-        assertTrue(st5.incompatibleReason().orElseThrow().contains("API"));
-        assertTrue(st5.incompatibleReason()
+        assertTrue(st5.reason().orElseThrow().contains("API"));
+        assertTrue(st5.reason()
                 .orElseThrow()
                 .contains(dev.turboism.core.FrameworkBuildInfo.current()
                         .apiVersion()

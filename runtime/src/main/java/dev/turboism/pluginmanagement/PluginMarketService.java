@@ -50,12 +50,13 @@ public final class PluginMarketService implements AutoCloseable {
     /** Default bounded queue capacity for market executor submissions. */
     private static final int DEFAULT_QUEUE_CAPACITY = 64;
 
-    /** Installation and compatibility status category of a catalog plugin. */
+    /** Installation, compatibility and load status category of a catalog plugin. */
     public enum StatusType {
         NOT_INSTALLED,
         INSTALLED,
         UPDATE_AVAILABLE,
-        INCOMPATIBLE
+        INCOMPATIBLE,
+        LOAD_FAILED
     }
 
     /**
@@ -64,13 +65,13 @@ public final class PluginMarketService implements AutoCloseable {
      * @param type status category
      * @param installedVersion currently installed version string when present
      * @param targetRelease target release offered for installation or update
-     * @param incompatibleReason human-readable incompatibility explanation when incompatible
+     * @param reason human-readable explanation when the plugin is incompatible or failed to load
      */
     public record PluginMarketStatus(
             StatusType type,
             Optional<String> installedVersion,
             Optional<CatalogRelease> targetRelease,
-            Optional<String> incompatibleReason) {}
+            Optional<String> reason) {}
 
     /** A single local installation read shared by all rows of a market refresh. */
     public record MarketSnapshot(
@@ -132,6 +133,8 @@ public final class PluginMarketService implements AutoCloseable {
 
     private volatile PluginHotReloadCoordinator hotReloadCoordinator;
     private volatile PluginCatalog currentCatalog;
+    /** Runtime load failures by plugin id; empty until the runtime binds its report. */
+    private volatile Supplier<Map<String, String>> loadFailures = Map::of;
 
     public PluginMarketService(
             final Path home,
@@ -383,6 +386,18 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
+     * Binds the runtime load failures so a plugin that cannot load is reported, not hidden.
+     *
+     * <p>A failed plugin never reaches the loaded list, so without this binding the market
+     * reports it as not installed and offers a fresh install instead of the failure reason.</p>
+     *
+     * @param supplier supplier of plugin id to human-readable failure detail
+     */
+    public void bindLoadFailures(final Supplier<Map<String, String>> supplier) {
+        this.loadFailures = Objects.requireNonNull(supplier, "loadFailures");
+    }
+
+    /**
      * Resolves the market status of a catalog plugin against the currently installed runtime plugins.
      */
     public PluginMarketStatus resolveStatus(final CatalogPlugin plugin) {
@@ -401,6 +416,24 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     private PluginMarketStatus resolveStatus(
+            final CatalogPlugin plugin,
+            final PluginInfo installed,
+            final List<PluginInfo> installedList,
+            final Map<String, PluginVersion> catalogTargets,
+            final Optional<String> activeCubism) {
+        final PluginMarketStatus status = computeStatus(plugin, installed, installedList, catalogTargets, activeCubism);
+        final String failure = loadFailures.get().get(plugin.id());
+        if (failure == null) {
+            return status;
+        }
+        return new PluginMarketStatus(
+                StatusType.LOAD_FAILED,
+                status.installedVersion(),
+                status.targetRelease(),
+                Optional.of(failure.isBlank() ? StatusType.LOAD_FAILED.name() : failure));
+    }
+
+    private PluginMarketStatus computeStatus(
             final CatalogPlugin plugin,
             final PluginInfo installed,
             final List<PluginInfo> installedList,
