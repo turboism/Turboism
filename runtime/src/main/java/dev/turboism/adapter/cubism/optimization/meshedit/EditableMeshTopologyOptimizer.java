@@ -828,6 +828,7 @@ public final class EditableMeshTopologyOptimizer {
         return diff < 0.0f ? -diff : diff;
     }
 
+    // Hashes every point so in-place coordinate edits without posVersion bumps invalidate cached coordinates and grids.
     private static long computePointDigest(final List<?> points) throws Throwable {
         final int size = points.size();
         if (size == 0) {
@@ -835,11 +836,10 @@ public final class EditableMeshTopologyOptimizer {
         }
         final PointHandles ph = POINT_HANDLES.get(points.get(0).getClass());
         long h = MeshArrayFingerprint.mix(size);
-        final int step = Math.max(1, size >>> 5);
-        for (int i = 0; i < size; i += step) {
+        for (int i = 0; i < size; i++) {
             h = MeshArrayFingerprint.mix(h ^ pointSig(ph, points.get(i)));
         }
-        return MeshArrayFingerprint.mix(h ^ pointSig(ph, points.get(size - 1)));
+        return h;
     }
 
     private static long pointSig(final PointHandles ph, final Object pt) throws Throwable {

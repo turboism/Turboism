@@ -81,7 +81,7 @@ public final class HostArtifactDigestCache {
     private record Entry(FileStamp stamp, HostArtifactDigest digest) {}
 
     private record FileStamp(
-            long size, FileTime modified, FileTime created, Object fileKey, FileTime changed, Long contentSample) {
+            long size, FileTime modified, FileTime created, Object fileKey, FileTime changed, long contentSample) {
         private static final long FULL_CONTENT_LIMIT = 8192;
         private static final int EDGE_SAMPLE_BYTES = 4096;
 
@@ -92,12 +92,9 @@ public final class HostArtifactDigestCache {
                     path.getFileSystem().supportedFileAttributeViews().contains("unix")
                             ? (FileTime) Files.getAttribute(path, "unix:ctime")
                             : null;
-            // Windows NTFS exposes neither an inode nor ctime, and File System Tunneling lets a
-            // move-replaced file inherit the target's creation time, so identical size and
-            // timestamps can hide a different artifact behind the same path. A cheap content
-            // sample keeps the cache honest without consuming the full digest read.
-            final Long contentSample =
-                    attributes.fileKey() == null && changed == null ? sampleContent(path, attributes.size()) : null;
+            // Sample edge bytes unconditionally so coarse ctime ticks on Unix and NTFS tunneling
+            // cannot hide same-size in-place replacements behind matching timestamps.
+            final long contentSample = sampleContent(path, attributes.size());
             return new FileStamp(
                     attributes.size(),
                     attributes.lastModifiedTime(),
