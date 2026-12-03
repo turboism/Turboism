@@ -18,6 +18,7 @@ public final class EditableMeshRenderOptimizer {
 
     private static final int COORDS_PER_VERTEX = 2;
     private static final int PACK_MIX_SHIFT = 16;
+    private static final long LOW_INT_MASK = 0xffffffffL;
 
     private static final MeshArrayFingerprint.WeakIdentityCache<MeshPointCache> MESH_POINT_CACHE =
             new MeshArrayFingerprint.WeakIdentityCache<>();
@@ -95,16 +96,16 @@ public final class EditableMeshRenderOptimizer {
         }
         try {
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
-            final int posVer = (int) ma.posVersion.invoke(mesh);
-            final int edgeVer = (int) ma.edgeVersion.invoke(mesh);
-            final List<?> points = (List<?>) ma.getPoints.invoke(mesh);
-            final List<?> edges = (List<?>) ma.getEdges.invoke(mesh);
+            final int posVer = (int) ma.posVersion.invokeExact(mesh);
+            final int edgeVer = (int) ma.edgeVersion.invokeExact(mesh);
+            final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
+            final List<?> edges = (List<?>) ma.getEdges.invokeExact(mesh);
             final int pointCount = points.size();
             final int edgeCount = edges.size();
 
             final MeshPointCache cached = MESH_POINT_CACHE.get(mesh);
-            final long coordDigest = samplePointDigest(points);
-            final long edgeDigest = sampleEdgeDigest(edges);
+            final long coordDigest = computePointDigest(points);
+            final long edgeDigest = computeEdgeDigest(edges);
             if (cached != null
                     && cached.posVer == posVer
                     && cached.edgeVer == edgeVer
@@ -123,8 +124,8 @@ public final class EditableMeshRenderOptimizer {
                 if (ea == null) {
                     ea = EDGE_ACCESS.get(edge.getClass());
                 }
-                final int i1 = (int) ea.getIndex1.invoke(edge);
-                final int i2 = (int) ea.getIndex2.invoke(edge);
+                final int i1 = (int) ea.getIndex1.invokeExact(edge);
+                final int i2 = (int) ea.getIndex2.invokeExact(edge);
                 overflowMask = markVertex(connectedMask, overflowMask, pointCount, i1);
                 overflowMask = markVertex(connectedMask, overflowMask, pointCount, i2);
             }
@@ -136,7 +137,7 @@ public final class EditableMeshRenderOptimizer {
                 if (pa == null) {
                     pa = POINT_ACCESS.get(pt.getClass());
                 }
-                final int pointIdx = (int) pa.getIndex.invoke(pt);
+                final int pointIdx = (int) pa.getIndex.invokeExact(pt);
                 if (isMarked(connectedMask, overflowMask, pointCount, pointIdx)) {
                     connectedCount++;
                 }
@@ -149,9 +150,9 @@ public final class EditableMeshRenderOptimizer {
             int iOff = 0;
             for (int p = 0; p < pointCount; p++) {
                 final Object pt = points.get(p);
-                final int pointIdx = (int) pa.getIndex.invoke(pt);
-                final float x = (float) pa.getX.invoke(pt);
-                final float y = (float) pa.getY.invoke(pt);
+                final int pointIdx = (int) pa.getIndex.invokeExact(pt);
+                final float x = (float) pa.getX.invokeExact(pt);
+                final float y = (float) pa.getY.invokeExact(pt);
                 if (isMarked(connectedMask, overflowMask, pointCount, pointIdx)) {
                     connectedArr[cOff++] = x;
                     connectedArr[cOff++] = y;
@@ -198,12 +199,12 @@ public final class EditableMeshRenderOptimizer {
         }
         try {
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
-            final int posVer = (int) ma.posVersion.invoke(mesh);
-            final int edgeVer = (int) ma.edgeVersion.invoke(mesh);
-            final List<?> points = (List<?>) ma.getPoints.invoke(mesh);
-            final List<?> edges = (List<?>) ma.getEdges.invoke(mesh);
-            final long pointDigest = samplePointDigest(points);
-            final long edgeDigest = sampleEdgeDigest(edges);
+            final int posVer = (int) ma.posVersion.invokeExact(mesh);
+            final int edgeVer = (int) ma.edgeVersion.invokeExact(mesh);
+            final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
+            final List<?> edges = (List<?>) ma.getEdges.invokeExact(mesh);
+            final long pointDigest = computePointDigest(points);
+            final long edgeDigest = computeEdgeDigest(edges);
             final long baseDigest = snapshotDigest(baseSetting);
             final long drawDigest = snapshotDigest(drawSetting);
             final boolean match = state.overlayMesh.get() == mesh
@@ -245,16 +246,16 @@ public final class EditableMeshRenderOptimizer {
             final EntityRenderState state =
                     ENTITY_RENDER_STATE.computeIfAbsent(entity, ignored -> new EntityRenderState());
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
-            final List<?> points = (List<?>) ma.getPoints.invoke(mesh);
-            final List<?> edges = (List<?>) ma.getEdges.invoke(mesh);
+            final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
+            final List<?> edges = (List<?>) ma.getEdges.invokeExact(mesh);
             final float[] isolated = extractPointPositions(mesh, false);
             state.overlayMesh = new WeakReference<>(mesh);
-            state.overlayPosVer = (int) ma.posVersion.invoke(mesh);
-            state.overlayEdgeVer = (int) ma.edgeVersion.invoke(mesh);
+            state.overlayPosVer = (int) ma.posVersion.invokeExact(mesh);
+            state.overlayEdgeVer = (int) ma.edgeVersion.invokeExact(mesh);
             state.overlayPointCount = points.size();
             state.overlayEdgeCount = edges.size();
-            state.overlayPointDigest = samplePointDigest(points);
-            state.overlayEdgeDigest = sampleEdgeDigest(edges);
+            state.overlayPointDigest = computePointDigest(points);
+            state.overlayEdgeDigest = computeEdgeDigest(edges);
             state.overlayBaseDigest = snapshotDigest(baseSetting);
             state.overlayDrawDigest = snapshotDigest(drawSetting);
             state.overlayIsolatedEmpty = isolated != null && isolated.length == 0;
@@ -292,9 +293,9 @@ public final class EditableMeshRenderOptimizer {
         }
         try {
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
-            final int posVer = (int) ma.posVersion.invoke(mesh);
-            final List<?> points = (List<?>) ma.getPoints.invoke(mesh);
-            final long pointDigest = samplePointDigest(points);
+            final int posVer = (int) ma.posVersion.invokeExact(mesh);
+            final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
+            final long pointDigest = computePointDigest(points);
             final long drawDigest = snapshotDigest(drawSetting);
             final long selDigest = selectionDigest(selection);
             final Object editMode =
@@ -341,13 +342,13 @@ public final class EditableMeshRenderOptimizer {
             final EntityRenderState state =
                     ENTITY_RENDER_STATE.computeIfAbsent(entity, ignored -> new EntityRenderState());
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
-            final List<?> points = (List<?>) ma.getPoints.invoke(mesh);
+            final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
             final Object editMode =
                     pack != null ? PACK_ACCESS.get(pack.getClass()).resolveEditMode(pack) : null;
             state.selectionMesh = new WeakReference<>(mesh);
-            state.selectionPosVer = (int) ma.posVersion.invoke(mesh);
+            state.selectionPosVer = (int) ma.posVersion.invokeExact(mesh);
             state.selectionPointCount = points.size();
-            state.selectionPointDigest = samplePointDigest(points);
+            state.selectionPointDigest = computePointDigest(points);
             state.selectionDrawDigest = snapshotDigest(drawSetting);
             state.selectionDigest = selectionDigest(selection);
             state.selectionEditMode = new WeakReference<>(editMode);
@@ -415,40 +416,37 @@ public final class EditableMeshRenderOptimizer {
         return (int) sa.getSelectedCount.invoke(selector);
     }
 
-    private static long samplePointDigest(final List<?> points) throws Throwable {
+    // Hashes every point because reused display meshes update coordinates via initByEditableMesh without version bumps.
+    private static long computePointDigest(final List<?> points) throws Throwable {
         final int size = points.size();
         if (size == 0) {
             return 0L;
         }
         final PointAccess pa = POINT_ACCESS.get(points.get(0).getClass());
         long hash = MeshArrayFingerprint.mix(size);
-        final int step = Math.max(1, size >>> 5);
-        for (int i = 0; i < size; i += step) {
+        for (int i = 0; i < size; i++) {
             final Object pt = points.get(i);
-            final long xy = (Float.floatToRawIntBits((float) pa.getX.invoke(pt)) & 0xffffffffL)
-                    | ((Float.floatToRawIntBits((float) pa.getY.invoke(pt)) & 0xffffffffL) << Integer.SIZE);
-            hash = MeshArrayFingerprint.mix(hash ^ xy ^ ((long) (int) pa.getIndex.invoke(pt) << PACK_MIX_SHIFT));
+            final long xy = (Float.floatToRawIntBits((float) pa.getX.invokeExact(pt)) & LOW_INT_MASK)
+                    | ((Float.floatToRawIntBits((float) pa.getY.invokeExact(pt)) & LOW_INT_MASK) << Integer.SIZE);
+            hash = MeshArrayFingerprint.mix(hash ^ xy ^ ((long) (int) pa.getIndex.invokeExact(pt) << PACK_MIX_SHIFT));
         }
-        final Object last = points.get(size - 1);
-        final long lastXy = (Float.floatToRawIntBits((float) pa.getX.invoke(last)) & 0xffffffffL)
-                | ((Float.floatToRawIntBits((float) pa.getY.invoke(last)) & 0xffffffffL) << Integer.SIZE);
-        return MeshArrayFingerprint.mix(hash ^ lastXy);
+        return hash;
     }
 
-    private static long sampleEdgeDigest(final List<?> edges) throws Throwable {
+    // Hashes every edge so in-place topology or EdgeType updates on reused display meshes invalidate cached overlays.
+    private static long computeEdgeDigest(final List<?> edges) throws Throwable {
         final int size = edges.size();
         if (size == 0) {
             return 0L;
         }
         final EdgeAccess ea = EDGE_ACCESS.get(edges.get(0).getClass());
         long hash = MeshArrayFingerprint.mix(size);
-        final int step = Math.max(1, size >>> 5);
-        for (int i = 0; i < size; i += step) {
+        for (int i = 0; i < size; i++) {
             final Object e = edges.get(i);
-            final int i1 = (int) ea.getIndex1.invoke(e);
-            final int i2 = (int) ea.getIndex2.invoke(e);
-            final int typeOrd = System.identityHashCode(ea.getType.invoke(e));
-            hash = MeshArrayFingerprint.mix(hash ^ (((long) i1) << Integer.SIZE) ^ (i2 & 0xffffffffL) ^ typeOrd);
+            final int i1 = (int) ea.getIndex1.invokeExact(e);
+            final int i2 = (int) ea.getIndex2.invokeExact(e);
+            final int typeOrd = System.identityHashCode(ea.getType.invokeExact(e));
+            hash = MeshArrayFingerprint.mix(hash ^ (((long) i1) << Integer.SIZE) ^ (i2 & LOW_INT_MASK) ^ typeOrd);
         }
         return hash;
     }
@@ -565,10 +563,14 @@ public final class EditableMeshRenderOptimizer {
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
                 return new MeshAccess(
-                        lookup.findVirtual(type, "getPoints", MethodType.methodType(List.class)),
-                        lookup.findVirtual(type, "getEdges", MethodType.methodType(List.class)),
-                        lookup.findVirtual(type, "get_postion_edit_version", MethodType.methodType(int.class)),
-                        lookup.findVirtual(type, "get_edge_edit_version", MethodType.methodType(int.class)));
+                        lookup.findVirtual(type, "getPoints", MethodType.methodType(List.class))
+                                .asType(MethodType.methodType(List.class, Object.class)),
+                        lookup.findVirtual(type, "getEdges", MethodType.methodType(List.class))
+                                .asType(MethodType.methodType(List.class, Object.class)),
+                        lookup.findVirtual(type, "get_postion_edit_version", MethodType.methodType(int.class))
+                                .asType(MethodType.methodType(int.class, Object.class)),
+                        lookup.findVirtual(type, "get_edge_edit_version", MethodType.methodType(int.class))
+                                .asType(MethodType.methodType(int.class, Object.class)));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind editable mesh accessors for " + type, failure);
             }
@@ -591,9 +593,12 @@ public final class EditableMeshRenderOptimizer {
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
                 return new PointAccess(
-                        lookup.findVirtual(type, "getIndex", MethodType.methodType(int.class)),
-                        lookup.findVirtual(type, "getX", MethodType.methodType(float.class)),
-                        lookup.findVirtual(type, "getY", MethodType.methodType(float.class)));
+                        lookup.findVirtual(type, "getIndex", MethodType.methodType(int.class))
+                                .asType(MethodType.methodType(int.class, Object.class)),
+                        lookup.findVirtual(type, "getX", MethodType.methodType(float.class))
+                                .asType(MethodType.methodType(float.class, Object.class)),
+                        lookup.findVirtual(type, "getY", MethodType.methodType(float.class))
+                                .asType(MethodType.methodType(float.class, Object.class)));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind editable mesh point accessors for " + type, failure);
             }
@@ -618,9 +623,12 @@ public final class EditableMeshRenderOptimizer {
                 final Class<?> edgeTypeClass = Class.forName(
                         "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false, type.getClassLoader());
                 return new EdgeAccess(
-                        lookup.findVirtual(type, "getIndex1", MethodType.methodType(int.class)),
-                        lookup.findVirtual(type, "getIndex2", MethodType.methodType(int.class)),
-                        lookup.findVirtual(type, "getType", MethodType.methodType(edgeTypeClass)));
+                        lookup.findVirtual(type, "getIndex1", MethodType.methodType(int.class))
+                                .asType(MethodType.methodType(int.class, Object.class)),
+                        lookup.findVirtual(type, "getIndex2", MethodType.methodType(int.class))
+                                .asType(MethodType.methodType(int.class, Object.class)),
+                        lookup.findVirtual(type, "getType", MethodType.methodType(edgeTypeClass))
+                                .asType(MethodType.methodType(Object.class, Object.class)));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind editable mesh edge accessors for " + type, failure);
             }
