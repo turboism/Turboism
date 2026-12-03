@@ -24,7 +24,7 @@ class PerformanceFpsTargetsTest {
 
     @Test
     void fpsFloorCarriesOnlyTheVerifiedRenderSceneTarget() {
-        final List<PerformanceProbeMethodTransformer.Target> targets = PerformanceProbeTargets.cubism5203();
+        final List<PerformanceProbeMethodTransformer.Target> targets = PerformanceProbeTargets.renderSceneFloor();
 
         assertEquals(1, targets.size());
         final PerformanceProbeMethodTransformer.Target target = targets.get(0);
@@ -42,7 +42,9 @@ class PerformanceFpsTargetsTest {
                     ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
             final List<PerformanceProbeMethodTransformer.Target> targets =
                     PerformanceProbeTargets.targetsFor(version, false);
-            assertEquals(PerformanceProbeTargets.cubism5203().get(0), targets.get(0), version + " render-scene floor");
+            assertEquals(
+                    PerformanceProbeTargets.renderSceneFloor().get(0), targets.get(0), version + " render-scene floor");
+            assertEquals(targets.subList(0, 1), PerformanceProbeTargets.renderSceneTargets(version), version);
             if (!TargetClassTable.flag(TABLE, version, PROBE_SUPPORTED)) {
                 assertEquals(1, targets.size(), version);
                 assertThrows(

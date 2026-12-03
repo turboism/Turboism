@@ -230,7 +230,19 @@ val checkCompatibilityMatrix by tasks.registering(Exec::class) {
         fileTree("scripts/verification-sources/families") { include("*.json") },
         // SUPPORTED_*_VERSIONS sets (contract and feature-level gates).
         javaSourcesContaining("scripts/verification-sources/templates", "SUPPORTED"),
-        javaSourcesContaining("runtime/src/main/java", "SUPPORTED", "TargetClassTable.load("),
+        javaSourcesContaining(
+            "runtime/src/main/java",
+            "SUPPORTED",
+            "TargetClassTable.",
+            "ReviewedResourceTable.",
+            "CubismVersionAdapter."
+        ),
+        javaSourcesContaining(
+            "bootstrap/src/main/java",
+            "TargetClassTable.",
+            "ReviewedResourceTable.",
+            "CubismVersionAdapter."
+        ),
         // @CubismEditor annotations; the three command enums are parsed by path.
         javaSourcesContaining("sdk/src/main/java", "CubismEditor"),
         "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java",

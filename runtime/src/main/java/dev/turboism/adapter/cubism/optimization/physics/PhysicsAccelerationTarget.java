@@ -158,6 +158,15 @@ public record PhysicsAccelerationTarget(
     /** Value id of the math-utility singleton angle accessor name. */
     private static final String MATH_SINGLETON_ANGLE_METHOD_ID = "mathSingletonAngleMethod";
 
+    /** Value id of the controller companion maximum-weight divisor method name. */
+    private static final String WEIGHT_MAX_METHOD_ID = "weightMaxMethod";
+
+    /** Value id of the viewer primary parameter-mask predicate name. */
+    private static final String VIEWER_PRIMARY_MASK_METHOD_ID = "viewerPrimaryMaskMethod";
+
+    /** Value id of the viewer secondary parameter-mask predicate name. */
+    private static final String VIEWER_SECONDARY_MASK_METHOD_ID = "viewerSecondaryMaskMethod";
+
     /** Evaluator field holding the gravity default vector. */
     public static final String GRAVITY_DEFAULT_FIELD =
             TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, GRAVITY_DEFAULT_FIELD_ID);
@@ -189,6 +198,18 @@ public record PhysicsAccelerationTarget(
     /** Math-utility singleton method returning the current rotation angle. */
     public static final String MATH_SINGLETON_ANGLE_METHOD =
             TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, MATH_SINGLETON_ANGLE_METHOD_ID);
+
+    /** Controller companion method returning the input weight percentage divisor. */
+    public static final String WEIGHT_MAX_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, WEIGHT_MAX_METHOD_ID);
+
+    /** Viewer mask predicate testing the primary parameter exclusion rule. */
+    public static final String VIEWER_PRIMARY_MASK_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, VIEWER_PRIMARY_MASK_METHOD_ID);
+
+    /** Viewer mask predicate testing the secondary parameter exclusion rule. */
+    public static final String VIEWER_SECONDARY_MASK_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, VIEWER_SECONDARY_MASK_METHOD_ID);
 
     /**
      * Resolves the reviewed physics-acceleration target contract for {@code digest}.

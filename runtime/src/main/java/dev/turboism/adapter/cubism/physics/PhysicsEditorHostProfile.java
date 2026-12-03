@@ -1,11 +1,10 @@
 package dev.turboism.adapter.cubism.physics;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.CubismVersionAdapter;
+import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -45,6 +44,9 @@ public record PhysicsEditorHostProfile(
     private static final String COMMIT_METHOD = "commitMethod";
     private static final String ROLLBACK_METHOD = "rollbackMethod";
 
+    private static final CubismVersionAdapter<PhysicsEditorHostProfile> PROFILES =
+            CubismVersionAdapter.ofFullRuntimeTable(TABLE, PhysicsEditorHostProfile::reviewed);
+
     public PhysicsEditorHostProfile {
         panelOwnerInternalName = Requirements.text(panelOwnerInternalName, "panelOwnerInternalName");
         tableGetter = Requirements.text(tableGetter, "tableGetter");
@@ -70,8 +72,7 @@ public record PhysicsEditorHostProfile(
      * @throws NullPointerException if {@code artifact} is {@code null}
      */
     public static Optional<PhysicsEditorHostProfile> forArtifact(final HostArtifactDigest artifact) {
-        Objects.requireNonNull(artifact, "artifact");
-        return ReviewedHostArtifacts.cubismVersionOf(artifact).flatMap(PhysicsEditorHostProfile::forReviewedVersion);
+        return PROFILES.forArtifact(artifact);
     }
 
     /**
@@ -84,39 +85,27 @@ public record PhysicsEditorHostProfile(
      * @return the matching profile, or empty for any unreviewed version
      */
     public static Optional<PhysicsEditorHostProfile> forReviewedVersion(final String cubismVersion) {
-        Objects.requireNonNull(cubismVersion, "cubismVersion");
-        if (!ReviewedHostArtifacts.admitsFullRuntime(cubismVersion)
-                || !TargetClassTable.load(TABLE).containsKey(cubismVersion)) {
-            return Optional.empty();
-        }
-        return Optional.of(reviewed(cubismVersion));
+        return PROFILES.forReviewedVersion(cubismVersion);
     }
 
-    /**
-     * Reads the reviewed row for one admitted generation.
-     *
-     * @param cubismVersion host-declared reviewed version the table declares
-     * @return the selector tuple that row states
-     * @throws IllegalStateException when the table scopes a class other than the panel it names
-     */
-    private static PhysicsEditorHostProfile reviewed(final String cubismVersion) {
-        final String panelOwner = TargetClassTable.value(TABLE, cubismVersion, PANEL_OWNER);
-        final List<String> declared = TargetClassTable.classes(TABLE, cubismVersion);
+    private static PhysicsEditorHostProfile reviewed(final VersionFacts facts) {
+        final String panelOwner = facts.value(PANEL_OWNER);
+        final List<String> declared = facts.classes();
         if (!declared.equals(List.of(panelOwner))) {
-            throw new IllegalStateException("physics-editor table scopes " + declared + " for version " + cubismVersion
-                    + " but names " + panelOwner);
+            throw new IllegalStateException("physics-editor table scopes " + declared + " for version "
+                    + facts.version() + " but names " + panelOwner);
         }
         return new PhysicsEditorHostProfile(
                 panelOwner,
-                TargetClassTable.value(TABLE, cubismVersion, TABLE_GETTER),
-                TargetClassTable.value(TABLE, cubismVersion, OUTER_FIELD),
-                TargetClassTable.value(TABLE, cubismVersion, SOURCE_SET_GETTER),
-                TargetClassTable.value(TABLE, cubismVersion, SOURCES_GETTER),
-                TargetClassTable.value(TABLE, cubismVersion, ENABLE_GETTER),
-                TargetClassTable.value(TABLE, cubismVersion, ENABLE_SETTER),
-                TargetClassTable.value(TABLE, cubismVersion, IDENTITY_GETTER),
-                TargetClassTable.value(TABLE, cubismVersion, CHECKPOINT_METHOD),
-                TargetClassTable.value(TABLE, cubismVersion, COMMIT_METHOD),
-                TargetClassTable.value(TABLE, cubismVersion, ROLLBACK_METHOD));
+                facts.value(TABLE_GETTER),
+                facts.value(OUTER_FIELD),
+                facts.value(SOURCE_SET_GETTER),
+                facts.value(SOURCES_GETTER),
+                facts.value(ENABLE_GETTER),
+                facts.value(ENABLE_SETTER),
+                facts.value(IDENTITY_GETTER),
+                facts.value(CHECKPOINT_METHOD),
+                facts.value(COMMIT_METHOD),
+                facts.value(ROLLBACK_METHOD));
     }
 }

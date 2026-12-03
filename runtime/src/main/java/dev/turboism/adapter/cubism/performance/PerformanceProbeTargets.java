@@ -87,15 +87,26 @@ public final class PerformanceProbeTargets {
     }
 
     /**
-     * Resolves the render-scene selector the FPS counter instruments.
+     * Resolves the render-scene selector for one reviewed generation.
      *
-     * <p>The FPS counter counts render calls only, and every reviewed generation declares the same
-     * render-scene selector, so this entry needs no version. New callers use
-     * {@link #targetsFor(String, boolean)} and state the generation they admit.</p>
+     * @param cubismVersion declared reviewed Cubism Editor version
+     * @return the single render-scene selector that generation declares
+     */
+    public static List<PerformanceProbeMethodTransformer.Target> renderSceneTargets(final String cubismVersion) {
+        Objects.requireNonNull(cubismVersion, "cubismVersion");
+        final List<PerformanceProbeMethodTransformer.Target> targets = new ArrayList<>(RENDER_SCENE.size());
+        for (final MetricSelector selector : RENDER_SCENE) {
+            targets.add(selector.target(id -> TargetClassTable.value(TABLE, cubismVersion, id)));
+        }
+        return List.copyOf(targets);
+    }
+
+    /**
+     * Resolves the baseline render-scene floor selector shared across reviewed generations.
      *
      * @return the single render-scene selector the reviewed baseline row declares
      */
-    public static List<PerformanceProbeMethodTransformer.Target> cubism5203() {
+    public static List<PerformanceProbeMethodTransformer.Target> renderSceneFloor() {
         final List<PerformanceProbeMethodTransformer.Target> targets = new ArrayList<>(RENDER_SCENE.size());
         for (final MetricSelector selector : RENDER_SCENE) {
             targets.add(selector.target(id -> TargetClassTable.baselineValue(TABLE, id)));

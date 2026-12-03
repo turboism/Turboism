@@ -316,18 +316,37 @@ def load_commands(root: Path, reviewed: list[str]) -> list[dict]:
     return commands
 
 
+STRING_CONST_RE = re.compile(
+    r'\bstatic\s+final\s+String\s+(\w+)\s*=\s*"([\w.-]+)"\s*;'
+)
+TARGET_CLASS_CALL_RE = re.compile(
+    r"(?:TargetClassTable|ReviewedResourceTable)\.(?:load|baselineValue|value|values|flag|classes)\(\s*"
+    r'(?:"([\w.-]+)"|(\w+))\s*[,)]'
+    r"|CubismVersionAdapter\.(?:ofTable|ofFullRuntimeTable)\(\s*"
+    r'(?:"([\w.-]+)"|(\w+))\s*,'
+)
+
 def load_target_classes(root: Path) -> dict[str, dict]:
-    """table name -> {versions, loadedBy} derived from TargetClassTable.load sites.
+    """table name -> {versions, loadedBy} derived from table loader and version-adapter sites.
 
     A compact table's versions are the admitted ones it expands over; a legacy flat
     table keeps its own version keys.
     """
     loaded_by: dict[str, str] = {}
-    runtime_dir = root / RUNTIME_MAIN
-    if runtime_dir.is_dir():
+    for base_rel in (RUNTIME_MAIN, "bootstrap/src/main/java"):
+        runtime_dir = root / base_rel
+        if not runtime_dir.is_dir():
+            continue
         for path in sorted(runtime_dir.rglob("*.java")):
-            for pin in TARGET_CLASS_LOAD_RE.findall(path.read_text(encoding="utf-8")):
-                loaded_by.setdefault(pin, path.relative_to(root).as_posix())
+            text = path.read_text(encoding="utf-8")
+            constants = dict(STRING_CONST_RE.findall(text))
+            rel = path.relative_to(root).as_posix()
+            for pin in TARGET_CLASS_LOAD_RE.findall(text):
+                loaded_by.setdefault(pin, rel)
+            for lit_a, sym_a, lit_b, sym_b in TARGET_CLASS_CALL_RE.findall(text):
+                pin = lit_a or lit_b or constants.get(sym_a or sym_b, "")
+                if pin:
+                    loaded_by.setdefault(pin, rel)
     pins: dict[str, dict] = {}
     pins_dir = root / TARGET_CLASSES_DIR
     if pins_dir.is_dir():

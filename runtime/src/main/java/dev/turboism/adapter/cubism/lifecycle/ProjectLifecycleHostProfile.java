@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.CubismVersionAdapter;
+import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.util.List;
@@ -41,6 +41,9 @@ public record ProjectLifecycleHostProfile(
     private static final String ANIMATION_CLOSE_METHOD = "animationCloseMethod";
     private static final String ANIMATION_CLOSE_DESCRIPTOR = "animationCloseDescriptor";
 
+    private static final CubismVersionAdapter<ProjectLifecycleHostProfile> PROFILES =
+            CubismVersionAdapter.ofFullRuntimeTable(TABLE, ProjectLifecycleHostProfile::reviewed);
+
     public ProjectLifecycleHostProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         bindings = List.copyOf(Objects.requireNonNull(bindings, "bindings"));
@@ -48,80 +51,71 @@ public record ProjectLifecycleHostProfile(
     }
 
     /**
-     * Resolves the reviewed lifecycle bindings for a host artifact. Runtime admission is decided
-     * separately.
+     * Resolves the reviewed lifecycle bindings for a host artifact.
      *
-     * @param artifact digest of the host artifact actually loaded
-     * @return the matching profile, or empty when the artifact is not a reviewed Cubism build, in which
-     *     case no lifecycle transformation may be installed
+     * @param artifact digest of the loaded host artifact
+     * @return the matching profile, or empty when the artifact is unreviewed
      * @throws NullPointerException when {@code artifact} is null
      */
     public static Optional<ProjectLifecycleHostProfile> forArtifact(final HostArtifactDigest artifact) {
-        Objects.requireNonNull(artifact, "artifact");
-        return ReviewedHostArtifacts.cubismVersionOf(artifact).flatMap(ProjectLifecycleHostProfile::forReviewedVersion);
+        return PROFILES.forArtifact(artifact);
     }
 
     /**
-     * Resolves the reviewed lifecycle binding set by declared reviewed
-     * generation for a compatibility host that bound its declared version.
+     * Resolves the reviewed lifecycle binding set by declared reviewed generation.
      *
      * @param version host-declared reviewed version
-     * @return the matching profile, or empty for any unreviewed version
-     * @throws IllegalStateException when the table scopes a class other than the owners it names
+     * @return the matching profile, or empty for any unreviewed or unadmitted version
      */
     public static Optional<ProjectLifecycleHostProfile> forReviewedVersion(final String version) {
-        if (!ReviewedHostArtifacts.admitsFullRuntime(version)
-                || !TargetClassTable.load(TABLE).containsKey(version)) {
+        if (version == null) {
             return Optional.empty();
         }
+        return PROFILES.forReviewedVersion(version);
+    }
 
-        final String app = TargetClassTable.value(TABLE, version, APP_OWNER);
-        final String model = TargetClassTable.value(TABLE, version, MODEL_OWNER);
-        final String animation = TargetClassTable.value(TABLE, version, ANIMATION_OWNER);
-        final List<String> declared = TargetClassTable.classes(TABLE, version);
+    private static ProjectLifecycleHostProfile reviewed(final VersionFacts facts) {
+        final String app = facts.value(APP_OWNER);
+        final String model = facts.value(MODEL_OWNER);
+        final String animation = facts.value(ANIMATION_OWNER);
+        final List<String> declared = facts.classes();
         if (!declared.equals(List.of(app, model, animation))) {
-            throw new IllegalStateException("project-lifecycle table scopes " + declared + " for version " + version
-                    + " but names " + List.of(app, model, animation));
+            throw new IllegalStateException("project-lifecycle table scopes " + declared + " for version "
+                    + facts.version() + " but names " + List.of(app, model, animation));
         }
 
-        return Optional.of(new ProjectLifecycleHostProfile(
-                version,
+        return new ProjectLifecycleHostProfile(
+                facts.version(),
                 List.of(
                         ProjectLifecycleNativeMethodTransformer.Binding.modelOpen(
-                                app,
-                                TargetClassTable.value(TABLE, version, MODEL_OPEN_METHOD),
-                                TargetClassTable.value(TABLE, version, MODEL_OPEN_DESCRIPTOR)),
+                                app, facts.value(MODEL_OPEN_METHOD), facts.value(MODEL_OPEN_DESCRIPTOR)),
                         ProjectLifecycleNativeMethodTransformer.Binding.animationOpen(
-                                app,
-                                TargetClassTable.value(TABLE, version, ANIMATION_OPEN_METHOD),
-                                TargetClassTable.value(TABLE, version, ANIMATION_OPEN_DESCRIPTOR)),
+                                app, facts.value(ANIMATION_OPEN_METHOD), facts.value(ANIMATION_OPEN_DESCRIPTOR)),
                         ProjectLifecycleNativeMethodTransformer.Binding.editorExit(
-                                app,
-                                TargetClassTable.value(TABLE, version, EDITOR_EXIT_METHOD),
-                                TargetClassTable.value(TABLE, version, EDITOR_EXIT_DESCRIPTOR)),
+                                app, facts.value(EDITOR_EXIT_METHOD), facts.value(EDITOR_EXIT_DESCRIPTOR)),
                         ProjectLifecycleNativeMethodTransformer.Binding.content(
                                 model,
-                                TargetClassTable.value(TABLE, version, MODEL_SAVE_METHOD),
-                                TargetClassTable.value(TABLE, version, MODEL_SAVE_DESCRIPTOR),
+                                facts.value(MODEL_SAVE_METHOD),
+                                facts.value(MODEL_SAVE_DESCRIPTOR),
                                 ProjectContentKind.MODEL,
                                 ProjectFileOperationType.SAVE),
                         ProjectLifecycleNativeMethodTransformer.Binding.content(
                                 model,
-                                TargetClassTable.value(TABLE, version, MODEL_CLOSE_METHOD),
-                                TargetClassTable.value(TABLE, version, MODEL_CLOSE_DESCRIPTOR),
+                                facts.value(MODEL_CLOSE_METHOD),
+                                facts.value(MODEL_CLOSE_DESCRIPTOR),
                                 ProjectContentKind.MODEL,
                                 ProjectFileOperationType.CLOSE),
                         ProjectLifecycleNativeMethodTransformer.Binding.content(
                                 animation,
-                                TargetClassTable.value(TABLE, version, ANIMATION_SAVE_METHOD),
-                                TargetClassTable.value(TABLE, version, ANIMATION_SAVE_DESCRIPTOR),
+                                facts.value(ANIMATION_SAVE_METHOD),
+                                facts.value(ANIMATION_SAVE_DESCRIPTOR),
                                 ProjectContentKind.ANIMATION,
                                 ProjectFileOperationType.SAVE),
                         ProjectLifecycleNativeMethodTransformer.Binding.content(
                                 animation,
-                                TargetClassTable.value(TABLE, version, ANIMATION_CLOSE_METHOD),
-                                TargetClassTable.value(TABLE, version, ANIMATION_CLOSE_DESCRIPTOR),
+                                facts.value(ANIMATION_CLOSE_METHOD),
+                                facts.value(ANIMATION_CLOSE_DESCRIPTOR),
                                 ProjectContentKind.ANIMATION,
-                                ProjectFileOperationType.CLOSE))));
+                                ProjectFileOperationType.CLOSE)));
     }
 }

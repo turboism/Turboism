@@ -25,7 +25,10 @@
       "thresholdScaleField": "e",
       "mathSingletonField": "a",
       "mathWrapAngleMethod": "b",
-      "mathSingletonAngleMethod": "c"
+      "mathSingletonAngleMethod": "c",
+      "weightMaxMethod": "b",
+      "viewerPrimaryMaskMethod": "e",
+      "viewerSecondaryMaskMethod": "d"
     }
   },
   "overrides": {

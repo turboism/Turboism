@@ -185,7 +185,10 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
         HostMemberVerifier.requireMethod(outputClass, "getType", "()" + srcTypeDesc);
         HostMemberVerifier.requireMethod(outputClass, "isReverse", "()Z");
 
-        HostMemberVerifier.requireMethod(source.load(PhysicsAccelerationTarget.CONTROLLER_COMPANION_OWNER), "b", "()F");
+        HostMemberVerifier.requireMethod(
+                source.load(PhysicsAccelerationTarget.CONTROLLER_COMPANION_OWNER),
+                PhysicsAccelerationTarget.WEIGHT_MAX_METHOD,
+                "()F");
         HostMemberVerifier.requireMethod(source.load(PhysicsAccelerationTarget.SOURCE_TYPE_OWNER), "ordinal", "()I");
         HostMemberVerifier.requireMethod(
                 source.load(PhysicsAccelerationTarget.PARAMETER_SET_OWNER),
@@ -198,8 +201,14 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
         HostMemberVerifier.requireMethod(paramClass, "getValue", "()F");
 
         final Class<?> viewerClass = source.load(PhysicsAccelerationTarget.VIEWER_MASK_OWNER);
-        HostMemberVerifier.requireMethod(viewerClass, "d", "(L" + PhysicsAccelerationTarget.PARAMETER_ID_OWNER + ";)Z");
-        HostMemberVerifier.requireMethod(viewerClass, "e", "(L" + PhysicsAccelerationTarget.PARAMETER_ID_OWNER + ";)Z");
+        HostMemberVerifier.requireMethod(
+                viewerClass,
+                PhysicsAccelerationTarget.VIEWER_SECONDARY_MASK_METHOD,
+                "(L" + PhysicsAccelerationTarget.PARAMETER_ID_OWNER + ";)Z");
+        HostMemberVerifier.requireMethod(
+                viewerClass,
+                PhysicsAccelerationTarget.VIEWER_PRIMARY_MASK_METHOD,
+                "(L" + PhysicsAccelerationTarget.PARAMETER_ID_OWNER + ";)Z");
 
         final Class<?> vecClass = source.load(PhysicsAccelerationTarget.VECTOR2_OWNER);
         HostMemberVerifier.requireMethod(vecClass, "getX", "()F");

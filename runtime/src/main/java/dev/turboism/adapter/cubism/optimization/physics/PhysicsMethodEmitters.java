@@ -929,7 +929,11 @@ final class PhysicsMethodEmitters {
                 SINGLETON_FIELD,
                 compDesc);
         mv.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, PhysicsAccelerationTarget.CONTROLLER_COMPANION_OWNER, "b", F_VOID_DESC, false);
+                Opcodes.INVOKEVIRTUAL,
+                PhysicsAccelerationTarget.CONTROLLER_COMPANION_OWNER,
+                PhysicsAccelerationTarget.WEIGHT_MAX_METHOD,
+                F_VOID_DESC,
+                false);
         mv.visitInsn(Opcodes.FDIV);
         mv.visitVarInsn(Opcodes.FSTORE, lWeight);
 
@@ -1204,7 +1208,7 @@ final class PhysicsMethodEmitters {
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 PhysicsAccelerationTarget.VIEWER_MASK_OWNER,
-                "e",
+                PhysicsAccelerationTarget.VIEWER_PRIMARY_MASK_METHOD,
                 "(Lcom/live2d/cubism/doc/model/id/CParameterId;)Z",
                 false);
         mv.visitJumpInsn(Opcodes.IFNE, outNext);
@@ -1223,7 +1227,7 @@ final class PhysicsMethodEmitters {
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 PhysicsAccelerationTarget.VIEWER_MASK_OWNER,
-                "d",
+                PhysicsAccelerationTarget.VIEWER_SECONDARY_MASK_METHOD,
                 "(Lcom/live2d/cubism/doc/model/id/CParameterId;)Z",
                 false);
         mv.visitJumpInsn(Opcodes.IFNE, outNext);

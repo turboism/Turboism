@@ -39,8 +39,8 @@ public final class ReviewedCubismReleases {
     /**
      * Tests whether a reviewed release declares {@code major}.
      *
-     * <p>The answer is derived from the reviewed release table, so a new major version becomes
-     * admissible only after its first release is reviewed and generated into that table.</p>
+     * <p>This predicate reads the reviewed release table directly, so a new major version enters
+     * admission only after the build generates its first reviewed release into that table.</p>
      *
      * @param major the host's declared major version number
      * @return {@code true} only when some reviewed release belongs to that major version

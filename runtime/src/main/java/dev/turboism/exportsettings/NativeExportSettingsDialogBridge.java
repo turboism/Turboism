@@ -1,5 +1,6 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.Objects;
@@ -19,17 +20,17 @@ import java.util.function.Function;
  */
 public final class NativeExportSettingsDialogBridge {
 
-    static final String PROPERTY_PREFIX = "turboism.export-settings.dialog.";
     /** Property key publishing the content-attach callback; host bytecode reads it by name. */
-    public static final String ATTACH_KEY = PROPERTY_PREFIX + "attach";
-    /** Property key publishing the dialog-cancel callback; host bytecode reads it by name. */
-    public static final String CANCEL_KEY = PROPERTY_PREFIX + "cancel";
-    /** Property key publishing the export-decision callback; host bytecode reads it by name. */
-    public static final String DECIDE_KEY = PROPERTY_PREFIX + "decide";
+    public static final String ATTACH_KEY = CubismExportHostProfile.DIALOG_ATTACH_KEY;
 
-    static final String CHOOSER_PREFIX = "turboism.export-settings.chooser.";
+    /** Property key publishing the dialog-cancel callback; host bytecode reads it by name. */
+    public static final String CANCEL_KEY = CubismExportHostProfile.DIALOG_CANCEL_KEY;
+
+    /** Property key publishing the export-decision callback; host bytecode reads it by name. */
+    public static final String DECIDE_KEY = CubismExportHostProfile.DIALOG_DECIDE_KEY;
+
     /** Property key publishing the picked-file redirect callback; host bytecode reads it by name. */
-    public static final String REDIRECT_KEY = CHOOSER_PREFIX + "redirect";
+    public static final String REDIRECT_KEY = CubismExportHostProfile.CHOOSER_REDIRECT_KEY;
 
     private static final AtomicReference<Handler> HANDLER = new AtomicReference<>();
 

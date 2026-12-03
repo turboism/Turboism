@@ -469,6 +469,18 @@ keep their capability/alias/supported-version data and matrix provenance in
 - **Backward compatibility**: Internal to `:runtime`; SDK ABI and plugin binaries stay unchanged.
 - **Enforcement**: `checkModuleBoundaries` (`gradle/module-boundaries.gradle.kts`) and `checkDependencyInventory`.
 
+## `:runtime` multi-version host adaptation and bytecode weaving (`mapping.verification` ↔ `adapter.cubism`)
+
+- **Owner**: compatibility, mapping and host-adapter maintainers (see `.github/CODEOWNERS`).
+- **Purpose**: `ReviewedResourceTable` and `CubismVersionAdapter` bind per-generation Cubism host class scopes, obfuscated member names, descriptors and behavioural flags from `dev/turboism/adapter/cubism/target-classes/*.json`. `dev.turboism.adapter.cubism` (including `adapter.cubism.bytecode.*`, `HostClassWriters` and `BytecodePatchRouter`) owns every Cubism host `ClassFileTransformer` and ASM classfile rewrite.
+- **Allowed dependencies**: `mapping.verification` sits below `adapter`, `ui`, `automesh`, `exportsettings` and `bootstrap`, so any host-facing profile binds its generation facts through `ReviewedResourceTable` or `CubismVersionAdapter` without importing a sibling surface. `bootstrap` wires `adapter.cubism.bytecode.*` transformers to `WeavePlan` / `VerifiedInstall`.
+- **Forbidden**: importing `org.objectweb.asm.*` or `java.lang.instrument.*` from any `:runtime` package outside `dev.turboism.adapter` and `dev.turboism.mapping`; inlining Cubism version prefixes/major numbers, host class literals or obfuscated short member names in feature/UI surfaces instead of reading reviewed tables; duplicating `ClassWriter` hierarchy resolvers outside `HostClassWriters`.
+- **Public API**: `CubismVersion` and `ReviewedCubismReleases.isAdmittedMajor` (`:compatibility-policy`), `ReviewedResourceTable`, `CubismVersionAdapter` + `CubismVersionAdapter.VersionFacts`, `HostClassWriters`, `BytecodePatchRouter`.
+- **Threading / IO**: `ReviewedResourceTable` and `CubismVersionAdapter` parse and cache immutable per-generation bindings once during initialization; `BytecodePatchRouter` and `HostClassWriters` are stateless across JVMTI transformation callbacks.
+- **Tests**: `core/compatibility-policy/src/test/java/dev/turboism/compatibility/policy/ReviewedCubismReleasesTest.java`, `runtime/src/test/java/dev/turboism/mapping/verification/CubismVersionAdapterTest.java`, `runtime/src/test/java/dev/turboism/adapter/cubism/optimization/BytecodePatchRouterTest.java`, `scripts/generate_class_pins.py check`, and `scripts/test/test_module_boundaries.py`.
+- **Backward compatibility**: internal to `:runtime` and `:compatibility-policy`; SDK ABI, persisted config schemas and plugin descriptors remain unchanged.
+- **Enforcement**: `checkModuleBoundaries` (`checkRuntimeBytecodeBoundaries` in `gradle/module-boundaries.gradle.kts`), `checkDependencyInventory`, `checkReviewedReleases`, and `checkCompatibilityMatrix`.
+
 ## Next boundaries (not yet extracted)
 
 None at package granularity. Both planned pure policies (#112 persistence and #113

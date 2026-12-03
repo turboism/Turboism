@@ -49,7 +49,7 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         final Class<?> colors = type(facts.binaryClassName(COLORS_HOLDER_ID), loader, source);
         background = colors.getDeclaredField(facts.value(LAZY_COLOR_FIELD_ID));
         if (!Modifier.isStatic(background.getModifiers())
-                || !background.getType().getName().equals("kotlin.Lazy")) {
+                || !background.getType().getName().equals(KOTLIN_LAZY_CLASS)) {
             throw new IllegalArgumentException("Off-canvas lazy color contract changed");
         }
         ReflectAccess.open(background);
@@ -108,7 +108,7 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
     static Method materialColorSetter(final String version, final Class<?> material, final Class<?> color)
             throws NoSuchMethodException {
         final List<Method> matches = java.util.Arrays.stream(material.getMethods())
-                .filter(method -> method.getName().equals("setColor"))
+                .filter(method -> method.getName().equals(SET_COLOR_METHOD))
                 .filter(method -> method.getReturnType() == void.class)
                 .filter(method -> !Modifier.isStatic(method.getModifiers()))
                 .filter(method -> java.util.Arrays.equals(
@@ -122,35 +122,33 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         return matches.get(0);
     }
 
-    // The material is a copy made by the appearance constructor, not a live reference to the Lazy.
+    /** Copies the updated color into the view material instantiated during scene setup. */
     void updateAppearance(final Object settings, final Color value) throws ReflectiveOperationException {
         final Object panel = backgroundPanel.invoke(settings);
         final Object renderer = meshRenderer.invoke(panel);
         final Object target = material.invoke(renderer);
         if (target != null) {
-            if (setColor.getParameterCount() == 3) {
-                setColor.invoke(target, "baseColor", color.newInstance(value), null);
+            if (setColor.getParameterCount() == LAYERED_COLOR_ARITY) {
+                setColor.invoke(target, BASE_COLOR_UNIFORM, color.newInstance(value), null);
             } else {
-                setColor.invoke(target, "baseColor", color.newInstance(value));
+                setColor.invoke(target, BASE_COLOR_UNIFORM, color.newInstance(value));
             }
         }
     }
 
     static void updateCachedColor(final Object lazy, final Color value) throws ReflectiveOperationException {
         final Class<?> type = lazy.getClass();
-        if (!type.getName().equals("kotlin.SynchronizedLazyImpl")) {
+        if (!type.getName().equals(SYNCHRONIZED_LAZY_CLASS)) {
             throw new IllegalArgumentException("Unexpected off-canvas color Lazy implementation");
         }
-        final Field lock = type.getDeclaredField("lock");
-        final Field cached = type.getDeclaredField("_value");
+        final Field lock = type.getDeclaredField(LAZY_LOCK_FIELD);
+        final Field cached = type.getDeclaredField(LAZY_VALUE_FIELD);
         if (cached.getType() != Object.class || !Modifier.isVolatile(cached.getModifiers())) {
             throw new IllegalArgumentException("Off-canvas color Lazy storage contract changed");
         }
         ReflectAccess.open(lock);
         ReflectAccess.open(cached);
-        final Method getValue = ReflectAccess.open(type.getMethod("getValue"));
-        // Use Kotlin's own lock and finish normal initialization before replacing its volatile value.
-        // This avoids racing a first scene construction and leaves its initializer lifecycle intact.
+        final Method getValue = ReflectAccess.open(type.getMethod(LAZY_GETTER_METHOD));
         synchronized (lock.get(lazy)) {
             if (!(getValue.invoke(lazy) instanceof Color)) {
                 throw new IllegalArgumentException("Off-canvas Lazy did not resolve to a color");
@@ -229,6 +227,30 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
 
     /** Package separator a class loader resolves. */
     private static final char BINARY_SEPARATOR = '.';
+
+    /** Kotlin Lazy interface name backing the static host background color. */
+    private static final String KOTLIN_LAZY_CLASS = "kotlin.Lazy";
+
+    /** Kotlin synchronized Lazy implementation whose volatile slot holds the cached color. */
+    private static final String SYNCHRONIZED_LAZY_CLASS = "kotlin.SynchronizedLazyImpl";
+
+    /** Monitor field inside {@link #SYNCHRONIZED_LAZY_CLASS} serializing initialization and updates. */
+    private static final String LAZY_LOCK_FIELD = "lock";
+
+    /** Volatile storage field inside {@link #SYNCHRONIZED_LAZY_CLASS}. */
+    private static final String LAZY_VALUE_FIELD = "_value";
+
+    /** Getter on {@link #SYNCHRONIZED_LAZY_CLASS} forcing initial evaluation before replacement. */
+    private static final String LAZY_GETTER_METHOD = "getValue";
+
+    /** Material setter name updating shader color uniforms. */
+    private static final String SET_COLOR_METHOD = "setColor";
+
+    /** Shader uniform name holding the off-canvas background color. */
+    private static final String BASE_COLOR_UNIFORM = "baseColor";
+
+    /** Parameter count of the layered material color setter overload. */
+    private static final int LAYERED_COLOR_ARITY = 3;
 
     /**
      * Host facts of every reviewed generation the runtime admits.

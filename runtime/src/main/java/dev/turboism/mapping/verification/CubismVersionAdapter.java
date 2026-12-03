@@ -19,9 +19,9 @@ import java.util.function.Function;
  * host literal or a version range in Java.</p>
  *
  * <p>Construction fails closed. A malformed table, a missing version block, an unparseable
- * version key, or any table read the binder performs for a missing key stops the JVM before a
- * host byte is read. {@link #ofFullRuntimeTable} adds the reviewed full-runtime admission, so a
- * reviewed artifact that is deliberately kept out of the established runtime binds nothing.</p>
+ * version key, or a missing value key stops initialization before any host class loads.
+ * {@link #ofFullRuntimeTable} enforces full-runtime admission so restricted artifacts bind
+ * nothing.</p>
  *
  * <p>The adapter lives in {@code mapping.verification}, below the adapter, UI, auto-mesh,
  * export-settings and bootstrap layers, so every consumer shares one binding protocol without
@@ -206,9 +206,9 @@ public final class CubismVersionAdapter<P> {
     /**
      * The facts one reviewed generation declares in the bound table.
      *
-     * <p>A value is read by id, so a consumer names the fact it needs instead of a host literal.
-     * Values stay in the table's spelling, which is a JVM internal name for the class ids;
-     * {@link #binaryClassName(String)} converts one for {@link Class#forName}.</p>
+     * <p>Callers read each fact by id instead of inlining a host literal. Values keep the table
+     * spelling (JVM internal names for class ids); {@link #binaryClassName(String)} converts one
+     * to binary form for {@link Class#forName}.</p>
      */
     public static final class VersionFacts {
 

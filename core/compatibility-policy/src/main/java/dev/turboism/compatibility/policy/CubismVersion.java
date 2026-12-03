@@ -9,8 +9,8 @@ import java.util.Optional;
  *
  * <p>The host declares versions as three digit groups and writes leading zeros freely, such as
  * {@code 5.0.00}. This value keeps the declared text for diagnostics and labels, and compares
- * the three groups numerically, so {@code 5.0.00} and {@code 5.00.0} order as equal. Only three
- * non-empty digit groups are well formed; every other shape is rejected.</p>
+ * the three groups numerically, so {@code 5.0.00} and {@code 5.00.0} order as equal. The parser
+ * accepts only three non-empty digit groups and rejects every other shape.</p>
  *
  * <p>Version decisions therefore share one parser and one ordering rule across the admission
  * policy and the host adapter.</p>

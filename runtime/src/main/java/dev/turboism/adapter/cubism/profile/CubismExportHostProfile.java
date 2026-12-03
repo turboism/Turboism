@@ -17,6 +17,21 @@ public final class CubismExportHostProfile {
 
     private static final String TABLE = "export-host-profile";
 
+    private static final String DIALOG_PROPERTY_PREFIX = "turboism.export-settings.dialog.";
+    private static final String CHOOSER_PROPERTY_PREFIX = "turboism.export-settings.chooser.";
+
+    /** System property key publishing the Export Settings content-attach callback. */
+    public static final String DIALOG_ATTACH_KEY = DIALOG_PROPERTY_PREFIX + "attach";
+
+    /** System property key publishing the Export Settings dialog-cancel callback. */
+    public static final String DIALOG_CANCEL_KEY = DIALOG_PROPERTY_PREFIX + "cancel";
+
+    /** System property key publishing the Export Settings export-decision callback. */
+    public static final String DIALOG_DECIDE_KEY = DIALOG_PROPERTY_PREFIX + "decide";
+
+    /** System property key publishing the Protected Export picked-file redirect callback. */
+    public static final String CHOOSER_REDIRECT_KEY = CHOOSER_PROPERTY_PREFIX + "redirect";
+
     private CubismExportHostProfile() {}
 
     public static final String SETTINGS_DIALOG_OWNER = value("settingsDialogOwner");
