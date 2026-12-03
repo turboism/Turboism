@@ -1,43 +1,33 @@
-package dev.turboism.ui.panel;
+package dev.turboism.adapter.cubism.bytecode.ui;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
-/**
- * Exact-selector transformer that intercepts the floating-tab close callback
- * ({@code tab.d#a}) before the host removes the palette. When the bridge returns
- * {@code true}, the native close is cancelled and the palette is docked instead.
- */
-public final class FloatingTabCloseNativeMethodTransformer implements ClassFileTransformer {
+/** Exact-selector transformer for a palette-frame disposal method. */
+public final class FloatingFrameDisposeNativeMethodTransformer implements ClassFileTransformer {
 
-    private static final String BRIDGE = "dev/turboism/ui/panel/NativeFloatingTabCloseBridge";
+    private static final String BRIDGE = "dev/turboism/ui/panel/NativeFloatingFrameDisposeBridge";
 
     private final String ownerInternalName;
     private final String methodName;
     private final String descriptor;
-    private final String paletteFieldName;
-    private final String paletteFieldDescriptor;
     private final ClassLoader expectedClassLoader;
 
-    public FloatingTabCloseNativeMethodTransformer(
+    public FloatingFrameDisposeNativeMethodTransformer(
             final String ownerInternalName,
             final String methodName,
             final String descriptor,
-            final String paletteFieldName,
-            final String paletteFieldDescriptor,
             final ClassLoader expectedClassLoader) {
         this.ownerInternalName = requireText(ownerInternalName, "ownerInternalName");
         this.methodName = requireText(methodName, "methodName");
         this.descriptor = requireText(descriptor, "descriptor");
-        this.paletteFieldName = requireText(paletteFieldName, "paletteFieldName");
-        this.paletteFieldDescriptor = requireText(paletteFieldDescriptor, "paletteFieldDescriptor");
         this.expectedClassLoader = Objects.requireNonNull(expectedClassLoader, "expectedClassLoader");
     }
 
@@ -54,12 +44,7 @@ public final class FloatingTabCloseNativeMethodTransformer implements ClassFileT
         }
         final int[] exits = {0};
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedClassLoader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
@@ -76,22 +61,15 @@ public final class FloatingTabCloseNativeMethodTransformer implements ClassFileT
                         }
                         return new MethodVisitor(Opcodes.ASM9, delegate) {
                             @Override
-                            public void visitCode() {
-                                super.visitCode();
-                                final Label continueOriginal = new Label();
-                                super.visitVarInsn(Opcodes.ALOAD, 0);
-                                super.visitFieldInsn(
-                                        Opcodes.GETFIELD, ownerInternalName, paletteFieldName, paletteFieldDescriptor);
-                                super.visitMethodInsn(
-                                        Opcodes.INVOKESTATIC, BRIDGE, "beforeClose", "(Ljava/lang/Object;)Z", false);
-                                super.visitJumpInsn(Opcodes.IFEQ, continueOriginal);
-                                super.visitInsn(Opcodes.RETURN);
-                                super.visitLabel(continueOriginal);
-                            }
-
-                            @Override
                             public void visitInsn(final int opcode) {
                                 if (opcode == Opcodes.RETURN) {
+                                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                                    super.visitMethodInsn(
+                                            Opcodes.INVOKESTATIC,
+                                            BRIDGE,
+                                            "afterDispose",
+                                            "(Ljava/lang/Object;)V",
+                                            false);
                                     exits[0]++;
                                 }
                                 super.visitInsn(opcode);

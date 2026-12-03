@@ -134,6 +134,62 @@ public record PhysicsAccelerationTarget(
 
     private static final Map<String, List<String>> TARGET_TABLE = TargetClassTable.load(TARGET_CLASSES_RESOURCE);
 
+    /** Value id of the evaluator gravity-default vector field name. */
+    private static final String GRAVITY_DEFAULT_FIELD_ID = "gravityDefaultField";
+
+    /** Value id of the evaluator stiffness-divisor field name. */
+    private static final String STIFFNESS_DIVISOR_FIELD_ID = "stiffnessDivisorField";
+
+    /** Value id of the evaluator frames-per-second scale field name. */
+    private static final String FPS_SCALE_FIELD_ID = "fpsScaleField";
+
+    /** Value id of the evaluator chain-angle bias field name. */
+    private static final String CHAIN_ANGLE_BIAS_FIELD_ID = "chainAngleBiasField";
+
+    /** Value id of the evaluator threshold scale field name. */
+    private static final String THRESHOLD_SCALE_FIELD_ID = "thresholdScaleField";
+
+    /** Value id of the math-utility singleton field name. */
+    private static final String MATH_SINGLETON_FIELD_ID = "mathSingletonField";
+
+    /** Value id of the math-utility angle-wrap method name. */
+    private static final String MATH_WRAP_ANGLE_METHOD_ID = "mathWrapAngleMethod";
+
+    /** Value id of the math-utility singleton angle accessor name. */
+    private static final String MATH_SINGLETON_ANGLE_METHOD_ID = "mathSingletonAngleMethod";
+
+    /** Evaluator field holding the gravity default vector. */
+    public static final String GRAVITY_DEFAULT_FIELD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, GRAVITY_DEFAULT_FIELD_ID);
+
+    /** Evaluator field holding the stiffness divisor. */
+    public static final String STIFFNESS_DIVISOR_FIELD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, STIFFNESS_DIVISOR_FIELD_ID);
+
+    /** Evaluator field holding the frames-per-second scale. */
+    public static final String FPS_SCALE_FIELD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, FPS_SCALE_FIELD_ID);
+
+    /** Evaluator flag that enables the chain-angle bias. */
+    public static final String CHAIN_ANGLE_BIAS_FIELD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, CHAIN_ANGLE_BIAS_FIELD_ID);
+
+    /** Evaluator field holding the threshold scale. */
+    public static final String THRESHOLD_SCALE_FIELD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, THRESHOLD_SCALE_FIELD_ID);
+
+    /** Math-utility singleton instance field. */
+    public static final String MATH_SINGLETON_FIELD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, MATH_SINGLETON_FIELD_ID);
+
+    /** Math-utility method wrapping an angle difference into its reviewed range. */
+    public static final String MATH_WRAP_ANGLE_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, MATH_WRAP_ANGLE_METHOD_ID);
+
+    /** Math-utility singleton method returning the current rotation angle. */
+    public static final String MATH_SINGLETON_ANGLE_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, MATH_SINGLETON_ANGLE_METHOD_ID);
+
     /**
      * Resolves the reviewed physics-acceleration target contract for {@code digest}.
      *

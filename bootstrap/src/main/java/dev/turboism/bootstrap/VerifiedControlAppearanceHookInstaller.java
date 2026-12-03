@@ -1,20 +1,20 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.bytecode.ui.DeformerControlRowRendererMethodTransformer;
+import dev.turboism.adapter.cubism.bytecode.ui.DeformerTreeRendererMethodTransformer;
+import dev.turboism.adapter.cubism.bytecode.ui.ParameterRowMethodTransformer;
+import dev.turboism.adapter.cubism.bytecode.ui.PartTreeRendererMethodTransformer;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.ui.appearance.control.DeformerControlRowAppearanceProvider;
-import dev.turboism.ui.appearance.control.DeformerControlRowRendererMethodTransformer;
 import dev.turboism.ui.appearance.control.DeformerTreeControlAppearanceProvider;
-import dev.turboism.ui.appearance.control.DeformerTreeRendererMethodTransformer;
 import dev.turboism.ui.appearance.control.NativeDeformerControlRowAppearanceBridge;
 import dev.turboism.ui.appearance.control.NativeDeformerTreeAppearanceBridge;
 import dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge;
 import dev.turboism.ui.appearance.control.NativePartTreeAppearanceBridge;
 import dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator;
 import dev.turboism.ui.appearance.control.ParameterControlAppearanceProvider;
-import dev.turboism.ui.appearance.control.ParameterRowMethodTransformer;
 import dev.turboism.ui.appearance.control.PartTreeControlAppearanceProvider;
-import dev.turboism.ui.appearance.control.PartTreeRendererMethodTransformer;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.util.LinkedHashSet;

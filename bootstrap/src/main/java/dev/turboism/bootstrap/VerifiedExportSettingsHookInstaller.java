@@ -1,7 +1,7 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.bytecode.export.ExportSettingsNativeMethodTransformer;
 import dev.turboism.exportsettings.ExportSettingsHostProfile;
-import dev.turboism.exportsettings.ExportSettingsNativeMethodTransformer;
 import dev.turboism.exportsettings.NativeExportSettingsDialogBridge;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;

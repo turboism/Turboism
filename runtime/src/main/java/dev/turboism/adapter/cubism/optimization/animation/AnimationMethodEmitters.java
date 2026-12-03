@@ -104,7 +104,6 @@ final class AnimationMethodEmitters {
     private static final String LOG_INVOKE_METHOD = "c";
     private static final String LOG_INVOKE_DESC = "(Lkotlin/jvm/functions/Function0;)V";
     private static final String FIELD_COMPANION = "Companion";
-    private static final String FIELD_DF = "df";
     private static final String FIELD_PAINT_COMP = "paintComp";
     private static final String FIELD_BEZIER_HANDLE_COLOR = "color_BezierHandle";
     private static final String FIELD_SELECTED_DOT_COLOR = "color_selectedDot";
@@ -122,7 +121,6 @@ final class AnimationMethodEmitters {
     private static final String METHOD_INVOKE = "invoke";
     private static final String METHOD_GET_ENABLED = "getEnabled";
     private static final String METHOD_SET_ENABLED = "setEnabled";
-    private static final String METHOD_TRACK_CTX_G = "g";
     private static final String METHOD_GET_POS = "getPos";
     private static final String METHOD_GET_TIMELINE_X = "getTimelineX";
     private static final String METHOD_GET_TIMELINE_Y = "getTimelineY";
@@ -448,7 +446,12 @@ final class AnimationMethodEmitters {
         } else {
             final Label doProcess = new Label();
             mv.visitVarInsn(Opcodes.ALOAD, 3);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, target.trackContextOwner(), "g", "()Z", false);
+            mv.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    target.trackContextOwner(),
+                    AnimationAccelerationTarget.TRACK_CONTEXT_ENABLED_METHOD,
+                    "()Z",
+                    false);
             mv.visitJumpInsn(Opcodes.IFEQ, doProcess);
             mv.visitVarInsn(Opcodes.ALOAD, locChild);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER);
@@ -1136,7 +1139,11 @@ final class AnimationMethodEmitters {
                 "(I)Ljava/lang/Object;",
                 false);
         mv.visitTypeInsn(Opcodes.CHECKCAST, CURVE_TYPE_OWNER);
-        mv.visitFieldInsn(Opcodes.GETSTATIC, AnimationAccelerationTarget.GRAPH_SWITCH_MAP_OWNER, "a", "[I");
+        mv.visitFieldInsn(
+                Opcodes.GETSTATIC,
+                AnimationAccelerationTarget.GRAPH_SWITCH_MAP_OWNER,
+                AnimationAccelerationTarget.GRAPH_SWITCH_MAP_FIELD,
+                "[I");
         mv.visitInsn(Opcodes.SWAP);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CURVE_TYPE_OWNER, "ordinal", "()I", false);
         mv.visitInsn(Opcodes.IALOAD);
@@ -1391,18 +1398,38 @@ final class AnimationMethodEmitters {
                         + AnimationAccelerationTarget.GRAPH_HANDLE_OWNER + ";",
                 false);
         mv.visitInsn(Opcodes.DUP);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.GRAPH_HANDLE_OWNER, "b", "()F", false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                AnimationAccelerationTarget.GRAPH_HANDLE_OWNER,
+                AnimationAccelerationTarget.GRAPH_HANDLE_ANCHOR_X_METHOD,
+                "()F",
+                false);
         mv.visitInsn(Opcodes.F2I);
         mv.visitVarInsn(Opcodes.ISTORE, locAx);
         mv.visitInsn(Opcodes.DUP);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.GRAPH_HANDLE_OWNER, "c", "()F", false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                AnimationAccelerationTarget.GRAPH_HANDLE_OWNER,
+                AnimationAccelerationTarget.GRAPH_HANDLE_ANCHOR_Y_METHOD,
+                "()F",
+                false);
         mv.visitInsn(Opcodes.F2I);
         mv.visitVarInsn(Opcodes.ISTORE, locAy);
         mv.visitInsn(Opcodes.DUP);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.GRAPH_HANDLE_OWNER, "d", "()F", false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                AnimationAccelerationTarget.GRAPH_HANDLE_OWNER,
+                AnimationAccelerationTarget.GRAPH_HANDLE_POSITION_X_METHOD,
+                "()F",
+                false);
         mv.visitInsn(Opcodes.F2I);
         mv.visitVarInsn(Opcodes.ISTORE, locHx);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.GRAPH_HANDLE_OWNER, "e", "()F", false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                AnimationAccelerationTarget.GRAPH_HANDLE_OWNER,
+                AnimationAccelerationTarget.GRAPH_HANDLE_POSITION_Y_METHOD,
+                "()F",
+                false);
         mv.visitInsn(Opcodes.F2I);
         mv.visitVarInsn(Opcodes.ISTORE, locHy);
 
@@ -1628,7 +1655,7 @@ final class AnimationMethodEmitters {
         mv.visitFieldInsn(
                 Opcodes.GETFIELD,
                 AnimationAccelerationTarget.GRAPH_EDITOR_OWNER,
-                "df",
+                AnimationAccelerationTarget.GRAPH_DECIMAL_FORMAT_FIELD,
                 "L" + DECIMAL_FORMAT_OWNER + ";");
         mv.visitVarInsn(Opcodes.DLOAD, locDispVal);
         emitDecimalFormatCall(mv, locDfTmp, locDfValTmp);

@@ -1,7 +1,5 @@
 package dev.turboism.bootstrap;
 
-import dev.turboism.ui.overlay.BoundingBoxOverlayButtonHookInstaller;
-
 /** Declarative contributor for the bounding-box overlay button hook. */
 final class BoundingBoxOverlayHookContributor implements HookContributor {
 
@@ -23,7 +21,13 @@ final class BoundingBoxOverlayHookContributor implements HookContributor {
     @Override
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
         final var runtime = environment.runtime().orElseThrow();
+        final var resolver = runtime.hostAccess().boundingBoxOverlayResolver().orElseThrow();
         return new BoundingBoxOverlayButtonHookInstaller(environment.instrumentation())
-                .install(runtime.hostAccess().boundingBoxOverlayResolver().orElseThrow());
+                .install(
+                        resolver.hostClassLoader(),
+                        resolver.verifiedSelector(BoundingBoxOverlayButtonHookInstaller.UPDATE_ALIAS),
+                        resolver.verifiedSelector(BoundingBoxOverlayButtonHookInstaller.SETUP_BUTTON_ALIAS),
+                        resolver.verifiedSelector(BoundingBoxOverlayButtonHookInstaller.VECTOR_TIMES_ALIAS),
+                        resolver.verifiedSelector(BoundingBoxOverlayButtonHookInstaller.VECTOR_PLUS_ALIAS));
     }
 }

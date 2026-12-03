@@ -1,8 +1,9 @@
-package dev.turboism.ui.overlay;
+package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.bytecode.ui.BoundingBoxOverlayButtonUpdateTransformer;
 import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
@@ -19,40 +20,57 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * inability to prove restoration is a structured cleanup failure; callbacks are made
  * inert before any of that runs.</p>
  */
-public final class BoundingBoxOverlayButtonHookInstaller {
+final class BoundingBoxOverlayButtonHookInstaller {
+
+    /** Alias of the verified bounding-box update selector. */
+    static final String UPDATE_ALIAS = "cubism.ui-bounding-box-overlay.bounding-box.update";
+
+    /** Alias of the verified private static setup-helper selector. */
+    static final String SETUP_BUTTON_ALIAS = "cubism.ui-bounding-box-overlay.bounding-box.setup-button";
+
+    /** Alias of the verified offset-scaling selector. */
+    static final String VECTOR_TIMES_ALIAS = "cubism.ui-bounding-box-overlay.vector.times";
+
+    /** Alias of the verified offset-addition selector. */
+    static final String VECTOR_PLUS_ALIAS = "cubism.ui-bounding-box-overlay.vector.plus";
 
     private final Instrumentation instrumentation;
 
-    public BoundingBoxOverlayButtonHookInstaller(final Instrumentation instrumentation) {
+    BoundingBoxOverlayButtonHookInstaller(final Instrumentation instrumentation) {
         this.instrumentation = Objects.requireNonNull(instrumentation, "instrumentation");
     }
 
     /**
      * Installs the exact verified update transformer and returns reversible cleanup.
      *
-     * @param resolver exact-artifact resolver bound to the active host loader
+     * <p>The caller supplies selectors an already verified resolver produced, so this installer
+     * never re-verifies the host and never widens the contract it was handed.</p>
+     *
+     * @param hostClassLoader loader that owns the host classes
+     * @param updateSelector verified bounding-box update selector
+     * @param setupButtonSelector verified private static setup-helper selector
+     * @param vectorTimesSelector verified offset-scaling selector
+     * @param vectorPlusSelector verified offset-addition selector
      * @return registration that deactivates callbacks, removes the transformer, and restores the owner
      */
-    public Registration install(final VerifiedMemberResolver resolver) {
+    Registration install(
+            final ClassLoader hostClassLoader,
+            final StaticSelector updateSelector,
+            final StaticSelector setupButtonSelector,
+            final StaticSelector vectorTimesSelector,
+            final StaticSelector vectorPlusSelector) {
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException("class retransformation is unavailable");
         }
-        final StaticSelector updateSelector =
-                resolver.verifiedSelector("cubism.ui-bounding-box-overlay.bounding-box.update");
-        final StaticSelector setupButtonSelector =
-                resolver.verifiedSelector("cubism.ui-bounding-box-overlay.bounding-box.setup-button");
-        final StaticSelector vectorTimesSelector =
-                resolver.verifiedSelector("cubism.ui-bounding-box-overlay.vector.times");
-        final StaticSelector vectorPlusSelector =
-                resolver.verifiedSelector("cubism.ui-bounding-box-overlay.vector.plus");
+        Objects.requireNonNull(hostClassLoader, "hostClassLoader");
+        Objects.requireNonNull(updateSelector, "updateSelector");
+        Objects.requireNonNull(setupButtonSelector, "setupButtonSelector");
+        Objects.requireNonNull(vectorTimesSelector, "vectorTimesSelector");
+        Objects.requireNonNull(vectorPlusSelector, "vectorPlusSelector");
         final AtomicBoolean emittedForOwner = new AtomicBoolean();
         final ClassFileTransformer transformer =
                 new BoundingBoxOverlayButtonUpdateTransformer(
-                        resolver.hostClassLoader(),
-                        updateSelector,
-                        setupButtonSelector,
-                        vectorTimesSelector,
-                        vectorPlusSelector) {
+                        hostClassLoader, updateSelector, setupButtonSelector, vectorTimesSelector, vectorPlusSelector) {
                     @Override
                     public byte[] transform(
                             final Module module,
@@ -70,7 +88,7 @@ public final class BoundingBoxOverlayButtonHookInstaller {
                         return candidate;
                     }
                 };
-        final Class<?> target = exactClass(resolver, updateSelector.ownerInternalName());
+        final Class<?> target = exactClass(hostClassLoader, updateSelector.ownerInternalName());
         instrumentation.addTransformer(transformer, true);
         try {
             if (target != null) {
@@ -86,7 +104,7 @@ public final class BoundingBoxOverlayButtonHookInstaller {
             if (!instrumentation.removeTransformer(transformer)) {
                 throw new IllegalStateException("bounding-box overlay hook was not installed");
             }
-            restoreOwner(resolver, updateSelector.ownerInternalName(), emittedForOwner);
+            restoreOwner(hostClassLoader, updateSelector.ownerInternalName(), emittedForOwner);
         };
     }
 
@@ -98,13 +116,11 @@ public final class BoundingBoxOverlayButtonHookInstaller {
      * a structured cleanup failure.
      */
     private void restoreOwner(
-            final VerifiedMemberResolver resolver,
-            final String ownerInternalName,
-            final AtomicBoolean emittedForOwner) {
+            final ClassLoader hostClassLoader, final String ownerInternalName, final AtomicBoolean emittedForOwner) {
         if (!emittedForOwner.get()) {
             return;
         }
-        final Class<?> owner = exactClass(resolver, ownerInternalName);
+        final Class<?> owner = exactClass(hostClassLoader, ownerInternalName);
         if (owner == null) {
             throw new IllegalStateException(
                     "bounding-box overlay owner was transformed but can no longer be discovered; "
@@ -122,11 +138,10 @@ public final class BoundingBoxOverlayButtonHookInstaller {
         }
     }
 
-    private static Class<?> exactClass(final VerifiedMemberResolver resolver, final String ownerInternalName) {
+    private static Class<?> exactClass(final ClassLoader hostClassLoader, final String ownerInternalName) {
         try {
-            final Class<?> target =
-                    Class.forName(ownerInternalName.replace('/', '.'), false, resolver.hostClassLoader());
-            if (target.getClassLoader() != resolver.hostClassLoader()) {
+            final Class<?> target = Class.forName(ownerInternalName.replace('/', '.'), false, hostClassLoader);
+            if (target.getClassLoader() != hostClassLoader) {
                 throw new IllegalStateException("bounding-box classloader identity is stale");
             }
             return target;

@@ -2,6 +2,7 @@ package dev.turboism.ui.appearance.control;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.turboism.adapter.cubism.bytecode.ui.ParameterRowMethodTransformer;
 import java.io.InputStream;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;

@@ -1,5 +1,7 @@
-package dev.turboism.exportsettings;
+package dev.turboism.adapter.cubism.bytecode.export;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.exportsettings.NativeExportSettingsDialogBridge;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -12,11 +14,13 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Exact-owner transformer for the embedded-model Export Settings dialog on the reviewed
- * Cubism builds (5.2.03, 5.3.02, 5.3.03).
+ * Exact-owner transformer for the embedded-model Export Settings dialog of a reviewed host.
  *
- * <p>Transforms exactly {@code com/live2d/cubism/doc/model/exporter/e} at two bounded
- * sites:</p>
+ * <p>The reviewed {@code export-settings} target-class table and host profile select the owner,
+ * the attach site, the gate site and the window field for one admitted build, so this class
+ * declares no version range of its own.</p>
+ *
+ * <p>Transforms the selected owner at two bounded sites:</p>
  *
  * <ul>
  *   <li><b>content attach</b> — at the single {@code RETURN} of the private content
@@ -32,7 +36,7 @@ import org.objectweb.asm.Opcodes;
  * <p>The injected instructions reference only bootstrap/JDK-visible APIs
  * ({@code java/lang/System}, {@code java/util/Properties}, {@code java/util/function/*},
  * {@code java/lang/Boolean}, {@code javax/swing/JDialog}, {@code java/awt/Container})
- * plus the exact verified host members ({@code e.c} and {@code y.e}); no
+ * plus the exact verified host members of the selected owner; no
  * SDK/runtime/ASM type ever appears in transformed bytecode.</p>
  *
  * <p>Cardinality is exact and fail-closed: the content builder must contain exactly one
@@ -94,12 +98,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
         final boolean[] attachShape = {false};
         final boolean[] gateShape = {false};
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override

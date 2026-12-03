@@ -127,7 +127,10 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
     private static void verifyDependencies(final AnimationAccelerationTarget target, final WeaveSource source)
             throws Exception {
         source.load(AnimationAccelerationTarget.FRAME_TIME_OWNER);
-        HostMemberVerifier.requireMethod(source.load(target.trackContextOwner()), "g", "()Z");
+        HostMemberVerifier.requireMethod(
+                source.load(target.trackContextOwner()),
+                AnimationAccelerationTarget.TRACK_CONTEXT_ENABLED_METHOD,
+                "()Z");
 
         HostMemberVerifier.requireField(
                 source.load(AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER),
@@ -143,7 +146,8 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
         final Class<?> graphClass = source.load(AnimationAccelerationTarget.GRAPH_EDITOR_OWNER);
         HostMemberVerifier.requireField(
                 graphClass, "paintComp", "L" + AnimationAccelerationTarget.CUSTOM_PAINT_COMP_OWNER + ";");
-        HostMemberVerifier.requireField(graphClass, "df", "Ljava/text/DecimalFormat;");
+        HostMemberVerifier.requireField(
+                graphClass, AnimationAccelerationTarget.GRAPH_DECIMAL_FORMAT_FIELD, "Ljava/text/DecimalFormat;");
         HostMemberVerifier.requireField(
                 graphClass, "color_BezierHandle", "L" + AnimationAccelerationTarget.CCOLOR_OWNER + ";");
         HostMemberVerifier.requireField(
@@ -173,13 +177,18 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
                 bezierPtClass, "getAnchor$cubism", "()L" + AnimationAccelerationTarget.SEQ_PT_OWNER + ";");
         HostMemberVerifier.requireMethod(
                 source.load(AnimationAccelerationTarget.SEQ_PT_OWNER), "getDoubleValue", "()D");
-        HostMemberVerifier.requireField(source.load(AnimationAccelerationTarget.GRAPH_SWITCH_MAP_OWNER), "a", "[I");
+        HostMemberVerifier.requireField(
+                source.load(AnimationAccelerationTarget.GRAPH_SWITCH_MAP_OWNER),
+                AnimationAccelerationTarget.GRAPH_SWITCH_MAP_FIELD,
+                "[I");
 
         final Class<?> handleClass = source.load(AnimationAccelerationTarget.GRAPH_HANDLE_OWNER);
-        HostMemberVerifier.requireMethod(handleClass, "b", "()F");
-        HostMemberVerifier.requireMethod(handleClass, "c", "()F");
-        HostMemberVerifier.requireMethod(handleClass, "d", "()F");
-        HostMemberVerifier.requireMethod(handleClass, "e", "()F");
+        HostMemberVerifier.requireMethod(handleClass, AnimationAccelerationTarget.GRAPH_HANDLE_ANCHOR_X_METHOD, "()F");
+        HostMemberVerifier.requireMethod(handleClass, AnimationAccelerationTarget.GRAPH_HANDLE_ANCHOR_Y_METHOD, "()F");
+        HostMemberVerifier.requireMethod(
+                handleClass, AnimationAccelerationTarget.GRAPH_HANDLE_POSITION_X_METHOD, "()F");
+        HostMemberVerifier.requireMethod(
+                handleClass, AnimationAccelerationTarget.GRAPH_HANDLE_POSITION_Y_METHOD, "()F");
 
         final Class<?> arrayListClass = source.load(AnimationAccelerationTarget.ARRAY_LIST_OWNER);
         HostMemberVerifier.requireMethod(arrayListClass, "size", "()I");

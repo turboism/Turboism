@@ -1,6 +1,6 @@
 package dev.turboism.bootstrap;
 
-import dev.turboism.ui.context.ParameterPointContextMenuNativeMethodTransformer;
+import dev.turboism.adapter.cubism.bytecode.ui.ParameterPointContextMenuNativeMethodTransformer;
 import java.lang.instrument.Instrumentation;
 import java.util.List;
 import java.util.Objects;

@@ -105,6 +105,27 @@ public record AnimationAccelerationTarget(
     /** Rewritten owner count across all reviewed host builds. */
     public static final int EXPECTED_OWNERS = 5;
 
+    /** Value id of the track-context enabled-method name. */
+    private static final String TRACK_CONTEXT_ENABLED_METHOD_ID = "trackContextEnabledMethod";
+
+    /** Value id of the Graph Editor decimal-format field name. */
+    private static final String GRAPH_DECIMAL_FORMAT_FIELD_ID = "graphEditorDecimalFormatField";
+
+    /** Value id of the curve-type switch-map field name. */
+    private static final String GRAPH_SWITCH_MAP_FIELD_ID = "graphSwitchMapField";
+
+    /** Value id of the Graph Editor handle anchor-X accessor name. */
+    private static final String GRAPH_HANDLE_ANCHOR_X_METHOD_ID = "graphHandleAnchorXMethod";
+
+    /** Value id of the Graph Editor handle anchor-Y accessor name. */
+    private static final String GRAPH_HANDLE_ANCHOR_Y_METHOD_ID = "graphHandleAnchorYMethod";
+
+    /** Value id of the Graph Editor handle position-X accessor name. */
+    private static final String GRAPH_HANDLE_POSITION_X_METHOD_ID = "graphHandlePositionXMethod";
+
+    /** Value id of the Graph Editor handle position-Y accessor name. */
+    private static final String GRAPH_HANDLE_POSITION_Y_METHOD_ID = "graphHandlePositionYMethod";
+
     private static final String METHOD_UPDATE_TEST_IMPL = "updateTrackInstance_testImpl";
     private static final String METHOD_UPDATE_TEST_IMPL_FOR_FA = "updateTrackInstance_testImpl_forFA";
     private static final String METHOD_GET_DISPLAY_SUBFRAME = "getDisplayTimeSubFrameString";
@@ -116,6 +137,34 @@ public record AnimationAccelerationTarget(
             "(Lcom/live2d/ui/g;Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CMutableSequence;Z)V";
 
     private static final Map<String, List<String>> TARGET_TABLE = TargetClassTable.load(TARGET_CLASSES_RESOURCE);
+
+    /** Method on the track evaluation context that reports whether evaluation is enabled. */
+    public static final String TRACK_CONTEXT_ENABLED_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, TRACK_CONTEXT_ENABLED_METHOD_ID);
+
+    /** Graph Editor field holding the shared timecode {@code DecimalFormat}. */
+    public static final String GRAPH_DECIMAL_FORMAT_FIELD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, GRAPH_DECIMAL_FORMAT_FIELD_ID);
+
+    /** Curve-type switch map field the Graph Editor draw path reads. */
+    public static final String GRAPH_SWITCH_MAP_FIELD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, GRAPH_SWITCH_MAP_FIELD_ID);
+
+    /** Handle accessor returning the anchor X coordinate. */
+    public static final String GRAPH_HANDLE_ANCHOR_X_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, GRAPH_HANDLE_ANCHOR_X_METHOD_ID);
+
+    /** Handle accessor returning the anchor Y coordinate. */
+    public static final String GRAPH_HANDLE_ANCHOR_Y_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, GRAPH_HANDLE_ANCHOR_Y_METHOD_ID);
+
+    /** Handle accessor returning the handle position X coordinate. */
+    public static final String GRAPH_HANDLE_POSITION_X_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, GRAPH_HANDLE_POSITION_X_METHOD_ID);
+
+    /** Handle accessor returning the handle position Y coordinate. */
+    public static final String GRAPH_HANDLE_POSITION_Y_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, GRAPH_HANDLE_POSITION_Y_METHOD_ID);
 
     /** Validates and freezes an animation acceleration target contract. */
     public AnimationAccelerationTarget {

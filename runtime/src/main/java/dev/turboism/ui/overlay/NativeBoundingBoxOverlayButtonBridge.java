@@ -19,8 +19,10 @@ import java.util.function.Consumer;
  */
 public final class NativeBoundingBoxOverlayButtonBridge {
 
-    static final String SETUP_PROPERTY = "turboism.bounding-box-overlay.buttons";
-    static final String FAILURE_PROPERTY = "turboism.bounding-box-overlay.setup-failure";
+    /** Property key publishing the custom-button setup callback; host bytecode reads it by name. */
+    public static final String SETUP_PROPERTY = "turboism.bounding-box-overlay.buttons";
+    /** Property key publishing the setup-failure reporter; host bytecode reads it by name. */
+    public static final String FAILURE_PROPERTY = "turboism.bounding-box-overlay.setup-failure";
 
     private static final long FAILURE_REPORT_INTERVAL_NANOS = 30_000_000_000L;
     private static final AtomicReference<SetupHandler> HANDLER = new AtomicReference<>();
@@ -79,7 +81,7 @@ public final class NativeBoundingBoxOverlayButtonBridge {
     }
 
     /** Makes installed callbacks inert before host-bytecode restoration. */
-    static void deactivateCallbacks() {
+    public static void deactivateCallbacks() {
         ACTIVE_GENERATION.set(0L);
     }
 

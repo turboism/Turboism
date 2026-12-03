@@ -3,6 +3,7 @@ package dev.turboism.ui.appearance.control;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import dev.turboism.adapter.cubism.bytecode.ui.DeformerTreeRendererMethodTransformer;
 import java.awt.Component;
 import java.io.IOException;
 import java.io.InputStream;
