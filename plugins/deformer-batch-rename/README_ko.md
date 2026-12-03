@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.deformer-batch-rename
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.4` |
+| 버전 | `0.68.5` |
 | 플러그인 ID | `dev.turboism.plugin.deformer-batch-rename` |
 | 카테고리 | `modeling` |
 | 태그 | deformer, rename, batch-edit |

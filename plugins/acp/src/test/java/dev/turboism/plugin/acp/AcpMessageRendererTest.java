@@ -1,7 +1,6 @@
 package dev.turboism.plugin.acp;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.awt.Font;
 import java.util.List;
@@ -175,12 +174,14 @@ final class AcpMessageRendererTest {
     }
 
     @Test
-    void tableFontKeepsCjkOnTwoSpaceWidthsAndBordersOnOne() {
+    void tableFontAlignsCjkAndBordersOrUsesMonospacedFallback() {
         final int size = AcpMessageRenderer.tableFontSize(renderBase());
         final String family = AcpMessageRenderer.tableFontFamily(size);
-        assumeTrue(
-                AcpMessageRenderer.isAlignedTableFont(family, size),
-                "This host has no alignment-safe monospace family: " + family);
+        if (!AcpMessageRenderer.isAlignedTableFont(family, size)) {
+            assertEquals(Font.MONOSPACED, family);
+            assertEquals(AcpMessageRenderer.TableGlyphs.BOXED, AcpMessageRenderer.tableGlyphs(size));
+            return;
+        }
         final java.awt.FontMetrics metrics = new java.awt.image.BufferedImage(
                         1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)
                 .createGraphics()
