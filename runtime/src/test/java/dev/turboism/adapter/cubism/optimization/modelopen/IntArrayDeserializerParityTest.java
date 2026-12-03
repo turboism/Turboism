@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.objectweb.asm.Opcodes.ACC_FINAL;
@@ -15,6 +16,7 @@ import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
+import dev.turboism.adapter.cubism.optimization.export.RuntimeExportScope;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -106,6 +108,28 @@ final class IntArrayDeserializerParityTest {
         assertThrows(
                 NumberFormatException.class, () -> IntArrayDeserializerBridge.parseIntArray(2, "1 2147483648", false));
         assertThrows(NumberFormatException.class, () -> IntArrayDeserializerBridge.parseIntArray(2, "1 12a", false));
+    }
+
+    @Test
+    void resolvesRuntimeExportScopeIntArrayTokensWithCloneIsolation() {
+        final int[] source = new int[] {0, 1, 2, 2, 3, 0};
+        final String token;
+        RuntimeExportScope.enter(null);
+        try {
+            token = RuntimeExportScope.storeIntArray(source);
+            source[0] = 999;
+
+            final int[] withAssertions = IntArrayDeserializerBridge.parseIntArray(source.length, token, true);
+            final int[] withoutAssertions = IntArrayDeserializerBridge.parseIntArray(source.length, token, false);
+            assertNotSame(source, withAssertions);
+            assertArrayEquals(new int[] {0, 1, 2, 2, 3, 0}, withAssertions);
+            assertArrayEquals(new int[] {0, 1, 2, 2, 3, 0}, withoutAssertions);
+        } finally {
+            RuntimeExportScope.exit();
+        }
+        assertThrows(
+                NumberFormatException.class,
+                () -> IntArrayDeserializerBridge.parseIntArray(source.length, token, false));
     }
 
     @Test

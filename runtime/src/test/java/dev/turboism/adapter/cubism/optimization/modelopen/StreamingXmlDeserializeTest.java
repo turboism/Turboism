@@ -20,6 +20,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
+import dev.turboism.adapter.cubism.optimization.export.RuntimeExportScope;
 import java.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.io.InputStream;
@@ -311,6 +312,18 @@ final class StreamingXmlDeserializeTest {
                 StreamingXmlDeserializeBridge.UNHANDLED,
                 StreamingXmlDeserializeBridge.tryDeserialize(
                         unresolvedRefXml.getBytes(StandardCharsets.UTF_8), reader, new HashMap<>(), -1, false));
+
+        final String exportTokenXml = "<root><shared/><main><bool-array count=\"1\">@b0</bool-array></main></root>";
+        RuntimeExportScope.enter(null);
+        try {
+            RuntimeExportScope.storeBooleanArray(new boolean[] {true});
+            assertSame(
+                    StreamingXmlDeserializeBridge.UNHANDLED,
+                    StreamingXmlDeserializeBridge.tryDeserialize(
+                            exportTokenXml.getBytes(StandardCharsets.UTF_8), reader, new HashMap<>(), -1, false));
+        } finally {
+            RuntimeExportScope.exit();
+        }
     }
 
     @Test
