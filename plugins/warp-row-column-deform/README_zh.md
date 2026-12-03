@@ -1,13 +1,13 @@
 ---
 pluginId: dev.turboism.plugin.warp-row-column-deform
-version: 0.1.0
+version: 0.1.1
 ---
 
 # 弯曲行列整体变形
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.0` |
+| 版本 | `0.1.1` |
 | 插件 ID | `dev.turboism.plugin.warp-row-column-deform` |
 
 为 Live2D Cubism Editor 添加自定义临时变形工具，支持通过外侧边缘手柄或直接点击网格，整行或整列移动弯曲变形器的控制点。

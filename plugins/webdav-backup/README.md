@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: backup, webdav, automation
-turboismApi: "[0.70.3,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Uploads Cubism backup artifacts to a WebDAV endpoint configured by the user.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.4` |
+| Version | `0.68.5` |
 | Plugin ID | `dev.turboism.plugin.webdav` |
 | Category | `workflow` |
 | Tags | backup, webdav, automation |
@@ -36,7 +36,7 @@ Uploads Cubism backup artifacts to a WebDAV endpoint configured by the user.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.3,)`.
+- **SDK API range:** `[0.70.4,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -109,6 +109,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Two WebDAV entries after an upgrade | The plugin was renamed to `plugins/webdav-backup.jar`; a managed upgrade deletes the stale pre-rename `backup.jar` by its embedded plugin id, and the old id `dev.turboism.plugin.backup` is refused by the runtime. Delete a leftover `backup.jar` manually only if the installer could not remove a locked file. |
 
 ## Changelog
+
+### 0.68.5
+
+- Raise the API floor to 0.70.4 because the plugin links SDK configuration and backup event types that first shipped in 0.70.4.
 
 ### 0.68.4
 

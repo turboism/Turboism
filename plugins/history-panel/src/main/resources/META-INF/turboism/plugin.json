@@ -3,12 +3,12 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.historypanel",
   "name": "History Panel Plugin",
-  "version": "0.68.4",
+  "version": "0.68.5",
   "description": "Photoshop-style history pane projecting the active document's native Undo history with snapshot-bound Undo/Redo navigation.",
   "entrypoints": [
     "dev.turboism.plugin.historypanel.HistoryPanelPlugin"
   ],
-  "turboismApi": "[0.70.3,)",
+  "turboismApi": "[0.70.4,)",
   "authors": [
     {
       "name": "Turboism Contributors"

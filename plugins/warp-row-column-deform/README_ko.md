@@ -1,13 +1,13 @@
 ---
 pluginId: dev.turboism.plugin.warp-row-column-deform
-version: 0.1.0
+version: 0.1.1
 ---
 
 # 워프 행/열 변형
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.0` |
+| 버전 | `0.1.1` |
 | 플러그인 ID | `dev.turboism.plugin.warp-row-column-deform` |
 
 워프 디포머의 전체 행 또는 전체 열 제어점을 한 번에 이동하는 사용자 정의 임시 변형 도구를 추가합니다. **모델링 -> 임시 변형 도구**와 **도구 세부 정보** 드롭다운에서 실행할 수 있습니다.

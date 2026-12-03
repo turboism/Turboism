@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: analysis
 tags: texture-atlas, metrics, inspection
-turboismApi: "[0.70.3,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Shows total and current-texture model-image counts in Cubism's native texture-at
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.4` |
+| Version | `0.68.5` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-stats` |
 | Category | `analysis` |
 | Tags | texture-atlas, metrics, inspection |
@@ -36,7 +36,7 @@ Shows total and current-texture model-image counts in Cubism's native texture-at
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.3,)`.
+- **SDK API range:** `[0.70.4,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -105,6 +105,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Unavailable text appears | Check the Turboism log for texture-atlas session read failure. |
 
 ## Changelog
+
+### 0.68.5
+
+- Raise the API floor to 0.70.4 because the plugin links SDK texture-atlas event types that first shipped in 0.70.4.
 
 ### 0.68.4
 

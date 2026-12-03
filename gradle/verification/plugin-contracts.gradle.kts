@@ -81,11 +81,12 @@ val checkPluginApiFloorsSelfTest by tasks.registering(Exec::class) {
 val checkPluginApiFloors by tasks.registering(Exec::class) {
     dependsOn(checkPluginApiFloorsSelfTest)
     group = "verification"
-    description = "Fails when a plugin's turboismApi lower bound is older than the newest SDK member it links."
+    description = "Fails when a plugin's turboismApi lower bound is older than the newest SDK member it links, or when the SDK surface changed inside a released base version."
     val pluginProjects = subprojects.filter { it.path.startsWith(":plugins:") }
     val sdkClasses = project(":sdk").extensions.getByType<SourceSetContainer>().named("main").map { it.output.classesDirs }
     dependsOn(":sdk:classes", pluginProjects.map { "${it.path}:classes" })
     inputs.files("scripts/sdk_api_since.py", "scripts/SdkApiRefs.java", "compatibility/sdk-api-since.json")
+    inputs.files("sdk/api-contracts/current.txt")
     inputs.files(sdkClasses)
     inputs.files(fileTree("plugins") { include("*/src/main/resources/META-INF/turboism/plugin.json") })
     pluginProjects.forEach { inputs.files(it.extensions.getByType<SourceSetContainer>().named("main").map { set -> set.output.classesDirs }) }

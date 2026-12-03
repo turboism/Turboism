@@ -3,12 +3,12 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.warp-row-column-deform",
   "name": "Warp Row/Column Deform",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Adds a custom temporary deform tool that moves whole rows or columns of Warp Deformer control points from outward edge handles or direct grid picks.",
   "entrypoints": [
     "dev.turboism.plugin.warprowcolumndeform.WarpRowColumnDeformPlugin"
   ],
-  "turboismApi": "[0.70.3,)",
+  "turboismApi": "[0.70.4,)",
   "authors": [
     {
       "name": "Turboism Contributors"

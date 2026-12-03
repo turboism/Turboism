@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.3,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 80 ツール · 15 リソース · 2 テンプレート · 8 プロンプト |
 | Cubism が必要 | はい |
@@ -36,7 +36,7 @@ interface: swing
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.70.3,)`。
+- **SDK API 範囲:** `[0.70.4,)`。
 - **Cubism:** Turboism は現在、レビュー済みの正確な Editor アーティファクト `5.0.00` から `5.3.04` を受け入れます。ホスト向けリソースは、その公開 SDK 機能を利用できないとき、クローズドに失敗します。空の成功結果を捏造することはありません。
 - **トランスポート:** プロトコル `2025-11-25` を使用する MCP Streamable HTTP。サポート対象の以前のプロトコルバージョンについては互換性ネゴシエーションを行います。
 - **インターフェースモード:** `swing`。ローカル MCP 接続情報ウィンドウを提供します。
@@ -351,7 +351,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.1
 
-- 実際に使用する SDK メンバーに合わせて、必要な Turboism API の下限を [0.70.3,) に引き上げました。
+- 実際に使用する SDK メンバーに合わせて、必要な Turboism API の下限を [0.70.4,) に引き上げました。
 
 ### 0.1.0
 

@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: history, navigation, floating-window
-turboismApi: "[0.70.3,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: false
 interface: embedded
 ---
@@ -20,7 +20,7 @@ Projects the active document's native Undo history into a floating semantic time
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.4` |
+| Version | `0.68.5` |
 | Plugin ID | `dev.turboism.plugin.historypanel` |
 | Category | `workflow` |
 | Tags | history, navigation, floating-window |
@@ -38,7 +38,7 @@ Projects the active document's native Undo history into a floating semantic time
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.3,)`.
+- **SDK API range:** `[0.70.4,)`.
 - **Cubism:** Does not require Cubism for initialization. The pane needs an available native history service and host UI integration to display history entries.
 - **Interface mode:** `embedded`.
 - **Plugin dependencies:** None declared.
@@ -121,6 +121,10 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 | Pane does not close cleanly | Check the plugin log for host floating-frame teardown diagnostics. |
 
 ## Changelog
+
+### 0.68.5
+
+- Raise the API floor to 0.70.4 because the plugin links SDK history event types that first shipped in 0.70.4.
 
 ### 0.68.4
 

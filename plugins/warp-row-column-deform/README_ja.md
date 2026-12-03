@@ -1,13 +1,13 @@
 ---
 pluginId: dev.turboism.plugin.warp-row-column-deform
-version: 0.1.0
+version: 0.1.1
 ---
 
 # ワープ行・列変形
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.1.0` |
+| バージョン | `0.1.1` |
 | プラグイン ID | `dev.turboism.plugin.warp-row-column-deform` |
 
 ワープデフォーマの行全体または列全体の制御点を一括移動できるカスタム一時変形ツールを追加します。**モデリング -> 一時変形ツール** と **ツール詳細** ドロップダウンから起動できます。
