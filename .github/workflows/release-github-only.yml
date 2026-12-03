@@ -237,6 +237,16 @@ jobs:
           fi
           echo "provider_run_id=$PROVIDER_RUN_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Mirror the verified active plugin catalog to private R2
+        if: steps.market.outputs.has_plugins == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          node release-tools/distribution/publish-plugin-mirror.mjs
+
       - name: Verify public signed catalog and planned plugin bytes
         if: steps.market.outputs.has_plugins == 'true'
         id: verify
