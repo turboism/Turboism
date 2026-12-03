@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.adapter.cubism.optimization.export.RuntimeExportScope;
+
 /**
  * Single-pass zero-substring deserializer for serialized Cubism integer array elements.
  *
@@ -30,6 +32,10 @@ public final class IntArrayDeserializerBridge {
      * @return parsed int array of length {@code count}
      */
     public static int[] parseIntArray(final int count, final String text, final boolean assertionsEnabled) {
+        final int[] scopedClone = RuntimeExportScope.tryTakeIntArray(text);
+        if (scopedClone != null) {
+            return scopedClone;
+        }
         if (assertionsEnabled) {
             verifyTokenCount(count, text);
         }

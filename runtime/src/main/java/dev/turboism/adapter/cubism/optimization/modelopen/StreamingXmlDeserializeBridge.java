@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.adapter.cubism.optimization.export.RuntimeExportScope;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -196,7 +197,7 @@ public final class StreamingXmlDeserializeBridge {
             final HashMap<String, Object> clientProperty,
             final int appVersion,
             final boolean showNewerVersionDialog) {
-        if (xmlBytes == null || archiveReader == null) {
+        if (xmlBytes == null || archiveReader == null || RuntimeExportScope.isActive()) {
             return UNHANDLED;
         }
         final HostBinding host = HOST_BINDING_CACHE.get(archiveReader.getClass());
