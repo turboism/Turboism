@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * The startup sequence behind {@link KernelRuntime#start}: admission, host-services preparation,
@@ -396,7 +397,6 @@ final class KernelStartupSequence {
                     .publishStartup(KernelHostAdmission.startupHostVersion(normalizedHostArtifact, hostResolution));
             runtime.writeInitialReports(hostState);
             publishStartupBanner(plugins, log, runtime, verifiedHostClassLoader);
-            publishNativeStartupNotice(verifiedHostClassLoader, log);
             startupTimer.completed("reports-and-banner", message -> log.info("startup", message));
             KernelRuntime.confirmFrameworkHealthAfterPluginApply(
                     pendingPlugins,
@@ -490,28 +490,6 @@ final class KernelStartupSequence {
                 diagnosticSink);
     }
 
-    private static void publishNativeStartupNotice(final ClassLoader hostClassLoader, final KernelLog log) {
-        CubismLoggerBridge bridge = null;
-        try {
-            bridge = CubismLoggerBridge.connect(hostClassLoader);
-            bridge.write(
-                    KernelLog.Level.INFO,
-                    "runtime",
-                    "Turboism started. Open Turboism Logs for framework details.",
-                    null);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            log.debug("runtime", "Native startup notice was unavailable");
-        } finally {
-            if (bridge != null) {
-                try {
-                    bridge.close();
-                } catch (RuntimeException | LinkageError failure) {
-                    log.debug("runtime", "Native startup logger cleanup was unavailable");
-                }
-            }
-        }
-    }
-
     private static void publishStartupBanner(
             final LocalPluginRuntime pluginRuntime,
             final KernelLog log,
@@ -525,7 +503,7 @@ final class KernelStartupSequence {
         final String graalJs = environment.discoveredScriptCount() + " discovered; host "
                 + (graal.enabled() ? "available" : "unavailable");
         STARTUP_BANNER.publish(
-                List.of(log::banner, rendered -> publishHostBanner(hostClassLoader, rendered, log)),
+                List.of(log::banner, rendered -> publishNativeStartup(hostClassLoader, rendered, log)),
                 new StartupBanner.Details(
                         StartupBanner.frameworkDisplayVersion(),
                         System.getProperty("java.version", "unavailable"),
@@ -535,22 +513,39 @@ final class KernelStartupSequence {
                         graalJs));
     }
 
-    private static void publishHostBanner(final ClassLoader hostClassLoader, final String banner, final KernelLog log) {
+    /**
+     * Writes the banner and the follow-up notice into the Cubism log palette as one ordered write.
+     *
+     * <p>The bridge widens the host logger level for the whole write and restores it on close, so
+     * one connection per startup keeps the host configuration untouched between the two messages.
+     * </p>
+     */
+    private static void publishNativeStartup(
+            final ClassLoader hostClassLoader, final String banner, final KernelLog log) {
+        NativeLogGate.publishWhenReady(
+                () -> withHostLogger(hostClassLoader, bridge -> {
+                    for (final String line : banner.split("\\n", -1)) {
+                        bridge.write(KernelLog.Level.INFO, "startup", line, null);
+                    }
+                    bridge.write(
+                            KernelLog.Level.INFO,
+                            "runtime",
+                            "Turboism started. Open Turboism Logs for framework details.",
+                            null);
+                }),
+                message -> log.debug("runtime", message));
+    }
+
+    private static void withHostLogger(final ClassLoader hostClassLoader, final Consumer<CubismLoggerBridge> write) {
         CubismLoggerBridge bridge = null;
         try {
             bridge = CubismLoggerBridge.connect(hostClassLoader);
-            for (final String line : banner.split("\\n", -1)) {
-                bridge.write(KernelLog.Level.INFO, "startup", line, null);
-            }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            log.debug("runtime", "Native startup banner was unavailable");
+            write.accept(bridge);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("cubism log bridge is unavailable", failure);
         } finally {
             if (bridge != null) {
-                try {
-                    bridge.close();
-                } catch (RuntimeException | LinkageError failure) {
-                    log.debug("runtime", "Native startup logger cleanup was unavailable");
-                }
+                bridge.close();
             }
         }
     }

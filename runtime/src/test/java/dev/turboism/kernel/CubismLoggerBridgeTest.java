@@ -1,12 +1,56 @@
 package dev.turboism.kernel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.ui.appearance.HostThemeReadiness;
+import java.awt.Color;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import javax.swing.SwingUtilities;
+import javax.swing.UIDefaults;
+import javax.swing.UIManager;
+import javax.swing.UnsupportedLookAndFeelException;
+import javax.swing.plaf.ColorUIResource;
+import javax.swing.plaf.metal.MetalLookAndFeel;
 import org.junit.jupiter.api.Test;
 
 class CubismLoggerBridgeTest {
+
+    @Test
+    void nativeLogWriteWaitsForTheHostThemeColors() throws Exception {
+        installLookAndFeelWithoutThemeColors();
+        final List<String> diagnostics = Collections.synchronizedList(new ArrayList<>());
+        final CountDownLatch published = new CountDownLatch(1);
+
+        NativeLogGate.publishWhenReady(published::countDown, diagnostics::add, 200L);
+
+        assertFalse(
+                published.await(1, TimeUnit.SECONDS),
+                "a native log write must not run before the host installs its theme colors");
+        dev.turboism.test.concurrent.Await.condition(
+                "native log write skipped", () -> !diagnostics.isEmpty(), java.time.Duration.ofSeconds(5L));
+        assertTrue(diagnostics.get(0).contains("theme colors"), "the skip must name the missing host theme colors");
+    }
+
+    @Test
+    void nativeLogWriteRunsOnceTheHostThemeColorsExist() throws Exception {
+        installCubismThemeColors();
+        final List<String> diagnostics = Collections.synchronizedList(new ArrayList<>());
+        final CountDownLatch published = new CountDownLatch(1);
+        try {
+            NativeLogGate.publishWhenReady(published::countDown, diagnostics::add, 5_000L);
+
+            assertTrue(published.await(5, TimeUnit.SECONDS), "the write must run once the theme colors exist");
+            assertTrue(diagnostics.isEmpty(), "a completed native log write reports nothing");
+        } finally {
+            installLookAndFeelWithoutThemeColors();
+        }
+    }
 
     @Test
     void sendsExplicitNativeNoticesThroughTheMatchingCubismLog4jLevel() {
@@ -77,6 +121,58 @@ class CubismLoggerBridgeTest {
 
         public void fatal(final String message, final Throwable failure) {
             calls.add(message);
+        }
+    }
+
+    private static void installCubismThemeColors() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            applyLookAndFeel(new TestCubismLightTheme());
+            UIManager.put(HostThemeReadiness.LOG_INFO_FOREGROUND_KEY, new ColorUIResource(Color.GRAY));
+        });
+    }
+
+    private static void installLookAndFeelWithoutThemeColors() throws Exception {
+        SwingUtilities.invokeAndWait(() -> applyLookAndFeel(new MetalLookAndFeel()));
+    }
+
+    private static void applyLookAndFeel(final javax.swing.LookAndFeel lookAndFeel) {
+        try {
+            UIManager.setLookAndFeel(lookAndFeel);
+        } catch (UnsupportedLookAndFeelException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    /** Look-and-feel whose class name trips the FlatLaf detector without a real FlatLaf. */
+    private static final class TestCubismLightTheme extends javax.swing.LookAndFeel {
+        @Override
+        public String getName() {
+            return "TestCubismLightTheme";
+        }
+
+        @Override
+        public String getID() {
+            return "TestCubismLightTheme";
+        }
+
+        @Override
+        public String getDescription() {
+            return "Stub look and feel for native log gate tests";
+        }
+
+        @Override
+        public boolean isNativeLookAndFeel() {
+            return false;
+        }
+
+        @Override
+        public boolean isSupportedLookAndFeel() {
+            return true;
+        }
+
+        @Override
+        public UIDefaults getDefaults() {
+            return new UIDefaults();
         }
     }
 }
