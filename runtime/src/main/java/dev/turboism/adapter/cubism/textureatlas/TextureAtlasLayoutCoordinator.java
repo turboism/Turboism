@@ -34,6 +34,9 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
      * is thereafter rejected as stale rather than applied to the new one. Reconnecting over an
      * existing provider is allowed.
      *
+     * <p>Host binding connects the provider before the session broker exists. Such a provider
+     * receives the broker from the later {@link #attachEventBroker} call instead.
+     *
      * @param provider the authoring provider to serve; must not be null
      * @throws NullPointerException if {@code provider} is null
      * @throws IllegalStateException if this coordinator has been closed
@@ -41,7 +44,9 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
     public synchronized void connect(final TextureAtlasLayoutProvider provider) {
         requireOpen();
         this.provider = Objects.requireNonNull(provider, "provider");
-        provider.attachEventBroker(attachedBroker);
+        if (attachedBroker != null) {
+            provider.attachEventBroker(attachedBroker);
+        }
         generation++;
     }
 
