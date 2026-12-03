@@ -32,33 +32,21 @@ final class NativeCubism5MotionBridge {
                     + "MCP has no verified configuration and Undo bridge; it does not open Rotate3DSettingDialog.";
 
     enum Feature {
-        AUTO_FACIAL("auto_facial", BASELINE_VERSIONS, "com.live2d.cubism.doc.model.deformer.autoface.b", FACIAL_REASON),
-        AUTO_SWAY(
-                "auto_sway",
-                MOTION_EXTENSION_VERSIONS,
-                "com.live2d.cubism.doc.model.deformer.autoYure.AutoYureConfig",
-                SWAY_REASON),
+        AUTO_FACIAL("auto_facial", BASELINE_VERSIONS, "cubism.advanced-rigging.auto-facial", FACIAL_REASON),
+        AUTO_SWAY("auto_sway", MOTION_EXTENSION_VERSIONS, "cubism.advanced-rigging.auto-sway", SWAY_REASON),
         APPLY_3D_ROTATION(
                 "apply_3d_rotation",
                 MOTION_EXTENSION_VERSIONS,
-                "com.live2d.cubism.doc.model.extension.rotate3d.CRotate3DExtension",
+                "cubism.advanced-rigging.apply-3d-rotation",
                 ROTATION_REASON),
-        SKINNING(
-                "skinning",
-                BASELINE_VERSIONS,
-                "com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension",
-                DISCOVERY_REASON),
-        BLEND_SHAPES(
-                "blend_shapes",
-                BASELINE_VERSIONS,
-                "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTarget",
-                DISCOVERY_REASON),
+        SKINNING("skinning", BASELINE_VERSIONS, "cubism.advanced-rigging.skinning", DISCOVERY_REASON),
+        BLEND_SHAPES("blend_shapes", BASELINE_VERSIONS, "cubism.advanced-rigging.blend-shapes", DISCOVERY_REASON),
         EXTENDED_INTERPOLATION(
                 "extended_interpolation",
                 BASELINE_VERSIONS,
-                "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension",
+                "cubism.advanced-rigging.extended-interpolation",
                 DISCOVERY_REASON),
-        GLUES("glues", BASELINE_VERSIONS, "com.live2d.cubism.doc.model.affecter.glue.CGlue", DISCOVERY_REASON);
+        GLUES("glues", BASELINE_VERSIONS, "cubism.advanced-rigging.glues", DISCOVERY_REASON);
 
         final String id;
         final String minimumVersion;
