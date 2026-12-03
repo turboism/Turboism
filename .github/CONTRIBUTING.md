@@ -34,6 +34,7 @@ Remote history must never contain:
 - environment-variable values and environment files;
 - local configuration/state;
 - AI instructions, prompts, transcripts, or tool state;
+- assistant attribution trailers in commit messages, such as `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`;
 - agent/task/research artifacts and editor swap files;
 - binary model, animation, and artwork assets (`*.cmo3`, `*.can3`, `*.cmo3.bak`, `*.psd`, `*.moc3`; distributed via release corpus).
 
