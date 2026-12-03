@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-preview
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: recent-files, preview, navigation
-turboismApi: "[0.70.3,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Captures bounded thumbnails and shows them in Cubism's Recent Files hover popup.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.8` |
 | Plugin ID | `dev.turboism.plugin.recent-preview` |
 | Category | `workflow` |
 | Tags | recent-files, preview, navigation |
@@ -36,7 +36,7 @@ Captures bounded thumbnails and shows them in Cubism's Recent Files hover popup.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.3,)`.
+- **SDK API range:** `[0.70.4,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -139,6 +139,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ## Changelog
 
+### 0.68.8
+
+- Raise the API floor to 0.70.4 because the plugin links SDK project-document event types that first shipped in 0.70.4.
+
 ### 0.68.7
 
 - Capture previews when the editor is idle after a document lifecycle event.
@@ -153,7 +157,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.68.1
 
-- Raised the minimum Turboism API to `[0.70.3,)` because the replay contract (`RecentPreviewCacheService$ReplayHandler`, `requestReplay()`) first shipped in `[0.70.3,)`.
+- Raised the minimum Turboism API to `[0.70.4,)` because the replay contract (`RecentPreviewCacheService$ReplayHandler`, `requestReplay()`) first shipped in `[0.70.4,)`.
 
 ### 0.68.0
 

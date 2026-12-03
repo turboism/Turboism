@@ -19,8 +19,10 @@ import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -62,6 +64,9 @@ public final class LocalPluginRuntime implements AutoCloseable {
     private final dev.turboism.keybinding.RuntimeKeybindingService keybindingService;
 
     private CoreShellRuntime coreShell;
+    /** Last completed load pass; the market reads it lazily to report failed plugins. */
+    private volatile LoadReport lastLoadReport;
+
     private List<LoadedPluginSummary> closedSummaries = List.of();
     private final AtomicBoolean started = new AtomicBoolean(false);
     private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -372,6 +377,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
         this.loadCoordinator = resources.loadCoordinator();
         this.shutdown = resources.shutdown();
         this.pluginManagement = resources.pluginManagement();
+        this.pluginManagement.bindLoadFailures(this::loadFailuresById);
         this.contextFactory = resources.contextFactory();
         this.runtimeSettings = resources.runtimeSettings();
         this.cubismJvmSettings = resources.cubismJvmSettings();
@@ -499,7 +505,33 @@ public final class LocalPluginRuntime implements AutoCloseable {
         } else {
             log.info("plugins", "Plugin lifecycle: no shell admission wired; running headless");
         }
-        return loadCoordinator.loadAll();
+        final LoadReport report = loadCoordinator.loadAll();
+        lastLoadReport = report;
+        return report;
+    }
+
+    /**
+     * Maps the last load failures by plugin id for the market, which otherwise cannot see them.
+     *
+     * <p>A failed plugin never reaches the loaded list, so the market would report it as not
+     * installed. The market calls this lazily, after {@link #loadAll()} has published a report.
+     */
+    private Map<String, String> loadFailuresById() {
+        final LoadReport report = lastLoadReport;
+        if (report == null) {
+            return Map.of();
+        }
+        final Map<String, String> failures = new LinkedHashMap<>();
+        for (final PluginFailure failure : report.failures()) {
+            failures.put(failure.pluginId(), describeFailure(failure));
+        }
+        return failures;
+    }
+
+    private static String describeFailure(final PluginFailure failure) {
+        final String message =
+                failure.message() == null ? "" : failure.message().strip();
+        return message.isEmpty() ? failure.code() : message;
     }
 
     /**

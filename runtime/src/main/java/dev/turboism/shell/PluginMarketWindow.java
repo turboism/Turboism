@@ -245,6 +245,7 @@ final class PluginMarketWindow {
             new StatusTypeFilter(StatusType.UPDATE_AVAILABLE, i18n.text("market.state.update-available")),
             new StatusTypeFilter(StatusType.NOT_INSTALLED, i18n.text("market.state.not-installed")),
             new StatusTypeFilter(StatusType.INCOMPATIBLE, i18n.text("market.state.incompatible")),
+            new StatusTypeFilter(StatusType.LOAD_FAILED, i18n.text("market.state.load-failed")),
         });
         statusCombo.addActionListener(e -> applyFilters());
 
@@ -444,7 +445,8 @@ final class PluginMarketWindow {
 
                 final boolean isInstalled = status.installedVersion().isPresent()
                         || status.type() == StatusType.INSTALLED
-                        || status.type() == StatusType.UPDATE_AVAILABLE;
+                        || status.type() == StatusType.UPDATE_AVAILABLE
+                        || status.type() == StatusType.LOAD_FAILED;
 
                 if (quickFilter == QuickStatusFilter.INSTALLED) {
                     if (!isInstalled) {
@@ -571,7 +573,9 @@ final class PluginMarketWindow {
 
         browserBtn.addActionListener(e -> openUrl(MARKET_BASE_URL + plugin.slug()));
 
-        boolean isInstalled = status.type() == StatusType.INSTALLED || status.type() == StatusType.UPDATE_AVAILABLE;
+        boolean isInstalled = status.type() == StatusType.INSTALLED
+                || status.type() == StatusType.UPDATE_AVAILABLE
+                || status.type() == StatusType.LOAD_FAILED;
 
         if (status.type() == StatusType.NOT_INSTALLED) {
             installOrUpdateBtn.setText(i18n.text("market.action.install"));
@@ -733,8 +737,9 @@ final class PluginMarketWindow {
                         + status.targetRelease().map(CatalogRelease::version).orElse("") + ")";
             case NOT_INSTALLED -> i18n.text("market.state.not-installed");
             case INCOMPATIBLE ->
-                i18n.text("market.state.incompatible") + " ("
-                        + status.incompatibleReason().orElse("") + ")";
+                i18n.text("market.state.incompatible") + " (" + status.reason().orElse("") + ")";
+            case LOAD_FAILED ->
+                i18n.text("market.state.load-failed") + " (" + status.reason().orElse("") + ")";
         };
     }
 

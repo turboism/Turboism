@@ -3,12 +3,12 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.texture-atlas-stats",
   "name": "Texture Atlas Statistics",
-  "version": "0.68.4",
+  "version": "0.68.5",
   "description": "Shows the total and current-texture model-image counts in the native texture-atlas editor window.",
   "entrypoints": [
     "dev.turboism.plugin.textureatlasstats.TextureAtlasStatisticsPlugin"
   ],
-  "turboismApi": "[0.70.3,)",
+  "turboismApi": "[0.70.4,)",
   "authors": [
     {
       "name": "Turboism Contributors"

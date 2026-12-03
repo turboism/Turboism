@@ -216,6 +216,16 @@ Framework bundles and Plugin Directory candidates use that version and the built
 Both workflows reject versions below the signed catalog or changed content at its current version.
 The framework publisher checks the catalog again before publication.
 
+### The SDK surface is frozen per published base
+
+`turboismApi` floors name a `MAJOR.MINOR.PATCH`, and `apiVersion` drops the
+prerelease suffix. Two betas of one base therefore satisfy the same floor. A type
+that appears only in the second beta still reaches a client that passes the floor
+check, and that client fails to link the plugin. Ship SDK surface changes only in a
+new base version. Bump `turboismFrameworkVersion` before the surface change lands.
+`checkPluginApiFloors` fails while the declared base has a published tag whose
+`sdk/api-contracts/current.txt` differs from the working tree.
+
 ### Version values and external digest anchors
 
 SHA-256 digests are restricted to **external trust boundaries and external binary
@@ -238,7 +248,7 @@ version value; **digest** = retained external trust-boundary or transfer digest.
 | Managed runtime pins | root | `packaging/managed-graal.json`, `packaging/windows-installer/script-engine.json` | `ManagedGraalRuntimeService`, Windows installer scripts | Bump version, URL and archive digest together. |
 | SDK API baseline | root | `compatibility/sdk-api-since.json` (`baseline`) | `scripts/sdk_api_since.py`, `checkPluginApiFloors` | Fixed at `0.67.0`. Advance only with a documented re-baseline. |
 | Runtime `version` | derived | `gradle/common-java.gradle.kts` + `TURBOISM_BUILD_VERSION` | `framework-version.properties`, JAR manifests, `FrameworkBuildInfo` | Derived from `turboismFrameworkVersion` (`-SNAPSHOT` locally unless `-PturboismRelease=true`). Never hand-edited. |
-| `apiVersion` | derived | `turboismFrameworkVersion.substringBefore('-')` | `KernelPluginDiscovery` | Derived automatically; prerelease suffixes never lower it. |
+| `apiVersion` | derived | `turboismFrameworkVersion.substringBefore('-')` | `KernelPluginDiscovery` | Derived automatically; prerelease suffixes never lower it. The SDK surface of a published base stays frozen, so a floor separates bases. |
 | Plugin `turboismApi` | derived | `plugin.json` (bounded `[floor, 1.0.0)`) | `KernelPluginDiscovery`, `PluginMarketService`, `checkPluginApiFloors` | Lower bound is the oldest SDK version providing every linked member; raise only when linking newer SDK APIs, then sync via `python3 scripts/sync_plugin_api.py --write`. |
 | README `version`, `turboismApi` | derived | `plugins/*/README*.md` front matter | `checkOfficialPluginReadmes`, `checkPluginApiRanges`, market publisher | Exact copies of `plugin.json`. Never hand-edited independently. |
 | `minimumUpdaterVersion` | derived | signed framework update manifest | `FrameworkUpdateApplier`, `UpdateManifest` | Advance only when installed clients below the floor cannot apply the target update format. |
@@ -370,6 +380,7 @@ Generic `--yes` confirmation is intentionally unsupported. The run ID must ident
 
 ## Immutable release rules
 
+- The public SDK surface of a published base is immutable. A new type or member requires a new `MAJOR.MINOR.PATCH`, because a `turboismApi` floor cannot separate two betas of the same base.
 - A framework version has exactly eight GitHub Release assets: the standard Windows installer (`TurboismInstaller-<version>.exe`), portable package (`turboism-<version>.zip`), and their SHA-256 sidecars, plus the SDK and event-processor JARs and their sidecars. Both standard packages contain all bundled plugins and the pinned GraalJS download manifest. Users install GraalJS from Turboism Settings and a compatible GraalVM runtime from the configurator. The public download API accepts only this standard EXE/ZIP layout. The standalone SDK JAR matches the staged SDK JAR byte for byte.
 - The SDK and event-processor pairs are GitHub-only developer artifacts: they never enter the Updates `release.json` media contract, the distribution API's two public downloads, or the R2 mirror. The candidate binds them under `framework.developerArtifacts` separately from the four product files and checksums.
 - Framework self-update documents and payload objects are not GitHub Release assets and do not change this count or the EXE/ZIP whitelist; they are admitted into R2 through the authenticated path in `distribution/INCREMENTAL.md` ("Production service"), before the release is published.

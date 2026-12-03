@@ -21,12 +21,12 @@ class SdkApiSinceTest(unittest.TestCase):
             ("0.68.0", [OLD, f"{OLD}#run:()V", f"{OLD}#extra:()V", NEW, f"{NEW}#make:()V"]),
         ])
 
-    def test_release_tags_use_latest_snapshot_per_base_and_skip_nightlies(self):
+    def test_release_tags_freeze_at_stable_or_at_the_first_beta(self):
         tags = ["v0.66.0", "v0.67.0-beta.1", "v0.67.0", "v0.68.0-beta.1", "v0.68.0-beta.2",
                 "v0.68.0-0.nightly.71", "v0.69.0-beta.1"]
         self.assertEqual(
             SINCE.release_tags(tags),
-            [("0.67.0", "v0.67.0"), ("0.68.0", "v0.68.0-beta.2"), ("0.69.0", "v0.69.0-beta.1")],
+            [("0.67.0", "v0.67.0"), ("0.68.0", "v0.68.0-beta.1"), ("0.69.0", "v0.69.0-beta.1")],
         )
 
     def test_members_inherit_their_class_release_and_baseline_is_omitted(self):
@@ -47,6 +47,22 @@ class SdkApiSinceTest(unittest.TestCase):
         self.assertEqual(floors["toy"][0], "0.67.0")
         self.assertEqual(floors["other"][0], "0.68.0")
         self.assertEqual(SINCE.plugin_floors(table, [f"x\t{NEW}\t{NEW}"])["x"][0], "0.68.0")
+
+    def test_member_added_after_the_first_release_belongs_to_the_next_base(self):
+        baseline = [OLD, f"{OLD}#run:()V"]
+        later = baseline + [NEW, f"{NEW}#make:()V"]
+        table = SINCE.build_since([("0.67.0", baseline), ("0.70.3", baseline), ("0.70.4", later)])
+        self.assertEqual(SINCE.since_of(table, NEW), "0.70.4")
+        self.assertEqual(SINCE.since_of(table, f"{OLD}#run:()V"), "0.67.0")
+
+    def test_surface_change_inside_a_released_base_names_the_version_bump(self):
+        frozen = "class\tname=dev/turboism/sdk/Old\tflags=public\n"
+        current = frozen + "class\tname=dev/turboism/sdk/New\tflags=public\n"
+        failures = SINCE.surface_failures(frozen, current, "0.70.3", "v0.70.3-beta.1")
+        self.assertEqual(len(failures), 1)
+        self.assertIn("v0.70.3-beta.1", failures[0])
+        self.assertIn("turboismFrameworkVersion", failures[0])
+        self.assertEqual(SINCE.surface_failures(frozen, frozen, "0.70.3", "v0.70.3-beta.1"), [])
 
 
 if __name__ == "__main__":

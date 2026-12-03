@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: history, navigation, floating-window
-turboismApi: "[0.70.3,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: false
 interface: embedded
 ---
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.4` |
+| 版本 | `0.68.5` |
 | 插件 ID | `dev.turboism.plugin.historypanel` |
 | 类别 | `workflow` |
 | 标签 | history, navigation, floating-window |
@@ -37,7 +37,7 @@ interface: embedded
 
 ## 要求与兼容性
 
-- **SDK API 范围：**`[0.70.3,)`。
+- **SDK API 范围：**`[0.70.4,)`。
 - **Cubism：**插件初始化本身不要求 Cubism；显示和操作记录需要受支持精确版本提供原生历史服务和宿主界面集成。
 - **界面模式：**`embedded`。
 - **插件依赖项：**未声明。

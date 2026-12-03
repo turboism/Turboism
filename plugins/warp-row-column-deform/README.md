@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-row-column-deform
-version: 0.1.0
+version: 0.1.1
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: deformer, warp, editing, temporary-deform
-turboismApi: "[0.70.3,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: none
 ---
@@ -21,7 +21,7 @@ of Warp Deformer control points from outward edge handles or direct grid picks.
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.0` |
+| Version | `0.1.1` |
 | Plugin ID | `dev.turboism.plugin.warp-row-column-deform` |
 | Category | `modeling` |
 | Tags | deformer, warp, editing, temporary-deform |
@@ -38,7 +38,7 @@ of Warp Deformer control points from outward edge handles or direct grid picks.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.3,)`.
+- **SDK API range:** `[0.70.4,)`.
 - Requires a running Cubism Editor 5.x session launched through the Turboism premain agent.
 
 <!-- compatibility:begin -->
@@ -85,6 +85,10 @@ Reads selected Warp Deformer grids on the local canvas only; stores nothing and 
 - Bezier grid unavailable: switch **Control Grid** in Tool Details to `Conversion Division` or edit at Level 2.
 
 ## Changelog
+
+### 0.1.1
+
+- Raise the API floor to 0.70.4 because the plugin links SDK temporary-deform types that first shipped in 0.70.4.
 
 ### 0.1.0
 
