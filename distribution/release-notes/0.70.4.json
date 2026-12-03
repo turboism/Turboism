@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "version": "0.70.4",
+  "locales": {
+    "en": "Changes since the previous stable release, **0.70.2**.\n\n### Added\n\n- The Plugin Market reports a plugin that failed to load, shows the failure reason, and keeps the uninstall and enable/disable actions available.\n\n### Changed\n\n- The public SDK surface is frozen for a published base version. Adding an SDK type or member now requires a new patch version, so a plugin API floor separates framework bases.\n\n### Fixed\n\n- A plugin that links SDK types the installed framework lacks is rejected as incompatible instead of loading and failing without a visible error.\n- Recent Preview, History Panel, Texture Atlas Statistics, WebDAV Backup and MCP load again after the update.",
+    "zh": "相比上一个稳定版 **0.70.2** 的变更。\n\n### 新增\n\n- 插件市场会显示加载失败的插件与失败原因，并保留卸载与启用/禁用操作。\n\n### 变更\n\n- 已发布 base 版本的公共 SDK 表面冻结。新增 SDK 类型或成员必须提升补丁版本，插件 API 下限因此可以区分框架 base。\n\n### 修复\n\n- 引用了当前框架缺失的 SDK 类型的插件会被判定为不兼容，而不是加载后无提示失效。\n- 最近预览、历史记录面板、纹理图集统计、WebDAV 备份与 MCP 在更新后可正常加载。",
+    "ja": "前回の安定版 **0.70.2** からの変更。\n\n### 追加\n\n- プラグインマーケットは読み込みに失敗したプラグインと失敗理由を表示し、アンインストールと有効化/無効化の操作を維持します。\n\n### 変更\n\n- 公開 SDK の表面は公開済みベースバージョンで凍結されます。SDK の型やメンバーの追加には新しいパッチバージョンが必要となり、プラグイン API の下限がベースを区別できます。\n\n### 修正\n\n- インストール済みフレームワークにない SDK 型を参照するプラグインは、読み込み後に無効化されるのではなく、非互換として拒否されます。\n- 最近のプレビュー、履歴パネル、テクスチャアトラス統計、WebDAV バックアップ、MCP は更新後に再び読み込まれます。",
+    "ko": "이전 안정 버전 **0.70.2** 이후의 변경 사항입니다.\n\n### 추가\n\n- 플러그인 마켓이 로드에 실패한 플러그인과 실패 이유를 표시하고, 제거 및 활성화/비활성화 작업을 유지합니다.\n\n### 변경\n\n- 공개 SDK 표면은 공개된 베이스 버전에서 고정됩니다. SDK 형식이나 멤버를 추가하려면 새 패치 버전이 필요하며, 플러그인 API 하한이 베이스를 구분할 수 있습니다.\n\n### 수정\n\n- 설치된 프레임워크에 없는 SDK 형식을 참조하는 플러그인은 로드 후 조용히 비활성화되는 대신 호환되지 않음으로 거부됩니다.\n- 최근 미리보기, 기록 패널, 텍스처 아틀라스 통계, WebDAV 백업, MCP가 업데이트 후 다시 로드됩니다."
+  }
+}
