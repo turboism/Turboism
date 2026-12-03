@@ -1578,9 +1578,8 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void updateTargetSdkSelector() {
-        final String label = targetSdk == AcpTargetSdk.AUTO
-                ? localization.text("composer.target-sdk.auto")
-                : targetSdk.label();
+        final String label =
+                targetSdk == AcpTargetSdk.AUTO ? localization.text("composer.target-sdk.auto") : targetSdk.label();
         composerTargetSdk.setText(label);
         composerTargetSdk.setForeground(AcpChatTheme.foreground());
         composerTargetSdk.setEnabled(!prompting);
@@ -1591,9 +1590,8 @@ final class AcpChatWindow implements AcpChatController.View {
 
         final AcpThemeControls.ThemedPopupMenu menu = new AcpThemeControls.ThemedPopupMenu();
         for (AcpTargetSdk choice : AcpTargetSdk.values()) {
-            final String choiceLabel = choice == AcpTargetSdk.AUTO
-                    ? localization.text("composer.target-sdk.auto")
-                    : choice.label();
+            final String choiceLabel =
+                    choice == AcpTargetSdk.AUTO ? localization.text("composer.target-sdk.auto") : choice.label();
             menu.addChoice(choiceLabel, choice == targetSdk, null, () -> {
                 targetSdk = choice;
                 onSelectTargetSdk.accept(choice);

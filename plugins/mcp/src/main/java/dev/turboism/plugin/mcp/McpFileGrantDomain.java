@@ -128,15 +128,10 @@ final class McpFileGrantDomain implements AutoCloseable {
     }
 
     synchronized Lease consume(String session, String grantId, UserFileMode mode, String requiredExtension) {
-        return consume(
-                session,
-                grantId,
-                mode,
-                requiredExtension == null ? null : Set.of(requiredExtension));
+        return consume(session, grantId, mode, requiredExtension == null ? null : Set.of(requiredExtension));
     }
 
-    synchronized Lease consume(
-            String session, String grantId, UserFileMode mode, Set<String> allowedSingleExtensions) {
+    synchronized Lease consume(String session, String grantId, UserFileMode mode, Set<String> allowedSingleExtensions) {
         expire();
         if (closed || session.isBlank()) throw new IllegalStateException("GRANT_UNAVAILABLE");
         for (Entry entry : requests.values()) {
@@ -146,7 +141,8 @@ final class McpFileGrantDomain implements AutoCloseable {
             if (entry.mode != mode) throw new IllegalArgumentException("GRANT_MODE_MISMATCH");
             if (allowedSingleExtensions != null
                     && (entry.extensions.size() != 1
-                            || !allowedSingleExtensions.contains(entry.extensions.iterator().next())))
+                            || !allowedSingleExtensions.contains(
+                                    entry.extensions.iterator().next())))
                 throw new IllegalArgumentException("GRANT_EXTENSION_MISMATCH");
             var handle = entry.handle;
             entry.handle = null;

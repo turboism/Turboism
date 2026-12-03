@@ -65,7 +65,8 @@ final class McpArtMeshGeometryDomain {
     }
 
     McpToolCatalog tools() {
-        final List<String> versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final List<String> versions =
+                ReviewedVersions.since("5.0.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         replaceGeometryDefinition(),
@@ -75,13 +76,14 @@ final class McpArtMeshGeometryDomain {
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
-                                List.of(McpVersionSupport.OperationSupport.available(
-                                        "replace_artmesh_geometry",
-                                        McpOperationEffect.UNDOABLE_WRITE,
-                                        false,
-                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                        versions,
-                                        "Replaces an existing ArtMesh's vertex positions, UVs, and triangle topology in one Undo step."))),
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "replace_artmesh_geometry",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Replaces an existing ArtMesh's vertex positions, UVs, and triangle topology in one Undo step."))),
                         execution,
                         this::replaceGeometry),
                 McpRegisteredTool.typed(
@@ -92,13 +94,14 @@ final class McpArtMeshGeometryDomain {
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
-                                List.of(McpVersionSupport.OperationSupport.available(
-                                        "auto_mesh_batch",
-                                        McpOperationEffect.TRANSACTION_CONTROL,
-                                        false,
-                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                        versions,
-                                        "Regenerates subdivided, triangulated ArtMesh topology across selected or all ArtMeshes in batched Undo transactions."))),
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "auto_mesh_batch",
+                                                McpOperationEffect.TRANSACTION_CONTROL,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Regenerates subdivided, triangulated ArtMesh topology across selected or all ArtMeshes in batched Undo transactions."))),
                         execution,
                         this::autoMesh)));
     }
@@ -160,20 +163,27 @@ final class McpArtMeshGeometryDomain {
     private Map<String, Object> autoMesh(final Map<String, Object> args) {
         try {
             for (String key : args.keySet()) {
-                if (!Set.of("preset", "columns", "rows", "artMeshIds", "partIds", "includeDescendantParts", "applyToAll")
+                if (!Set.of(
+                                "preset",
+                                "columns",
+                                "rows",
+                                "artMeshIds",
+                                "partIds",
+                                "includeDescendantParts",
+                                "applyToAll")
                         .contains(key)) {
                     throw new IllegalArgumentException("Unexpected argument: " + key);
                 }
             }
-            final String preset = args.containsKey("preset")
-                    ? McpDomainSupport.text(args.get("preset"), 32)
-                    : PRESET_STANDARD;
-            final int defaultSteps = switch (preset) {
-                case PRESET_STANDARD -> STANDARD_GRID_STEPS;
-                case PRESET_HEAVY -> HEAVY_GRID_STEPS;
-                case PRESET_DEFORMATION -> DEFORMATION_GRID_STEPS;
-                default -> throw new IllegalArgumentException("Unsupported preset: " + preset);
-            };
+            final String preset =
+                    args.containsKey("preset") ? McpDomainSupport.text(args.get("preset"), 32) : PRESET_STANDARD;
+            final int defaultSteps =
+                    switch (preset) {
+                        case PRESET_STANDARD -> STANDARD_GRID_STEPS;
+                        case PRESET_HEAVY -> HEAVY_GRID_STEPS;
+                        case PRESET_DEFORMATION -> DEFORMATION_GRID_STEPS;
+                        default -> throw new IllegalArgumentException("Unsupported preset: " + preset);
+                    };
             final int cols = args.containsKey("columns")
                     ? boundedInt(args.get("columns"), MIN_CUSTOM_GRID_STEPS, MAX_CUSTOM_GRID_STEPS)
                     : defaultSteps;
@@ -504,8 +514,8 @@ final class McpArtMeshGeometryDomain {
     private static String errorCode(final RuntimeException failure) {
         if (failure instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
         if (failure instanceof NoSuchElementException) return "NOT_FOUND";
-        if (failure instanceof SecurityException || failure instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
+        if (failure instanceof SecurityException
+                || failure instanceof dev.turboism.sdk.permission.CubismPermissionException) return "PERMISSION_DENIED";
         if (failure instanceof UnsupportedOperationException
                 || failure instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException) return "UNAVAILABLE";
         if (failure instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
@@ -518,7 +528,8 @@ final class McpArtMeshGeometryDomain {
         props.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", 4096));
         props.put("positions", array(point, MIN_VERTICES, MAX_VERTICES));
         props.put("uvs", array(point, MIN_VERTICES, MAX_VERTICES));
-        props.put("triangleIndices", array(Map.of("type", "integer", "minimum", 0), MIN_VERTICES, MAX_TRIANGLES_INDICES));
+        props.put(
+                "triangleIndices", array(Map.of("type", "integer", "minimum", 0), MIN_VERTICES, MAX_TRIANGLES_INDICES));
         final var input = Map.of(
                 "type",
                 "object",
@@ -556,7 +567,15 @@ final class McpArtMeshGeometryDomain {
                 "outputSchema",
                 output,
                 "annotations",
-                Map.of("readOnlyHint", false, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        true,
+                        "openWorldHint",
+                        false));
     }
 
     private static Map<String, Object> autoMeshDefinition() {
@@ -564,12 +583,15 @@ final class McpArtMeshGeometryDomain {
         props.put("preset", Map.of("enum", List.of(PRESET_STANDARD, PRESET_HEAVY, PRESET_DEFORMATION)));
         props.put("columns", integer(MIN_CUSTOM_GRID_STEPS, MAX_CUSTOM_GRID_STEPS));
         props.put("rows", integer(MIN_CUSTOM_GRID_STEPS, MAX_CUSTOM_GRID_STEPS));
-        props.put("artMeshIds", array(Map.of("type", "string", "minLength", 1, "maxLength", 4096), 1, MAX_EXPLICIT_TARGETS));
-        props.put("partIds", array(Map.of("type", "string", "minLength", 1, "maxLength", 4096), 1, MAX_EXPLICIT_TARGETS));
+        props.put(
+                "artMeshIds",
+                array(Map.of("type", "string", "minLength", 1, "maxLength", 4096), 1, MAX_EXPLICIT_TARGETS));
+        props.put(
+                "partIds", array(Map.of("type", "string", "minLength", 1, "maxLength", 4096), 1, MAX_EXPLICIT_TARGETS));
         props.put("includeDescendantParts", Map.of("type", "boolean"));
         props.put("applyToAll", Map.of("type", "boolean"));
-        final var input = Map.of(
-                "type", "object", "properties", props, "required", List.of(), "additionalProperties", false);
+        final var input =
+                Map.of("type", "object", "properties", props, "required", List.of(), "additionalProperties", false);
         final var meshRow = object(Map.of(
                 "artMeshId",
                 Map.of("type", "string", "minLength", 1, "maxLength", 4096),
@@ -606,6 +628,14 @@ final class McpArtMeshGeometryDomain {
                 "outputSchema",
                 output,
                 "annotations",
-                Map.of("readOnlyHint", false, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        true,
+                        "openWorldHint",
+                        false));
     }
 }

@@ -320,11 +320,13 @@ class McpDocumentFileDomainTest {
         f.inventory.docs.clear();
         f.inventory.active = null;
         f.inventory.projectId = null;
-        var psdOut = f.call(McpDocumentFileDomain.OPEN, f.openRequest("open-psd", f.grant(UserFileMode.READ, List.of("psd"))));
+        var psdOut = f.call(
+                McpDocumentFileDomain.OPEN, f.openRequest("open-psd", f.grant(UserFileMode.READ, List.of("psd"))));
         assertEquals("EXECUTED", psdOut.get("outcome"), psdOut.toString());
         assertEquals(1, f.saves);
 
-        var pngOut = f.call(McpDocumentFileDomain.OPEN, f.openRequest("open-png", f.grant(UserFileMode.READ, List.of("png"))));
+        var pngOut = f.call(
+                McpDocumentFileDomain.OPEN, f.openRequest("open-png", f.grant(UserFileMode.READ, List.of("png"))));
         assertEquals("NOT_APPLIED", pngOut.get("outcome"), pngOut.toString());
         assertEquals(1, f.saves);
 

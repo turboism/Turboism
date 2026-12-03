@@ -118,16 +118,10 @@ final class McpMaskDomain {
                     snapshots.remove(snapshots.keySet().iterator().next());
                 snapshots.put(id, new Snapshot(McpRequestRegistry.currentSessionId(), expected, clock.getAsLong()));
             }
-        return envelope(Map.of(
-                "ok",
-                true,
-                "snapshotId",
-                id,
-                "snapshot",
-                expected.json()));
-    } catch (RuntimeException e) {
-        return envelope(Map.of("ok", false, "error", code(e)));
-    }
+            return envelope(Map.of("ok", true, "snapshotId", id, "snapshot", expected.json()));
+        } catch (RuntimeException e) {
+            return envelope(Map.of("ok", false, "error", code(e)));
+        }
     }
 
     /** Plans and applies PSD clipping-mask relationships to bound ArtMeshes in one atomic batch. */
@@ -249,7 +243,9 @@ final class McpMaskDomain {
                         skips++;
                         continue;
                     }
-                    candidateDocs.computeIfAbsent(target, ignored -> new LinkedHashSet<>()).add(docId);
+                    candidateDocs
+                            .computeIfAbsent(target, ignored -> new LinkedHashSet<>())
+                            .add(docId);
                     if (baseLayer == null) {
                         skips++;
                         continue;
@@ -270,7 +266,9 @@ final class McpMaskDomain {
                         skips++;
                         continue;
                     }
-                    mergedMasks.computeIfAbsent(target, ignored -> new LinkedHashSet<>()).addAll(usable);
+                    mergedMasks
+                            .computeIfAbsent(target, ignored -> new LinkedHashSet<>())
+                            .addAll(usable);
                 }
             }
             skips += collectPsdClipCandidates(docId, layer.children(), byId, modelIds, candidateDocs, mergedMasks);

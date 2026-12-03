@@ -323,9 +323,7 @@ final class McpProductionDomainCatalog {
                         McpSchemas.object(
                                 linked(
                                         entry("operation", enumSchema(List.of("reparent_part_meshes"))),
-                                        entry(
-                                                "partIds",
-                                                nonEmptyBoundedArray(stringSchema(), 128)),
+                                        entry("partIds", nonEmptyBoundedArray(stringSchema(), 128)),
                                         entry("parent", parentSchema(parentKindSchema())),
                                         entry("includeDescendantParts", booleanSchema()),
                                         entry("index", Map.of("type", "integer", "minimum", -1))),

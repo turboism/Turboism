@@ -32,11 +32,7 @@ final class NativeCubism5MotionBridge {
                     + "MCP has no verified configuration and Undo bridge; it does not open Rotate3DSettingDialog.";
 
     enum Feature {
-        AUTO_FACIAL(
-                "auto_facial",
-                BASELINE_VERSIONS,
-                "com.live2d.cubism.doc.model.deformer.autoface.b",
-                FACIAL_REASON),
+        AUTO_FACIAL("auto_facial", BASELINE_VERSIONS, "com.live2d.cubism.doc.model.deformer.autoface.b", FACIAL_REASON),
         AUTO_SWAY(
                 "auto_sway",
                 MOTION_EXTENSION_VERSIONS,
@@ -111,8 +107,7 @@ final class NativeCubism5MotionBridge {
     }
 
     Observation observe(final Feature feature, final String hostVersion) {
-        if (hostVersion == null
-                || !ReviewedVersions.since("5.0.00").contains(hostVersion)) {
+        if (hostVersion == null || !ReviewedVersions.since("5.0.00").contains(hostVersion)) {
             return new Observation(UNAVAILABLE, UNAVAILABLE, UNKNOWN_VERSION_REASON);
         }
         if (!feature.reviewedVersions.contains(hostVersion)) {

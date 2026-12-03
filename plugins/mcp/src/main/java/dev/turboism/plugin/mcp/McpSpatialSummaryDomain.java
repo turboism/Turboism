@@ -36,21 +36,21 @@ final class McpSpatialSummaryDomain {
     private static final int MAX_PART_FILTER_IDS = 128;
     private static final int MAX_ART_MESH_ROWS = 1024;
     private static final String COORDINATE_SPACE = "native SDK model coordinates";
-    private static final Set<String> ALLOWED_FIELDS =
-            Set.of("documentId", "modelId", "partIds", "includeDescendantParts", "includeArtMeshes", "includeDeformers");
+    private static final Set<String> ALLOWED_FIELDS = Set.of(
+            "documentId", "modelId", "partIds", "includeDescendantParts", "includeArtMeshes", "includeDeformers");
 
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> contextSupplier;
 
     McpSpatialSummaryDomain(
-            final McpExecutionBridge execution,
-            final Supplier<McpStoredAuthoringDomain.Context> contextSupplier) {
+            final McpExecutionBridge execution, final Supplier<McpStoredAuthoringDomain.Context> contextSupplier) {
         this.execution = Objects.requireNonNull(execution, "execution");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
     }
 
     McpToolCatalog tools() {
-        final List<String> versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final List<String> versions =
+                ReviewedVersions.since("5.0.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 definition(),
                 McpOperationEffect.READ,
@@ -59,13 +59,14 @@ final class McpSpatialSummaryDomain {
                 McpVersionSupport.exact(
                         "cubism.editor-model.objects.read",
                         versions,
-                        List.of(McpVersionSupport.OperationSupport.available(
-                                "spatial_summary",
-                                McpOperationEffect.READ,
-                                false,
-                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                versions,
-                                "Read-only bounding-box summary of Parts, Deformers, and ArtMeshes in native model coordinates."))),
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        "spatial_summary",
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Read-only bounding-box summary of Parts, Deformers, and ArtMeshes in native model coordinates."))),
                 execution,
                 this::read)));
     }
@@ -95,7 +96,8 @@ final class McpSpatialSummaryDomain {
             final List<Part> allParts = model.parts().all();
             final List<Drawable> allDrawables = model.drawables().all();
             final List<WarpDeformer> allWarps = model.warpDeformers().all();
-            final List<RotationDeformer> allRotations = model.rotationDeformers().all();
+            final List<RotationDeformer> allRotations =
+                    model.rotationDeformers().all();
 
             final Map<String, List<String>> childParts = new HashMap<>();
             final Map<String, String> parentPartOfPart = new HashMap<>();
@@ -104,7 +106,9 @@ final class McpSpatialSummaryDomain {
                 final String parentId = safeParentPartId(part);
                 parentPartOfPart.put(id, parentId);
                 if (parentId != null) {
-                    childParts.computeIfAbsent(parentId, ignored -> new ArrayList<>()).add(id);
+                    childParts
+                            .computeIfAbsent(parentId, ignored -> new ArrayList<>())
+                            .add(id);
                 }
             }
 
@@ -142,7 +146,8 @@ final class McpSpatialSummaryDomain {
                     }
                 }
 
-                if (includeArtMeshes && (allowedPartIds == null || (partId != null && allowedPartIds.contains(partId)))) {
+                if (includeArtMeshes
+                        && (allowedPartIds == null || (partId != null && allowedPartIds.contains(partId)))) {
                     if (artMeshRows.size() < MAX_ART_MESH_ROWS) {
                         artMeshRows.add(artMeshRow(drawable, partId, drawOrder, meshBounds));
                     } else {
@@ -227,10 +232,7 @@ final class McpSpatialSummaryDomain {
     }
 
     private static Map<String, Object> artMeshRow(
-            final Drawable drawable,
-            final String partId,
-            final int drawOrder,
-            final BoundsAccumulator bounds) {
+            final Drawable drawable, final String partId, final int drawOrder, final BoundsAccumulator bounds) {
         final int vertexCount = drawable.vertexPositions().size() / 2;
         return linked(
                 entry("id", drawable.id().value()),
@@ -426,10 +428,8 @@ final class McpSpatialSummaryDomain {
     }
 
     private static Map<String, Object> error(final String code, final String message) {
-        return envelope(linked(
-                entry("ok", false),
-                entry("error", code),
-                entry("message", message == null ? code : message)));
+        return envelope(
+                linked(entry("ok", false), entry("error", code), entry("message", message == null ? code : message)));
     }
 
     private static Map<String, Object> definition() {
@@ -497,10 +497,8 @@ final class McpSpatialSummaryDomain {
                 entry("artMeshes", array(artMeshRowSchema)),
                 entry("artMeshesTruncated", booleanSchema())));
 
-        final Map<String, Object> errOutput = object(properties(
-                entry("ok", constant(false)),
-                entry("error", text(128)),
-                entry("message", stringSchema())));
+        final Map<String, Object> errOutput = object(
+                properties(entry("ok", constant(false)), entry("error", text(128)), entry("message", stringSchema())));
 
         return linked(
                 entry("name", READ),

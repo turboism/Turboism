@@ -1011,7 +1011,8 @@ final class EditorObjectHierarchyEditAccess {
                         plan.contribution(
                                 (edit, transactionLabel) -> {
                                     if (reparentsNatively) {
-                                        resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                                        resolver.invoke(
+                                                "cubism.editor-model.model-source.update-instances", modelSource);
                                         NativeDeformerReparentBridge.reparentPreservingWorldSpace(
                                                 model, nodeSource, parentGuid, edit);
                                     } else {

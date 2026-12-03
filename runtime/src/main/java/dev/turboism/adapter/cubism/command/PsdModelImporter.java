@@ -58,23 +58,37 @@ final class PsdModelImporter {
         }
 
         final Object psdDoc = loadPsdDocument(psdDocClass, psdFile);
-        final Constructor<?> layeredCtor =
-                layeredImageClass.getConstructor(psdDocClass, File.class, String.class);
+        final Constructor<?> layeredCtor = layeredImageClass.getConstructor(psdDocClass, File.class, String.class);
         final Object layeredImage = layeredCtor.newInstance(psdDoc, psdFile, psdFile.getName());
 
         final String modelName = stripExtension(psdFile.getName());
         final Object modelSource = newModelSource(modelSourceClass, modelName);
 
         final int ratio = recommendedPreviewRatio(layeredImage);
-        final Object textureManager = modelSourceClass.getMethod("getTextureManager").invoke(modelSource);
-        textureManager.getClass().getMethod("setPreviewReductionRatio", int.class).invoke(textureManager, ratio);
+        final Object textureManager =
+                modelSourceClass.getMethod("getTextureManager").invoke(modelSource);
+        textureManager
+                .getClass()
+                .getMethod("setPreviewReductionRatio", int.class)
+                .invoke(textureManager, ratio);
 
         final Object importer = psdImportClass.getField("a").get(null);
         final Object groupUndo = groupUndoClass.getDeclaredConstructor().newInstance();
-        invokePsdImport(psdImportClass, importer, modelSourceClass, modelSource, psdFile, layeredImageClass, layeredImage, groupUndoClass, groupUndo, loader);
+        invokePsdImport(
+                psdImportClass,
+                importer,
+                modelSourceClass,
+                modelSource,
+                psdFile,
+                layeredImageClass,
+                layeredImage,
+                groupUndoClass,
+                groupUndo,
+                loader);
 
         final Method openModelDocument = appCtrl.getClass()
-                .getMethod("openModelDocument", String.class, modelSourceClass, File.class, boolean.class, progressClass);
+                .getMethod(
+                        "openModelDocument", String.class, modelSourceClass, File.class, boolean.class, progressClass);
         openModelDocument.invoke(appCtrl, psdFile.getName(), modelSource, null, true, null);
 
         refreshEditorPalettes(appCtrl);
@@ -122,14 +136,15 @@ final class PsdModelImporter {
                 // Fall back to the 4-argument 5.2/5.3.00 signature.
             }
         }
-        final Method fourArg = psdImportClass.getMethod(
-                "a", modelSourceClass, File.class, layeredImageClass, groupUndoClass);
+        final Method fourArg =
+                psdImportClass.getMethod("a", modelSourceClass, File.class, layeredImageClass, groupUndoClass);
         fourArg.invoke(importer, modelSource, psdFile, layeredImage, groupUndo);
     }
 
     private static void refreshEditorPalettes(final Object appCtrl) {
         try {
-            final Object updateManager = appCtrl.getClass().getMethod("getUpdateManager").invoke(appCtrl);
+            final Object updateManager =
+                    appCtrl.getClass().getMethod("getUpdateManager").invoke(appCtrl);
             if (updateManager == null) return;
             invokeIfPresent(updateManager, "updateProject");
             invokeBooleanIfPresent(updateManager, "updatePart", false);

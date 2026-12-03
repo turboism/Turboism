@@ -88,9 +88,7 @@ final class McpMaskSchemas {
         okFields.put("conflictCount", Map.of("type", "integer", "minimum", 0));
         okFields.put("skippedCount", Map.of("type", "integer", "minimum", 0));
         okFields.put("assignmentsPreview", array(assignment, 0, 64));
-        return Map.of(
-                "oneOf",
-                List.of(object(okFields), object(Map.of("ok", Map.of("const", false), "error", id()))));
+        return Map.of("oneOf", List.of(object(okFields), object(Map.of("ok", Map.of("const", false), "error", id()))));
     }
 
     private static Map<String, Object> readOutput() {

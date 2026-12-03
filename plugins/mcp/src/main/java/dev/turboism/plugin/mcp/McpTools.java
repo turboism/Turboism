@@ -707,7 +707,8 @@ final class McpTools {
         if (parent.kind() == ModelObjectKind.ART_MESH) {
             throw new ToolInputException("parent cannot be an art_mesh");
         }
-        final boolean includeDescendants = optionalBoolean(arguments, "includeDescendantParts").orElse(true);
+        final boolean includeDescendants =
+                optionalBoolean(arguments, "includeDescendantParts").orElse(true);
         final int index = optionalInteger(arguments, "index").orElse(-1);
         if (index < -1) {
             throw new ToolInputException("index must be -1 or non-negative");
@@ -716,15 +717,17 @@ final class McpTools {
             final CubismModel model = activeModel()
                     .orElseThrow(() -> new ModelObjectOperationException(
                             ModelObjectOperationException.Code.UNAVAILABLE, "No active Cubism model"));
-            final List<dev.turboism.sdk.cubism.model.Part> allParts = model.parts().all();
+            final List<dev.turboism.sdk.cubism.model.Part> allParts =
+                    model.parts().all();
             final java.util.Set<String> knownParts = new java.util.HashSet<>();
             final Map<String, List<String>> childParts = new java.util.HashMap<>();
             for (dev.turboism.sdk.cubism.model.Part part : allParts) {
                 final String id = part.id().value();
                 knownParts.add(id);
-                part.parentId().ifPresent(parentId -> childParts
-                        .computeIfAbsent(parentId.value(), ignored -> new ArrayList<>())
-                        .add(id));
+                part.parentId()
+                        .ifPresent(parentId -> childParts
+                                .computeIfAbsent(parentId.value(), ignored -> new ArrayList<>())
+                                .add(id));
             }
             for (String partId : requestedPartIds) {
                 if (!knownParts.contains(partId)) {
@@ -745,12 +748,15 @@ final class McpTools {
                 }
             }
             final List<ModelObjectReference> targets = new ArrayList<>();
-            for (dev.turboism.sdk.cubism.model.Drawable drawable : model.drawables().all()) {
-                final String partId = drawable.parentPartId().map(id -> id.value()).orElse(null);
+            for (dev.turboism.sdk.cubism.model.Drawable drawable :
+                    model.drawables().all()) {
+                final String partId =
+                        drawable.parentPartId().map(id -> id.value()).orElse(null);
                 if (partId == null || !resolvedParts.contains(partId)) {
                     continue;
                 }
-                targets.add(new ModelObjectReference(ModelObjectKind.ART_MESH, drawable.id().value()));
+                targets.add(new ModelObjectReference(
+                        ModelObjectKind.ART_MESH, drawable.id().value()));
             }
             final int batchSize = 48;
             dev.turboism.sdk.cubism.transaction.AuthoringTransactionService transactions = null;

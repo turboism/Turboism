@@ -113,7 +113,8 @@ final class McpDocumentFileDomain {
         return output(job);
     }
 
-    private Map<String, Object> save(Map<String, Object> args, EditorFileCommand command, Set<String> allowedExtensions) {
+    private Map<String, Object> save(
+            Map<String, Object> args, EditorFileCommand command, Set<String> allowedExtensions) {
         var job = admit(args, command, allowedExtensions);
         if (job == null) return conflictOrError(args);
         synchronized (jobs) {
@@ -140,8 +141,13 @@ final class McpDocumentFileDomain {
         String session = McpRequestRegistry.currentSessionId();
         if (session.isBlank()) return null;
         var key = new Key(session, (String) args.get("operationId"));
-        String fingerprint = McpWriteResults.digest(
-                Map.of("command", command.id(), "extensions", allowedExtensions.stream().sorted().toList(), "arguments", args));
+        String fingerprint = McpWriteResults.digest(Map.of(
+                "command",
+                command.id(),
+                "extensions",
+                allowedExtensions.stream().sorted().toList(),
+                "arguments",
+                args));
         synchronized (jobs) {
             var old = jobs.get(key);
             if (old != null) return old.fingerprint.equals(fingerprint) ? old : null;

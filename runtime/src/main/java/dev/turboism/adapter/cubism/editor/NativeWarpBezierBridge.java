@@ -46,12 +46,7 @@ final class NativeWarpBezierBridge {
                     Integer.valueOf(levelTwoRows),
                     Integer.valueOf(EDIT_LEVEL_TWO));
             bridge.addExtensionMethod.invoke(
-                    null,
-                    warpSource,
-                    levelTwo,
-                    Integer.valueOf(0),
-                    Integer.valueOf(ADD_EXTENSION_DEFAULT_MASK),
-                    null);
+                    null, warpSource, levelTwo, Integer.valueOf(0), Integer.valueOf(ADD_EXTENSION_DEFAULT_MASK), null);
             final Object levelThree = bridge.bezierCtor.newInstance(
                     warpSource,
                     Integer.valueOf(DEFAULT_LEVEL_THREE_BEZIER_DIVISIONS),
@@ -72,8 +67,7 @@ final class NativeWarpBezierBridge {
                 throw runtime;
             }
             throw new IllegalStateException(
-                    "Native WarpDeformer Bezier extension initialization failed",
-                    cause == null ? failure : cause);
+                    "Native WarpDeformer Bezier extension initialization failed", cause == null ? failure : cause);
         }
     }
 
@@ -121,6 +115,5 @@ final class NativeWarpBezierBridge {
         }
     }
 
-    private record ResolvedBridge(
-            Class<?> warpSourceType, Constructor<?> bezierCtor, Method addExtensionMethod) {}
+    private record ResolvedBridge(Class<?> warpSourceType, Constructor<?> bezierCtor, Method addExtensionMethod) {}
 }

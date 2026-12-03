@@ -483,8 +483,7 @@ final class McpHttpServer implements AutoCloseable {
         final McpAuthoringSnapshotStore authoringSnapshots = new McpAuthoringSnapshotStore();
         final McpStoredAuthoringDomain storedAuthoring =
                 new McpStoredAuthoringDomain(checked.cubism(), execution, authoringSnapshots);
-        final McpSpatialSummaryDomain spatialSummary =
-                new McpSpatialSummaryDomain(execution, storedAuthoring::context);
+        final McpSpatialSummaryDomain spatialSummary = new McpSpatialSummaryDomain(execution, storedAuthoring::context);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
                 checked.cubism(),
                 checked.editorCommands(),
