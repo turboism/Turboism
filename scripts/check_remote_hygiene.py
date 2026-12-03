@@ -5,6 +5,7 @@ Policy: forbidden from remote history
   - environment-variable values and environment files;
   - local configuration/state;
   - AI instructions, prompts, transcripts, tool state;
+  - assistant attribution trailers on commits (they name an assistant as a co-author);
   - agent/task/research artifacts and editor swap files;
   - binary model/artwork assets (.cmo3, .can3, .cmo3.bak, .psd, .moc3; distributed via release corpus).
 
@@ -42,9 +43,10 @@ Optional modifiers:
 
 Never prints forbidden file content or secret values. Violation lines are
 '<path>: <rule>' and for secret-value signatures '<path>: value-signature=<rule>'
-(rule name only, never the matched value). Any diagnostic or path is redacted
-of high-confidence token matches before printing. Path and content rules are
-case-insensitive; env templates are forbidden like every other .env.* file.
+(rule name only, never the matched value). A commit-message violation names the
+commit SHA in place of the path. Any diagnostic or path is redacted of
+high-confidence token matches before printing. Path, content and message rules
+are case-insensitive; env templates are forbidden like every other .env.* file.
 Exit codes: 0 clean, 1 violations, 2 error (fail closed). Stdlib only.
 """
 
@@ -107,6 +109,25 @@ SECRET_RULES = (
 
 QUOTE_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n",
                  b"r": b"\r", b"t": b"\t", b"v": b"\v", b"\\": b"\\", b'"': b'"'}
+
+# --------------------------------------------------------------------------
+# commit message rules: no assistant attribution on pushed commits
+# --------------------------------------------------------------------------
+
+# A co-author trailer names a person who wrote part of the change. An assistant
+# identity there misstates authorship and attaches the assistant to the remote
+# contributor graph, so a trailer must name a human contributor. New assistants
+# join this tuple; the tuple is the whole policy, so an unknown name passes.
+ASSISTANT_COAUTHOR_IDENTITIES = (
+    "aider", "claude", "codex", "copilot", "cursor", "devin", "deepseek",
+    "gemini", "glm", "openhands", "sisyphus",
+)
+ASSISTANT_COAUTHOR_TRAILER = re.compile(
+    r"^[ \t]*co-authored-by:.*\b(?:"
+    + "|".join(ASSISTANT_COAUTHOR_IDENTITIES) + r")\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+ASSISTANT_COAUTHOR_RULE = "assistant-coauthor-trailer"
 
 # Private-key and keystore files are credential material by path alone, even when
 # their contents would evade the value-signature rules below (e.g. encrypted PEM).
@@ -237,6 +258,13 @@ def classify_path(path):
         if low.endswith(suffix):
             return "suffix:*" + suffix
     return None
+
+
+def scan_commit_message(message):
+    """Rule names for assistant attribution inside one commit message body."""
+    if ASSISTANT_COAUTHOR_TRAILER.search(message):
+        return [ASSISTANT_COAUTHOR_RULE]
+    return []
 
 
 def scan_content(data):
@@ -384,20 +412,26 @@ class BlobReader:
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self._cache = {}
 
-    def read(self, sha):
+    def read_object(self, sha):
+        """(object type, content) for one object; a missing object is empty."""
         if sha in self._cache:
             return self._cache[sha]
         self._p.stdin.write(sha.encode("ascii") + b"\n")
         self._p.stdin.flush()
         header = self._p.stdout.readline()
         parts = header.split()
-        if len(parts) < 3 or parts[1] != b"blob":
-            data = b""
+        if len(parts) < 3:
+            entry = (b"", b"")
         else:
             size = int(parts[2])
-            data = self._p.stdout.read(size + 1)[:-1]
-        self._cache[sha] = data
-        return data
+            entry = (parts[1], self._p.stdout.read(size + 1)[:-1])
+        self._cache[sha] = entry
+        return entry
+
+    def read(self, sha):
+        """Blob content; empty bytes for every other object type."""
+        objtype, data = self.read_object(sha)
+        return data if objtype == b"blob" else b""
 
     def close(self):
         try:
@@ -447,6 +481,11 @@ def scan_commits(repo, shas):
     reader = BlobReader(repo)
     try:
         for sha in shas:
+            objtype, data = reader.read_object(sha)
+            if objtype == b"commit":
+                message = data.partition(b"\n\n")[2].decode("utf-8", errors="replace")
+                for rule in scan_commit_message(message):
+                    violations.append((sha, rule))
             for p in changed_paths(repo, sha):
                 rule = classify_path(p)
                 if rule:

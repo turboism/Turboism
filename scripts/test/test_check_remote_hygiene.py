@@ -7,7 +7,8 @@ forbidden), secret-value signatures incl. fine-grained GitHub PAT (never the
 value), the add-then-delete outgoing invariant, merge-resolution bypass,
 rename under diff.renames=true, >1 MiB text tokens, malformed push stdin
 fails closed, secret-shaped filename redaction, -C hook target resolution
-from an unrelated cwd, and preservation/idempotence of existing hooks.
+from an unrelated cwd, preservation/idempotence of existing hooks, and
+assistant co-author trailers in commit messages.
 Runtime-constructed tokens so no literal signature exists in this source.
 """
 
@@ -806,6 +807,38 @@ class HookTest(unittest.TestCase):
         out = run_checker(repo, "--outgoing-stdin", stdin_text="")
         self.assertEqual(out.returncode, 2)
         self.assertIn("no push refs", out.stderr)
+
+
+class CommitMessageRuleTest(unittest.TestCase):
+    def test_assistant_coauthor_trailer_rejected(self):
+        for identity in ("Copilot", "Devin", "Claude", "DeepSeek V4.1 Flash"):
+            message = ("fix(scope): describe the change\n\n"
+                       "Co-authored-by: %s <assistant@example.invalid>\n" % identity)
+            self.assertEqual(crh.scan_commit_message(message),
+                             [crh.ASSISTANT_COAUTHOR_RULE], identity)
+        self.assertEqual(
+            crh.scan_commit_message("fix(scope): x\n\nco-authored-by: GitHub COPILOT <a@b.invalid>"),
+            [crh.ASSISTANT_COAUTHOR_RULE])
+
+    def test_human_and_automation_trailers_allowed(self):
+        for trailer in ("Co-authored-by: 雨困 <raintrap341@gmail.com>",
+                        "Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+                        "Co-authored-by: turboism-agent <agent@turboism.dev>"):
+            message = "fix(scope): describe the change\n\n%s\n" % trailer
+            self.assertEqual(crh.scan_commit_message(message), [], trailer)
+
+    def test_outgoing_push_rejects_assistant_trailer(self):
+        repo = fresh_repo(tempfile.mkdtemp(prefix="crh-coauthor-"))
+        (Path(repo) / "ok.txt").write_text("fine\n")
+        base = commit_all(repo, "clean base")
+        (Path(repo) / "more.txt").write_text("more\n")
+        tip = commit_all(
+            repo,
+            "fix(scope): landed with attribution\n\n"
+            "Co-authored-by: Copilot <223556219+assistant@example.invalid>")
+        out = run_checker(repo, "--outgoing", base + ".." + tip)
+        self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
+        self.assertIn(tip + ": " + crh.ASSISTANT_COAUTHOR_RULE, out.stdout)
 
 
 if __name__ == "__main__":
