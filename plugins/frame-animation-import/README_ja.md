@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.frame-animation-import
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 内容 |
 |---|---|
-| バージョン | `0.68.3` |
+| バージョン | `0.68.4` |
 | プラグイン ID | `dev.turboism.plugin.frame-animation-import` |
 | カテゴリ | `modeling` (モデリング) |
 | タグ | animation, frame-animation, sprite-sheet, parameter |
