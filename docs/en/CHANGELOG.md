@@ -70,6 +70,7 @@ Changes since the previous stable release, **0.70.2**.
 
 - A plugin that links SDK types the installed framework lacks is rejected as incompatible instead of loading and failing without a visible error.
 - Recent Preview, History Panel, Texture Atlas Statistics, WebDAV Backup and MCP load again after the update.
+- Turboism starts again after the update. Host binding connected the texture-atlas provider before the session event broker existed, and bootstrap stopped with a null-broker error.
 
 ## [0.70.3] - 2026-11-23
 

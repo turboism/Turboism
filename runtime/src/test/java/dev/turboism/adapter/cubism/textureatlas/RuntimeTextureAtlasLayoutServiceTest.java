@@ -125,6 +125,21 @@ class RuntimeTextureAtlasLayoutServiceTest {
     }
 
     @Test
+    void providerConnectedBeforeTheSessionBrokerAcceptsTheLaterBroker() {
+        final RecordingProvider provider = new RecordingProvider(state(7));
+        final TextureAtlasLayoutCoordinator coordinator = new TextureAtlasLayoutCoordinator();
+
+        coordinator.connect(provider);
+
+        assertEquals(0, provider.brokerAttachments.get(), "host binding must not forward a null broker");
+
+        coordinator.attachEventBroker(
+                new dev.turboism.core.event.RuntimeEventBroker(dev.turboism.testkit.RuntimeTestKit.scheduler()));
+
+        assertEquals(1, provider.brokerAttachments.get());
+    }
+
+    @Test
     void currentIssuesOwnerBoundTargetAndApplyChecksWritePermissionBeforeProviderMutation() {
         final RecordingProvider provider = new RecordingProvider(state(7));
         final TextureAtlasLayoutCoordinator coordinator = new TextureAtlasLayoutCoordinator();
@@ -438,9 +453,17 @@ class RuntimeTextureAtlasLayoutServiceTest {
     private static class RecordingProvider implements TextureAtlasLayoutProvider {
         volatile TextureAtlasAuthoringState state;
         final AtomicInteger applyCount = new AtomicInteger();
+        final AtomicInteger brokerAttachments = new AtomicInteger();
 
         RecordingProvider(final TextureAtlasAuthoringState state) {
             this.state = state;
+        }
+
+        @Override
+        public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+            // The production capture rejects a null broker, so this fake must reject it too.
+            java.util.Objects.requireNonNull(broker, "broker");
+            brokerAttachments.incrementAndGet();
         }
 
         @Override

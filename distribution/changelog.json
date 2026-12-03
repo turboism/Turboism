@@ -331,6 +331,12 @@
             "zh": "最近预览、历史记录面板、纹理图集统计、WebDAV 备份与 MCP 在更新后可正常加载。",
             "ja": "最近のプレビュー、履歴パネル、テクスチャアトラス統計、WebDAV バックアップ、MCP は更新後に再び読み込まれます。",
             "ko": "최근 미리보기, 기록 패널, 텍스처 아틀라스 통계, WebDAV 백업, MCP가 업데이트 후 다시 로드됩니다."
+          },
+          {
+            "en": "Turboism starts again after the update. Host binding connected the texture-atlas provider before the session event broker existed, and bootstrap stopped with a null-broker error.",
+            "zh": "更新后 Turboism 可正常启动。宿主绑定在会话事件 broker 建立之前连接纹理图集提供器，导致引导阶段以 broker 空指针错误终止。",
+            "ja": "更新後も Turboism は正常に起動します。ホストバインディングがセッションイベントブローカーの作成前にテクスチャアトラスのプロバイダーを接続し、ブートストラップがブローカーの null エラーで停止していました。",
+            "ko": "업데이트 후 Turboism이 정상적으로 시작됩니다. 호스트 바인딩이 세션 이벤트 브로커보다 먼저 텍스처 아틀라스 공급자를 연결해 부트스트랩이 broker null 오류로 중단되었습니다."
           }
         ]
       }
