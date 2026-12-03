@@ -141,7 +141,6 @@ dev.turboism.sdk.cubism.model.BlendMode
 dev.turboism.sdk.cubism.model.ColorComposition
 dev.turboism.sdk.cubism.model.Deformers
 dev.turboism.sdk.cubism.model.DrawableEvaluationState
-dev.turboism.sdk.cubism.model.FloatSequence
 dev.turboism.sdk.cubism.model.InstanceRenderType
 dev.turboism.sdk.cubism.model.IntSequence
 dev.turboism.sdk.cubism.model.ModelEditLevel

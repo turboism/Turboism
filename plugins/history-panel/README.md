@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: history, navigation, floating-window
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.3,)"
 requiresCubism: false
 interface: embedded
 ---
@@ -20,7 +20,7 @@ Projects the active document's native Undo history into a floating semantic time
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.3` |
+| Version | `0.68.4` |
 | Plugin ID | `dev.turboism.plugin.historypanel` |
 | Category | `workflow` |
 | Tags | history, navigation, floating-window |
@@ -38,7 +38,7 @@ Projects the active document's native Undo history into a floating semantic time
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.67.0,)`.
+- **SDK API range:** `[0.70.3,)`.
 - **Cubism:** Does not require Cubism for initialization. The pane needs an available native history service and host UI integration to display history entries.
 - **Interface mode:** `embedded`.
 - **Plugin dependencies:** None declared.
@@ -79,6 +79,9 @@ This plugin is included in Turboism Full releases. Install a Full package, then 
 | `turboism.ui.toolbar.main.contribute` | `application` | Adds the vertical History tool-strip button. |
 | `turboism.ui.status.notify` | `application` | Declares history snapshot and move-attempt notification support. |
 | `turboism.action.register` | `application` | Registers the panel toggle and per-entry history actions. |
+| `turboism.event.subscribe` | `application` | Subscribes to history and selection changes. |
+| `turboism.cubism.model.observe` | `application` | Observes changes to the document history. |
+| `turboism.cubism.selection.observe` | `application` | Observes active document and selection changes. |
 
 ## Privacy and data
 
@@ -88,13 +91,13 @@ Makes no network connections.
 
 ### Local data
 
-Does not persist plugin data. It reads native history snapshots and keeps the rendered panel state, action registrations, and optional polling task in memory.
+The plugin keeps the rendered panel state and action registrations in memory.
 
 ### Telemetry
 
 No telemetry is sent by this plugin.
 
-The plugin logs lifecycle, refresh, polling, and safe-failure diagnostics. Plugin lifecycle and failure records can also appear in Turboism's session log and host log with the plugin ID attached.
+The plugin logs lifecycle events, refresh operations, and errors. Turboism and Cubism can include the plugin ID in their logs.
 
 ## Status and limitations
 
@@ -105,7 +108,6 @@ The plugin logs lifecycle, refresh, polling, and safe-failure diagnostics. Plugi
 - Operation-time capture currently covers controlled SDK writes; native UI capture ingress is not yet implemented. Uncaptured native entries use conservative decoder or label-only fallback, never the current mutable target as an old after-value.
 - Two-version SDK probes passed 19 assertions each, including retained color details after later writes and Undo/Redo. These runs required task-scoped forced cleanup, so graceful exit and complete native-semantic readiness remain unverified. The latest panel summary rendering has local test coverage but has not been redeployed for host visual validation.
 - Entries without stable IDs are displayed but receive no move action. Changed snapshot binding or entry sequence rejects navigation without index fallback.
-- Polling is optional: if task scheduling is unavailable, the pane remains usable with its initial refresh only.
 - A failed panel refresh, stale navigation, or failed close is logged and handled fail-closed.
 
 ## Troubleshooting
@@ -119,6 +121,10 @@ The plugin logs lifecycle, refresh, polling, and safe-failure diagnostics. Plugi
 | Pane does not close cleanly | Check the plugin log for host floating-frame teardown diagnostics. |
 
 ## Changelog
+
+### 0.68.4
+
+- Refresh the history panel when history or selection changes.
 
 ### 0.68.3
 

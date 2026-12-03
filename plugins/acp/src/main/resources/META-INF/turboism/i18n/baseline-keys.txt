@@ -28,12 +28,12 @@ composer.filter-options
 composer.model
 composer.option-unavailable
 composer.permissions
-composer.target-sdk
-composer.target-sdk.auto
 composer.placeholder
 composer.suggestion.folder-colors
 composer.suggestion.mask-import
 composer.suggestion.missing-display
+composer.target-sdk
+composer.target-sdk.auto
 image.copy-failed
 image.filter-description
 image.menu.copy

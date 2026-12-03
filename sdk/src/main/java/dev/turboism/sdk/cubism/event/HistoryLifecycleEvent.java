@@ -13,9 +13,8 @@ import java.util.Optional;
  * settled. All three are asynchronous observations, so a subscriber observes the operation and
  * never vetoes it.</p>
  *
- * <p>{@link #position()} is the host Undo cursor: the number of applied entries. {@link #entryCount()}
- * is the projected entry total at the same moment. Both are read from the same snapshot, so a
- * subscriber never sees a cursor that disagrees with its entry list.</p>
+ * <p>{@link On#position()} and {@link After#position()} report the number of applied Undo entries.
+ * Each state reports its entry count and cursor from the same history snapshot.</p>
  */
 @CubismEditor(from = "5.0.00")
 public sealed interface HistoryLifecycleEvent extends TurboismEvent
