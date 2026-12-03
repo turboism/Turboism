@@ -312,6 +312,9 @@ public final class TurboismAgent {
             if (runtime == null) {
                 System.err.println("Turboism bootstrap failed safely: "
                         + failure.getClass().getName() + ": " + failure.getMessage());
+                // Early failures have no runtime log owner, yet only the frames identify the fault.
+                failure.printStackTrace(System.err);
+                RuntimeDiagnostics.error("bootstrap", "Turboism bootstrap failed safely", failure);
             } else {
                 runtime.error("bootstrap", "Turboism bootstrap failed safely", failure);
             }

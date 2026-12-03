@@ -37,6 +37,27 @@ class LafReadinessRepairTest {
     });
     private final List<String> logLines = Collections.synchronizedList(new java.util.ArrayList<>());
 
+    @Test
+    void hostThemeReadinessRequiresTheCubismLogForegroundKey() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            installLookAndFeel(new TestCubismLightTheme());
+            UIManager.getDefaults().remove(HostThemeReadiness.LOG_INFO_FOREGROUND_KEY);
+        });
+        try {
+            assertFalse(
+                    HostThemeReadiness.areInstalled(), "a FlatLaf without Cubism theme colors must not report ready");
+            assertFalse(
+                    HostThemeReadiness.awaitInstalled(300L),
+                    "the bounded wait must end while the host theme keys are absent");
+            SwingUtilities.invokeAndWait(() -> UIManager.put(
+                    HostThemeReadiness.LOG_INFO_FOREGROUND_KEY,
+                    new javax.swing.plaf.ColorUIResource(java.awt.Color.GRAY)));
+            assertTrue(HostThemeReadiness.areInstalled(), "installed theme colors must report ready");
+        } finally {
+            UIManager.getDefaults().remove(HostThemeReadiness.LOG_INFO_FOREGROUND_KEY);
+        }
+    }
+
     @AfterEach
     void tearDown() throws Exception {
         com.formdev.flatlaf.FlatLaf.reset();
