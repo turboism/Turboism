@@ -1,8 +1,10 @@
 package dev.turboism.sdk.cubism.skinning;
 
+import dev.turboism.sdk.CubismEditor;
 import java.util.List;
 
 /** Creates native Glue Skinning inside one standalone Editor Undo group. */
+@CubismEditor
 public interface SkinningService {
     /** Reports native availability and connected rotation chains on the active model. */
     Inspection inspect();

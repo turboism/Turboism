@@ -38,7 +38,8 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private static final String ART_MESH_SOURCE_GUID = "cubism.editor-model.art-mesh-source.guid";
     private static final String DEFORMER_SOURCE_GUID = "cubism.editor-model.deformer-source.guid";
 
-    private static final String LABEL = "Edit blend shapes", OPERATION = "cubism.object.blend-shapes";
+    private static final String LABEL = "Edit blend shapes";
+    private static final String OPERATION = "cubism.object.blend-shapes";
     private static final String SEMANTIC_FORM_GUID = "cubism.editor-history.semantic.form.guid";
     private static final String GUID = "cubism.editor-model.guid.value",
             FORM_GUID = "cubism.editor-model.form-guid.value";

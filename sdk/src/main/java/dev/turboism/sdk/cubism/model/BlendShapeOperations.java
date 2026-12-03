@@ -1,10 +1,12 @@
 package dev.turboism.sdk.cubism.model;
 
+import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.List;
 import java.util.Objects;
 
 /** Native blend authoring for one parameter and object. The zero key represents the immutable ordinary base. */
+@CubismEditor
 public interface BlendShapeOperations {
     /** Returns stored forms and weight limits without evaluating slider values. */
     Snapshot snapshot();
