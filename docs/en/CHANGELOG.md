@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.70.4] - 2026-12-03
+
+Changes since the previous stable release, **0.70.2**.
+
+### Added
+
+- The Plugin Market reports a plugin that failed to load, shows the failure reason, and keeps the uninstall and enable/disable actions available.
+
+### Changed
+
+- The public SDK surface is frozen for a published base version. Adding an SDK type or member now requires a new patch version, so a plugin API floor separates framework bases.
+
+### Fixed
+
+- A plugin that links SDK types the installed framework lacks is rejected as incompatible instead of loading and failing without a visible error.
+- Recent Preview, History Panel, Texture Atlas Statistics, WebDAV Backup and MCP load again after the update.
+
 ## [0.70.3] - 2026-11-23
 
 Changes since the previous stable release, **0.70.2**.
