@@ -23,6 +23,7 @@ final class McpPoseGridDomain {
     static final int MAX_IMAGE_JOBS = 2;
     static final int MAX_TOTAL_PIXELS = 1_048_576;
     static final int MAX_METADATA_BYTES = 240 * 1024;
+    static final int MAX_TIME_BUDGET_MS = 120_000;
     /** State members that prove the scan still runs in the scope it was admitted for. */
     private static final List<String> SCOPE_STATE_KEYS = List.of("documentId", "modelId", "historyGeneration");
 
@@ -135,7 +136,7 @@ final class McpPoseGridDomain {
             var crop = args.containsKey("crop")
                     ? McpRenderDomain.crop(args.get("crop"), width, height)
                     : new McpRenderDomain.Crop(0, 0, width, height);
-            int timeMs = integer(args.get("timeBudgetMs"), 1, 30_000);
+            int timeMs = integer(args.get("timeBudgetMs"), 1, MAX_TIME_BUDGET_MS);
             var poses = parsePoses(args.get("poses"));
             if ((long) width * height * poses.size() > MAX_TOTAL_PIXELS)
                 throw new IllegalArgumentException("Total pixel budget");

@@ -241,13 +241,27 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         final int retainedPosition = retainedPosition(
                 prior, before.position(), committed.get(committed.size() - 1).significant());
         final int expectedPosition = retainedPosition + 1;
-        if (committed.size() != expectedPosition || after.position() != expectedPosition) {
+        final int evictedCount;
+        if (committed.size() == expectedPosition && after.position() == expectedPosition) {
+            evictedCount = 0;
+        } else if (retainedPosition > 0
+                && after.position() == committed.size()
+                && committed.size() <= retainedPosition
+                && committed.size() >= 1) {
+            // Native CUndoManager evicts oldest entries when its ring buffer reaches capacity.
+            evictedCount = expectedPosition - committed.size();
+        } else {
             return Optional.empty();
         }
-        for (int index = 0; index < retainedPosition; index++) {
-            if (!prior.get(index).equals(committed.get(index))) return Optional.empty();
+        final int preservedPrefix = committed.size() - 1;
+        for (int index = 0; index < preservedPrefix; index++) {
+            if (!prior.get(index + evictedCount).equals(committed.get(index))) return Optional.empty();
         }
-        final HistoryEntry appended = committed.get(expectedPosition - 1);
+        final int appendedIndex = committed.size() - 1;
+        final HistoryEntry appended = committed.get(appendedIndex);
+        if (evictedCount > 0 && prior.get(retainedPosition - 1).entryId().equals(appended.entryId())) {
+            return Optional.empty();
+        }
         if (!label.equals(appended.label()) || appended.entryId().isEmpty()) {
             return Optional.empty();
         }
@@ -257,7 +271,7 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         if (!(rawEntries instanceof List<?> nativeEntries) || nativeEntries.size() != committed.size()) {
             return Optional.empty();
         }
-        final Object nativeEntry = nativeEntries.get(expectedPosition - 1);
+        final Object nativeEntry = nativeEntries.get(appendedIndex);
         final Object nativeLabel = resolver.invoke("cubism.editor-history.entry.presentation-name", nativeEntry);
         if (!label.equals(nativeLabel)) return Optional.empty();
         if (detail.isPresent()) {

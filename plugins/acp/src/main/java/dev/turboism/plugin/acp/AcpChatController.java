@@ -45,9 +45,11 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     static final long MAX_PENDING_LOAD_TEXT_BYTES = 1024L * 1024L;
     static final int MAX_PROMPT_CHARS = 1024 * 1024;
     private static final String USER_REQUEST_MARKER = "\n\nUser request:\n";
+    private static final String MODELING_REFERENCE_RESOURCE = "/META-INF/turboism/modeling-reference.md";
     static final String SYSTEM_BOUNDARY =
             "Use the Turboism MCP tools for Cubism automation. Also fetch documents from turboism.dev and live2d "
                     + "cubism official website if you need";
+    private static final String BUNDLED_MODELING_REFERENCE = loadModelingReference();
 
     private final PluginContext context;
     private final AcpPluginSettings settings;
@@ -357,6 +359,16 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         final PermissionMode next = Objects.requireNonNull(mode, "mode");
         permissionMode = next;
         ui(() -> view.showPermissionMode(next));
+    }
+
+    AcpTargetSdk targetSdk() {
+        return settings.targetSdk();
+    }
+
+    void setTargetSdk(final AcpTargetSdk sdk) {
+        final AcpTargetSdk next = Objects.requireNonNull(sdk, "sdk");
+        settings.writeTargetSdk(next);
+        ui(() -> view.showTargetSdk(next));
     }
 
     void cancel() {
@@ -919,9 +931,27 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     static String promptPrefix(final String initial) {
+        return promptPrefix(initial, AcpTargetSdk.AUTO);
+    }
+
+    static String promptPrefix(final String initial, final AcpTargetSdk targetSdk) {
+        final AcpTargetSdk effectiveSdk = targetSdk == null ? AcpTargetSdk.AUTO : targetSdk;
         return SYSTEM_BOUNDARY
+                + (BUNDLED_MODELING_REFERENCE.isEmpty() ? "" : "\n\n" + BUNDLED_MODELING_REFERENCE)
+                + "\n\nTarget Cubism SDK constraint (" + effectiveSdk.label() + "): " + effectiveSdk.promptGuidance()
                 + (initial.isEmpty() ? "" : "\n\nUser-configured initial instructions:\n" + initial)
                 + USER_REQUEST_MARKER;
+    }
+
+    private static String loadModelingReference() {
+        try (java.io.InputStream stream = AcpChatController.class.getResourceAsStream(MODELING_REFERENCE_RESOURCE)) {
+            if (stream == null) {
+                return "";
+            }
+            return new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
+        } catch (IOException ignored) {
+            return "";
+        }
     }
 
     static String stripPromptPrefix(final String text) {
@@ -937,7 +967,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         final AcpSession current = session;
         if (active == null || current == null || prompting) return;
         final String initial = settings.initialPrompt().orElse("").strip();
-        final String prefix = promptPrefix(initial);
+        final String prefix = promptPrefix(initial, settings.targetSdk());
         if (text.length() > MAX_PROMPT_CHARS - prefix.length()) {
             context.logger().warn("ACP text limit exceeded; prompt was not sent");
             ui(() -> view.showSessionFailure("status.prompt-failed"));
@@ -1885,6 +1915,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         default void onPermissionWaitChanged(final boolean waiting) {}
 
         default void showPermissionMode(final PermissionMode mode) {}
+
+        default void showTargetSdk(final AcpTargetSdk sdk) {}
 
         PermissionDecision requestPermission(PermissionRequest request);
 

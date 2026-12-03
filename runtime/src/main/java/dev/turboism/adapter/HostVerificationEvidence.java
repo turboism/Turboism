@@ -245,7 +245,7 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty(),
+                editorFileCommands,
                 controlAppearance,
                 externalAppIntegration);
     }
@@ -273,7 +273,7 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty(),
+                editorFileCommands,
                 controlAppearance,
                 externalAppIntegration);
     }
@@ -301,7 +301,7 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty(),
+                editorFileCommands,
                 controlAppearance,
                 externalAppIntegration);
     }
@@ -329,7 +329,7 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty(),
+                editorFileCommands,
                 controlAppearance,
                 externalAppIntegration);
     }
@@ -357,7 +357,7 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty(),
+                editorFileCommands,
                 controlAppearance,
                 externalAppIntegration);
     }
@@ -385,7 +385,7 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty(),
+                editorFileCommands,
                 controlAppearance,
                 externalAppIntegration);
     }
@@ -413,7 +413,7 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 autoBackup,
-                Optional.empty(),
+                editorFileCommands,
                 controlAppearance,
                 externalAppIntegration);
     }
@@ -441,7 +441,7 @@ public record HostVerificationEvidence(
                 Optional.of(Objects.requireNonNull(slice, "workspaceControl")),
                 statusBar,
                 autoBackup,
-                Optional.empty(),
+                editorFileCommands,
                 controlAppearance,
                 externalAppIntegration);
     }
@@ -469,7 +469,7 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 Optional.of(Objects.requireNonNull(statusBar, "statusBar")),
                 autoBackup,
-                Optional.empty(),
+                editorFileCommands,
                 controlAppearance,
                 externalAppIntegration);
     }
@@ -497,7 +497,7 @@ public record HostVerificationEvidence(
                 workspaceControl,
                 statusBar,
                 Optional.of(Objects.requireNonNull(autoBackupSlice, "autoBackup")),
-                Optional.empty(),
+                editorFileCommands,
                 controlAppearance,
                 externalAppIntegration);
     }

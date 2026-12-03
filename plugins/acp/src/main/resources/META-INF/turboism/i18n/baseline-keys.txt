@@ -28,6 +28,8 @@ composer.filter-options
 composer.model
 composer.option-unavailable
 composer.permissions
+composer.target-sdk
+composer.target-sdk.auto
 composer.placeholder
 composer.suggestion.folder-colors
 composer.suggestion.mask-import

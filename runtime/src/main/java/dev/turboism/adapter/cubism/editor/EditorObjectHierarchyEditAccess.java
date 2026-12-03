@@ -450,6 +450,7 @@ final class EditorObjectHierarchyEditAccess {
         resolver.invoke("cubism.editor-model.warp-source.set-col", source, Integer.valueOf(grid.columns()));
         resolver.invoke(
                 "cubism.editor-model.warp-source.set-quad-transform", source, Boolean.valueOf(grid.quadTransform()));
+        NativeWarpBezierBridge.attachDefaultBezierExtensions(source, grid.columns(), grid.rows());
         final Object form = resolver.construct(
                 "cubism.editor-model.warp-form.create",
                 source,
@@ -562,13 +563,19 @@ final class EditorObjectHierarchyEditAccess {
         setObjectId(created, "Deformer", id);
         resolver.invoke("cubism.editor-model.parameter-controllable-source.set-local-name", created, name);
         initializeWarp(created, modelSource, grid);
-        if (targetDeformerSource != null) {
+        final Object targetDeformerGuid = targetDeformerSource != null
+                ? resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", targetDeformerSource)
+                : null;
+        final boolean nativeReparent = targetDeformerGuid != null
+                && NativeDeformerReparentBridge.isAvailable(model, created, targetDeformerGuid);
+        if (targetDeformerSource != null && !nativeReparent) {
             resolver.invoke(
                     "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid",
                     created,
-                    resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", targetDeformerSource));
+                    targetDeformerGuid);
         }
         writeCreatedSourceThroughCoordinator(
+                model,
                 modelSource,
                 created,
                 id,
@@ -578,7 +585,8 @@ final class EditorObjectHierarchyEditAccess {
                 CREATE_WARP_ACTION,
                 "cubism.editor-model.complete-pack.update-deformer-palette",
                 "Warp Deformer creation",
-                parentIsDeformer,
+                parentIsDeformer && !nativeReparent,
+                nativeReparent ? targetDeformerGuid : null,
                 "cubism.warp-deformer.create",
                 "warp-deformer",
                 "cubism.editor-model.model-source.all-deformers",
@@ -622,11 +630,21 @@ final class EditorObjectHierarchyEditAccess {
         setObjectId(created, "Deformer", id);
         resolver.invoke("cubism.editor-model.parameter-controllable-source.set-local-name", created, name);
         initializeRotation(created, modelSource, form);
-        final Object attachmentParent =
-                parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver)
-                        ? resolver.invoke("cubism.editor-model.model-source.root-part", modelSource)
-                        : parentSource;
+        final Object targetDeformerGuid = parentIsDeformer && parentSource != null
+                ? resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", parentSource)
+                : null;
+        final boolean nativeReparent = targetDeformerGuid != null
+                && NativeDeformerReparentBridge.isAvailable(model, created, targetDeformerGuid);
+        final Object attachmentParent;
+        if (nativeReparent) {
+            attachmentParent = resolver.invoke("cubism.editor-model.model-source.root-part", modelSource);
+        } else if (parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver)) {
+            attachmentParent = resolver.invoke("cubism.editor-model.model-source.root-part", modelSource);
+        } else {
+            attachmentParent = parentSource;
+        }
         writeCreatedSourceThroughCoordinator(
+                model,
                 modelSource,
                 created,
                 id,
@@ -636,7 +654,8 @@ final class EditorObjectHierarchyEditAccess {
                 CREATE_ROTATION_ACTION,
                 "cubism.editor-model.complete-pack.update-deformer-palette",
                 "Rotation Deformer creation",
-                parentIsDeformer,
+                parentIsDeformer && !nativeReparent,
+                nativeReparent ? targetDeformerGuid : null,
                 "cubism.rotation-deformer.create",
                 "rotation-deformer",
                 "cubism.editor-model.model-source.all-deformers",
@@ -952,7 +971,7 @@ final class EditorObjectHierarchyEditAccess {
                 .noteNativeEditIntent();
         rejectCycle(nodeSource, parentSource, parentIsDeformer);
         if (!relationCaptureAvailable()) {
-            writeLegacyParent(modelSource, nodeSource, parentSource, parentIsDeformer, index, kindLabel);
+            writeLegacyParent(model, modelSource, nodeSource, parentSource, parentIsDeformer, index, kindLabel);
             return;
         }
         final EditorAuthoringTransactionCoordinator.Binding binding =
@@ -968,7 +987,7 @@ final class EditorObjectHierarchyEditAccess {
                 index,
                 kindLabel);
         if (prepared.isEmpty()) {
-            writeLegacyParent(modelSource, nodeSource, parentSource, parentIsDeformer, index, kindLabel);
+            writeLegacyParent(model, modelSource, nodeSource, parentSource, parentIsDeformer, index, kindLabel);
             return;
         }
         final var plan = prepared.orElseThrow();
@@ -977,22 +996,37 @@ final class EditorObjectHierarchyEditAccess {
                 return;
             }
             case REORDER -> {
-                writeLegacyParent(modelSource, nodeSource, parentSource, parentIsDeformer, index, kindLabel);
+                writeLegacyParent(model, modelSource, nodeSource, parentSource, parentIsDeformer, index, kindLabel);
                 return;
             }
             case CAPTURE -> {
-                final boolean attachesNatively = plan.attachesThroughPartHandler();
+                final Object parentGuid = parentIsDeformer
+                        ? resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", parentSource)
+                        : null;
+                final boolean reparentsNatively =
+                        parentIsDeformer && NativeDeformerReparentBridge.isAvailable(model, nodeSource, parentGuid);
+                final boolean attachesNatively = plan.attachesThroughPartHandler() || reparentsNatively;
                 authoringCoordinator.mutate(
                         binding,
                         plan.contribution(
-                                (edit, transactionLabel) -> admitRelationUndo(
-                                        edit, modelSource, nodeSource, plan, transactionLabel, kindLabel),
+                                (edit, transactionLabel) -> {
+                                    if (reparentsNatively) {
+                                        resolver.invoke(
+                                                "cubism.editor-model.model-source.update-instances", modelSource);
+                                        NativeDeformerReparentBridge.reparentPreservingWorldSpace(
+                                                model, nodeSource, parentGuid, edit);
+                                    } else {
+                                        admitRelationUndo(
+                                                edit, modelSource, nodeSource, plan, transactionLabel, kindLabel);
+                                    }
+                                },
                                 attachesNatively ? () -> {} : plan.nativeMutation()));
             }
         }
     }
 
     private void writeLegacyParent(
+            final Object model,
             final Object modelSource,
             final Object nodeSource,
             final Object parentSource,
@@ -1009,10 +1043,16 @@ final class EditorObjectHierarchyEditAccess {
                     if (parentIsDeformer) {
                         final Object parentGuid =
                                 resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", parentSource);
-                        resolver.invoke(
-                                "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid",
-                                nodeSource,
-                                parentGuid);
+                        if (NativeDeformerReparentBridge.isAvailable(model, nodeSource, parentGuid)) {
+                            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                            NativeDeformerReparentBridge.reparentPreservingWorldSpace(
+                                    model, nodeSource, parentGuid, null);
+                        } else {
+                            resolver.invoke(
+                                    "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid",
+                                    nodeSource,
+                                    parentGuid);
+                        }
                     } else {
                         resolver.invoke(
                                 "cubism.editor-model.part-source.add-child",
@@ -1254,6 +1294,46 @@ final class EditorObjectHierarchyEditAccess {
             final String historyLabel,
             final String targetKind,
             final String changeField) {
+        writeCreatedSourceThroughCoordinator(
+                null,
+                modelSource,
+                objectSource,
+                objectId,
+                objectName,
+                parentSource,
+                index,
+                action,
+                paletteAlias,
+                operation,
+                parentIsDeformer,
+                null,
+                contributionOperationId,
+                contributionIdentitySegment,
+                registeredAlias,
+                historyLabel,
+                targetKind,
+                changeField);
+    }
+
+    private void writeCreatedSourceThroughCoordinator(
+            final Object model,
+            final Object modelSource,
+            final Object objectSource,
+            final String objectId,
+            final String objectName,
+            final Object parentSource,
+            final int index,
+            final String action,
+            final String paletteAlias,
+            final String operation,
+            final boolean parentIsDeformer,
+            final Object nativeReparentTargetGuid,
+            final String contributionOperationId,
+            final String contributionIdentitySegment,
+            final String registeredAlias,
+            final String historyLabel,
+            final String targetKind,
+            final String changeField) {
         final boolean nativePartAttachment = EditorReviewedGeneration.admits(resolver)
                 && (CREATE_PART_ACTION.equals(action)
                         || CREATE_ART_MESH_ACTION.equals(action)
@@ -1309,6 +1389,11 @@ final class EditorObjectHierarchyEditAccess {
                             // admission is reverted by recovery (compensation below),
                             // not here.
                             requireUndoAccepted(edit, addUndo, operation);
+                            if (nativeReparentTargetGuid != null && model != null) {
+                                resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                                NativeDeformerReparentBridge.reparentPreservingWorldSpace(
+                                        model, objectSource, nativeReparentTargetGuid, edit);
+                            }
                             if (!nativePartAttachment && parentHandler != null) {
                                 final Object parentUndo = resolver.invoke(
                                         "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",

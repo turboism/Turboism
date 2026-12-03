@@ -10,8 +10,12 @@ import java.util.function.Supplier;
 final class McpDocumentFileDomain {
     static final String SAVE_AS = "turboism.documents.save_as";
     static final String OPEN = "turboism.documents.open";
+    static final String IMPORT_PSD = "turboism.documents.import_psd";
     static final String RESULT = "turboism.documents.file_result";
     static final int MAX_OPERATIONS = 128;
+    private static final Set<String> OPEN_EXTENSIONS = Set.of("cmo3", "psd");
+    private static final Set<String> PSD_EXTENSIONS = Set.of("psd");
+    private static final Set<String> SAVE_AS_EXTENSIONS = Set.of("cmo3");
     private final EditorCommandService commands;
     private final McpFileGrantDomain grants;
     private final McpExecutionBridge execution;
@@ -69,30 +73,49 @@ final class McpDocumentFileDomain {
                         "Typed READ grant dispatch; no close/reopen, fresh document, or file-content identity proof."),
                 execution,
                 args -> rawOpen(args));
-        open = open.withPublicHandler(args -> save(args, EditorFileCommand.OPEN));
-        return McpToolCatalog.of(List.of(save, open, result));
+        open = open.withPublicHandler(args -> save(args, EditorFileCommand.OPEN, OPEN_EXTENSIONS));
+        var importPsd = McpRegisteredTool.typed(
+                McpDocumentFileSchemas.definition(IMPORT_PSD),
+                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                McpExecutionAffinity.UI_THREAD,
+                false,
+                McpVersionSupport.forFileCommand(
+                        "cubism.editor-ui.top-menu",
+                        EditorFileCommand.OPEN,
+                        "authorized_psd_import",
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        "Typed READ grant PSD-to-model import without blocking modal dialogs."),
+                execution,
+                args -> rawOpen(args, PSD_EXTENSIONS));
+        importPsd = importPsd.withPublicHandler(args -> save(args, EditorFileCommand.OPEN, PSD_EXTENSIONS));
+        return McpToolCatalog.of(List.of(save, open, importPsd, result));
     }
 
     private Map<String, Object> rawSave(Map<String, Object> args) {
-        var job = admit(args, EditorFileCommand.SAVE_AS);
+        var job = admit(args, EditorFileCommand.SAVE_AS, SAVE_AS_EXTENSIONS);
         if (job == null) return conflictOrError(args);
         run(job);
         return output(job);
     }
 
     private Map<String, Object> save(Map<String, Object> args) {
-        return save(args, EditorFileCommand.SAVE_AS);
+        return save(args, EditorFileCommand.SAVE_AS, SAVE_AS_EXTENSIONS);
     }
 
     private Map<String, Object> rawOpen(Map<String, Object> args) {
-        var job = admit(args, EditorFileCommand.OPEN);
+        return rawOpen(args, OPEN_EXTENSIONS);
+    }
+
+    private Map<String, Object> rawOpen(Map<String, Object> args, Set<String> allowedExtensions) {
+        var job = admit(args, EditorFileCommand.OPEN, allowedExtensions);
         if (job == null) return conflictOrError(args);
         run(job);
         return output(job);
     }
 
-    private Map<String, Object> save(Map<String, Object> args, EditorFileCommand command) {
-        var job = admit(args, command);
+    private Map<String, Object> save(
+            Map<String, Object> args, EditorFileCommand command, Set<String> allowedExtensions) {
+        var job = admit(args, command, allowedExtensions);
         if (job == null) return conflictOrError(args);
         synchronized (jobs) {
             if (job.claimed) return output(job);
@@ -114,18 +137,24 @@ final class McpDocumentFileDomain {
         }
     }
 
-    private Job admit(Map<String, Object> args, EditorFileCommand command) {
+    private Job admit(Map<String, Object> args, EditorFileCommand command, Set<String> allowedExtensions) {
         String session = McpRequestRegistry.currentSessionId();
         if (session.isBlank()) return null;
         var key = new Key(session, (String) args.get("operationId"));
-        String fingerprint = McpWriteResults.digest(Map.of("command", command.id(), "arguments", args));
+        String fingerprint = McpWriteResults.digest(Map.of(
+                "command",
+                command.id(),
+                "extensions",
+                allowedExtensions.stream().sorted().toList(),
+                "arguments",
+                args));
         synchronized (jobs) {
             var old = jobs.get(key);
             if (old != null) return old.fingerprint.equals(fingerprint) ? old : null;
             if (jobs.size() >= MAX_OPERATIONS) return null;
             var snapshot = new LinkedHashMap<String, Object>(args);
             if (command == EditorFileCommand.SAVE_AS) snapshot.put("expectedState", expected(args));
-            var job = new Job(key, fingerprint, Map.copyOf(snapshot), command);
+            var job = new Job(key, fingerprint, Map.copyOf(snapshot), command, allowedExtensions);
             jobs.put(key, job);
             return job;
         }
@@ -173,7 +202,7 @@ final class McpDocumentFileDomain {
                     job.key.session,
                     (String) job.args.get("grantId"),
                     open ? UserFileMode.READ : UserFileMode.WRITE,
-                    "cmo3")) {
+                    job.allowedExtensions)) {
                 var request = new EditorFileCommandRequest(
                         job.command,
                         grant.handle(),
@@ -292,15 +321,22 @@ final class McpDocumentFileDomain {
         final String fingerprint;
         final Map<String, Object> args;
         final EditorFileCommand command;
+        final Set<String> allowedExtensions;
         boolean claimed;
         String outcome = "QUEUED", code = "QUEUED", nativeStatus;
         Map<String, Object> after;
 
-        Job(Key key, String fingerprint, Map<String, Object> args, EditorFileCommand command) {
+        Job(
+                Key key,
+                String fingerprint,
+                Map<String, Object> args,
+                EditorFileCommand command,
+                Set<String> allowedExtensions) {
             this.key = key;
             this.fingerprint = fingerprint;
             this.args = args;
             this.command = command;
+            this.allowedExtensions = allowedExtensions;
         }
     }
 }

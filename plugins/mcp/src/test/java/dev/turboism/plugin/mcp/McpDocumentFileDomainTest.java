@@ -315,6 +315,27 @@ class McpDocumentFileDomainTest {
     }
 
     @Test
+    void openAcceptsPsdGrantAndRejectsUnsupportedExtensions() {
+        var f = new Fixture();
+        f.inventory.docs.clear();
+        f.inventory.active = null;
+        f.inventory.projectId = null;
+        var psdOut = f.call(
+                McpDocumentFileDomain.OPEN, f.openRequest("open-psd", f.grant(UserFileMode.READ, List.of("psd"))));
+        assertEquals("EXECUTED", psdOut.get("outcome"), psdOut.toString());
+        assertEquals(1, f.saves);
+
+        var pngOut = f.call(
+                McpDocumentFileDomain.OPEN, f.openRequest("open-png", f.grant(UserFileMode.READ, List.of("png"))));
+        assertEquals("NOT_APPLIED", pngOut.get("outcome"), pngOut.toString());
+        assertEquals(1, f.saves);
+
+        var savePsdOut = f.save(f.request("save-psd", f.grant(UserFileMode.WRITE, List.of("psd"))));
+        assertEquals("NOT_APPLIED", savePsdOut.get("outcome"), savePsdOut.toString());
+        assertEquals(1, f.saves);
+    }
+
+    @Test
     void openSchemaRejectsRawPathsAndSaveOptions() {
         var f = new Fixture();
         var args = f.openRequest("schema-open", "ungranted");
@@ -405,9 +426,13 @@ class McpDocumentFileDomainTest {
                 .tools();
 
         String grant(UserFileMode mode) {
+            return grant(mode, List.of("cmo3"));
+        }
+
+        String grant(UserFileMode mode, List<String> extensions) {
             var args = new LinkedHashMap<>(grants.args("grant" + grantCount++));
             args.put("mode", mode.name());
-            args.put("allowedExtensions", List.of("cmo3"));
+            args.put("allowedExtensions", extensions);
             var output = grants.call(McpFileGrantDomain.REQUEST, args);
             assertEquals("PENDING", output.get("state"));
             handle = new McpFileGrantDomainTest.Handle();

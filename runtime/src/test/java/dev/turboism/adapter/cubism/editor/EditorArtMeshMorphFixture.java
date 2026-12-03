@@ -211,6 +211,7 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
             {"art-mesh-source.keyforms", "forms"},
             {"parameter-controllable.keyform-grid", "grid"},
             {"parameter-controllable.morph-target-set", "targets"},
+            {"parameter-controllable-source.default-key-form", "base"},
             {"parameter-controllable-source.extensions", "extensions"},
             {"parameter-controllable-source.locked-in-hierarchy", "locked"},
             {"parameter-controllable-source.target-deformer-source", "deformer"},
@@ -686,6 +687,10 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
 
         public List<NativeForm> forms() {
             return forms;
+        }
+
+        public NativeForm base() {
+            return forms.get(0);
         }
 
         public Grid grid() {

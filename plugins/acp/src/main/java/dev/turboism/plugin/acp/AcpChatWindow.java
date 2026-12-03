@@ -146,6 +146,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private AcpComposerPanel composerCard;
     private final JButton composerAgent = new AcpComposerPanel.OptionButton("");
     private final JButton composerPermissionMode = new AcpComposerPanel.OptionButton("");
+    private final JButton composerTargetSdk = new AcpComposerPanel.OptionButton("");
     private final JPanel composerOptions = new JPanel(new AcpComposerPanel.WrapLayout());
     private final Map<String, JButton> composerOptionButtons = new LinkedHashMap<>();
     private final AcpThemeControls.CollapsibleStripPanel composerTrack =
@@ -201,6 +202,9 @@ final class AcpChatWindow implements AcpChatController.View {
     private Runnable onAgentLogout = () -> {};
     private Runnable onSaveSettings = () -> {};
     private Consumer<AcpChatController.PermissionMode> onSelectPermissionMode = ignored -> {};
+    private Consumer<AcpTargetSdk> onSelectTargetSdk = ignored -> {};
+    private AcpTargetSdk targetSdk = AcpTargetSdk.AUTO;
+    private boolean targetSdkControlBound;
 
     AcpChatWindow(
             final PluginLocalization localization,
@@ -286,6 +290,13 @@ final class AcpChatWindow implements AcpChatController.View {
         onSelectPermissionMode = Objects.requireNonNull(selectPermissionModeAction, "selectPermissionModeAction");
         extendedControlsBound = true;
         updatePermissionModeSelector();
+        rebuildComposerOptions(currentConfigOptions);
+    }
+
+    void bindTargetSdkControl(final Consumer<AcpTargetSdk> selectTargetSdkAction) {
+        onSelectTargetSdk = Objects.requireNonNull(selectTargetSdkAction, "selectTargetSdkAction");
+        targetSdkControlBound = true;
+        updateTargetSdkSelector();
         rebuildComposerOptions(currentConfigOptions);
     }
 
@@ -771,6 +782,14 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     @Override
+    public void showTargetSdk(final AcpTargetSdk sdk) {
+        if (!acceptingEvents.get() || sdk == null) return;
+        targetSdk = sdk;
+        updateTargetSdkSelector();
+        rebuildComposerOptions(currentConfigOptions);
+    }
+
+    @Override
     public AcpListener.PermissionDecision requestPermission(final AcpListener.PermissionRequest request) {
         if (!acceptingEvents.get() || request.cancellation().isCancelled())
             return AcpListener.PermissionDecision.CANCELLED;
@@ -943,6 +962,9 @@ final class AcpChatWindow implements AcpChatController.View {
         composerPermissionMode.setName("turboism-acp.composer-permission-mode");
         composerPermissionMode.putClientProperty(AcpComposerPanel.CARET_PROPERTY, Boolean.TRUE);
         configureCompactButton(composerPermissionMode);
+        composerTargetSdk.setName("turboism-acp.composer-target-sdk");
+        composerTargetSdk.putClientProperty(AcpComposerPanel.CARET_PROPERTY, Boolean.TRUE);
+        configureCompactButton(composerTargetSdk);
         todoPill.setName("turboism-acp.todo-pill");
         todoPill.setIcon(AcpIcons.compactIcon(AcpIcons.Kind.PLAN));
         configureCompactButton(todoPill);
@@ -1062,6 +1084,10 @@ final class AcpChatWindow implements AcpChatController.View {
         composerPermissionMode.addActionListener(ignored -> {
             final JPopupMenu menu = AcpThemeControls.attachedPopup(composerPermissionMode);
             if (menu != null) AcpThemeControls.showPopup(composerPermissionMode, menu);
+        });
+        composerTargetSdk.addActionListener(ignored -> {
+            final JPopupMenu menu = AcpThemeControls.attachedPopup(composerTargetSdk);
+            if (menu != null) AcpThemeControls.showPopup(composerTargetSdk, menu);
         });
         todoPill.addActionListener(ignored -> AcpThemeControls.showPopup(todoPill, buildTodoPopover()));
         tpsPill.addActionListener(ignored -> AcpThemeControls.showPopup(tpsPill, buildTpsPopover()));
@@ -1518,6 +1544,10 @@ final class AcpChatWindow implements AcpChatController.View {
             updatePermissionModeSelector();
             composerOptions.add(composerPermissionMode);
         }
+        if (targetSdkControlBound) {
+            updateTargetSdkSelector();
+            composerOptions.add(composerTargetSdk);
+        }
         composerOptions.revalidate();
         composerOptions.repaint();
     }
@@ -1545,6 +1575,30 @@ final class AcpChatWindow implements AcpChatController.View {
             updatePermissionModeSelector();
         });
         AcpThemeControls.attachPopup(composerPermissionMode, menu.finish());
+    }
+
+    private void updateTargetSdkSelector() {
+        final String label =
+                targetSdk == AcpTargetSdk.AUTO ? localization.text("composer.target-sdk.auto") : targetSdk.label();
+        composerTargetSdk.setText(label);
+        composerTargetSdk.setForeground(AcpChatTheme.foreground());
+        composerTargetSdk.setEnabled(!prompting);
+        composerTargetSdk.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, targetSdk != AcpTargetSdk.AUTO);
+        final String tooltip = localization.text("composer.target-sdk") + ": " + label;
+        composerTargetSdk.setToolTipText(tooltip);
+        composerTargetSdk.getAccessibleContext().setAccessibleName(tooltip);
+
+        final AcpThemeControls.ThemedPopupMenu menu = new AcpThemeControls.ThemedPopupMenu();
+        for (AcpTargetSdk choice : AcpTargetSdk.values()) {
+            final String choiceLabel =
+                    choice == AcpTargetSdk.AUTO ? localization.text("composer.target-sdk.auto") : choice.label();
+            menu.addChoice(choiceLabel, choice == targetSdk, null, () -> {
+                targetSdk = choice;
+                onSelectTargetSdk.accept(choice);
+                updateTargetSdkSelector();
+            });
+        }
+        AcpThemeControls.attachPopup(composerTargetSdk, menu.finish());
     }
 
     static String modelChannelSubtitle(final AcpConfigOption.Choice choice, final String selectedAgentId) {

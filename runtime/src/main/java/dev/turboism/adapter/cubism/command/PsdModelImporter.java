@@ -1,0 +1,200 @@
+package dev.turboism.adapter.cubism.command;
+
+import java.io.File;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.Objects;
+
+/**
+ * Imports a PSD file directly into a new Cubism modeling document without triggering interactive
+ * Swing modal dialogs (target-model picker or preview-resolution prompt).
+ */
+final class PsdModelImporter {
+
+    private static final String PSD_DOCUMENT_CLASS = "com.live2d.graphics.psd.CPsdDocument";
+    private static final String LAYERED_IMAGE_CLASS = "com.live2d.cubism.doc.resources.CLayeredImage";
+    private static final String MODEL_SOURCE_CLASS = "com.live2d.cubism.doc.model.CModelSource";
+    private static final String PSD_IMPORT_CLASS = "com.live2d.cubism.process.psd.CEPsdImport_Import";
+    private static final String PSD_IMPORT_MODE_CLASS = "com.live2d.cubism.process.psd.CEPsdImport_Import$a";
+    private static final String GROUP_UNDO_CLASS = "com.live2d.undo.GroupUndo";
+    private static final String PROGRESS_CLASS = "com.live2d.util.a.a";
+
+    private static final int FULL_RESOLUTION_MAX_EDGE = 2048;
+    private static final int HALF_RESOLUTION_MAX_EDGE = 4096;
+    private static final int QUARTER_RESOLUTION_MAX_EDGE = 8192;
+    private static final int RATIO_FULL = 1;
+    private static final int RATIO_HALF = 2;
+    private static final int RATIO_QUARTER = 4;
+    private static final int RATIO_EIGHTH = 8;
+
+    private PsdModelImporter() {}
+
+    /**
+     * Imports {@code psdFile} into a fresh Cubism modeling document using the host classloader of
+     * {@code appCtrl}. Returns {@code false} when the host does not expose the non-interactive
+     * PSD import types (for example synthetic unit-test hosts).
+     */
+    static boolean importIntoNewModel(final Object appCtrl, final File psdFile) throws Exception {
+        Objects.requireNonNull(appCtrl, "appCtrl");
+        Objects.requireNonNull(psdFile, "psdFile");
+        final ClassLoader loader = appCtrl.getClass().getClassLoader();
+        if (loader == null) {
+            return false;
+        }
+        final Class<?> psdDocClass = loadOrNull(loader, PSD_DOCUMENT_CLASS);
+        final Class<?> layeredImageClass = loadOrNull(loader, LAYERED_IMAGE_CLASS);
+        final Class<?> modelSourceClass = loadOrNull(loader, MODEL_SOURCE_CLASS);
+        final Class<?> psdImportClass = loadOrNull(loader, PSD_IMPORT_CLASS);
+        final Class<?> groupUndoClass = loadOrNull(loader, GROUP_UNDO_CLASS);
+        final Class<?> progressClass = loadOrNull(loader, PROGRESS_CLASS);
+        if (psdDocClass == null
+                || layeredImageClass == null
+                || modelSourceClass == null
+                || psdImportClass == null
+                || groupUndoClass == null
+                || progressClass == null) {
+            return false;
+        }
+
+        final Object psdDoc = loadPsdDocument(psdDocClass, psdFile);
+        final Constructor<?> layeredCtor = layeredImageClass.getConstructor(psdDocClass, File.class, String.class);
+        final Object layeredImage = layeredCtor.newInstance(psdDoc, psdFile, psdFile.getName());
+
+        final String modelName = stripExtension(psdFile.getName());
+        final Object modelSource = newModelSource(modelSourceClass, modelName);
+
+        final int ratio = recommendedPreviewRatio(layeredImage);
+        final Object textureManager =
+                modelSourceClass.getMethod("getTextureManager").invoke(modelSource);
+        textureManager
+                .getClass()
+                .getMethod("setPreviewReductionRatio", int.class)
+                .invoke(textureManager, ratio);
+
+        final Object importer = psdImportClass.getField("a").get(null);
+        final Object groupUndo = groupUndoClass.getDeclaredConstructor().newInstance();
+        invokePsdImport(
+                psdImportClass,
+                importer,
+                modelSourceClass,
+                modelSource,
+                psdFile,
+                layeredImageClass,
+                layeredImage,
+                groupUndoClass,
+                groupUndo,
+                loader);
+
+        final Method openModelDocument = appCtrl.getClass()
+                .getMethod(
+                        "openModelDocument", String.class, modelSourceClass, File.class, boolean.class, progressClass);
+        openModelDocument.invoke(appCtrl, psdFile.getName(), modelSource, null, true, null);
+
+        refreshEditorPalettes(appCtrl);
+        return true;
+    }
+
+    private static Object loadPsdDocument(final Class<?> psdDocClass, final File psdFile) throws Exception {
+        final Field companionField = psdDocClass.getField("a");
+        final Object companion = companionField.get(null);
+        final Method loader = companion.getClass().getMethod("a", File.class, boolean.class, boolean.class);
+        return loader.invoke(companion, psdFile, false, false);
+    }
+
+    private static Object newModelSource(final Class<?> modelSourceClass, final String name) throws Exception {
+        for (Constructor<?> ctor : modelSourceClass.getConstructors()) {
+            final Class<?>[] params = ctor.getParameterTypes();
+            if (params.length == 2 && params[0] == String.class && params[1] == boolean.class) {
+                return ctor.newInstance(name, false);
+            }
+        }
+        return modelSourceClass.getConstructor(String.class).newInstance(name);
+    }
+
+    private static void invokePsdImport(
+            final Class<?> psdImportClass,
+            final Object importer,
+            final Class<?> modelSourceClass,
+            final Object modelSource,
+            final File psdFile,
+            final Class<?> layeredImageClass,
+            final Object layeredImage,
+            final Class<?> groupUndoClass,
+            final Object groupUndo,
+            final ClassLoader loader)
+            throws Exception {
+        final Class<?> modeClass = loadOrNull(loader, PSD_IMPORT_MODE_CLASS);
+        if (modeClass != null) {
+            try {
+                final Method fiveArg = psdImportClass.getMethod(
+                        "a", modelSourceClass, File.class, layeredImageClass, modeClass, groupUndoClass);
+                final Object defaultMode = modeClass.getField("a").get(null);
+                fiveArg.invoke(importer, modelSource, psdFile, layeredImage, defaultMode, groupUndo);
+                return;
+            } catch (NoSuchMethodException ignored) {
+                // Fall back to the 4-argument 5.2/5.3.00 signature.
+            }
+        }
+        final Method fourArg =
+                psdImportClass.getMethod("a", modelSourceClass, File.class, layeredImageClass, groupUndoClass);
+        fourArg.invoke(importer, modelSource, psdFile, layeredImage, groupUndo);
+    }
+
+    private static void refreshEditorPalettes(final Object appCtrl) {
+        try {
+            final Object updateManager =
+                    appCtrl.getClass().getMethod("getUpdateManager").invoke(appCtrl);
+            if (updateManager == null) return;
+            invokeIfPresent(updateManager, "updateProject");
+            invokeBooleanIfPresent(updateManager, "updatePart", false);
+            invokeBooleanIfPresent(updateManager, "updateDeformer", false);
+        } catch (Exception ignored) {
+            // Best-effort UI refresh after the document is already open.
+        }
+    }
+
+    private static void invokeIfPresent(final Object target, final String methodName) {
+        try {
+            target.getClass().getMethod(methodName).invoke(target);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void invokeBooleanIfPresent(final Object target, final String methodName, final boolean arg) {
+        try {
+            target.getClass().getMethod(methodName, boolean.class).invoke(target, arg);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static int recommendedPreviewRatio(final Object layeredImage) {
+        int maxEdge = 0;
+        try {
+            final Object width = layeredImage.getClass().getMethod("getWidth").invoke(layeredImage);
+            final Object height = layeredImage.getClass().getMethod("getHeight").invoke(layeredImage);
+            if (width instanceof Number w && height instanceof Number h) {
+                maxEdge = Math.max(w.intValue(), h.intValue());
+            }
+        } catch (Exception ignored) {
+            return RATIO_QUARTER;
+        }
+        if (maxEdge <= FULL_RESOLUTION_MAX_EDGE) return RATIO_FULL;
+        if (maxEdge <= HALF_RESOLUTION_MAX_EDGE) return RATIO_HALF;
+        if (maxEdge <= QUARTER_RESOLUTION_MAX_EDGE) return RATIO_QUARTER;
+        return RATIO_EIGHTH;
+    }
+
+    private static String stripExtension(final String fileName) {
+        final int dot = fileName.lastIndexOf('.');
+        return dot > 0 ? fileName.substring(0, dot) : fileName;
+    }
+
+    private static Class<?> loadOrNull(final ClassLoader loader, final String name) {
+        try {
+            return Class.forName(name, false, loader);
+        } catch (ClassNotFoundException ignored) {
+            return null;
+        }
+    }
+}

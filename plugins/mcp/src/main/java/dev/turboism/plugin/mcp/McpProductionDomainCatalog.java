@@ -192,11 +192,13 @@ final class McpProductionDomainCatalog {
                     case "create" -> McpTools.CREATE;
                     case "rename" -> McpTools.RENAME;
                     case "reparent" -> McpTools.REPARENT;
+                    case "reparent_part_meshes" -> McpTools.REPARENT_PART_MESHES;
                     case "delete" -> McpTools.DELETE;
                     default -> null;
                 };
         if (legacyName == null) {
-            return failure("INVALID_ARGUMENT", "operation must be create, rename, reparent, or delete");
+            return failure(
+                    "INVALID_ARGUMENT", "operation must be create, rename, reparent, reparent_part_meshes, or delete");
         }
         final LinkedHashMap<String, Object> arguments = new LinkedHashMap<>(values);
         arguments.remove("operation");
@@ -318,6 +320,14 @@ final class McpProductionDomainCatalog {
                                         entry("parent", parentSchema(modelObjectKindSchema())),
                                         entry("index", Map.of("type", "integer", "minimum", -1))),
                                 List.of("operation", "kind", "id", "parent")),
+                        McpSchemas.object(
+                                linked(
+                                        entry("operation", enumSchema(List.of("reparent_part_meshes"))),
+                                        entry("partIds", nonEmptyBoundedArray(stringSchema(), 128)),
+                                        entry("parent", parentSchema(parentKindSchema())),
+                                        entry("includeDescendantParts", booleanSchema()),
+                                        entry("index", Map.of("type", "integer", "minimum", -1))),
+                                List.of("operation", "partIds", "parent")),
                         McpSchemas.object(
                                 linked(
                                         entry("operation", enumSchema(List.of("delete"))),

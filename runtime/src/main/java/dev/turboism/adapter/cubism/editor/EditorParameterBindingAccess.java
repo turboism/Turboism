@@ -31,6 +31,8 @@ import java.util.function.Supplier;
 
 /** Serial exact-version Editor authoring path for one parameter's object bindings. */
 final class EditorParameterBindingAccess implements ParameterBindingOperations {
+    private static final String BLEND_AUTHORING_LABEL = "Open blend authoring";
+    private static final String STALE_BLEND_SOURCE = "Blend source identity changed.";
 
     @FunctionalInterface
     interface CurrentGuard {
@@ -130,6 +132,34 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
         if (target.type() != ParameterBindingTargetType.ART_MESH) {
             throw new UnsupportedOperationException("Extended interpolation authoring currently requires an ArtMesh.");
         }
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.BlendShapeOperations blendShapes(ParameterBindingTarget target) {
+        Objects.requireNonNull(target);
+        return EditorHostThread.dispatch(BLEND_AUTHORING_LABEL, () -> {
+            currentGuard.requireCurrent(identity, model);
+            Object source = targetLookup.find(identity, modelSource, model, target);
+            Object parameter = parameterSourceLookup.find(model, parameterId);
+            Runnable current = () -> {
+                currentGuard.requireCurrent(identity, model);
+                if (targetLookup.find(identity, modelSource, model, target) != source
+                        || parameterSourceLookup.find(model, parameterId) != parameter)
+                    throw new IllegalStateException(STALE_BLEND_SOURCE);
+            };
+            return new NativeBlendShapeBridge(
+                    resolver,
+                    target,
+                    parameterId,
+                    source,
+                    parameter,
+                    modelSource,
+                    model,
+                    current,
+                    writer,
+                    coordinator,
+                    authoringBinding);
+        });
     }
 
     @Override
