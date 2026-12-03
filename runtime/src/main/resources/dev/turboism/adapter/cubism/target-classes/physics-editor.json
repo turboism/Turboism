@@ -1,0 +1,20 @@
+{
+  "default": [
+    "com/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList$GroupListPanel"
+  ],
+  "values": {
+    "default": {
+      "panelOwner": "com/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList$GroupListPanel",
+      "tableGetter": "getTableArea",
+      "outerField": "this$0",
+      "sourceSetGetter": "l",
+      "sourcesGetter": "getSources",
+      "enableGetter": "getEnable",
+      "enableSetter": "setEnable",
+      "identityGetter": "getGuid",
+      "checkpointMethod": "b",
+      "commitMethod": "n",
+      "rollbackMethod": "d"
+    }
+  }
+}

@@ -24,8 +24,8 @@ public record ParameterPointContextMenuHostProfile(String owner, String contextD
     /** Table value id naming the palette class that opens the Q-menu. */
     private static final String OWNER = "owner";
 
-    /** Inner context type both menu-opening methods receive. */
-    private static final String CONTEXT_SUFFIX = "$b";
+    /** Table value id naming the inner context type both menu-opening methods receive. */
+    private static final String CONTEXT_SUFFIX = "contextSuffix";
 
     public ParameterPointContextMenuHostProfile {
         Objects.requireNonNull(owner, "owner");
@@ -63,6 +63,7 @@ public record ParameterPointContextMenuHostProfile(String owner, String contextD
             throw new IllegalStateException("parameter-point-context-menu table scopes " + declared + " for version "
                     + cubismVersion + " but names " + owner);
         }
-        return Optional.of(new ParameterPointContextMenuHostProfile(owner, "L" + owner + CONTEXT_SUFFIX + ";"));
+        return Optional.of(new ParameterPointContextMenuHostProfile(
+                owner, "L" + owner + TargetClassTable.value(TABLE, cubismVersion, CONTEXT_SUFFIX) + ";"));
     }
 }

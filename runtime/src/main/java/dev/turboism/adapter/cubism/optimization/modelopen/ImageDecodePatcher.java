@@ -38,6 +38,7 @@ import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.PUTSTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.util.ArrayDeque;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -149,11 +150,11 @@ final class ImageDecodePatcher {
 
     private static byte[] patchUtImage(final ClassLoader loader, final byte[] classfileBuffer) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.hasDeclaredMethod(reader, NATIVE_CREATE_SAME_TYPE_NAME, CREATE_SAME_TYPE_DESC)
-                || ModelOpenClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
+        if (HostClassWriters.hasDeclaredMethod(reader, NATIVE_CREATE_SAME_TYPE_NAME, CREATE_SAME_TYPE_DESC)
+                || HostClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patchedStreamRead = new boolean[1];
         final boolean[] patchedSameType = new boolean[1];
         final ClassVisitor visitor = new ClassVisitor(ASM9, writer) {
@@ -231,14 +232,14 @@ final class ImageDecodePatcher {
 
     private static byte[] patchImageResource(final ClassLoader loader, final byte[] classfileBuffer) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.hasDeclaredMethod(reader, ADD_LOADED_COUNT_NAME, INT_VOID_DESC)
-                || ModelOpenClassWriters.callsOwner(reader, CACHE_BRIDGE_OWNER)) {
+        if (HostClassWriters.hasDeclaredMethod(reader, ADD_LOADED_COUNT_NAME, INT_VOID_DESC)
+                || HostClassWriters.callsOwner(reader, CACHE_BRIDGE_OWNER)) {
             return null;
         }
         if (!hasExpectedCacheListShape(reader)) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final int[] statsRewrites = new int[1];
         final int[] zeroCopyRewrites = new int[1];
         final int[] cacheAddRewrites = new int[1];

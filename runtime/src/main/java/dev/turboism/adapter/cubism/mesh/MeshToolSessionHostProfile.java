@@ -38,12 +38,10 @@ public record MeshToolSessionHostProfile(
             throw new IllegalArgumentException(
                     "Mesh-tool lifecycle descriptors must be exact startMode(List)/endMode shapes.");
         }
-        final org.objectweb.asm.Type[] arguments = org.objectweb.asm.Type.getArgumentTypes(setEditModeDescriptor);
         if (meshEditorOwnerInternalName.equals(modelingDocumentOwnerInternalName)
-                || arguments.length != 1
-                || arguments[0].getSort() != org.objectweb.asm.Type.OBJECT
-                || !org.objectweb.asm.Type.VOID_TYPE.equals(
-                        org.objectweb.asm.Type.getReturnType(setEditModeDescriptor))) {
+                || JvmMethodDescriptor.parameterCount(setEditModeDescriptor) != 1
+                || !JvmMethodDescriptor.hasSingleObjectParameter(setEditModeDescriptor)
+                || !JvmMethodDescriptor.returnsVoid(setEditModeDescriptor)) {
             throw new IllegalArgumentException(
                     "Document mode switches require a separate owner and one mode argument.");
         }

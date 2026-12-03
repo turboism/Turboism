@@ -315,6 +315,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`edit-drag-responsiveness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`editor-model-statistics.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`export-clone-bypass.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`export-host-profile.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`export-settings.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`file-chooser-history.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`float-array-parse.json` | `TargetClassTable` | 5.0.00–5.3.05 |
@@ -334,6 +335,8 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`parameter-row-repaint.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`performance-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`physics-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`physics-editor.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`project-lifecycle.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`protected-export.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`psd-pass-through-blend.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`reinit-pair-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |

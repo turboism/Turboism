@@ -34,6 +34,7 @@ import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.NEWARRAY;
 import static org.objectweb.asm.Opcodes.T_INT;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -88,16 +89,16 @@ final class DirectTextureUploadPatcher {
             return null;
         }
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.hasDeclaredMethod(reader, NATIVE_FLAGGED_NAME, FLAGGED_METHOD_DESC)
-                || ModelOpenClassWriters.hasDeclaredMethod(reader, NATIVE_MIPMAP_NAME, MIPMAP_METHOD_DESC)) {
+        if (HostClassWriters.hasDeclaredMethod(reader, NATIVE_FLAGGED_NAME, FLAGGED_METHOD_DESC)
+                || HostClassWriters.hasDeclaredMethod(reader, NATIVE_MIPMAP_NAME, MIPMAP_METHOD_DESC)) {
             return null;
         }
-        if (!ModelOpenClassWriters.hasDeclaredMethod(reader, FLAGGED_METHOD_NAME, FLAGGED_METHOD_DESC)
-                || !ModelOpenClassWriters.hasDeclaredMethod(reader, MIPMAP_METHOD_NAME, MIPMAP_METHOD_DESC)) {
+        if (!HostClassWriters.hasDeclaredMethod(reader, FLAGGED_METHOD_NAME, FLAGGED_METHOD_DESC)
+                || !HostClassWriters.hasDeclaredMethod(reader, MIPMAP_METHOD_NAME, MIPMAP_METHOD_DESC)) {
             return null;
         }
 
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final int[] patchedFlags = new int[2];
         final ClassVisitor visitor = new ClassVisitor(ASM9, writer) {
             @Override

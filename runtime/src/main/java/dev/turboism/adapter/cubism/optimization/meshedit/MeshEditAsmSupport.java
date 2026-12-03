@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -41,38 +41,7 @@ final class MeshEditAsmSupport {
      * @return configured class writer computing frames and max stack/locals
      */
     static ClassWriter newClassWriter(final ClassReader reader, final ClassLoader fallbackLoader) {
-        final ClassLoader loader = fallbackLoader != null ? fallbackLoader : MeshEditAsmSupport.class.getClassLoader();
-        return new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected String getCommonSuperClass(final String type1, final String type2) {
-                if (OBJECT_INTERNAL.equals(type1) || OBJECT_INTERNAL.equals(type2)) {
-                    return OBJECT_INTERNAL;
-                }
-                if (type1.equals(type2)) {
-                    return type1;
-                }
-                try {
-                    Class<?> first = Class.forName(type1.replace('/', '.'), false, loader);
-                    final Class<?> second = Class.forName(type2.replace('/', '.'), false, loader);
-                    if (first.isAssignableFrom(second)) {
-                        return type1;
-                    }
-                    if (second.isAssignableFrom(first)) {
-                        return type2;
-                    }
-                    if (first.isInterface() || second.isInterface()) {
-                        return OBJECT_INTERNAL;
-                    }
-                    do {
-                        first = first.getSuperclass();
-                    } while (first != null && !first.isAssignableFrom(second));
-                    return first != null ? first.getName().replace('.', '/') : OBJECT_INTERNAL;
-                } catch (final Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    return OBJECT_INTERNAL;
-                }
-            }
-        };
+        return HostClassWriters.newFrameWriter(reader, fallbackLoader);
     }
 
     /**

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -329,12 +330,7 @@ public final class TriangulationEdgeIndexPatcher {
     // ------------------------------------------------------------------ emit
 
     private byte[] emit(final byte[] original) {
-        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected String getCommonSuperClass(final String a, final String b) {
-                return "java/lang/Object";
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newObjectFrameWriter(null);
         new ClassReader(original)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9, writer) {

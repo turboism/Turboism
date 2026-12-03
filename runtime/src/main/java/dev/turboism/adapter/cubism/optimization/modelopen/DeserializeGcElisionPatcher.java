@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -63,7 +64,7 @@ final class DeserializeGcElisionPatcher {
         if (scan.gcCallCount == 0) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         reader.accept(
                 new ClassVisitor(ASM9, writer) {

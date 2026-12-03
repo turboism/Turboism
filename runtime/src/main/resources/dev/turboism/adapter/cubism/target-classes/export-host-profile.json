@@ -1,0 +1,35 @@
+{
+  "default": [
+    "com/live2d/cubism/doc/model/exporter/e",
+    "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
+    "com/live2d/cubism/doc/model/CModelSource",
+    "com/live2d/ui/window/y",
+    "com/live2d/cubism/doc/model/exporter/b"
+  ],
+  "values": {
+    "default": {
+      "settingsDialogOwner": "com/live2d/cubism/doc/model/exporter/e",
+      "settingsDialogSettingData": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
+      "settingsModelSource": "com/live2d/cubism/doc/model/CModelSource",
+      "settingsWindowBase": "com/live2d/ui/window/y",
+      "chooserExporter": "com/live2d/cubism/doc/model/exporter/b",
+      "standardTextureInputExtension": "com.live2d.cubism.doc.model.extension.textureInput.CTextureInputExtension",
+      "standardEditableMeshExtension": "com.live2d.cubism.doc.model.extension.editableMesh.CEditableMeshExtension",
+      "standardMeshGeneratorExtension": "com.live2d.cubism.doc.model.extension.meshGenerator.CMeshGeneratorExtension",
+      "standardWarpBezierExtension": "com.live2d.cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension",
+      "standardDeformerOriginalShapeExtension": "com.live2d.cubism.doc.model.extension.deformerOriginalShape.CDeformerOriginalShapeExtension",
+      "familyDeformPathPrefix": "com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.",
+      "familyDeformPathLabel": "deform-path",
+      "familyGluePrefix": "com.live2d.cubism.doc.model.affecter.glue.",
+      "familyGlueLabel": "glue",
+      "familyArtPathPrefix": "com.live2d.cubism.doc.model.drawable.artPath.",
+      "familyArtPathLabel": "art-path",
+      "familyAliasPrefix": "com.live2d.cubism.doc.model.alias.",
+      "familyAliasLabel": "alias",
+      "familyMotionSyncPrefix": "com.live2d.cubism.doc.model.motionSync.",
+      "familyMotionSyncLabel": "motion-sync",
+      "familyPhysicsPrefix": "com.live2d.cubism.doc.gameData.physics.",
+      "familyPhysicsLabel": "physics"
+    }
+  }
+}

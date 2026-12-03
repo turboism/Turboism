@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -128,28 +128,7 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
                 reject(Outcome.VIEW_ACCESS_REJECTED, "WARP_ALT_MIRROR_VIEW_ACCESS_REJECTED owner=" + className);
                 return null;
             }
-            final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES) {
-                @Override
-                protected String getCommonSuperClass(final String left, final String right) {
-                    try {
-                        final ClassLoader classLoader = admittedClassLoader.get() == null
-                                ? WarpAltMirrorNativeMethodTransformer.class.getClassLoader()
-                                : admittedClassLoader.get();
-                        final Class<?> leftType = Class.forName(left.replace('/', '.'), false, classLoader);
-                        final Class<?> rightType = Class.forName(right.replace('/', '.'), false, classLoader);
-                        if (leftType.isAssignableFrom(rightType)) return left;
-                        if (rightType.isAssignableFrom(leftType)) return right;
-                        if (leftType.isInterface() || rightType.isInterface()) return "java/lang/Object";
-                        Class<?> current = leftType;
-                        do current = current.getSuperclass();
-                        while (!current.isAssignableFrom(rightType));
-                        return current.getName().replace('.', '/');
-                    } catch (Throwable ignored) {
-                        FatalErrors.rethrowIfFatal(ignored);
-                        return "java/lang/Object";
-                    }
-                }
-            };
+            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, admittedClassLoader.get());
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
                         @Override

@@ -101,9 +101,10 @@ final class PerformanceFpsHookInstallerTest {
 
     @Test
     void acceptsReviewed5302DigestRegression() {
-        final List<PerformanceProbeMethodTransformer.Target> expected = PerformanceProbeTargets.cubism5302().stream()
-                .filter(target -> target.metric() == PerformanceProbeMetric.RENDER_SCENE)
-                .toList();
+        final List<PerformanceProbeMethodTransformer.Target> expected =
+                PerformanceProbeTargets.targetsFor(generation(ReviewedHostArtifacts.CUBISM_5_3_02), false).stream()
+                        .filter(target -> target.metric() == PerformanceProbeMetric.RENDER_SCENE)
+                        .toList();
         final List<PerformanceProbeMethodTransformer.Target> targets =
                 PerformanceFpsHookInstaller.fpsTargetsFor(new HostArtifactDigest(CUBISM_5302_SIZE, CUBISM_5302_SHA256));
 
@@ -119,9 +120,10 @@ final class PerformanceFpsHookInstallerTest {
 
     @Test
     void acceptsReviewed5303DigestThroughItsExactProfile() {
-        final List<PerformanceProbeMethodTransformer.Target> expected = PerformanceProbeTargets.cubism5303().stream()
-                .filter(target -> target.metric() == PerformanceProbeMetric.RENDER_SCENE)
-                .toList();
+        final List<PerformanceProbeMethodTransformer.Target> expected =
+                PerformanceProbeTargets.targetsFor(generation(ReviewedHostArtifacts.CUBISM_5_3_03), false).stream()
+                        .filter(target -> target.metric() == PerformanceProbeMetric.RENDER_SCENE)
+                        .toList();
         final List<PerformanceProbeMethodTransformer.Target> targets =
                 PerformanceFpsHookInstaller.fpsTargetsFor(new HostArtifactDigest(CUBISM_5303_SIZE, CUBISM_5303_SHA256));
 
@@ -528,5 +530,10 @@ final class PerformanceFpsHookInstallerTest {
 
     private static Object defaultValue(final Class<?> type) {
         return Stubs.defaultValue(type);
+    }
+
+    /** The declared reviewed generation of one reviewed artifact. */
+    private static String generation(final HostArtifactDigest artifact) {
+        return ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
     }
 }

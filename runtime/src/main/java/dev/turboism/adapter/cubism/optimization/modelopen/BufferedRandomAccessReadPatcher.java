@@ -18,6 +18,7 @@ import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.RETURN;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.util.HashSet;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -101,7 +102,7 @@ final class BufferedRandomAccessReadPatcher {
             return null;
         }
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.callsOwner(reader, READER_INTERNAL)) {
+        if (HostClassWriters.callsOwner(reader, READER_INTERNAL)) {
             return null;
         }
         final ShapeScan scan = new ShapeScan();
@@ -110,7 +111,7 @@ final class BufferedRandomAccessReadPatcher {
             return null;
         }
 
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     private boolean emittedField;

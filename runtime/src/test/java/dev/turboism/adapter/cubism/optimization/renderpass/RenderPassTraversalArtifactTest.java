@@ -220,7 +220,7 @@ class RenderPassTraversalArtifactTest {
                 byte[] finalVerifyBytes = clipThenRender;
                 if (version.startsWith("5.3.")) {
                     final PerformanceProbeMethodTransformer perfProbe = new PerformanceProbeMethodTransformer(
-                            loader, artifact, PerformanceProbeTargets.cubism5302());
+                            loader, artifact, PerformanceProbeTargets.targetsFor(version, false));
                     final byte[] perfThenDone = perfProbe.transform(null, loader, owner, null, domain, clipThenRender);
                     assertNotNull(perfThenDone, version + " perf-probe-composition");
                     finalVerifyBytes = perfThenDone;
