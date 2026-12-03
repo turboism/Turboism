@@ -1,10 +1,10 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.bytecode.ui.ObjectContextMenuAppendNativeMethodTransformer;
+import dev.turboism.adapter.cubism.bytecode.ui.ObjectContextMenuNativeMethodTransformer;
 import dev.turboism.adapter.cubism.profile.ContextMenuBindingSpec;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
-import dev.turboism.ui.context.ObjectContextMenuAppendNativeMethodTransformer;
-import dev.turboism.ui.context.ObjectContextMenuNativeMethodTransformer;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.util.LinkedHashSet;

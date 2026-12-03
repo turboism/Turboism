@@ -1,5 +1,7 @@
-package dev.turboism.ui.panel;
+package dev.turboism.adapter.cubism.bytecode.ui;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -9,24 +11,24 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
-/** Exact-selector transformer for a palette-frame disposal method. */
-public final class FloatingFrameDisposeNativeMethodTransformer implements ClassFileTransformer {
+/** Exact-selector transformer for the native deformer tree renderer return path. */
+public final class DeformerTreeRendererMethodTransformer implements ClassFileTransformer {
 
-    private static final String BRIDGE = "dev/turboism/ui/panel/NativeFloatingFrameDisposeBridge";
+    private static final String BRIDGE = "dev/turboism/ui/appearance/control/NativeDeformerTreeAppearanceBridge";
 
     private final String ownerInternalName;
     private final String methodName;
     private final String descriptor;
     private final ClassLoader expectedClassLoader;
 
-    public FloatingFrameDisposeNativeMethodTransformer(
+    public DeformerTreeRendererMethodTransformer(
             final String ownerInternalName,
             final String methodName,
             final String descriptor,
             final ClassLoader expectedClassLoader) {
-        this.ownerInternalName = requireText(ownerInternalName, "ownerInternalName");
-        this.methodName = requireText(methodName, "methodName");
-        this.descriptor = requireText(descriptor, "descriptor");
+        this.ownerInternalName = Requirements.text(ownerInternalName, "ownerInternalName");
+        this.methodName = Requirements.text(methodName, "methodName");
+        this.descriptor = Requirements.text(descriptor, "descriptor");
         this.expectedClassLoader = Objects.requireNonNull(expectedClassLoader, "expectedClassLoader");
     }
 
@@ -41,14 +43,9 @@ public final class FloatingFrameDisposeNativeMethodTransformer implements ClassF
         if (!ownerInternalName.equals(className) || loader != expectedClassLoader || classfileBuffer == null) {
             return null;
         }
-        final int[] exits = {0};
+        final boolean[] transformed = {false};
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedClassLoader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
@@ -60,21 +57,21 @@ public final class FloatingFrameDisposeNativeMethodTransformer implements ClassF
                             final String[] exceptions) {
                         final MethodVisitor delegate =
                                 super.visitMethod(access, name, methodDescriptor, signature, exceptions);
-                        if (!methodName.equals(name) || !descriptor.equals(methodDescriptor)) {
-                            return delegate;
-                        }
+                        if (!methodName.equals(name) || !descriptor.equals(methodDescriptor)) return delegate;
+                        transformed[0] = true;
                         return new MethodVisitor(Opcodes.ASM9, delegate) {
                             @Override
                             public void visitInsn(final int opcode) {
-                                if (opcode == Opcodes.RETURN) {
-                                    super.visitVarInsn(Opcodes.ALOAD, 0);
-                                    super.visitMethodInsn(
+                                if (opcode == Opcodes.ARETURN) {
+                                    visitVarInsn(Opcodes.ALOAD, 2);
+                                    visitVarInsn(Opcodes.ILOAD, 3);
+                                    visitVarInsn(Opcodes.ILOAD, 7);
+                                    visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
                                             BRIDGE,
-                                            "afterDispose",
-                                            "(Ljava/lang/Object;)V",
+                                            "afterRender",
+                                            "(Ljava/awt/Component;Ljava/lang/Object;ZZ)Ljava/awt/Component;",
                                             false);
-                                    exits[0]++;
                                 }
                                 super.visitInsn(opcode);
                             }
@@ -82,14 +79,6 @@ public final class FloatingFrameDisposeNativeMethodTransformer implements ClassF
                     }
                 },
                 ClassReader.EXPAND_FRAMES);
-        return exits[0] == 1 ? writer.toByteArray() : null;
-    }
-
-    private static String requireText(final String value, final String name) {
-        final String normalized = Objects.requireNonNull(value, name).trim();
-        if (normalized.isEmpty()) {
-            throw new IllegalArgumentException(name + " must not be blank");
-        }
-        return normalized;
+        return transformed[0] ? writer.toByteArray() : null;
     }
 }

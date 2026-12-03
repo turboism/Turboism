@@ -43,6 +43,33 @@ public record SkippedFrameUploadElisionTarget(HostArtifactDigest digest, String 
     /** Both wrapper owners rewritten by this experiment. */
     public static final List<String> OWNERS = List.of(FLOAT_OWNER, INDEX_OWNER);
 
+    /** Table value id naming the base-class buffer-name holder method. */
+    private static final String BUFFER_NAME_METHOD_ID = "bufferNameMethod";
+
+    /** Table value id naming the base-class dirty-flag method. */
+    private static final String DIRTY_METHOD_ID = "dirtyMethod";
+
+    /** Table value id naming the wrapper payload-buffer accessor. */
+    private static final String PAYLOAD_BUFFER_METHOD_ID = "payloadBufferMethod";
+
+    /** Table value id naming the helper payload-size method. */
+    private static final String PAYLOAD_SIZE_METHOD_ID = "payloadSizeMethod";
+
+    /** Base-class method returning the GL buffer-name holder. */
+    public static final String BUFFER_NAME_METHOD =
+            TargetClassTable.baselineValue(TARGET_TABLE_NAME, BUFFER_NAME_METHOD_ID);
+
+    /** Base-class method reporting whether the wrapper carries unsent vertex data. */
+    public static final String DIRTY_METHOD = TargetClassTable.baselineValue(TARGET_TABLE_NAME, DIRTY_METHOD_ID);
+
+    /** Wrapper method returning the payload buffer the upload reads. */
+    public static final String PAYLOAD_BUFFER_METHOD =
+            TargetClassTable.baselineValue(TARGET_TABLE_NAME, PAYLOAD_BUFFER_METHOD_ID);
+
+    /** Helper method returning the payload size in bytes for one buffer. */
+    public static final String PAYLOAD_SIZE_METHOD =
+            TargetClassTable.baselineValue(TARGET_TABLE_NAME, PAYLOAD_SIZE_METHOD_ID);
+
     public SkippedFrameUploadElisionTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");

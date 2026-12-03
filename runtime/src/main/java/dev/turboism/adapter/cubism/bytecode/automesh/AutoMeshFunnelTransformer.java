@@ -1,5 +1,8 @@
-package dev.turboism.automesh.host;
+package dev.turboism.adapter.cubism.bytecode.automesh;
 
+import dev.turboism.automesh.host.AutoMeshFunnel;
+import dev.turboism.automesh.host.AutoMeshHostProfile;
+import dev.turboism.automesh.host.NativeAutoMeshBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.StaticSelector;

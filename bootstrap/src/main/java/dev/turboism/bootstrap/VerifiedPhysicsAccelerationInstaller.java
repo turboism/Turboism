@@ -116,11 +116,14 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
         final String srcTypeDesc = "L" + PhysicsAccelerationTarget.SOURCE_TYPE_OWNER + ";";
 
         final Class<?> evalClass = source.load(target.evaluatorOwner());
-        HostMemberVerifier.requireField(evalClass, "c", "L" + PhysicsAccelerationTarget.VECTOR2_OWNER + ";");
-        HostMemberVerifier.requireField(evalClass, "d", "F");
-        HostMemberVerifier.requireField(evalClass, "b", "F");
-        HostMemberVerifier.requireField(evalClass, "e", "F");
-        HostMemberVerifier.requireField(evalClass, "f", "Z");
+        HostMemberVerifier.requireField(
+                evalClass,
+                PhysicsAccelerationTarget.GRAVITY_DEFAULT_FIELD,
+                "L" + PhysicsAccelerationTarget.VECTOR2_OWNER + ";");
+        HostMemberVerifier.requireField(evalClass, PhysicsAccelerationTarget.STIFFNESS_DIVISOR_FIELD, "F");
+        HostMemberVerifier.requireField(evalClass, PhysicsAccelerationTarget.FPS_SCALE_FIELD, "F");
+        HostMemberVerifier.requireField(evalClass, PhysicsAccelerationTarget.THRESHOLD_SCALE_FIELD, "F");
+        HostMemberVerifier.requireField(evalClass, PhysicsAccelerationTarget.CHAIN_ANGLE_BIAS_FIELD, "Z");
         HostMemberVerifier.requireMethod(
                 evalClass,
                 PhysicsAccelerationTarget.TARGET_METHOD_NAME,
@@ -131,9 +134,10 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
                 PhysicsAccelerationTarget.APPLY_OUTPUT_DESCRIPTOR);
 
         final Class<?> mathClass = source.load(target.mathUtilsOwner());
-        HostMemberVerifier.requireField(mathClass, "a", "L" + target.mathUtilsOwner() + ";");
-        HostMemberVerifier.requireMethod(mathClass, "b", "(FF)F");
-        HostMemberVerifier.requireMethod(mathClass, "c", "()F");
+        HostMemberVerifier.requireField(
+                mathClass, PhysicsAccelerationTarget.MATH_SINGLETON_FIELD, "L" + target.mathUtilsOwner() + ";");
+        HostMemberVerifier.requireMethod(mathClass, PhysicsAccelerationTarget.MATH_WRAP_ANGLE_METHOD, "(FF)F");
+        HostMemberVerifier.requireMethod(mathClass, PhysicsAccelerationTarget.MATH_SINGLETON_ANGLE_METHOD, "()F");
 
         final Class<?> settingsClass = source.load(PhysicsAccelerationTarget.SETTINGS_SOURCE_OWNER);
         HostMemberVerifier.requireMethod(settingsClass, "getInputs", arrayListDesc);

@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.bytecode.ui.ParameterRowMethodTransformer;
 import dev.turboism.adapter.cubism.lifecycle.ParameterNativeMethodTransformer;
 import dev.turboism.adapter.cubism.lifecycle.ProjectLifecycleHostProfile;
-import dev.turboism.ui.appearance.control.ParameterRowMethodTransformer;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;

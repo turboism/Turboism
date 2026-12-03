@@ -1,7 +1,7 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.bytecode.export.ProtectedExportChooserRedirectTransformer;
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
-import dev.turboism.exportsettings.ProtectedExportChooserRedirectTransformer;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.Instrumentation;
 import java.util.Objects;

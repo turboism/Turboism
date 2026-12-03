@@ -20,6 +20,17 @@
     "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m",
     "com/live2d/type/CArrayList"
   ],
+  "values": {
+    "default": {
+      "trackContextEnabledMethod": "g",
+      "graphEditorDecimalFormatField": "df",
+      "graphSwitchMapField": "a",
+      "graphHandleAnchorXMethod": "b",
+      "graphHandleAnchorYMethod": "c",
+      "graphHandlePositionXMethod": "d",
+      "graphHandlePositionYMethod": "e"
+    }
+  },
   "overrides": {
     "5.0.00": [
       "com/live2d/cubism/doc/animation/formAnimation/FormAnimationSet",

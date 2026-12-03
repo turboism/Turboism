@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshFunnelTransformer;
 import dev.turboism.automesh.AutoMeshAlgorithmCatalog;
 import dev.turboism.automesh.AutoMeshDispatch;
 import dev.turboism.automesh.AutoMeshExecutor;

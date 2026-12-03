@@ -1,5 +1,7 @@
-package dev.turboism.exportsettings;
+package dev.turboism.adapter.cubism.bytecode.export;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.exportsettings.NativeExportSettingsDialogBridge;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -90,12 +92,7 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
         final boolean[] moc3Shape = {false};
         final boolean[] gatedShape = {false};
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override

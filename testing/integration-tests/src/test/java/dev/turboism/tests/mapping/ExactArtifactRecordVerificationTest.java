@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import dev.turboism.mapping.verification.SliceRegistry;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.ui.overlay.BoundingBoxOverlayButtonUpdateTransformer;
+import dev.turboism.adapter.cubism.bytecode.ui.BoundingBoxOverlayButtonUpdateTransformer;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;

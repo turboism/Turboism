@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshFunnelTransformer;
 import dev.turboism.sdk.plugin.Registration;
 import java.io.IOException;
 import java.io.InputStream;
@@ -85,7 +86,7 @@ class AutoMeshFunnelTransformerTest {
         for (final String forbidden : List.of(
                 "org/objectweb/asm",
                 "dev/turboism/automesh/host/NativeAutoMeshBridge",
-                "dev/turboism/automesh/host/AutoMeshFunnelTransformer",
+                "dev/turboism/adapter/cubism/bytecode/automesh/AutoMeshFunnelTransformer",
                 "dev/turboism/automesh/host/AutoMeshFunnel")) {
             assertFalse(constants.contains(forbidden), "transformed bytecode must not name " + forbidden);
         }

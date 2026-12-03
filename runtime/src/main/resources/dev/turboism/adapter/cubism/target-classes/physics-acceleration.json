@@ -16,6 +16,18 @@
     "com/live2d/type/CArrayList",
     "com/live2d/util/L"
   ],
+  "values": {
+    "default": {
+      "gravityDefaultField": "c",
+      "stiffnessDivisorField": "d",
+      "fpsScaleField": "b",
+      "chainAngleBiasField": "f",
+      "thresholdScaleField": "e",
+      "mathSingletonField": "a",
+      "mathWrapAngleMethod": "b",
+      "mathSingletonAngleMethod": "c"
+    }
+  },
   "overrides": {
     "5.0.00": [
       "com/live2d/cubism/doc/gameData/physics/d",

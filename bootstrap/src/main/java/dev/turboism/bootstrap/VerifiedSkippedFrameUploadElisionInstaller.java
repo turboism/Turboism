@@ -116,12 +116,16 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
             targets.add(WeaveTarget.single(
                     type, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
         }
-        verify(source, SkippedFrameUploadElisionTarget.BASE_OWNER, "i", "()Ljava/nio/IntBuffer;");
-        verify(source, SkippedFrameUploadElisionTarget.BASE_OWNER, "k", "()Z");
+        verify(
+                source,
+                SkippedFrameUploadElisionTarget.BASE_OWNER,
+                SkippedFrameUploadElisionTarget.BUFFER_NAME_METHOD,
+                "()Ljava/nio/IntBuffer;");
+        verify(source, SkippedFrameUploadElisionTarget.BASE_OWNER, SkippedFrameUploadElisionTarget.DIRTY_METHOD, "()Z");
         for (final String owner : SkippedFrameUploadElisionTarget.OWNERS) {
-            verify(source, owner, "b", "()Ljava/nio/Buffer;");
+            verify(source, owner, SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD, "()Ljava/nio/Buffer;");
         }
-        verify(source, target.sizeOwner(), "a", "(Ljava/nio/Buffer;)J");
+        verify(source, target.sizeOwner(), SkippedFrameUploadElisionTarget.PAYLOAD_SIZE_METHOD, "(Ljava/nio/Buffer;)J");
         return targets;
     }
 

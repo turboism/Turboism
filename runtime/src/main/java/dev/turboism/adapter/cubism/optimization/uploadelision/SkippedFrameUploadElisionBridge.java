@@ -123,13 +123,18 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
             throws ReflectiveOperationException {
         final Class<?> base = HostHandles.load(loader, SkippedFrameUploadElisionTarget.BASE_OWNER);
         nameHandle = HostHandles.virtual(
-                base, "i", "()Ljava/nio/IntBuffer;", MethodType.methodType(IntBuffer.class, Object.class));
+                base,
+                SkippedFrameUploadElisionTarget.BUFFER_NAME_METHOD,
+                "()Ljava/nio/IntBuffer;",
+                MethodType.methodType(IntBuffer.class, Object.class));
         final Class<?> helper = HostHandles.load(loader, sizeOwner);
         final Object singleton = helper.getField("a").get(null);
         // The reviewed size entry is pinned by its Buffer parameter; the helper declares it with a
         // primitive return, so it is discovered by name and parameter type, opened on the discovered
         // descriptor and bound to the shader singleton.
-        sizeHandle = HostHandles.unreflect(helper.getMethod("a", Buffer.class)).bindTo(singleton);
+        sizeHandle = HostHandles.unreflect(
+                        helper.getMethod(SkippedFrameUploadElisionTarget.PAYLOAD_SIZE_METHOD, Buffer.class))
+                .bindTo(singleton);
         final Class<?> gl = HostHandles.load(loader, "com/jogamp/opengl/GL");
         final Class<?> context = HostHandles.load(loader, "com/jogamp/opengl/GLContext");
         glContext = HostHandles.virtual(
@@ -387,7 +392,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         }
         return bufferHandles.computeIfAbsent(wrapperType, type -> {
             try {
-                final Method method = type.getMethod("b");
+                final Method method = type.getMethod(SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD);
                 if (!Buffer.class.isAssignableFrom(method.getReturnType())) return null;
                 return HostHandles.unreflect(method);
             } catch (Throwable failure) {

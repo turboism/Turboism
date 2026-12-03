@@ -20,11 +20,16 @@ import java.util.function.Function;
 public final class NativeExportSettingsDialogBridge {
 
     static final String PROPERTY_PREFIX = "turboism.export-settings.dialog.";
-    static final String ATTACH_KEY = PROPERTY_PREFIX + "attach";
-    static final String CANCEL_KEY = PROPERTY_PREFIX + "cancel";
-    static final String DECIDE_KEY = PROPERTY_PREFIX + "decide";
+    /** Property key publishing the content-attach callback; host bytecode reads it by name. */
+    public static final String ATTACH_KEY = PROPERTY_PREFIX + "attach";
+    /** Property key publishing the dialog-cancel callback; host bytecode reads it by name. */
+    public static final String CANCEL_KEY = PROPERTY_PREFIX + "cancel";
+    /** Property key publishing the export-decision callback; host bytecode reads it by name. */
+    public static final String DECIDE_KEY = PROPERTY_PREFIX + "decide";
+
     static final String CHOOSER_PREFIX = "turboism.export-settings.chooser.";
-    static final String REDIRECT_KEY = CHOOSER_PREFIX + "redirect";
+    /** Property key publishing the picked-file redirect callback; host bytecode reads it by name. */
+    public static final String REDIRECT_KEY = CHOOSER_PREFIX + "redirect";
 
     private static final AtomicReference<Handler> HANDLER = new AtomicReference<>();
 

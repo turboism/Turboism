@@ -56,7 +56,7 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
     private static final String BUFFERDATA_DESC = "(IJLjava/nio/Buffer;I)V";
     private static final String GENBUFFERS = "glGenBuffers";
     private static final String GENBUFFERS_DESC = "(ILjava/nio/IntBuffer;)V";
-    private static final String DIRTY_METHOD = "k";
+    private static final String DIRTY_METHOD = SkippedFrameUploadElisionTarget.DIRTY_METHOD;
     private static final String DIRTY_DESC = "()Z";
 
     private final ClassLoader loader;
