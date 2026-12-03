@@ -124,10 +124,14 @@ final class McpFileGrantDomain implements AutoCloseable {
     /** Transfers a grant exactly once at the host-admission boundary. The caller must close it.
      * Expiry/revocation cannot undo an already admitted native command; the lease owns cleanup. */
     synchronized Lease consume(String session, String grantId, UserFileMode mode) {
-        return consume(session, grantId, mode, null);
+        return consume(session, grantId, mode, (Set<String>) null);
     }
 
     synchronized Lease consume(String session, String grantId, UserFileMode mode, String requiredExtension) {
+        return consume(session, grantId, mode, requiredExtension == null ? null : Set.of(requiredExtension));
+    }
+
+    synchronized Lease consume(String session, String grantId, UserFileMode mode, Set<String> allowedSingleExtensions) {
         expire();
         if (closed || session.isBlank()) throw new IllegalStateException("GRANT_UNAVAILABLE");
         for (Entry entry : requests.values()) {
@@ -135,7 +139,10 @@ final class McpFileGrantDomain implements AutoCloseable {
             if (!"GRANTED".equals(entry.state) || entry.handle == null)
                 throw new IllegalStateException("GRANT_UNAVAILABLE");
             if (entry.mode != mode) throw new IllegalArgumentException("GRANT_MODE_MISMATCH");
-            if (requiredExtension != null && !entry.extensions.equals(Set.of(requiredExtension)))
+            if (allowedSingleExtensions != null
+                    && (entry.extensions.size() != 1
+                            || !allowedSingleExtensions.contains(
+                                    entry.extensions.iterator().next())))
                 throw new IllegalArgumentException("GRANT_EXTENSION_MISMATCH");
             var handle = entry.handle;
             entry.handle = null;

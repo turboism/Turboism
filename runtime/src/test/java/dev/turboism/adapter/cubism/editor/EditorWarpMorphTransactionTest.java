@@ -10,6 +10,54 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class EditorWarpMorphTransactionTest {
+    @Test
+    void blendBridgeBindsAndWritesStoredControlsWithUndoAndRedo() throws Exception {
+        edt(f -> {
+            var parameter = f.model.parameters.stream()
+                    .filter(p -> p.id.equals("m"))
+                    .findFirst()
+                    .orElseThrow();
+            var bridge = new NativeBlendShapeBridge(
+                    f.resolver,
+                    dev.turboism.sdk.cubism.model.ParameterBindingTarget.warpDeformer(
+                            new dev.turboism.sdk.cubism.id.DeformerId("warp")),
+                    new dev.turboism.sdk.cubism.id.ParameterId("Paramm"),
+                    f.source,
+                    parameter,
+                    f.model,
+                    f.model,
+                    () -> {},
+                    write -> f.coordinator.mutate(f.binding, write.contribution(() -> false)),
+                    f.coordinator,
+                    () -> f.binding);
+            var original = bridge.snapshot();
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.bind(java.util.List.of(0f, 1f))).outcome());
+            var bound = bridge.snapshot();
+            assertEquals(1, bound.keys().size());
+            var positions = bound.base().geometry().positions().stream()
+                    .map(p -> new dev.turboism.sdk.cubism.model.Point2(p.x() + 2, p.y() + 3))
+                    .toList();
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.write(
+                                    1,
+                                    new dev.turboism.sdk.cubism.model.BlendShapeOperations.Geometry(positions, null)))
+                            .outcome());
+            var written = bridge.snapshot();
+            assertEquals(original.base(), written.base());
+            assertEquals(positions, written.keys().get(0).form().geometry().positions());
+            f.undo();
+            assertEquals(bound, bridge.snapshot());
+            f.undo();
+            assertEquals(original, bridge.snapshot());
+            f.redo();
+            f.redo();
+            assertEquals(written, bridge.snapshot());
+        });
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.MethodSource("reviewedVersions")
     void multipleKeysDeferWholeModelRefreshUntilRootCommit(String version) throws Exception {

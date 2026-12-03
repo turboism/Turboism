@@ -170,6 +170,33 @@ final class SessionModel implements CubismModel {
                 host.current(generation, model -> model.parameterBindings(parameterId), delegate);
         return new dev.turboism.sdk.cubism.model.ParameterBindingOperations() {
             @Override
+            public dev.turboism.sdk.cubism.model.BlendShapeOperations blendShapes(
+                    dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
+                var blend = host.current(generation, ignored -> operations.blendShapes(target), delegate);
+                return new dev.turboism.sdk.cubism.model.BlendShapeOperations() {
+                    @Override
+                    public Snapshot snapshot() {
+                        return host.current(generation, ignored -> blend.snapshot(), delegate);
+                    }
+
+                    @Override
+                    public void bind(List<Float> keys) {
+                        host.guardedVoid(generation, () -> blend.bind(keys));
+                    }
+
+                    @Override
+                    public void write(float key, Geometry geometry) {
+                        host.guardedVoid(generation, () -> blend.write(key, geometry));
+                    }
+
+                    @Override
+                    public void setWeightLimits(List<WeightLimit> limits) {
+                        host.guardedVoid(generation, () -> blend.setWeightLimits(limits));
+                    }
+                };
+            }
+
+            @Override
             public void bind(
                     final dev.turboism.sdk.cubism.model.ParameterBindingTarget target,
                     final List<dev.turboism.sdk.cubism.model.ParameterBindingPoint> points) {

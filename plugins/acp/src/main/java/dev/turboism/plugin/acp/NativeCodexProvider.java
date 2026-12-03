@@ -79,7 +79,8 @@ final class NativeCodexProvider extends NativeAgentProvider {
                 "permissions",
                 List.of(
                         Map.of("value", "untrusted", "name", "Ask for untrusted commands"),
-                        Map.of("value", "on-request", "name", "Ask when needed")));
+                        Map.of("value", "on-request", "name", "Ask when needed"),
+                        Map.of("value", "never", "name", "Full access (no prompts)")));
         final String policy = text(response.get("approvalPolicy"));
         if (choices.get("permissions").stream().anyMatch(option -> policy.equals(option.get("value"))))
             selected.put("permissions", policy);

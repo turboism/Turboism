@@ -47,6 +47,34 @@ import java.util.function.Supplier;
  */
 public final class CubismFacadeImpl implements CubismFacade {
 
+    private static final String SKINNING_INSPECT = "skinning.inspect";
+    private static final String SKINNING_APPLY = "skinning.apply";
+
+    @Override
+    public dev.turboism.sdk.cubism.skinning.SkinningService skinning() {
+        requireActiveScope();
+        return new dev.turboism.sdk.cubism.skinning.SkinningService() {
+            @Override
+            public Inspection inspect() {
+                requireModelRead(SKINNING_INSPECT);
+                if (!source.isHostPresent()) {
+                    return dev.turboism.sdk.cubism.skinning.SkinningService.unavailable()
+                            .inspect();
+                }
+                return dev.turboism.adapter.cubism.editor.NativeSkinningBridge.inspect();
+            }
+
+            @Override
+            public java.util.List<String> apply(final String artMeshId, final java.util.List<String> chain) {
+                requireModelRead(SKINNING_APPLY);
+                requireModelWrite(SKINNING_APPLY);
+                permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
+                return dev.turboism.adapter.cubism.editor.NativeSkinningBridge.apply(artMeshId, chain);
+            }
+        };
+    }
+
     public static final String PROJECT_READ_PERMISSION = PermissionIds.TURBOISM_CUBISM_PROJECT_READ;
     public static final String MODEL_READ_PERMISSION = PermissionIds.TURBOISM_CUBISM_MODEL_READ;
     public static final String MODEL_WRITE_PERMISSION = PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;

@@ -46,6 +46,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 <!-- compatibility:begin -->
 **Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).
 Full feature set (reviewed versions): 5.3.00–5.3.05.
+- Part clipping mask IDs only on 5.3.00–5.3.05（[Cubism 5.3.00 added Part offscreen drawing (part opacity and clipping masks)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - External edit-session API (edit()) not on 5.0.00–5.1.01（[Cubism 5.1.00 added External application integration (WebSocket API)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP editor command execution not on 5.0.00–5.0.06
 - MCP editor-command listing not on 5.0.00–5.0.06

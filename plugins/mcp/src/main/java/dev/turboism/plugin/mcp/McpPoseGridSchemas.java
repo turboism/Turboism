@@ -19,7 +19,9 @@ final class McpPoseGridSchemas {
                         : cancel ? "Request pose scan cancellation" : "Read pose scan progress/result",
                 "description",
                 scan
-                        ? "Temporarily set unique-ID native parameters in one SDK transaction, render each explicit pose and always restore original values. Partial poses are relative to the original baseline. Optional pixel crop is fixed across frames, bounds checked before pose writes, and retains native raster/crop coordinates per frame without resizing; total pixel budget counts full native rasters, not cropped output. Requires model write permission; may record one Undo entry even after restoration. Max 9 poses/6 axes/1048576 total pixels/3MiB total PNG. Return one typed image per completed frame with state and attachment index. timeBudgetMs <=30000 is cooperative between host calls; cannot interrupt GPU. Query status/result after transport timeout; never blindly replay. Retains at most 2 image-bearing scans and 64 operation identities per server process, isolated by MCP session. Release completed images after saving evidence to allow another scan; released operations cannot be replayed. Duplicate parameter IDs are unavailable until a native GUID write route exists. No save or generic execution."
+                        ? "Temporarily set unique-ID native parameters in one SDK transaction, render each explicit pose and always restore original values. Partial poses are relative to the original baseline. Optional pixel crop is fixed across frames, bounds checked before pose writes, and retains native raster/crop coordinates per frame without resizing; total pixel budget counts full native rasters, not cropped output. Requires model write permission; may record one Undo entry even after restoration. Max 9 poses/6 axes/1048576 total pixels/3MiB total PNG. Return one typed image per completed frame with state and attachment index. timeBudgetMs <="
+                                + McpPoseGridDomain.MAX_TIME_BUDGET_MS
+                                + " is cooperative between host calls; cannot interrupt GPU. Query status/result after transport timeout; never blindly replay. Retains at most 2 image-bearing scans and 64 operation identities per server process, isolated by MCP session. Release completed images after saving evidence to allow another scan; released operations cannot be replayed. Duplicate parameter IDs are unavailable until a native GUID write route exists. No save or generic execution."
                         : release
                                 ? "Release completed scan images after evidence has been consumed; retain metadata and operation identity to prevent replay. Released results have null imageContentIndex and no image blocks. Running scans cannot be released."
                                 : cancel
@@ -58,7 +60,7 @@ final class McpPoseGridSchemas {
                 "poses",
                 array(pose(), 1, 9),
                 "timeBudgetMs",
-                integer(1, 30000),
+                integer(1, McpPoseGridDomain.MAX_TIME_BUDGET_MS),
                 "restorePolicy",
                 Map.of("const", "always")));
         @SuppressWarnings("unchecked")

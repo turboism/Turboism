@@ -172,7 +172,16 @@ final class McpOutputSchemas {
                                 entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
                                 entry("readbackWarning", stringSchema()),
                                 entry("diagnosticId", stringSchema())),
-                        List.of("ok", "outcome", "retryable", "deleted", "target", "policy")));
+                        List.of("ok", "outcome", "retryable", "deleted", "target", "policy")),
+                object(
+                        properties(
+                                entry("ok", constant(true)),
+                                entry("outcome", writeSuccessOutcome()),
+                                entry("retryable", constant(false)),
+                                entry("matchedPartCount", nonNegativeInteger()),
+                                entry("reparentedCount", nonNegativeInteger()),
+                                entry("targetParent", modelObjectReference())),
+                        List.of("ok", "outcome", "retryable", "matchedPartCount", "reparentedCount", "targetParent")));
     }
 
     private static Map<String, Object> modelObjectFailure() {
