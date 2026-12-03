@@ -24,12 +24,12 @@ final class PhysicsMethodEmitters {
     private static final String ARRAY_LIST_OWNER_JDK = "java/util/ArrayList";
     private static final String FUNCTION1_OWNER = "kotlin/jvm/functions/Function1";
 
-    private static final String SINGLETON_FIELD = "a";
-    private static final String GRAVITY_DEFAULT_FIELD = "c";
-    private static final String STIFFNESS_DIVISOR_FIELD = "d";
-    private static final String FPS_SCALE_FIELD = "b";
-    private static final String CHAIN_ANGLE_BIAS_FIELD = "f";
-    private static final String THRESHOLD_SCALE_FIELD = "e";
+    private static final String SINGLETON_FIELD = PhysicsAccelerationTarget.MATH_SINGLETON_FIELD;
+    private static final String GRAVITY_DEFAULT_FIELD = PhysicsAccelerationTarget.GRAVITY_DEFAULT_FIELD;
+    private static final String STIFFNESS_DIVISOR_FIELD = PhysicsAccelerationTarget.STIFFNESS_DIVISOR_FIELD;
+    private static final String FPS_SCALE_FIELD = PhysicsAccelerationTarget.FPS_SCALE_FIELD;
+    private static final String CHAIN_ANGLE_BIAS_FIELD = PhysicsAccelerationTarget.CHAIN_ANGLE_BIAS_FIELD;
+    private static final String THRESHOLD_SCALE_FIELD = PhysicsAccelerationTarget.THRESHOLD_SCALE_FIELD;
     private static final String VECTOR_X_METHOD = "getX";
     private static final String VECTOR_Y_METHOD = "getY";
     private static final String SET_X_METHOD = "setX";
@@ -306,7 +306,12 @@ final class PhysicsMethodEmitters {
         mv.visitVarInsn(Opcodes.FSTORE, lTempF);
 
         mv.visitFieldInsn(Opcodes.GETSTATIC, mathOwner, SINGLETON_FIELD, mathDesc);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, mathOwner, "c", F_VOID_DESC, false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                mathOwner,
+                PhysicsAccelerationTarget.MATH_SINGLETON_ANGLE_METHOD,
+                F_VOID_DESC,
+                false);
         mv.visitVarInsn(Opcodes.FLOAD, 3);
         mv.visitInsn(Opcodes.FMUL);
         mv.visitVarInsn(Opcodes.FLOAD, lTempF);
@@ -459,7 +464,12 @@ final class PhysicsMethodEmitters {
         mv.visitInsn(Opcodes.F2D);
         mv.visitMethodInsn(Opcodes.INVOKESTATIC, MATH_OWNER, "atan2", DD_D_DESC, false);
         mv.visitInsn(Opcodes.D2F);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, mathOwner, "b", WRAP_FF_DESC, false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                mathOwner,
+                PhysicsAccelerationTarget.MATH_WRAP_ANGLE_METHOD,
+                WRAP_FF_DESC,
+                false);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitFieldInsn(Opcodes.GETFIELD, owner, STIFFNESS_DIVISOR_FIELD, F_VOID_DESC.substring(2));
         mv.visitInsn(Opcodes.FDIV);
@@ -919,7 +929,11 @@ final class PhysicsMethodEmitters {
                 SINGLETON_FIELD,
                 compDesc);
         mv.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, PhysicsAccelerationTarget.CONTROLLER_COMPANION_OWNER, "b", F_VOID_DESC, false);
+                Opcodes.INVOKEVIRTUAL,
+                PhysicsAccelerationTarget.CONTROLLER_COMPANION_OWNER,
+                PhysicsAccelerationTarget.WEIGHT_MAX_METHOD,
+                F_VOID_DESC,
+                false);
         mv.visitInsn(Opcodes.FDIV);
         mv.visitVarInsn(Opcodes.FSTORE, lWeight);
 
@@ -945,7 +959,12 @@ final class PhysicsMethodEmitters {
 
         mv.visitLabel(inLoopDone);
         mv.visitFieldInsn(Opcodes.GETSTATIC, mathOwner, SINGLETON_FIELD, mathDesc);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, mathOwner, "c", F_VOID_DESC, false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                mathOwner,
+                PhysicsAccelerationTarget.MATH_SINGLETON_ANGLE_METHOD,
+                F_VOID_DESC,
+                false);
         mv.visitVarInsn(Opcodes.FLOAD, lTotalAngle);
         mv.visitInsn(Opcodes.FNEG);
         mv.visitInsn(Opcodes.FMUL);
@@ -1189,7 +1208,7 @@ final class PhysicsMethodEmitters {
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 PhysicsAccelerationTarget.VIEWER_MASK_OWNER,
-                "e",
+                PhysicsAccelerationTarget.VIEWER_PRIMARY_MASK_METHOD,
                 "(Lcom/live2d/cubism/doc/model/id/CParameterId;)Z",
                 false);
         mv.visitJumpInsn(Opcodes.IFNE, outNext);
@@ -1208,7 +1227,7 @@ final class PhysicsMethodEmitters {
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 PhysicsAccelerationTarget.VIEWER_MASK_OWNER,
-                "d",
+                PhysicsAccelerationTarget.VIEWER_SECONDARY_MASK_METHOD,
                 "(Lcom/live2d/cubism/doc/model/id/CParameterId;)Z",
                 false);
         mv.visitJumpInsn(Opcodes.IFNE, outNext);
@@ -1341,7 +1360,12 @@ final class PhysicsMethodEmitters {
         mv.visitInsn(Opcodes.F2D);
         mv.visitMethodInsn(Opcodes.INVOKESTATIC, MATH_OWNER, "atan2", DD_D_DESC, false);
         mv.visitInsn(Opcodes.D2F);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, mathOwner, "b", WRAP_FF_DESC, false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                mathOwner,
+                PhysicsAccelerationTarget.MATH_WRAP_ANGLE_METHOD,
+                WRAP_FF_DESC,
+                false);
         mv.visitVarInsn(Opcodes.FSTORE, lVal);
         emitMaybeReverse(mv, lOut, lVal);
         mv.visitJumpInsn(Opcodes.GOTO, outValReady);
@@ -1550,7 +1574,12 @@ final class PhysicsMethodEmitters {
         mv.visitInsn(Opcodes.F2D);
         mv.visitMethodInsn(Opcodes.INVOKESTATIC, MATH_OWNER, "atan2", DD_D_DESC, false);
         mv.visitInsn(Opcodes.D2F);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, mathOwner, "b", WRAP_FF_DESC, false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                mathOwner,
+                PhysicsAccelerationTarget.MATH_WRAP_ANGLE_METHOD,
+                WRAP_FF_DESC,
+                false);
     }
 
     private static void emitNormalizePair(

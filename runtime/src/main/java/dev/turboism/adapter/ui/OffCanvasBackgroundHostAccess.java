@@ -1,9 +1,9 @@
 package dev.turboism.adapter.ui;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.mapping.verification.CubismVersionAdapter;
+import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.Color;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** Updates both Cubism's lazy background color and the material copies in existing views. */
 public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
@@ -43,26 +44,25 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
     public OffCanvasBackgroundHostAccess(final Path artifact, final ClassLoader loader)
             throws IOException, ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        final String version = ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigest.cached(artifact))
-                .orElseThrow(() -> new IllegalArgumentException("Unreviewed off-canvas appearance artifact"));
+        final VersionFacts facts = HOST_FACTS.requireForArtifact(HostArtifactDigest.cached(artifact));
         final Path source = artifact.toRealPath();
-        final Class<?> colors = type("com.live2d.cubism.view.gl.SGFramework.h$d", loader, source);
-        background = colors.getDeclaredField("d");
+        final Class<?> colors = type(facts.binaryClassName(COLORS_HOLDER_ID), loader, source);
+        background = colors.getDeclaredField(facts.value(LAZY_COLOR_FIELD_ID));
         if (!Modifier.isStatic(background.getModifiers())
-                || !background.getType().getName().equals("kotlin.Lazy")) {
+                || !background.getType().getName().equals(KOTLIN_LAZY_CLASS)) {
             throw new IllegalArgumentException("Off-canvas lazy color contract changed");
         }
         ReflectAccess.open(background);
-        final Class<?> app = type("com.live2d.cubism.CEAppCtrl", loader, source);
-        final Class<?> pack = type("com.live2d.cubism.pack.CECompletePack", loader, source);
-        final Class<?> view = type("com.live2d.cubism.view.context.CEViewContext", loader, source);
-        final Class<?> settings = type(appearanceClass(version), loader, source);
-        final Class<?> panel = type("com.live2d.graphics3d.geometry.GSimpleMeshEntity", loader, source);
-        final Class<?> renderer = type("com.live2d.graphics3d.component.GMeshRenderer", loader, source);
-        final Class<?> rendererBase = type("com.live2d.graphics3d.component.AGRenderer", loader, source);
-        final Class<?> nativeMaterial = type("com.live2d.graphics3d.material.GMaterial", loader, source);
-        final Class<?> nativeColor = type("com.live2d.type.CColor", loader, source);
-        final Class<?> updates = type("com.live2d.cubism.CEUpdateManager", loader, source);
+        final Class<?> app = type(facts.binaryClassName(APP_CONTROLLER_ID), loader, source);
+        final Class<?> pack = type(facts.binaryClassName(COMPLETE_PACK_ID), loader, source);
+        final Class<?> view = type(facts.binaryClassName(VIEW_CONTEXT_ID), loader, source);
+        final Class<?> settings = type(appearanceSettingsClass(facts), loader, source);
+        final Class<?> panel = type(facts.binaryClassName(MESH_ENTITY_ID), loader, source);
+        final Class<?> renderer = type(facts.binaryClassName(MESH_RENDERER_ID), loader, source);
+        final Class<?> rendererBase = type(facts.binaryClassName(RENDERER_BASE_ID), loader, source);
+        final Class<?> nativeMaterial = type(facts.binaryClassName(MATERIAL_ID), loader, source);
+        final Class<?> nativeColor = type(facts.binaryClassName(NATIVE_COLOR_ID), loader, source);
+        final Class<?> updates = type(facts.binaryClassName(UPDATE_MANAGER_ID), loader, source);
         appInstance = app.getMethod("access$get_instance$cp");
         completePack = app.getMethod("getCompletePack");
         allViews = pack.getMethod("getAllViewContext");
@@ -70,11 +70,11 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         if (appearance.getReturnType() != settings) {
             throw new IllegalArgumentException("Off-canvas appearance settings contract changed");
         }
-        backgroundPanel = settings.getMethod("f");
+        backgroundPanel = settings.getMethod(facts.value(BACKGROUND_PANEL_METHOD_ID));
         meshRenderer = panel.getMethod("getMeshRenderer");
         material = rendererBase.getMethod("getMaterial");
         color = nativeColor.getConstructor(Color.class);
-        setColor = materialColorSetter(version, nativeMaterial, nativeColor);
+        setColor = materialColorSetter(facts.version(), nativeMaterial, nativeColor);
         updateManager = pack.getMethod("getUpdateManager");
         repaintCanvas = updates.getMethod("repaintCanvas", boolean.class);
         if (backgroundPanel.getReturnType() != panel || meshRenderer.getReturnType() != renderer) {
@@ -108,7 +108,7 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
     static Method materialColorSetter(final String version, final Class<?> material, final Class<?> color)
             throws NoSuchMethodException {
         final List<Method> matches = java.util.Arrays.stream(material.getMethods())
-                .filter(method -> method.getName().equals("setColor"))
+                .filter(method -> method.getName().equals(SET_COLOR_METHOD))
                 .filter(method -> method.getReturnType() == void.class)
                 .filter(method -> !Modifier.isStatic(method.getModifiers()))
                 .filter(method -> java.util.Arrays.equals(
@@ -122,35 +122,33 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         return matches.get(0);
     }
 
-    // The material is a copy made by the appearance constructor, not a live reference to the Lazy.
+    /** Copies the updated color into the view material instantiated during scene setup. */
     void updateAppearance(final Object settings, final Color value) throws ReflectiveOperationException {
         final Object panel = backgroundPanel.invoke(settings);
         final Object renderer = meshRenderer.invoke(panel);
         final Object target = material.invoke(renderer);
         if (target != null) {
-            if (setColor.getParameterCount() == 3) {
-                setColor.invoke(target, "baseColor", color.newInstance(value), null);
+            if (setColor.getParameterCount() == LAYERED_COLOR_ARITY) {
+                setColor.invoke(target, BASE_COLOR_UNIFORM, color.newInstance(value), null);
             } else {
-                setColor.invoke(target, "baseColor", color.newInstance(value));
+                setColor.invoke(target, BASE_COLOR_UNIFORM, color.newInstance(value));
             }
         }
     }
 
     static void updateCachedColor(final Object lazy, final Color value) throws ReflectiveOperationException {
         final Class<?> type = lazy.getClass();
-        if (!type.getName().equals("kotlin.SynchronizedLazyImpl")) {
+        if (!type.getName().equals(SYNCHRONIZED_LAZY_CLASS)) {
             throw new IllegalArgumentException("Unexpected off-canvas color Lazy implementation");
         }
-        final Field lock = type.getDeclaredField("lock");
-        final Field cached = type.getDeclaredField("_value");
+        final Field lock = type.getDeclaredField(LAZY_LOCK_FIELD);
+        final Field cached = type.getDeclaredField(LAZY_VALUE_FIELD);
         if (cached.getType() != Object.class || !Modifier.isVolatile(cached.getModifiers())) {
             throw new IllegalArgumentException("Off-canvas color Lazy storage contract changed");
         }
         ReflectAccess.open(lock);
         ReflectAccess.open(cached);
-        final Method getValue = ReflectAccess.open(type.getMethod("getValue"));
-        // Use Kotlin's own lock and finish normal initialization before replacing its volatile value.
-        // This avoids racing a first scene construction and leaves its initializer lifecycle intact.
+        final Method getValue = ReflectAccess.open(type.getMethod(LAZY_GETTER_METHOD));
         synchronized (lock.get(lazy)) {
             if (!(getValue.invoke(lazy) instanceof Color)) {
                 throw new IllegalArgumentException("Off-canvas Lazy did not resolve to a color");
@@ -179,30 +177,112 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         return result;
     }
 
-    /** Target-class table naming the per-generation off-canvas appearance settings class. */
+    /** Reviewed table naming every host class and obfuscated member this accessor reads. */
     private static final String TABLE = "off-canvas-background";
 
-    /** Table value id naming the appearance settings owner inside the view-context package. */
-    private static final String APPEARANCE_OWNER_VALUE = "appearanceOwner";
+    /** Table value naming the holder class of the static lazy background color. */
+    private static final String COLORS_HOLDER_ID = "colorsHolder";
 
-    /** Binary name of the inner class carrying the background panel of an appearance setting. */
-    private static final String APPEARANCE_SETTING_INNER_SUFFIX = "$a";
+    /** Table value naming the field of {@link #COLORS_HOLDER_ID} that holds the lazy color. */
+    private static final String LAZY_COLOR_FIELD_ID = "lazyColorField";
 
-    /** Package every reviewed appearance settings class lives in. */
-    private static final String VIEW_CONTEXT_PACKAGE = "com.live2d.cubism.view.context.";
+    /** Table value naming the application controller that owns the loaded pack. */
+    private static final String APP_CONTROLLER_ID = "appController";
+
+    /** Table value naming the pack that owns every view context. */
+    private static final String COMPLETE_PACK_ID = "completePack";
+
+    /** Table value naming the view context that publishes the appearance settings. */
+    private static final String VIEW_CONTEXT_ID = "viewContext";
+
+    /** Table value naming the package every reviewed appearance settings class lives in. */
+    private static final String APPEARANCE_PACKAGE_ID = "appearanceSettingsPackage";
+
+    /** Table value naming the inner-class suffix of an appearance settings class. */
+    private static final String APPEARANCE_SUFFIX_ID = "appearanceSettingsSuffix";
+
+    /** Table value naming the method of an appearance settings class that returns its panel. */
+    private static final String BACKGROUND_PANEL_METHOD_ID = "backgroundPanelMethod";
+
+    /** Table value naming the mesh entity that carries the background panel. */
+    private static final String MESH_ENTITY_ID = "meshEntity";
+
+    /** Table value naming the renderer of that mesh entity. */
+    private static final String MESH_RENDERER_ID = "meshRenderer";
+
+    /** Table value naming the renderer base class that publishes the material getter. */
+    private static final String RENDERER_BASE_ID = "rendererBase";
+
+    /** Table value naming the native material that carries the background color copy. */
+    private static final String MATERIAL_ID = "material";
+
+    /** Table value naming the native color type the material setter expects. */
+    private static final String NATIVE_COLOR_ID = "nativeColor";
+
+    /** Table value naming the update manager that repaints the native canvas. */
+    private static final String UPDATE_MANAGER_ID = "updateManager";
+
+    /** JVM internal package separator inside a reviewed class name. */
+    private static final char INTERNAL_SEPARATOR = '/';
+
+    /** Package separator a class loader resolves. */
+    private static final char BINARY_SEPARATOR = '.';
+
+    /** Kotlin Lazy interface name backing the static host background color. */
+    private static final String KOTLIN_LAZY_CLASS = "kotlin.Lazy";
+
+    /** Kotlin synchronized Lazy implementation whose volatile slot holds the cached color. */
+    private static final String SYNCHRONIZED_LAZY_CLASS = "kotlin.SynchronizedLazyImpl";
+
+    /** Monitor field inside {@link #SYNCHRONIZED_LAZY_CLASS} serializing initialization and updates. */
+    private static final String LAZY_LOCK_FIELD = "lock";
+
+    /** Volatile storage field inside {@link #SYNCHRONIZED_LAZY_CLASS}. */
+    private static final String LAZY_VALUE_FIELD = "_value";
+
+    /** Getter on {@link #SYNCHRONIZED_LAZY_CLASS} forcing initial evaluation before replacement. */
+    private static final String LAZY_GETTER_METHOD = "getValue";
+
+    /** Material setter name updating shader color uniforms. */
+    private static final String SET_COLOR_METHOD = "setColor";
+
+    /** Shader uniform name holding the off-canvas background color. */
+    private static final String BASE_COLOR_UNIFORM = "baseColor";
+
+    /** Parameter count of the layered material color setter overload. */
+    private static final int LAYERED_COLOR_ARITY = 3;
+
+    /**
+     * Host facts of every reviewed generation the runtime admits.
+     *
+     * <p>Binding runs once, so a table edit that drops a class or a named member stops the first
+     * scene appearance read instead of failing silently on some later build.</p>
+     */
+    private static final CubismVersionAdapter<VersionFacts> HOST_FACTS =
+            CubismVersionAdapter.ofFullRuntimeTable(TABLE, Function.identity());
 
     /**
      * Returns the appearance settings class of a reviewed generation.
      *
-     * <p>The table states the obfuscated owner; the containing package and the inner-class suffix
-     * stayed stable across every reviewed release.</p>
+     * <p>The table states the package and the inner-class suffix, and the generation's class scope
+     * names the obfuscated owner. The reviewed pins and this lookup therefore cannot disagree.</p>
      *
-     * @param version an exact reviewed Cubism version string
+     * @param cubismVersion an exact reviewed Cubism version string
      * @return the binary name of the generation's appearance settings class
      */
-    static String appearanceClass(final String version) {
-        return VIEW_CONTEXT_PACKAGE
-                + TargetClassTable.value(TABLE, version, APPEARANCE_OWNER_VALUE)
-                + APPEARANCE_SETTING_INNER_SUFFIX;
+    static String appearanceClass(final String cubismVersion) {
+        return appearanceSettingsClass(HOST_FACTS.requireForVersion(cubismVersion));
+    }
+
+    private static String appearanceSettingsClass(final VersionFacts facts) {
+        final String packagePrefix = facts.value(APPEARANCE_PACKAGE_ID);
+        final String suffix = facts.value(APPEARANCE_SUFFIX_ID);
+        final List<String> matches = facts.classes().stream()
+                .filter(name -> name.startsWith(packagePrefix) && name.endsWith(suffix))
+                .toList();
+        if (matches.size() != 1) {
+            throw new IllegalStateException("Off-canvas appearance settings contract changed for " + facts.version());
+        }
+        return matches.get(0).replace(INTERNAL_SEPARATOR, BINARY_SEPARATOR);
     }
 }

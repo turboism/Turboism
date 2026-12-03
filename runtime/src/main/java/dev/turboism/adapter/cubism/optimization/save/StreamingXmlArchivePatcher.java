@@ -6,6 +6,7 @@ import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -68,8 +69,8 @@ public final class StreamingXmlArchivePatcher {
             return null;
         }
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (SavePerfClassWriters.callsOwner(reader, STREAMING_BRIDGE_OWNER)
-                || SavePerfClassWriters.callsOwner(reader, PRE_ENCODER_OWNER)) {
+        if (HostClassWriters.callsOwner(reader, STREAMING_BRIDGE_OWNER)
+                || HostClassWriters.callsOwner(reader, PRE_ENCODER_OWNER)) {
             return null;
         }
         final ShapeScan scan = new ShapeScan();
@@ -78,7 +79,7 @@ public final class StreamingXmlArchivePatcher {
             return null;
         }
 
-        final ClassWriter writer = SavePerfClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] modified = new boolean[1];
         reader.accept(
                 new ClassVisitor(ASM9, writer) {

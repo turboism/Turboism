@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.ProjectContentKind;
@@ -70,31 +71,7 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
     private byte[] transformMatched(final String className, final byte[] classfileBuffer) {
         final boolean[] transformed = {false};
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected String getCommonSuperClass(final String left, final String right) {
-                try {
-                    final ClassLoader classLoader = expectedClassLoader == null
-                            ? ProjectLifecycleNativeMethodTransformer.class.getClassLoader()
-                            : expectedClassLoader;
-                    final Class<?> leftType = Class.forName(left.replace('/', '.'), false, classLoader);
-                    final Class<?> rightType = Class.forName(right.replace('/', '.'), false, classLoader);
-                    if (leftType.isAssignableFrom(rightType)) return left;
-                    if (rightType.isAssignableFrom(leftType)) return right;
-                    if (leftType.isInterface() || rightType.isInterface()) {
-                        return "java/lang/Object";
-                    }
-                    Class<?> current = leftType;
-                    do {
-                        current = current.getSuperclass();
-                    } while (!current.isAssignableFrom(rightType));
-                    return current.getName().replace('.', '/');
-                } catch (Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    return "java/lang/Object";
-                }
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedClassLoader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override

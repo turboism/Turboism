@@ -1,5 +1,6 @@
-package dev.turboism.ui.panel;
+package dev.turboism.adapter.cubism.bytecode.ui;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -58,12 +59,7 @@ public final class DockTabPopupNativeMethodTransformer implements ClassFileTrans
         }
         final int[] appendPoints = {0};
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedClassLoader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override

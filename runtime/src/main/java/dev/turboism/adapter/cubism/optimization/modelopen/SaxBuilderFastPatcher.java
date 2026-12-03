@@ -6,6 +6,7 @@ import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.NEW;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -54,7 +55,7 @@ final class SaxBuilderFastPatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         reader.accept(
                 new ClassVisitor(ASM9, writer) {

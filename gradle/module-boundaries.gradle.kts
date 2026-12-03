@@ -109,8 +109,8 @@ private val runtimePackageRules = listOf(
     ),
     RuntimePackageRule(
         setOf("adapter"),
-        runtimeCompositionLayers + setOf("bootstrap"),
-        "editor adapters must not reach into composition/bootstrap seams"
+        runtimeCompositionLayers + setOf("bootstrap", "exportsettings"),
+        "editor adapters must not reach into composition/bootstrap/exportsettings seams"
     ),
     RuntimePackageRule(
         setOf("mapping"),
@@ -500,7 +500,37 @@ private fun checkRuntimePackageBoundaries(
             )
         }
     }
+    checkRuntimeBytecodeBoundaries(relative, topPackage, lines, state)
     checkRuntimeSubPackageBoundaries(relative, lines, state)
+}
+
+private val runtimeAdmittedBytecodePackages = setOf("adapter", "mapping")
+
+/**
+ * Restricts ASM and JVMTI instrumentation imports inside `:runtime` to the bottom-most host
+ * verification (`mapping`) and adapter (`adapter`) packages so UI surfaces, features, and
+ * composition layers never hand-roll bytecode weavers outside `HostClassWriters`.
+ */
+private fun checkRuntimeBytecodeBoundaries(
+    relative: String,
+    topPackage: String,
+    lines: List<String>,
+    state: BoundaryState
+) {
+    if (topPackage in runtimeAdmittedBytecodePackages) {
+        return
+    }
+    val bytecodeImportPattern = Regex(
+        """^\s*import\s+(?:static\s+)?((?:org\.objectweb\.asm|java\.lang\.instrument)\.[\w.*]+)\s*;"""
+    )
+    lines.forEach { line ->
+        val imported = bytecodeImportPattern.find(line.trimStart())?.groupValues?.get(1) ?: return@forEach
+        state.reject(
+            "Runtime bytecode boundary violation in runtime/.../$relative: " +
+                "dev.turboism.$topPackage must not import $imported " +
+                "(keep bytecode verification in mapping and host weaving in adapter)"
+        )
+    }
 }
 
 /**

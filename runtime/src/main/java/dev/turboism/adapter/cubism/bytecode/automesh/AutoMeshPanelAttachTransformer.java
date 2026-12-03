@@ -1,5 +1,8 @@
-package dev.turboism.automesh.host;
+package dev.turboism.adapter.cubism.bytecode.automesh;
 
+import dev.turboism.automesh.host.AutoMeshContainer;
+import dev.turboism.automesh.host.AutoMeshHostProfile;
+import dev.turboism.automesh.host.NativeAutoMeshBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -25,7 +28,7 @@ import org.objectweb.asm.Opcodes;
  * first moment the container is fully built, and the last moment before the host puts it on screen,
  * so the selector row can join the container's own layout instead of being pushed in later from a
  * timer. The constructor is the anchor because the panel's private property list changes its
- * generic owner between 5.2.03 and 5.3.00, while the constructor descriptor is identical on every
+ * generic owner across generations, while the constructor descriptor is identical on every
  * reviewed build.</p>
  *
  * <p>The injected instructions reference only JDK types ({@code java/lang/System},

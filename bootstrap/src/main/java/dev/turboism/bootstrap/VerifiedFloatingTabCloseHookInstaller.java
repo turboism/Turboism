@@ -1,7 +1,7 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.bytecode.ui.FloatingTabCloseNativeMethodTransformer;
 import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.ui.panel.FloatingTabCloseNativeMethodTransformer;
 import java.lang.instrument.Instrumentation;
 import java.util.List;
 import java.util.Objects;

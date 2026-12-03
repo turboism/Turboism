@@ -60,62 +60,81 @@
   },
   "values": {
     "default": {
-      "owner": "com/live2d/cubism/view/palette/parameter/ui/ac"
+      "owner": "com/live2d/cubism/view/palette/parameter/ui/ac",
+      "contextSuffix": "$b"
     },
     "overrides": {
       "5.0.00": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.0.01": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.0.02": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.0.03": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.0.04": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.0.05": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.0.06": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.1.00": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.1.01": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.1.02": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.1.03": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.2.00": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.2.01": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.2.02": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.2.03": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "contextSuffix": "$b"
       },
       "5.3.00": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/ab"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/ab",
+        "contextSuffix": "$b"
       },
       "5.3.01": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/ab"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/ab",
+        "contextSuffix": "$b"
       },
       "5.3.02": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/ab"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/ab",
+        "contextSuffix": "$b"
       }
     }
   }

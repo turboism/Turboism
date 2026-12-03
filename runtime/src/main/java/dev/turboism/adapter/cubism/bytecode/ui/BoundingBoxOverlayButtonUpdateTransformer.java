@@ -1,7 +1,8 @@
-package dev.turboism.ui.overlay;
+package dev.turboism.adapter.cubism.bytecode.ui;
 
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -188,35 +189,7 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
 
     private byte[] augment(final byte[] classfileBuffer, final Analysis analysis) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected String getCommonSuperClass(final String left, final String right) {
-                // Host-only types are private to the exact verified host loader; resolve
-                // frames through it (the established host-loader-aware transformer pattern).
-                try {
-                    final ClassLoader loader = expectedLoader;
-                    final Class<?> leftType = Class.forName(left.replace('/', '.'), false, loader);
-                    final Class<?> rightType = Class.forName(right.replace('/', '.'), false, loader);
-                    if (leftType.isAssignableFrom(rightType)) {
-                        return left;
-                    }
-                    if (rightType.isAssignableFrom(leftType)) {
-                        return right;
-                    }
-                    if (leftType.isInterface() || rightType.isInterface()) {
-                        return "java/lang/Object";
-                    }
-                    Class<?> current = leftType;
-                    do {
-                        current = current.getSuperclass();
-                    } while (!current.isAssignableFrom(rightType));
-                    return current.getName().replace('.', '/');
-                } catch (Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    return "java/lang/Object";
-                }
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedLoader);
         final int[] slots = analysis.slots();
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {

@@ -1,5 +1,6 @@
 package dev.turboism.ui.table;
 
+import dev.turboism.compatibility.policy.ReviewedCubismReleases;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.profile.CubismSceneTableProfile;
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
@@ -81,10 +82,12 @@ public final class SceneTableHostProfile {
                 .map(version -> new SceneTableHostProfile(version, artifact, REVIEWED_SELECTORS));
     }
 
-    /** Binds the common Cubism 5 contract to the declared host and its actual runtime owners. */
+    /** Binds the shared reviewed contract to the declared host and its actual runtime owners. */
     static Optional<Bound> bindArtifact(final Path artifact, final ClassLoader hostClassLoader) throws IOException {
         final var identity = CubismEditorReleaseDetector.probe(artifact).identity();
-        if (identity.isEmpty() || identity.orElseThrow().majorVersion() != 5) {
+        if (identity.isEmpty()
+                || !ReviewedCubismReleases.isAdmittedMajor(
+                        identity.orElseThrow().majorVersion())) {
             return Optional.empty();
         }
         final var declared = identity.orElseThrow();

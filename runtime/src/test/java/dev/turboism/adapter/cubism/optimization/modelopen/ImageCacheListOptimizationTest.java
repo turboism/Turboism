@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.SoftReference;
@@ -227,7 +228,7 @@ final class ImageCacheListOptimizationTest {
                         ImageDecodePatcher.tryPatch(ImageDecodePatcher.IMAGE_RESOURCE, hostLoader, patched),
                         "CImageResource patch must be idempotent for " + jarPath);
                 assertTrue(
-                        ModelOpenClassWriters.callsOwner(new ClassReader(patched), CACHE_BRIDGE_OWNER),
+                        HostClassWriters.callsOwner(new ClassReader(patched), CACHE_BRIDGE_OWNER),
                         "Expected ImageCacheListFastBridge calls in " + jarPath);
                 latestPatched = patched;
                 latestJarPath = jarPath;

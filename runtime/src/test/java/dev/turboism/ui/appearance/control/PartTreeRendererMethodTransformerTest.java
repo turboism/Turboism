@@ -2,6 +2,7 @@ package dev.turboism.ui.appearance.control;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.turboism.adapter.cubism.bytecode.ui.PartTreeRendererMethodTransformer;
 import java.awt.Component;
 import java.io.InputStream;
 import java.lang.reflect.Method;

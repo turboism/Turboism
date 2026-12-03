@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.compatibility.policy.CubismVersion;
 import dev.turboism.internal.Requirements;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,6 +31,9 @@ public record CubismHostIdentity(
         String declarationClass,
         HostArtifactDigest artifact) {
 
+    /** Major version reported when the declared version is not three digit groups. */
+    private static final int UNPARSEABLE_MAJOR = -1;
+
     public CubismHostIdentity {
         product = Requirements.text(product, "product");
         version = Requirements.text(version, "version");
@@ -52,28 +56,32 @@ public record CubismHostIdentity(
     }
 
     /**
-     * The major component of the declared version, or {@code -1} when the
-     * version does not start with digits.
+     * The major component of the declared version, or {@code -1} when the declaration is not
+     * an exact {@code major.minor.patch} version.
      */
     public int majorVersion() {
-        final int dot = version.indexOf('.');
-        final String major = dot < 0 ? version : version.substring(0, dot);
-        try {
-            return Integer.parseInt(major);
-        } catch (NumberFormatException failure) {
-            return -1;
-        }
+        return CubismVersion.tryParse(version).map(CubismVersion::major).orElse(UNPARSEABLE_MAJOR);
     }
 
     /**
-     * The {@code major.minor} prefix of the declared version, or the whole
-     * version when it has no minor component.
+     * The {@code major.minor} prefix of the declared version, or the whole declared text when
+     * it is not an exact version.
      */
     public String majorMinorVersion() {
-        final int first = version.indexOf('.');
-        if (first < 0) return version;
-        final int second = version.indexOf('.', first + 1);
-        return second < 0 ? version : version.substring(0, second);
+        return CubismVersion.tryParse(version).map(CubismVersion::majorMinor).orElse(version);
+    }
+
+    /**
+     * Tests whether a candidate generation shares the declared major and minor groups.
+     *
+     * @param candidateVersion the generation a reviewed contract was built for
+     * @return {@code true} only when both versions parse and declare the same major.minor text
+     */
+    public boolean sharesMinorLine(final String candidateVersion) {
+        return CubismVersion.tryParse(version)
+                .flatMap(declared -> CubismVersion.tryParse(candidateVersion)
+                        .map(candidate -> candidate.majorMinor().equals(declared.majorMinor())))
+                .orElse(false);
     }
 
     /**

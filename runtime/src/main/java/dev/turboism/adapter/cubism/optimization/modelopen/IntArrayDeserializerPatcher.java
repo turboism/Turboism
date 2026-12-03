@@ -8,6 +8,7 @@ import static org.objectweb.asm.Opcodes.GETSTATIC;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -44,10 +45,10 @@ final class IntArrayDeserializerPatcher {
             return null;
         }
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.hasDeclaredMethod(reader, CREATE_INSTANCE_NAME, CREATE_INSTANCE_DESC)) {
+        if (HostClassWriters.hasDeclaredMethod(reader, CREATE_INSTANCE_NAME, CREATE_INSTANCE_DESC)) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final ClassVisitor visitor = new ClassVisitor(ASM9, writer) {
             @Override
             public void visitEnd() {

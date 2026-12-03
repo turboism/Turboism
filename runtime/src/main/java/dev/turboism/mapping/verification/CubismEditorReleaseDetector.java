@@ -26,10 +26,11 @@ import java.util.regex.Pattern;
  * number. The classfile is parsed with the JDK only; no Cubism class is
  * initialized or exposed and no class loader is touched.
  *
- * <p>The observed declaration location is {@value #DECLARATION_CLASS} for the
- * reviewed 5.2/5.3 artifacts. Because an obfuscated build may rename that
+ * <p>The observed declaration location is the reviewed table's
+ * {@code declarationClassResource} entry for the reviewed 5.2/5.3 artifacts.
+ * Because an obfuscated build may rename that
  * class, a declaration that cannot be read there triggers a bounded metadata
- * scan over {@code com/live2d/cubism/} top-level classes: every class whose
+ * scan over the reviewed table's {@code topPackagePrefix} top-level classes: every class whose
  * own assignments carry a complete product/version/build declaration is a
  * candidate, all candidates must agree, and none may be truncated.</p>
  *
@@ -41,16 +42,33 @@ import java.util.regex.Pattern;
  */
 public final class CubismEditorReleaseDetector {
 
+    /** Reviewed table naming the host anchors and product marker of the Editor archive. */
+    private static final String HOST_IDENTITY_TABLE = "host-identity";
+
+    /** Table value id naming the classfile that normally carries the release declaration. */
+    private static final String DECLARATION_CLASS_ID = "declarationClassResource";
+
+    /** Table value id naming the classfile that makes an archive a Cubism Editor host. */
+    private static final String ENTRY_CLASS_ID = "entryClassResource";
+
+    /** Table value id naming the package prefix scanned for a renamed declaration class. */
+    private static final String TOP_PACKAGE_PREFIX_ID = "topPackagePrefix";
+
+    /** Table value id naming the product marker the host declares. */
+    private static final String PRODUCT_MARKER_ID = "productMarker";
+
     /** Declaration class established by the reviewed 5.2/5.3 artifacts. */
-    static final String DECLARATION_CLASS = "com/live2d/cubism/h.class";
+    static final String DECLARATION_CLASS =
+            ReviewedResourceTable.baselineValue(HOST_IDENTITY_TABLE, DECLARATION_CLASS_ID);
 
     /** Host anchor: the application entry class that makes an archive a Cubism Editor host. */
-    static final String HOST_ANCHOR_CLASS = "com/live2d/cubism/CEAppCtrl.class";
+    static final String HOST_ANCHOR_CLASS = ReviewedResourceTable.baselineValue(HOST_IDENTITY_TABLE, ENTRY_CLASS_ID);
 
     /** Package prefix scanned for a renamed declaration class. */
-    static final String DECLARATION_SCAN_PREFIX = "com/live2d/cubism/";
+    static final String DECLARATION_SCAN_PREFIX =
+            ReviewedResourceTable.baselineValue(HOST_IDENTITY_TABLE, TOP_PACKAGE_PREFIX_ID);
 
-    static final String PRODUCT_MARKER = "Cubism Editor";
+    static final String PRODUCT_MARKER = ReviewedResourceTable.baselineValue(HOST_IDENTITY_TABLE, PRODUCT_MARKER_ID);
 
     private static final Pattern VERSION = Pattern.compile("\\d+\\.\\d+\\.\\d+");
     private static final Pattern DATE = Pattern.compile("\\d{4}/\\d{2}/\\d{2}");
@@ -119,6 +137,19 @@ public final class CubismEditorReleaseDetector {
         final HostIdentityProbe probed = probeArchive(editorJar, artifact);
         storeProbe(key, probed);
         return probed;
+    }
+
+    /**
+     * Tests whether an observed window title names the Cubism Editor product.
+     *
+     * <p>The marker comes from the reviewed {@code host-identity} table, so a composition layer
+     * identifies the host window without restating a product string.</p>
+     *
+     * @param title the observed window title, possibly {@code null}
+     * @return {@code true} only when the title carries the reviewed product marker
+     */
+    public static boolean matchesHostProductTitle(final String title) {
+        return title != null && title.contains(PRODUCT_MARKER);
     }
 
     private static HostIdentityProbe cachedProbe(final ProbeKey key) {

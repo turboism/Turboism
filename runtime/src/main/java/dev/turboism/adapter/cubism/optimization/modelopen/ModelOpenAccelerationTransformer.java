@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
 import dev.turboism.adapter.cubism.optimization.psd.PsdOptimizationTransformer;
-import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 
@@ -12,9 +12,51 @@ import java.security.ProtectionDomain;
  * packing, memory-stream PNG decode, zero-copy bounded parallel pre-decoding, redundant setup
  * elision, explicit GC elision, MethodHandle-backed XML deserialization, primitive array
  * deserialization, buffered archive reading, and zero-copy archive reads across Cubism
- * {@code 5.0.00} through {@code 5.3.05}.
+ * {@code 5.0.00} through {@code 5.3.05}.</p>
+ *
+ * <p>The dispatch lives in one {@link BytecodePatchRouter} declaration. The declaration states the
+ * three facts the former branch chain hid: an exact class name owns its patcher chain, a candidate
+ * patcher releases the class when its shape gate declines, and the PSD family is the tail that
+ * accepts every remaining class.</p>
  */
 public final class ModelOpenAccelerationTransformer implements ClassFileTransformer {
+
+    /**
+     * Dispatches one class to its reviewed model-open patchers.
+     *
+     * <p>Exact routes resolve before the shader package prefix and the candidate chain. The GC
+     * elision patcher and the streaming XML deserializer both rewrite {@code UUSerialize}, so their
+     * exact route chains them instead of dispatching twice.</p>
+     */
+    private static final BytecodePatchRouter ROUTER = BytecodePatchRouter.builder()
+            .prefix(DirectTextureUploadPatcher.SHADER_PACKAGE_PREFIX, DirectTextureUploadPatcher::tryPatch)
+            .exact(ImageDecodePatcher.UT_IMAGE, ImageDecodePatcher::tryPatch)
+            .exact(ImageDecodePatcher.IMAGE_RESOURCE, ImageDecodePatcher::tryPatch)
+            .exact(ModelOpenFlowPatcher.MODEL_SOURCE_COMPANION, ModelOpenFlowPatcher::tryPatch)
+            .exact(ModelOpenFlowPatcher.DOCUMENT_LOADER, ModelOpenFlowPatcher::tryPatch)
+            .exact(FloatArrayDeserializerPatcher.TARGET_INTERNAL_NAME, FloatArrayDeserializerPatcher::tryPatch)
+            .exact(IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME, IntArrayDeserializerPatcher::tryPatch)
+            .exact(ArchiveReadPatcher.ARCHIVE_READER, ArchiveReadPatcher::tryPatch)
+            .exact(ArchiveReadPatcher.GRAPHICS_READ_LAMBDA, ArchiveReadPatcher::tryPatch)
+            .exact(ArchiveReadPatcher.SERIALIZE_READ_LAMBDA, ArchiveReadPatcher::tryPatch)
+            .exact(BufferedRandomAccessReadPatcher.TARGET, BufferedRandomAccessReadPatcher::tryPatch)
+            .exact(
+                    DeserializeGcElisionPatcher.TARGET_INTERNAL_NAME,
+                    DeserializeGcElisionPatcher::tryPatch,
+                    StreamingXmlDeserializePatcher::tryPatch)
+            .exact(DeserializeReflectFastPatcher.PROPERTY_SET_INTERNAL_NAME, DeserializeReflectFastPatcher::tryPatch)
+            .exact(
+                    DeserializeReflectFastPatcher.CLASS_SERIALIZER_INTERNAL_NAME,
+                    DeserializeReflectFastPatcher::tryPatch)
+            .candidate(
+                    ExtendedInterpolationParallelPatcher::isSupportedTarget,
+                    ExtendedInterpolationParallelPatcher::tryPatch)
+            .candidate(ParameterPaletteCoalescePatcher::isSupportedTarget, ParameterPaletteCoalescePatcher::tryPatch)
+            .candidate(DeserializeGcElisionPatcher::isCandidateTarget, DeserializeGcElisionPatcher::tryPatch)
+            .claim(SaxBuilderFastPatcher::isCandidateTarget, SaxBuilderFastPatcher::tryPatch)
+            .otherwise((internalName, loader, classfileBuffer) ->
+                    PsdOptimizationTransformer.tryTransform(loader, internalName, classfileBuffer))
+            .build();
 
     /**
      * Constructs the model-open acceleration transformer for agent registration.
@@ -28,83 +70,6 @@ public final class ModelOpenAccelerationTransformer implements ClassFileTransfor
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (className == null || classfileBuffer == null) {
-            return null;
-        }
-        try {
-            if (className.startsWith(DirectTextureUploadPatcher.SHADER_PACKAGE_PREFIX)) {
-                return DirectTextureUploadPatcher.tryPatch(className, loader, classfileBuffer);
-            }
-            if (ImageDecodePatcher.UT_IMAGE.equals(className) || ImageDecodePatcher.IMAGE_RESOURCE.equals(className)) {
-                return ImageDecodePatcher.tryPatch(className, loader, classfileBuffer);
-            }
-            if (ModelOpenFlowPatcher.MODEL_SOURCE_COMPANION.equals(className)
-                    || ModelOpenFlowPatcher.DOCUMENT_LOADER.equals(className)) {
-                return ModelOpenFlowPatcher.tryPatch(className, loader, classfileBuffer);
-            }
-            if (FloatArrayDeserializerPatcher.TARGET_INTERNAL_NAME.equals(className)) {
-                return FloatArrayDeserializerPatcher.tryPatch(className, loader, classfileBuffer);
-            }
-            if (IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME.equals(className)) {
-                return IntArrayDeserializerPatcher.tryPatch(className, loader, classfileBuffer);
-            }
-            if (ArchiveReadPatcher.ARCHIVE_READER.equals(className)
-                    || ArchiveReadPatcher.GRAPHICS_READ_LAMBDA.equals(className)
-                    || ArchiveReadPatcher.SERIALIZE_READ_LAMBDA.equals(className)) {
-                return ArchiveReadPatcher.tryPatch(className, loader, classfileBuffer);
-            }
-            if (BufferedRandomAccessReadPatcher.TARGET.equals(className)) {
-                return BufferedRandomAccessReadPatcher.tryPatch(className, loader, classfileBuffer);
-            }
-            if (DeserializeGcElisionPatcher.TARGET_INTERNAL_NAME.equals(className)) {
-                byte[] current = classfileBuffer;
-                boolean modified = false;
-                final byte[] gcPatched = DeserializeGcElisionPatcher.tryPatch(className, loader, current);
-                if (gcPatched != null) {
-                    current = gcPatched;
-                    modified = true;
-                }
-                final byte[] streamPatched = StreamingXmlDeserializePatcher.tryPatch(className, loader, current);
-                if (streamPatched != null) {
-                    current = streamPatched;
-                    modified = true;
-                }
-                return modified ? current : null;
-            }
-            if (DeserializeReflectFastPatcher.isSupportedTarget(className)) {
-                return DeserializeReflectFastPatcher.tryPatch(className, loader, classfileBuffer);
-            }
-            if (ExtendedInterpolationParallelPatcher.isSupportedTarget(className)) {
-                final byte[] extPatched =
-                        ExtendedInterpolationParallelPatcher.tryPatch(className, loader, classfileBuffer);
-                if (extPatched != null) {
-                    return extPatched;
-                }
-            }
-            if (ParameterPaletteCoalescePatcher.isSupportedTarget(className)) {
-                final byte[] palettePatched =
-                        ParameterPaletteCoalescePatcher.tryPatch(className, loader, classfileBuffer);
-                if (palettePatched != null) {
-                    return palettePatched;
-                }
-            }
-            if (DeserializeGcElisionPatcher.isCandidateTarget(className)) {
-                final byte[] gcPatched = DeserializeGcElisionPatcher.tryPatch(className, loader, classfileBuffer);
-                if (gcPatched != null) {
-                    return gcPatched;
-                }
-            }
-            if (SaxBuilderFastPatcher.isCandidateTarget(className)) {
-                return SaxBuilderFastPatcher.tryPatch(className, loader, classfileBuffer);
-            }
-            final byte[] psdPatched = PsdOptimizationTransformer.tryTransform(loader, className, classfileBuffer);
-            if (psdPatched != null) {
-                return psdPatched;
-            }
-            return null;
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return null;
-        }
+        return ROUTER.route(className, loader, classfileBuffer);
     }
 }

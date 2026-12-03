@@ -1,5 +1,6 @@
-package dev.turboism.ui.context;
+package dev.turboism.adapter.cubism.bytecode.ui;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
@@ -110,28 +111,7 @@ public final class ObjectContextMenuAppendNativeMethodTransformer implements Cla
     private byte[] transformMatched(final String className, final byte[] classfileBuffer) {
         final int[] appendPoints = {0};
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected String getCommonSuperClass(final String left, final String right) {
-                try {
-                    final Class<?> leftType = Class.forName(left.replace('/', '.'), false, expectedClassLoader);
-                    final Class<?> rightType = Class.forName(right.replace('/', '.'), false, expectedClassLoader);
-                    if (leftType.isAssignableFrom(rightType)) return left;
-                    if (rightType.isAssignableFrom(leftType)) return right;
-                    if (leftType.isInterface() || rightType.isInterface()) {
-                        return "java/lang/Object";
-                    }
-                    Class<?> current = leftType;
-                    do {
-                        current = current.getSuperclass();
-                    } while (!current.isAssignableFrom(rightType));
-                    return current.getName().replace('.', '/');
-                } catch (Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    return "java/lang/Object";
-                }
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedClassLoader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override

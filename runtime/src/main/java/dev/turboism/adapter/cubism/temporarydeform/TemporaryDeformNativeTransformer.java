@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
@@ -163,37 +164,7 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
     }
 
     private ClassWriter createHostAwareWriter(final ClassReader reader, final ClassLoader loader) {
-        return new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader;
-            }
-
-            @Override
-            protected String getCommonSuperClass(final String left, final String right) {
-                try {
-                    final Class<?> leftType = Class.forName(left.replace('/', '.'), false, loader);
-                    final Class<?> rightType = Class.forName(right.replace('/', '.'), false, loader);
-                    if (leftType.isAssignableFrom(rightType)) {
-                        return left;
-                    }
-                    if (rightType.isAssignableFrom(leftType)) {
-                        return right;
-                    }
-                    if (leftType.isInterface() || rightType.isInterface()) {
-                        return "java/lang/Object";
-                    }
-                    Class<?> current = leftType;
-                    do {
-                        current = current.getSuperclass();
-                    } while (!current.isAssignableFrom(rightType));
-                    return current.getName().replace('.', '/');
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    return "java/lang/Object";
-                }
-            }
-        };
+        return HostClassWriters.newFrameWriter(reader, loader);
     }
 
     private static MethodVisitor headProbeVisitor(final MethodVisitor delegate, final String propertyKey) {

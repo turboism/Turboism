@@ -115,12 +115,11 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
     /**
      * Resolves FPS counting targets for an admitted Cubism version.
      *
-     * <p>Every reviewed Cubism version shares the same {@code renderScene_exe} target, so this method
-     * delegates directly to {@link PerformanceProbeTargets#cubism5203()}.</p>
+     * <p>Reads the per-generation {@code renderScene} selector from {@link PerformanceProbeTargets}.</p>
      */
     static List<PerformanceProbeMethodTransformer.Target> fpsTargetsForVersion(final String cubismVersion) {
         if (ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)) {
-            return PerformanceProbeTargets.cubism5203();
+            return PerformanceProbeTargets.renderSceneTargets(cubismVersion);
         }
         throw new IllegalArgumentException("unsupported Cubism version for FPS counting: " + cubismVersion);
     }

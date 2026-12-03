@@ -9,6 +9,7 @@ import static org.objectweb.asm.Opcodes.ILOAD;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -80,11 +81,11 @@ final class ExtendedInterpolationParallelPatcher {
 
     private static byte[] patchGameMotionSet(final ClassLoader loader, final byte[] classfileBuffer) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.callsOwner(reader, BRIDGE_INTERNAL)
-                || !ModelOpenClassWriters.hasDeclaredMethod(reader, MOTION_SETUP_NAME, MOTION_SETUP_DESC)) {
+        if (HostClassWriters.callsOwner(reader, BRIDGE_INTERNAL)
+                || !HostClassWriters.hasDeclaredMethod(reader, MOTION_SETUP_NAME, MOTION_SETUP_DESC)) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
@@ -119,11 +120,11 @@ final class ExtendedInterpolationParallelPatcher {
 
     private static byte[] patchExtendedInterpolationExtension(final ClassLoader loader, final byte[] classfileBuffer) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.callsOwner(reader, BRIDGE_INTERNAL)
-                || !ModelOpenClassWriters.hasDeclaredMethod(reader, SETUP_DEFAULT_NAME, SETUP_DEFAULT_DESC)) {
+        if (HostClassWriters.callsOwner(reader, BRIDGE_INTERNAL)
+                || !HostClassWriters.hasDeclaredMethod(reader, SETUP_DEFAULT_NAME, SETUP_DEFAULT_DESC)) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
@@ -168,7 +169,7 @@ final class ExtendedInterpolationParallelPatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         reader.accept(
                 new ClassVisitor(ASM9, writer) {

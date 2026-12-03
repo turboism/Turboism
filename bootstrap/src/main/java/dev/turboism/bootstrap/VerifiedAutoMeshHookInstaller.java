@@ -1,8 +1,8 @@
 package dev.turboism.bootstrap;
 
-import dev.turboism.automesh.host.AutoMeshFunnelTransformer;
+import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshFunnelTransformer;
+import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshPanelAttachTransformer;
 import dev.turboism.automesh.host.AutoMeshHostProfile;
-import dev.turboism.automesh.host.AutoMeshPanelAttachTransformer;
 import dev.turboism.automesh.host.NativeAutoMeshBridge;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;

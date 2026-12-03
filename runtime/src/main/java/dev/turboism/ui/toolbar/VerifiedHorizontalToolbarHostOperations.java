@@ -1,5 +1,6 @@
 package dev.turboism.ui.toolbar;
 
+import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.HorizontalToolbarContribution;
@@ -114,12 +115,7 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
     }
 
     private Object kotlinUnit() {
-        try {
-            final Class<?> unit = Class.forName("kotlin.Unit", false, resolver.hostClassLoader());
-            return unit.getField("INSTANCE").get(null);
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new IllegalStateException("Kotlin Unit is unavailable for toolbar callback", failure);
-        }
+        return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "toolbar callback");
     }
 
     private JComponent jComponent(final Object widget) {

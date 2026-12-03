@@ -1,5 +1,6 @@
 package dev.turboism.ui.context;
 
+import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
@@ -346,13 +347,7 @@ public final class VerifiedObjectContextMenuNativeAccess
     }
 
     private Object kotlinUnit() {
-        try {
-            return Class.forName("kotlin.Unit", false, resolver.hostClassLoader())
-                    .getField("INSTANCE")
-                    .get(null);
-        } catch (ReflectiveOperationException | LinkageError unavailable) {
-            return null;
-        }
+        return HostKotlinInterop.kotlinUnitOrNull(resolver.hostClassLoader());
     }
 
     private static List<?> list(final Object value, final String label) {

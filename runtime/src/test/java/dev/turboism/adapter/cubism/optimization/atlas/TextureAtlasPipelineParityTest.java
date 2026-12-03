@@ -966,6 +966,7 @@ final class TextureAtlasPipelineParityTest {
                 for (final Path dir :
                         List.of(root.resolve(version), root.resolve(version).resolve("jars"))) {
                     if (!Files.isDirectory(dir)) continue;
+                    boolean added = false;
                     try (var stream = Files.list(dir)) {
                         for (final Path candidate : stream.sorted().toList()) {
                             final String name = candidate.getFileName().toString();
@@ -973,10 +974,13 @@ final class TextureAtlasPipelineParityTest {
                                     && name.endsWith(JAR_SUFFIX)
                                     && (name.startsWith("jdom") || name.startsWith("log4j"))) {
                                 urls.add(candidate.toUri().toURL());
+                                added = true;
                             }
                         }
                     }
-                    return;
+                    if (added) {
+                        return;
+                    }
                 }
             }
         }

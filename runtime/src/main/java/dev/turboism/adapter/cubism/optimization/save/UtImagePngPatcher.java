@@ -7,6 +7,7 @@ import static org.objectweb.asm.Opcodes.IFEQ;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.IRETURN;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -45,11 +46,11 @@ public final class UtImagePngPatcher {
             return null;
         }
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (SavePerfClassWriters.callsOwner(reader, BRIDGE_OWNER)
-                || !SavePerfClassWriters.hasDeclaredMethod(reader, SAVE_IMAGE_EXE_NAME, SAVE_IMAGE_EXE_DESC)) {
+        if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)
+                || !HostClassWriters.hasDeclaredMethod(reader, SAVE_IMAGE_EXE_NAME, SAVE_IMAGE_EXE_DESC)) {
             return null;
         }
-        final ClassWriter writer = SavePerfClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] modified = new boolean[1];
         reader.accept(
                 new ClassVisitor(ASM9, writer) {

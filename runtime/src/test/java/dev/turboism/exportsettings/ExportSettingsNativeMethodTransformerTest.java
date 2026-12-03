@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.bytecode.export.ExportSettingsNativeMethodTransformer;
 import dev.turboism.sdk.plugin.Registration;
 import java.lang.reflect.Method;
 import java.util.ArrayList;

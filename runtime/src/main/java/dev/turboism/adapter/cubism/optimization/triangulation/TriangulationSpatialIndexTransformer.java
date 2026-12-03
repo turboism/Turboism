@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Set;
@@ -107,12 +108,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
     }
 
     private static ClassWriter newFrameWriter() {
-        return new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected String getCommonSuperClass(final String a, final String b) {
-                return "java/lang/Object";
-            }
-        };
+        return HostClassWriters.newObjectFrameWriter(null);
     }
 
     // ------------------------------------------------------------------ TriangleList

@@ -249,6 +249,19 @@ def main() -> None:
             ),
             expected="Runtime layering violation in runtime/.../config/Fixture.java",
         ),
+        lambda: run_gradle(
+            "ui-bytecode-instrumentation-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "ui/Fixture.java",
+                    "package dev.turboism.ui;\n\n"
+                    "import org.objectweb.asm.ClassWriter;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime bytecode boundary violation in runtime/.../ui/Fixture.java",
+        ),
     ]
     with ThreadPoolExecutor(max_workers=min(len(tasks), 4)) as executor:
         for _ in executor.map(lambda fn: fn(), tasks):

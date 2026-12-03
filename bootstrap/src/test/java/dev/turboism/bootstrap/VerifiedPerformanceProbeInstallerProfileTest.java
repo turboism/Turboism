@@ -81,12 +81,7 @@ final class VerifiedPerformanceProbeInstallerProfileTest {
             }
             final var profile = VerifiedPerformanceProbeInstaller.profileForArtifact(artifact);
             assertEquals(version, profile.cubismVersion(), version);
-            assertEquals(
-                    TargetClassTable.flag("performance-probe", version, "usesModernProbeKernel")
-                            ? PerformanceProbeTargets.cubism5303()
-                            : PerformanceProbeTargets.cubism5302(),
-                    profile.targets(),
-                    version);
+            assertEquals(PerformanceProbeTargets.targetsFor(version, false), profile.targets(), version);
             assertEquals(
                     12,
                     VerifiedPerformanceProbeInstaller.profileForArtifact(artifact, "images")

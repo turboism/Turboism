@@ -1,26 +1,24 @@
-package dev.turboism.mapping.verification;
+package dev.turboism.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.Stubs;
-import dev.turboism.ui.overlay.BoundingBoxOverlayButtonHookInstaller;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /**
  * Executable coverage for {@link BoundingBoxOverlayButtonHookInstaller} close restoration,
@@ -31,6 +29,13 @@ class BoundingBoxOverlayButtonHookInstallerTest {
 
     private static final String OWNER = "fixture/BoundingBoxDrawEntity";
     private static final String OWNER_DOT = "fixture.BoundingBoxDrawEntity";
+    private static final String OFFSET = "fixture/Offset";
+    private static final String OFFSET_DOT = "fixture.Offset";
+    /** JVM access flag: the setup helper is declared {@code private}. */
+    private static final int ACCESS_PRIVATE = 0x0002;
+    /** JVM access flag: the setup helper is declared {@code final}. */
+    private static final int ACCESS_FINAL = 0x0010;
+
     private static final String UPDATE_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
     private static final String HELPER_NAME = "update$setupButton";
     private static final String HELPER_DESCRIPTOR =
@@ -42,10 +47,8 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         final byte[] original = fixtureBytes();
         final FakeInstrumentation fake = new FakeInstrumentation();
         final HostFixtureLoader loader = new HostFixtureLoader(fake, original);
-        final VerifiedMemberResolver resolver = resolver(loader);
-
         final Registration registration =
-                new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation()).install(resolver);
+                install(new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation()), loader);
         assertEquals(List.of("add"), fake.calls, "owner is initially absent");
 
         // The owner loads after installation and the initial-load path transforms it.
@@ -69,10 +72,8 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         final FakeInstrumentation fake = new FakeInstrumentation();
         final HostFixtureLoader loader = new HostFixtureLoader(fake, original);
         loader.allowOwner(true);
-        final VerifiedMemberResolver resolver = resolver(loader);
-
         final Registration registration =
-                new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation()).install(resolver);
+                install(new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation()), loader);
         assertEquals(List.of("add", "retransform"), fake.calls, "install retransforms the loaded owner");
 
         final Class<?> owner = loader.loadClass(OWNER_DOT);
@@ -87,9 +88,8 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         final byte[] original = fixtureBytes();
         final FakeInstrumentation fake = new FakeInstrumentation();
         final HostFixtureLoader loader = new HostFixtureLoader(fake, original);
-        final VerifiedMemberResolver resolver = resolver(loader);
         final Registration registration =
-                new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation()).install(resolver);
+                install(new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation()), loader);
 
         loader.allowOwner(true);
         loader.loadClass(OWNER_DOT);
@@ -107,9 +107,8 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         final byte[] original = fixtureBytes();
         final FakeInstrumentation fake = new FakeInstrumentation();
         final HostFixtureLoader loader = new HostFixtureLoader(fake, original);
-        final VerifiedMemberResolver resolver = resolver(loader);
         final Registration registration =
-                new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation()).install(resolver);
+                install(new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation()), loader);
 
         loader.allowOwner(true);
         loader.loadClass(OWNER_DOT);
@@ -122,115 +121,57 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         assertTrue(failure.getCause() instanceof IllegalStateException);
     }
 
-    private static VerifiedMemberResolver resolver(final ClassLoader loader) {
-        final StaticSelector update = StaticSelector.method(
-                "cubism.ui-bounding-box-overlay.bounding-box.update",
-                OWNER,
-                "update",
-                UPDATE_DESCRIPTOR,
-                StaticSelector.ACCESS_PUBLIC | 0x0010);
-        final StaticSelector setup = StaticSelector.staticMethod(
-                "cubism.ui-bounding-box-overlay.bounding-box.setup-button",
-                OWNER,
-                HELPER_NAME,
-                HELPER_DESCRIPTOR,
-                Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL);
-        final StaticSelector times = StaticSelector.method(
-                "cubism.ui-bounding-box-overlay.vector.times",
-                "fixture/Offset",
-                "times",
-                "(F)Lfixture/Offset;",
-                StaticSelector.ACCESS_PUBLIC | 0x0010);
-        final StaticSelector plus = StaticSelector.method(
-                "cubism.ui-bounding-box-overlay.vector.plus",
-                "fixture/Offset",
-                "plus",
-                "(Lfixture/Offset;)Lfixture/Offset;",
-                StaticSelector.ACCESS_PUBLIC | 0x0010);
-        final HostArtifactFingerprint fingerprint = new HostArtifactFingerprint("5.3.02", 1, "a".repeat(64));
-        final StaticVerificationRecord record = new StaticVerificationRecord(
-                "fixture.overlay-buttons",
-                "adapter.editor-ui.bounding-box-overlay-button",
-                List.of("cubism.editor-ui.bounding-box-overlay-button"),
-                java.util.Map.of("cubism.editor-ui.bounding-box-overlay-button", java.util.List.of("structure")),
-                "5.3.02",
-                "cubism-5.3.02",
-                fingerprint,
-                "cubism-ref/verification/fixture.json",
-                "runtime-adapter",
-                "test",
-                Instant.parse("2026-07-10T00:00:00Z"),
-                "Fail closed.",
-                List.of(update, setup, times, plus));
-        final StaticVerificationReport report = new StaticVerificationReport(
-                fingerprint,
-                fingerprint,
-                true,
-                List.of(update, setup, times, plus).stream()
-                        .map(selector -> new StaticSelectorResult(
-                                selector, StaticVerificationStatus.VERIFIED_STATIC, "verified"))
-                        .toList());
-        return new VerifiedMemberResolver(VerifiedAccessPlan.from(record, report), loader);
+    private static Registration install(
+            final BoundingBoxOverlayButtonHookInstaller installer, final ClassLoader loader) {
+        return installer.install(
+                loader,
+                StaticSelector.method(
+                        BoundingBoxOverlayButtonHookInstaller.UPDATE_ALIAS,
+                        OWNER,
+                        "update",
+                        UPDATE_DESCRIPTOR,
+                        StaticSelector.ACCESS_PUBLIC | ACCESS_FINAL),
+                StaticSelector.staticMethod(
+                        BoundingBoxOverlayButtonHookInstaller.SETUP_BUTTON_ALIAS,
+                        OWNER,
+                        HELPER_NAME,
+                        HELPER_DESCRIPTOR,
+                        ACCESS_PRIVATE | ACCESS_FINAL),
+                StaticSelector.method(
+                        BoundingBoxOverlayButtonHookInstaller.VECTOR_TIMES_ALIAS,
+                        OFFSET,
+                        "times",
+                        "(F)L" + OFFSET + ";",
+                        StaticSelector.ACCESS_PUBLIC | ACCESS_FINAL),
+                StaticSelector.method(
+                        BoundingBoxOverlayButtonHookInstaller.VECTOR_PLUS_ALIAS,
+                        OFFSET,
+                        "plus",
+                        "(L" + OFFSET + ";)L" + OFFSET + ";",
+                        StaticSelector.ACCESS_PUBLIC | ACCESS_FINAL));
     }
 
-    /** Exact-owner fixture: three native setup-helper calls in a straight-line update. */
+    /** Reads the compiled exact-owner fixture bytes, so no test-side bytecode writer is needed. */
     private static byte[] fixtureBytes() {
-        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, OWNER, null, "java/lang/Object", null);
-
-        final MethodVisitor update =
-                writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "update", UPDATE_DESCRIPTOR, null, null);
-        update.visitCode();
-        for (int call = 0; call < 3; call++) {
-            for (int argument = 0; argument < 6; argument++) {
-                update.visitInsn(Opcodes.ACONST_NULL);
-            }
-            update.visitMethodInsn(Opcodes.INVOKESTATIC, OWNER, HELPER_NAME, HELPER_DESCRIPTOR, false);
-        }
-        update.visitInsn(Opcodes.RETURN);
-        update.visitMaxs(0, 0);
-        update.visitEnd();
-
-        final MethodVisitor helper = writer.visitMethod(
-                Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
-                HELPER_NAME,
-                HELPER_DESCRIPTOR,
-                null,
-                null);
-        helper.visitCode();
-        helper.visitInsn(Opcodes.RETURN);
-        helper.visitMaxs(0, 0);
-        helper.visitEnd();
-        writer.visitEnd();
-        return writer.toByteArray();
+        return fixtureClassBytes(OWNER);
     }
 
-    /** Minimal vector fixture referenced by the augmentation's offset arithmetic. */
+    /** Reads the compiled offset fixture bytes the augmentation resolves its selectors against. */
     private static byte[] offsetBytes() {
-        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Offset", null, "java/lang/Object", null);
-        final MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
-        constructor.visitCode();
-        constructor.visitVarInsn(Opcodes.ALOAD, 0);
-        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
-        constructor.visitInsn(Opcodes.RETURN);
-        constructor.visitMaxs(0, 0);
-        constructor.visitEnd();
-        for (String method : new String[] {"times", "plus"}) {
-            final MethodVisitor visitor = writer.visitMethod(
-                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
-                    method,
-                    method.equals("times") ? "(F)Lfixture/Offset;" : "(Lfixture/Offset;)Lfixture/Offset;",
-                    null,
-                    null);
-            visitor.visitCode();
-            visitor.visitVarInsn(Opcodes.ALOAD, 0);
-            visitor.visitInsn(Opcodes.ARETURN);
-            visitor.visitMaxs(0, 0);
-            visitor.visitEnd();
+        return fixtureClassBytes(OFFSET);
+    }
+
+    private static byte[] fixtureClassBytes(final String internalName) {
+        final String resource = internalName + ".class";
+        try (InputStream stream =
+                BoundingBoxOverlayButtonHookInstallerTest.class.getClassLoader().getResourceAsStream(resource)) {
+            if (stream == null) {
+                throw new IllegalStateException("fixture class is missing from the test classpath: " + resource);
+            }
+            return stream.readAllBytes();
+        } catch (IOException failure) {
+            throw new IllegalStateException("fixture class could not be read: " + resource, failure);
         }
-        writer.visitEnd();
-        return writer.toByteArray();
     }
 
     /**
@@ -351,7 +292,7 @@ class BoundingBoxOverlayButtonHookInstallerTest {
                     fake.currentBytes.put(defined, transformed);
                     return defined;
                 }
-                if ("fixture.Offset".equals(name)) {
+                if (OFFSET_DOT.equals(name)) {
                     final Class<?> defined = defineClass(name, offsetBytes(), 0, offsetBytes().length);
                     return defined;
                 }

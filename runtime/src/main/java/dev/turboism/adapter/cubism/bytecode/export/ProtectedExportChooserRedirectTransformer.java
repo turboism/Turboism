@@ -1,5 +1,7 @@
-package dev.turboism.exportsettings;
+package dev.turboism.adapter.cubism.bytecode.export;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -27,7 +29,7 @@ import org.objectweb.asm.Opcodes;
  * </ul>
  *
  * <p>The injected sequence is pure stack manipulation (no new locals): it reads the
- * {@link NativeExportSettingsDialogBridge#REDIRECT_KEY} callback from {@link System}
+ * {@link CubismExportHostProfile#CHOOSER_REDIRECT_KEY} callback from {@link System}
  * properties, substitutes its result for the picked file, treats a {@code null} result
  * exactly like a dismissed chooser, and produces {@code null} on any callback failure so
  * a broken redirect can never write to the user's real destination. With no callback
@@ -90,12 +92,7 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
         final boolean[] moc3Shape = {false};
         final boolean[] gatedShape = {false};
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
@@ -152,7 +149,7 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
         public void visitLdcInsn(final Object value) {
             // Only an LDC already present in the original bytes (a previous transform)
             // marks the class as redirected; our own emission is guarded.
-            if (!emitting && NativeExportSettingsDialogBridge.REDIRECT_KEY.equals(value)) {
+            if (!emitting && CubismExportHostProfile.CHOOSER_REDIRECT_KEY.equals(value)) {
                 sawMarker = true;
                 markerFound[0] = true;
             }
@@ -214,7 +211,7 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
                 super.visitLabel(tryStart);
                 super.visitMethodInsn(
                         Opcodes.INVOKESTATIC, "java/lang/System", "getProperties", "()Ljava/util/Properties;", false);
-                super.visitLdcInsn(NativeExportSettingsDialogBridge.REDIRECT_KEY);
+                super.visitLdcInsn(CubismExportHostProfile.CHOOSER_REDIRECT_KEY);
                 super.visitMethodInsn(
                         Opcodes.INVOKEVIRTUAL,
                         "java/util/Properties",

@@ -1,5 +1,7 @@
-package dev.turboism.exportsettings;
+package dev.turboism.adapter.cubism.bytecode.export;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -12,11 +14,13 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Exact-owner transformer for the embedded-model Export Settings dialog on the reviewed
- * Cubism builds (5.2.03, 5.3.02, 5.3.03).
+ * Exact-owner transformer for the embedded-model Export Settings dialog of a reviewed host.
  *
- * <p>Transforms exactly {@code com/live2d/cubism/doc/model/exporter/e} at two bounded
- * sites:</p>
+ * <p>The reviewed {@code export-settings} target-class table and host profile select the owner,
+ * the attach site, the gate site and the window field for one admitted build, so this class
+ * declares no version range of its own.</p>
+ *
+ * <p>Transforms the selected owner at two bounded sites:</p>
  *
  * <ul>
  *   <li><b>content attach</b> — at the single {@code RETURN} of the private content
@@ -32,7 +36,7 @@ import org.objectweb.asm.Opcodes;
  * <p>The injected instructions reference only bootstrap/JDK-visible APIs
  * ({@code java/lang/System}, {@code java/util/Properties}, {@code java/util/function/*},
  * {@code java/lang/Boolean}, {@code javax/swing/JDialog}, {@code java/awt/Container})
- * plus the exact verified host members ({@code e.c} and {@code y.e}); no
+ * plus the exact verified host members of the selected owner; no
  * SDK/runtime/ASM type ever appears in transformed bytecode.</p>
  *
  * <p>Cardinality is exact and fail-closed: the content builder must contain exactly one
@@ -94,12 +98,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
         final boolean[] attachShape = {false};
         final boolean[] gateShape = {false};
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
@@ -149,7 +148,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             // The marker is the bridge property key; only an LDC present in the original
             // class bytes (a previous transformation) counts. The emitting guard keeps the
             // transformer's own emission from poisoning the marker detection of this pass.
-            if (!emitting && NativeExportSettingsDialogBridge.ATTACH_KEY.equals(value)) {
+            if (!emitting && CubismExportHostProfile.DIALOG_ATTACH_KEY.equals(value)) {
                 sawMarker = true;
                 markerFound[0] = true;
             }
@@ -189,7 +188,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             try {
                 super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
                 super.visitLabel(tryStart);
-                emitPropertyLookup(this, NativeExportSettingsDialogBridge.ATTACH_KEY);
+                emitPropertyLookup(this, CubismExportHostProfile.DIALOG_ATTACH_KEY);
             } finally {
                 emitting = false;
             }
@@ -247,8 +246,8 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             // Same marker discipline as the attach site: only an LDC present in the
             // original class bytes counts; the transformer's own emission is guarded.
             if (!emitting
-                    && (NativeExportSettingsDialogBridge.CANCEL_KEY.equals(value)
-                            || NativeExportSettingsDialogBridge.DECIDE_KEY.equals(value))) {
+                    && (CubismExportHostProfile.DIALOG_CANCEL_KEY.equals(value)
+                            || CubismExportHostProfile.DIALOG_DECIDE_KEY.equals(value))) {
                 sawMarker = true;
                 markerFound[0] = true;
                 super.visitLdcInsn(value);
@@ -474,7 +473,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             try {
                 super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
                 super.visitLabel(tryStart);
-                emitPropertyLookup(this, NativeExportSettingsDialogBridge.CANCEL_KEY);
+                emitPropertyLookup(this, CubismExportHostProfile.DIALOG_CANCEL_KEY);
                 super.visitJumpInsn(Opcodes.IFNULL, noBridge);
                 super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Consumer");
                 super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -513,7 +512,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             try {
                 super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
                 super.visitLabel(tryStart);
-                emitPropertyLookup(this, NativeExportSettingsDialogBridge.DECIDE_KEY);
+                emitPropertyLookup(this, CubismExportHostProfile.DIALOG_DECIDE_KEY);
                 super.visitJumpInsn(Opcodes.IFNULL, noBridge);
                 super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Function");
                 super.visitVarInsn(Opcodes.ALOAD, 0);

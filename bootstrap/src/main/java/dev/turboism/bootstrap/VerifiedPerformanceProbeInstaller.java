@@ -44,8 +44,14 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     /** Table flag stating the timing probe instruments the generation at all. */
     private static final String PROBE_SUPPORTED_FLAG = "probeSupported";
 
-    /** Table flag stating the generation carries the modern probe kernel. */
-    private static final String MODERN_PROBE_KERNEL_FLAG = "usesModernProbeKernel";
+    /** Scenario name admitting the opt-in image-pipeline diagnostics. */
+    private static final String IMAGE_SCENARIO = "images";
+
+    /** Scenario name admitting the render timing subset. */
+    private static final String CAMERA_SCENARIO = "camera";
+
+    /** Scenario name admitting the render and edit timing subset. */
+    private static final String EDIT_SCENARIO = "edit";
 
     /** Reviewed generations as the table declares them, oldest first. */
     private static final Set<String> PROBE_GENERATIONS =
@@ -182,24 +188,21 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
      * inheriting a stale roster from an inlined version range.</p>
      */
     private static ProbeProfile profileForVersion(final String cubismVersion, final String scenario) {
-        if ("images".equals(scenario)) {
+        if (IMAGE_SCENARIO.equals(scenario)) {
             if (!probeSupported(cubismVersion)) {
                 throw new IllegalArgumentException(
                         "image performance diagnostics require a reviewed Cubism 5.3.x version");
             }
-            return new ProbeProfile(cubismVersion, PerformanceProbeTargets.cubism5302Images());
+            return new ProbeProfile(cubismVersion, PerformanceProbeTargets.targetsFor(cubismVersion, true));
         }
-        if (!"camera".equals(scenario) && !"edit".equals(scenario)) {
+        if (!CAMERA_SCENARIO.equals(scenario) && !EDIT_SCENARIO.equals(scenario)) {
             throw new IllegalArgumentException("unsupported performance probe scenario");
         }
         if (!probeSupported(cubismVersion)) {
             throw new IllegalArgumentException(
                     "unsupported declared Cubism version for performance probe: " + cubismVersion);
         }
-        if (TargetClassTable.flag(PROBE_TABLE, cubismVersion, MODERN_PROBE_KERNEL_FLAG)) {
-            return new ProbeProfile(cubismVersion, PerformanceProbeTargets.cubism5303());
-        }
-        return new ProbeProfile(cubismVersion, PerformanceProbeTargets.cubism5302());
+        return new ProbeProfile(cubismVersion, PerformanceProbeTargets.targetsFor(cubismVersion, false));
     }
 
     /**
@@ -398,7 +401,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     }
 
     private long metricMask(final String scenario) {
-        if (scenario.equals("images")) {
+        if (scenario.equals(IMAGE_SCENARIO)) {
             long mask = 0;
             for (PerformanceProbeMethodTransformer.Target target : targets)
                 mask |= target.metric().mask();
@@ -409,7 +412,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                 | PerformanceProbeMetric.RENDER_SYSTEM.mask()
                 | PerformanceProbeMetric.SCENE_TRAVERSAL.mask()
                 | PerformanceProbeMetric.RENDERER_DISPATCH.mask();
-        if (scenario.equals("edit")) {
+        if (scenario.equals(EDIT_SCENARIO)) {
             mask |= PerformanceProbeMetric.UPDATE_MODEL_INSTANCES.mask()
                     | PerformanceProbeMetric.REINIT_MODEL_INSTANCE_EXE.mask();
         }
