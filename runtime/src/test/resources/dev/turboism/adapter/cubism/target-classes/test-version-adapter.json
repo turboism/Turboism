@@ -1,0 +1,13 @@
+{
+  "default": [
+    "com/example/AdapterHost"
+  ],
+  "values": {
+    "default": {
+      "hostName": "com/example/AdapterHost",
+      "enabledFlag": "true",
+      "disabledFlag": "false",
+      "mistypedFlag": "yes"
+    }
+  }
+}

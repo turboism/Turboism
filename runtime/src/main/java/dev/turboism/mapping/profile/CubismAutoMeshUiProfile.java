@@ -38,6 +38,27 @@ public final class CubismAutoMeshUiProfile {
     /** Table value naming the inspector event the modeling popup consumes. */
     private static final String INSPECTOR_EVENT_TYPE_ID = "inspectorEventType";
 
+    /** Table value naming the field of {@link #GROW_TYPE} that always expands its widget. */
+    private static final String GROW_WEIGHT_FIELD_ID = "growWeightField";
+
+    /** Table value naming the field of {@link #ALIGNMENT_TYPE} that aligns text to the trailing edge. */
+    private static final String TRAILING_ALIGNMENT_FIELD_ID = "trailingAlignmentField";
+
+    /** Table value naming the optional item-list getter of {@link #POPUP_MENU_TYPE}. */
+    private static final String POPUP_ITEMS_METHOD_ID = "popupItemsMethod";
+
+    /** Table value naming the host widget margin setter the row calls. */
+    private static final String MARGIN_METHOD_ID = "marginMethod";
+
+    /** Table value naming the Kotlin single-argument function type the host callbacks implement. */
+    private static final String FUNCTION1_TYPE_ID = "function1Type";
+
+    /** Table value naming the Kotlin Unit type a void host callback returns. */
+    private static final String UNIT_TYPE_ID = "unitType";
+
+    /** Table value naming the Kotlin synthetic-constructor marker the host constructors declare. */
+    private static final String DEFAULT_MARKER_TYPE_ID = "defaultConstructorMarkerType";
+
     public static final String LABEL_TYPE = "com.live2d.ui.control.CLabel";
     public static final String COMBO_TYPE = "com.live2d.ui.control.CComboBox";
     public static final String BUTTON_TYPE = "com.live2d.ui.control.CButton";
@@ -92,4 +113,31 @@ public final class CubismAutoMeshUiProfile {
     /** Inspector event type the modeling popup's live-update entry consumes. */
     public static final String INSPECTOR_EVENT_TYPE =
             ReviewedResourceTable.baselineValue(TABLE, INSPECTOR_EVENT_TYPE_ID);
+
+    /** Field of {@link #GROW_TYPE} that always expands its widget. */
+    public static final String GROW_WEIGHT_FIELD = ReviewedResourceTable.baselineValue(TABLE, GROW_WEIGHT_FIELD_ID);
+
+    /** Field of {@link #ALIGNMENT_TYPE} that aligns text to the trailing edge, which is right in LTR. */
+    public static final String TRAILING_ALIGNMENT_FIELD =
+            ReviewedResourceTable.baselineValue(TABLE, TRAILING_ALIGNMENT_FIELD_ID);
+
+    /**
+     * The popup item-list getter of {@link #POPUP_MENU_TYPE}.
+     *
+     * <p>The host publishes no stable name for the items of a button menu, so the reviewed builds
+     * pin this obfuscated one. The read is optional: a refused lookup falls back to the bundle text.</p>
+     */
+    public static final String POPUP_ITEMS_METHOD = ReviewedResourceTable.baselineValue(TABLE, POPUP_ITEMS_METHOD_ID);
+
+    /** Host widget margin setter the selector row calls with a pixel count. */
+    public static final String MARGIN_METHOD = ReviewedResourceTable.baselineValue(TABLE, MARGIN_METHOD_ID);
+
+    /** Kotlin single-argument function type the host widget callbacks implement. */
+    public static final String FUNCTION1_TYPE = ReviewedResourceTable.baselineValue(TABLE, FUNCTION1_TYPE_ID);
+
+    /** Kotlin Unit type the host returns from a void interop callback. */
+    public static final String UNIT_TYPE = ReviewedResourceTable.baselineValue(TABLE, UNIT_TYPE_ID);
+
+    /** Kotlin synthetic-constructor marker the host constructors declare as their last parameter. */
+    public static final String DEFAULT_MARKER_TYPE = ReviewedResourceTable.baselineValue(TABLE, DEFAULT_MARKER_TYPE_ID);
 }

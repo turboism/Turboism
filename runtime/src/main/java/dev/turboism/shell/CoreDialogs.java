@@ -1,5 +1,6 @@
 package dev.turboism.shell;
 
+import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Frame;
@@ -109,9 +110,8 @@ final class CoreDialogs {
 
     private static Frame owner() {
         for (Frame frame : Frame.getFrames()) {
-            if (frame.isVisible()
-                    && frame.getTitle() != null
-                    && frame.getTitle().contains("Live2D Cubism Editor")) return frame;
+            if (frame.isVisible() && CubismEditorReleaseDetector.matchesHostProductTitle(frame.getTitle()))
+                return frame;
         }
         for (Frame frame : Frame.getFrames()) if (frame.isVisible()) return frame;
         return null;

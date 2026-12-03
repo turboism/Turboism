@@ -1,14 +1,51 @@
 package dev.turboism.mapping.profile;
 
-/** Preserves existing host contracts without expanding selector admission. */
+import dev.turboism.mapping.verification.ReviewedResourceTable;
+
+/**
+ * Host palette anchors the palette filters and the parameter menu match at runtime.
+ *
+ * <p>The anchors are host facts, not plugin vocabulary, so they live in the reviewed
+ * {@code palette-host} table and this profile publishes them. The table declares one block for
+ * every reviewed generation, so a newly reviewed release inherits the same anchors without a Java
+ * edit. The palette filters keep the original constant names, so no downstream call site changes.</p>
+ */
 public final class CubismPaletteHostProfile {
     private CubismPaletteHostProfile() {}
 
-    public static final String FRAME_PREFIX = "com.live2d.ui.window.CFrame";
-    public static final String DEFORMER_TABLE_PREFIX = "com.live2d.cubism.view.palette.deformer.CDeformerTreeTable";
-    public static final String SCENE_LISTENER_CLASS = "com.live2d.cubism.view.palette.scene.m";
-    public static final String PARAMETER_FOLDER_CLASS = "com.live2d.ui.swingImpl.n";
-    public static final String PARAMETER_ROW_CLASS = "com.live2d.ui.swingImpl.p";
-    public static final String DEFORMER_NODE_CLASS = "com.live2d.ui.treeTable.c";
-    public static final String PARAMETER_MENU_DESCRIPTOR = "()Lcom/live2d/ui/menu/k;";
+    /** Reviewed table that states the palette host anchors. */
+    private static final String TABLE = "palette-host";
+
+    /** Table value naming the frame class prefix every Editor palette window carries. */
+    private static final String FRAME_PREFIX_ID = "framePrefix";
+
+    /** Table value naming the deformer palette tree-table class prefix. */
+    private static final String DEFORMER_TABLE_PREFIX_ID = "deformerTablePrefix";
+
+    /** Table value naming the scene palette listener class. */
+    private static final String SCENE_LISTENER_CLASS_ID = "sceneListenerClass";
+
+    /** Table value naming the parameter palette folder row class. */
+    private static final String PARAMETER_FOLDER_CLASS_ID = "parameterFolderClass";
+
+    /** Table value naming the parameter palette value row class. */
+    private static final String PARAMETER_ROW_CLASS_ID = "parameterRowClass";
+
+    /** Table value naming the deformer palette tree node class. */
+    private static final String DEFORMER_NODE_CLASS_ID = "deformerNodeClass";
+
+    /** Table value naming the method descriptor of the parameter row context menu. */
+    private static final String PARAMETER_MENU_DESCRIPTOR_ID = "parameterMenuDescriptor";
+
+    public static final String FRAME_PREFIX = ReviewedResourceTable.baselineValue(TABLE, FRAME_PREFIX_ID);
+    public static final String DEFORMER_TABLE_PREFIX =
+            ReviewedResourceTable.baselineValue(TABLE, DEFORMER_TABLE_PREFIX_ID);
+    public static final String SCENE_LISTENER_CLASS =
+            ReviewedResourceTable.baselineValue(TABLE, SCENE_LISTENER_CLASS_ID);
+    public static final String PARAMETER_FOLDER_CLASS =
+            ReviewedResourceTable.baselineValue(TABLE, PARAMETER_FOLDER_CLASS_ID);
+    public static final String PARAMETER_ROW_CLASS = ReviewedResourceTable.baselineValue(TABLE, PARAMETER_ROW_CLASS_ID);
+    public static final String DEFORMER_NODE_CLASS = ReviewedResourceTable.baselineValue(TABLE, DEFORMER_NODE_CLASS_ID);
+    public static final String PARAMETER_MENU_DESCRIPTOR =
+            ReviewedResourceTable.baselineValue(TABLE, PARAMETER_MENU_DESCRIPTOR_ID);
 }

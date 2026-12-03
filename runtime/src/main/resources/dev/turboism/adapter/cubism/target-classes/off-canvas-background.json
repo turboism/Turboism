@@ -1,128 +1,282 @@
 {
   "default": [
-    "com/live2d/cubism/view/context/bT$a"
+    "com/live2d/cubism/view/gl/SGFramework/h$d",
+    "com/live2d/cubism/CEAppCtrl",
+    "com/live2d/cubism/pack/CECompletePack",
+    "com/live2d/cubism/view/context/CEViewContext",
+    "com/live2d/cubism/view/context/bT$a",
+    "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+    "com/live2d/graphics3d/component/GMeshRenderer",
+    "com/live2d/graphics3d/component/AGRenderer",
+    "com/live2d/graphics3d/material/GMaterial",
+    "com/live2d/type/CColor",
+    "com/live2d/cubism/CEUpdateManager"
   ],
   "overrides": {
     "5.0.00": [
-      "com/live2d/cubism/view/context/bG$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bG$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.0.01": [
-      "com/live2d/cubism/view/context/bG$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bG$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.0.02": [
-      "com/live2d/cubism/view/context/bG$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bG$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.0.03": [
-      "com/live2d/cubism/view/context/bG$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bG$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.0.04": [
-      "com/live2d/cubism/view/context/bG$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bG$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.0.05": [
-      "com/live2d/cubism/view/context/bG$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bG$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.0.06": [
-      "com/live2d/cubism/view/context/bG$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bG$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.1.00": [
-      "com/live2d/cubism/view/context/bJ$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bJ$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.1.01": [
-      "com/live2d/cubism/view/context/bJ$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bJ$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.1.02": [
-      "com/live2d/cubism/view/context/bJ$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bJ$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.1.03": [
-      "com/live2d/cubism/view/context/bJ$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bJ$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.2.00": [
-      "com/live2d/cubism/view/context/bO$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bO$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.2.01": [
-      "com/live2d/cubism/view/context/bO$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bO$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.2.02": [
-      "com/live2d/cubism/view/context/bO$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bO$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.2.03": [
-      "com/live2d/cubism/view/context/bR$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bR$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.3.00": [
-      "com/live2d/cubism/view/context/bR$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bR$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.3.01": [
-      "com/live2d/cubism/view/context/bR$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bR$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.3.02": [
-      "com/live2d/cubism/view/context/bR$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bR$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ],
     "5.3.03": [
-      "com/live2d/cubism/view/context/bS$a"
+      "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "com/live2d/cubism/CEAppCtrl",
+      "com/live2d/cubism/pack/CECompletePack",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/view/context/bS$a",
+      "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "com/live2d/graphics3d/component/GMeshRenderer",
+      "com/live2d/graphics3d/component/AGRenderer",
+      "com/live2d/graphics3d/material/GMaterial",
+      "com/live2d/type/CColor",
+      "com/live2d/cubism/CEUpdateManager"
     ]
   },
   "values": {
     "default": {
-      "appearanceOwner": "bT"
-    },
-    "overrides": {
-      "5.0.00": {
-        "appearanceOwner": "bG"
-      },
-      "5.0.01": {
-        "appearanceOwner": "bG"
-      },
-      "5.0.02": {
-        "appearanceOwner": "bG"
-      },
-      "5.0.03": {
-        "appearanceOwner": "bG"
-      },
-      "5.0.04": {
-        "appearanceOwner": "bG"
-      },
-      "5.0.05": {
-        "appearanceOwner": "bG"
-      },
-      "5.0.06": {
-        "appearanceOwner": "bG"
-      },
-      "5.1.00": {
-        "appearanceOwner": "bJ"
-      },
-      "5.1.01": {
-        "appearanceOwner": "bJ"
-      },
-      "5.1.02": {
-        "appearanceOwner": "bJ"
-      },
-      "5.1.03": {
-        "appearanceOwner": "bJ"
-      },
-      "5.2.00": {
-        "appearanceOwner": "bO"
-      },
-      "5.2.01": {
-        "appearanceOwner": "bO"
-      },
-      "5.2.02": {
-        "appearanceOwner": "bO"
-      },
-      "5.2.03": {
-        "appearanceOwner": "bR"
-      },
-      "5.3.00": {
-        "appearanceOwner": "bR"
-      },
-      "5.3.01": {
-        "appearanceOwner": "bR"
-      },
-      "5.3.02": {
-        "appearanceOwner": "bR"
-      },
-      "5.3.03": {
-        "appearanceOwner": "bS"
-      }
+      "colorsHolder": "com/live2d/cubism/view/gl/SGFramework/h$d",
+      "appController": "com/live2d/cubism/CEAppCtrl",
+      "completePack": "com/live2d/cubism/pack/CECompletePack",
+      "viewContext": "com/live2d/cubism/view/context/CEViewContext",
+      "appearanceSettingsPackage": "com/live2d/cubism/view/context/",
+      "appearanceSettingsSuffix": "$a",
+      "meshEntity": "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+      "meshRenderer": "com/live2d/graphics3d/component/GMeshRenderer",
+      "rendererBase": "com/live2d/graphics3d/component/AGRenderer",
+      "material": "com/live2d/graphics3d/material/GMaterial",
+      "nativeColor": "com/live2d/type/CColor",
+      "updateManager": "com/live2d/cubism/CEUpdateManager",
+      "lazyColorField": "d",
+      "backgroundPanelMethod": "f"
     }
   }
 }

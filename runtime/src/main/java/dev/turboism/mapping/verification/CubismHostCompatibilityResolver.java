@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.compatibility.policy.CubismVersion;
 import dev.turboism.compatibility.policy.ReviewedCubismReleases;
 import dev.turboism.mapping.verification.selector.CubismSliceCatalog;
 import java.io.IOException;
@@ -437,28 +438,19 @@ public final class CubismHostCompatibilityResolver {
             final String sliceId, final CubismHostIdentity identity) {
         final List<CubismSliceCatalog.Candidate> candidates = new ArrayList<>(CubismSliceCatalog.candidates(sliceId));
         final int major = identity.majorVersion();
-        candidates.removeIf(candidate -> majorOf(candidate.cubismVersion()) != major);
-        candidates.sort(Comparator.comparing((CubismSliceCatalog.Candidate c) ->
-                        !majorMinorOf(c.cubismVersion()).equals(identity.majorMinorVersion()))
-                .thenComparing(c -> !c.cubismVersion().equals(identity.version()))
-                .thenComparing(CubismSliceCatalog.Candidate::cubismVersion, Comparator.reverseOrder()));
+        candidates.removeIf(candidate -> !declaresMajor(candidate.cubismVersion(), major));
+        candidates.sort(
+                Comparator.comparing((CubismSliceCatalog.Candidate c) -> !identity.sharesMinorLine(c.cubismVersion()))
+                        .thenComparing(c -> !c.cubismVersion().equals(identity.version()))
+                        .thenComparing(CubismSliceCatalog.Candidate::cubismVersion, Comparator.reverseOrder()));
         return List.copyOf(candidates);
     }
 
-    private static int majorOf(final String version) {
-        final int dot = version.indexOf('.');
-        try {
-            return Integer.parseInt(dot < 0 ? version : version.substring(0, dot));
-        } catch (NumberFormatException failure) {
-            return -1;
-        }
-    }
-
-    private static String majorMinorOf(final String version) {
-        final int first = version.indexOf('.');
-        if (first < 0) return version;
-        final int second = version.indexOf('.', first + 1);
-        return second < 0 ? version : version.substring(0, second);
+    /** A malformed candidate version never matches, so it can never be admitted by accident. */
+    private static boolean declaresMajor(final String cubismVersion, final int major) {
+        return CubismVersion.tryParse(cubismVersion)
+                .map(version -> version.major() == major)
+                .orElse(false);
     }
 
     private static CandidateOutcome tryCandidate(
@@ -568,7 +560,7 @@ public final class CubismHostCompatibilityResolver {
 
     /** Ordering shared with candidate probing: closest to the declared version first. */
     private static Comparator<String> candidacyOrder(final CubismHostIdentity identity) {
-        return Comparator.comparing((String version) -> !majorMinorOf(version).equals(identity.majorMinorVersion()))
+        return Comparator.comparing((String version) -> !identity.sharesMinorLine(version))
                 .thenComparing(version -> !version.equals(identity.version()))
                 .thenComparing(Comparator.reverseOrder());
     }

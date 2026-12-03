@@ -1,5 +1,6 @@
 package dev.turboism.ui.menu;
 
+import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
@@ -169,12 +170,7 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
     }
 
     private Object kotlinUnit() {
-        try {
-            final Class<?> unit = Class.forName("kotlin.Unit", false, resolver.hostClassLoader());
-            return unit.getField("INSTANCE").get(null);
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new IllegalStateException("Kotlin Unit is unavailable for top-menu callback", failure);
-        }
+        return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "top-menu callback");
     }
 
     private static String submenuId(final String menuId, final List<String> path) {

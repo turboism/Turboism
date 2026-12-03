@@ -1,5 +1,6 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -1105,12 +1106,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     }
 
     private Object kotlinUnit() {
-        try {
-            final Class<?> unit = Class.forName("kotlin.Unit", false, resolver.hostClassLoader());
-            return unit.getField("INSTANCE").get(null);
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new IllegalStateException("Kotlin Unit is unavailable for Window-menu callback", failure);
-        }
+        return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "Window-menu callback");
     }
 
     private NativeDock resolveDock() {

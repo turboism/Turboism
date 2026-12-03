@@ -1,0 +1,15 @@
+{
+  "default": [
+    "com/live2d/cubism/CEAppCtrl",
+    "com/live2d/cubism/h"
+  ],
+  "values": {
+    "default": {
+      "declarationClassResource": "com/live2d/cubism/h.class",
+      "entryClassResource": "com/live2d/cubism/CEAppCtrl.class",
+      "entryBinaryClass": "com.live2d.cubism.CEAppCtrl",
+      "topPackagePrefix": "com/live2d/cubism/",
+      "productMarker": "Cubism Editor"
+    }
+  }
+}

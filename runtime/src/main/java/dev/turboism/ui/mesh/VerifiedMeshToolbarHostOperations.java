@@ -1,5 +1,6 @@
 package dev.turboism.ui.mesh;
 
+import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -727,12 +728,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     }
 
     private Object kotlinUnit() {
-        try {
-            final Class<?> unit = Class.forName("kotlin.Unit", false, resolver.hostClassLoader());
-            return unit.getField("INSTANCE").get(null);
-        } catch (ReflectiveOperationException | LinkageError exception) {
-            throw new IllegalStateException("Kotlin Unit is unavailable for mesh-toolbar callback", exception);
-        }
+        return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "mesh-toolbar callback");
     }
 
     private void refresh(final Object container) {

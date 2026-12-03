@@ -1,5 +1,6 @@
 package dev.turboism.ui.toolbar;
 
+import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
@@ -448,12 +449,7 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
     }
 
     private Object kotlinUnit() {
-        try {
-            final Class<?> unit = Class.forName("kotlin.Unit", false, resolver.hostClassLoader());
-            return unit.getField("INSTANCE").get(null);
-        } catch (ReflectiveOperationException | LinkageError exception) {
-            throw new IllegalStateException("Kotlin Unit is unavailable for toolbar callback", exception);
-        }
+        return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "toolbar callback");
     }
 
     private void refresh(final Object container) {

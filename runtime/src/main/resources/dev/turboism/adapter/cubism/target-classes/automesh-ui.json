@@ -13,7 +13,14 @@
       "alignmentType": "com.live2d.ui.a.a",
       "eventType": "com.live2d.ui.event.z",
       "eventDirectUpdateField": "d",
-      "inspectorEventType": "com.live2d.inspector.e"
+      "inspectorEventType": "com.live2d.inspector.e",
+      "growWeightField": "a",
+      "trailingAlignmentField": "f",
+      "popupItemsMethod": "d",
+      "marginMethod": "setMarginInt",
+      "function1Type": "kotlin.jvm.functions.Function1",
+      "unitType": "kotlin.Unit",
+      "defaultConstructorMarkerType": "kotlin.jvm.internal.DefaultConstructorMarker"
     }
   }
 }

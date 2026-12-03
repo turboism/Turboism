@@ -60,8 +60,8 @@ public final class AutoMeshSelectorRow {
     private static final String SPACER_TYPE = CubismAutoMeshUiProfile.SPACER_TYPE;
     private static final String CONTAINER_TYPE = CubismAutoMeshUiProfile.CONTAINER_TYPE;
     private static final String WIDGET_TYPE = CubismAutoMeshUiProfile.WIDGET_TYPE;
-    private static final String FUNCTION1_TYPE = "kotlin.jvm.functions.Function1";
-    private static final String UNIT_TYPE = "kotlin.Unit";
+    private static final String FUNCTION1_TYPE = CubismAutoMeshUiProfile.FUNCTION1_TYPE;
+    private static final String UNIT_TYPE = CubismAutoMeshUiProfile.UNIT_TYPE;
     private static final String UNIT_INSTANCE_FIELD = "INSTANCE";
     private static final String CONSTRUCTOR_NAME = "<init>";
     private static final String INVOKE_METHOD = "invoke";
@@ -80,7 +80,7 @@ public final class AutoMeshSelectorRow {
     private static final String GET_MODEL = "getModel";
     private static final String SET_MODEL = "setModel";
     private static final String UPDATE_POPUP_WIDTH = "updatePopupWidth";
-    private static final String MARGIN_METHOD = "setMarginInt";
+    private static final String MARGIN_METHOD = CubismAutoMeshUiProfile.MARGIN_METHOD;
     private static final int ROW_MARGIN = 6;
     private static final int SPACER_WIDTH = 4;
     private static final int SPACER_HEIGHT = 0;
@@ -118,21 +118,13 @@ public final class AutoMeshSelectorRow {
     private static final String INSETS_TYPE = CubismAutoMeshUiProfile.INSETS_TYPE;
     private static final String GROW_TYPE = CubismAutoMeshUiProfile.GROW_TYPE;
     private static final String ALIGNMENT_TYPE = CubismAutoMeshUiProfile.ALIGNMENT_TYPE;
-    private static final String DEFAULT_MARKER_TYPE = "kotlin.jvm.internal.DefaultConstructorMarker";
+    private static final String DEFAULT_MARKER_TYPE = CubismAutoMeshUiProfile.DEFAULT_MARKER_TYPE;
 
-    /** Field of {@link #GROW_TYPE} that always expands its widget. */
-    private static final String GROW_WEIGHT_FIELD = "a";
+    private static final String GROW_WEIGHT_FIELD = CubismAutoMeshUiProfile.GROW_WEIGHT_FIELD;
 
-    /** Field of {@link #ALIGNMENT_TYPE} that aligns text to the trailing edge, which is right in LTR. */
-    private static final String TRAILING_ALIGNMENT_FIELD = "f";
+    private static final String TRAILING_ALIGNMENT_FIELD = CubismAutoMeshUiProfile.TRAILING_ALIGNMENT_FIELD;
 
-    /**
-     * The popup item-list getter of {@link #POPUP_MENU_TYPE}.
-     *
-     * <p>The host publishes no stable name for the items of a button menu, so the reviewed builds
-     * pin this obfuscated one. The read is optional: a refused lookup falls back to the bundle text.
-     */
-    private static final String POPUP_ITEMS_METHOD = "d";
+    private static final String POPUP_ITEMS_METHOD = CubismAutoMeshUiProfile.POPUP_ITEMS_METHOD;
 
     private static final String HOST_CHILDREN = "getChildren";
     private static final String REMOVE_ALL = "removeAll";

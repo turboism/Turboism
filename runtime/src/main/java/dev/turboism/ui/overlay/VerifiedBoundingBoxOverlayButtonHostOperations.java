@@ -1,5 +1,6 @@
 package dev.turboism.ui.overlay;
 
+import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.selector.ModelingSelectionSelectorContract;
 import dev.turboism.mapping.verification.UiBoundingBoxOverlayAliases;
@@ -584,13 +585,7 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
     }
 
     private Object kotlinUnit() {
-        try {
-            return Class.forName("kotlin.Unit", false, resolver.hostClassLoader())
-                    .getField("INSTANCE")
-                    .get(null);
-        } catch (ReflectiveOperationException | LinkageError exception) {
-            throw new IllegalStateException("Kotlin Unit is unavailable for overlay callback", exception);
-        }
+        return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "overlay callback");
     }
 
     private static Throwable append(final Throwable first, final Throwable next) {

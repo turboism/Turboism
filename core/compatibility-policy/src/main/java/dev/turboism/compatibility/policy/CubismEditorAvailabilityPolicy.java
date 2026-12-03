@@ -1,7 +1,6 @@
 package dev.turboism.compatibility.policy;
 
 import dev.turboism.sdk.CubismEditor;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -103,18 +102,19 @@ public final class CubismEditorAvailabilityPolicy {
                 || hasDuplicates(exact)
                 || hasDuplicates(excluded)
                 || exact.stream().anyMatch(version -> !REVIEWED_VERSION_SET.contains(version))
-                || exact.stream().anyMatch(version -> !isExactVersion(version))
-                || excluded.stream().anyMatch(version -> !isExactVersion(version))
-                || (!from.isEmpty() && !isExactVersion(from))
-                || (!to.isEmpty() && !isExactVersion(to))
-                || (!from.isEmpty() && !to.isEmpty() && compareVersions(from, to) > 0)) {
+                || exact.stream().anyMatch(version -> !CubismVersion.isWellFormed(version))
+                || excluded.stream().anyMatch(version -> !CubismVersion.isWellFormed(version))
+                || (!from.isEmpty() && !CubismVersion.isWellFormed(from))
+                || (!to.isEmpty() && !CubismVersion.isWellFormed(to))
+                || (!from.isEmpty()
+                        && !to.isEmpty()
+                        && CubismVersion.parse(from).compareTo(CubismVersion.parse(to)) > 0)) {
             throw new IllegalStateException("Invalid @CubismEditor declaration on " + apiId);
         }
         final LinkedHashSet<String> expanded =
                 exact.isEmpty() ? new LinkedHashSet<>(REVIEWED_VERSIONS) : new LinkedHashSet<>(exact);
         if (hasRange) {
-            expanded.removeIf(version -> (!from.isEmpty() && compareVersions(version, from) < 0)
-                    || (!to.isEmpty() && compareVersions(version, to) > 0));
+            expanded.removeIf(version -> !withinRange(version, from, to));
         }
         expanded.removeAll(excluded);
         return Set.copyOf(expanded);
@@ -124,38 +124,11 @@ public final class CubismEditorAvailabilityPolicy {
         return new LinkedHashSet<>(versions).size() != versions.size();
     }
 
-    private static boolean isExactVersion(final String version) {
-        if (version == null || version.isEmpty()) {
-            return false;
-        }
-        final String[] components = version.split("\\.", -1);
-        if (components.length != 3) {
-            return false;
-        }
-        for (final String component : components) {
-            if (component.isEmpty()) {
-                return false;
-            }
-            for (int index = 0; index < component.length(); index++) {
-                if (!Character.isDigit(component.charAt(index))) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    private static int compareVersions(final String left, final String right) {
-        final String[] leftComponents = left.split("\\.", -1);
-        final String[] rightComponents = right.split("\\.", -1);
-        for (int index = 0; index < 3; index++) {
-            final int compared =
-                    new BigInteger(leftComponents[index]).compareTo(new BigInteger(rightComponents[index]));
-            if (compared != 0) {
-                return compared;
-            }
-        }
-        return 0;
+    /** Tests a well-formed version against optional inclusive bounds; an empty bound is open. */
+    private static boolean withinRange(final String version, final String from, final String to) {
+        final CubismVersion candidate = CubismVersion.parse(version);
+        return (from.isEmpty() || candidate.compareTo(CubismVersion.parse(from)) >= 0)
+                && (to.isEmpty() || candidate.compareTo(CubismVersion.parse(to)) <= 0);
     }
 
     /**
@@ -183,7 +156,7 @@ public final class CubismEditorAvailabilityPolicy {
          * @return {@code true} when the declaration set permits that version
          */
         public boolean permits(final String realVersion) {
-            if (!restricted || realVersion == null || !isExactVersion(realVersion)) {
+            if (!restricted || realVersion == null || !CubismVersion.isWellFormed(realVersion)) {
                 return !restricted;
             }
             for (final CubismEditor declaration : declarations) {
@@ -202,12 +175,7 @@ public final class CubismEditorAvailabilityPolicy {
             if (!exact.isEmpty()) {
                 return exact.contains(realVersion);
             }
-            final String from = declaration.from();
-            final String to = declaration.to();
-            if (!from.isEmpty() && compareVersions(realVersion, from) < 0) {
-                return false;
-            }
-            return to.isEmpty() || compareVersions(realVersion, to) <= 0;
+            return withinRange(realVersion, declaration.from(), declaration.to());
         }
     }
 }

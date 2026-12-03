@@ -2,6 +2,7 @@ package dev.turboism.adapter.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.awt.Color;
@@ -55,9 +56,9 @@ class OffCanvasBackgroundHostAccessTest {
         for (final String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
             final String expected = "com.live2d.cubism.view.context." + expectedAppearanceOwner(version) + "$a";
             assertEquals(expected, OffCanvasBackgroundHostAccess.appearanceClass(version), version);
-            assertEquals(
-                    List.of(expected.replace('.', '/')),
-                    dev.turboism.adapter.cubism.optimization.TargetClassTable.classes("off-canvas-background", version),
+            assertTrue(
+                    dev.turboism.adapter.cubism.optimization.TargetClassTable.classes("off-canvas-background", version)
+                            .contains(expected.replace('.', '/')),
                     version);
         }
     }
