@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 
 /** Run under a desktop or xvfb-run to exercise real AWT dispatch and disposal. */
 class StartupLoadingWindowTest {
+    private static final int INITIAL_PLACEMENT_MINIMUM_WIDTH = 1;
 
     @BeforeEach
     void requireDisplay() {
@@ -209,17 +210,13 @@ class StartupLoadingWindowTest {
             final Dialog window = awaitWindow();
             // Placement is a request to the window server and may land after the map, so sample the
             // window only once it reports the centred bounds the constructor asks for.
-            awaitCentered(window);
-            final AtomicReference<Rectangle> before = new AtomicReference<>();
-            EventQueue.invokeAndWait(() -> before.set(window.getBounds()));
+            final Rectangle before = awaitCentered(window, INITIAL_PLACEMENT_MINIMUM_WIDTH);
             loading.phase(StartupLoadingWindow.Phase.FAILED);
             awaitDescription(window, "失败", "failed");
-            final AtomicReference<Rectangle> after = new AtomicReference<>();
-            EventQueue.invokeAndWait(() -> after.set(window.getBounds()));
-            assertTrue(after.get().width > before.get().width, "The failure message needs more room");
+            final Rectangle after = awaitCentered(window, before.width + 1);
             assertEquals(
-                    before.get().getCenterX(),
-                    after.get().getCenterX(),
+                    before.getCenterX(),
+                    after.getCenterX(),
                     1.0,
                     "A resized terminal message must keep the window centered");
         }
@@ -368,14 +365,9 @@ class StartupLoadingWindowTest {
     }
 
     /**
-     * Waits, bounded, for the window server to apply the requested placement.
-     *
-     * <p>Setting a location before the window is mapped is only a request: without a window
-     * manager the map can happen first and the window stays at the origin until something
-     * re-places it. Sampling the pre-resize bounds before that settles compared an unplaced
-     * window with a placed one.</p>
+     * Captures a settled window placement because the window server can apply size and position separately.
      */
-    private static void awaitCentered(final Dialog window) throws Exception {
+    private static Rectangle awaitCentered(final Dialog window, final int minimumWidth) throws Exception {
         final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         final AtomicReference<String> observed = new AtomicReference<>("");
         while (System.nanoTime() < deadline) {
@@ -386,11 +378,12 @@ class StartupLoadingWindowTest {
                 screen.set(window.getGraphicsConfiguration().getBounds());
             });
             final double expectedCenterX = screen.get().getCenterX();
-            if (Math.abs(bounds.get().getCenterX() - expectedCenterX) <= 1.0) return;
+            if (bounds.get().width >= minimumWidth && Math.abs(bounds.get().getCenterX() - expectedCenterX) <= 1.0)
+                return bounds.get();
             observed.set(bounds.get() + " on a screen of " + screen.get());
             Thread.sleep(20);
         }
-        fail("The loading window never settled on the requested centre: " + observed.get());
+        return fail("The loading window never centered at width " + minimumWidth + " or greater: " + observed.get());
     }
 
     private static void assertNoWindow() throws Exception {
