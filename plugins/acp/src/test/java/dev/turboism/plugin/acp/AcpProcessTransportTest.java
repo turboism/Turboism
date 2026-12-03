@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -203,8 +205,9 @@ final class AcpProcessTransportTest {
         long child = -1L;
         long grandchild = -1L;
         try {
-            assertTrue(awaitFile(childPid), "fixture child pid was not published");
-            child = Long.parseLong(Files.readString(childPid));
+            final OptionalLong publishedChild = awaitPid(childPid);
+            assertTrue(publishedChild.isPresent(), "fixture child pid was not published");
+            child = publishedChild.getAsLong();
             final ProcessHandle childHandle = ProcessHandle.of(child).orElseThrow();
             for (int attempt = 0; attempt < 200 && !transport.retains(child); attempt++) {
                 Thread.sleep(5L);
@@ -215,8 +218,9 @@ final class AcpProcessTransportTest {
             }
             assertFalse(transport.isAlive(), "fixture parent did not exit");
             transport.terminate(Duration.ofMillis(750));
-            if (awaitFile(grandchildPid)) {
-                grandchild = Long.parseLong(Files.readString(grandchildPid));
+            final OptionalLong lateGrandchild = awaitPid(grandchildPid);
+            if (lateGrandchild.isPresent()) {
+                grandchild = lateGrandchild.getAsLong();
             }
             assertTrue(
                     awaitGone(childHandle, Duration.ofSeconds(5)), "retained child survived after direct process exit");
@@ -285,12 +289,23 @@ final class AcpProcessTransportTest {
         assertEquals(settled, heartbeatSize(heartbeat), message);
     }
 
-    /** Waits for a fixture to publish a file. */
-    private static boolean awaitFile(final Path path) throws InterruptedException {
-        for (int attempt = 0; attempt < 400 && !Files.exists(path); attempt++) {
+    /**
+     * Waits for a fixture to publish a non-empty pid.
+     *
+     * <p>The fixture creates the file before it writes the pid, so existence alone does not
+     * mean publication. Reading an empty file used to fail this test on a loaded runner.</p>
+     */
+    private static OptionalLong awaitPid(final Path path) throws InterruptedException {
+        for (int attempt = 0; attempt < 400; attempt++) {
+            try {
+                final String text = Files.readString(path).trim();
+                if (!text.isEmpty()) return OptionalLong.of(Long.parseLong(text));
+            } catch (IOException notYetWritten) {
+                // The fixture creates the file before it writes the pid.
+            }
             Thread.sleep(5L);
         }
-        return Files.exists(path);
+        return OptionalLong.empty();
     }
 
     private static void killFixtureProcess(final long pid) {
