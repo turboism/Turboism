@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasLoading;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -76,12 +77,7 @@ final class TriangulationAngleGuardPatcher implements Opcodes {
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         require(maxLocals[0] > 13, "native d locals");
         // The reader-backed writer copies non-target methods without recalculating their frames.
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected String getCommonSuperClass(final String a, final String b) {
-                return "java/lang/Object";
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newObjectFrameWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override

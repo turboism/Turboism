@@ -13,6 +13,7 @@ import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.POP2;
 import static org.objectweb.asm.Opcodes.RETURN;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -71,10 +72,10 @@ final class ParameterPaletteCoalescePatcher {
 
     private static byte[] patchUpdateManager(final ClassLoader loader, final byte[] classfileBuffer) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
+        if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         final ClassVisitor visitor = new ClassVisitor(ASM9, writer) {
             @Override
@@ -149,10 +150,10 @@ final class ParameterPaletteCoalescePatcher {
 
     private static byte[] patchDocLoadController(final ClassLoader loader, final byte[] classfileBuffer) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
+        if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         final ClassVisitor visitor = new ClassVisitor(ASM9, writer) {
             @Override
@@ -192,7 +193,7 @@ final class ParameterPaletteCoalescePatcher {
     private static byte[] patchPaletteListenerCallers(
             final String internalName, final ClassLoader loader, final byte[] classfileBuffer) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
+        if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
             return null;
         }
         // Scan first so non-calling UI widgets in palette/parameter/ avoid frame rewriting overhead.
@@ -232,7 +233,7 @@ final class ParameterPaletteCoalescePatcher {
         if (!hasTargetCall[0]) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         final ClassVisitor visitor = new ClassVisitor(ASM9, writer) {
             @Override

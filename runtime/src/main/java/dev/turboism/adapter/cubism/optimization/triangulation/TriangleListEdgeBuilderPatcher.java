@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.util.ArrayList;
 import java.util.List;
 import org.objectweb.asm.ClassReader;
@@ -123,12 +124,7 @@ final class TriangleListEdgeBuilderPatcher implements Opcodes {
             throw new IllegalArgumentException("unreviewed local builder owner");
         }
         requireReviewedBuilderShape(bytes);
-        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected String getCommonSuperClass(final String a, final String b) {
-                return "java/lang/Object";
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newObjectFrameWriter(null);
         new ClassReader(bytes)
                 .accept(
                         new ClassVisitor(ASM9, writer) {

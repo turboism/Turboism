@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.psd.PsdOptimizationTransformer;
 import java.awt.image.BufferedImage;
@@ -165,7 +166,7 @@ final class ModelOpenRealHostPatchVerificationTest {
 
                     if (ImageDecodePatcher.IMAGE_RESOURCE.equals(internalName)) {
                         assertTrue(
-                                ModelOpenClassWriters.hasDeclaredMethod(
+                                HostClassWriters.hasDeclaredMethod(
                                         new ClassReader(patched), "turboism$addLoadedBytes", "(I)V"),
                                 "Atomic stats helper missing in " + version);
                     }
@@ -403,11 +404,11 @@ final class ModelOpenRealHostPatchVerificationTest {
             }
             try (InputStream in = jar.getInputStream(entry)) {
                 final ClassReader cr = new ClassReader(in.readAllBytes());
-                if (ModelOpenClassWriters.hasDeclaredMethod(
+                if (HostClassWriters.hasDeclaredMethod(
                                 cr,
                                 DirectTextureUploadPatcher.FLAGGED_METHOD_NAME,
                                 DirectTextureUploadPatcher.FLAGGED_METHOD_DESC)
-                        && ModelOpenClassWriters.hasDeclaredMethod(
+                        && HostClassWriters.hasDeclaredMethod(
                                 cr,
                                 DirectTextureUploadPatcher.MIPMAP_METHOD_NAME,
                                 DirectTextureUploadPatcher.MIPMAP_METHOD_DESC)) {
@@ -514,7 +515,7 @@ final class ModelOpenRealHostPatchVerificationTest {
             }
             try (InputStream in = jar.getInputStream(entry)) {
                 final ClassReader cr = new ClassReader(in.readAllBytes());
-                if (ModelOpenClassWriters.hasDeclaredMethod(
+                if (HostClassWriters.hasDeclaredMethod(
                         cr,
                         DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_NAME,
                         DeserializeGcElisionPatcher.MODELING_DOC_OPEN_METHOD_DESC)) {
@@ -569,8 +570,8 @@ final class ModelOpenRealHostPatchVerificationTest {
         final byte[] bothOrderA = transformer.transform(
                 loader, IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME, null, null, withSaveFirst);
         assertNotNull(bothOrderA, "IntArrayDeserializerPatcher must compose after synthetic createElement patch");
-        assertTrue(ModelOpenClassWriters.callsOwner(new ClassReader(bothOrderA), "test/SyntheticSavePerfBridge"));
-        assertTrue(ModelOpenClassWriters.callsOwner(
+        assertTrue(HostClassWriters.callsOwner(new ClassReader(bothOrderA), "test/SyntheticSavePerfBridge"));
+        assertTrue(HostClassWriters.callsOwner(
                 new ClassReader(bothOrderA),
                 "dev/turboism/adapter/cubism/optimization/modelopen/IntArrayDeserializerBridge"));
 
@@ -578,8 +579,8 @@ final class ModelOpenRealHostPatchVerificationTest {
                 transformer.transform(loader, IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME, null, null, originalH);
         assertNotNull(withOpenFirst);
         final byte[] bothOrderB = addSyntheticCreateElementHook(withOpenFirst);
-        assertTrue(ModelOpenClassWriters.callsOwner(new ClassReader(bothOrderB), "test/SyntheticSavePerfBridge"));
-        assertTrue(ModelOpenClassWriters.callsOwner(
+        assertTrue(HostClassWriters.callsOwner(new ClassReader(bothOrderB), "test/SyntheticSavePerfBridge"));
+        assertTrue(HostClassWriters.callsOwner(
                 new ClassReader(bothOrderB),
                 "dev/turboism/adapter/cubism/optimization/modelopen/IntArrayDeserializerBridge"));
     }

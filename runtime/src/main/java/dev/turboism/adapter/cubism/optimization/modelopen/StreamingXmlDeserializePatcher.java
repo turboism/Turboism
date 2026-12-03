@@ -12,6 +12,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.SWAP;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -62,7 +63,7 @@ final class StreamingXmlDeserializePatcher {
             return null;
         }
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.callsOwner(reader, BRIDGE_INTERNAL_NAME)) {
+        if (HostClassWriters.callsOwner(reader, BRIDGE_INTERNAL_NAME)) {
             return null;
         }
         final TargetScan scan = new TargetScan();
@@ -70,7 +71,7 @@ final class StreamingXmlDeserializePatcher {
         if (!scan.hasTargetCall) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         reader.accept(
                 new ClassVisitor(ASM9, writer) {

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.filechooser;
 
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -79,32 +79,7 @@ public final class FileChooserHistoryNativeMethodTransformer implements ClassFil
         final boolean[] transformed = {false};
         final List<FileChooserHistoryHostProfile.SaveDialogMethod> matched = new ArrayList<>();
         final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected String getCommonSuperClass(final String left, final String right) {
-                try {
-                    final ClassLoader classLoader =
-                            loader == null ? FileChooserHistoryNativeMethodTransformer.class.getClassLoader() : loader;
-                    final Class<?> leftType = Class.forName(left.replace('/', '.'), false, classLoader);
-                    final Class<?> rightType = Class.forName(right.replace('/', '.'), false, classLoader);
-                    if (leftType.isAssignableFrom(rightType)) return left;
-                    if (rightType.isAssignableFrom(leftType)) return right;
-                    if (leftType.isInterface() || rightType.isInterface()) {
-                        return "java/lang/Object";
-                    }
-                    Class<?> current = leftType;
-                    do {
-                        current = current.getSuperclass();
-                    } while (current != null && !current.isAssignableFrom(rightType));
-                    return current == null
-                            ? "java/lang/Object"
-                            : current.getName().replace('.', '/');
-                } catch (Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    return "java/lang/Object";
-                }
-            }
-        };
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override

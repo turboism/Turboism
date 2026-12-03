@@ -1,30 +1,51 @@
 package dev.turboism.adapter.cubism.profile;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Preserves existing host contracts without expanding selector admission. */
+/**
+ * Preserves existing host contracts without expanding selector admission.
+ *
+ * <p>The reviewed {@code export-host-profile} target-class table owns every host class name this
+ * profile publishes, so a generation that renames an exporter class changes data only. The
+ * extension-class roster and the model family prefixes describe host API packages rather than
+ * obfuscated members; the table states them with the same generation-independent row.</p>
+ */
 public final class CubismExportHostProfile {
+
+    private static final String TABLE = "export-host-profile";
+
     private CubismExportHostProfile() {}
 
-    public static final String SETTINGS_DIALOG_OWNER = "com/live2d/cubism/doc/model/exporter/e";
-    public static final String SETTINGS_DIALOG_SETTING_DATA =
-            "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData";
-    public static final String SETTINGS_MODEL_SOURCE = "com/live2d/cubism/doc/model/CModelSource";
-    public static final String SETTINGS_WINDOW_BASE = "com/live2d/ui/window/y";
-    public static final String CHOOSER_EXPORTER = "com/live2d/cubism/doc/model/exporter/b";
+    public static final String SETTINGS_DIALOG_OWNER = value("settingsDialogOwner");
+    public static final String SETTINGS_DIALOG_SETTING_DATA = value("settingsDialogSettingData");
+    public static final String SETTINGS_MODEL_SOURCE = value("settingsModelSource");
+    public static final String SETTINGS_WINDOW_BASE = value("settingsWindowBase");
+    public static final String CHOOSER_EXPORTER = value("chooserExporter");
     public static final Set<String> STANDARD_EXTENSION_CLASSES = Set.of(
-            "com.live2d.cubism.doc.model.extension.textureInput.CTextureInputExtension",
-            "com.live2d.cubism.doc.model.extension.editableMesh.CEditableMeshExtension",
-            "com.live2d.cubism.doc.model.extension.meshGenerator.CMeshGeneratorExtension",
-            "com.live2d.cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension",
-            "com.live2d.cubism.doc.model.extension.deformerOriginalShape.CDeformerOriginalShapeExtension");
+            value("standardTextureInputExtension"),
+            value("standardEditableMeshExtension"),
+            value("standardMeshGeneratorExtension"),
+            value("standardWarpBezierExtension"),
+            value("standardDeformerOriginalShapeExtension"));
     public static final List<Map.Entry<String, String>> FAMILY_PREFIXES = List.of(
-            Map.entry("com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.", "deform-path"),
-            Map.entry("com.live2d.cubism.doc.model.affecter.glue.", "glue"),
-            Map.entry("com.live2d.cubism.doc.model.drawable.artPath.", "art-path"),
-            Map.entry("com.live2d.cubism.doc.model.alias.", "alias"),
-            Map.entry("com.live2d.cubism.doc.model.motionSync.", "motion-sync"),
-            Map.entry("com.live2d.cubism.doc.gameData.physics.", "physics"));
+            Map.entry(value("familyDeformPathPrefix"), value("familyDeformPathLabel")),
+            Map.entry(value("familyGluePrefix"), value("familyGlueLabel")),
+            Map.entry(value("familyArtPathPrefix"), value("familyArtPathLabel")),
+            Map.entry(value("familyAliasPrefix"), value("familyAliasLabel")),
+            Map.entry(value("familyMotionSyncPrefix"), value("familyMotionSyncLabel")),
+            Map.entry(value("familyPhysicsPrefix"), value("familyPhysicsLabel")));
+
+    /**
+     * Reads one fact the table declares without per-version overrides.
+     *
+     * @param id the value id the table declares
+     * @return the declared value
+     * @throws IllegalStateException if the table or its baseline row does not declare {@code id}
+     */
+    private static String value(final String id) {
+        return TargetClassTable.baselineValue(TABLE, id);
+    }
 }

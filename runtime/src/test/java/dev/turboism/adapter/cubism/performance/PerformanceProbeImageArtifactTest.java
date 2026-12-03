@@ -29,7 +29,10 @@ class PerformanceProbeImageArtifactTest {
         try (var loader =
                         new URLClassLoader(new java.net.URL[] {url}, getClass().getClassLoader());
                 var jar = new JarFile(artifact.toFile())) {
-            final var targets = PerformanceProbeTargets.cubism5302Images();
+            final var targets = PerformanceProbeTargets.targetsFor(
+                    ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigest.from(artifact))
+                            .orElseThrow(),
+                    true);
             final var transformer = new PerformanceProbeMethodTransformer(loader, artifact, targets);
             final var domain = new ProtectionDomain(new CodeSource(url, (Certificate[]) null), null, loader, null);
             for (String owner : targets.stream()

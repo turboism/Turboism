@@ -10,6 +10,7 @@ import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.ILOAD;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.export.RuntimeExportAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenAccelerationTransformer;
 import java.awt.image.BufferedImage;
@@ -431,7 +432,7 @@ public final class SaveOptimizationRealHostVerificationTest {
 
     private static byte[] simulateIntLoadPatch(final ClassLoader loader, final byte[] bytes) {
         final ClassReader reader = new ClassReader(bytes);
-        final ClassWriter writer = SavePerfClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override

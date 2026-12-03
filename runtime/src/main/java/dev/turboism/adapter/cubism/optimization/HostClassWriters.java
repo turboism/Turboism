@@ -1,9 +1,16 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import static org.objectweb.asm.Opcodes.ASM9;
+
 import dev.turboism.core.runtime.work.FatalErrors;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashSet;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
@@ -19,6 +26,16 @@ public final class HostClassWriters {
 
     /** Frame and stack recomputation, required after any instruction insertion. */
     private static final int FRAME_COMPUTING_FLAGS = ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS;
+
+    /** Classfile suffix the resource-based hierarchy reader opens off the host class loader. */
+    private static final String CLASS_RESOURCE_SUFFIX = ".class";
+
+    /** Read flags for structural scans that only need declarations, not bodies. */
+    private static final int DECLARATION_SCAN_FLAGS =
+            ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES;
+
+    /** Read flags for member-invocation scans, which need bodies but no debug metadata. */
+    private static final int INVOCATION_SCAN_FLAGS = ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES;
 
     private static final int CLASS_HEADER_MIN_BYTES = 8;
     private static final int CLASS_MAGIC = 0xCAFEBABE;
@@ -118,6 +135,128 @@ public final class HostClassWriters {
     }
 
     /**
+     * Returns a writer that recomputes frames and maximums, resolving supertypes from classfile
+     * resources instead of loaded classes.
+     *
+     * <p>A load-time {@link java.lang.instrument.ClassFileTransformer} runs before the class it
+     * transforms is defined, so resolving a supertype with {@link Class#forName} can trigger a
+     * premature definition or a {@link LinkageError}. Reading {@code <name>.class} from the host
+     * loader inspects the same hierarchy without loading anything.</p>
+     *
+     * @param reader reader whose constant pool the writer reuses
+     * @param loader loader that supplies the classfile resources, or {@code null} for the runtime loader
+     * @return a frame-computing writer bound to {@code loader}
+     */
+    public static ClassWriter newResourceFrameWriter(final ClassReader reader, final ClassLoader loader) {
+        final ClassLoader effectiveLoader = loader != null ? loader : HostClassWriters.class.getClassLoader();
+        return new ClassWriter(reader, FRAME_COMPUTING_FLAGS) {
+            @Override
+            protected ClassLoader getClassLoader() {
+                return effectiveLoader;
+            }
+
+            @Override
+            protected String getCommonSuperClass(final String left, final String right) {
+                return resolveResourceCommonSuperClass(effectiveLoader, left, right);
+            }
+        };
+    }
+
+    /**
+     * Returns a writer that recomputes frames and maximums and merges every mismatched pair to
+     * {@code java/lang/Object}.
+     *
+     * <p>Use it for a patch that proves its own stack shapes and must never inspect the host
+     * hierarchy, so no class loading and no resource read happens during frame computation.</p>
+     *
+     * @param reader reader whose constant pool the writer reuses, or {@code null} for a fresh pool
+     * @return a frame-computing writer that never resolves a host supertype
+     */
+    public static ClassWriter newObjectFrameWriter(final ClassReader reader) {
+        if (reader == null) {
+            return new ClassWriter(FRAME_COMPUTING_FLAGS) {
+                @Override
+                protected String getCommonSuperClass(final String left, final String right) {
+                    return JAVA_OBJECT_INTERNAL_NAME;
+                }
+            };
+        }
+        return new ClassWriter(reader, FRAME_COMPUTING_FLAGS) {
+            @Override
+            protected String getCommonSuperClass(final String left, final String right) {
+                return JAVA_OBJECT_INTERNAL_NAME;
+            }
+        };
+    }
+
+    /**
+     * Reports whether the inspected bytecode declares a method with the given name and descriptor.
+     *
+     * @param reader parsed class reader
+     * @param methodName exact method name
+     * @param descriptor exact JVM method descriptor, or {@code null} to accept any descriptor
+     * @return {@code true} when the class declares such a method
+     */
+    public static boolean hasDeclaredMethod(
+            final ClassReader reader, final String methodName, final String descriptor) {
+        final boolean[] found = new boolean[1];
+        reader.accept(
+                new ClassVisitor(ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String declaredDescriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (methodName.equals(name) && (descriptor == null || descriptor.equals(declaredDescriptor))) {
+                            found[0] = true;
+                        }
+                        return null;
+                    }
+                },
+                DECLARATION_SCAN_FLAGS);
+        return found[0];
+    }
+
+    /**
+     * Reports whether any method invokes a member declared on {@code ownerInternalName}.
+     *
+     * @param reader parsed class reader
+     * @param ownerInternalName JVM internal name of the called class
+     * @return {@code true} when at least one invocation targets {@code ownerInternalName}
+     */
+    public static boolean callsOwner(final ClassReader reader, final String ownerInternalName) {
+        final boolean[] found = new boolean[1];
+        reader.accept(
+                new ClassVisitor(ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        return new MethodVisitor(ASM9) {
+                            @Override
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String calledName,
+                                    final String calledDescriptor,
+                                    final boolean isInterface) {
+                                if (ownerInternalName.equals(owner)) {
+                                    found[0] = true;
+                                }
+                            }
+                        };
+                    }
+                },
+                INVOCATION_SCAN_FLAGS);
+        return found[0];
+    }
+
+    /**
      * Resolves the internal binary name of the lowest common supertype of {@code left} and
      * {@code right} on {@code loader}, falling back to {@code java/lang/Object} when optional host
      * types are absent.
@@ -185,5 +324,69 @@ public final class HostClassWriters {
                 return commonSuperClass(loader, left, right);
             }
         };
+    }
+
+    /**
+     * Resolves the lowest common supertype of two types from classfile resources, walking the
+     * superclass chain only.
+     *
+     * @param loader loader that supplies the classfile resources
+     * @param left internal name of the first merged type
+     * @param right internal name of the second merged type
+     * @return internal binary name of the common supertype, or {@code java/lang/Object} when the
+     *     chain finds none
+     */
+    private static String resolveResourceCommonSuperClass(
+            final ClassLoader loader, final String left, final String right) {
+        if (JAVA_OBJECT_INTERNAL_NAME.equals(left) || JAVA_OBJECT_INTERNAL_NAME.equals(right)) {
+            return JAVA_OBJECT_INTERNAL_NAME;
+        }
+        if (left.equals(right)) {
+            return left;
+        }
+        try {
+            final Set<String> leftAncestors = new HashSet<>();
+            String cursor = left;
+            while (cursor != null) {
+                if (cursor.equals(right)) {
+                    return right;
+                }
+                leftAncestors.add(cursor);
+                cursor = readSuperName(loader, cursor);
+            }
+            cursor = right;
+            while (cursor != null) {
+                if (leftAncestors.contains(cursor)) {
+                    return cursor;
+                }
+                cursor = readSuperName(loader, cursor);
+            }
+            return JAVA_OBJECT_INTERNAL_NAME;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return JAVA_OBJECT_INTERNAL_NAME;
+        }
+    }
+
+    /**
+     * Reads the declared superclass of one type from its classfile resource.
+     *
+     * @param loader loader that supplies the classfile resources
+     * @param internalName JVM internal name to read
+     * @return the superclass internal name, or {@code null} at {@code java/lang/Object} or when the
+     *     resource is absent
+     */
+    private static String readSuperName(final ClassLoader loader, final String internalName) {
+        if (JAVA_OBJECT_INTERNAL_NAME.equals(internalName) || loader == null) {
+            return null;
+        }
+        try (InputStream stream = loader.getResourceAsStream(internalName + CLASS_RESOURCE_SUFFIX)) {
+            if (stream == null) {
+                return null;
+            }
+            return new ClassReader(stream).getSuperName();
+        } catch (final IOException missing) {
+            return null;
+        }
     }
 }

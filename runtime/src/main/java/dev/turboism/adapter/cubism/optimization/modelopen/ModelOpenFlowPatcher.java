@@ -8,6 +8,7 @@ import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.POP;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -57,10 +58,10 @@ final class ModelOpenFlowPatcher {
 
     private static byte[] patchModelSourceCompanion(final ClassLoader loader, final byte[] classfileBuffer) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.callsOwner(reader, FLOW_BRIDGE)) {
+        if (HostClassWriters.callsOwner(reader, FLOW_BRIDGE)) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         final ClassVisitor visitor = new ClassVisitor(ASM9, writer) {
             @Override
@@ -107,10 +108,10 @@ final class ModelOpenFlowPatcher {
 
     private static byte[] patchDocumentLoader(final ClassLoader loader, final byte[] classfileBuffer) {
         final ClassReader reader = new ClassReader(classfileBuffer);
-        if (ModelOpenClassWriters.callsOwner(reader, FLOW_BRIDGE)) {
+        if (HostClassWriters.callsOwner(reader, FLOW_BRIDGE)) {
             return null;
         }
-        final ClassWriter writer = ModelOpenClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final boolean[] patched = new boolean[1];
         final ClassVisitor visitor = new ClassVisitor(ASM9, writer) {
             @Override
