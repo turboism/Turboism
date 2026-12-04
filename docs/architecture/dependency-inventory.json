@@ -235,6 +235,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:main-view-ime-lock": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:mcp": {
       "annotationProcessor": [
         ":event-processor"

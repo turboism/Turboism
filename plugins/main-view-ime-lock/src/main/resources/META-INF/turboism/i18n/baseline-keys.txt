@@ -1,0 +1,9 @@
+plugin.description
+plugin.name
+settings.enabled
+settings.note
+settings.scope
+settings.scope.allCubismWindows
+settings.scope.canvasOnly
+settings.scope.mainWindow
+settings.title
