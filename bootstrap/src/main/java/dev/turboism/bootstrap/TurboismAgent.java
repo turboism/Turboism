@@ -14,10 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -453,16 +451,12 @@ public final class TurboismAgent {
             final List<HookContributor> contributors,
             final HookEnvironment environment,
             final Map<HookContributor, BoundHook> bound) {
-        final AtomicInteger index = new AtomicInteger();
-        final ExecutorService pool =
-                Executors.newFixedThreadPool(Math.min(PARALLEL_BIND_THREADS, contributors.size()), runnable -> {
-                    final Thread thread = new Thread(runnable, "turboism-hook-bind-" + index.incrementAndGet());
-                    thread.setDaemon(true);
-                    // The agent's defining loader is null; a null context loader would let the
-                    // shared EDT seed host classes from the wrong loader.
-                    thread.setContextClassLoader(ClassLoader.getSystemClassLoader());
-                    return thread;
-                });
+        final ExecutorService pool = dev.turboism.runtime.exec.RuntimeThreads.fixedLane(
+                Math.min(PARALLEL_BIND_THREADS, contributors.size()),
+                contributors.size(),
+                dev.turboism.runtime.exec.RuntimeThreads.daemonThreads(
+                        "turboism-hook-bind",
+                        dev.turboism.runtime.exec.RuntimeThreads.contextClassLoader(TurboismAgent.class)));
         try {
             for (HookContributor contributor : contributors) {
                 pool.execute(() -> {

@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
@@ -10,9 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -73,16 +72,11 @@ final class HostClassSourceAttestor {
             final List<String> pending)
             throws IOException {
         final AtomicReference<Throwable> failure = new AtomicReference<>();
-        final AtomicInteger index = new AtomicInteger();
-        final ExecutorService pool =
-                Executors.newFixedThreadPool(Math.min(ATTESTATION_THREADS, pending.size()), runnable -> {
-                    final Thread thread = new Thread(runnable, "turboism-attest-" + index.incrementAndGet());
-                    thread.setDaemon(true);
-                    // The agent's defining loader is null; host classes must resolve through the
-                    // system loader the same way the bootstrap thread resolves them.
-                    thread.setContextClassLoader(ClassLoader.getSystemClassLoader());
-                    return thread;
-                });
+        final ExecutorService pool = RuntimeThreads.fixedLane(
+                Math.min(ATTESTATION_THREADS, pending.size()),
+                pending.size(),
+                RuntimeThreads.daemonThreads(
+                        "turboism-attest", RuntimeThreads.contextClassLoader(HostClassSourceAttestor.class)));
         try {
             for (final String owner : pending) {
                 pool.execute(() -> {
