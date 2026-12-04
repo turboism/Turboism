@@ -13,6 +13,10 @@ import java.util.stream.IntStream;
  * <p>Replaces 49 full-frame {@code Graphics2D.drawImage} passes and shared static median buffers
  * with direct packed-int operations, falling back to native Java2D only on a compact strip of
  * non-occluded semi-transparent pixels to guarantee exact rounding parity.</p>
+ *
+ * <p>A separable presence mask marks pixels whose sampling window holds no non-zero alpha sample.
+ * Those pixels provably resolve to the fill color, so the spiral, mask, and median passes skip them
+ * without changing a single output bit.</p>
  */
 public final class EdgeCleanFastOp {
 
@@ -28,7 +32,8 @@ public final class EdgeCleanFastOp {
     private static final int MEDIAN_WINDOW_LEN = 9;
     private static final int MEDIAN_FILLED_SAMPLES = 6;
     private static final int MEDIAN_MID_INDEX = 4;
-    private static final int STRIP_WIDTH = 4096;
+    private static final int COMPACT_STRIP_WIDTH = 128;
+    private static final int COMPOSITE_CHUNK_PIXELS = 65_536;
     private static final int GREY_RAMP_THRESHOLD = 10;
     private static final int PARALLEL_PIXEL_THRESHOLD = 65_536;
     private static final int PARALLEL_ROW_CHUNK = 64;
@@ -36,6 +41,10 @@ public final class EdgeCleanFastOp {
     private static final int GROWTH_SHIFT = 1;
     private static final int MIN_MEDIAN_DIMENSION = 2;
     private static final int ALPHA_MASK_CHUNK_DIVISOR = 4;
+    private static final int MEDIAN_MARGIN_PIXELS = 1;
+    private static final int MASK_ROW_CHUNK = 256;
+    private static final byte NEIGHBORHOOD_EMPTY = 0;
+    private static final byte NEIGHBORHOOD_CONTENT = 1;
     private static final float ONE_FLOAT = 1.0f;
     private static final int SHIFT_ALPHA = 24;
     private static final int SHIFT_RED = 16;
@@ -81,6 +90,9 @@ public final class EdgeCleanFastOp {
     /**
      * Executes bit-identical edge cleaning on raw packed {@code 0xAARRGGBB} pixel arrays.
      *
+     * <p>Atlas pages allocate one presence mask byte and one working pixel buffer per call, so the
+     * caller keeps the source buffer read-only and the output buffer caller-owned.</p>
+     *
      * @param src input packed ARGB pixels
      * @param width image width in pixels
      * @param height image height in pixels
@@ -96,16 +108,22 @@ public final class EdgeCleanFastOp {
             final boolean greyFill,
             final int[] out) {
         final int pixelCount = width * height;
-        final int[] offsets = buildInwardSpiralOffsets(radius);
+        final SpiralPlan plan = SpiralPlan.create(radius, width);
         final int fillColor = greyFill ? FILL_GREY : FILL_WHITE;
+        // The white mode skips the median pass on empty pixels, so its mask must also cover the 3x3
+        // median window. The grey ramp rewrites every empty pixel, so the grey mode needs no margin.
+        final int maskExtent = greyFill ? plan.extent : plan.extent + MEDIAN_MARGIN_PIXELS;
+        final byte[] neighborhoodMask = buildNeighborhoodMask(src, width, height, maskExtent);
         final int[] tmp = new int[pixelCount];
 
-        dilateSpiral(src, width, height, offsets, fillColor, tmp);
-        applyStockAlphaMask(src, tmp, width, height);
+        dilateSpiral(src, width, height, plan, fillColor, neighborhoodMask, tmp);
+        applyStockAlphaMask(src, tmp, width, height, neighborhoodMask);
         if (greyFill) {
             applyGreyRamp(tmp, width, height);
+            applyMedianAndUnblend(tmp, width, height, null, fillColor, out);
+            return;
         }
-        applyMedianAndUnblend(tmp, width, height, out);
+        applyMedianAndUnblend(tmp, width, height, neighborhoodMask, fillColor, out);
     }
 
     private static void applyGreyRamp(final int[] pixels, final int width, final int height) {
@@ -200,20 +218,187 @@ public final class EdgeCleanFastOp {
         return Arrays.copyOf(offsets, pos);
     }
 
+    /**
+     * Precomputes the flat index delta of every spiral layer so interior pixels sample {@code src}
+     * without coordinate arithmetic or bounds checks.
+     *
+     * @param offsets interleaved {@code dx, dy} pairs of the host spiral order
+     * @param layerCount number of spiral layers
+     * @param width source width in pixels
+     * @return per-layer delta that maps {@code src[center - delta]} to the layer sample
+     */
+    private static int[] buildLayerIndexDeltas(final int[] offsets, final int layerCount, final int width) {
+        final int[] deltas = new int[layerCount];
+        for (int layer = 0; layer < layerCount; layer++) {
+            deltas[layer] = (offsets[(layer << 1) + 1] * width) + offsets[layer << 1];
+        }
+        return deltas;
+    }
+
+    /**
+     * Resolves the largest Chebyshev reach of the host spiral so the skip mask covers every sample.
+     */
+    private static int resolveSpiralExtent(final int[] offsets, final int layerCount) {
+        int extent = 0;
+        for (int layer = 0; layer < layerCount; layer++) {
+            final int reach = Math.max(Math.abs(offsets[layer << 1]), Math.abs(offsets[(layer << 1) + 1]));
+            if (reach > extent) {
+                extent = reach;
+            }
+        }
+        return extent;
+    }
+
+    /**
+     * Marks every pixel whose clipped square source window of half-width {@code extent} holds no
+     * non-zero alpha sample.
+     *
+     * <p>Such a pixel cannot observe any spiral sample, so dilation leaves it at the fill color with
+     * no semi-transparent layer, and the stock alpha mask leaves the fill color untouched. Callers
+     * therefore reuse this mask to skip per-pixel work with identical output.</p>
+     *
+     * @param extent Chebyshev reach in pixels of the sampling window
+     * @return mask holding {@link #NEIGHBORHOOD_EMPTY} or {@link #NEIGHBORHOOD_CONTENT} per pixel
+     */
+    private static byte[] buildNeighborhoodMask(final int[] src, final int width, final int height, final int extent) {
+        final int pixelCount = width * height;
+        final byte[] rowPresence = new byte[pixelCount];
+        final byte[] mask = new byte[pixelCount];
+        if ((long) pixelCount < PARALLEL_PIXEL_THRESHOLD || height < MASK_ROW_CHUNK) {
+            dilateMaskRows(src, rowPresence, width, extent, 0, height);
+            dilateMaskColumns(rowPresence, mask, width, height, extent, 0, height);
+            return mask;
+        }
+        final int bandCount = (height + MASK_ROW_CHUNK - 1) / MASK_ROW_CHUNK;
+        IntStream.range(0, bandCount).parallel().forEach(band -> {
+            final int y0 = band * MASK_ROW_CHUNK;
+            final int y1 = Math.min(height, y0 + MASK_ROW_CHUNK);
+            dilateMaskRows(src, rowPresence, width, extent, y0, y1);
+        });
+        IntStream.range(0, bandCount).parallel().forEach(band -> {
+            final int y0 = band * MASK_ROW_CHUNK;
+            final int y1 = Math.min(height, y0 + MASK_ROW_CHUNK);
+            dilateMaskColumns(rowPresence, mask, width, height, extent, y0, y1);
+        });
+        return mask;
+    }
+
+    /**
+     * Writes the horizontal dilation of the alpha presence of each requested row.
+     */
+    private static void dilateMaskRows(
+            final int[] src,
+            final byte[] rowPresence,
+            final int width,
+            final int extent,
+            final int yStart,
+            final int yEnd) {
+        final int headEnd = Math.min(extent, width - 1);
+        for (int y = yStart; y < yEnd; y++) {
+            final int rowBase = y * width;
+            int contentCount = 0;
+            for (int x = 0; x <= headEnd; x++) {
+                if ((src[rowBase + x] >>> SHIFT_ALPHA) != 0) {
+                    contentCount++;
+                }
+            }
+            for (int x = 0; x < width; x++) {
+                rowPresence[rowBase + x] = contentCount > 0 ? NEIGHBORHOOD_CONTENT : NEIGHBORHOOD_EMPTY;
+                final int entering = x + extent + 1;
+                if (entering < width && (src[rowBase + entering] >>> SHIFT_ALPHA) != 0) {
+                    contentCount++;
+                }
+                final int leaving = x - extent;
+                if (leaving >= 0 && (src[rowBase + leaving] >>> SHIFT_ALPHA) != 0) {
+                    contentCount--;
+                }
+            }
+        }
+    }
+
+    /**
+     * Writes the vertical dilation of the horizontal presence rows into the final mask.
+     */
+    private static void dilateMaskColumns(
+            final byte[] rowPresence,
+            final byte[] mask,
+            final int width,
+            final int height,
+            final int extent,
+            final int yStart,
+            final int yEnd) {
+        final int[] columnCounts = new int[width];
+        final int firstRow = Math.max(0, yStart - extent);
+        final int lastRow = Math.min(height - 1, yStart + extent);
+        for (int y = firstRow; y <= lastRow; y++) {
+            final int rowBase = y * width;
+            for (int x = 0; x < width; x++) {
+                columnCounts[x] += rowPresence[rowBase + x];
+            }
+        }
+        for (int y = yStart; y < yEnd; y++) {
+            final int rowBase = y * width;
+            for (int x = 0; x < width; x++) {
+                mask[rowBase + x] = columnCounts[x] > 0 ? NEIGHBORHOOD_CONTENT : NEIGHBORHOOD_EMPTY;
+            }
+            final int enteringRow = y + extent + 1;
+            if (enteringRow < height) {
+                final int enteringBase = enteringRow * width;
+                for (int x = 0; x < width; x++) {
+                    columnCounts[x] += rowPresence[enteringBase + x];
+                }
+            }
+            final int leavingRow = y - extent;
+            if (leavingRow >= 0) {
+                final int leavingBase = leavingRow * width;
+                for (int x = 0; x < width; x++) {
+                    columnCounts[x] -= rowPresence[leavingBase + x];
+                }
+            }
+        }
+    }
+
+    /**
+     * Immutable sampling plan for the host spiral dilation order.
+     */
+    private static final class SpiralPlan {
+        private final int[] indexDeltas;
+        private final int[] offsets;
+        private final int layerCount;
+        private final int extent;
+
+        private SpiralPlan(final int[] indexDeltas, final int[] offsets, final int layerCount, final int extent) {
+            this.indexDeltas = indexDeltas;
+            this.offsets = offsets;
+            this.layerCount = layerCount;
+            this.extent = extent;
+        }
+
+        static SpiralPlan create(final int radius, final int width) {
+            final int[] offsets = buildInwardSpiralOffsets(radius);
+            final int layerCount = offsets.length / 2;
+            return new SpiralPlan(
+                    buildLayerIndexDeltas(offsets, layerCount, width),
+                    offsets,
+                    layerCount,
+                    resolveSpiralExtent(offsets, layerCount));
+        }
+    }
+
     private static void dilateSpiral(
             final int[] src,
             final int width,
             final int height,
-            final int[] offsets,
+            final SpiralPlan plan,
             final int fillColor,
+            final byte[] neighborhoodMask,
             final int[] tmp) {
-        final int layerCount = offsets.length / 2;
         if ((long) width * height < PARALLEL_PIXEL_THRESHOLD || height < PARALLEL_ROW_CHUNK) {
             final SemiPixelBuffer semi =
-                    dilateSpiralRows(src, width, height, offsets, layerCount, fillColor, tmp, 0, height);
+                    dilateSpiralRows(src, width, height, plan, fillColor, neighborhoodMask, tmp, 0, height);
             if (semi.size > 0) {
                 compositeSemiTransparentViaJava2d(
-                        src, width, height, offsets, layerCount, tmp, semi.indices, semi.startLayers, semi.size);
+                        src, width, height, plan, tmp, semi.indices, semi.startLayers, semi.size);
             }
             return;
         }
@@ -223,7 +408,7 @@ public final class EdgeCleanFastOp {
         IntStream.range(0, bandCount).parallel().forEach(band -> {
             final int y0 = band * PARALLEL_ROW_CHUNK;
             final int y1 = Math.min(height, y0 + PARALLEL_ROW_CHUNK);
-            bandBuffers[band] = dilateSpiralRows(src, width, height, offsets, layerCount, fillColor, tmp, y0, y1);
+            bandBuffers[band] = dilateSpiralRows(src, width, height, plan, fillColor, neighborhoodMask, tmp, y0, y1);
         });
 
         int totalSemi = 0;
@@ -241,15 +426,7 @@ public final class EdgeCleanFastOp {
         }
         if (nonEmptyBands == 1) {
             compositeSemiTransparentViaJava2d(
-                    src,
-                    width,
-                    height,
-                    offsets,
-                    layerCount,
-                    tmp,
-                    singleBand.indices,
-                    singleBand.startLayers,
-                    singleBand.size);
+                    src, width, height, plan, tmp, singleBand.indices, singleBand.startLayers, singleBand.size);
             return;
         }
 
@@ -264,48 +441,76 @@ public final class EdgeCleanFastOp {
                 cursor += band.size;
             }
         }
-        compositeSemiTransparentViaJava2d(
-                src, width, height, offsets, layerCount, tmp, semiIndices, semiStartLayer, totalSemi);
+        compositeSemiTransparentViaJava2d(src, width, height, plan, tmp, semiIndices, semiStartLayer, totalSemi);
     }
 
     private static SemiPixelBuffer dilateSpiralRows(
             final int[] src,
             final int width,
             final int height,
-            final int[] offsets,
-            final int layerCount,
+            final SpiralPlan plan,
             final int fillColor,
+            final byte[] neighborhoodMask,
             final int[] tmp,
             final int yStart,
             final int yEnd) {
+        final int layerCount = plan.layerCount;
+        final int[] indexDeltas = plan.indexDeltas;
+        final int[] offsets = plan.offsets;
+        final int extent = plan.extent;
+        final int lastInteriorX = width - 1 - extent;
         final SemiPixelBuffer semi = new SemiPixelBuffer((yEnd - yStart) * width);
         for (int y = yStart; y < yEnd; y++) {
             final int rowBase = y * width;
+            Arrays.fill(tmp, rowBase, rowBase + width, fillColor);
+            final boolean interiorRow = y >= extent && y <= height - 1 - extent;
             for (int x = 0; x < width; x++) {
                 final int idx = rowBase + x;
+                if (neighborhoodMask[idx] == NEIGHBORHOOD_EMPTY) {
+                    continue;
+                }
                 int basePixel = fillColor;
                 int firstSemiLayer = -1;
                 int prevLayerIdx = -1;
-                for (int layer = layerCount - 1; layer >= 0; layer--) {
-                    final int sx = x - offsets[layer * 2];
-                    final int sy = y - offsets[layer * 2 + 1];
-                    if (sx < 0 || sx >= width || sy < 0 || sy >= height) {
-                        continue;
-                    }
-                    final int spx = src[sy * width + sx];
-                    final int sa = (spx >>> SHIFT_ALPHA) & BYTE_MASK;
-                    if (sa == 0) {
-                        continue;
-                    }
-                    if (sa == ALPHA_OPAQUE) {
-                        basePixel = spx;
-                        if (prevLayerIdx >= 0) {
-                            firstSemiLayer = prevLayerIdx;
+                if (interiorRow && x >= extent && x <= lastInteriorX) {
+                    for (int layer = layerCount - 1; layer >= 0; layer--) {
+                        final int spx = src[idx - indexDeltas[layer]];
+                        final int sa = spx >>> SHIFT_ALPHA;
+                        if (sa == 0) {
+                            continue;
                         }
-                        break;
+                        if (sa == ALPHA_OPAQUE) {
+                            basePixel = spx;
+                            if (prevLayerIdx >= 0) {
+                                firstSemiLayer = prevLayerIdx;
+                            }
+                            break;
+                        }
+                        prevLayerIdx = layer;
+                        firstSemiLayer = layer;
                     }
-                    prevLayerIdx = layer;
-                    firstSemiLayer = layer;
+                } else {
+                    for (int layer = layerCount - 1; layer >= 0; layer--) {
+                        final int sx = x - offsets[layer * 2];
+                        final int sy = y - offsets[layer * 2 + 1];
+                        if (sx < 0 || sx >= width || sy < 0 || sy >= height) {
+                            continue;
+                        }
+                        final int spx = src[sy * width + sx];
+                        final int sa = (spx >>> SHIFT_ALPHA) & BYTE_MASK;
+                        if (sa == 0) {
+                            continue;
+                        }
+                        if (sa == ALPHA_OPAQUE) {
+                            basePixel = spx;
+                            if (prevLayerIdx >= 0) {
+                                firstSemiLayer = prevLayerIdx;
+                            }
+                            break;
+                        }
+                        prevLayerIdx = layer;
+                        firstSemiLayer = layer;
+                    }
                 }
                 tmp[idx] = basePixel;
                 if (firstSemiLayer >= 0) {
@@ -316,67 +521,123 @@ public final class EdgeCleanFastOp {
         return semi;
     }
 
+    /**
+     * Composites the recorded semi-transparent pixels through Java2D so SRC_OVER rounding stays
+     * identical to the host.
+     *
+     * <p>Each layer draws only the pixels that carry a non-zero sample, so the number of blended
+     * pixels tracks the real fringe size instead of the layer count times the fringe size. Drawing
+     * a transparent sample leaves the destination unchanged, thus dropping it keeps every bit.</p>
+     */
     private static void compositeSemiTransparentViaJava2d(
             final int[] src,
             final int width,
             final int height,
-            final int[] offsets,
-            final int layerCount,
+            final SpiralPlan plan,
             final int[] tmp,
             final int[] semiIndices,
             final int[] semiStartLayer,
             final int semiCount) {
-        final int stripW = Math.min(semiCount, STRIP_WIDTH);
-        final int stripH = (semiCount + stripW - 1) / stripW;
-        final BufferedImage dstImg = new BufferedImage(stripW, stripH, BufferedImage.TYPE_INT_ARGB);
-        final BufferedImage layerImg = new BufferedImage(stripW, stripH, BufferedImage.TYPE_INT_ARGB);
-        final int[] dstBuf = ((DataBufferInt) dstImg.getRaster().getDataBuffer()).getData();
+        if (semiCount < COMPOSITE_CHUNK_PIXELS) {
+            compositeSemiRange(src, width, height, plan, tmp, semiIndices, semiStartLayer, 0, semiCount);
+            return;
+        }
+        final int chunkCount = (semiCount + COMPOSITE_CHUNK_PIXELS - 1) / COMPOSITE_CHUNK_PIXELS;
+        IntStream.range(0, chunkCount).parallel().forEach(chunk -> {
+            final int from = chunk * COMPOSITE_CHUNK_PIXELS;
+            final int to = Math.min(semiCount, from + COMPOSITE_CHUNK_PIXELS);
+            compositeSemiRange(src, width, height, plan, tmp, semiIndices, semiStartLayer, from, to);
+        });
+    }
+
+    private static void compositeSemiRange(
+            final int[] src,
+            final int width,
+            final int height,
+            final SpiralPlan plan,
+            final int[] tmp,
+            final int[] semiIndices,
+            final int[] semiStartLayer,
+            final int from,
+            final int to) {
+        final int[] offsets = plan.offsets;
+        final int[] indexDeltas = plan.indexDeltas;
+        final int layerCount = plan.layerCount;
+        final int rangeCount = to - from;
+        final int stripHeight = Math.max(1, (rangeCount + COMPACT_STRIP_WIDTH - 1) / COMPACT_STRIP_WIDTH);
+        final BufferedImage blendImg = new BufferedImage(COMPACT_STRIP_WIDTH, stripHeight, BufferedImage.TYPE_INT_ARGB);
+        final BufferedImage layerImg = new BufferedImage(COMPACT_STRIP_WIDTH, stripHeight, BufferedImage.TYPE_INT_ARGB);
+        final int[] blendBuf = ((DataBufferInt) blendImg.getRaster().getDataBuffer()).getData();
         final int[] layerBuf = ((DataBufferInt) layerImg.getRaster().getDataBuffer()).getData();
 
-        int minStartLayer = layerCount;
-        for (int i = 0; i < semiCount; i++) {
-            dstBuf[i] = tmp[semiIndices[i]];
-            if (semiStartLayer[i] < minStartLayer) {
-                minStartLayer = semiStartLayer[i];
-            }
+        // Group pixels by first contributing layer so each layer visits only its own candidates.
+        final int[] prefixEnd = new int[layerCount + 1];
+        for (int i = from; i < to; i++) {
+            prefixEnd[semiStartLayer[i] + 1]++;
+        }
+        for (int layer = 1; layer <= layerCount; layer++) {
+            prefixEnd[layer] += prefixEnd[layer - 1];
+        }
+        final int[] cursor = Arrays.copyOf(prefixEnd, layerCount);
+        final int[] slotPixel = new int[rangeCount];
+        final int[] slotX = new int[rangeCount];
+        final int[] slotY = new int[rangeCount];
+        final int[] slotState = new int[rangeCount];
+        for (int i = from; i < to; i++) {
+            final int pixelIndex = semiIndices[i];
+            final int slot = cursor[semiStartLayer[i]]++;
+            slotPixel[slot] = pixelIndex;
+            slotX[slot] = pixelIndex % width;
+            slotY[slot] = pixelIndex / width;
+            slotState[slot] = tmp[pixelIndex];
         }
 
-        final Graphics2D g = dstImg.createGraphics();
+        final int[] compactSlot = new int[rangeCount];
+        final Graphics2D g = blendImg.createGraphics();
         try {
-            for (int layer = minStartLayer; layer < layerCount; layer++) {
-                final int dx = offsets[layer * 2];
-                final int dy = offsets[layer * 2 + 1];
-                boolean anyNonZero = false;
-                for (int i = 0; i < semiCount; i++) {
-                    if (layer < semiStartLayer[i]) {
-                        layerBuf[i] = 0;
+            for (int layer = 0; layer < layerCount; layer++) {
+                final int candidateCount = prefixEnd[layer + 1];
+                if (candidateCount == 0) {
+                    continue;
+                }
+                final int dx = offsets[layer << 1];
+                final int dy = offsets[(layer << 1) + 1];
+                final int delta = indexDeltas[layer];
+                int blendCount = 0;
+                for (int slot = 0; slot < candidateCount; slot++) {
+                    final int sx = slotX[slot] - dx;
+                    final int sy = slotY[slot] - dy;
+                    if (sx < 0 || sx >= width || sy < 0 || sy >= height) {
                         continue;
                     }
-                    final int dstIdx = semiIndices[i];
-                    final int sx = (dstIdx % width) - dx;
-                    final int sy = (dstIdx / width) - dy;
-                    if (sx >= 0 && sx < width && sy >= 0 && sy < height) {
-                        final int px = src[sy * width + sx];
-                        layerBuf[i] = px;
-                        if (((px >>> SHIFT_ALPHA) & BYTE_MASK) != 0) {
-                            anyNonZero = true;
-                        }
-                    } else {
-                        layerBuf[i] = 0;
+                    final int px = src[slotPixel[slot] - delta];
+                    if ((px >>> SHIFT_ALPHA) == 0) {
+                        continue;
                     }
+                    layerBuf[blendCount] = px;
+                    blendBuf[blendCount] = slotState[slot];
+                    compactSlot[blendCount] = slot;
+                    blendCount++;
                 }
-                if (anyNonZero) {
-                    g.drawImage(layerImg, 0, 0, null);
+                if (blendCount == 0) {
+                    continue;
+                }
+                final int rows = (blendCount + COMPACT_STRIP_WIDTH - 1) / COMPACT_STRIP_WIDTH;
+                // Trail pixels of the final row must stay transparent so they cannot alter blend state.
+                Arrays.fill(layerBuf, blendCount, rows * COMPACT_STRIP_WIDTH, 0);
+                g.drawImage(layerImg.getSubimage(0, 0, COMPACT_STRIP_WIDTH, rows), 0, 0, null);
+                for (int k = 0; k < blendCount; k++) {
+                    slotState[compactSlot[k]] = blendBuf[k];
                 }
             }
         } finally {
             g.dispose();
             layerImg.flush();
-            dstImg.flush();
+            blendImg.flush();
         }
 
-        for (int i = 0; i < semiCount; i++) {
-            tmp[semiIndices[i]] = dstBuf[i];
+        for (int slot = 0; slot < rangeCount; slot++) {
+            tmp[slotPixel[slot]] = slotState[slot];
         }
     }
 
@@ -384,10 +645,11 @@ public final class EdgeCleanFastOp {
      * Preserves the host's exact coordinate mapping ({@code i % width}, {@code i / height}) in
      * {@code jp.noids.graphics.h.a(int[], int[], int, int)} for non-rectangular dimensions.
      */
-    private static void applyStockAlphaMask(final int[] src, final int[] tmp, final int width, final int height) {
+    private static void applyStockAlphaMask(
+            final int[] src, final int[] tmp, final int width, final int height, final byte[] neighborhoodMask) {
         final int pixelCount = width * height;
         if ((long) pixelCount < PARALLEL_PIXEL_THRESHOLD) {
-            applyStockAlphaMaskRange(src, tmp, width, height, 0, pixelCount);
+            applyStockAlphaMaskRange(src, tmp, width, height, neighborhoodMask, 0, pixelCount);
             return;
         }
         final int chunkPixels =
@@ -396,13 +658,23 @@ public final class EdgeCleanFastOp {
         IntStream.range(0, chunkCount).parallel().forEach(chunk -> {
             final int start = chunk * chunkPixels;
             final int end = Math.min(pixelCount, start + chunkPixels);
-            applyStockAlphaMaskRange(src, tmp, width, height, start, end);
+            applyStockAlphaMaskRange(src, tmp, width, height, neighborhoodMask, start, end);
         });
     }
 
     private static void applyStockAlphaMaskRange(
-            final int[] src, final int[] tmp, final int width, final int height, final int start, final int end) {
+            final int[] src,
+            final int[] tmp,
+            final int width,
+            final int height,
+            final byte[] neighborhoodMask,
+            final int start,
+            final int end) {
         for (int i = start; i < end; i++) {
+            if (neighborhoodMask[i] == NEIGHBORHOOD_EMPTY) {
+                // An empty window already holds the fill color with zero alpha, so the mask is a no-op.
+                continue;
+            }
             final int spx = src[i];
             final int a = (spx >>> SHIFT_ALPHA) & BYTE_MASK;
             if (a == 0) {
@@ -441,18 +713,32 @@ public final class EdgeCleanFastOp {
         return maxAlpha;
     }
 
-    private static void applyMedianAndUnblend(final int[] tmp, final int width, final int height, final int[] out) {
+    /**
+     * Runs the stock median smoothing and unblend pass with the host's rolling median buffers.
+     *
+     * <p>A skipped pixel holds an all-empty window, so its median equals the cleared fill color and
+     * its buffer update is idempotent. Skipping such a pixel therefore keeps every bit, including the
+     * bits of all later pixels that read the same buffers.</p>
+     */
+    private static void applyMedianAndUnblend(
+            final int[] tmp,
+            final int width,
+            final int height,
+            final byte[] neighborhoodMask,
+            final int fillColor,
+            final int[] out) {
         if (height <= MIN_MEDIAN_DIMENSION || width <= MIN_MEDIAN_DIMENSION) {
             System.arraycopy(tmp, 0, out, 0, width * height);
             return;
         }
+        final int clearedFill = fillColor & RGB_MASK;
         // Border rows keep tmp values unchanged because median smoothing only applies to interior pixels.
         System.arraycopy(tmp, 0, out, 0, width);
         final int lastRowBase = (height - 1) * width;
         System.arraycopy(tmp, lastRowBase, out, lastRowBase, width);
 
         if ((long) width * height < PARALLEL_PIXEL_THRESHOLD || height < PARALLEL_ROW_CHUNK) {
-            applyMedianAndUnblendRows(1, height - 1, tmp, width, out, false);
+            applyMedianAndUnblendRows(1, height - 1, tmp, width, neighborhoodMask, clearedFill, out, false);
             return;
         }
         final int rowCount = height - MIN_MEDIAN_DIMENSION;
@@ -460,7 +746,7 @@ public final class EdgeCleanFastOp {
         IntStream.range(0, bandCount).parallel().forEach(band -> {
             final int y0 = 1 + band * PARALLEL_ROW_CHUNK;
             final int y1 = Math.min(height - 1, y0 + PARALLEL_ROW_CHUNK);
-            applyMedianAndUnblendRows(y0, y1, tmp, width, out, true);
+            applyMedianAndUnblendRows(y0, y1, tmp, width, neighborhoodMask, clearedFill, out, true);
         });
     }
 
@@ -469,6 +755,8 @@ public final class EdgeCleanFastOp {
             final int yEnd,
             final int[] tmp,
             final int width,
+            final byte[] neighborhoodMask,
+            final int clearedFill,
             final int[] out,
             final boolean resetTailScratch) {
         final MedianScratch scratch = MEDIAN_SCRATCH.get();
@@ -487,12 +775,37 @@ public final class EdgeCleanFastOp {
             final int rowBase = y * width;
             out[rowBase] = tmp[rowBase];
             out[rowBase + width - 1] = tmp[rowBase + width - 1];
+            if (neighborhoodMask == null) {
+                for (int x = 1; x < width - 1; x++) {
+                    final int centerIdx = rowBase + x;
+                    out[centerIdx] = medianThenUnblend(tmp, x, y, width, centerIdx, chA, chR, chG, chB, cutoffF);
+                }
+                continue;
+            }
             for (int x = 1; x < width - 1; x++) {
                 final int centerIdx = rowBase + x;
-                final int median = computeMedianIfMixed(tmp, x, y, width, chA, chR, chG, chB);
-                out[centerIdx] = unblendPixel(tmp[centerIdx], median, cutoffF);
+                if (neighborhoodMask[centerIdx] == NEIGHBORHOOD_EMPTY) {
+                    out[centerIdx] = clearedFill;
+                    continue;
+                }
+                out[centerIdx] = medianThenUnblend(tmp, x, y, width, centerIdx, chA, chR, chG, chB, cutoffF);
             }
         }
+    }
+
+    private static int medianThenUnblend(
+            final int[] tmp,
+            final int cx,
+            final int cy,
+            final int width,
+            final int centerIdx,
+            final int[] chA,
+            final int[] chR,
+            final int[] chG,
+            final int[] chB,
+            final float cutoffF) {
+        final int median = computeMedianIfMixed(tmp, cx, cy, width, chA, chR, chG, chB);
+        return unblendPixel(tmp[centerIdx], median, cutoffF);
     }
 
     private static int unblendPixel(final int center, final int median, final float cutoffF) {

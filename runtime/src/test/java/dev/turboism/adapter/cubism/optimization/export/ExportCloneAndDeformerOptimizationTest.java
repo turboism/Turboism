@@ -26,6 +26,8 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -84,6 +86,12 @@ final class ExportCloneAndDeformerOptimizationTest {
     private static final String CLONER_DESC =
             "(L" + CMODEL_SOURCE_INTERNAL + ";L" + PROGRESS_INTERNAL + ";)L" + CMODEL_SOURCE_INTERNAL + ";";
     private static final String CREATE_UNDO_DESC = "(Ljava/lang/String;)L" + UNDOABLE_INTERNAL + ";";
+    private static final String SYNTHETIC_MODEL_INTERNAL = "com/live2d/cubism/doc/model/CModelSource";
+    private static final String CONTROLLABLE_INTERNAL = "com/live2d/cubism/doc/model/ACParameterControllableSource";
+    private static final String EXTENDED_INTERPOLATION_INTERNAL =
+            "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/l";
+    private static final String EXTENDED_INTERPOLATION_EXTENSION_INTERNAL =
+            "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension";
     private static final String ROOT_DEFORMER_ANCHOR = "__root_deformer_for_model_export__";
 
     @Test
@@ -425,6 +433,274 @@ final class ExportCloneAndDeformerOptimizationTest {
         mv.visitLdcInsn("undo");
         mv.visitMethodInsn(INVOKEVIRTUAL, handlerOwner, undoMethod, CREATE_UNDO_DESC, false);
         mv.visitMethodInsn(INVOKEVIRTUAL, GROUP_UNDO_INTERNAL, "plusAssign", "(L" + UNDOABLE_INTERNAL + ";)V", false);
+    }
+
+    @Test
+    void copyEngineCloneAppliesHostPostCloneStepsAndRestoresProgress(@TempDir final Path dir) throws Exception {
+        final SyntheticHostLoader loader = compileSyntheticHost(dir, true);
+        final Class<?> modelClass = loader.loadClass(SYNTHETIC_MODEL_INTERNAL.replace('/', '.'));
+        final Class<?> progressClass = loader.loadClass(PROGRESS_INTERNAL.replace('/', '.'));
+        final Object source = modelClass.getDeclaredConstructor().newInstance();
+        final Object progress = progressClass.getDeclaredConstructor().newInstance();
+
+        final Object clone = ExportDeepCopySupport.tryDeepCopyClone(source, progress, 1);
+
+        assertNotNull(clone, "A model without extended interpolation must clone through the host copy engine");
+        assertNotSame(source, clone, "The clone must be a detached copy");
+        assertEquals(1, modelClass.getField("verifyCount").getInt(clone), "The clone must be verified once");
+        assertTrue(modelClass.getField("lastVerifyFlag").getBoolean(clone), "Verification must stay thorough");
+        assertEquals(
+                0,
+                modelClass.getField("setupCount").getInt(clone),
+                "A model without extended interpolation must not rerun setup");
+        assertEquals(0, extendedInterpolationRebuilds(loader), "No extended interpolation rebuild may run");
+        assertTrue(progressClass.getField("lastFlag").getBoolean(progress), "Progress state must be restored");
+
+        final Object extended = modelClass.getDeclaredConstructor().newInstance();
+        addExtendedInterpolationControllable(loader, extended);
+        final Object extendedClone = ExportDeepCopySupport.tryDeepCopyClone(extended, null, 0);
+
+        assertNotNull(extendedClone, "A model with extended interpolation must still clone through the copy engine");
+        assertEquals(1, extendedInterpolationRebuilds(loader), "The clone must get the extended interpolation pass");
+        assertEquals(1, modelClass.getField("setupCount").getInt(extendedClone), "The pass must rerun setup");
+        assertEquals(2, modelClass.getField("verifyCount").getInt(extendedClone), "The pass must reverify the clone");
+    }
+
+    @Test
+    void copyEngineCloneFallsBackToSerializationWhenTheCopyEngineCannotDeliver(@TempDir final Path dir)
+            throws Exception {
+        final SyntheticHostLoader loader = compileSyntheticHost(dir, true);
+        final Class<?> modelClass = loader.loadClass(SYNTHETIC_MODEL_INTERNAL.replace('/', '.'));
+        final Class<?> progressClass = loader.loadClass(PROGRESS_INTERNAL.replace('/', '.'));
+        final Object source = modelClass.getDeclaredConstructor().newInstance();
+        final Object progress = progressClass.getDeclaredConstructor().newInstance();
+
+        modelClass.getField("failCopy").setBoolean(null, true);
+        assertNull(
+                ExportDeepCopySupport.tryDeepCopyClone(source, progress, 1),
+                "A throwing host copy must fall back to the serialization clone");
+        assertFalse(
+                progressClass.getField("lastFlag").getBoolean(progress),
+                "A failed fast clone must leave the progress state to the serialization path");
+        modelClass.getField("failCopy").setBoolean(null, false);
+
+        final SyntheticHostLoader stripped = compileSyntheticHost(dir.resolve("stripped"), false);
+        final Class<?> strippedModel = stripped.loadClass(SYNTHETIC_MODEL_INTERNAL.replace('/', '.'));
+        final Object extended = strippedModel.getDeclaredConstructor().newInstance();
+        addExtendedInterpolationControllable(stripped, extended);
+        assertNull(
+                ExportDeepCopySupport.tryDeepCopyClone(extended, null, 0),
+                "Extended interpolation without its rebuild driver must fall back to the serialization clone");
+    }
+
+    private static int extendedInterpolationRebuilds(final SyntheticHostLoader loader) throws Exception {
+        return loader.loadClass(EXTENDED_INTERPOLATION_INTERNAL.replace('/', '.'))
+                .getField("rebuildCount")
+                .getInt(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void addExtendedInterpolationControllable(final SyntheticHostLoader loader, final Object model)
+            throws Exception {
+        final Class<?> controllableClass = loader.loadClass(CONTROLLABLE_INTERNAL.replace('/', '.'));
+        final Class<?> extensionClass = loader.loadClass(EXTENDED_INTERPOLATION_EXTENSION_INTERNAL.replace('/', '.'));
+        final Object controllable = controllableClass.getDeclaredConstructor().newInstance();
+        final List<Object> extensions =
+                (List<Object>) controllableClass.getMethod("getExtensions").invoke(controllable);
+        extensions.add(extensionClass.getDeclaredConstructor().newInstance());
+        ((List<Object>) model.getClass().getMethod("getAllObjects").invoke(model)).add(controllable);
+    }
+
+    private static SyntheticHostLoader compileSyntheticHost(final Path dir, final boolean withRebuildDriver)
+            throws IOException {
+        final Path classes = dir.resolve("classes");
+        final List<Path> sources = new ArrayList<>();
+        for (final Map.Entry<String, String> entry :
+                syntheticHostSources(withRebuildDriver).entrySet()) {
+            final Path file = dir.resolve("sources").resolve(entry.getKey().replace('.', '/') + ".java");
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, entry.getValue());
+            sources.add(file);
+        }
+        Files.createDirectories(classes);
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "The clone tests need a JDK compiler");
+        final List<String> arguments = new ArrayList<>(
+                List.of("-d", classes.toString(), "-classpath", System.getProperty("java.class.path"), "-proc:none"));
+        sources.forEach(file -> arguments.add(file.toString()));
+        assertEquals(
+                0,
+                compiler.run(null, null, null, arguments.toArray(new String[0])),
+                "Synthetic host compilation must succeed");
+        return new SyntheticHostLoader(
+                new URL[] {classes.toUri().toURL()}, ExportCloneAndDeformerOptimizationTest.class.getClassLoader());
+    }
+
+    private static Map<String, String> syntheticHostSources(final boolean withRebuildDriver) {
+        final Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("com.live2d.core.a", """
+                package com.live2d.core;
+
+                public class a {
+
+                    public enum c {
+                        a,
+                        b
+                    }
+
+                    public a(c kind, boolean keepIdentities) {}
+
+                    public Object a(kotlin.jvm.functions.Function0<?> body) {
+                        return body.invoke();
+                    }
+                }
+                """);
+        sources.put(SYNTHETIC_MODEL_INTERNAL.replace('/', '.'), """
+                package com.live2d.cubism.doc.model;
+
+                import com.live2d.cubism.doc.model.texture.CTextureManager;
+                import java.util.ArrayList;
+                import java.util.List;
+
+                public class CModelSource {
+
+                    public static boolean failCopy;
+
+                    public int verifyCount;
+
+                    public int setupCount;
+
+                    public boolean lastVerifyFlag;
+
+                    private final List<Object> objects = new ArrayList<>();
+
+                    private final CTextureManager textureManager = new CTextureManager();
+
+                    public List<Object> getAllObjects() {
+                        return objects;
+                    }
+
+                    public CTextureManager getTextureManager() {
+                        return textureManager;
+                    }
+
+                    public CModelSource deepCopy(com.live2d.core.a context) {
+                        if (failCopy) {
+                            throw new IllegalStateException("parameter not found in model");
+                        }
+                        return new CModelSource();
+                    }
+
+                    public void verify(boolean thorough, com.live2d.util.verify.a report) {
+                        verifyCount++;
+                        lastVerifyFlag = thorough;
+                    }
+
+                    public void setup() {
+                        setupCount++;
+                    }
+                }
+                """);
+        sources.put("com.live2d.cubism.doc.model.texture.CTextureManager", """
+                package com.live2d.cubism.doc.model.texture;
+
+                import java.util.ArrayList;
+                import java.util.List;
+
+                public class CTextureManager {
+
+                    public List<Object> getTextureAtlases() {
+                        return new ArrayList<>();
+                    }
+                }
+                """);
+        sources.put(CONTROLLABLE_INTERNAL.replace('/', '.'), """
+                package com.live2d.cubism.doc.model;
+
+                import java.util.ArrayList;
+                import java.util.List;
+
+                public class ACParameterControllableSource {
+
+                    private final List<Object> extensions = new ArrayList<>();
+
+                    public List<Object> getExtensions() {
+                        return extensions;
+                    }
+                }
+                """);
+        sources.put("com.live2d.util.verify.a", """
+                package com.live2d.util.verify;
+
+                public class a {}
+                """);
+        sources.put(PROGRESS_INTERNAL.replace('/', '.'), """
+                package com.live2d.util.a;
+
+                public class a {
+
+                    public boolean lastFlag;
+
+                    public void b(boolean value) {
+                        lastFlag = value;
+                    }
+                }
+                """);
+        sources.put(EXTENDED_INTERPOLATION_EXTENSION_INTERNAL.replace('/', '.'), """
+                package com.live2d.cubism.doc.model.interpolator.extendedInterpolation;
+
+                public class CExtendedInterpolationExtension {}
+                """);
+        if (withRebuildDriver) {
+            sources.put(EXTENDED_INTERPOLATION_INTERNAL.replace('/', '.'), """
+                    package com.live2d.cubism.doc.model.interpolator.extendedInterpolation;
+
+                    import com.live2d.cubism.doc.model.CModelSource;
+
+                    public final class l {
+
+                        public static final l a = new l();
+
+                        public static int rebuildCount;
+
+                        public boolean a() {
+                            return true;
+                        }
+
+                        public void a(CModelSource model) {
+                            rebuildCount++;
+                        }
+                    }
+                    """);
+        }
+        return sources;
+    }
+
+    private static final class SyntheticHostLoader extends URLClassLoader {
+        SyntheticHostLoader(final URL[] urls, final ClassLoader parent) {
+            super(urls, parent);
+        }
+
+        @Override
+        protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+            if (!name.startsWith("com.live2d.")) {
+                return super.loadClass(name, resolve);
+            }
+            synchronized (getClassLoadingLock(name)) {
+                Class<?> resolved = findLoadedClass(name);
+                if (resolved == null) {
+                    try {
+                        resolved = findClass(name);
+                    } catch (ClassNotFoundException absent) {
+                        resolved = super.loadClass(name, false);
+                    }
+                }
+                if (resolve) {
+                    resolveClass(resolved);
+                }
+                return resolved;
+            }
+        }
     }
 
     /** Public bridge exposing throwaway export edit state to synthetic classloaders. */

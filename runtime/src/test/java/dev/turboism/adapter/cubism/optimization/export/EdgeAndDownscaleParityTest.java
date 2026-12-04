@@ -35,6 +35,18 @@ final class EdgeAndDownscaleParityTest {
     private static final String HOST_METHOD_NAME = "a";
     private static final long TEST_SEED = 20261121L;
     private static final int ZERO = 0;
+    private static final int ATLAS_ISLAND_COUNT = 7;
+    private static final int ATLAS_MIN_RADIUS = 10;
+    private static final int ATLAS_RADIUS_SPAN = 28;
+    private static final int ATLAS_FRINGE_PIXELS = 2;
+    private static final double ATLAS_FRINGE_START = 0.9;
+    private static final double ATLAS_ISLAND_RADIUS_SQUARED = 1.0;
+    private static final int ATLAS_OPAQUE_ALPHA = 255;
+    private static final int ATLAS_MAX_FRINGE_ALPHA = 254;
+    private static final int ATLAS_MIN_FRINGE_ALPHA = 1;
+    private static final int ATLAS_COLOR_BOUND = 0x1000000;
+    private static final int ALPHA_SHIFT = 24;
+    private static final int WARMUP_SIZE = 64;
 
     @Test
     void edgeExtendMatchesHostPixelForPixel() throws Exception {
@@ -101,6 +113,51 @@ final class EdgeAndDownscaleParityTest {
                                 pixelsOf(hostOut),
                                 pixelsOf(fastOut),
                                 "EdgeClean mismatch at "
+                                        + size[0]
+                                        + "x"
+                                        + size[1]
+                                        + " r="
+                                        + radius
+                                        + " greyFill="
+                                        + greyFill);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void edgeCleanMatchesHostOnSparseAtlasFringes() throws Exception {
+        final Path hostJar = resolveReferenceJar();
+        Assumptions.assumeTrue(Files.isRegularFile(hostJar), "Reference host JAR absent: " + hostJar);
+
+        try (HostJarClassLoader loader = new HostJarClassLoader(hostJar)) {
+            final Class<?> hostClass = Class.forName(EDGE_CLEAN_HOST, true, loader);
+            final Method hostClean =
+                    hostClass.getMethod(HOST_METHOD_NAME, BufferedImage.class, int.class, boolean.class);
+
+            final int[][] sizes = {{240, 180}, {181, 241}, {150, 150}};
+            final int[] radii = {1, 3};
+            final boolean[] greyFills = {false, true};
+            final Random random = new Random(TEST_SEED + 3);
+            final BufferedImage warmupPage = createStructuredEdgeImage(WARMUP_SIZE, WARMUP_SIZE, random);
+            for (final int[] size : sizes) {
+                final BufferedImage base = createSparseAtlasImage(size[0], size[1], random);
+                for (final int radius : radii) {
+                    for (final boolean greyFill : greyFills) {
+                        // The stock median keeps a rolling nine-slot buffer that survives a call, so both
+                        // engines enter the page from the state of the same warm-up page.
+                        hostClean.invoke(null, copyArgb(warmupPage), radius, greyFill);
+                        EdgeCleanFastOp.fastCleanEdges(copyArgb(warmupPage), radius, greyFill);
+
+                        final BufferedImage hostOut =
+                                (BufferedImage) hostClean.invoke(null, copyArgb(base), radius, greyFill);
+                        final BufferedImage fastOut = EdgeCleanFastOp.fastCleanEdges(copyArgb(base), radius, greyFill);
+
+                        assertArrayEquals(
+                                pixelsOf(hostOut),
+                                pixelsOf(fastOut),
+                                "Sparse atlas mismatch at "
                                         + size[0]
                                         + "x"
                                         + size[1]
@@ -218,6 +275,34 @@ final class EdgeAndDownscaleParityTest {
                     pixels[idx] = (alpha << 24) | random.nextInt(0x1000000);
                 } else {
                     pixels[idx] = ZERO;
+                }
+            }
+        }
+        return image;
+    }
+
+    private static BufferedImage createSparseAtlasImage(final int width, final int height, final Random random) {
+        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final int[] pixels = pixelsOf(image);
+        for (int island = ZERO; island < ATLAS_ISLAND_COUNT; island++) {
+            final int centerX = random.nextInt(width);
+            final int centerY = random.nextInt(height);
+            final int radiusX = ATLAS_MIN_RADIUS + random.nextInt(ATLAS_RADIUS_SPAN);
+            final int radiusY = ATLAS_MIN_RADIUS + random.nextInt(ATLAS_RADIUS_SPAN);
+            final int maxY = Math.min(height, centerY + radiusY + ATLAS_FRINGE_PIXELS);
+            final int maxX = Math.min(width, centerX + radiusX + ATLAS_FRINGE_PIXELS);
+            for (int y = Math.max(ZERO, centerY - radiusY - ATLAS_FRINGE_PIXELS); y < maxY; y++) {
+                for (int x = Math.max(ZERO, centerX - radiusX - ATLAS_FRINGE_PIXELS); x < maxX; x++) {
+                    final double normX = (double) (x - centerX) / radiusX;
+                    final double normY = (double) (y - centerY) / radiusY;
+                    final double distance = (normX * normX) + (normY * normY);
+                    if (distance > ATLAS_ISLAND_RADIUS_SQUARED) {
+                        continue;
+                    }
+                    final int alpha = distance > ATLAS_FRINGE_START
+                            ? ATLAS_MIN_FRINGE_ALPHA + random.nextInt(ATLAS_MAX_FRINGE_ALPHA)
+                            : ATLAS_OPAQUE_ALPHA;
+                    pixels[(y * width) + x] = (alpha << ALPHA_SHIFT) | random.nextInt(ATLAS_COLOR_BOUND);
                 }
             }
         }

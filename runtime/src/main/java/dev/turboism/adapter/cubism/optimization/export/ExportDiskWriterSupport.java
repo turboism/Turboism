@@ -1,0 +1,290 @@
+package dev.turboism.adapter.cubism.optimization.export;
+
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.exec.RuntimeThreads;
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadPoolExecutor;
+
+/**
+ * Writes the runtime export artifacts of one model to disk, concurrently where that pays off.
+ *
+ * <p>The host export loop materializes every artifact as a byte array before it touches disk, so
+ * the whole payload is already in memory when the first file is written. Writing those artifacts
+ * one after another therefore leaves the disk idle whenever a write blocks on the file system.
+ * This support class collects the payload and writes it through one bounded daemon lane, keeping
+ * the reported path order identical to the sequential host loop.</p>
+ *
+ * <p>The collector is deliberately split in two steps. {@link #enqueue(Object, File, byte[])}
+ * records one artifact and {@link #flush()} writes the recorded artifacts once the host loop
+ * finished. That split lets the patched host loop keep its own directory creation, path reporting,
+ * and callback order untouched, and it keeps the per-artifact work on the calling thread free of
+ * pool hand-offs.</p>
+ *
+ * <p>No output can be lost through the split: the host loop always reaches its flush point or
+ * throws, and a throwing export is reported as a failed export by the caller. Repeated artifact
+ * names keep the last payload only, so one target is never written twice at the same time.</p>
+ */
+public final class ExportDiskWriterSupport {
+
+    /** Field on a stored pair that carries the artifact name. */
+    private static final String PAIR_NAME_ACCESSOR = "getFirst";
+
+    /** Field on a stored pair that carries the artifact bytes. */
+    private static final String PAIR_BYTES_ACCESSOR = "getSecond";
+
+    /** Artifact count below which the lane startup cannot pay back. */
+    private static final int MIN_PARALLEL_FILES = 2;
+
+    /** Payload size below which the file system cache absorbs the writes faster than a lane. */
+    private static final long MIN_PARALLEL_BYTES = 512L * 1024L;
+
+    /** Upper bound on writers, so a large model cannot flood the machine with blocked writers. */
+    private static final int MAX_PARALLEL_WORKERS = 8;
+
+    /** Thread-name prefix of the writer lane. */
+    private static final String WORKER_PREFIX = "export-disk-writer";
+
+    private static final int SINGLE_THREAD = 1;
+
+    /** Artifacts recorded by the current export loop on this thread. */
+    private static final ThreadLocal<List<Entry>> PENDING = new ThreadLocal<>();
+
+    private static volatile PairHandles pairHandles;
+
+    private ExportDiskWriterSupport() {}
+
+    /**
+     * Records one export artifact for the flush that follows the host export loop.
+     *
+     * <p>The sink argument keeps the replacement stack shape identical to the host byte-sink call
+     * it replaces, and it is ignored: the host sink only forwards to a file writer.</p>
+     *
+     * @param sink host byte-sink singleton the patched call would have used
+     * @param target resolved artifact file
+     * @param bytes payload to write
+     */
+    public static void enqueue(final Object sink, final File target, final byte[] bytes) {
+        if (target == null || bytes == null) {
+            return;
+        }
+        List<Entry> pending = PENDING.get();
+        if (pending == null) {
+            pending = new ArrayList<>();
+            PENDING.set(pending);
+        }
+        pending.add(new Entry(target, bytes));
+    }
+
+    /**
+     * Writes every artifact recorded since the previous flush.
+     *
+     * <p>A flush takes ownership of the recorded batch before it touches the file system, so a
+     * failed write can never leave artifacts behind for a later export to write twice.</p>
+     */
+    public static void flush() {
+        final List<Entry> pending = PENDING.get();
+        PENDING.remove();
+        if (pending == null || pending.isEmpty()) {
+            return;
+        }
+        writeEntries(pending, null);
+    }
+
+    /**
+     * Writes {@code pairs} below the directory of {@code baseFile}.
+     *
+     * <p>Each pair contributes one artifact. The reported paths follow the pair order exactly, so a
+     * caller that publishes them observes the same sequence the sequential host loop produced.</p>
+     *
+     * @param baseFile host export target file whose directory roots the artifacts
+     * @param pairs artifacts as {@code (name, bytes)} pairs
+     * @param writtenPaths receiver for the absolute path of every written artifact, nullable
+     */
+    public static void writeFiles(final File baseFile, final List<?> pairs, final List<String> writtenPaths) {
+        if (pairs == null || pairs.isEmpty()) {
+            return;
+        }
+        final File root = baseFile == null ? null : baseFile.getParentFile();
+        final List<Entry> entries = new ArrayList<>(pairs.size());
+        for (final Object pair : pairs) {
+            final Entry entry = resolveEntry(root, pair);
+            if (entry != null) {
+                entries.add(entry);
+            }
+        }
+        writeEntries(entries, writtenPaths);
+    }
+
+    private static void writeEntries(final List<Entry> entries, final List<String> writtenPaths) {
+        if (entries.isEmpty()) {
+            return;
+        }
+        final List<Entry> ordered = lastWritePerTarget(entries);
+        createParentDirectories(ordered);
+        if (shouldWriteInParallel(ordered)) {
+            writeInParallel(ordered);
+        } else {
+            writeSequentially(ordered);
+        }
+        if (writtenPaths != null) {
+            for (final Entry entry : entries) {
+                writtenPaths.add(entry.target().getAbsolutePath());
+            }
+        }
+    }
+
+    /**
+     * Keeps the last artifact per target so a repeated name cannot be written twice at once, while
+     * the surviving entries keep the order of their first appearance.
+     */
+    private static List<Entry> lastWritePerTarget(final List<Entry> entries) {
+        final Map<String, Entry> unique = new LinkedHashMap<>(entries.size());
+        for (final Entry entry : entries) {
+            unique.put(entry.target().getAbsolutePath(), entry);
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    private static boolean shouldWriteInParallel(final List<Entry> entries) {
+        long totalBytes = 0L;
+        for (final Entry entry : entries) {
+            totalBytes += entry.bytes().length;
+        }
+        return isParallelEligible(entries.size(), totalBytes);
+    }
+
+    /**
+     * States the batching contract: only a batch that is both wide enough and large enough pays back
+     * the lane startup, and a single artifact never does.
+     *
+     * @param fileCount number of artifacts in the batch
+     * @param totalBytes summed payload size of the batch
+     * @return {@code true} when the batch must be written on the bounded lane
+     */
+    static boolean isParallelEligible(final int fileCount, final long totalBytes) {
+        return fileCount >= MIN_PARALLEL_FILES
+                && totalBytes >= MIN_PARALLEL_BYTES
+                && Runtime.getRuntime().availableProcessors() > SINGLE_THREAD;
+    }
+
+    private static void createParentDirectories(final List<Entry> entries) {
+        for (final Entry entry : entries) {
+            final File parent = entry.target().getParentFile();
+            if (parent != null) {
+                parent.mkdirs();
+            }
+        }
+    }
+
+    private static void writeSequentially(final List<Entry> entries) {
+        for (final Entry entry : entries) {
+            writeEntry(entry);
+        }
+    }
+
+    private static void writeInParallel(final List<Entry> entries) {
+        final int workers = Math.min(MAX_PARALLEL_WORKERS, entries.size());
+        final ThreadPoolExecutor lane = RuntimeThreads.fixedLane(
+                workers,
+                entries.size(),
+                RuntimeThreads.daemonThreads(
+                        WORKER_PREFIX, RuntimeThreads.contextClassLoader(ExportDiskWriterSupport.class)));
+        try {
+            final List<Future<?>> writes = new ArrayList<>(entries.size());
+            for (final Entry entry : entries) {
+                writes.add(lane.submit(() -> writeEntry(entry)));
+            }
+            Throwable failure = null;
+            for (final Future<?> write : writes) {
+                try {
+                    write.get();
+                } catch (ExecutionException failed) {
+                    failure = FatalErrors.mergeForCleanup(failure, failed.getCause());
+                } catch (InterruptedException interrupted) {
+                    FatalErrors.rethrowIfFatal(interrupted);
+                    failure = FatalErrors.mergeForCleanup(failure, interrupted);
+                }
+            }
+            if (failure != null) {
+                throw FatalErrors.propagate(failure);
+            }
+        } finally {
+            lane.shutdownNow();
+        }
+    }
+
+    private static void writeEntry(final Entry entry) {
+        try {
+            Files.write(entry.target().toPath(), entry.bytes());
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Turboism cannot write export artifact: " + entry.target(), failure);
+        }
+    }
+
+    private static Entry resolveEntry(final File root, final Object pair) {
+        if (pair instanceof Entry entry) {
+            return entry;
+        }
+        if (pair == null) {
+            return null;
+        }
+        final PairHandles handles = resolvePairHandles(pair.getClass());
+        try {
+            final Object name = handles.name.invoke(pair);
+            final Object bytes = handles.bytes.invoke(pair);
+            if (name == null || !(bytes instanceof byte[] payload)) {
+                return null;
+            }
+            return new Entry(new File(root, name.toString()), payload);
+        } catch (ReflectiveOperationException failure) {
+            throw FatalErrors.propagate(failure);
+        }
+    }
+
+    private static PairHandles resolvePairHandles(final Class<?> pairClass) {
+        PairHandles cached = pairHandles;
+        if (cached != null && cached.owner == pairClass) {
+            return cached;
+        }
+        synchronized (ExportDiskWriterSupport.class) {
+            cached = pairHandles;
+            if (cached != null && cached.owner == pairClass) {
+                return cached;
+            }
+            cached = new PairHandles(pairClass);
+            pairHandles = cached;
+            return cached;
+        }
+    }
+
+    /** One resolved export artifact. */
+    private record Entry(File target, byte[] bytes) {}
+
+    /** Accessors that read a stored {@code (name, bytes)} pair. */
+    private static final class PairHandles {
+        private final Class<?> owner;
+        private final Method name;
+        private final Method bytes;
+
+        PairHandles(final Class<?> owner) {
+            this.owner = owner;
+            try {
+                this.name = ReflectAccess.open(owner.getMethod(PAIR_NAME_ACCESSOR));
+                this.bytes = ReflectAccess.open(owner.getMethod(PAIR_BYTES_ACCESSOR));
+            } catch (NoSuchMethodException absent) {
+                throw new IllegalStateException("Turboism cannot read export artifact pairs", absent);
+            }
+        }
+    }
+}

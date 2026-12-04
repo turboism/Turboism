@@ -12,9 +12,16 @@ import java.awt.image.DataBufferInt;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.zip.Adler32;
+import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +46,21 @@ final class FastPngParallelParityTest {
     private static final int SHIFT_GREEN = 8;
     private static final int BYTES_PER_ABGR = 4;
     private static final int BYTES_PER_BGR = 3;
+    private static final int INTEGER_BYTES = Integer.BYTES;
+    private static final int PNG_SIGNATURE_BYTES = 8;
+    private static final String IDAT_CHUNK_TYPE = "IDAT";
+    private static final int EMPTY_CHUNK_BYTES = 0;
+
+    // 1600x655 holds 1,048,000 pixels, just below the parallel pixel gate.
+    // The layout therefore exercises the sequential assembly path at parallel-scale size.
+    private static final int SEQUENTIAL_WIDTH = 1600;
+    private static final int SEQUENTIAL_HEIGHT = 655;
+    private static final int PARALLEL_WIDTH = 1024;
+    private static final int PARALLEL_HEIGHT = 1024;
+    private static final int PARALLEL_WIDE_WIDTH = 1280;
+    private static final int PARALLEL_WIDE_HEIGHT = 1024;
+    private static final int CONCURRENT_ENCODE_THREADS = 4;
+    private static final int CONCURRENT_ENCODES_PER_THREAD = 2;
 
     @Test
     void adler32CombineMatchesSinglePassAcrossPrimeBoundaries() {
@@ -60,6 +82,81 @@ final class FastPngParallelParityTest {
         final Adler32 expected = new Adler32();
         expected.update(full.toByteArray());
         assertEquals(expected.getValue(), combined);
+    }
+
+    @Test
+    void crc32CombineMatchesSinglePassAcrossChunkBoundaries() {
+        final Random rng = new Random(TEST_SEED + 4);
+        final int[] chunkSizes = {0, 1, 5, 4096, 65_521, 65_536, 131_073};
+        final ByteArrayOutputStream full = new ByteArrayOutputStream();
+        long combined = 0L;
+
+        for (final int size : chunkSizes) {
+            final byte[] chunk = new byte[size];
+            rng.nextBytes(chunk);
+            full.write(chunk, 0, chunk.length);
+
+            final CRC32 partCrc = new CRC32();
+            partCrc.update(chunk);
+            combined = FastPngEncoder.crc32Combine(combined, partCrc.getValue(), chunk.length);
+        }
+
+        final CRC32 expected = new CRC32();
+        expected.update(full.toByteArray());
+        assertEquals(expected.getValue(), combined, "Combined CRC-32 must match a single pass");
+        assertEquals(combined, FastPngEncoder.crc32Combine(combined, 0L, EMPTY_CHUNK_BYTES));
+    }
+
+    @Test
+    void exactSizeArgbEncodingKeepsPixelParityOnSequentialAndParallelPaths() throws IOException {
+        final Random rng = new Random(TEST_SEED + 5);
+        final int[][] layouts = {
+            {SEQUENTIAL_WIDTH, SEQUENTIAL_HEIGHT},
+            {PARALLEL_WIDTH, PARALLEL_HEIGHT},
+            {PARALLEL_WIDE_WIDTH, PARALLEL_WIDE_HEIGHT}
+        };
+
+        for (final int[] layout : layouts) {
+            final int width = layout[0];
+            final int height = layout[1];
+            final String label = width + "x" + height;
+            final int[] expected = createPatternPixels(width, height, rng);
+            final byte[] encoded = FastPngEncoder.encodeArgbToBytes(expected, width, height);
+
+            assertChunkChecksumsMatchSinglePass(encoded);
+            final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(encoded));
+            assertNotNull(decoded);
+            assertArrayEquals(
+                    expected,
+                    decoded.getRGB(0, 0, width, height, null, 0, width),
+                    "Decoded pixel mismatch for " + label);
+            assertArrayEquals(
+                    encoded,
+                    FastPngEncoder.encodeArgbToBytes(expected, width, height),
+                    "Encoding must be byte-deterministic for " + label);
+        }
+    }
+
+    @Test
+    void concurrentEncodingCallsStayBitIdentical() throws Exception {
+        final Random rng = new Random(TEST_SEED + 6);
+        final int[] pixels = createPatternPixels(PARALLEL_WIDTH, PARALLEL_HEIGHT, rng);
+        final byte[] reference = FastPngEncoder.encodeArgbToBytes(pixels, PARALLEL_WIDTH, PARALLEL_HEIGHT);
+        final int tasks = CONCURRENT_ENCODE_THREADS * CONCURRENT_ENCODES_PER_THREAD;
+        final ExecutorService pool = Executors.newFixedThreadPool(CONCURRENT_ENCODE_THREADS);
+
+        try {
+            final List<Future<byte[]>> futures = new ArrayList<>(tasks);
+            for (int task = 0; task < tasks; task++) {
+                futures.add(
+                        pool.submit(() -> FastPngEncoder.encodeArgbToBytes(pixels, PARALLEL_WIDTH, PARALLEL_HEIGHT)));
+            }
+            for (final Future<byte[]> future : futures) {
+                assertArrayEquals(reference, future.get(), "Concurrent encoding must stay bit-identical");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test
@@ -118,6 +215,42 @@ final class FastPngParallelParityTest {
 
         assertArrayEquals(srcSnapshot, src, "cleanPixels must not mutate its input buffer");
         assertArrayEquals(out1, out2, "Parallel edge cleaning must be deterministic");
+    }
+
+    /**
+     * Verifies every chunk checksum against a single-pass CRC-32 over the encoded bytes.
+     *
+     * <p>The walk also proves the payload was allocated at its exact final size: the last chunk
+     * must end precisely at the end of the array.</p>
+     */
+    private static void assertChunkChecksumsMatchSinglePass(final byte[] png) {
+        final CRC32 crc = new CRC32();
+        int offset = PNG_SIGNATURE_BYTES;
+        boolean sawIdat = false;
+
+        while (offset < png.length) {
+            final int length = readIntBe(png, offset);
+            final int typeOffset = offset + INTEGER_BYTES;
+            final String type = new String(png, typeOffset, INTEGER_BYTES, StandardCharsets.US_ASCII);
+            crc.reset();
+            crc.update(png, typeOffset, INTEGER_BYTES + length);
+            assertEquals(
+                    (int) crc.getValue(),
+                    readIntBe(png, typeOffset + INTEGER_BYTES + length),
+                    "Chunk checksum must match a single-pass CRC-32 for " + type);
+            sawIdat |= IDAT_CHUNK_TYPE.equals(type);
+            offset = typeOffset + INTEGER_BYTES + length + INTEGER_BYTES;
+        }
+
+        assertTrue(sawIdat, "Encoded PNG must carry an IDAT chunk");
+        assertEquals(png.length, offset, "Encoded PNG must end exactly at the last chunk boundary");
+    }
+
+    private static int readIntBe(final byte[] source, final int offset) {
+        return ((source[offset] & BYTE_MASK) << SHIFT_ALPHA)
+                | ((source[offset + 1] & BYTE_MASK) << SHIFT_RED)
+                | ((source[offset + 2] & BYTE_MASK) << SHIFT_GREEN)
+                | (source[offset + 3] & BYTE_MASK);
     }
 
     private static void verifyEncodedImageMatchesPixels(final BufferedImage image, final int[] expected)

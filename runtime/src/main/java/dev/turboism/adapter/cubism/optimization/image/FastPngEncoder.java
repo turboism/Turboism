@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
+import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
 import java.awt.image.DataBuffer;
@@ -10,7 +11,10 @@ import java.awt.image.SinglePixelPackedSampleModel;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.util.stream.IntStream;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.zip.Adler32;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
@@ -29,7 +33,19 @@ public final class FastPngEncoder {
     private static final byte[] IEND_CHUNK = {
         0x00, 0x00, 0x00, 0x00, 'I', 'E', 'N', 'D', (byte) 0xAE, 0x42, 0x60, (byte) 0x82
     };
+    private static final int INTEGER_BYTES = Integer.BYTES;
     private static final int IHDR_DATA_LENGTH = 13;
+    private static final int IHDR_TYPE_AND_DATA_LENGTH = INTEGER_BYTES + IHDR_DATA_LENGTH;
+    private static final int IHDR_CHUNK_BYTES = INTEGER_BYTES + IHDR_TYPE_AND_DATA_LENGTH + INTEGER_BYTES;
+    private static final int IDAT_CHUNK_OVERHEAD_BYTES = INTEGER_BYTES * 3;
+    private static final int PNG_STATIC_BYTES = PNG_SIGNATURE.length + IHDR_CHUNK_BYTES + IEND_CHUNK.length;
+    private static final int IHDR_WIDTH_OFFSET = INTEGER_BYTES;
+    private static final int IHDR_HEIGHT_OFFSET = IHDR_WIDTH_OFFSET + INTEGER_BYTES;
+    private static final int IHDR_BIT_DEPTH_OFFSET = IHDR_HEIGHT_OFFSET + INTEGER_BYTES;
+    private static final int IHDR_COLOR_TYPE_OFFSET = IHDR_BIT_DEPTH_OFFSET + Byte.BYTES;
+    private static final int IHDR_COMPRESSION_OFFSET = IHDR_COLOR_TYPE_OFFSET + Byte.BYTES;
+    private static final int IHDR_FILTER_OFFSET = IHDR_COMPRESSION_OFFSET + Byte.BYTES;
+    private static final int IHDR_INTERLACE_OFFSET = IHDR_FILTER_OFFSET + Byte.BYTES;
     private static final byte PNG_BIT_DEPTH = 8;
     private static final byte PNG_COLOR_TYPE_RGB = 2;
     private static final byte PNG_COLOR_TYPE_RGBA = 6;
@@ -42,13 +58,23 @@ public final class FastPngEncoder {
     private static final int RGB_RED_MASK = 0x00FF0000;
     private static final int RGB_GREEN_MASK = 0x0000FF00;
     private static final int RGB_BLUE_MASK = 0x000000FF;
-    private static final int DEFLATE_LEVEL = 2;
+    private static final int DEFLATE_LEVEL = Deflater.BEST_SPEED;
+    private static final boolean DEFLATE_RAW = true;
     private static final int SCRATCH_BUFFER_BYTES = 64 * 1024;
     private static final int INITIAL_IDAT_BYTES = 256 * 1024;
     private static final int INITIAL_STRIP_BYTES = 64 * 1024;
     private static final long PARALLEL_ENCODE_PIXEL_THRESHOLD = 1_048_576L;
-    private static final int PARALLEL_STRIP_ROWS = 256;
+    private static final int MAX_STRIP_WORKERS = 8;
+
+    // Strips outnumber lane workers, so a slow strip cannot idle a worker.
+    // The layout depends only on image height, so every host writes the same bytes.
+    private static final int STRIPS_PER_WORKER = 4;
+    private static final int TARGET_STRIP_COUNT = STRIPS_PER_WORKER * MAX_STRIP_WORKERS;
+    private static final int MIN_STRIP_ROWS = 32;
     private static final int MIN_PARALLEL_STRIPS = 2;
+    private static final int MIN_STRIP_WORKERS = 1;
+    private static final int STRIP_QUEUE_CAPACITY = 1024;
+    private static final String STRIP_WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-png-strip";
     private static final byte ZLIB_HEADER_CMF = 0x78;
     private static final byte ZLIB_HEADER_FLG = 0x01;
     private static final byte[] ZLIB_HEADER = {ZLIB_HEADER_CMF, ZLIB_HEADER_FLG};
@@ -58,13 +84,30 @@ public final class FastPngEncoder {
     private static final long ADLER_INITIAL = 1L;
     private static final long ADLER_LOW_MASK = 0xFFFFL;
     private static final int ADLER_HIGH_SHIFT = 16;
+    private static final int GF2_DIM = Integer.SIZE;
+    private static final long CRC32_POLYNOMIAL = 0xEDB88320L;
+    private static final int CRC32_SCAFFOLD_BITS = 2;
+    private static final long[] CRC32_FOUR_ZERO_BITS = squarings(createOneZeroBitOperator(), CRC32_SCAFFOLD_BITS);
+    private static final ThreadLocal<Crc32CombineScratch> CRC32_COMBINE_SCRATCH =
+            ThreadLocal.withInitial(Crc32CombineScratch::new);
     private static final int BYTE_MASK = 0xFF;
     private static final int SHIFT_ALPHA = 24;
     private static final int SHIFT_RED = 16;
     private static final int SHIFT_GREEN = 8;
 
+    /**
+     * CRC-32 of the chunk type that opens every IDAT payload. A chunk checksum therefore continues
+     * from the type, and never re-scans compressed bytes that this encoder already streamed.
+     */
+    private static final long IDAT_TYPE_CRC32 = crc32Of(IDAT_TYPE);
+
+    /** CRC-32 of the IDAT type and the zlib header that precede every stripped payload. */
+    private static final long IDAT_ZLIB_PREFIX_CRC32 = crc32Of(IDAT_TYPE, ZLIB_HEADER);
+
     private static final ThreadLocal<EncoderScratch> SCRATCH = ThreadLocal.withInitial(EncoderScratch::new);
     private static final ThreadLocal<RawDeflaterScratch> RAW_SCRATCH = ThreadLocal.withInitial(RawDeflaterScratch::new);
+    private static final ThreadLocal<Boolean> ON_STRIP_WORKER = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final ExecutorService STRIP_LANE = createStripLane();
 
     private FastPngEncoder() {}
 
@@ -182,20 +225,87 @@ public final class FastPngEncoder {
     /**
      * Encodes {@code image} directly into a PNG byte array if lossless pixel layout is supported.
      *
+     * <p>Assembles the payload once into an array of its exact final size, with no intermediate
+     * growable buffer.</p>
+     *
      * @param image source image candidate
      * @return complete PNG byte array, or {@code null} when fallback encoding is required
      * @throws IOException if stream serialization fails
      */
     public static byte[] encodeLosslessIfSupported(final BufferedImage image) throws IOException {
-        if (!isLosslessSupported(image)) {
+        if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
             return null;
         }
-        final ExposedByteArrayOutputStream out = new ExposedByteArrayOutputStream(INITIAL_IDAT_BYTES);
-        return writeLosslessIfSupported(image, out) ? out.toExactByteArray() : null;
+        return switch (image.getType()) {
+            case BufferedImage.TYPE_INT_ARGB -> encodeArgbImage(image);
+            case BufferedImage.TYPE_4BYTE_ABGR -> encodeAbgrImage(image);
+            case BufferedImage.TYPE_INT_RGB -> encodeIntRgbImage(image);
+            case BufferedImage.TYPE_3BYTE_BGR -> encodeByteBgrImage(image);
+            default -> null;
+        };
+    }
+
+    private static byte[] encodeArgbImage(final BufferedImage image) throws IOException {
+        final int[] pixels = extractPackedIntData(image);
+        if (pixels == null) {
+            return null;
+        }
+        final int width = image.getWidth();
+        return encodePngBytes(
+                width,
+                image.getHeight(),
+                PNG_COLOR_TYPE_RGBA,
+                BYTES_PER_PIXEL,
+                (y, row) -> fillSubFilteredRow(pixels, y * width, width, row));
+    }
+
+    private static byte[] encodeAbgrImage(final BufferedImage image) throws IOException {
+        final byte[] pixels = extractByteAbgrData(image);
+        if (pixels == null) {
+            return null;
+        }
+        final int width = image.getWidth();
+        return encodePngBytes(
+                width,
+                image.getHeight(),
+                PNG_COLOR_TYPE_RGBA,
+                BYTES_PER_PIXEL,
+                (y, row) -> fillAbgrSubFilteredRow(pixels, y * width * BYTES_PER_PIXEL, width, row));
+    }
+
+    private static byte[] encodeIntRgbImage(final BufferedImage image) throws IOException {
+        final int[] pixels = extractIntRgbData(image);
+        if (pixels == null) {
+            return null;
+        }
+        final int width = image.getWidth();
+        return encodePngBytes(
+                width,
+                image.getHeight(),
+                PNG_COLOR_TYPE_RGB,
+                RGB_BYTES_PER_PIXEL,
+                (y, row) -> fillIntRgbSubFilteredRow(pixels, y * width, width, row));
+    }
+
+    private static byte[] encodeByteBgrImage(final BufferedImage image) throws IOException {
+        final byte[] pixels = extractByteBgrData(image);
+        if (pixels == null) {
+            return null;
+        }
+        final int width = image.getWidth();
+        return encodePngBytes(
+                width,
+                image.getHeight(),
+                PNG_COLOR_TYPE_RGB,
+                RGB_BYTES_PER_PIXEL,
+                (y, row) -> fillByteBgrSubFilteredRow(pixels, y * width * RGB_BYTES_PER_PIXEL, width, row));
     }
 
     /**
      * Encodes packed {@code 0xAARRGGBB} pixels directly into a standalone PNG byte array.
+     *
+     * <p>Assembles the payload once into an array of its exact final size, with no intermediate
+     * growable buffer.</p>
      *
      * @param pixels packed ARGB pixels in row-major order
      * @param width image width in pixels
@@ -204,9 +314,12 @@ public final class FastPngEncoder {
      * @throws IOException if stream serialization fails
      */
     public static byte[] encodeArgbToBytes(final int[] pixels, final int width, final int height) throws IOException {
-        final ExposedByteArrayOutputStream out = new ExposedByteArrayOutputStream(INITIAL_IDAT_BYTES);
-        encodeArgbToStream(pixels, width, height, out);
-        return out.toExactByteArray();
+        return encodePngBytes(
+                width,
+                height,
+                PNG_COLOR_TYPE_RGBA,
+                BYTES_PER_PIXEL,
+                (y, row) -> fillSubFilteredRow(pixels, y * width, width, row));
     }
 
     /**
@@ -229,136 +342,26 @@ public final class FastPngEncoder {
                 output);
     }
 
-    private static void writePngChunks(
-            final int width,
-            final int height,
-            final byte colorType,
-            final int bytesPerPixel,
-            final RowEncoder rowEncoder,
-            final OutputStream output)
-            throws IOException {
-        if (shouldEncodeParallel(width, height)) {
-            writePngChunksParallel(width, height, colorType, bytesPerPixel, rowEncoder, output, PARALLEL_STRIP_ROWS);
-            return;
-        }
-        writePngChunksSequential(width, height, colorType, bytesPerPixel, rowEncoder, output);
-    }
-
-    private static boolean shouldEncodeParallel(final int width, final int height) {
-        return (long) width * height >= PARALLEL_ENCODE_PIXEL_THRESHOLD
-                && height >= PARALLEL_STRIP_ROWS * MIN_PARALLEL_STRIPS
-                && Runtime.getRuntime().availableProcessors() > 1;
-    }
-
-    private static void writePngChunksSequential(
-            final int width,
-            final int height,
-            final byte colorType,
-            final int bytesPerPixel,
-            final RowEncoder rowEncoder,
-            final OutputStream output)
-            throws IOException {
-        final EncoderScratch scratch = SCRATCH.get();
-        final int rowBytes = 1 + width * bytesPerPixel;
-        final byte[] row = scratch.ensureRowBuffer(rowBytes);
-        final Deflater deflater = scratch.deflater;
-        final CRC32 crc = scratch.crc;
-        final ExposedByteArrayOutputStream idatStream = scratch.idatStream;
-        final byte[] ioBuf = scratch.deflateOut;
-
-        output.write(PNG_SIGNATURE);
-        writeIhdr(output, scratch.headerBuf, crc, width, height, colorType);
-
-        deflater.reset();
-        idatStream.reset();
-
-        for (int y = 0; y < height; y++) {
-            rowEncoder.encodeRow(y, row);
-            deflater.setInput(row, 0, rowBytes);
-            drainDeflater(deflater, ioBuf, idatStream, false);
-        }
-        deflater.finish();
-        while (!deflater.finished()) {
-            drainDeflater(deflater, ioBuf, idatStream, true);
-        }
-
-        writeIdat(output, scratch.headerBuf, crc, idatStream);
-        output.write(IEND_CHUNK);
-    }
-
-    static void writePngChunksParallel(
-            final int width,
-            final int height,
-            final byte colorType,
-            final int bytesPerPixel,
-            final RowEncoder rowEncoder,
-            final OutputStream output,
-            final int stripRows)
-            throws IOException {
-        final EncoderScratch scratch = SCRATCH.get();
-        final CRC32 crc = scratch.crc;
-        final int rowBytes = 1 + width * bytesPerPixel;
-        final int stripCount = (height + stripRows - 1) / stripRows;
-
-        output.write(PNG_SIGNATURE);
-        writeIhdr(output, scratch.headerBuf, crc, width, height, colorType);
-
-        final CompressedStrip[] strips = new CompressedStrip[stripCount];
-        if (stripCount == 1) {
-            strips[0] = compressStrip(0, height, rowBytes, rowEncoder, true);
-        } else {
-            IntStream.range(0, stripCount).parallel().forEach(stripIndex -> {
-                final int yStart = stripIndex * stripRows;
-                final int yEnd = Math.min(height, yStart + stripRows);
-                final boolean isLastStrip = stripIndex == stripCount - 1;
-                strips[stripIndex] = compressStrip(yStart, yEnd, rowBytes, rowEncoder, isLastStrip);
-            });
-        }
-
-        writeParallelIdat(output, scratch.headerBuf, crc, strips);
-        output.write(IEND_CHUNK);
-    }
-
-    private static CompressedStrip compressStrip(
-            final int yStart,
-            final int yEnd,
-            final int rowBytes,
-            final RowEncoder rowEncoder,
-            final boolean isLastStrip) {
-        final RawDeflaterScratch scratch = RAW_SCRATCH.get();
-        final Deflater deflater = scratch.deflater;
-        final Adler32 adler = scratch.adler;
-        final byte[] row = scratch.ensureRowBuffer(rowBytes);
-        final byte[] ioBuf = scratch.deflateOut;
-        final ExposedByteArrayOutputStream stripOut = new ExposedByteArrayOutputStream(INITIAL_STRIP_BYTES);
-
-        deflater.reset();
-        adler.reset();
-
-        for (int y = yStart; y < yEnd; y++) {
-            rowEncoder.encodeRow(y, row);
-            adler.update(row, 0, rowBytes);
-            deflater.setInput(row, 0, rowBytes);
-            drainDeflater(deflater, ioBuf, stripOut, false);
-        }
-
-        if (isLastStrip) {
-            deflater.finish();
-            while (!deflater.finished()) {
-                drainDeflater(deflater, ioBuf, stripOut, true);
-            }
-        } else {
-            int written;
-            do {
-                written = deflater.deflate(ioBuf, 0, ioBuf.length, Deflater.SYNC_FLUSH);
-                if (written > 0) {
-                    stripOut.write(ioBuf, 0, written);
-                }
-            } while (written == ioBuf.length);
-        }
-
-        final long uncompressedLength = (long) (yEnd - yStart) * rowBytes;
-        return new CompressedStrip(stripOut.backingBuffer(), stripOut.size(), adler.getValue(), uncompressedLength);
+    /**
+     * Assembles a PNG byte array for compressed IDAT strips, keeping the parallel entry point
+     * reachable for parity tests.
+     *
+     * @param pixels packed ARGB pixels in row-major order
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @param stripRows scanline count per independently compressed strip
+     * @return complete encoded PNG byte payload
+     * @throws IOException if stream serialization fails
+     */
+    static byte[] encodeArgbParallelWithStripRows(
+            final int[] pixels, final int width, final int height, final int stripRows) throws IOException {
+        return encodeParallelPngBytes(
+                width,
+                height,
+                PNG_COLOR_TYPE_RGBA,
+                BYTES_PER_PIXEL,
+                (y, row) -> fillSubFilteredRow(pixels, y * width, width, row),
+                stripRows);
     }
 
     /**
@@ -386,6 +389,514 @@ public final class FastPngEncoder {
             sum2 -= ADLER_BASE;
         }
         return sum1 | (sum2 << ADLER_HIGH_SHIFT);
+    }
+
+    /**
+     * Extends a running CRC-32 with {@code len2} bytes whose standalone CRC-32 is {@code crc2}.
+     *
+     * <p>Implements the reflected GF(2) operator walk that zlib's {@code crc32_combine} documents,
+     * so parallel strip checksums concatenate into the checksum of the concatenated bytes. Both
+     * inputs and the result use the finalized (post-inversion) CRC-32 form that
+     * {@link CRC32#getValue()} reports.</p>
+     *
+     * @param crc1 finalized CRC-32 of the prefix
+     * @param crc2 finalized CRC-32 of the appended bytes
+     * @param len2 appended byte count; zero returns {@code crc1} unchanged
+     * @return finalized CRC-32 of prefix and appended bytes
+     */
+    static long crc32Combine(final long crc1, final long crc2, final long len2) {
+        if (len2 <= 0L) {
+            return crc1;
+        }
+        final Crc32CombineScratch scratch = CRC32_COMBINE_SCRATCH.get();
+        final long[] odd = scratch.odd;
+        final long[] even = scratch.even;
+        System.arraycopy(CRC32_FOUR_ZERO_BITS, 0, odd, 0, GF2_DIM);
+
+        long crc = crc1;
+        long remaining = len2;
+        do {
+            gf2MatrixSquare(even, odd);
+            if ((remaining & 1L) != 0L) {
+                crc = gf2MatrixTimes(even, crc);
+            }
+            remaining >>>= 1;
+            if (remaining == 0L) {
+                break;
+            }
+            gf2MatrixSquare(odd, even);
+            if ((remaining & 1L) != 0L) {
+                crc = gf2MatrixTimes(odd, crc);
+            }
+            remaining >>>= 1;
+        } while (remaining != 0L);
+        return crc ^ crc2;
+    }
+
+    static void writePngChunksParallel(
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder,
+            final OutputStream output,
+            final int stripRows)
+            throws IOException {
+        final CompressedStrip[] strips = compressStrips(width, height, bytesPerPixel, rowEncoder, stripRows);
+        final StripChecksums checksums = combineStrips(strips);
+        writeParallelPng(new StreamSink(output), width, height, colorType, strips, checksums);
+    }
+
+    private static void writePngChunks(
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder,
+            final OutputStream output)
+            throws IOException {
+        if (shouldEncodeParallel(width, height)) {
+            writePngChunksParallel(
+                    width, height, colorType, bytesPerPixel, rowEncoder, output, defaultStripRows(height));
+            return;
+        }
+        writeSequentialPng(output, width, height, colorType, bytesPerPixel, rowEncoder);
+    }
+
+    private static byte[] encodePngBytes(
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder)
+            throws IOException {
+        if (shouldEncodeParallel(width, height)) {
+            return encodeParallelPngBytes(
+                    width, height, colorType, bytesPerPixel, rowEncoder, defaultStripRows(height));
+        }
+        return encodeSequentialPngBytes(width, height, colorType, bytesPerPixel, rowEncoder);
+    }
+
+    private static byte[] encodeParallelPngBytes(
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder,
+            final int stripRows)
+            throws IOException {
+        final CompressedStrip[] strips = compressStrips(width, height, bytesPerPixel, rowEncoder, stripRows);
+        final StripChecksums checksums = combineStrips(strips);
+        final byte[] png = new byte[pngTotalLength(checksums.idatLength())];
+        writeParallelPng(new ArraySink(png), width, height, colorType, strips, checksums);
+        return png;
+    }
+
+    private static byte[] encodeSequentialPngBytes(
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder)
+            throws IOException {
+        final EncoderScratch scratch = SCRATCH.get();
+        final int idatLength = deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder);
+        final long idatCrc = crc32Combine(IDAT_TYPE_CRC32, scratch.crc.getValue(), idatLength);
+        final byte[] png = new byte[pngTotalLength(idatLength)];
+        emitSequentialChunks(new ArraySink(png), scratch, width, height, colorType, idatLength, idatCrc);
+        return png;
+    }
+
+    private static void writeSequentialPng(
+            final OutputStream output,
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder)
+            throws IOException {
+        final EncoderScratch scratch = SCRATCH.get();
+        final int idatLength = deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder);
+        final long idatCrc = crc32Combine(IDAT_TYPE_CRC32, scratch.crc.getValue(), idatLength);
+        emitSequentialChunks(new StreamSink(output), scratch, width, height, colorType, idatLength, idatCrc);
+    }
+
+    private static void emitSequentialChunks(
+            final PngByteSink sink,
+            final EncoderScratch scratch,
+            final int width,
+            final int height,
+            final byte colorType,
+            final int idatLength,
+            final long idatCrc)
+            throws IOException {
+        writeSignature(sink);
+        writeIhdr(sink, scratch, width, height, colorType);
+        writeIdatChunk(sink, idatLength, scratch.idatStream, idatCrc);
+        sink.write(IEND_CHUNK, 0, IEND_CHUNK.length);
+    }
+
+    private static void writeParallelPng(
+            final PngByteSink sink,
+            final int width,
+            final int height,
+            final byte colorType,
+            final CompressedStrip[] strips,
+            final StripChecksums checksums)
+            throws IOException {
+        final EncoderScratch scratch = SCRATCH.get();
+        writeSignature(sink);
+        writeIhdr(sink, scratch, width, height, colorType);
+        writeStrippedIdatChunk(sink, scratch, strips, checksums);
+        sink.write(IEND_CHUNK, 0, IEND_CHUNK.length);
+    }
+
+    private static int pngTotalLength(final int idatLength) {
+        return PNG_STATIC_BYTES + IDAT_CHUNK_OVERHEAD_BYTES + idatLength;
+    }
+
+    private static boolean shouldEncodeParallel(final int width, final int height) {
+        return (long) width * height >= PARALLEL_ENCODE_PIXEL_THRESHOLD
+                && height >= MIN_STRIP_ROWS * MIN_PARALLEL_STRIPS
+                && Runtime.getRuntime().availableProcessors() > 1;
+    }
+
+    /**
+     * Returns the scanline count per strip for the given image height.
+     *
+     * <p>Targets {@link #TARGET_STRIP_COUNT} strips, so the lane keeps every worker busy. Never
+     * shrinks a strip below {@link #MIN_STRIP_ROWS}, where flush overhead would outweigh the win.</p>
+     */
+    private static int defaultStripRows(final int height) {
+        return Math.max(MIN_STRIP_ROWS, (height + TARGET_STRIP_COUNT - 1) / TARGET_STRIP_COUNT);
+    }
+
+    /**
+     * Compresses every scanline into the caller-owned IDAT buffer and returns the payload length.
+     *
+     * <p>Leaves {@code scratch.crc} holding the CRC-32 of the written payload bytes.</p>
+     */
+    private static int deflateRowsIntoIdat(
+            final EncoderScratch scratch,
+            final int width,
+            final int height,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder) {
+        final int rowBytes = scanlineBytes(width, bytesPerPixel);
+        final byte[] row = scratch.ensureRowBuffer(rowBytes);
+        final Deflater deflater = scratch.deflater;
+        final CRC32 crc = scratch.crc;
+        final byte[] ioBuf = scratch.deflateOut;
+        final ExposedByteArrayOutputStream idatStream = scratch.idatStream;
+
+        deflater.reset();
+        idatStream.reset();
+        crc.reset();
+
+        for (int y = 0; y < height; y++) {
+            rowEncoder.encodeRow(y, row);
+            deflater.setInput(row, 0, rowBytes);
+            drainDeflater(deflater, ioBuf, idatStream, crc, false);
+        }
+        deflater.finish();
+        while (!deflater.finished()) {
+            drainDeflater(deflater, ioBuf, idatStream, crc, true);
+        }
+        return idatStream.size();
+    }
+
+    /**
+     * Compresses each strip on the shared strip lane and returns the strips in scanline order.
+     *
+     * <p>Falls back to inline compression for a single strip and for callers already on the strip
+     * lane. A nested request must never wait on the lane it occupies.</p>
+     */
+    private static CompressedStrip[] compressStrips(
+            final int width,
+            final int height,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder,
+            final int stripRows) {
+        final int rowBytes = scanlineBytes(width, bytesPerPixel);
+        final int stripCount = (height + stripRows - 1) / stripRows;
+        final CompressedStrip[] strips = new CompressedStrip[stripCount];
+        if (stripCount == 1 || Boolean.TRUE.equals(ON_STRIP_WORKER.get())) {
+            for (int stripIndex = 0; stripIndex < stripCount; stripIndex++) {
+                strips[stripIndex] = compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows);
+            }
+            return strips;
+        }
+
+        final Future<?>[] futures = new Future<?>[stripCount];
+        for (int index = 0; index < stripCount; index++) {
+            final int stripIndex = index;
+            try {
+                futures[index] = STRIP_LANE.submit(() -> strips[stripIndex] =
+                        compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows));
+            } catch (RejectedExecutionException saturated) {
+                strips[stripIndex] = compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows);
+            }
+        }
+        awaitStrips(futures);
+        return strips;
+    }
+
+    private static CompressedStrip compressStripAt(
+            final int stripIndex,
+            final int stripCount,
+            final int height,
+            final int rowBytes,
+            final RowEncoder rowEncoder,
+            final int stripRows) {
+        final int yStart = stripIndex * stripRows;
+        final int yEnd = Math.min(height, yStart + stripRows);
+        return compressStrip(yStart, yEnd, rowBytes, rowEncoder, stripIndex == stripCount - 1);
+    }
+
+    /**
+     * Compresses one scanline strip into a raw deflate segment with its own Adler-32 and CRC-32.
+     */
+    private static CompressedStrip compressStrip(
+            final int yStart,
+            final int yEnd,
+            final int rowBytes,
+            final RowEncoder rowEncoder,
+            final boolean isLastStrip) {
+        final RawDeflaterScratch scratch = RAW_SCRATCH.get();
+        final Deflater deflater = scratch.deflater;
+        final Adler32 adler = scratch.adler;
+        final CRC32 crc = scratch.crc;
+        final byte[] row = scratch.ensureRowBuffer(rowBytes);
+        final byte[] ioBuf = scratch.deflateOut;
+        final ExposedByteArrayOutputStream stripOut = new ExposedByteArrayOutputStream(INITIAL_STRIP_BYTES);
+
+        deflater.reset();
+        adler.reset();
+        crc.reset();
+
+        for (int y = yStart; y < yEnd; y++) {
+            rowEncoder.encodeRow(y, row);
+            adler.update(row, 0, rowBytes);
+            deflater.setInput(row, 0, rowBytes);
+            drainDeflater(deflater, ioBuf, stripOut, crc, false);
+        }
+
+        if (isLastStrip) {
+            deflater.finish();
+            while (!deflater.finished()) {
+                drainDeflater(deflater, ioBuf, stripOut, crc, true);
+            }
+        } else {
+            int written;
+            do {
+                written = deflater.deflate(ioBuf, 0, ioBuf.length, Deflater.SYNC_FLUSH);
+                if (written > 0) {
+                    stripOut.write(ioBuf, 0, written);
+                    crc.update(ioBuf, 0, written);
+                }
+            } while (written == ioBuf.length);
+        }
+
+        final long uncompressedLength = (long) (yEnd - yStart) * rowBytes;
+        return new CompressedStrip(
+                stripOut.backingBuffer(), stripOut.size(), adler.getValue(), crc.getValue(), uncompressedLength);
+    }
+
+    private static void awaitStrips(final Future<?>[] futures) {
+        try {
+            for (final Future<?> future : futures) {
+                if (future != null) {
+                    future.get();
+                }
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            cancelStrips(futures);
+            throw new IllegalStateException("Interrupted while compressing PNG strips", interrupted);
+        } catch (ExecutionException failure) {
+            cancelStrips(futures);
+            final Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("PNG strip compression failed", cause);
+        }
+    }
+
+    private static void cancelStrips(final Future<?>[] futures) {
+        for (final Future<?> future : futures) {
+            if (future != null && !future.isDone()) {
+                future.cancel(true);
+            }
+        }
+    }
+
+    /**
+     * Rolls the per-strip checksums into the checksums of the concatenated IDAT payload.
+     */
+    private static StripChecksums combineStrips(final CompressedStrip[] strips) {
+        int idatLength = ZLIB_HEADER_LENGTH + ADLER32_LENGTH;
+        long adler = ADLER_INITIAL;
+        long crc = IDAT_ZLIB_PREFIX_CRC32;
+        for (final CompressedStrip strip : strips) {
+            idatLength += strip.length;
+            adler = adler32Combine(adler, strip.adler32, strip.uncompressedLength);
+            crc = crc32Combine(crc, strip.crc32, strip.length);
+        }
+        return new StripChecksums(idatLength, adler, crc);
+    }
+
+    private static void writeSignature(final PngByteSink sink) throws IOException {
+        sink.write(PNG_SIGNATURE, 0, PNG_SIGNATURE.length);
+    }
+
+    private static void writeIhdr(
+            final PngByteSink sink,
+            final EncoderScratch scratch,
+            final int width,
+            final int height,
+            final byte colorType)
+            throws IOException {
+        final CRC32 crc = scratch.crc;
+        final byte[] chunk = scratch.headerBuf;
+        System.arraycopy(IHDR_TYPE, 0, chunk, 0, IHDR_TYPE.length);
+        putIntBe(chunk, IHDR_WIDTH_OFFSET, width);
+        putIntBe(chunk, IHDR_HEIGHT_OFFSET, height);
+        chunk[IHDR_BIT_DEPTH_OFFSET] = PNG_BIT_DEPTH;
+        chunk[IHDR_COLOR_TYPE_OFFSET] = colorType;
+        chunk[IHDR_COMPRESSION_OFFSET] = PNG_COMPRESSION_DEFLATE;
+        chunk[IHDR_FILTER_OFFSET] = PNG_FILTER_ADAPTIVE;
+        chunk[IHDR_INTERLACE_OFFSET] = PNG_INTERLACE_NONE;
+
+        sink.writeIntBe(IHDR_DATA_LENGTH);
+        sink.write(chunk, 0, IHDR_TYPE_AND_DATA_LENGTH);
+        crc.reset();
+        crc.update(chunk, 0, IHDR_TYPE_AND_DATA_LENGTH);
+        sink.writeIntBe((int) crc.getValue());
+    }
+
+    private static void writeIdatChunk(
+            final PngByteSink sink,
+            final int idatLength,
+            final ExposedByteArrayOutputStream payload,
+            final long idatCrc)
+            throws IOException {
+        sink.writeIntBe(idatLength);
+        sink.write(IDAT_TYPE, 0, IDAT_TYPE.length);
+        sink.write(payload.backingBuffer(), 0, idatLength);
+        sink.writeIntBe((int) idatCrc);
+    }
+
+    private static void writeStrippedIdatChunk(
+            final PngByteSink sink,
+            final EncoderScratch scratch,
+            final CompressedStrip[] strips,
+            final StripChecksums checksums)
+            throws IOException {
+        sink.writeIntBe(checksums.idatLength());
+        sink.write(IDAT_TYPE, 0, IDAT_TYPE.length);
+        sink.write(ZLIB_HEADER, 0, ZLIB_HEADER_LENGTH);
+        for (final CompressedStrip strip : strips) {
+            sink.write(strip.data, 0, strip.length);
+        }
+
+        final byte[] scratchBuffer = scratch.intBuf;
+        putIntBe(scratchBuffer, 0, (int) checksums.adler32());
+        sink.write(scratchBuffer, 0, ADLER32_LENGTH);
+        sink.writeIntBe((int) crc32Combine(checksums.crc32(), crc32Of(scratch.crc, scratchBuffer), ADLER32_LENGTH));
+    }
+
+    private static void drainDeflater(
+            final Deflater deflater,
+            final byte[] ioBuf,
+            final ByteArrayOutputStream out,
+            final CRC32 crc,
+            final boolean finish) {
+        while (true) {
+            final int written = finish
+                    ? deflater.deflate(ioBuf, 0, ioBuf.length)
+                    : (deflater.needsInput() ? 0 : deflater.deflate(ioBuf, 0, ioBuf.length));
+            if (written <= 0) {
+                if (!finish || deflater.finished()) {
+                    break;
+                }
+            } else {
+                out.write(ioBuf, 0, written);
+                crc.update(ioBuf, 0, written);
+            }
+        }
+    }
+
+    private static long crc32Of(final byte[]... parts) {
+        final CRC32 crc = new CRC32();
+        for (final byte[] part : parts) {
+            crc.update(part);
+        }
+        return crc.getValue();
+    }
+
+    private static long crc32Of(final CRC32 reusableCrc, final byte[] data) {
+        reusableCrc.reset();
+        reusableCrc.update(data, 0, data.length);
+        return reusableCrc.getValue();
+    }
+
+    private static long[] createOneZeroBitOperator() {
+        final long[] operator = new long[GF2_DIM];
+        operator[0] = CRC32_POLYNOMIAL;
+        long row = 1L;
+        for (int index = 1; index < GF2_DIM; index++) {
+            operator[index] = row;
+            row <<= 1;
+        }
+        return operator;
+    }
+
+    private static long gf2MatrixTimes(final long[] matrix, long vector) {
+        long sum = 0L;
+        int row = 0;
+        while (vector != 0L) {
+            if ((vector & 1L) != 0L) {
+                sum ^= matrix[row];
+            }
+            vector >>>= 1;
+            row++;
+        }
+        return sum;
+    }
+
+    private static void gf2MatrixSquare(final long[] square, final long[] matrix) {
+        for (int row = 0; row < GF2_DIM; row++) {
+            square[row] = gf2MatrixTimes(matrix, matrix[row]);
+        }
+    }
+
+    private static long[] squarings(final long[] operator, final int count) {
+        final long[] result = new long[GF2_DIM];
+        final long[] next = new long[GF2_DIM];
+        System.arraycopy(operator, 0, result, 0, GF2_DIM);
+        for (int step = 0; step < count; step++) {
+            gf2MatrixSquare(next, result);
+            System.arraycopy(next, 0, result, 0, GF2_DIM);
+        }
+        return result;
+    }
+
+    private static ExecutorService createStripLane() {
+        final int workers = Math.max(
+                MIN_STRIP_WORKERS,
+                Math.min(MAX_STRIP_WORKERS, Runtime.getRuntime().availableProcessors()));
+        return RuntimeThreads.fixedLane(
+                workers,
+                STRIP_QUEUE_CAPACITY,
+                RuntimeThreads.daemonThreads(STRIP_WORKER_PREFIX, () -> ON_STRIP_WORKER.set(Boolean.TRUE)));
+    }
+
+    private static int scanlineBytes(final int width, final int bytesPerPixel) {
+        return 1 + width * bytesPerPixel;
     }
 
     private static int[] extractPackedIntData(final BufferedImage image) {
@@ -566,110 +1077,6 @@ public final class FastPngEncoder {
         }
     }
 
-    private static void drainDeflater(
-            final Deflater deflater, final byte[] ioBuf, final ByteArrayOutputStream out, final boolean finish) {
-        while (true) {
-            final int written = finish
-                    ? deflater.deflate(ioBuf, 0, ioBuf.length)
-                    : (deflater.needsInput() ? 0 : deflater.deflate(ioBuf, 0, ioBuf.length));
-            if (written <= 0) {
-                if (!finish || deflater.finished()) {
-                    break;
-                }
-            } else {
-                out.write(ioBuf, 0, written);
-            }
-        }
-    }
-
-    private static void writeIhdr(
-            final OutputStream output,
-            final byte[] scratch17,
-            final CRC32 crc,
-            final int width,
-            final int height,
-            final byte colorType)
-            throws IOException {
-        writeIntBe(output, scratch17, IHDR_DATA_LENGTH);
-        System.arraycopy(IHDR_TYPE, 0, scratch17, 0, IHDR_TYPE.length);
-        putIntBe(scratch17, 4, width);
-        putIntBe(scratch17, 8, height);
-        scratch17[12] = PNG_BIT_DEPTH;
-        scratch17[13] = colorType;
-        scratch17[14] = PNG_COMPRESSION_DEFLATE;
-        scratch17[15] = PNG_FILTER_ADAPTIVE;
-        scratch17[16] = PNG_INTERLACE_NONE;
-        output.write(scratch17, 0, 4 + IHDR_DATA_LENGTH);
-        crc.reset();
-        crc.update(scratch17, 0, 4 + IHDR_DATA_LENGTH);
-        writeIntBe(output, scratch17, (int) crc.getValue());
-    }
-
-    private static void writeIdat(
-            final OutputStream output,
-            final byte[] scratch,
-            final CRC32 crc,
-            final ExposedByteArrayOutputStream idatStream)
-            throws IOException {
-        final int length = idatStream.size();
-        writeIntBe(output, scratch, length);
-        output.write(IDAT_TYPE);
-        idatStream.writeTo(output);
-        crc.reset();
-        crc.update(IDAT_TYPE);
-        idatStream.updateCrc(crc);
-        writeIntBe(output, scratch, (int) crc.getValue());
-    }
-
-    private static void writeParallelIdat(
-            final OutputStream output, final byte[] scratch, final CRC32 crc, final CompressedStrip[] strips)
-            throws IOException {
-        int totalIdatLength = ZLIB_HEADER_LENGTH + ADLER32_LENGTH;
-        long combinedAdler = ADLER_INITIAL;
-        for (final CompressedStrip strip : strips) {
-            totalIdatLength += strip.length;
-            combinedAdler = adler32Combine(combinedAdler, strip.adler32, strip.uncompressedLength);
-        }
-
-        writeIntBe(output, scratch, totalIdatLength);
-        output.write(IDAT_TYPE);
-        crc.reset();
-        crc.update(IDAT_TYPE);
-
-        output.write(ZLIB_HEADER);
-        crc.update(ZLIB_HEADER);
-
-        for (final CompressedStrip strip : strips) {
-            output.write(strip.data, 0, strip.length);
-            crc.update(strip.data, 0, strip.length);
-        }
-
-        putIntBe(scratch, 0, (int) combinedAdler);
-        output.write(scratch, 0, ADLER32_LENGTH);
-        crc.update(scratch, 0, ADLER32_LENGTH);
-
-        writeIntBe(output, scratch, (int) crc.getValue());
-    }
-
-    static byte[] encodeArgbParallelWithStripRows(
-            final int[] pixels, final int width, final int height, final int stripRows) throws IOException {
-        final ExposedByteArrayOutputStream out = new ExposedByteArrayOutputStream(INITIAL_IDAT_BYTES);
-        writePngChunksParallel(
-                width,
-                height,
-                PNG_COLOR_TYPE_RGBA,
-                BYTES_PER_PIXEL,
-                (y, row) -> fillSubFilteredRow(pixels, y * width, width, row),
-                out,
-                stripRows);
-        return out.toExactByteArray();
-    }
-
-    private static void writeIntBe(final OutputStream out, final byte[] buf, final int value) throws IOException {
-        putIntBe(buf, 0, value);
-        out.write(buf, 0, 4);
-    }
-
     private static void putIntBe(final byte[] buf, final int offset, final int value) {
         buf[offset] = (byte) (value >>> SHIFT_ALPHA);
         buf[offset + 1] = (byte) (value >>> SHIFT_RED);
@@ -677,11 +1084,60 @@ public final class FastPngEncoder {
         buf[offset + 3] = (byte) value;
     }
 
+    /** Byte destination that lets one assembly path target a stream or an exact-sized array. */
+    private interface PngByteSink {
+        void write(byte[] source, int offset, int length) throws IOException;
+
+        void writeIntBe(int value) throws IOException;
+    }
+
+    private static final class StreamSink implements PngByteSink {
+        private final OutputStream output;
+        private final byte[] intBuf = new byte[INTEGER_BYTES];
+
+        StreamSink(final OutputStream output) {
+            this.output = output;
+        }
+
+        @Override
+        public void write(final byte[] source, final int offset, final int length) throws IOException {
+            output.write(source, offset, length);
+        }
+
+        @Override
+        public void writeIntBe(final int value) throws IOException {
+            putIntBe(intBuf, 0, value);
+            output.write(intBuf, 0, INTEGER_BYTES);
+        }
+    }
+
+    private static final class ArraySink implements PngByteSink {
+        private final byte[] target;
+        private int position;
+
+        ArraySink(final byte[] target) {
+            this.target = target;
+        }
+
+        @Override
+        public void write(final byte[] source, final int offset, final int length) {
+            System.arraycopy(source, offset, target, position, length);
+            position += length;
+        }
+
+        @Override
+        public void writeIntBe(final int value) {
+            putIntBe(target, position, value);
+            position += INTEGER_BYTES;
+        }
+    }
+
     private static final class EncoderScratch {
         private final Deflater deflater = new Deflater(DEFLATE_LEVEL);
         private final CRC32 crc = new CRC32();
         private final byte[] deflateOut = new byte[SCRATCH_BUFFER_BYTES];
-        private final byte[] headerBuf = new byte[4 + IHDR_DATA_LENGTH];
+        private final byte[] headerBuf = new byte[IHDR_TYPE_AND_DATA_LENGTH];
+        private final byte[] intBuf = new byte[INTEGER_BYTES];
         private final ExposedByteArrayOutputStream idatStream = new ExposedByteArrayOutputStream(INITIAL_IDAT_BYTES);
         private byte[] rowBuffer = new byte[0];
 
@@ -694,8 +1150,9 @@ public final class FastPngEncoder {
     }
 
     private static final class RawDeflaterScratch {
-        private final Deflater deflater = new Deflater(DEFLATE_LEVEL, true);
+        private final Deflater deflater = new Deflater(DEFLATE_LEVEL, DEFLATE_RAW);
         private final Adler32 adler = new Adler32();
+        private final CRC32 crc = new CRC32();
         private final byte[] deflateOut = new byte[SCRATCH_BUFFER_BYTES];
         private byte[] rowBuffer = new byte[0];
 
@@ -707,16 +1164,30 @@ public final class FastPngEncoder {
         }
     }
 
+    private static final class Crc32CombineScratch {
+        private final long[] odd = new long[GF2_DIM];
+        private final long[] even = new long[GF2_DIM];
+    }
+
+    private record StripChecksums(int idatLength, long adler32, long crc32) {}
+
     private static final class CompressedStrip {
         private final byte[] data;
         private final int length;
         private final long adler32;
+        private final long crc32;
         private final long uncompressedLength;
 
-        CompressedStrip(final byte[] data, final int length, final long adler32, final long uncompressedLength) {
+        CompressedStrip(
+                final byte[] data,
+                final int length,
+                final long adler32,
+                final long crc32,
+                final long uncompressedLength) {
             this.data = data;
             this.length = length;
             this.adler32 = adler32;
+            this.crc32 = crc32;
             this.uncompressedLength = uncompressedLength;
         }
     }
@@ -726,21 +1197,8 @@ public final class FastPngEncoder {
             super(initialCapacity);
         }
 
-        void updateCrc(final CRC32 crc) {
-            crc.update(buf, 0, count);
-        }
-
         byte[] backingBuffer() {
             return buf;
-        }
-
-        @Override
-        public void writeTo(final OutputStream out) throws IOException {
-            out.write(buf, 0, count);
-        }
-
-        byte[] toExactByteArray() {
-            return count == buf.length ? buf : java.util.Arrays.copyOf(buf, count);
         }
     }
 

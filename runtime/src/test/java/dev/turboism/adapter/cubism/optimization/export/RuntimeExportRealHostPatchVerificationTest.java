@@ -67,6 +67,9 @@ final class RuntimeExportRealHostPatchVerificationTest {
     private static final String PHYSICS_JSON_EXPORTER_CLASS = "com/live2d/cubism/doc/gameData/a/a";
     private static final String MOTION_EXPORTER_PACKAGE = "com/live2d/cubism/doc/animation/io/";
     private static final String PNG_EXPORTER_CLASS = "com/live2d/cubism/doc/model/exporter/b$a";
+    private static final String MODEL_EXPORTER_CLASS = "com/live2d/cubism/doc/model/exporter/b";
+    private static final String DISK_WRITE_EXPORTER_CLASS = "com/live2d/cubism/doc/model/exporter/d";
+    private static final int EXPECTED_EXPORTER_PATCHED_CLASSES = 8;
     private static final String BYTE_SINK_CLASS = "com/live2d/util/c/b";
     private static final String EDGE_CLEAN_CLASS = "jp/noids/graphics/h";
     private static final String EDGE_EXTEND_CLASS = "com/live2d/util/d/a";
@@ -165,6 +168,8 @@ final class RuntimeExportRealHostPatchVerificationTest {
                 .count();
         assertEquals(1L, motionExporterCount, version + " expected 1 motion3 exporter class: " + patchedNames);
         assertTrue(patchedNames.contains(PNG_EXPORTER_CLASS), version + " missing exporter/b$a");
+        assertTrue(patchedNames.contains(MODEL_EXPORTER_CLASS), version + " missing exporter/b");
+        assertTrue(patchedNames.contains(DISK_WRITE_EXPORTER_CLASS), version + " missing exporter/d");
         assertTrue(patchedNames.contains(BYTE_SINK_CLASS), version + " missing util/c/b");
         assertTrue(patchedNames.contains(EDGE_CLEAN_CLASS), version + " missing graphics/h");
         if (!VERSIONS_WITHOUT_UTIL_DA.contains(version)) {
@@ -181,8 +186,11 @@ final class RuntimeExportRealHostPatchVerificationTest {
                 .filter(n -> n.startsWith(EXPORTER_PACKAGE))
                 .sorted()
                 .toList();
-        // Expect exporter/{b$a, v/w/x$a, B/C, o/p/q, q/r/s, cz/cA/cQ/cR} = 6 classes in exporter/.
-        assertEquals(6, exporterPatched.size(), version + " unexpected exporter patched classes: " + exporterPatched);
+        // Expect exporter/{b, b$a, d, v/w/x$a, B/C, o/p/q, q/r/s, cz/cA/cQ/cR} = 8 classes in exporter/.
+        assertEquals(
+                EXPECTED_EXPORTER_PATCHED_CLASSES,
+                exporterPatched.size(),
+                version + " unexpected exporter patched classes: " + exporterPatched);
     }
 
     private static void verifyPatchedByteSinkExecution(final Path jarPath, final Path patchDir) throws Exception {
