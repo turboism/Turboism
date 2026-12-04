@@ -9,6 +9,8 @@ import java.util.Set;
 public final class NativeHistoryDecoderRegistry {
 
     private final GroupUndoDecoder group = new GroupUndoDecoder();
+    private final SelectionUndoDecoder selection = new SelectionUndoDecoder();
+    private final KeyFormGridUndoDecoder keyFormGrid = new KeyFormGridUndoDecoder();
     private final PartMembershipDecoder partMembership = new PartMembershipDecoder();
     private final AddOrRemoveDecoder addOrRemove = new AddOrRemoveDecoder();
     private final PropertyUndoDecoder property = new PropertyUndoDecoder();
@@ -50,6 +52,12 @@ public final class NativeHistoryDecoderRegistry {
             if (authorized(resolver, EditorHistorySemanticSelectorContract.GROUP_REQUIRED_ALIASES)
                     && resolver.isExactInstance("cubism.editor-history.semantic.group.class", entry)) {
                 return group.decode(entry, label, context, depth, this);
+            }
+            if (selection.supports(resolver, entry)) {
+                return selection.decode(entry, label, context, depth, this);
+            }
+            if (keyFormGrid.supports(resolver, entry)) {
+                return keyFormGrid.decode(entry, label, context, depth, this);
             }
             if (partMembership.supports(resolver, entry)) {
                 return partMembership.decode(entry, label, context, depth, this);

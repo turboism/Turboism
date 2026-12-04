@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Projects the active document's native Undo history into a floating semantic time
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.historypanel` |
 | Category | `workflow` |
 | Tags | history, navigation, floating-window |
@@ -121,6 +121,10 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 | Pane does not close cleanly | Check the plugin log for host floating-frame teardown diagnostics. |
 
 ## Changelog
+
+### 0.68.6
+
+- Render structured labels for warp deformer control-point edits, grouped multi-target edits, selection changes, basic properties, mesh topology, and keyform grid updates.
 
 ### 0.68.5
 

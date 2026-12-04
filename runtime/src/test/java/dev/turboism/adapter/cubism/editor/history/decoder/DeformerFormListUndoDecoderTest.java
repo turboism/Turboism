@@ -253,6 +253,29 @@ class DeformerFormListUndoDecoderTest {
         assertEquals(2, detail.group().orElseThrow().children().size());
     }
 
+    @Test
+    void nestedDeformerControlEditWithUnchangedKeyformsHoistsToFullSubject() {
+        final Source warpSource = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()));
+        final float[] deformed = {0.5F, 0.0F, 1.5F, 0.25F, 1.0F, 1.0F, 0.0F, 1.0F};
+        final GroupEntry inner = new GroupEntry(List.of(
+                new SimpleEntry(
+                        warp(warpSource, "form-a", 1.0F, deformed), warp(warpSource, "form-a", 1.0F, QUAD), null),
+                new SimpleEntry(warp(warpSource, "form-b", 1.0F, QUAD), warp(warpSource, "form-b", 1.0F, QUAD), null)));
+        final GroupEntry outer = new GroupEntry(List.of(inner));
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(resolver(), outer, "デフォーマ・コントロール編集", true)
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals(1, detail.targets().size());
+        assertEquals("WARP_DEFORMER", detail.targets().get(0).type());
+        assertEquals("Body warp", detail.targets().get(0).displayName().orElseThrow());
+        assertEquals(1, detail.changes().size());
+        assertEquals("controlPointPositions", detail.changes().get(0).property().orElseThrow());
+    }
+
     private static HistoryEntryDetail decodeWarpPositions(final float[] before, final float[] after) {
         final Source source = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()));
         return new NativeHistoryDecoderRegistry()

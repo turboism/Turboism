@@ -1391,6 +1391,18 @@
         "template": 2
       }
     ],
+    "cubism.editor-history.semantic.add-remove.affecter.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.add-remove.affecter.item": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.add-remove.class": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -1487,13 +1499,133 @@
         "template": 6
       }
     ],
+    "cubism.editor-history.semantic.art-mesh-topology.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.art-mesh-topology.indices": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-mesh-topology.original": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-mesh-topology.positions": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.art-mesh.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.art-mesh.culling": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.glue.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.local-name": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.locked": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.original": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.rotation.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.visible": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.warp.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.warp.col": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.warp.row": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.deformer-form.source": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 6
       }
     ],
+    "cubism.editor-history.semantic.entry.post-selection": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.entry.pre-selection": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.form.guid": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.glue-form.source": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 6
@@ -1548,6 +1680,30 @@
       }
     ],
     "cubism.editor-history.semantic.keyform-binding.parameter": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.keyform-grid-undo.after": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.keyform-grid-undo.before": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.keyform-grid-undo.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.keyform-grid-undo.target": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 6
@@ -1656,6 +1812,12 @@
       }
     ],
     "cubism.editor-history.semantic.rotation-form.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.selection.class": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 5
@@ -7645,6 +7807,12 @@
         "template": 90
       }
     ],
+    "cubism.texture-atlas.atlas.update-texture": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 90
+      }
+    ],
     "cubism.texture-atlas.atlas.width": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -7730,6 +7898,12 @@
       }
     ],
     "cubism.texture-atlas.image.height": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.image.local-to-canvas": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 90
@@ -8271,18 +8445,6 @@
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 93
-      }
-    ],
-    "cubism.texture-atlas.image.local-to-canvas": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 90
-      }
-    ],
-    "cubism.texture-atlas.atlas.update-texture": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 90
       }
     ]
   },

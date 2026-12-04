@@ -35,10 +35,19 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         boolean truncated = count != nativeChildren.size();
         final int projectedCount = Math.min(nativeChildren.size(), MAX_GROUP_CHILDREN);
         withholdEarlierWriters(resolver, entry, nativeChildren, projectedCount, depth, count, context);
+        int noChangeCount = 0;
+        int selectionOnlyCount = 0;
         for (int index = 0; index < projectedCount; index++) {
             final Object child = nativeChildren.get(index);
             final String childLabel = childLabel(resolver, child, context);
             final NativeHistoryDecodeResult result = registry.decode(child, childLabel, context, depth + 1);
+            if (result.outcome() == NativeHistoryDecodeResult.Outcome.NO_CHANGE) {
+                noChangeCount++;
+                if (SelectionUndoDecoder.SELECTION_ONLY_DIAGNOSTIC.equals(result.diagnosticId())) {
+                    selectionOnlyCount++;
+                }
+                continue;
+            }
             final HistoryEntryDetail detail = result.detail()
                     .orElseGet(() -> HistoryEntryDetail.labelOnly(
                             childLabel, HistoryOrigin.hostUnattributed(), result.diagnosticId()));
@@ -49,6 +58,13 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             }
         }
         if (nativeChildren.size() > projectedCount) truncated = true;
+        if (!truncated && children.isEmpty() && noChangeCount > 0) {
+            if (selectionOnlyCount == noChangeCount) {
+                return NativeHistoryDecodeResult.decoded(SelectionUndoDecoder.buildSelectionDetail(
+                        resolver, entry, context.boundedLabel(label), Optional.empty()));
+            }
+            return NativeHistoryDecodeResult.noChange("history.detail.group-no-change");
+        }
         if (!truncated) {
             final Optional<HistoryEntryDetail> coalesced =
                     PartMembershipRelations.coalesce(children, context.boundedLabel(label));
@@ -59,8 +75,10 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         final boolean full = !truncated
                 && !children.isEmpty()
                 && children.stream().allMatch(child -> child.detailLevel() == HistoryAction.DetailLevel.FULL);
-        final HistoryGroup group =
-                new HistoryGroup(Optional.empty(), Math.max(count, nativeChildren.size()), children, truncated);
+        final Optional<HistoryGroup> group = noChangeCount > 0
+                ? Optional.empty()
+                : Optional.of(new HistoryGroup(
+                        Optional.empty(), Math.max(count, nativeChildren.size()), children, truncated));
         // A group whose every child proves the same change on the same object is one operator
         // action: the subject is hoisted so the row can name it, while the bounded children stay
         // attached for audit.
@@ -77,7 +95,8 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 HistoryOrigin.hostUnattributed(),
                 List.of(),
                 List.of(),
-                Optional.of(group),
+                group.or(() -> Optional.of(
+                        new HistoryGroup(Optional.empty(), Math.max(count, children.size()), children, true))),
                 full
                         ? Optional.empty()
                         : Optional.of(truncated ? "history.detail.group-truncated" : "history.detail.group-partial"));
@@ -94,7 +113,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
      * than one fact and stays a plain group row.</p>
      */
     private static Optional<HistoryEntryDetail> hoistUniformSubject(
-            final List<HistoryEntryDetail> children, final String label, final HistoryGroup group) {
+            final List<HistoryEntryDetail> children, final String label, final Optional<HistoryGroup> group) {
         if (children.isEmpty()) return Optional.empty();
         HistoryTarget subject = null;
         HistoryChange.Operation operation = null;
@@ -155,7 +174,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                         uniformValues ? before : Optional.empty(),
                         uniformValues ? after : Optional.empty(),
                         projectedContext)),
-                Optional.of(group),
+                group,
                 complete
                         ? Optional.empty()
                         : Optional.of(
@@ -277,6 +296,17 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                     lastWriters.put(target, entry);
                 }
                 return;
+            }
+
+            if (NativeHistoryDecoderRegistry.authorized(
+                    resolver, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES)) {
+                try {
+                    if (resolver.isExactInstance("cubism.editor-history.semantic.selection.class", entry)) {
+                        return;
+                    }
+                } catch (RuntimeException unavailable) {
+                    // Fall through to normal classification when selection selector is unavailable.
+                }
             }
 
             final boolean group;

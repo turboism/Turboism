@@ -185,6 +185,89 @@ public final class EditorHistorySemanticSelectorContract {
         "cubism.editor-model.id.value"
     );
 
+    public static final Set<String> SELECTION_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.selection.class",
+        "cubism.editor-history.semantic.entry.pre-selection",
+        "cubism.editor-history.semantic.entry.post-selection"
+    );
+
+    public static final Set<String> GLUE_FORM_REQUIRED_ALIASES = union(
+        FORM_CONTEXT_ALIASES,
+        Set.of(
+            "cubism.editor-model.glue-form.class",
+            "cubism.editor-history.semantic.glue-form.source",
+            "cubism.editor-model.glue-form.intensity"
+        ),
+        Set.of()
+    );
+
+    public static final Set<String> BASIC_DATA_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.basic-data.class",
+        "cubism.editor-history.semantic.basic-data.original",
+        "cubism.editor-history.semantic.basic-data.local-name",
+        "cubism.editor-history.semantic.basic-data.visible",
+        "cubism.editor-history.semantic.basic-data.locked",
+        "cubism.editor-history.semantic.basic-data.art-mesh.class",
+        "cubism.editor-history.semantic.basic-data.art-mesh.culling",
+        "cubism.editor-history.semantic.basic-data.warp.class",
+        "cubism.editor-history.semantic.basic-data.warp.col",
+        "cubism.editor-history.semantic.basic-data.warp.row",
+        "cubism.editor-history.semantic.basic-data.rotation.class",
+        "cubism.editor-history.semantic.basic-data.part.class",
+        "cubism.editor-history.semantic.basic-data.glue.class",
+        "cubism.editor-model.art-mesh-source.class",
+        "cubism.editor-model.art-mesh-source.culling",
+        "cubism.editor-model.warp-source.class",
+        "cubism.editor-model.warp-source.col",
+        "cubism.editor-model.warp-source.row",
+        "cubism.editor-model.rotation-source.class",
+        "cubism.editor-model.part-source.class",
+        "cubism.editor-model.part-source.id",
+        "cubism.editor-model.part-id.value",
+        "cubism.editor-model.glue-source.class",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.parameter-controllable-source.local-name",
+        "cubism.editor-model.parameter-controllable-source.visible",
+        "cubism.editor-model.parameter-controllable-source.locked",
+        "cubism.editor-model.id.value"
+    );
+
+    public static final Set<String> ART_MESH_TOPOLOGY_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.art-mesh-topology.class",
+        "cubism.editor-history.semantic.art-mesh-topology.original",
+        "cubism.editor-history.semantic.art-mesh-topology.positions",
+        "cubism.editor-history.semantic.art-mesh-topology.indices",
+        "cubism.editor-model.art-mesh-source.positions",
+        "cubism.editor-model.art-mesh-source.indices",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.parameter-controllable-source.local-name",
+        "cubism.editor-model.id.value"
+    );
+
+    public static final Set<String> KEYFORM_GRID_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.keyform-grid-undo.class",
+        "cubism.editor-history.semantic.keyform-grid-undo.target",
+        "cubism.editor-history.semantic.keyform-grid-undo.before",
+        "cubism.editor-history.semantic.keyform-grid-undo.after",
+        "cubism.editor-model.art-mesh-source.class",
+        "cubism.editor-model.warp-source.class",
+        "cubism.editor-model.rotation-source.class",
+        "cubism.editor-model.part-source.class",
+        "cubism.editor-model.part-source.id",
+        "cubism.editor-model.part-id.value",
+        "cubism.editor-model.glue-source.class",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.parameter-controllable-source.local-name",
+        "cubism.editor-model.id.value"
+    );
+
+    public static final Set<String> ADD_REMOVE_AFFECTER_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.add-remove.affecter.class",
+        "cubism.editor-history.semantic.add-remove.affecter.item",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.id.value"
+    );
+
     /** Admission union: every decoder subset this capability can project. */
     public static final Set<String> REQUIRED_ALIASES = unionAll(
         GROUP_REQUIRED_ALIASES,
@@ -194,13 +277,19 @@ public final class EditorHistorySemanticSelectorContract {
         ART_MESH_FORM_REQUIRED_ALIASES,
         WARP_FORM_REQUIRED_ALIASES,
         ROTATION_FORM_REQUIRED_ALIASES,
+        GLUE_FORM_REQUIRED_ALIASES,
         ADD_REMOVE_REQUIRED_ALIASES,
         ADD_REMOVE_PARAMETER_REQUIRED_ALIASES,
         ADD_REMOVE_PART_REQUIRED_ALIASES,
         ADD_REMOVE_DRAWABLE_REQUIRED_ALIASES,
         ADD_REMOVE_DEFORMER_REQUIRED_ALIASES,
         ADD_REMOVE_PARAMETER_GROUP_REQUIRED_ALIASES,
-        PART_MEMBERSHIP_REQUIRED_ALIASES
+        ADD_REMOVE_AFFECTER_REQUIRED_ALIASES,
+        PART_MEMBERSHIP_REQUIRED_ALIASES,
+        SELECTION_REQUIRED_ALIASES,
+        BASIC_DATA_REQUIRED_ALIASES,
+        ART_MESH_TOPOLOGY_REQUIRED_ALIASES,
+        KEYFORM_GRID_REQUIRED_ALIASES
     );
 
     private static Set<String> unionAll(

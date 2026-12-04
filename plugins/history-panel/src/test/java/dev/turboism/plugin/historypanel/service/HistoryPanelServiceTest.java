@@ -1091,6 +1091,93 @@ class HistoryPanelServiceTest {
         }
     }
 
+    @Test
+    void groupedMultiTargetAndControlPointEditsRenderStructuredLabels() {
+        final HistoryEntryDetail childA = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("ArtMesh1"), Optional.of("Face"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.MOVE,
+                        Optional.of(0),
+                        Optional.of("translation"),
+                        Optional.empty(),
+                        Optional.of("(2.0,1.0)"),
+                        new HistoryEditContext(HistoryEditContext.Kind.DEFAULT_FORM, Optional.of("f1"), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail childB = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("ArtMesh2"), Optional.of("Hair"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.MOVE,
+                        Optional.of(0),
+                        Optional.of("translation"),
+                        Optional.empty(),
+                        Optional.of("(2.0,1.0)"),
+                        new HistoryEditContext(HistoryEditContext.Kind.DEFAULT_FORM, Optional.of("f2"), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail multiTarget = new HistoryEntryDetail(
+                "Edit by bounding box",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(childA, childB), false)),
+                Optional.empty());
+        final HistoryEntryDetail controlPoint = new HistoryEntryDetail(
+                "Deformer control edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("WARP_DEFORMER", Optional.of("Warp1"), Optional.of("Body warp"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("controlPointPositions"),
+                        Optional.of("points=4"),
+                        Optional.of("points=4;changed=2"),
+                        new HistoryEditContext(HistoryEditContext.Kind.DEFAULT_FORM, Optional.of("f3"), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistorySnapshot snapshot = available(
+                1,
+                2,
+                2,
+                List.of(
+                        new HistoryEntry(
+                                0,
+                                "Edit by bounding box",
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("bbox-1")),
+                                Optional.empty(),
+                                multiTarget),
+                        new HistoryEntry(
+                                1,
+                                "Deformer control edit",
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("warp-1")),
+                                Optional.empty(),
+                                controlPoint)),
+                true,
+                false);
+
+        final List<PanelView.Toggle> rows = toggles(
+                service(new FakeHistory(snapshot), new RecordingUiHost()).render(snapshot));
+
+        assertEquals(2, rows.size());
+        assertNotNull(rows.get(0).inlineLabel());
+        assertEquals("1 Artmesh icon Face (2 objects) Move", rows.get(0).label());
+        assertNotNull(rows.get(1).inlineLabel());
+        assertEquals(
+                "2 Warp deformer icon Body warp Control point edit", rows.get(1).label());
+    }
+
     private static boolean hasButton(final PanelView view, final String id) {
         if (view instanceof PanelView.Button button) {
             return button.id().equals(id);

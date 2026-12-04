@@ -23,6 +23,10 @@ public record NativeHistoryDecodeResult(Outcome outcome, Optional<HistoryEntryDe
         return new NativeHistoryDecodeResult(Outcome.DECODED, Optional.of(detail), "history.detail.native-decoded");
     }
 
+    static NativeHistoryDecodeResult noChange(final String diagnosticId) {
+        return new NativeHistoryDecodeResult(Outcome.NO_CHANGE, Optional.empty(), diagnosticId);
+    }
+
     static NativeHistoryDecodeResult unsupported(final String diagnosticId) {
         return new NativeHistoryDecodeResult(Outcome.UNSUPPORTED, Optional.empty(), diagnosticId);
     }
@@ -35,6 +39,8 @@ public record NativeHistoryDecodeResult(Outcome outcome, Optional<HistoryEntryDe
     public enum Outcome {
         /** The entry was decoded and {@link NativeHistoryDecodeResult#detail()} is present. */
         DECODED,
+        /** The entry matched a verified decoder and proved zero model state change. */
+        NO_CHANGE,
         /** The entry's native shape is not covered by a verified decoder. */
         UNSUPPORTED,
         /** A covered decode was attempted but failed; the diagnostic id says why. */
