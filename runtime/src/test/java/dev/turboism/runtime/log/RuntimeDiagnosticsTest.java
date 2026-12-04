@@ -8,12 +8,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class RuntimeDiagnosticsTest {
 
+    /** Earlier suites leave host-binding records in the process-wide premain buffer. */
+    @BeforeEach
     @AfterEach
-    void clearSink() {
+    void resetSink() {
         RuntimeDiagnostics.clear();
     }
 
