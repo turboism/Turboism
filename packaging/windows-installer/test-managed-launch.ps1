@@ -932,6 +932,26 @@ public static class SyntheticCubismProbe {
     Assert-ManagedLaunch ((($null -eq $oldJdk) -and -not (Test-Path Env:JDK_JAVA_OPTIONS)) -or (($null -ne $oldJdk) -and $env:JDK_JAVA_OPTIONS -eq $oldJdk)) "parent JDK options are restored"
     Assert-ManagedLaunch ((($null -eq $oldTool) -and -not (Test-Path Env:JAVA_TOOL_OPTIONS)) -or (($null -ne $oldTool) -and $env:JAVA_TOOL_OPTIONS -eq $oldTool)) "parent tool options are restored"
     Assert-ManagedLaunch ((($null -eq $oldLegacy) -and -not (Test-Path Env:_JAVA_OPTIONS)) -or (($null -ne $oldLegacy) -and $env:_JAVA_OPTIONS -eq $oldLegacy)) "parent legacy Java options are restored"
+
+    # A BAT shape we cannot rewrite must still launch the editor: the body runs
+    # unchanged and the agent arrives through the JVM option environment.
+    $fallbackRoot = New-SyntheticCubism -Name "BAT fallback" -Version "5.3.04"
+    $fallbackBat = Join-Path $fallbackRoot "CubismEditor5.bat"
+    $fallbackLines = @(Get-Content -LiteralPath $fallbackBat) | Where-Object { $_ -notmatch '^cd /d' }
+    Set-Content -LiteralPath $fallbackBat -Encoding ASCII -Value $fallbackLines
+    $fallbackMarker = Join-Path $temp ("fallback-marker-" + [guid]::NewGuid().ToString("N"))
+    $env:TURBOISM_TEST_OUTPUT = $fallbackMarker
+    try {
+        $fallbackExit = Invoke-CubismOfficialBat -OfficialBat $fallbackBat -CubismRoot $fallbackRoot -TurboismHome $turboismHome -Agent $agent -Arguments @("fallback argument")
+        $fallbackText = Get-ManagedLaunchMarkerText $fallbackMarker
+        Assert-ManagedLaunch ($fallbackExit -eq 23) "an unrecognized BAT shape still launches the editor"
+        Assert-ManagedLaunch ($fallbackText -match 'NORMAL=1') "the fallback executes the user's BAT body"
+        Assert-ManagedLaunch ($fallbackText -notmatch 'JAVA_ARGS=.*-javaagent:') "the fallback adds no direct BAT arguments"
+        Assert-ManagedLaunch ($fallbackText -match 'TOOL=.*-javaagent:.*turboism-agent\.jar') "the fallback injects the agent through JAVA_TOOL_OPTIONS"
+        Assert-ManagedLaunch ($fallbackText -match 'ARG1=fallback argument') "the fallback forwards file arguments"
+    }
+    finally { Remove-Item Env:TURBOISM_TEST_OUTPUT -ErrorAction SilentlyContinue }
+
     Assert-ManagedLaunch ((Get-FileHash -LiteralPath $bat -Algorithm SHA256).Hash -eq $beforeBat) "normal official BAT is unchanged"
     Assert-ManagedLaunch ((Get-FileHash -LiteralPath $d3dBat -Algorithm SHA256).Hash -eq $beforeD3D) "D3D official BAT is unchanged"
     Assert-ManagedLaunch ((Get-FileHash -LiteralPath $agent -Algorithm SHA256).Hash -eq $beforeAgent) "Turboism agent is unchanged"
