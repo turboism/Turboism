@@ -87,6 +87,7 @@ final class HostClassSourceAttestor {
                         attestOwner(expectedRealPath, jar, hostClassLoader, owner);
                         ArtifactJarSession.markOwnerAttested(verifiedArtifact, hostClassLoader, owner);
                     } catch (Throwable problem) {
+                        // @containment-exempt: the calling thread rethrows fatal errors after the pass
                         failure.compareAndSet(null, problem);
                     }
                 });
@@ -103,6 +104,7 @@ final class HostClassSourceAttestor {
             }
         }
         final Throwable problem = failure.get();
+        dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(problem);
         if (problem instanceof IOException unreadable) {
             throw unreadable;
         }
