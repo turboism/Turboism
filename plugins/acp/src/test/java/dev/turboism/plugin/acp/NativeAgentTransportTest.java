@@ -708,6 +708,51 @@ final class NativeAgentTransportTest {
             fixture.connect();
             assertNull(fixture.session.option("thinking"), "A model without reasoning support hides the option");
         }
+        try (Fixture fixture = new Fixture(AgentProtocol.PI)) {
+            fixture.raw.failPiThinkingLevelsRpc = true;
+            final Map<String, Object> levelMap = new LinkedHashMap<>();
+            levelMap.put("off", "none");
+            levelMap.put("minimal", null);
+            levelMap.put("low", "low");
+            levelMap.put("medium", null);
+            levelMap.put("high", "high");
+            levelMap.put("xhigh", null);
+            levelMap.put("max", "max");
+            fixture.raw.piModelMetadata = Map.of(
+                    "provider", "local",
+                    "id", "model-a",
+                    "name", "Model A",
+                    "reasoning", true,
+                    "thinkingLevelMap", levelMap);
+            fixture.raw.piThinkingLevel = "medium";
+            fixture.connect();
+            final AcpConfigOption thinking = fixture.session.option("thinking");
+            assertNotNull(thinking, "Model metadata must populate thinking levels when RPC discovery is absent");
+            assertEquals(
+                    List.of("off", "low", "high", "max"),
+                    thinking.choices().stream()
+                            .map(AcpConfigOption.Choice::value)
+                            .toList());
+            assertEquals("high", thinking.currentValue(), "Default clamps upward from medium to high");
+        }
+        try (Fixture fixture = new Fixture(AgentProtocol.PI)) {
+            fixture.raw.failPiThinkingLevelsRpc = true;
+            fixture.raw.piModelMetadata = Map.of(
+                    "provider", "local",
+                    "id", "model-a",
+                    "name", "Model A",
+                    "reasoning", true);
+            fixture.raw.piThinkingLevel = "low";
+            fixture.connect();
+            final AcpConfigOption thinking = fixture.session.option("thinking");
+            assertNotNull(thinking, "Reasoning model without thinkingLevelMap exposes standard Pi levels");
+            assertEquals(
+                    List.of("off", "minimal", "low", "medium", "high"),
+                    thinking.choices().stream()
+                            .map(AcpConfigOption.Choice::value)
+                            .toList());
+            assertEquals("low", thinking.currentValue());
+        }
     }
 
     @Test
@@ -1247,6 +1292,8 @@ final class NativeAgentTransportTest {
         List<Map<String, Object>> piMessages = List.of();
         volatile List<String> piThinkingLevels = List.of("off", "low", "medium", "high");
         volatile String piThinkingLevel = "medium";
+        volatile boolean failPiThinkingLevelsRpc;
+        volatile Map<String, Object> piModelMetadata = Map.of("provider", "local", "id", "model-a", "name", "Model A");
         volatile boolean alive = true;
 
         FakeCli(AgentProtocol protocol) throws IOException {
@@ -1334,18 +1381,28 @@ final class NativeAgentTransportTest {
                 switch (type) {
                     case "get_state" -> {
                         emit(Map.of("type", "turboism_mcp_status", "ok", true));
-                        data = Map.of(
-                                "model",
-                                Map.of("provider", "local", "id", "model-a"),
-                                "thinkingLevel",
-                                piThinkingLevel);
+                        data = Map.of("model", piModelMetadata, "thinkingLevel", piThinkingLevel);
                     }
-                    case "get_available_thinking_levels" -> data = Map.of("levels", piThinkingLevels);
+                    case "get_available_thinking_levels" -> {
+                        if (failPiThinkingLevelsRpc) {
+                            emit(Map.of(
+                                    "id",
+                                    id,
+                                    "type",
+                                    "response",
+                                    "command",
+                                    type,
+                                    "success",
+                                    false,
+                                    "error",
+                                    "Unknown command: get_available_thinking_levels"));
+                            return;
+                        }
+                        data = Map.of("levels", piThinkingLevels);
+                    }
                     case "set_thinking_level" -> piThinkingLevel = text(request.get("level"));
                     case "get_commands" -> data = Map.of("commands", List.of(Map.of("name", "turboism-mcp-ready")));
-                    case "get_available_models" ->
-                        data = Map.of(
-                                "models", List.of(Map.of("provider", "local", "id", "model-a", "name", "Model A")));
+                    case "get_available_models" -> data = Map.of("models", List.of(piModelMetadata));
                     case "get_messages" -> data = Map.of("messages", piMessages);
                     case "prompt" -> {
                         promptRequests.add(request);

@@ -1491,10 +1491,9 @@ final class AcpChatWindow implements AcpChatController.View {
             configureCompactButton(button);
             button.setIcon(composerOptionIcon(role));
             button.setName("turboism-acp.composer-option." + option.id());
-            final boolean active = isAutoPermissionOverride
-                    || ((role == 3 || role == 4)
-                            && java.util.Set.of("fast", "plan", "true", "on", "enabled")
-                                    .contains(option.currentValue().toLowerCase(java.util.Locale.ROOT)));
+            final boolean active = (role == 3 || role == 4)
+                    && java.util.Set.of("fast", "plan", "true", "on", "enabled")
+                            .contains(option.currentValue().toLowerCase(java.util.Locale.ROOT));
             button.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, active);
             button.setForeground(AcpChatTheme.foreground());
             button.setEnabled(connected && !prompting);
@@ -1558,7 +1557,7 @@ final class AcpChatWindow implements AcpChatController.View {
         composerPermissionMode.setText(label);
         composerPermissionMode.setForeground(AcpChatTheme.foreground());
         composerPermissionMode.setEnabled(!prompting);
-        composerPermissionMode.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, auto);
+        composerPermissionMode.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, false);
         final String tooltip = localization.text("composer.permissions") + ": " + label;
         composerPermissionMode.setToolTipText(tooltip);
         composerPermissionMode.getAccessibleContext().setAccessibleName(tooltip);
@@ -1583,7 +1582,7 @@ final class AcpChatWindow implements AcpChatController.View {
         composerTargetSdk.setText(label);
         composerTargetSdk.setForeground(AcpChatTheme.foreground());
         composerTargetSdk.setEnabled(!prompting);
-        composerTargetSdk.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, targetSdk != AcpTargetSdk.AUTO);
+        composerTargetSdk.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, false);
         final String tooltip = localization.text("composer.target-sdk") + ": " + label;
         composerTargetSdk.setToolTipText(tooltip);
         composerTargetSdk.getAccessibleContext().setAccessibleName(tooltip);

@@ -14,6 +14,11 @@ import java.util.concurrent.CompletableFuture;
 /** Pi's native RPC mode; the bundled extension supplies Turboism MCP without npm dependencies. */
 final class NativePiProvider extends NativeAgentProvider {
     private static final String THINKING_OPTION_ID = "thinking";
+    private static final String DEFAULT_THINKING_LEVEL = "medium";
+    private static final String LEVEL_XHIGH = "xhigh";
+    private static final String LEVEL_MAX = "max";
+    private static final List<String> PI_THINKING_LEVELS =
+            List.of("off", "minimal", "low", DEFAULT_THINKING_LEVEL, "high", LEVEL_XHIGH, LEVEL_MAX);
 
     private boolean textStreamed;
     private boolean thoughtStreamed;
@@ -98,20 +103,56 @@ final class NativePiProvider extends NativeAgentProvider {
         adoptThinkingLevels(state);
     }
 
-    private ArrayList<Map<String, String>> thinkingChoices() throws Exception {
-        final var available = await(command("get_available_thinking_levels", Map.of()));
+    private List<Map<String, String>> rpcThinkingChoices() {
+        try {
+            final var available = await(command("get_available_thinking_levels", Map.of()));
+            final var levels = new ArrayList<Map<String, String>>();
+            for (Object raw : list(available.get("levels"))) {
+                final String value = text(raw).strip();
+                if (value.isEmpty()) continue;
+                levels.add(Map.of("value", value, "name", NativeThinkingLevels.label(value)));
+            }
+            return levels;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return List.of();
+        } catch (Exception unsupported) {
+            // Upstream Pi RPC omits get_available_thinking_levels; fall back to model metadata.
+            return List.of();
+        }
+    }
+
+    /** Derives supported thinking levels from Pi model metadata when RPC discovery is absent. */
+    private List<Map<String, String>> modelThinkingChoices(final Map<String, Object> state) {
+        final var stateModel = object(state.get("model"));
+        final var catalogModel = models.getOrDefault(selected.get("model"), Map.of());
+        final var activeModel = stateModel.containsKey("reasoning") ? stateModel : catalogModel;
+        if (!Boolean.TRUE.equals(activeModel.get("reasoning"))) return List.of();
+        final Map<?, ?> levelMap = activeModel.get("thinkingLevelMap") instanceof Map<?, ?> rawMap ? rawMap : null;
         final var levels = new ArrayList<Map<String, String>>();
-        for (Object raw : list(available.get("levels"))) {
-            final String value = text(raw).strip();
-            if (value.isEmpty()) continue;
-            levels.add(Map.of("value", value, "name", NativeThinkingLevels.label(value)));
+        for (String level : PI_THINKING_LEVELS) {
+            final boolean hasMapping = levelMap != null && levelMap.containsKey(level);
+            final Object mapped = hasMapping ? levelMap.get(level) : null;
+            if (hasMapping && mapped == null) continue;
+            if ((LEVEL_XHIGH.equals(level) || LEVEL_MAX.equals(level)) && mapped == null) continue;
+            levels.add(Map.of("value", level, "name", NativeThinkingLevels.label(level)));
         }
         return levels;
     }
 
-    private void adoptThinkingLevels(final Map<String, Object> state) throws Exception {
-        final var levels = thinkingChoices();
-        // A model without a reasoning choice exposes a single level, so the composer hides the option.
+    private static String defaultThinkingLevel(final List<Map<String, String>> levels) {
+        final int defaultIndex = PI_THINKING_LEVELS.indexOf(DEFAULT_THINKING_LEVEL);
+        for (Map<String, String> option : levels) {
+            final int index = PI_THINKING_LEVELS.indexOf(option.get("value"));
+            if (index >= defaultIndex) return option.get("value");
+        }
+        return levels.get(levels.size() - 1).get("value");
+    }
+
+    private void adoptThinkingLevels(final Map<String, Object> state) {
+        final var rpcLevels = rpcThinkingChoices();
+        final var levels = rpcLevels.size() > 1 ? rpcLevels : modelThinkingChoices(state);
+        // A model without a reasoning choice exposes at most one level, so the composer hides the option.
         if (levels.size() <= 1) {
             choices.remove(THINKING_OPTION_ID);
             selected.remove(THINKING_OPTION_ID);
@@ -123,7 +164,7 @@ final class NativePiProvider extends NativeAgentProvider {
                 THINKING_OPTION_ID,
                 levels.stream().anyMatch(level -> level.get("value").equals(current))
                         ? current
-                        : levels.get(0).get("value"));
+                        : defaultThinkingLevel(levels));
     }
 
     private CompletableFuture<Map<String, Object>> command(final String type, final Map<String, Object> params) {
@@ -178,6 +219,13 @@ final class NativePiProvider extends NativeAgentProvider {
             super.configure(id, value);
             try {
                 await(command("set_thinking_level", Map.of("level", value)));
+                final var state = await(command("get_state", Map.of()));
+                final String confirmed = text(state.get("thinkingLevel")).strip();
+                if (!confirmed.isEmpty()
+                        && choices.getOrDefault(THINKING_OPTION_ID, List.of()).stream()
+                                .anyMatch(level -> level.get("value").equals(confirmed))) {
+                    selected.put(THINKING_OPTION_ID, confirmed);
+                }
             } catch (Exception failure) {
                 if (previous == null) selected.remove(id);
                 else selected.put(id, previous);
@@ -212,6 +260,17 @@ final class NativePiProvider extends NativeAgentProvider {
     }
 
     private synchronized void event(final Map<String, Object> message) {
+        if ("thinking_level_changed".equals(message.get("type"))) {
+            final String level = text(message.get("level")).strip();
+            if (!level.isEmpty()
+                    && !level.equals(selected.get(THINKING_OPTION_ID))
+                    && choices.getOrDefault(THINKING_OPTION_ID, List.of()).stream()
+                            .anyMatch(option -> option.get("value").equals(level))) {
+                selected.put(THINKING_OPTION_ID, level);
+                host.update(Map.of("sessionUpdate", "config_option_update", "configOptions", configOptions()));
+            }
+            return;
+        }
         final var future = runningPrompt();
         if (future == null) {
             if ("extension_ui_request".equals(message.get("type"))
