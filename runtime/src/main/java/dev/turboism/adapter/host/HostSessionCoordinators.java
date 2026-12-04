@@ -30,6 +30,9 @@ import java.util.List;
  */
 final class HostSessionCoordinators {
 
+    /** Detach passes slower than this are named at INFO; a routine pass stays at DEBUG. */
+    private static final long SLOW_DETACH_MILLIS = 50L;
+
     private static final String RUNTIME_GRANT_OWNER = "dev.turboism.runtime";
     private static final String RUNTIME_GRANT_SCOPE = "runtime";
     private static final String RUNTIME_GRANT_REASON = "Runtime-owned texture-atlas automatic-layout dispatch.";
@@ -293,16 +296,45 @@ final class HostSessionCoordinators {
      * @return the first failure of the pass, or a successful outcome
      */
     Outcome detachHostSurfaces() {
+        final StringBuilder timeline = new StringBuilder();
+        final long[] mark = {System.nanoTime()};
+        final long startedAt = mark[0];
         sceneTableHost.disconnect();
+        recordDetachStep(timeline, mark, "sceneTable");
         dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge.clearHostContext();
+        recordDetachStep(timeline, mark, "meshMirror");
         textureAtlasEditorUi.deactivate();
+        recordDetachStep(timeline, mark, "textureAtlasUi");
         nativeEditIngress.deactivate();
+        recordDetachStep(timeline, mark, "nativeEditIngress");
         meshEditUiService.resetSession();
+        recordDetachStep(timeline, mark, "meshEditUi");
         meshMirrorAxisService.resetSession();
+        recordDetachStep(timeline, mark, "meshMirrorAxis");
         modelingToolCoordinator.disconnect();
+        recordDetachStep(timeline, mark, "modelingTool");
         temporaryDeformCoordinator.disconnect();
+        recordDetachStep(timeline, mark, "temporaryDeform");
         meshToolCoordinator.endSession();
+        recordDetachStep(timeline, mark, "meshTool");
+        final long surfacesMillis = (System.nanoTime() - startedAt) / 1_000_000L;
+        logDetachTimeline("Host surface detach timeline:" + timeline + " totalMs=" + surfacesMillis, surfacesMillis);
         return Outcome.success();
+    }
+
+    /** Reports a detach pass; a pass shorter than the threshold stays at DEBUG. */
+    private static void logDetachTimeline(final String message, final long totalMillis) {
+        if (totalMillis >= SLOW_DETACH_MILLIS) {
+            dev.turboism.runtime.log.RuntimeDiagnostics.info("host-bind", message);
+        } else {
+            dev.turboism.runtime.log.RuntimeDiagnostics.debug("host-bind", message);
+        }
+    }
+
+    private static void recordDetachStep(final StringBuilder timeline, final long[] mark, final String step) {
+        final long now = System.nanoTime();
+        timeline.append(' ').append(step).append('=').append((now - mark[0]) / 1_000_000L);
+        mark[0] = now;
     }
 
     /**
@@ -315,6 +347,8 @@ final class HostSessionCoordinators {
      * @return the first failure of the pass, or a successful outcome
      */
     Outcome detachHostBindings() {
+        final StringBuilder timeline = new StringBuilder();
+        final long[] mark = {System.nanoTime()};
         paletteSurfaceCoordinator.clearParameterRowsResolver();
         paletteSurfaceCoordinator.clearControlAppearanceResolver();
         paletteSurfaceCoordinator.clearNativeIconResolver();
@@ -328,7 +362,11 @@ final class HostSessionCoordinators {
         textureAtlasLayouts.deactivate();
         textureAtlasNativeInvocations.deactivate();
         dynamicEditorCommands.deactivate();
-        return Outcome.attempt(dynamic::deactivate);
+        final Outcome outcome = Outcome.attempt(dynamic::deactivate);
+        recordDetachStep(timeline, mark, "bindings");
+        final long bindingsMillis = (System.nanoTime() - mark[0]) / 1_000_000L;
+        logDetachTimeline("Host binding detach timeline:" + timeline + " totalMs=" + bindingsMillis, bindingsMillis);
+        return outcome;
     }
 
     /**

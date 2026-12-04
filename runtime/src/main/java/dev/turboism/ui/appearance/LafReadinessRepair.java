@@ -56,10 +56,15 @@ public final class LafReadinessRepair {
         }
         final long started = System.nanoTime();
         try {
+            final long waitStartedAt = System.nanoTime();
             if (!waitForFlatLaf(timeoutMillis)) {
                 log.accept("L&F readiness repair: FlatLaf not ready within " + timeoutMillis + "ms; skipping repair");
                 return;
             }
+            final long waitedMillis = (System.nanoTime() - waitStartedAt) / 1_000_000L;
+            // The updateUI pass owns the host EDT, so its own duration decides whether the repair
+            // starves the host's startup work; the wait is kept apart because it only reads state.
+            final long[] updateUiNanos = {0L};
             final boolean repaired = SwingFlatLafHostOperations.onEdt(() -> {
                 // UI defaults may still be empty just after the look-and-feel
                 // is installed; updateUI on an unprepared tree would rethrow
@@ -67,12 +72,16 @@ public final class LafReadinessRepair {
                 if (javax.swing.UIManager.get(PANEL_UI_KEY) == null) {
                     return false;
                 }
+                final long updateStartedAt = System.nanoTime();
                 updateComponentUis();
+                updateUiNanos[0] = System.nanoTime() - updateStartedAt;
                 return true;
             });
             log.accept("L&F readiness repair: "
                     + (repaired ? "FlatLaf.updateUI applied to all windows" : "UI defaults not ready; skipped")
-                    + " in " + (System.nanoTime() - started) / 1_000_000L + "ms");
+                    + " in " + (System.nanoTime() - started) / 1_000_000L + "ms"
+                    + " waitMs=" + waitedMillis
+                    + " updateUiMs=" + updateUiNanos[0] / 1_000_000L);
         } catch (RuntimeException failure) {
             log.accept("L&F readiness repair failed safely: " + failure);
         }

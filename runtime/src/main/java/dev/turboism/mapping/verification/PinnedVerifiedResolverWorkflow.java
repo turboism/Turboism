@@ -8,6 +8,9 @@ import java.util.Set;
 /** Shared construction workflow for runtime-owned manifests and verified host bytes. */
 final class PinnedVerifiedResolverWorkflow {
 
+    /** Resolver builds slower than this are named at INFO; a routine build stays at DEBUG. */
+    private static final long SLOW_RESOLVER_MILLIS = 50L;
+
     private final StaticVerificationRecordLoader loader = new StaticVerificationRecordLoader();
     private final StaticSelectorVerifier verifier = new StaticSelectorVerifier();
     private final HostClassSourceAttestor attestor = new HostClassSourceAttestor();
@@ -33,14 +36,22 @@ final class PinnedVerifiedResolverWorkflow {
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         Objects.requireNonNull(manifest, "manifest");
 
+        // Resolver construction is one opaque block of host admission; each stage is reported so a
+        // slow launch names the stage instead of the whole call.
+        final StringBuilder timeline = new StringBuilder();
+        final long[] mark = {System.nanoTime()};
+        final long startedAt = mark[0];
         final StaticVerificationRecord record = requireReviewedRecord(reviewedRecord, manifest);
+        recordStep(timeline, mark, "record");
         final HostArtifactDigest before = HostArtifactDigest.cached(verifiedArtifact);
         if (before.size() != manifest.artifactSize() || !before.sha256().equals(manifest.artifactSha256())) {
             throw new IllegalArgumentException("host artifact is not the reviewed Cubism artifact");
         }
         final StaticVerificationReport report =
                 verifier.verify(verifiedArtifact, record.artifact(), record.selectors());
+        recordStep(timeline, mark, "verify");
         final VerifiedAccessPlan verifiedPlan = VerifiedAccessPlan.from(record, report);
+        recordStep(timeline, mark, "plan");
         final boolean manifestMatches = runtimeScope == null
                 ? verifiedPlan.authorizes(
                         manifest.adapterSliceId(), manifest.capabilityIds(), manifest.requiredAliases())
@@ -50,6 +61,7 @@ final class PinnedVerifiedResolverWorkflow {
             throw new IllegalArgumentException("record selectors do not match the runtime-owned manifest");
         }
         attestor.attest(verifiedArtifact, hostClassLoader, verifiedPlan.selectors());
+        recordStep(timeline, mark, "attest");
         final HostArtifactDigest after = HostArtifactDigest.cached(verifiedArtifact);
         if (!after.equals(before)) {
             throw new IllegalArgumentException("verified artifact changed during runtime attestation");
@@ -57,7 +69,21 @@ final class PinnedVerifiedResolverWorkflow {
         final VerifiedAccessPlan accessPlan = runtimeScope == null
                 ? verifiedPlan
                 : verifiedPlan.restrictTo(runtimeScope.capabilityIds(), runtimeScope.requiredAliases());
+        recordStep(timeline, mark, "tail");
+        final long totalMillis = (System.nanoTime() - startedAt) / 1_000_000L;
+        final String message = "Host resolver timeline:" + timeline + " totalMs=" + totalMillis;
+        if (totalMillis >= SLOW_RESOLVER_MILLIS) {
+            dev.turboism.runtime.log.RuntimeDiagnostics.info("host-bind", message);
+        } else {
+            dev.turboism.runtime.log.RuntimeDiagnostics.debug("host-bind", message);
+        }
         return new VerifiedMemberResolver(accessPlan, hostClassLoader);
+    }
+
+    private static void recordStep(final StringBuilder timeline, final long[] mark, final String step) {
+        final long now = System.nanoTime();
+        timeline.append(' ').append(step).append('=').append((now - mark[0]) / 1_000_000L);
+        mark[0] = now;
     }
 
     /**

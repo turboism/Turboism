@@ -597,8 +597,15 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
      * leaves the session in safe mode instead of publishing a partially refreshed bundle.</p>
      */
     private State replaceConnection(final HostInstanceDescriptor descriptor, final HostConnectionKey connectionKey) {
+        // The host session connect is one opaque block of a launch; each stage is reported so a slow
+        // start names the stage instead of the whole method.
+        final StringBuilder connectTimeline = new StringBuilder();
+        final long[] connectMark = {System.nanoTime()};
+        final long connectStartedAt = connectMark[0];
         coordinators.editorUiLifecycle().replacing();
+        recordConnectStep(connectTimeline, connectMark, "lifecycleReplacing");
         final HostSessionCoordinators.Outcome replacementCleanup = cleanupOwnedResources();
+        recordConnectStep(connectTimeline, connectMark, "release");
         if (!replacementCleanup.succeeded()) {
             return finishCleanupFailure(replacementCleanup, false);
         }
@@ -609,6 +616,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         final long editorUiGeneration =
                 coordinators.editorUiLifecycle().connecting().generation();
         final HostConnectionBinding.ConnectAttempt attempt = binding.connect(connector, descriptor);
+        recordConnectStep(connectTimeline, connectMark, "connector");
         if (!attempt.succeeded()) {
             final HostSessionCoordinators.Outcome candidateCleanup = binding.closeCandidate(attempt.candidate());
             if (!candidateCleanup.succeeded()) {
@@ -633,6 +641,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 attempt.adapters(),
                 descriptor.verificationEvidence().projectWorkspace(),
                 editorUiGeneration);
+        recordConnectStep(connectTimeline, connectMark, "attach");
         final EditorUiProviderInstaller.Installation candidateProviders;
         try {
             candidateProviders = binding.installEditorUiProviders(attempt.candidate(), editorUiGeneration);
@@ -649,10 +658,21 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
             return commitFailure(HostSessionFailure.Code.CONNECTION_FAILED, CONNECTION_FAILURE_MESSAGE);
         }
         binding.commit(descriptor, attempt.candidate(), connectionKey, candidateProviders, editorUiGeneration);
+        recordConnectStep(connectTimeline, connectMark, "commit");
         if (closeRequested()) {
             return finishRequestedClose(null);
         }
+        dev.turboism.runtime.log.RuntimeDiagnostics.info(
+                "host-bind",
+                "Host session connect timeline:" + connectTimeline + " totalMs="
+                        + (System.nanoTime() - connectStartedAt) / 1_000_000L);
         return commit(State.ACTIVE, Optional.empty());
+    }
+
+    private static void recordConnectStep(final StringBuilder timeline, final long[] mark, final String step) {
+        final long now = System.nanoTime();
+        timeline.append(' ').append(step).append('=').append((now - mark[0]) / 1_000_000L);
+        mark[0] = now;
     }
 
     private State enterSafeMode() {

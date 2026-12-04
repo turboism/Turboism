@@ -174,9 +174,18 @@ final class VerifiedInstall<T> implements AutoCloseable {
      *     onto the installation failure with fatal JVM conditions prioritized
      */
     static <T> Attempt<T> install(final WeaveSpec<T> spec, final InstallContext context) throws Exception {
+        final long bindStartedAt = System.nanoTime();
         final Attempt<T> attempt = bind(spec, context);
+        HookInstallCostProbe.recordStep("bindMs", System.nanoTime() - bindStartedAt);
         if (attempt instanceof Attempt.Installed<T> installed) {
-            installed.hook().weave();
+            final long protocolStartedAt = System.nanoTime();
+            if (WeaveDeferral.current() == null) {
+                installed.hook().weave();
+            } else {
+                // A binding pass collects the weave so the phase can retransform in hook order.
+                WeaveDeferral.defer(installed.hook());
+            }
+            HookInstallCostProbe.recordStep("protocolTotalMs", System.nanoTime() - protocolStartedAt);
         }
         return attempt;
     }
@@ -195,7 +204,13 @@ final class VerifiedInstall<T> implements AutoCloseable {
         if (!admits(spec.admission(), context.policy(), true, context.jvmFeature())) {
             return new Attempt.Refused<>(ADMISSION_REFUSED);
         }
-        final Optional<T> bound = spec.resolver().resolve(context);
+        final Optional<T> bound;
+        final long resolveStartedAt = System.nanoTime();
+        try {
+            bound = spec.resolver().resolve(context);
+        } finally {
+            HookInstallCostProbe.recordStep("resolveMs", System.nanoTime() - resolveStartedAt);
+        }
         if (bound.isEmpty()) {
             return new Attempt.Refused<>(ADMISSION_REFUSED);
         }
@@ -267,20 +282,28 @@ final class VerifiedInstall<T> implements AutoCloseable {
         // that can fault inside the host.
         try (ArtifactJarSession.JarHandle jarHandle = ArtifactJarSession.openJar(context.artifact())) {
             final WeaveSource source = new WeaveSource(spec.feature(), context, jarHandle.jar());
-            for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
-                if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
-                    throw new IllegalStateException(spec.feature() + " target unmodifiable: "
-                            + target.type().getName());
+            final long prepareStartedAt = System.nanoTime();
+            try {
+                for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
+                    if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
+                        throw new IllegalStateException(spec.feature() + " target unmodifiable: "
+                                + target.type().getName());
+                    }
+                    registered.add(target);
                 }
-                registered.add(target);
+            } finally {
+                HookInstallCostProbe.recordStep("prepareMs", System.nanoTime() - prepareStartedAt);
             }
         }
         // Building the plan may have defined targets the phase snapshot cannot answer for; the
         // registration below only needs the sample the phase already paid for otherwise.
+        final long invalidateStartedAt = System.nanoTime();
         context.invalidateLoadedClassesUnlessContains(registered.stream()
                 .map(WeaveTarget::type)
                 .filter(Objects::nonNull)
                 .toList());
+        HookInstallCostProbe.recordStep("invalidateMs", System.nanoTime() - invalidateStartedAt);
+        final long weaveStartedAt = System.nanoTime();
         bridge.install();
         for (final WeaveTarget target : registered) {
             if (registrations.add(target.transformer())) {
@@ -296,8 +319,13 @@ final class VerifiedInstall<T> implements AutoCloseable {
         if (retransformed.length > 0) {
             instrumentation.retransformClasses(retransformed);
         }
+        HookInstallCostProbe.recordStep("weaveMs", System.nanoTime() - weaveStartedAt);
+        final long verifyStartedAt = System.nanoTime();
         verifyWeave();
+        HookInstallCostProbe.recordStep("verifyMs", System.nanoTime() - verifyStartedAt);
+        final long effectsStartedAt = System.nanoTime();
         spec.effects().confirmed(this);
+        HookInstallCostProbe.recordStep("effectsMs", System.nanoTime() - effectsStartedAt);
     }
 
     private void verifyWeave() {

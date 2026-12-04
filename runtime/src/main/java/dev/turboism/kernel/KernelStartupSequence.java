@@ -131,6 +131,12 @@ final class KernelStartupSequence {
         HostRuntimeIngress ingress = null;
         LocalPluginRuntime plugins = null;
         final StartupPhaseTimer startupTimer = new StartupPhaseTimer(System::nanoTime);
+        // Host admission is suspected of parking on the host EDT; the per-thread delta names how
+        // much of it the startup thread spent blocked instead of working.
+        final dev.turboism.ui.host.EdtDispatch.Contention edtBeforeHostAdmission =
+                dev.turboism.ui.host.EdtDispatch.threadContention();
+        final java.util.Map<String, long[]> edtBeforeHostAdmissionLabels =
+                dev.turboism.ui.host.EdtDispatch.labelSnapshot();
         try {
             // Provisional: Cubism writes the Environment Settings language onto the
             // process default locale as the editor starts, which is later than this
@@ -291,6 +297,9 @@ final class KernelStartupSequence {
                             verifiedHostClassLoader,
                             hostResolution,
                             "autobackup"));
+            // Reader parsing and selector attestation are pure work on the startup thread, so their
+            // cost is reported apart from the binding hand-off that follows.
+            startupTimer.completed("verification-records", message -> log.info("startup", message));
             final HostSession.State hostState = ingress.publish(new HostInstanceDescriptor(
                     "cubism-" + ProcessHandle.current().pid(), evidenceWithAutoBackup));
             if (hostState == HostSession.State.ACTIVE) {
@@ -304,7 +313,17 @@ final class KernelStartupSequence {
             if (hostState != HostSession.State.ACTIVE) {
                 throw new IllegalStateException("Cubism host admission failed before plugin loading");
             }
-            startupTimer.completed("host-adapters", message -> log.info("startup", message));
+            startupTimer.completed("host-bind", message -> log.info("startup", message));
+            final dev.turboism.ui.host.EdtDispatch.Contention edtAfterHostAdmission =
+                    dev.turboism.ui.host.EdtDispatch.threadContention();
+            log.info(
+                    "startup",
+                    "Host admission EDT hand-off: calls="
+                            + (edtAfterHostAdmission.calls() - edtBeforeHostAdmission.calls())
+                            + " waitMs="
+                            + (edtAfterHostAdmission.waitMillis() - edtBeforeHostAdmission.waitMillis())
+                            + " hotSpots="
+                            + dev.turboism.ui.host.EdtDispatch.costliestLabelsSince(edtBeforeHostAdmissionLabels, 4));
 
             // The host class is observable, and this runtime therefore starts, before
             // Cubism finishes applying File -> Environment Settings -> General ->
@@ -389,8 +408,16 @@ final class KernelStartupSequence {
             bindAutoMeshGuard(runtime, plugins, ingress, scheduler, effectiveLocale.get(), log);
             dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryBridge.bindPersistenceDirectory(
                     layout.runtimeDataDir());
-            runtime.loadPluginsAfterBootstrap(beforePlugins, afterPlugins);
-            startupTimer.completed("plugin-loading", message -> log.info("startup", message));
+            runtime.loadPluginsAfterBootstrap(
+                    boundedRuntime -> {
+                        beforePlugins.accept(boundedRuntime);
+                        startupTimer.completed("runtime-hooks", message -> log.info("startup", message));
+                    },
+                    boundedRuntime -> {
+                        startupTimer.completed("plugin-loading", message -> log.info("startup", message));
+                        afterPlugins.accept(boundedRuntime);
+                        startupTimer.completed("hook-binding", message -> log.info("startup", message));
+                    });
             // Only publish startup after the hooks and plugin listeners are ready.
             ingress.adapterAccess()
                     .editorLifecycleEvents()

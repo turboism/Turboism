@@ -6,12 +6,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarFile;
 
 /**
@@ -107,7 +108,7 @@ public final class ArtifactJarSession implements AutoCloseable {
         }
         final CachedArchive cached = active.acquire(artifact);
         cached.attestedOwnersByLoader
-                .computeIfAbsent(hostClassLoader, ignored -> new HashSet<>())
+                .computeIfAbsent(hostClassLoader, ignored -> ConcurrentHashMap.newKeySet())
                 .add(ownerInternalName);
     }
 
@@ -199,8 +200,9 @@ public final class ArtifactJarSession implements AutoCloseable {
     private static final class CachedArchive implements AutoCloseable {
         private final ArchiveStamp stamp;
         private final JarFile jar;
-        private final Map<String, StaticSelectorVerifier.ClassMetadata> metadataCache = new HashMap<>();
-        private final Map<ClassLoader, Set<String>> attestedOwnersByLoader = new IdentityHashMap<>();
+        private final Map<String, StaticSelectorVerifier.ClassMetadata> metadataCache = new ConcurrentHashMap<>();
+        private final Map<ClassLoader, Set<String>> attestedOwnersByLoader =
+                Collections.synchronizedMap(new IdentityHashMap<>());
 
         private CachedArchive(final ArchiveStamp stamp, final JarFile jar) {
             this.stamp = stamp;

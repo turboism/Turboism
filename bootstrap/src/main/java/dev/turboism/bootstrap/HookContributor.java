@@ -124,6 +124,17 @@ interface HookContributor {
     default void bind(HookEnvironment environment) throws Exception {}
 
     /**
+     * Whether this contributor binds without weaving, so the phase may prepare it concurrently and
+     * retransform afterwards in declaration order. Only the verified family answers {@code true}: it
+     * installs through {@link WeaveDeferral}, which keeps the retransformation on the phase thread.
+     *
+     * @return {@code true} when a parallel binding pass is safe for this hook
+     */
+    default boolean defersWeave() {
+        return false;
+    }
+
+    /**
      * @return {@code true} when the returned handle also closes on the
      *     process-exit path (before {@code runtime.closeForProcessExit()}),
      *     matching the hooks the pre-registry agent tore down with a
