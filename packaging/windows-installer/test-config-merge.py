@@ -1095,14 +1095,26 @@ def check_configurator_flow_contract():
     check("CF8 managed launch passes quoted JVM arguments through an ephemeral BAT",
           "function New-CubismManagedOptionsBat" in common
           and "managed Cubism JVM option contains an unsupported BAT character" in common
-          and "Java environment option variables are deliberately" in common
-          and '[Environment]::SetEnvironmentVariable($name, $null, "Process")' in common
+          and "Get-CubismRetainedJvmOptionVariable" in common
+          and "Remove-TurboismJdkOptions $Value" in common
+          and '[Environment]::SetEnvironmentVariable($name, $retained, "Process")' in common
+          and "[Environment]::SetEnvironmentVariable($name, $null, \"Process\")" in common
           and "-Duser.dir=$root" in common
           and "-Dturboism.home=$canonicalHome" in common
           and '$agentOptions = $script:CubismAgentStartupOptions' in common
           and '$agentOptions += $script:CubismAgentLaunchTokenOption + $LaunchToken' in common
           and '"-javaagent:$Agent=$agentOptions"' in common
           and '-LaunchToken $LaunchToken' in common)
+    attention_branch_start = text.index("${ElseIf} $0 == ${BAT_INTEGRATION_ATTENTION_EXIT_CODE}")
+    attention_branch = text[attention_branch_start:text.index("${ElseIf}", attention_branch_start + 10)]
+    check("CF9 BAT integration attention is actionable and never marks the install failed",
+          "BatIntegrationAttentionExitCode = 6" in configure
+          and "BAT_INTEGRATION_ISSUE" in configure
+          and "BAT_INTEGRATION_HINT" in configure
+          and "Get-CubismBatIssueHint" in common
+          and "!define BAT_INTEGRATION_ATTENTION_EXIT_CODE 6" in text
+          and "BatIntegrationAttention" in attention_branch
+          and "SetErrorLevel" not in attention_branch)
 
 
 def check_jar_payload_contract():
