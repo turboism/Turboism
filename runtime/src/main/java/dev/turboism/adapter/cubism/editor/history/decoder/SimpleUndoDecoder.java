@@ -19,7 +19,8 @@ final class SimpleUndoDecoder implements NativeHistoryDecoder {
         final Object redo = resolver.invoke("cubism.editor-history.semantic.simple.redo", entry);
         final ListUndoDecoder.FormFamily family = ListUndoDecoder.FormFamily.of(resolver, undo);
         if (family == null || !family.isInstance(resolver, target)) {
-            return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
+            return BasicDataUndoDecoder.tryDecode(entry, label, target, undo, redo, context)
+                    .orElseGet(() -> NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped"));
         }
         // The host stores no post state when an entry is committed: SimpleUndo's constructor
         // assigns targetData and undoData only, and redoData is filled in lazily inside undo().

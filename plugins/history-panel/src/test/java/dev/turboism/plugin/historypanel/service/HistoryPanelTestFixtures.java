@@ -263,6 +263,8 @@ final class HistoryPanelTestFixtures {
                 case "history.entry.action.remove" -> "Remove";
                 case "history.entry.action.move" -> "Move";
                 case "history.entry.action.vertex-move" -> "Vertex move";
+                case "history.entry.action.control-point-move" -> "Control point edit";
+                case "history.entry.action.selection" -> "Selection";
                 case "history.icon.art-mesh" -> "Artmesh icon";
                 case "history.icon.warp-deformer" -> "Warp deformer icon";
                 case "history.icon.rotation-deformer" -> "Rotation deformer icon";
@@ -286,6 +288,9 @@ final class HistoryPanelTestFixtures {
         public String format(final String key, final Object... arguments) {
             if (key.equals("history.entry.affected")) {
                 return arguments[0] + " affected";
+            }
+            if (key.equals("history.entry.multi-target")) {
+                return arguments[0] + " (" + arguments[1] + " objects)";
             }
             if (key.equals("history.entry.origin.turboism")) {
                 return "Turboism (" + arguments[0] + ")";

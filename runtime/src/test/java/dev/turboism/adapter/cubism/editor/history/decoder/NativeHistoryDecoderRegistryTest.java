@@ -94,6 +94,43 @@ class NativeHistoryDecoderRegistryTest {
         assertTrue(result.detail().isEmpty());
     }
 
+    @Test
+    void selectionOnlyGroupDecodesAsStructuredDocumentSelection() {
+        final GroupEntry group = new GroupEntry("Drag select", List.of("a"), List.of("a", "b"));
+        group.children.add(new SelectionEntry());
+        final ArrayList<StaticSelector> selectors = new ArrayList<>(groupSelectors());
+        selectors.addAll(selectionSelectors());
+
+        final NativeHistoryDecodeResult result =
+                new NativeHistoryDecoderRegistry().decode(resolver(selectors), group, group.presentationName());
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final var detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("DOCUMENT", detail.targets().get(0).type());
+        assertEquals("selection", detail.changes().get(0).property().orElseThrow());
+        assertEquals("1", detail.changes().get(0).before().orElseThrow());
+        assertEquals("2", detail.changes().get(0).after().orElseThrow());
+    }
+
+    @Test
+    void keyformGridUndoDecodesStructuredTargetAndKeyformCount() {
+        final ArtMeshSourceDouble mesh = new ArtMeshSourceDouble(new HostId("ArtMesh1"), "Face");
+        final KeyFormGridEntry entry = new KeyFormGridEntry(mesh, List.of("k1"), List.of("k1", "k2", "k3"));
+
+        final NativeHistoryDecodeResult result =
+                new NativeHistoryDecoderRegistry().decode(resolver(keyFormGridSelectors()), entry, "Edit keyforms");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final var detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("ART_MESH", detail.targets().get(0).type());
+        assertEquals("Face", detail.targets().get(0).displayName().orElseThrow());
+        assertEquals("keyforms", detail.changes().get(0).property().orElseThrow());
+        assertEquals("1", detail.changes().get(0).before().orElseThrow());
+        assertEquals("3", detail.changes().get(0).after().orElseThrow());
+    }
+
     private static VerifiedMemberResolver resolver(final List<StaticSelector> selectors) {
         final ArrayList<StaticSelector> all = new ArrayList<>(selectors);
         return TestVerifiedResolvers.create(
@@ -114,6 +151,62 @@ class NativeHistoryDecoderRegistryTest {
                         BaseEntry.class,
                         "presentationName",
                         "()Ljava/lang/String;"));
+    }
+
+    private static List<StaticSelector> selectionSelectors() {
+        return List.of(
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.selection.class", internal(SelectionEntry.class)),
+                method(
+                        "cubism.editor-history.semantic.entry.pre-selection",
+                        BaseEntry.class,
+                        "preSelection",
+                        "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.entry.post-selection",
+                        BaseEntry.class,
+                        "postSelection",
+                        "()Ljava/util/List;"));
+    }
+
+    private static List<StaticSelector> keyFormGridSelectors() {
+        return List.of(
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.keyform-grid-undo.class", internal(KeyFormGridEntry.class)),
+                method(
+                        "cubism.editor-history.semantic.keyform-grid-undo.target",
+                        KeyFormGridEntry.class,
+                        "target",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.keyform-grid-undo.before",
+                        KeyFormGridEntry.class,
+                        "before",
+                        "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.keyform-grid-undo.after",
+                        KeyFormGridEntry.class,
+                        "after",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.art-mesh-source.class", internal(ArtMeshSourceDouble.class)),
+                StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(HostId.class)),
+                StaticSelector.classSelector("cubism.editor-model.rotation-source.class", internal(HostId.class)),
+                StaticSelector.classSelector("cubism.editor-model.part-source.class", internal(HostId.class)),
+                StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(HostId.class)),
+                method("cubism.editor-model.part-source.id", HostId.class, "value", "()Ljava/lang/String;"),
+                method("cubism.editor-model.part-id.value", HostId.class, "value", "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-model.parameter-controllable-source.id",
+                        ArtMeshSourceDouble.class,
+                        "id",
+                        desc(HostId.class)),
+                method(
+                        "cubism.editor-model.parameter-controllable-source.local-name",
+                        ArtMeshSourceDouble.class,
+                        "localName",
+                        "()Ljava/lang/String;"),
+                method("cubism.editor-model.id.value", HostId.class, "value", "()Ljava/lang/String;"));
     }
 
     private static List<StaticSelector> propertySelectors() {
@@ -166,13 +259,35 @@ class NativeHistoryDecoderRegistryTest {
 
     public static class BaseEntry {
         private final String label;
+        private final List<String> preSelection;
+        private final List<String> postSelection;
 
         BaseEntry(final String label) {
+            this(label, List.of(), List.of());
+        }
+
+        BaseEntry(final String label, final List<String> preSelection, final List<String> postSelection) {
             this.label = label;
+            this.preSelection = preSelection;
+            this.postSelection = postSelection;
         }
 
         public String presentationName() {
             return label;
+        }
+
+        public List<String> preSelection() {
+            return preSelection;
+        }
+
+        public List<String> postSelection() {
+            return postSelection;
+        }
+    }
+
+    public static final class SelectionEntry extends BaseEntry {
+        SelectionEntry() {
+            super("EmptyUndo");
         }
     }
 
@@ -183,12 +298,58 @@ class NativeHistoryDecoderRegistryTest {
             super(label);
         }
 
+        GroupEntry(final String label, final List<String> preSelection, final List<String> postSelection) {
+            super(label, preSelection, postSelection);
+        }
+
         public List<BaseEntry> edits() {
             return children;
         }
 
         public int count() {
             return children.size();
+        }
+    }
+
+    public static final class ArtMeshSourceDouble {
+        private final HostId id;
+        private final String localName;
+
+        ArtMeshSourceDouble(final HostId id, final String localName) {
+            this.id = id;
+            this.localName = localName;
+        }
+
+        public HostId id() {
+            return id;
+        }
+
+        public String localName() {
+            return localName;
+        }
+    }
+
+    public static final class KeyFormGridEntry {
+        private final Object target;
+        private final List<String> before;
+        private final List<String> after;
+
+        KeyFormGridEntry(final Object target, final List<String> before, final List<String> after) {
+            this.target = target;
+            this.before = before;
+            this.after = after;
+        }
+
+        public Object target() {
+            return target;
+        }
+
+        public List<String> before() {
+            return before;
+        }
+
+        public List<String> after() {
+            return after;
         }
     }
 

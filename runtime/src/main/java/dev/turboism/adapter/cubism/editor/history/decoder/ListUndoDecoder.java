@@ -34,7 +34,12 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 "cubism.editor-history.semantic.rotation-form.class",
                 "cubism.editor-history.semantic.deformer-form.source",
                 EditorHistorySemanticSelectorContract.ROTATION_FORM_REQUIRED_ALIASES,
-                "ROTATION_DEFORMER");
+                "ROTATION_DEFORMER"),
+        GLUE(
+                "cubism.editor-model.glue-form.class",
+                "cubism.editor-history.semantic.glue-form.source",
+                EditorHistorySemanticSelectorContract.GLUE_FORM_REQUIRED_ALIASES,
+                "GLUE");
 
         private final String classAlias;
         private final String sourceAlias;
@@ -153,7 +158,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
         }
         if (changes.isEmpty() && degradation.isEmpty()) {
-            return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
+            return NativeHistoryDecodeResult.noChange("history.detail.unchanged-form");
         }
         if (target.id().isEmpty()) degradation = first(degradation, "history.target-unresolved");
         final HistoryAction.DetailLevel level =
@@ -429,6 +434,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 yield degradation;
             }
             case ROTATION_DEFORMER -> compareRotationForm(resolver, before, after, context, changes);
+            case GLUE ->
+                addNumberChange(
+                        resolver,
+                        before,
+                        after,
+                        context,
+                        changes,
+                        "intensity",
+                        "cubism.editor-model.glue-form.intensity");
         };
     }
 

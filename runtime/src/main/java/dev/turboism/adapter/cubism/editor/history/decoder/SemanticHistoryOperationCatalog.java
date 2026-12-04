@@ -19,6 +19,7 @@ public final class SemanticHistoryOperationCatalog {
     private static final Set<HistoryEditContext.Kind> FORM_SCOPES =
             Set.of(HistoryEditContext.Kind.DEFAULT_FORM, HistoryEditContext.Kind.KEYFORM);
     private static final Set<HistoryEditContext.Kind> OBJECT_SCOPE = Set.of(HistoryEditContext.Kind.OBJECT);
+    private static final Set<HistoryEditContext.Kind> DOCUMENT_SCOPE = Set.of(HistoryEditContext.Kind.DOCUMENT);
 
     private static final Map<Key, Descriptor> DESCRIPTORS = Map.ofEntries(
             form("ART_MESH", "opacity", ValueKind.NUMBER),
@@ -31,11 +32,30 @@ public final class SemanticHistoryOperationCatalog {
             object("ART_MESH", "id", ValueKind.TEXT),
             object("ART_MESH", "visible", ValueKind.BOOLEAN),
             object("ART_MESH", "locked", ValueKind.BOOLEAN),
+            object("ART_MESH", "culling", ValueKind.BOOLEAN),
+            object("ART_MESH", "meshTopology", ValueKind.BOUNDED_COLLECTION),
+            object("ART_MESH", "keyforms", ValueKind.INTEGER),
             object("ART_MESH", "labelColor", ValueKind.COLOR),
             object("PARAMETER", "value", ValueKind.NUMBER),
+            object("PART", "name", ValueKind.TEXT),
+            object("PART", "visible", ValueKind.BOOLEAN),
+            object("PART", "locked", ValueKind.BOOLEAN),
+            object("PART", "keyforms", ValueKind.INTEGER),
             object("GLUE", "name", ValueKind.TEXT),
             object("GLUE", "id", ValueKind.TEXT),
-            object("GLUE", "intensity", ValueKind.NUMBER),
+            object("GLUE", "visible", ValueKind.BOOLEAN),
+            object("GLUE", "locked", ValueKind.BOOLEAN),
+            object("GLUE", "keyforms", ValueKind.INTEGER),
+            Map.entry(
+                    new Key("GLUE", "intensity"),
+                    new Descriptor(
+                            "GLUE",
+                            "intensity",
+                            Set.of(
+                                    HistoryEditContext.Kind.OBJECT,
+                                    HistoryEditContext.Kind.DEFAULT_FORM,
+                                    HistoryEditContext.Kind.KEYFORM),
+                            ValueKind.NUMBER)),
             object("GLUE", "drawableA", ValueKind.TARGET_ID),
             object("GLUE", "drawableB", ValueKind.TARGET_ID),
             form("WARP_DEFORMER", "opacity", ValueKind.NUMBER),
@@ -43,6 +63,12 @@ public final class SemanticHistoryOperationCatalog {
             form("WARP_DEFORMER", "screenColor", ValueKind.COLOR),
             form("WARP_DEFORMER", "controlPointPositions", ValueKind.BOUNDED_COLLECTION),
             form("WARP_DEFORMER", "translation", ValueKind.TEXT),
+            object("WARP_DEFORMER", "name", ValueKind.TEXT),
+            object("WARP_DEFORMER", "visible", ValueKind.BOOLEAN),
+            object("WARP_DEFORMER", "locked", ValueKind.BOOLEAN),
+            object("WARP_DEFORMER", "col", ValueKind.INTEGER),
+            object("WARP_DEFORMER", "row", ValueKind.INTEGER),
+            object("WARP_DEFORMER", "keyforms", ValueKind.INTEGER),
             form("ROTATION_DEFORMER", "opacity", ValueKind.NUMBER),
             form("ROTATION_DEFORMER", "multiplyColor", ValueKind.COLOR),
             form("ROTATION_DEFORMER", "screenColor", ValueKind.COLOR),
@@ -51,7 +77,12 @@ public final class SemanticHistoryOperationCatalog {
             form("ROTATION_DEFORMER", "scale", ValueKind.NUMBER),
             form("ROTATION_DEFORMER", "reflectX", ValueKind.BOOLEAN),
             form("ROTATION_DEFORMER", "reflectY", ValueKind.BOOLEAN),
-            form("ROTATION_DEFORMER", "translation", ValueKind.TEXT));
+            form("ROTATION_DEFORMER", "translation", ValueKind.TEXT),
+            object("ROTATION_DEFORMER", "name", ValueKind.TEXT),
+            object("ROTATION_DEFORMER", "visible", ValueKind.BOOLEAN),
+            object("ROTATION_DEFORMER", "locked", ValueKind.BOOLEAN),
+            object("ROTATION_DEFORMER", "keyforms", ValueKind.INTEGER),
+            document("DOCUMENT", "selection", ValueKind.INTEGER));
 
     private SemanticHistoryOperationCatalog() {}
 
@@ -94,6 +125,12 @@ public final class SemanticHistoryOperationCatalog {
     private static Map.Entry<Key, Descriptor> object(
             final String targetType, final String property, final ValueKind valueKind) {
         return Map.entry(new Key(targetType, property), new Descriptor(targetType, property, OBJECT_SCOPE, valueKind));
+    }
+
+    private static Map.Entry<Key, Descriptor> document(
+            final String targetType, final String property, final ValueKind valueKind) {
+        return Map.entry(
+                new Key(targetType, property), new Descriptor(targetType, property, DOCUMENT_SCOPE, valueKind));
     }
 
     /**
