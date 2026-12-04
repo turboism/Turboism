@@ -496,21 +496,15 @@ final class KernelStartupSequence {
             final KernelRuntime runtime,
             final ClassLoader hostClassLoader) {
         final LocalPluginRuntime.StartupEnvironment environment = pluginRuntime.startupEnvironment();
-        final dev.turboism.graal.GraalHostConfiguration graal = environment.graalConfiguration();
-        final String graalVm = graal.enabled()
-                ? dev.turboism.graal.ManagedGraalRuntimeService.GRAAL_VERSION + " (" + sourceLabel(graal.source()) + ")"
-                : "unavailable (standard JVM)";
-        final String graalJs = environment.discoveredScriptCount() + " discovered; host "
-                + (graal.enabled() ? "available" : "unavailable");
         STARTUP_BANNER.publish(
                 List.of(log::banner, rendered -> publishNativeStartup(hostClassLoader, rendered, log)),
                 new StartupBanner.Details(
                         StartupBanner.frameworkDisplayVersion(),
-                        System.getProperty("java.version", "unavailable"),
-                        graalVm,
-                        runtime.hostAccess().cubismEditorVersion().orElse("unavailable"),
+                        dev.turboism.runtime.env.JavaRuntimeIdentity.current().displayName(),
+                        runtime.hostAccess().cubismEditorVersion().orElse(""),
                         runtime.loadReport().loaded().size(),
-                        graalJs));
+                        environment.graalConfiguration().enabled(),
+                        environment.discoveredScriptCount()));
     }
 
     /**
@@ -548,15 +542,5 @@ final class KernelStartupSequence {
                 bridge.close();
             }
         }
-    }
-
-    private static String sourceLabel(final dev.turboism.graal.GraalHostConfiguration.Source source) {
-        return switch (source) {
-            case MANAGED -> "managed";
-            case LEGACY_PACKAGED -> "legacy packaged";
-            case EXTERNAL -> "external";
-            case EXPLICIT -> "explicit";
-            case DISABLED -> "disabled";
-        };
     }
 }

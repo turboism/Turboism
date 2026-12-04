@@ -7,6 +7,12 @@ import java.util.function.Consumer;
 
 /** Renders and publishes the single authoritative runtime-start banner. */
 final class StartupBanner {
+    private static final String SCRIPT_ENGINE_DISABLED = "off";
+    private static final String SCRIPT_ENGINE_ENABLED = "on";
+    private static final String SCRIPT_SINGULAR = " script";
+    private static final String SCRIPT_PLURAL = " scripts";
+    private static final String UNAVAILABLE = "unavailable";
+
     private final AtomicBoolean published = new AtomicBoolean(false);
 
     void publish(final List<Consumer<String>> sinks, final Details details) {
@@ -34,7 +40,6 @@ final class StartupBanner {
               ------------------------------------------------
               Version   : %s
               Java      : %s
-              GraalVM   : %s
               Cubism    : %s
               Plugins   : %d
               GraalJS   : %s
@@ -42,11 +47,25 @@ final class StartupBanner {
               [Turboism] Runtime initialized.
             """.formatted(
                 details.version(),
-                details.javaVersion(),
-                details.graalVm(),
+                details.javaRuntime(),
                 details.cubismVersion(),
                 details.pluginCount(),
-                details.graalJs()).stripTrailing();
+                scriptEngine(details)).stripTrailing();
+    }
+
+    /**
+     * Reports the script engine as one state word plus the installed script count.
+     *
+     * @param details rendered startup facts
+     * @return {@code off} when the engine is disabled, otherwise {@code on (n scripts)}
+     */
+    private static String scriptEngine(final Details details) {
+        if (!details.scriptEngineEnabled()) return SCRIPT_ENGINE_DISABLED;
+        return SCRIPT_ENGINE_ENABLED
+                + " ("
+                + details.scriptCount()
+                + (details.scriptCount() == 1 ? SCRIPT_SINGULAR : SCRIPT_PLURAL)
+                + ")";
     }
 
     static String frameworkVersion() {
@@ -58,20 +77,23 @@ final class StartupBanner {
     }
 
     record Details(
-            String version, String javaVersion, String graalVm, String cubismVersion, int pluginCount, String graalJs) {
+            String version,
+            String javaRuntime,
+            String cubismVersion,
+            int pluginCount,
+            boolean scriptEngineEnabled,
+            int scriptCount) {
         Details {
             version = text(version);
-            javaVersion = text(javaVersion);
-            graalVm = text(graalVm);
+            javaRuntime = text(javaRuntime);
             cubismVersion = text(cubismVersion);
-            graalJs = text(graalJs);
             if (pluginCount < 0) throw new IllegalArgumentException("pluginCount must not be negative");
+            if (scriptCount < 0) throw new IllegalArgumentException("scriptCount must not be negative");
         }
 
         private static String text(final String value) {
-            final String normalized =
-                    Objects.requireNonNullElse(value, "unavailable").trim();
-            return normalized.isEmpty() ? "unavailable" : normalized;
+            final String normalized = Objects.requireNonNullElse(value, "").trim();
+            return normalized.isEmpty() ? UNAVAILABLE : normalized;
         }
     }
 }
