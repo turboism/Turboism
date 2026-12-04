@@ -500,6 +500,8 @@ try {
     Assert-BatRegression ([System.IO.File]::ReadAllText($cleanupBat, $encoding) -ceq $original) 'cleanup strips a hand-edited block'
     Assert-BatRegression (@(Get-ChildItem -LiteralPath (Split-Path -Parent $cleanupBat) -Filter '*.previous' -File -Force | Where-Object { [System.IO.File]::ReadAllText($_.FullName, $encoding) -match 'del /q x' }).Count -ge 1) 'cleanup archives the hand-edited block first'
     Write-Output "BAT_INTEGRATION_REGRESSION_PASS assertions=$script:Assertions PowerShell=$($PSVersionTable.PSVersion)"
+    # The unusable-BAT case exits 6 on purpose; the parent step must not inherit it.
+    $global:LASTEXITCODE = 0
 }
 finally {
     if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }
