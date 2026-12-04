@@ -881,7 +881,7 @@ public static class SyntheticCubismProbe {
     else {
         Write-Host "ok: JDK 17 parser regression uses runnable Java 17 at $jdk17"
         $regression = Invoke-CubismJdkOptionRegression -Java $jdk17
-        Assert-ManagedLaunch ($regression.Options -eq '-Djava.locale.providers=CLDR,SPI -XX:+UseZGC -XX:ZUncommitDelay=60 -XX:+DisableAttachMechanism') "managed defaults use CLDR/SPI, ZGC, and edge ownership without enabling experimental geometry reuse"
+        Assert-ManagedLaunch ($regression.Options -eq '-Djava.locale.providers=CLDR,SPI -XX:+UseZGC -XX:ZUncommitDelay=60 -XX:+DisableAttachMechanism -Dturboism.optimization.reinitPairElision=false') "managed defaults use CLDR/SPI, ZGC, and edge ownership without enabling experimental geometry reuse"
         Assert-ManagedLaunch ($regression.Options -notmatch 'add-exports=') "managed options omit obsolete internal ASM exports"
         Assert-ManagedLaunch ($regression.ExitCode -eq 0) "real Java 17 accepts the managed JVM options (exit $($regression.ExitCode))"
         Assert-ManagedLaunch ($regression.Output -match 'version "17\.') "managed option run proves a real Java 17 JVM executed"
