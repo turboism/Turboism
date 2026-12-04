@@ -570,6 +570,9 @@ public static class SyntheticLeaseHost {
         }
     }
 
+    # Expected failing children already asserted their exit codes; a retained native status
+    # must not turn a completed test script into a failing step.
+    $global:LASTEXITCODE = 0
     Write-Host "LAUNCH_LEASE_SYNTHETIC=PASS ($($script:LeaseAssertions) assertions)"
 }
 finally {
