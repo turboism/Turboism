@@ -1410,10 +1410,11 @@ public static class SyntheticCubismProbe {
     $batRecords2 = @(Invoke-CubismBatIntegration -TurboismHome $batHome -Candidates @($batCandidate) -ExistingRecords $batRecords)
     Assert-ManagedLaunch ((Get-CubismSha256 $batCandidate.OfficialBat) -eq $batHash -and $batRecords2[0].ManagedSha256 -eq $batHash) "current update skips unnecessary BAT rewrite"
     Add-Content -LiteralPath $batCandidate.OfficialBat -Encoding ASCII -Value "rem user edit"
-    $batConflict = $false
-    try { [void](Invoke-CubismBatIntegration -TurboismHome $batHome -Candidates @($batCandidate) -ExistingRecords $batRecords2) } catch { $batConflict = $true }
-    Assert-ManagedLaunch $batConflict "post-integration unknown BAT edits fail closed"
+    $batDrift = @(Invoke-CubismBatIntegration -TurboismHome $batHome -Candidates @($batCandidate) -ExistingRecords $batRecords2)
+    Assert-ManagedLaunch ($batDrift.Count -eq 1 -and [System.IO.File]::ReadAllText($batCandidate.OfficialBat, [System.Text.Encoding]::Default) -match 'rem user edit') "post-integration body edits are adopted, not rejected"
+    # Restore the pre-drift state so cleanup still proves exact byte restoration.
     [System.IO.File]::WriteAllText($batCandidate.OfficialBat, $batManaged, [System.Text.Encoding]::Default)
+    [System.IO.File]::WriteAllBytes($batCandidate.OfficialBat + ".turboism-original.bak", [byte[]]$batOriginal)
     Restore-CubismBatIntegrations -Records $batRecords2
     Assert-ManagedLaunch ([System.Linq.Enumerable]::SequenceEqual([byte[]]$batOriginal, [byte[]][System.IO.File]::ReadAllBytes($batCandidate.OfficialBat))) "cleanup restores exact original BAT bytes"
     Assert-ManagedLaunch (-not (Test-Path -LiteralPath ($batCandidate.OfficialBat + ".turboism-original.bak"))) "cleanup removes owned BAT backup"
