@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- Official Cubism BAT integration now tolerates third-party rewrites. When the injected block stays byte-identical, the body below it becomes the new original and the superseded backup is kept as `<backup>.<sha8>.previous`, so JAR-swapping tools no longer fail install or upgrade.
+- The injected block gained existence guards. When this directory is deleted or moved, the official BAT skips delegation and runs the original body.
+- When the official BAT carries no injected block but an unattributable `.turboism-original.bak` remains, the install no longer skips that BAT: the stray backup is archived as `.previous` and the current file becomes the baseline.
+- BAT integration no longer fails the installation because of one file: each file records `BAT_INTEGRATION_ISSUE` and a `BAT_INTEGRATION_HINT` repair step, then the install continues (exit code 6 only advises). A hand-edited block is archived before it is stripped, and an installation path with an ampersand is accepted.
+- Older injection forms migrate to the guarded delegation: the unguarded delegation, the `JAVA_TOOL_OPTIONS` form, and the earliest `rem TURBOISM BEGIN/END` pair. A missing retained backup is rebuilt from the managed block instead of failing the upgrade.
+- Uninstall removes only the Turboism block. External body edits no longer abort removal, and files whose ownership cannot be proven stay untouched with their backup.
+- Blocks written by releases without ownership records are recognized and removed when BAT integration is disabled or Turboism is removed, so a later uninstall cannot leave a launcher reference behind.
+- Managed launch no longer clears inherited `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, and `JDK_JAVA_OPTIONS`. Only Turboism-owned tokens are removed, so user-installed agents keep working.
+- When the official BAT shape is unrecognized, Turboism runs that BAT unchanged and injects options through `JAVA_TOOL_OPTIONS` instead of blocking the editor.
+
+### Fixed
+
+- Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
+- Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
+
 ## [0.70.4] - 2026-12-03
 
 Changes since the previous stable release, **0.70.2**.

@@ -346,15 +346,11 @@ LangString InitialConfigurationError ${LANG_ENGLISH} "Cubism launch configuratio
 LangString InitialConfigurationError ${LANG_SIMPCHINESE} "无法应用 Cubism 启动配置。Turboism 已安装；请运行安装目录中的 configure_turboism.ps1 检查所选安装。$\r$\n$\r$\n失败操作：$InstallerConfigurationOperation（$0）$\r$\n日志：$INSTDIR\logs\installer\configure-turboism.log"
 LangString InitialConfigurationError ${LANG_JAPANESE} "Cubism の起動設定を適用できませんでした。Turboism はインストール済みです。インストール先の configure_turboism.ps1 で選択したインストールを確認してください。$\r$\n$\r$\n失敗した操作：$InstallerConfigurationOperation ($0)$\r$\nログ：$INSTDIR\logs\installer\configure-turboism.log"
 LangString InitialConfigurationError ${LANG_KOREAN} "Cubism 시작 구성을 적용하지 못했습니다. Turboism은 설치되었습니다. 설치 폴더의 configure_turboism.ps1에서 선택한 설치를 확인하세요.$\r$\n$\r$\n실패한 작업: $InstallerConfigurationOperation ($0)$\r$\n로그: $INSTDIR\logs\installer\configure-turboism.log"
-LangString BatIntegrationError ${LANG_ENGLISH} "Cubism BAT integration failed. Review the installer log and run Turboism_Configurator to inspect or retry; hash-protected files are never overwritten after an unknown edit.$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
-LangString BatIntegrationError ${LANG_SIMPCHINESE} "Cubism BAT 集成失败。请查看安装日志，并运行 Turboism_Configurator 检查或重试；检测到未知改动后绝不会覆盖受哈希保护的文件。$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
-LangString BatIntegrationError ${LANG_JAPANESE} "Cubism BAT の統合に失敗しました。インストーラーログを確認し、Turboism_Configurator で状態確認または再試行してください。不明な編集を検出したファイルは上書きしません。$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
-LangString BatIntegrationError ${LANG_KOREAN} "Cubism BAT 통합에 실패했습니다. 설치 로그를 확인하고 Turboism_Configurator를 실행하여 점검하거나 다시 시도하세요. 알 수 없는 변경이 감지된 해시 보호 파일은 절대 덮어쓰지 않습니다.$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
-!define BAT_UNMATCHED_BACKUP_EXIT_CODE 5
-LangString BatBackupConflict ${LANG_ENGLISH} "Turboism is installed. The installer skipped Cubism launch BAT files with unmatched backups and preserved both files. See the log for the affected paths.$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
-LangString BatBackupConflict ${LANG_SIMPCHINESE} "Turboism 已安装。安装程序跳过了备份不匹配的 Cubism 启动 BAT，并保留了 BAT 和备份。请查看日志中的文件路径。$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
-LangString BatBackupConflict ${LANG_JAPANESE} "Turboism のインストールが完了しました。バックアップが一致しない Cubism 起動 BAT は処理をスキップし、両方のファイルを保持しました。対象のパスはログを確認してください。$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
-LangString BatBackupConflict ${LANG_KOREAN} "Turboism 설치를 완료했습니다. 백업이 일치하지 않는 Cubism 시작 BAT는 건너뛰고 두 파일을 모두 보존했습니다. 해당 경로는 로그에서 확인하세요.$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
+LangString BatIntegrationError ${LANG_ENGLISH} "Cubism BAT integration stopped before it finished. Turboism is installed and its shortcuts work. Read the BAT_INTEGRATION_ISSUE and BAT_INTEGRATION_HINT lines in the log, then re-enable BAT integration in Turboism_Configurator.$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
+LangString BatIntegrationError ${LANG_SIMPCHINESE} "Cubism BAT 集成未能完成。Turboism 已安装，快捷方式可用。请查看日志中的 BAT_INTEGRATION_ISSUE 与 BAT_INTEGRATION_HINT 行，处理后可在 Turboism_Configurator 中重新勾选 BAT 集成。$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
+LangString BatIntegrationError ${LANG_JAPANESE} "Cubism BAT の統合を完了できませんでした。Turboism はインストール済みで、ショートカットは利用できます。ログの BAT_INTEGRATION_ISSUE と BAT_INTEGRATION_HINT 行を確認し、Turboism_Configurator で BAT 統合を再度有効にしてください。$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
+LangString BatIntegrationError ${LANG_KOREAN} "Cubism BAT 통합을 마치지 못했습니다. Turboism은 설치되었으며 바로 가기를 사용할 수 있습니다. 로그의 BAT_INTEGRATION_ISSUE 및 BAT_INTEGRATION_HINT 줄을 확인한 뒤 Turboism_Configurator에서 BAT 통합을 다시 활성화하세요.$\r$\n$\r$\n$INSTDIR\logs\installer\configure-turboism.log"
+!define BAT_INTEGRATION_ATTENTION_EXIT_CODE 6
 LangString BatElevationCanceled ${LANG_ENGLISH} "Administrator approval (UAC) was declined, so Cubism BAT integration was skipped. Turboism is installed; run Turboism_Configurator and enable BAT integration to retry."
 LangString BatElevationCanceled ${LANG_SIMPCHINESE} "管理员授权（UAC）已被拒绝，已跳过 Cubism BAT 集成。Turboism 已安装；可运行 Turboism_Configurator 并启用 BAT 集成后重试。"
 LangString BatElevationCanceled ${LANG_JAPANESE} "管理者承認（UAC）が拒否されたため、Cubism BAT の統合をスキップしました。Turboism はインストール済みです。Turboism_Configurator で BAT 統合を有効にして再試行してください。"
@@ -363,6 +359,10 @@ LangString BatElevationTimeout ${LANG_ENGLISH} "Administrator approval (UAC) was
 LangString BatElevationTimeout ${LANG_SIMPCHINESE} "1 分钟内未收到管理员授权（UAC），已跳过 Cubism BAT 集成。Turboism 已安装；可运行 Turboism_Configurator 并启用 BAT 集成后重试。"
 LangString BatElevationTimeout ${LANG_JAPANESE} "1 分以内に管理者承認（UAC）がなかったため、Cubism BAT の統合をスキップしました。Turboism はインストール済みです。Turboism_Configurator で BAT 統合を有効にして再試行してください。"
 LangString BatElevationTimeout ${LANG_KOREAN} "1분 이내에 관리자 승인(UAC)이 없어 Cubism BAT 통합을 건너뛰었습니다. Turboism은 설치되었습니다. Turboism_Configurator에서 BAT 통합을 활성화하여 다시 시도하세요."
+LangString BatIntegrationAttention ${LANG_ENGLISH} "Turboism is installed and still works from its shortcuts. Some Cubism launch BAT files need your attention. Open $INSTDIR\logs\installer\configure-turboism.log and follow the BAT_INTEGRATION_HINT lines, then rerun the BAT integration in Turboism_Configurator."
+LangString BatIntegrationAttention ${LANG_SIMPCHINESE} "Turboism 已安装，且仍可通过其快捷方式启动。部分 Cubism 启动 BAT 需要你处理。请打开 $INSTDIR\logs\installer\configure-turboism.log，按其中 BAT_INTEGRATION_HINT 行的步骤处理后，在 Turboism_Configurator 中重新勾选 BAT 集成。"
+LangString BatIntegrationAttention ${LANG_JAPANESE} "Turboism はインストール済みで、ショートカットからは引き続き起動できます。一部の Cubism 起動 BAT は対応が必要です。$INSTDIR\logs\installer\configure-turboism.log を開き、BAT_INTEGRATION_HINT 行の手順を実行してから、Turboism_Configurator で BAT 統合を再実行してください。"
+LangString BatIntegrationAttention ${LANG_KOREAN} "Turboism은 설치되었으며 바로 가기로 계속 시작할 수 있습니다. 일부 Cubism 시작 BAT에 처리할 항목이 있습니다. $INSTDIR\logs\installer\configure-turboism.log를 열고 BAT_INTEGRATION_HINT 줄의 절차를 따른 뒤 Turboism_Configurator에서 BAT 통합을 다시 실행하세요."
 LangString ElevationWaitNotice ${LANG_ENGLISH} "Waiting for administrator approval (UAC) to update Cubism BAT files. If no prompt is visible, check the taskbar; this step times out after 1 minute."
 LangString ElevationWaitNotice ${LANG_SIMPCHINESE} "正在等待管理员授权（UAC）以更新 Cubism BAT 文件。若没有看到弹窗，请检查任务栏；此步骤 1 分钟后超时。"
 LangString ElevationWaitNotice ${LANG_JAPANESE} "Cubism BAT を更新するため、管理者の承認（UAC）を待っています。表示されない場合はタスクバーを確認してください。この手順は 1 分でタイムアウトします。"
@@ -1235,8 +1235,8 @@ Function RunFinalConfiguration
   ${ElseIf} $0 == 4
     MessageBox MB_ICONEXCLAMATION|MB_OK "$(BatElevationTimeout)" /SD IDOK
     SetErrorLevel 2
-  ${ElseIf} $0 == ${BAT_UNMATCHED_BACKUP_EXIT_CODE}
-    MessageBox MB_ICONEXCLAMATION|MB_OK "$(BatBackupConflict)" /SD IDOK
+  ${ElseIf} $0 == ${BAT_INTEGRATION_ATTENTION_EXIT_CODE}
+    MessageBox MB_ICONEXCLAMATION|MB_OK "$(BatIntegrationAttention)" /SD IDOK
   ${ElseIf} $0 != 0
     MessageBox MB_ICONEXCLAMATION|MB_OK "$(BatIntegrationError)" /SD IDOK
     SetErrorLevel 2

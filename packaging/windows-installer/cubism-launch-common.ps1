@@ -16,6 +16,7 @@ $script:CubismMaxJdkOptionLength = 4096
 $script:CubismMaxLaunchArguments = 64
 $script:CubismAgentStartupOptions = 'timeoutSeconds=120'
 $script:CubismAgentLaunchTokenOption = ';launchToken='
+$script:CubismBatSkipLabel = 'TURBOISM_MANAGED_SKIP'
 $script:CubismScriptRoot = $PSScriptRoot
 $script:CubismArtifactVersionResolver = $null
 $script:CubismProbeSchemaVersion = 2
@@ -1832,17 +1833,24 @@ function Invoke-CubismLaunchConfiguration {
 
 function Get-CubismBatIntegrationText {
     param([string]$OriginalText, [string]$TurboismHome, [ValidateSet("normal", "d3d")][string]$Variant = "normal")
-    if ($TurboismHome -match '[\r\n&|<>^%!`"]') { throw "Turboism home contains unsupported BAT characters" }
+    if ($TurboismHome -match '[\r\n"%]') { throw "Turboism home contains unsupported BAT characters" }
     $legacy = '(?ims)^rem\s+TURBOISM(?:\s+(?:MANAGED\s+)?BEGIN)?\s*$.*?^rem\s+TURBOISM(?:\s+(?:MANAGED\s+)?END)?\s*$\r?\n?'
     $clean = [regex]::Replace($OriginalText, $legacy, '')
     # Delegate on every launch so JVM selection, GC, memory and optimization
     # preferences reflect config.json rather than the installation-time snapshot.
     # The managed launcher strips this block from its ephemeral BAT, avoiding recursion.
+    # The existence guards keep Cubism launchable after the user deletes or moves this
+    # installation without uninstalling: the preserved body below then runs instead.
+    $launcher = $TurboismHome + '\launch-cubism-turboism.ps1'
+    $agent = $TurboismHome + '\turboism-agent.jar'
     $managed = @(
         'rem TURBOISM MANAGED BEGIN',
         ('set "TURBOISM_HOME=' + $TurboismHome + '"'),
-        ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $TurboismHome + '\launch-cubism-turboism.ps1" -HomePath "' + $TurboismHome + '" -CubismRoot "%~dp0." -Variant ' + $Variant + ' %*'),
+        ('if not exist "' + $launcher + '" goto ' + $script:CubismBatSkipLabel),
+        ('if not exist "' + $agent + '" goto ' + $script:CubismBatSkipLabel),
+        ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $launcher + '" -HomePath "' + $TurboismHome + '" -CubismRoot "%~dp0." -Variant ' + $Variant + ' %*'),
         'exit /b %errorlevel%',
+        (':' + $script:CubismBatSkipLabel),
         'rem TURBOISM MANAGED END',
         ''
     ) -join "`r`n"
@@ -1851,30 +1859,300 @@ function Get-CubismBatIntegrationText {
 
 function Get-CubismLegacyManagedBatOriginalText {
     param([string]$Text, [string]$TurboismHome)
-    if ($TurboismHome -match '[\r\n&|<>^%!`"]') { return $null }
-    $agent = Join-Path $TurboismHome 'turboism-agent.jar'
-    $fixedOptions = (ConvertTo-JdkOptionToken "-Dturboism.home=$TurboismHome") + ' ' + (ConvertTo-JdkOptionToken "-javaagent:$agent=home=$TurboismHome;timeoutSeconds=120")
-    # Match only options emitted by the old generator, in its original order.
-    # Do not accept arbitrary commands merely because they sit inside markers.
-    $optionsPattern = [regex]::Escape($fixedOptions + ' -Djava.locale.providers=CLDR,SPI') +
-        '(?: -XX:\+UseZGC)?(?: -XX:\+DisableAttachMechanism)?' +
-        '(?: -Xmx4g(?: -XX:SoftRefLRUPolicyMSPerMB=100)?)?' +
-        '(?: -Dturboism\.optimization\.modelUpdateSkip=false)?' +
-        '(?: -Dturboism\.optimization\.incrementalUpdate=true)?' +
-        '(?: -Dturboism\.optimization\.uniformLocationCache=false)?' +
-        '(?: -Dturboism\.optimization\.uploadElision=false)?' +
-        '(?: -Dturboism\.optimization\.meshSetupElision=false)?' +
-        '(?: -Dturboism\.optimization\.inputPathElision=false)?' +
-        '(?: -Dturboism\.optimization\.mesaGlThread=false)?'
-    $pattern = '\Arem TURBOISM MANAGED BEGIN\r?\n' +
-        [regex]::Escape('set "TURBOISM_HOME=' + $TurboismHome + '"') + '\r?\n' +
-        'set "JAVA_TOOL_OPTIONS=' + $optionsPattern + ' %JAVA_TOOL_OPTIONS%"\r?\n' +
-        'rem TURBOISM MANAGED END\r?\n(?<original>[\s\S]+)\z'
-    $match = [regex]::Match($Text, $pattern)
-    if (-not $match.Success) { return $null }
-    $original = $match.Groups['original'].Value
-    if ($original -match '(?im)^rem\s+TURBOISM' -or $original -match '(?i)-javaagent:.*turboism-agent\.jar') { return $null }
-    return $original
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace($TurboismHome) -and $TurboismHome -notmatch '[\r\n"%]') { [void]$candidates.Add($TurboismHome) }
+    # A moved installation keeps the generated block with its earlier home. The block
+    # itself names that home, so the same strict generator check still applies and a
+    # hand-written block is still rejected.
+    $homeMatch = [regex]::Match($Text, '\Arem TURBOISM MANAGED BEGIN\r?\nset "TURBOISM_HOME=(?<home>[^"\r\n]+)"\r?\n')
+    if ($homeMatch.Success) {
+        $declared = $homeMatch.Groups['home'].Value
+        if ($declared -notmatch '[\r\n"%]' -and -not $candidates.Contains($declared)) { [void]$candidates.Add($declared) }
+    }
+    foreach ($candidateHome in $candidates) {
+        $agent = Join-Path $candidateHome 'turboism-agent.jar'
+        $fixedOptions = (ConvertTo-JdkOptionToken "-Dturboism.home=$candidateHome") + ' ' + (ConvertTo-JdkOptionToken "-javaagent:$agent=home=$candidateHome;timeoutSeconds=120")
+        # Match only options emitted by the old generator, in its original order.
+        # Do not accept arbitrary commands merely because they sit inside markers.
+        $optionsPattern = [regex]::Escape($fixedOptions + ' -Djava.locale.providers=CLDR,SPI') +
+            '(?: -XX:\+UseZGC)?(?: -XX:\+DisableAttachMechanism)?' +
+            '(?: -Xmx4g(?: -XX:SoftRefLRUPolicyMSPerMB=100)?)?' +
+            '(?: -Dturboism\.optimization\.modelUpdateSkip=false)?' +
+            '(?: -Dturboism\.optimization\.incrementalUpdate=true)?' +
+            '(?: -Dturboism\.optimization\.uniformLocationCache=false)?' +
+            '(?: -Dturboism\.optimization\.uploadElision=false)?' +
+            '(?: -Dturboism\.optimization\.meshSetupElision=false)?' +
+            '(?: -Dturboism\.optimization\.inputPathElision=false)?' +
+            '(?: -Dturboism\.optimization\.mesaGlThread=false)?'
+        $pattern = '\Arem TURBOISM MANAGED BEGIN\r?\n' +
+            [regex]::Escape('set "TURBOISM_HOME=' + $candidateHome + '"') + '\r?\n' +
+            'set "JAVA_TOOL_OPTIONS=' + $optionsPattern + ' %JAVA_TOOL_OPTIONS%"\r?\n' +
+            'rem TURBOISM MANAGED END\r?\n(?<original>[\s\S]+)\z'
+        $match = [regex]::Match($Text, $pattern)
+        if (-not $match.Success) { continue }
+        $original = $match.Groups['original'].Value
+        if ($original -match '(?im)^rem\s+TURBOISM' -or $original -match '(?i)-javaagent:.*turboism-agent\.jar') { return $null }
+        return $original
+    }
+    return $null
+}
+
+function Get-CubismManagedBatParts {
+    param(
+        [string]$Text,
+        [string]$TurboismHome = "",
+        [ValidateSet("normal", "d3d")][string]$Variant = "normal"
+    )
+    # The managed BAT is a generated prefix followed by the user's launch body.
+    # Recognizing the prefix proves ownership, so integration and restore touch
+    # only those bytes and third-party edits below them survive unchanged.
+    $result = [pscustomobject]@{ Kind = "unmanaged"; Body = $Text }
+    if ($null -eq $Text -or $Text.Length -eq 0) { $result.Kind = "empty"; return $result }
+    $trustedHome = -not [string]::IsNullOrWhiteSpace($TurboismHome) -and $TurboismHome -notmatch '[\r\n"%]'
+    if ($trustedHome) {
+        $current = Get-CubismBatIntegrationText -OriginalText '' -TurboismHome $TurboismHome -Variant $Variant
+        if ($Text.StartsWith($current, [System.StringComparison]::Ordinal)) {
+            $result.Kind = "managed"; $result.Body = $Text.Substring($current.Length); return $result
+        }
+    }
+    # Earlier releases emitted the same delegation without existence guards, and a
+    # different home means this installation moved. Both stay owned because every
+    # line between the markers is generated by Turboism.
+    $delegation = '\Arem TURBOISM MANAGED BEGIN\r?\n' +
+        'set "TURBOISM_HOME=[^"\r\n]+"\r?\n' +
+        '(?:if not exist "[^"\r\n]*\\launch-cubism-turboism\.ps1" goto [A-Za-z0-9_]+\r?\n)?' +
+        '(?:if not exist "[^"\r\n]*\\turboism-agent\.jar" goto [A-Za-z0-9_]+\r?\n)?' +
+        'powershell\.exe -NoProfile -ExecutionPolicy Bypass -File "[^"\r\n]*\\launch-cubism-turboism\.ps1" -HomePath "[^"\r\n]*" -CubismRoot "%~dp0\." -Variant (?:normal|d3d) %\*\r?\n' +
+        'exit /b %errorlevel%\r?\n' +
+        '(?::[A-Za-z0-9_]+\r?\n)?' +
+        'rem TURBOISM MANAGED END\r?\n'
+    $match = [regex]::Match($Text, $delegation)
+    if ($match.Success) { $result.Kind = "managed"; $result.Body = $Text.Substring($match.Length); return $result }
+    if ($trustedHome) {
+        $legacyBody = Get-CubismLegacyManagedBatOriginalText -Text $Text -TurboismHome $TurboismHome
+        if ($null -ne $legacyBody) { $result.Kind = "managed"; $result.Body = $legacyBody; return $result }
+    }
+    # Oldest release form: a bare TURBOISM BEGIN/END marker pair, or the bare marker
+    # pair that predates both generators. The enclosed lines are dead once stripped,
+    # exactly as earlier releases migrated them.
+    foreach ($oldMarkers in @(
+        '(?ims)\Arem\s+TURBOISM\s+BEGIN\s*\r?\n.*?^rem\s+TURBOISM\s+END\s*\r?\n?',
+        '(?ims)\Arem\s+TURBOISM\s*\r?\n.*?^rem\s+TURBOISM\s*\r?\n?'
+    )) {
+        $oldMatch = [regex]::Match($Text, $oldMarkers)
+        if (-not $oldMatch.Success) { continue }
+        $oldBody = $Text.Substring($oldMatch.Length)
+        if ($oldBody -notmatch '(?im)^\s*rem\s+TURBOISM' -and $oldBody -notmatch '(?i)-javaagent:.*turboism-agent\.jar') {
+            $result.Kind = "managed"; $result.Body = $oldBody; return $result
+        }
+    }
+    if ($Text -match '(?im)^\s*rem\s+TURBOISM') {
+        # Markers that match no generator. The enclosed region is ours by convention,
+        # so drop every marker block and keep the rest; the caller archives the file
+        # before it rewrites anything.
+        $body = [regex]::Replace($Text, '(?ims)^rem\s+TURBOISM.*?^rem\s+TURBOISM[^\r\n]*\r?\n?', '')
+        $body = [regex]::Replace($body, '(?im)^.*rem\s+TURBOISM.*(?:\r?\n|$)', '')
+        $result.Kind = "tampered"; $result.Body = $body
+        return $result
+    }
+    return $result
+}
+
+function Test-CubismBatOriginalText {
+    param([string]$Text, [string]$Path)
+    # An adopted baseline is restored verbatim, so it must never carry its own
+    # Turboism injection.
+    if ($Text -match '(?im)^\s*rem\s+TURBOISM' -or $Text -match '(?i)-javaagent:.*turboism-agent\.jar') {
+        throw "Cubism BAT body contains an existing Turboism integration: $Path"
+    }
+}
+
+function Write-CubismBatText {
+    param([string]$Path, [string]$Text)
+    $encoding = [System.Text.Encoding]::Default
+    $temporary = $Path + ".$PID.$([guid]::NewGuid().ToString('N')).tmp"
+    try {
+        [System.IO.File]::WriteAllText($temporary, $Text, $encoding)
+        if (Test-Path -LiteralPath $Path) { Invoke-CubismAtomicFileReplace -Source $temporary -Destination $Path }
+        else { [System.IO.File]::Move($temporary, $Path) }
+        if ([System.IO.File]::ReadAllText($Path, $encoding) -cne $Text) { throw "Cubism BAT write verification failed: $Path" }
+    }
+    finally { if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue } }
+}
+
+function Write-CubismBatOriginalBackup {
+    param([string]$Path, [string]$Text, [switch]$Rotate)
+    if ($Rotate -and (Test-CubismNormalFile $Path)) {
+        # A third-party rewrite supersedes the baseline. Keep the previous bytes
+        # beside the file instead of discarding the only recovery copy.
+        $previous = Get-CubismSha256 $Path
+        $archive = $Path + '.' + $previous.Substring(0, 8) + '.previous'
+        $next = Get-CubismBytesSha256 ([System.Text.Encoding]::Default.GetBytes($Text))
+        if ($previous -ine $next -and -not (Test-Path -LiteralPath $archive)) { [System.IO.File]::Copy($Path, $archive, $false) }
+    }
+    Write-CubismBatText -Path $Path -Text $Text
+}
+
+function Backup-CubismBatFile {
+    param([string]$Path)
+    # Never lose bytes we are about to rewrite: keep a hash-named copy beside the file.
+    if (-not (Test-CubismNormalFile $Path)) { return }
+    $archive = $Path + '.' + (Get-CubismSha256 $Path).Substring(0, 8) + '.previous'
+    if (-not (Test-Path -LiteralPath $archive)) { [System.IO.File]::Copy($Path, $archive, $false) }
+}
+
+function Get-CubismBatIssueCode {
+    param([string]$Message)
+    if ($Message -match '^Cubism BAT is not a normal file') { return "NotRegularFile" }
+    if ($Message -match 'unsupported BAT characters') { return "UnsupportedHome" }
+    if ($Message -match 'contains an existing Turboism integration') { return "ForeignInjection" }
+    if ($Message -match 'backup') { return "BackupUnavailable" }
+    return "WriteFailed"
+}
+
+function Get-CubismBatIssueHint {
+    param([string]$Code)
+    # Guidance for the installer log so a single failed file never needs guesswork.
+    switch ($Code) {
+        "NotRegularFile" { return "CubismEditor5.bat is a link or not a regular file. Start Cubism from a Turboism shortcut, or let the Cubism installer restore the file, then rerun BAT integration. If the file still cannot be integrated, uninstall Turboism and install it again." }
+        "UnsupportedHome" { return "The Turboism folder path contains characters a BAT file cannot carry. Move Turboism to a path without percent signs or double quotes, then rerun BAT integration. If the file still cannot be integrated, uninstall Turboism and install it again." }
+        "ForeignInjection" { return "The Cubism launch body still references turboism-agent.jar. Remove that javaagent option from the BAT, then rerun BAT integration. If the file still cannot be integrated, uninstall Turboism and install it again." }
+        "BackupUnavailable" { return "The retained original backup is unusable. Close Cubism, delete the .turboism-original.bak file next to the BAT, then rerun BAT integration. If the file still cannot be integrated, uninstall Turboism and install it again." }
+        default { return "Close Cubism, check that the BAT file is writable and not locked by antivirus, then rerun BAT integration from Turboism_Configurator. If the file still cannot be integrated, uninstall Turboism and install it again." }
+    }
+}
+
+function Invoke-CubismBatFileIntegration {
+    param(
+        [string]$TurboismHome,
+        [string]$Path,
+        [string]$D3DPath,
+        [object]$ExistingRecord = $null,
+        [System.Collections.Generic.List[string]]$AdoptedBackupPaths
+    )
+    $bat = [System.IO.Path]::GetFullPath($Path); $backup = $bat + ".turboism-original.bak"
+    if (-not (Test-CubismNormalFile $bat)) { throw "Cubism BAT is not a normal file: $bat" }
+    $variant = if ($Path -ieq $D3DPath) { "d3d" } else { "normal" }
+    $record = $ExistingRecord
+    $currentHash = Get-CubismSha256 $bat
+    # A record whose backup vanished while the BAT is byte-identical to the recorded
+    # original is stale (for example Cubism restored its own BAT). Nothing of ours
+    # remains to protect, so integrate again from scratch.
+    if ($null -ne $record -and -not (Test-Path -LiteralPath $backup) -and $currentHash -ieq $record.OriginalSha256) { $record = $null }
+    if ($null -ne $record) {
+        if (-not (Test-CubismNormalFile $backup) -or (Get-CubismSha256 $backup) -ine $record.OriginalSha256) {
+            # The retained original vanished or changed while the managed block is
+            # still intact. Rebuild the baseline instead of failing the upgrade.
+            if ($currentHash -ine $record.ManagedSha256) { throw "Cubism BAT backup conflict: $backup" }
+            $recovered = Get-CubismManagedBatParts -Text ([System.IO.File]::ReadAllText($bat, [System.Text.Encoding]::Default)) -TurboismHome $TurboismHome -Variant $variant
+            if ($recovered.Kind -ne "managed") { throw "Cubism BAT backup conflict: $backup" }
+            Test-CubismBatOriginalText -Text $recovered.Body -Path $bat
+            Write-CubismBatOriginalBackup -Path $backup -Text $recovered.Body -Rotate
+            $record = [pscustomobject]@{ Path = $bat; BackupPath = $backup; OriginalSha256 = (Get-CubismSha256 $backup); ManagedSha256 = $currentHash }
+            Write-Warning "The retained Cubism BAT original was missing or changed; it was rebuilt from the managed block: $backup"
+        }
+        if ($currentHash -ieq $record.ManagedSha256) {
+            $originalText = [System.IO.File]::ReadAllText($backup, [System.Text.Encoding]::Default)
+        }
+        else {
+            $adopted = Get-CubismManagedBatParts -Text ([System.IO.File]::ReadAllText($bat, [System.Text.Encoding]::Default)) -TurboismHome $TurboismHome -Variant $variant
+            if ($adopted.Kind -eq "empty") {
+                # A crashed third-party rewrite truncated the file; recover the
+                # retained original instead of integrating an empty launcher.
+                $originalText = [System.IO.File]::ReadAllText($backup, [System.Text.Encoding]::Default)
+                Write-CubismBatText -Path $bat -Text (Get-CubismBatIntegrationText -OriginalText $originalText -TurboismHome $TurboismHome -Variant $variant)
+                $currentHash = Get-CubismSha256 $bat
+                Write-Warning "The official BAT was truncated after integration; the retained original was restored: $bat"
+            }
+            elseif ($adopted.Kind -eq "tampered") {
+                # The marker region was hand-edited. Archive the file, adopt what is
+                # left outside the markers, and keep the launch available.
+                Backup-CubismBatFile $bat
+                Test-CubismBatOriginalText -Text $adopted.Body -Path $bat
+                Write-CubismBatOriginalBackup -Path $backup -Text $adopted.Body -Rotate
+                $originalText = $adopted.Body
+                if ($null -ne $AdoptedBackupPaths) { $AdoptedBackupPaths.Add($bat) }
+                Write-Warning "A hand-edited Turboism block was archived and replaced: $bat"
+            }
+            else {
+                # Another tool rewrote the body below our block, for example by
+                # swapping class-path JAR names, or replaced the file wholesale.
+                Test-CubismBatOriginalText -Text $adopted.Body -Path $bat
+                Write-CubismBatOriginalBackup -Path $backup -Text $adopted.Body -Rotate
+                $originalText = $adopted.Body
+                if ($null -ne $AdoptedBackupPaths) { $AdoptedBackupPaths.Add($bat) }
+                Write-Warning "Third-party edits were adopted into the preserved Cubism BAT body: $bat"
+            }
+            $record = $null
+        }
+    }
+    else {
+        $text = [System.IO.File]::ReadAllText($bat, [System.Text.Encoding]::Default)
+        $parts = Get-CubismManagedBatParts -Text $text -TurboismHome $TurboismHome -Variant $variant
+        if ((Test-Path -LiteralPath $backup) -and -not (Test-CubismNormalFile $backup)) { throw "Cubism BAT backup is not a normal file: $backup" }
+        if ($parts.Kind -eq "tampered") { Backup-CubismBatFile $bat }
+        if ($parts.Kind -eq "managed" -or $parts.Kind -eq "tampered") {
+            # Our block, or its hand-edited remainder, survived without state: a
+            # reinstall, a deleted state file, or an upgrade from a release that
+            # tracked no BAT record.
+            $originalText = $parts.Body
+            Test-CubismBatOriginalText -Text $originalText -Path $bat
+            if (Test-Path -LiteralPath $backup) {
+                $backupText = [System.IO.File]::ReadAllText($backup, [System.Text.Encoding]::Default)
+                $backupUsable = $true
+                try { [void](Test-CubismBatOriginalText -Text $backupText -Path $backup) }
+                catch { $backupUsable = $false }
+                if (-not $backupUsable -or $backupText -cne $originalText) {
+                    # The body changed after the earlier integration wrote this backup,
+                    # or the backup itself is unusable. Adopt the body and rotate the
+                    # stale baseline instead of skipping the installation.
+                    Write-CubismBatOriginalBackup -Path $backup -Text $originalText -Rotate
+                    if ($null -ne $AdoptedBackupPaths) { $AdoptedBackupPaths.Add($bat) }
+                    Write-Warning "Third-party edits were adopted into the preserved Cubism BAT body: $bat"
+                }
+            }
+            else { Write-CubismBatOriginalBackup -Path $backup -Text $originalText }
+        }
+        else {
+            # No Turboism block remains: Cubism, the user, or another tool replaced
+            # the file, so its current bytes become the baseline.
+            $originalText = $text
+            if (Test-Path -LiteralPath $backup) {
+                $backupText = [System.IO.File]::ReadAllText($backup, [System.Text.Encoding]::Default)
+                $backupUsable = $true
+                try { [void](Test-CubismBatOriginalText -Text $backupText -Path $backup) }
+                catch { $backupUsable = $false }
+                if (-not $backupUsable -or $backupText -cne $originalText) {
+                    # An unattributable backup is archived, never overwritten, and the
+                    # integration still applies to the current file.
+                    Write-CubismBatOriginalBackup -Path $backup -Text $originalText -Rotate
+                    if ($null -ne $AdoptedBackupPaths) { $AdoptedBackupPaths.Add($bat) }
+                    Write-Warning "An unattributable Cubism BAT backup was archived and the current file became the baseline: $bat"
+                }
+            }
+            else {
+                [System.IO.File]::Copy($bat, $backup, $false)
+                if (-not (Test-CubismNormalFile $backup) -or (Get-CubismSha256 $backup) -ine $currentHash) {
+                    throw "Cubism BAT backup verification failed: $backup"
+                }
+            }
+        }
+    }
+    $originalHash = Get-CubismSha256 $backup
+    $managedText = Get-CubismBatIntegrationText -OriginalText $originalText -TurboismHome $TurboismHome -Variant $variant
+    $temporary = $bat + ".$PID.$([guid]::NewGuid().ToString('N')).tmp"
+    try {
+        [System.IO.File]::WriteAllText($temporary, $managedText, [System.Text.Encoding]::Default)
+        $temporaryHash = Get-CubismSha256 $temporary
+        # An unchanged managed BAT and an already correct file need no write.
+        if ($temporaryHash -ieq $currentHash -or ($null -ne $record -and $temporaryHash -eq $record.ManagedSha256)) {
+            Remove-Item -LiteralPath $temporary -Force
+            return [pscustomobject]@{ Path = $bat; BackupPath = $backup; OriginalSha256 = $originalHash; ManagedSha256 = $currentHash }
+        }
+        Invoke-CubismAtomicFileReplace -Source $temporary -Destination $bat
+    }
+    finally { if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue } }
+    return [pscustomobject]@{ Path = $bat; BackupPath = $backup; OriginalSha256 = $originalHash; ManagedSha256 = (Get-CubismSha256 $bat) }
 }
 
 function Invoke-CubismBatIntegration {
@@ -1882,7 +2160,8 @@ function Invoke-CubismBatIntegration {
         [string]$TurboismHome,
         [object[]]$Candidates,
         [object[]]$ExistingRecords = @(),
-        [System.Collections.Generic.List[string]]$UnmatchedBackupPaths
+        [System.Collections.Generic.List[string]]$AdoptedBackupPaths,
+        [System.Collections.Generic.List[object]]$Issues
     )
     $existing = @{}
     foreach ($record in @($ExistingRecords)) { $existing[[System.IO.Path]::GetFullPath($record.Path).ToUpperInvariant()] = $record }
@@ -1890,121 +2169,201 @@ function Invoke-CubismBatIntegration {
     foreach ($candidate in @($Candidates | Where-Object { $_.Selected -and $_.Selectable })) {
         foreach ($path in @($candidate.OfficialBat, $candidate.D3DBat)) {
             if ([string]::IsNullOrWhiteSpace($path)) { continue }
-            $bat = [System.IO.Path]::GetFullPath($path); $key = $bat.ToUpperInvariant(); $backup = $bat + ".turboism-original.bak"
-            if (-not (Test-CubismNormalFile $bat)) { throw "Cubism BAT is not a normal file: $bat" }
-            $currentHash = Get-CubismSha256 $bat; $record = if ($existing.ContainsKey($key)) { $existing[$key] } else { $null }
-            # A record whose backup vanished while the BAT is byte-identical to the
-            # recorded original is stale (for example Cubism restored its own BAT).
-            # Nothing of ours remains to protect, so integrate again from scratch.
-            if ($null -ne $record -and -not (Test-Path -LiteralPath $backup) -and $currentHash -ieq $record.OriginalSha256) { $record = $null }
-            if ($null -ne $record) {
-                if (-not (Test-CubismNormalFile $backup) -or (Get-CubismSha256 $backup) -ine $record.OriginalSha256) { throw "Cubism BAT backup conflict: $backup" }
-                if ($currentHash -ine $record.ManagedSha256) { throw "Cubism BAT was edited after Turboism integration: $bat" }
-                $originalText = [System.IO.File]::ReadAllText($backup, [System.Text.Encoding]::Default)
-            }
-            else {
-                $text = [System.IO.File]::ReadAllText($bat, [System.Text.Encoding]::Default)
-                $legacyOriginal = Get-CubismLegacyManagedBatOriginalText -Text $text -TurboismHome $TurboismHome
-                if (Test-Path -LiteralPath $backup) {
-                    # A verified backup supports recovery from a known managed BAT or an exact copy of the original.
-                    if (-not (Test-CubismNormalFile $backup)) { throw "Cubism BAT backup is not a normal file: $backup" }
-                    $originalText = [System.IO.File]::ReadAllText($backup, [System.Text.Encoding]::Default)
-                    if ($originalText -match '(?im)^rem\s+TURBOISM' -or $originalText -match '(?i)-javaagent:.*turboism-agent\.jar') {
-                        throw "Cubism BAT backup contains an existing integration: $backup"
-                    }
-                    $recoveryVariant = if ($path -ieq $candidate.D3DBat) { "d3d" } else { "normal" }
-                    $expectedText = Get-CubismBatIntegrationText -OriginalText $originalText -TurboismHome $TurboismHome -Variant $recoveryVariant
-                    $expectedBytes = [System.Text.Encoding]::Default.GetBytes($expectedText)
-                    $backupHash = Get-CubismSha256 $backup
-                    if ([Convert]::ToBase64String([System.IO.File]::ReadAllBytes($bat)) -ceq [Convert]::ToBase64String($expectedBytes)) {
-                        [void]$records.Add([pscustomobject]@{ Path = $bat; BackupPath = $backup; OriginalSha256 = $backupHash; ManagedSha256 = $currentHash })
-                        continue
-                    }
-                    if ($backupHash -ine $currentHash -and ($null -eq $legacyOriginal -or $legacyOriginal -cne $originalText.TrimStart("`r", "`n"))) {
-                        if ($null -eq $UnmatchedBackupPaths) {
-                            throw "Cubism BAT backup exists without matching managed state; existing files were preserved: $bat"
-                        }
-                        $UnmatchedBackupPaths.Add($bat)
-                        continue
-                    }
-                }
-                elseif ($null -ne $legacyOriginal) {
-                    $originalText = $legacyOriginal
-                    [System.IO.File]::WriteAllText($backup, $originalText, [System.Text.Encoding]::Default)
-                }
-                elseif ($text -match '(?im)^rem\s+TURBOISM' -or $text -match '(?i)-javaagent:.*turboism-agent\.jar') {
-                    # Historical Turboism injection is admitted only when its
-                    # managed marker pair is complete; unknown edits fail closed.
-                    if ($text -notmatch '(?im)^rem\s+TURBOISM(?:\s+BEGIN)?\s*$' -or $text -notmatch '(?im)^rem\s+TURBOISM(?:\s+END)?\s*$') { throw "unrecognized legacy Turboism BAT injection: $bat" }
-                    $originalText = [regex]::Replace($text, '(?ims)^rem\s+TURBOISM(?:\s+BEGIN)?\s*$.*?^rem\s+TURBOISM(?:\s+END)?\s*$\r?\n?', '')
-                    if (Test-Path -LiteralPath $backup) { throw "Cubism BAT backup already exists without managed state: $backup" }
-                    [System.IO.File]::WriteAllText($backup, $originalText, [System.Text.Encoding]::Default)
-                }
-                else {
-                    $originalText = $text
-                    if (Test-Path -LiteralPath $backup) { throw "Cubism BAT backup already exists without managed state: $backup" }
-                    $originalLength = [int64](Get-Item -LiteralPath $bat -Force -ErrorAction Stop).Length
-                    $originalHash = Get-CubismSha256 $bat
-                    [System.IO.File]::Copy($bat, $backup, $false)
-                    $backupFile = Get-Item -LiteralPath $backup -Force -ErrorAction Stop
-                    if (-not (Test-CubismNormalFile $backup) -or
-                        [int64]$backupFile.Length -ne $originalLength -or
-                        (Get-CubismSha256 $backup) -ine $originalHash) {
-                        throw "Cubism BAT backup verification failed: $backup"
-                    }
-                }
-            }
-            $originalHash = Get-CubismSha256 $backup
-            $variant = if ($path -ieq $candidate.D3DBat) { "d3d" } else { "normal" }
-            $managedText = Get-CubismBatIntegrationText -OriginalText $originalText -TurboismHome $TurboismHome -Variant $variant
-            $temporary = $bat + ".$PID.$([guid]::NewGuid().ToString('N')).tmp"
+            $existingRecord = $null
             try {
-                [System.IO.File]::WriteAllText($temporary, $managedText, [System.Text.Encoding]::Default)
-                if ($null -ne $record -and (Get-CubismSha256 $temporary) -eq $record.ManagedSha256) {
-                    Remove-Item -LiteralPath $temporary -Force
-                    [void]$records.Add($record); continue
-                }
-                Invoke-CubismAtomicFileReplace -Source $temporary -Destination $bat
+                $key = [System.IO.Path]::GetFullPath($path).ToUpperInvariant()
+                if ($existing.ContainsKey($key)) { $existingRecord = $existing[$key] }
+                $result = Invoke-CubismBatFileIntegration -TurboismHome $TurboismHome -Path $path -D3DPath $candidate.D3DBat -ExistingRecord $existingRecord -AdoptedBackupPaths $AdoptedBackupPaths
+                if ($null -ne $result) { [void]$records.Add($result) }
             }
-            finally { if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue } }
-            [void]$records.Add([pscustomobject]@{ Path = $bat; BackupPath = $backup; OriginalSha256 = $originalHash; ManagedSha256 = (Get-CubismSha256 $bat) })
+            catch {
+                # One unusable BAT must never stop the installation. Collect the reason
+                # so the installer can print concrete repair steps for that file.
+                $issuePath = [string]$path
+                try { $issuePath = [System.IO.Path]::GetFullPath($path) } catch { }
+                $code = Get-CubismBatIssueCode -Message $_.Exception.Message
+                if ($null -ne $Issues) {
+                    [void]$Issues.Add([pscustomobject]@{ Path = $issuePath; Code = $code; Message = $_.Exception.Message })
+                }
+                Write-Warning ("Cubism BAT needs attention: {0} ({1})" -f $issuePath, $_.Exception.Message)
+            }
         }
     }
     return @($records)
 }
 
 function Restore-CubismBatIntegrations {
-    param([object[]]$Records = @())
-    # Stale records (BAT already back to the recorded original, backup gone) have
-    # nothing left to restore; dropping them lets cleanup and disable proceed.
-    $Records = @($Records | Where-Object {
-        -not ((Test-CubismNormalFile $_.Path) -and -not (Test-Path -LiteralPath $_.BackupPath) -and (Get-CubismSha256 $_.Path) -ieq $_.OriginalSha256)
+    param([object[]]$Records = @(), [string]$TurboismHome = "")
+    # A third-party tool may rewrite the body after integration, and an uninstall
+    # must never be blocked by that. Remove only the generated block, keep every
+    # user byte, and preserve both files when ownership cannot be proven.
+    foreach ($record in @($Records)) {
+        if (-not (Test-CubismNormalFile $record.Path)) {
+            if (Test-Path -LiteralPath $record.BackupPath) { Write-Warning "Cubism BAT is missing; the retained original backup was kept: $($record.BackupPath)" }
+            continue
+        }
+        $currentHash = Get-CubismSha256 $record.Path
+        $backupValid = (Test-CubismNormalFile $record.BackupPath) -and ((Get-CubismSha256 $record.BackupPath) -ieq $record.OriginalSha256)
+        if ($currentHash -ieq $record.ManagedSha256) {
+            if (-not $backupValid) {
+                Write-Warning "Cubism BAT backup is missing or changed; the managed BAT was preserved: $($record.Path)"
+                continue
+            }
+            $temporary = $record.Path + ".$PID.$([guid]::NewGuid().ToString('N')).restore"
+            try { [System.IO.File]::Copy($record.BackupPath, $temporary, $false); Invoke-CubismAtomicFileReplace -Source $temporary -Destination $record.Path }
+            finally { if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue } }
+            Remove-Item -LiteralPath $record.BackupPath -Force -ErrorAction Stop
+            continue
+        }
+        $variant = if ([System.IO.Path]::GetFileName($record.Path) -match '(?i)D3D') { "d3d" } else { "normal" }
+        $text = [System.IO.File]::ReadAllText($record.Path, [System.Text.Encoding]::Default)
+        $parts = Get-CubismManagedBatParts -Text $text -TurboismHome $TurboismHome -Variant $variant
+        if ($parts.Kind -eq "managed" -or $parts.Kind -eq "tampered") {
+            if ($parts.Kind -eq "tampered") { Backup-CubismBatFile $record.Path }
+            $temporary = $record.Path + ".$PID.$([guid]::NewGuid().ToString('N')).restore"
+            try { [System.IO.File]::WriteAllText($temporary, $parts.Body, [System.Text.Encoding]::Default); Invoke-CubismAtomicFileReplace -Source $temporary -Destination $record.Path }
+            finally { if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue } }
+            if ($backupValid) { Remove-Item -LiteralPath $record.BackupPath -Force -ErrorAction SilentlyContinue }
+            Write-Warning "Cubism BAT was edited after integration; only the Turboism block was removed: $($record.Path)"
+            continue
+        }
+        # No Turboism block remains: Cubism, the user, or another tool replaced it.
+        if (-not $backupValid) { continue }
+        if ([string]::IsNullOrWhiteSpace($text)) {
+            $temporary = $record.Path + ".$PID.$([guid]::NewGuid().ToString('N')).restore"
+            try { [System.IO.File]::Copy($record.BackupPath, $temporary, $false); Invoke-CubismAtomicFileReplace -Source $temporary -Destination $record.Path }
+            finally { if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue } }
+            Remove-Item -LiteralPath $record.BackupPath -Force -ErrorAction SilentlyContinue
+            Write-Warning "The official BAT was truncated outside Turboism; the retained original was restored: $($record.Path)"
+            continue
+        }
+        $backupText = [System.IO.File]::ReadAllText($record.BackupPath, [System.Text.Encoding]::Default)
+        if ($backupText -ceq $text) { Remove-Item -LiteralPath $record.BackupPath -Force -ErrorAction SilentlyContinue; continue }
+        # The BAT was replaced by another launcher. Keep the retained original beside
+        # it so the canonical backup name never blocks a later integration.
+        $archive = $record.BackupPath + '.' + $record.OriginalSha256.Substring(0, 8) + '.previous'
+        if (-not (Test-Path -LiteralPath $archive)) { [System.IO.File]::Move($record.BackupPath, $archive) }
+        else { Remove-Item -LiteralPath $record.BackupPath -Force -ErrorAction SilentlyContinue }
+        Write-Warning "Cubism BAT no longer carries a Turboism block; the retained original was kept at $archive"
+    }
+}
+
+function Remove-CubismUnrecordedBatIntegrations {
+    param(
+        [string]$TurboismHome,
+        [object[]]$Candidates = @(),
+        [string[]]$RecordedPaths = @()
+    )
+    # Releases before BAT ownership tracking left a generated block behind. Strip it
+    # only when ownership is provable, so a later uninstall never leaves a launcher
+    # reference that points at a removed Turboism directory.
+    $recorded = New-Object System.Collections.Generic.HashSet[string] ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($path in @($RecordedPaths)) {
+        if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$recorded.Add([System.IO.Path]::GetFullPath($path)) }
+    }
+    foreach ($candidate in @($Candidates)) {
+        foreach ($path in @($candidate.OfficialBat, $candidate.D3DBat)) {
+            if ([string]::IsNullOrWhiteSpace($path)) { continue }
+            $bat = [System.IO.Path]::GetFullPath($path)
+            if ($recorded.Contains($bat) -or -not (Test-CubismNormalFile $bat)) { continue }
+            $variant = if ($path -ieq $candidate.D3DBat) { "d3d" } else { "normal" }
+            $parts = Get-CubismManagedBatParts -Text ([System.IO.File]::ReadAllText($bat, [System.Text.Encoding]::Default)) -TurboismHome $TurboismHome -Variant $variant
+            if ($parts.Kind -eq "tampered") { Backup-CubismBatFile $bat }
+            elseif ($parts.Kind -ne "managed") { continue }
+            $backup = $bat + ".turboism-original.bak"
+            if ((Test-CubismNormalFile $backup) -and ([System.IO.File]::ReadAllText($backup, [System.Text.Encoding]::Default) -ceq $parts.Body)) {
+                $temporary = $bat + ".$PID.$([guid]::NewGuid().ToString('N')).restore"
+                try { [System.IO.File]::Copy($backup, $temporary, $false); Invoke-CubismAtomicFileReplace -Source $temporary -Destination $bat }
+                finally { if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue } }
+                Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
+            }
+            else { Write-CubismBatText -Path $bat -Text $parts.Body }
+            Write-Warning "An unrecorded Cubism BAT integration was removed: $bat"
+        }
+    }
+}
+
+function Read-CubismInstallationStateSalvage {
+    param([string]$StatePath)
+    # Lenient recovery for cleanup: a damaged state file must never block an
+    # uninstall. Only paths that naming rules or recorded roots still prove are
+    # returned, and the call never throws.
+    $result = [pscustomobject]@{ Roots = @(); ManagedShortcuts = @(); Error = "" }
+    try {
+        $doc = Read-CubismStateBytes $StatePath | ConvertFrom-Json -ErrorAction Stop
+        if ($null -ne $doc) {
+            foreach ($entry in @($doc.installations)) {
+                if ($null -eq $entry -or $entry.root -isnot [string]) { continue }
+                $canonical = ConvertTo-CubismCanonicalRoot $entry.root
+                if ($null -ne $canonical -and $result.Roots -notcontains $canonical) { $result.Roots += $canonical }
+            }
+            foreach ($shortcut in @($doc.managedShortcuts)) {
+                if ($shortcut -isnot [string] -or -not (Test-CubismManagedShortcutPath $shortcut)) { continue }
+                if ($result.ManagedShortcuts -notcontains $shortcut) { $result.ManagedShortcuts += $shortcut }
+            }
+        }
+    }
+    catch { $result.Error = $_.Exception.Message }
+    return $result
+}
+
+function Get-CubismBatIntegrationCandidates {
+    param([string[]]$Roots = @())
+    return @($Roots | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object {
+        [pscustomobject]@{ OfficialBat = (Join-Path $_ 'CubismEditor5.bat'); D3DBat = (Get-CubismD3DBat $_) }
     })
-    foreach ($record in @($Records)) {
-        if (-not (Test-CubismNormalFile $record.Path) -or (Get-CubismSha256 $record.Path) -ine $record.ManagedSha256) { throw "Cubism BAT integration conflict: $($record.Path)" }
-        if (-not (Test-CubismNormalFile $record.BackupPath) -or (Get-CubismSha256 $record.BackupPath) -ine $record.OriginalSha256) { throw "Cubism BAT backup conflict: $($record.BackupPath)" }
+}
+
+function Test-CubismBatIntegrationPending {
+    param([string]$TurboismHome, [object[]]$Candidates = @())
+    # A recognized block still needs one write, which needs elevation when the Cubism
+    # directory is protected.
+    foreach ($candidate in @($Candidates)) {
+        foreach ($path in @($candidate.OfficialBat, $candidate.D3DBat)) {
+            if ([string]::IsNullOrWhiteSpace($path) -or -not (Test-CubismNormalFile $path)) { continue }
+            $variant = if ($path -ieq $candidate.D3DBat) { "d3d" } else { "normal" }
+            $parts = Get-CubismManagedBatParts -Text ([System.IO.File]::ReadAllText($path, [System.Text.Encoding]::Default)) -TurboismHome $TurboismHome -Variant $variant
+            if ($parts.Kind -eq "managed" -or $parts.Kind -eq "tampered") { return $true }
+        }
     }
-    foreach ($record in @($Records)) {
-        $temporary = $record.Path + ".$PID.$([guid]::NewGuid().ToString('N')).restore"
-        try { [System.IO.File]::Copy($record.BackupPath, $temporary, $false); Invoke-CubismAtomicFileReplace -Source $temporary -Destination $record.Path }
-        finally { if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue } }
-        Remove-Item -LiteralPath $record.BackupPath -Force -ErrorAction Stop
-    }
+    return $false
 }
 
 function Invoke-CubismManagedCleanup {
     param([string]$TurboismHome, [string]$StatePath, [string]$ShortcutDirectory = "")
+    # Uninstall must always be able to finish. Restorable ownership is restored,
+    # provable leftovers are removed, and anything else is reported and left alone.
     $state = Read-CubismInstallationState -StatePath $StatePath
-    if (-not $state.Valid) { throw "Refusing shortcut cleanup because managed state is invalid: $($state.Error)" }
-    $records = @($state.ShortcutTakeovers); $hashes = @($state.ManagedShortcutHashes)
-    if ($state.BatIntegrations.Count -gt 0) { Restore-CubismBatIntegrations -Records $state.BatIntegrations }
-    if ($records.Count -gt 0) { [void](Restore-CubismTakeoverRecords -TurboismHome $TurboismHome -Records $records) }
-    $failed = @(Remove-CubismManagedShortcuts -Paths $state.ManagedShortcuts -Directory $ShortcutDirectory -HashRecords $hashes)
-    if ($failed.Count -gt 0) { throw "Managed shortcut cleanup is incomplete; state was preserved for retry." }
-    if ($records.Count -gt 0) { Remove-CubismTakeoverBackups -TurboismHome $TurboismHome -Records $records }
+    if ($state.Valid) {
+        $batRecords = @($state.BatIntegrations)
+        $takeovers = @($state.ShortcutTakeovers)
+        $hashes = @($state.ManagedShortcutHashes)
+        $shortcuts = @($state.ManagedShortcuts)
+        $roots = @($state.Installations | Where-Object { $_.Selected } | ForEach-Object { $_.Root })
+    }
+    else {
+        $salvaged = Read-CubismInstallationStateSalvage -StatePath $StatePath
+        $batRecords = @(); $takeovers = @(); $hashes = @()
+        $shortcuts = @($salvaged.ManagedShortcuts)
+        $roots = @($salvaged.Roots)
+        Write-Warning ("Managed installation state is damaged and was salvaged for cleanup: {0}" -f $state.Error)
+    }
+    if ($batRecords.Count -gt 0) { Restore-CubismBatIntegrations -Records $batRecords -TurboismHome $TurboismHome }
+    $candidates = @(Get-CubismBatIntegrationCandidates -Roots $roots)
+    Remove-CubismUnrecordedBatIntegrations -TurboismHome $TurboismHome -Candidates $candidates -RecordedPaths @($batRecords | ForEach-Object { $_.Path })
+    if ($takeovers.Count -gt 0) {
+        try { [void](Restore-CubismTakeoverRecords -TurboismHome $TurboismHome -Records $takeovers) }
+        catch { Write-Warning ("A taken-over shortcut could not be restored and was left in place: {0}" -f $_.Exception.Message) }
+    }
+    foreach ($path in @(Remove-CubismManagedShortcuts -Paths $shortcuts -Directory $ShortcutDirectory -HashRecords $hashes)) {
+        Write-Warning "A Turboism shortcut could not be removed; delete it manually: $path"
+    }
+    if ($takeovers.Count -gt 0) {
+        try { Remove-CubismTakeoverBackups -TurboismHome $TurboismHome -Records $takeovers }
+        catch { Write-Warning ("Turboism shortcut backups could not be removed: {0}" -f $_.Exception.Message) }
+    }
     if (Test-Path -LiteralPath $StatePath) { Remove-Item -LiteralPath $StatePath -Force -ErrorAction Stop }
 }
-
 
 function Read-TurboismRetiredPluginId {
     param([string]$JarPath)
@@ -2765,21 +3124,19 @@ function Test-CubismBatExplicitHeapLimit {
     return $false
 }
 
-function New-CubismManagedOptionsBat {
+function Get-CubismManagedBatJvmOptionTokens {
     param(
-        [string]$OfficialBat,
         [string]$CubismRoot,
         [string]$TurboismHome,
         [string]$Agent,
         [string]$LaunchToken = "",
-        [object]$GraalHost = $null,
-        [System.Text.Encoding]$SourceEncoding = $null
+        [object]$GraalHost = $null
     )
+    # One token list feeds both injection paths: direct BAT arguments, and the JVM
+    # option environment used when the official BAT shape is unknown.
     $root = ConvertTo-CubismCanonicalRoot $CubismRoot
-    $source = [System.IO.Path]::GetFullPath($OfficialBat)
     $canonicalHome = ConvertTo-CubismCanonicalRoot $TurboismHome
-    if ($null -eq $root -or $null -eq $canonicalHome -or
-        -not (Test-CubismNormalFile $source) -or -not (Test-CubismNormalFile $Agent)) {
+    if ($null -eq $root -or $null -eq $canonicalHome -or -not (Test-CubismNormalFile $Agent)) {
         throw "managed Cubism launch input is invalid"
     }
     # Keep agent options ASCII because Windows JVMs can truncate options that contain Unicode.
@@ -2804,6 +3161,27 @@ function New-CubismManagedOptionsBat {
     if (@($managedOptions | Where-Object { $_ -match '[\r\n"&|<>^%!`]' }).Count -gt 0) {
         throw "managed Cubism JVM option contains an unsupported BAT character"
     }
+    return @($managedOptions)
+}
+
+function New-CubismManagedOptionsBat {
+    param(
+        [string]$OfficialBat,
+        [string]$CubismRoot,
+        [string]$TurboismHome,
+        [string]$Agent,
+        [string]$LaunchToken = "",
+        [object]$GraalHost = $null,
+        [System.Text.Encoding]$SourceEncoding = $null
+    )
+    $root = ConvertTo-CubismCanonicalRoot $CubismRoot
+    $source = [System.IO.Path]::GetFullPath($OfficialBat)
+    $canonicalHome = ConvertTo-CubismCanonicalRoot $TurboismHome
+    if ($null -eq $root -or $null -eq $canonicalHome -or
+        -not (Test-CubismNormalFile $source) -or -not (Test-CubismNormalFile $Agent)) {
+        throw "managed Cubism launch input is invalid"
+    }
+    $managedOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken -GraalHost $GraalHost)
 
     $directory = Get-CubismLaunchStageDirectory -TurboismHome $canonicalHome
     $temporary = Join-Path $directory (".turboism-options-$PID-$([guid]::NewGuid().ToString('N')).bat")
@@ -2872,6 +3250,60 @@ function New-CubismManagedOptionsBat {
     }
 }
 
+function New-CubismPassthroughBat {
+    param(
+        [string]$OfficialBat,
+        [string]$CubismRoot,
+        [string]$TurboismHome,
+        [System.Text.Encoding]$SourceEncoding = $null
+    )
+    # Fallback staging for an unreviewed BAT shape: strip any Turboism block and
+    # keep the user's launch body, so Cubism still starts when option insertion
+    # is impossible.
+    $root = ConvertTo-CubismCanonicalRoot $CubismRoot
+    $source = [System.IO.Path]::GetFullPath($OfficialBat)
+    $canonicalHome = ConvertTo-CubismCanonicalRoot $TurboismHome
+    if ($null -eq $root -or $null -eq $canonicalHome -or -not (Test-CubismNormalFile $source)) {
+        throw "managed Cubism launch input is invalid"
+    }
+    $directory = Get-CubismLaunchStageDirectory -TurboismHome $canonicalHome
+    $temporary = Join-Path $directory (".turboism-passthrough-$PID-$([guid]::NewGuid().ToString('N')).bat")
+    $encoding = if ($null -eq $SourceEncoding) { [System.Text.Encoding]::Default } else { $SourceEncoding }
+    $stagedEncoding = Get-CubismStagedBatEncoding
+    $text = [System.IO.File]::ReadAllText($source, $encoding)
+    $legacy = '(?ims)^rem\s+TURBOISM(?:\s+(?:MANAGED\s+)?BEGIN)?\s*$.*?^rem\s+TURBOISM(?:\s+(?:MANAGED\s+)?END)?\s*$\r?\n?'
+    $text = [regex]::Replace($text, $legacy, '')
+    # The copy lives under Turboism, but dp0 must retain the official BAT directory.
+    $officialRootPrefix = $root.TrimEnd('\', '/') + '\'
+    $text = [regex]::Replace($text, '(?i)%~dp0', { param($match) $officialRootPrefix })
+    $proxyPath = Join-Path $root 'ProxyConfig.bat'
+    $proxyPattern = '(?im)^if[ \t]+exist[ \t]+ProxyConfig\.bat[ \t]+call[ \t]+ProxyConfig\.bat[ \t]*(?:\r?\n|$)'
+    $proxyCall = 'if exist "' + $proxyPath + '" call "' + $proxyPath + '"' + "`r`n"
+    $text = [regex]::Replace($text, $proxyPattern, { param($match) $proxyCall })
+    try {
+        [System.IO.File]::WriteAllText($temporary, $text, $stagedEncoding)
+        if (-not (Test-CubismNormalFile $temporary)) { throw "managed Cubism launch BAT was not created" }
+        return $temporary
+    }
+    catch {
+        if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+}
+
+function Get-CubismRetainedJvmOptionVariable {
+    param([string]$Name, [string]$Value)
+    # Third-party agents arrive through these variables. Drop only Turboism tokens so
+    # a user-installed agent keeps working, and never forward malformed text that
+    # would abort the JVM before Cubism starts.
+    if ([string]::IsNullOrWhiteSpace($Value)) { return "" }
+    try { return Remove-TurboismJdkOptions $Value }
+    catch {
+        Write-Warning ("Inherited {0} is malformed and was dropped: {1}" -f $Name, $_.Exception.Message)
+        return ""
+    }
+}
+
 function Invoke-CubismOfficialBat {
     param(
         [string]$OfficialBat,
@@ -2925,23 +3357,50 @@ function Invoke-CubismOfficialBat {
     $script:CubismManagedLaunchChildStarted = $false
     try {
         # Pass Turboism options as quoted arguments in an ephemeral copy of the
-        # reviewed Cubism BAT. Java environment option variables are deliberately
-        # cleared for this child so neither a prior Turboism BAT integration nor
-        # cmd.exe can reinterpret path-bearing options as standalone commands.
+        # reviewed Cubism BAT. Inherited Java option variables keep third-party
+        # tokens, which never reach cmd.exe as standalone commands.
         # An admitted official BAT is ANSI-authored; an admitted staged intermediate (the GraalVM Java
         # override we just wrote) is in the active console code page. Passing this explicitly keeps the
         # two-stage chain byte-correct without guessing from path spelling.
         $sourceEncoding = if ($stagedEntry) { Get-CubismStagedBatEncoding } else { [System.Text.Encoding]::Default }
-        $managedBat = New-CubismManagedOptionsBat `
-            -OfficialBat $official `
-            -CubismRoot $root `
-            -TurboismHome $canonicalHome `
-            -Agent $Agent `
-            -LaunchToken $LaunchToken `
-            -GraalHost $GraalHost `
-            -SourceEncoding $sourceEncoding
+        # Third-party JVM agents arrive through these variables. Turboism tokens from
+        # an earlier integration must never reach the child a second time.
         foreach ($name in $savedEnvironment.Keys) {
-            [Environment]::SetEnvironmentVariable($name, $null, "Process")
+            $retained = Get-CubismRetainedJvmOptionVariable -Name $name -Value ([string]$savedEnvironment[$name])
+            if ([string]::IsNullOrWhiteSpace($retained)) { [Environment]::SetEnvironmentVariable($name, $null, "Process") }
+            else { [Environment]::SetEnvironmentVariable($name, $retained, "Process") }
+        }
+        try {
+            $managedBat = New-CubismManagedOptionsBat `
+                -OfficialBat $official `
+                -CubismRoot $root `
+                -TurboismHome $canonicalHome `
+                -Agent $Agent `
+                -LaunchToken $LaunchToken `
+                -GraalHost $GraalHost `
+                -SourceEncoding $sourceEncoding
+        }
+        catch {
+            # An unrecognized BAT shape must not stop the editor. Run the user's own
+            # body and let the JVM read the agent from its option environment.
+            $stagingError = $_.Exception.Message
+            $fallbackOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken -GraalHost $GraalHost)
+            $fallbackText = [System.IO.File]::ReadAllText($official, $sourceEncoding)
+            if (Test-CubismBatExplicitHeapLimit -Text $fallbackText) {
+                $fallbackOptions = @($fallbackOptions | Where-Object {
+                    $_ -notmatch '(?i)^-Xmx' -and $_ -notmatch '(?i)^-XX:MaxHeapSize='
+                })
+            }
+            $quoted = @($fallbackOptions | ForEach-Object { ConvertTo-JdkOptionToken $_ })
+            $inherited = [Environment]::GetEnvironmentVariable("JAVA_TOOL_OPTIONS", "Process")
+            $merged = @(@($inherited) + @($quoted)) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+            [Environment]::SetEnvironmentVariable("JAVA_TOOL_OPTIONS", ($merged -join ' '), "Process")
+            $managedBat = New-CubismPassthroughBat `
+                -OfficialBat $official `
+                -CubismRoot $root `
+                -TurboismHome $canonicalHome `
+                -SourceEncoding $sourceEncoding
+            Write-Warning ("Cubism BAT is not the reviewed shape; Turboism options were injected through JAVA_TOOL_OPTIONS. " + $stagingError)
         }
         Push-Location -LiteralPath $root
         try {

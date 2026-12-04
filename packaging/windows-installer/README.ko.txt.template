@@ -5,7 +5,8 @@ Turboism은 Live2D Cubism Editor에 향상된 기능을 제공하는 Java agent 
 Turboism 자체 바로 가기로 시작하며, 기본적으로 NSIS 설치 프로그램은 선택한 Cubism
 공식 시작 BAT도 백업하고 수정하여 기존 Cubism 바로 가기에서도 Turboism을 로드합니다
 (옵션 페이지에서 해제 가능). 이 작업은 해시로 보호되며 멱등하게 업그레이드되고
-제거 시 복원됩니다.
+제거 시 복원됩니다. 삽입 블록 아래의 외부 편집은 보존되며, 이 디렉터리가 없으면
+공식 BAT가 원래 시작 방식으로 돌아갑니다.
 
 기본 제공 JavaScript 엔진
 ----------------------
@@ -74,6 +75,21 @@ Turboism 소유 문서(이전 또는 알 수 없는 schemaVersion, 알 수 없�
   삭제됩니다.
 - ZIP 수동 설치 패키지에는 제거 프로그램이 없고 공식 BAT 통합도 활성화하지
   않습니다. Cubism을 종료한 후 Turboism 디렉터리를 삭제하세요.
+- 최종 수단: 어떤 비정상 상태에서도 제거 후 다시 설치할 수 있습니다.
+    1. Cubism을 종료합니다.
+    2. Turboism home의 uninstall.exe를 실행합니다. 공식 BAT를 가능한 범위에서 복원하고
+       자체 바로 가기와 상태를 제거합니다. 복원할 수 없는 파일은
+       <home>\logs\installer\configure-turboism.log에 WARNING으로 기록되고 그대로 남습니다.
+    3. 제거 프로그램 자체를 사용할 수 없으면(폴더를 직접 삭제했거나 시스템이 차단한 경우)
+       수동으로 마무리합니다:
+       a. Turboism 폴더가 남아 있으면 삭제합니다.
+       b. Cubism 폴더의 CubismEditor5.bat / CubismEditor5_d3d.bat을 열고, 맨 앞에
+          "rem TURBOISM … BEGIN"부터 "rem TURBOISM … END"까지의 주석 블록이 있으면
+          블록 전체를 삭제합니다. 같은 위치의 *.turboism-original.bak이 원본 BAT이므로
+          그것으로 BAT를 덮어쓴 뒤 백업을 삭제합니다. *.previous는 기록 파일입니다.
+       c. 시작 메뉴 Programs\Turboism에 남은 Turboism*.lnk를 삭제합니다.
+    4. "선택한 Cubism 공식 BAT 수정"을 켠 상태로 설치 프로그램을 다시 실행하고,
+       공식 바로 가기로 Cubism을 시작해 확인합니다.
 
 5. 자주 묻는 질문
 -----------------
@@ -85,5 +101,14 @@ Turboism 소유 문서(이전 또는 알 수 없는 schemaVersion, 알 수 없�
 - bat을 두 번 클릭해도 창이 바로 닫힙니다: 명령줄에서
   launch-cubism-turboism.ps1을 실행하여 현지화된 오류를 확인하세요.
 - 플러그인이 동작하지 않습니다: 플러그인 jar가 plugins/ 아래에 있고 config.json의
+- BAT 통합이 처리를 요청합니다(로그의 BAT_INTEGRATION_ISSUE): Turboism은 설치되어 있고
+  바로 가기는 계속 사용할 수 있습니다. 같은 code의 BAT_INTEGRATION_HINT 줄에 있는 절차를
+  수행한 뒤 Turboism_Configurator에서 BAT 통합을 다시 활성화하세요:
+  NotRegularFile=Cubism 설치 프로그램으로 CubismEditor5.bat을 복원하거나 Turboism
+  바로 가기를 사용하세요. BackupUnavailable=Cubism을 닫고 BAT 옆의
+  .turboism-original.bak을 삭제한 뒤 다시 시도하세요. ForeignInjection=BAT에서
+  -javaagent:...turboism-agent.jar를 제거한 뒤 다시 시도하세요.
+  UnsupportedHome=Turboism을 % 또는 큰따옴표가 없는 경로로 옮긴 뒤 다시 시도하세요.
+  WriteFailed=BAT에 쓰기 권한이 있고 백신에 잠기지 않았는지 확인한 뒤 다시 시도하세요.
   disabledPlugins에 해당 플러그인 id가 없는지 확인하세요.
 - 로그 위치: <Turboism home>\logs\runtime\YYYY-MM-DD\turboism-*.log
