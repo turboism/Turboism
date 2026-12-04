@@ -940,6 +940,7 @@ public static class SyntheticCubismProbe {
     $fallbackLines = @(Get-Content -LiteralPath $fallbackBat) | Where-Object { $_ -notmatch '^cd /d' }
     Set-Content -LiteralPath $fallbackBat -Encoding ASCII -Value $fallbackLines
     $fallbackMarker = Join-Path $temp ("fallback-marker-" + [guid]::NewGuid().ToString("N"))
+    $savedFallbackOutput = $env:TURBOISM_TEST_OUTPUT
     $env:TURBOISM_TEST_OUTPUT = $fallbackMarker
     try {
         $fallbackExit = Invoke-CubismOfficialBat -OfficialBat $fallbackBat -CubismRoot $fallbackRoot -TurboismHome $turboismHome -Agent $agent -Arguments @("fallback argument")
@@ -950,7 +951,11 @@ public static class SyntheticCubismProbe {
         Assert-ManagedLaunch ($fallbackText -match 'TOOL=.*-javaagent:.*turboism-agent\.jar') "the fallback injects the agent through JAVA_TOOL_OPTIONS"
         Assert-ManagedLaunch ($fallbackText -match 'ARG1=fallback argument') "the fallback forwards file arguments"
     }
-    finally { Remove-Item Env:TURBOISM_TEST_OUTPUT -ErrorAction SilentlyContinue }
+    finally {
+        # Restore the shared marker path; later blocks still write to it.
+        if ($null -eq $savedFallbackOutput) { Remove-Item Env:TURBOISM_TEST_OUTPUT -ErrorAction SilentlyContinue }
+        else { $env:TURBOISM_TEST_OUTPUT = $savedFallbackOutput }
+    }
 
     Assert-ManagedLaunch ((Get-FileHash -LiteralPath $bat -Algorithm SHA256).Hash -eq $beforeBat) "normal official BAT is unchanged"
     Assert-ManagedLaunch ((Get-FileHash -LiteralPath $d3dBat -Algorithm SHA256).Hash -eq $beforeD3D) "D3D official BAT is unchanged"
