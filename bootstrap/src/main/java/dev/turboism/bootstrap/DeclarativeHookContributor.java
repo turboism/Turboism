@@ -29,17 +29,27 @@ final class DeclarativeHookContributor extends NativeOptimizationHookContributor
 
     @Override
     AutoCloseable installAdmitted(final HookEnvironment environment) throws Exception {
-        if (!entry.preference().test(environment)) {
+        final long preferenceStartedAt = System.nanoTime();
+        final boolean preferred = entry.preference().test(environment);
+        HookInstallCostProbe.recordStep("preferenceMs", System.nanoTime() - preferenceStartedAt);
+        if (!preferred) {
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused(REFUSED_PREFERENCE_DISABLED);
         }
+        final long contextStartedAt = System.nanoTime();
         final InstallContext context = InstallContext.of(environment);
+        HookInstallCostProbe.recordStep("contextMs", System.nanoTime() - contextStartedAt);
+        final long admitStartedAt = System.nanoTime();
         final VerifiedHookInstaller installer = entry.installer().apply(context);
-        if (!installer.admits(context)) {
+        final boolean admitted = installer.admits(context);
+        HookInstallCostProbe.recordStep("admitMs", System.nanoTime() - admitStartedAt);
+        if (!admitted) {
             debug(environment, id() + " installation=NOT_ADMITTED");
             return refused(VerifiedInstall.ADMISSION_REFUSED);
         }
+        final long installStartedAt = System.nanoTime();
         installer.install();
+        HookInstallCostProbe.recordStep("protocolMs", System.nanoTime() - installStartedAt);
         return installer;
     }
 }

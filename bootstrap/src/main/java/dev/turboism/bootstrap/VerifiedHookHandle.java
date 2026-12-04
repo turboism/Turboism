@@ -63,7 +63,11 @@ final class VerifiedHookHandle<T> {
         if (hook == null) {
             hook = require(attempt);
         }
-        hook.weave();
+        if (WeaveDeferral.current() == null) {
+            hook.weave();
+        } else {
+            WeaveDeferral.defer(hook);
+        }
     }
 
     /**

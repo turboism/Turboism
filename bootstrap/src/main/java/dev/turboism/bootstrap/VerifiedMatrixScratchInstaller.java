@@ -344,8 +344,14 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             properties.put(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY, bridge.sortingCallback());
             properties.put(MatrixScratchBridge.STATS_PROPERTY, bridge.statistics());
         }
+        final Map<Class<?>, byte[]> recheck = VerifiedHookInstallerSupport.captureLoadedBytes(
+                context.instrumentation(),
+                dependencies.keySet(),
+                "matrix dependency is not modifiable",
+                "matrix class capture missing",
+                "matrix inspection observer removal failed");
         for (final var dependency : dependencies.entrySet()) {
-            verifyBodies(dependency.getKey(), capture(dependency.getKey()), dependency.getValue());
+            verifyBodies(dependency.getKey(), recheck.get(dependency.getKey()), dependency.getValue());
         }
     }
 
@@ -399,15 +405,6 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                         "matrix dependencies changed during installation", dependencyRejection.get());
             }
         }
-    }
-
-    private byte[] capture(final Class<?> type) throws Exception {
-        return VerifiedHookInstallerSupport.captureLoadedBytes(
-                context.instrumentation(),
-                type,
-                "matrix dependency is not modifiable: " + type.getName(),
-                "matrix class capture missing: " + type.getName(),
-                "matrix inspection observer removal failed");
     }
 
     /**

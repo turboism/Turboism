@@ -90,6 +90,19 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
         final ModelUpdateSkipTransformer transformer = new ModelUpdateSkipTransformer(
                 source.loader(), source.artifact(), source.referenceBytes(entry), target);
         final Map<Class<?>, byte[]> observed = new HashMap<>();
+        final List<Class<?>> dependencyOwners =
+                new java.util.ArrayList<>(target.dependencies().size());
+        for (final ModelUpdateSkipTarget.Dep dep : target.dependencies()) {
+            dependencyOwners.add(source.load(dep.owner()));
+        }
+        // One retransformation observes every dependency; verifying them one at a time paid one
+        // retransformation per class.
+        observed.putAll(VerifiedHookInstallerSupport.captureLoadedBytes(
+                source.instrumentation(),
+                dependencyOwners,
+                "model-update dependency unmodifiable",
+                "model-update dependency inspection absent",
+                null));
         for (final ModelUpdateSkipTarget.Dep dep : target.dependencies()) {
             final Class<?> owner = source.load(dep.owner());
             verifyMethod(source, owner, dep.name(), dep.descriptor(), observed);

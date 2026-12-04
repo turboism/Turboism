@@ -51,6 +51,9 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
     private long hostGeneration;
     private boolean lifecycleReady;
     private boolean closed;
+    /** Whether {@link #connect} ever bound host state, so {@link #disconnect} has work to do. */
+    private volatile boolean everConnected;
+
     private ActiveSession active;
 
     public TemporaryDeformCoordinator() {
@@ -66,6 +69,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
 
     /** Binds the verified host session resolver and generation on the EDT. */
     public void connect(final VerifiedMemberResolver nextResolver, final long nextHostGeneration) {
+        everConnected = true;
         EdtDispatch.call("temporary deform connect", () -> {
             disconnectOnEdt();
             if (closed) {
@@ -109,6 +113,11 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
 
     /** Detaches host surfaces and active sessions while keeping registered plugin tools alive. */
     public void disconnect() {
+        if (!everConnected) {
+            // Nothing was ever bound, so no host EDT round trip is owed; a round trip here blocks
+            // startup for as long as the booting host keeps the EDT.
+            return;
+        }
         EdtDispatch.runEventually("temporary deform disconnect", this::disconnectOnEdt);
     }
 

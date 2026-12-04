@@ -55,6 +55,15 @@ abstract class NativeOptimizationHookContributor implements ReportedHookContribu
         return Phase.HOST_RESOLVED;
     }
 
+    /**
+     * The verified family installs through {@link WeaveDeferral}, so binding its host classes and
+     * member handles may run concurrently while the retransformation stays in hook order.
+     */
+    @Override
+    public final boolean defersWeave() {
+        return true;
+    }
+
     @Override
     public final boolean admitted(final HookEnvironment environment) {
         final boolean admitted = environment.runtimeSliceAdmitted(HOOK_SLICE);

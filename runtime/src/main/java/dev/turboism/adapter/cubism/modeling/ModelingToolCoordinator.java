@@ -33,9 +33,12 @@ public final class ModelingToolCoordinator implements AutoCloseable {
     private long activationGeneration;
     private boolean lifecycleReady;
     private boolean closed;
+    /** Whether {@link #connect} ever bound host state, so {@link #disconnect} has work to do. */
+    private volatile boolean everConnected;
 
     /** Binds the host generation and a reversible native view-change subscription on the EDT. */
     public void connect(VerifiedMemberResolver resolver, long hostGeneration) {
+        everConnected = true;
         edt(() -> {
             disconnectOnEdt();
             if (closed) return;
@@ -242,6 +245,11 @@ public final class ModelingToolCoordinator implements AutoCloseable {
 
     /** Removes native subscriptions, lifetime polling and the current activation. */
     public void disconnect() {
+        if (!everConnected) {
+            // Nothing was ever bound, so no host EDT round trip is owed; a round trip here blocks
+            // startup for as long as the booting host keeps the EDT.
+            return;
+        }
         edtEventually(this::disconnectOnEdt);
     }
 

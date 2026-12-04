@@ -393,7 +393,8 @@ final class VerifiedMeshMirrorHookInstallerTest {
                     dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode.class,
                     List.class,
                     List.class,
-                    OptimizationPlan.class);
+                    OptimizationPlan.class,
+                    long.class);
             start.setAccessible(true);
             start.invoke(
                     null,
@@ -402,7 +403,8 @@ final class VerifiedMeshMirrorHookInstallerTest {
                     dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode.PREMAIN,
                     List.of(),
                     List.of(),
-                    null);
+                    null,
+                    System.nanoTime());
 
             assertNull(MeshMirrorHookContributor.CURRENT.get());
             assertNull(WarpAltMirrorHookContributor.CURRENT.get());

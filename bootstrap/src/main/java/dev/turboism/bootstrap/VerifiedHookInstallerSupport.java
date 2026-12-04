@@ -5,8 +5,12 @@ import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarFile;
 
@@ -67,8 +71,11 @@ final class VerifiedHookInstallerSupport {
 
     /** Reads the official class bytes for {@code type} from its reviewed artifact. */
     static byte[] readReferenceBytes(final JarFile jar, final Class<?> type) throws Exception {
+        final long startedAt = System.nanoTime();
         try (var input = jar.getInputStream(jar.getJarEntry(type.getName().replace('.', '/') + ".class"))) {
             return input.readAllBytes();
+        } finally {
+            HookInstallCostProbe.recordReferenceRead(System.nanoTime() - startedAt);
         }
     }
 
@@ -82,8 +89,11 @@ final class VerifiedHookInstallerSupport {
         if (entry == null) {
             throw new IllegalArgumentException(missingMessage);
         }
+        final long startedAt = System.nanoTime();
         try (var input = jar.getInputStream(entry)) {
             return input.readAllBytes();
+        } finally {
+            HookInstallCostProbe.recordReferenceRead(System.nanoTime() - startedAt);
         }
     }
 
@@ -108,6 +118,22 @@ final class VerifiedHookInstallerSupport {
      * observer was removed.
      */
     static byte[] captureLoadedBytes(
+            final Instrumentation instrumentation,
+            final Class<?> type,
+            final String unmodifiableMessage,
+            final String absentMessage,
+            final String removalFailureMessage)
+            throws Exception {
+        final long captureStartedAt = System.nanoTime();
+        try {
+            return captureLoadedBytesUncounted(
+                    instrumentation, type, unmodifiableMessage, absentMessage, removalFailureMessage);
+        } finally {
+            HookInstallCostProbe.recordLoadedCapture(System.nanoTime() - captureStartedAt);
+        }
+    }
+
+    private static byte[] captureLoadedBytesUncounted(
             final Instrumentation instrumentation,
             final Class<?> type,
             final String unmodifiableMessage,
@@ -143,6 +169,84 @@ final class VerifiedHookInstallerSupport {
             throw new IllegalStateException(absentMessage);
         }
         return result.get();
+    }
+
+    /**
+     * Captures the loaded bytes of every class in {@code types} through one retransformation.
+     *
+     * <p>A hook that verifies several dependencies otherwise pays one retransformation per class.
+     * The JVM accepts the whole set in one call, and every hook still receives the same bytes it
+     * would have read one class at a time.</p>
+     *
+     * @param instrumentation the instrumentation the hook installs through
+     * @param types the classes whose current definitions must be observed
+     * @param unmodifiableMessage failure message when any class cannot be retransformed
+     * @param absentMessage failure message when a class was not observed
+     * @param removalFailureMessage failure message when the observer cannot be removed
+     * @return the observed bytes per class, in request order
+     */
+    static Map<Class<?>, byte[]> captureLoadedBytes(
+            final Instrumentation instrumentation,
+            final Collection<Class<?>> types,
+            final String unmodifiableMessage,
+            final String absentMessage,
+            final String removalFailureMessage)
+            throws Exception {
+        final List<Class<?>> requested =
+                types.stream().filter(Objects::nonNull).distinct().toList();
+        if (requested.size() <= 1) {
+            final Map<Class<?>, byte[]> single = new LinkedHashMap<>();
+            for (final Class<?> type : requested) {
+                single.put(
+                        type,
+                        captureLoadedBytes(
+                                instrumentation, type, unmodifiableMessage, absentMessage, removalFailureMessage));
+            }
+            return single;
+        }
+        if (unmodifiableMessage != null) {
+            for (final Class<?> type : requested) {
+                if (!instrumentation.isModifiableClass(type)) {
+                    throw new IllegalStateException(unmodifiableMessage);
+                }
+            }
+        }
+        final long captureStartedAt = System.nanoTime();
+        try {
+            final Map<Class<?>, byte[]> observed = new ConcurrentHashMap<>();
+            final ClassFileTransformer observer = new ClassFileTransformer() {
+                @Override
+                public byte[] transform(
+                        final Module module,
+                        final ClassLoader loader,
+                        final String name,
+                        final Class<?> redefined,
+                        final ProtectionDomain domain,
+                        final byte[] bytes) {
+                    if (redefined != null && bytes != null) observed.putIfAbsent(redefined, bytes.clone());
+                    return null;
+                }
+            };
+            instrumentation.addTransformer(observer, true);
+            try {
+                instrumentation.retransformClasses(requested.toArray(Class<?>[]::new));
+            } finally {
+                if (!instrumentation.removeTransformer(observer) && removalFailureMessage != null) {
+                    throw new IllegalStateException(removalFailureMessage);
+                }
+            }
+            final Map<Class<?>, byte[]> result = new LinkedHashMap<>();
+            for (final Class<?> type : requested) {
+                final byte[] bytes = observed.get(type);
+                if (bytes == null) {
+                    throw new IllegalStateException(absentMessage);
+                }
+                result.put(type, bytes);
+            }
+            return result;
+        } finally {
+            HookInstallCostProbe.recordLoadedCapture(System.nanoTime() - captureStartedAt);
+        }
     }
 
     /**
