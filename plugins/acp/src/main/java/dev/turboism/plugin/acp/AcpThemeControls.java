@@ -1,5 +1,6 @@
 package dev.turboism.plugin.acp;
 
+import java.awt.AWTEvent;
 import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -8,6 +9,7 @@ import java.awt.Composite;
 import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.EventQueue;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -19,6 +21,8 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -99,6 +103,11 @@ final class AcpThemeControls {
     private static final String COMBO_CHEVRON = "▾";
     private static final String ELLIPSIS = "…";
     private static final String VARIANT_PROPERTY = "acp.button-variant";
+    private static final String ACTIVE_POPUP_PROPERTY = "acp.active-popup";
+    private static final String POPUP_TOGGLE_GUARD_PROPERTY = "acp.popup-toggle-guard";
+    private static final String DISMISSED_PRESS_EVENT_PROPERTY = "acp.popup-dismissed-press";
+    private static final String SUPPRESS_NEXT_SHOW_PROPERTY = "acp.popup-suppress-next-show";
+    private static final String DISMISS_LISTENER_INSTALLED_PROPERTY = "acp.popup-dismiss-listener";
 
     private AcpThemeControls() {}
 
@@ -264,11 +273,22 @@ final class AcpThemeControls {
      */
     static void showPopup(final JComponent invoker, final JPopupMenu popup) {
         if (invoker == null || popup == null || !invoker.isShowing()) return;
+        if (Boolean.TRUE.equals(invoker.getClientProperty(SUPPRESS_NEXT_SHOW_PROPERTY))) {
+            invoker.putClientProperty(SUPPRESS_NEXT_SHOW_PROPERTY, null);
+            return;
+        }
+        final JPopupMenu active = activePopupFor(invoker);
+        if (active != null && active.isShowing() && active.getInvoker() == invoker) {
+            MenuSelectionManager.defaultManager().clearSelectedPath();
+            active.setVisible(false);
+            return;
+        }
         if (popup.isShowing() && popup.getInvoker() == invoker) {
             MenuSelectionManager.defaultManager().clearSelectedPath();
             popup.setVisible(false);
             return;
         }
+        installPopupToggleGuard(invoker, popup);
         applyThemeTree(popup);
         if (popup instanceof ThemedPopupMenu themed) {
             themed.prepareForShow();
@@ -298,6 +318,7 @@ final class AcpThemeControls {
         if (popup instanceof AnimatedPopupMenu animated) {
             animated.opensUpward = opensUpward;
         }
+        invoker.putClientProperty(ACTIVE_POPUP_PROPERTY, popup);
         popup.show(invoker, x, y);
         if (popup instanceof AnimatedPopupMenu animated) {
             animated.startOpenAnimation(
@@ -306,6 +327,74 @@ final class AcpThemeControls {
         }
         if (popup instanceof ThemedPopupMenu themed) {
             themed.focusInitialControl();
+        }
+    }
+
+    private static JPopupMenu activePopupFor(final JComponent invoker) {
+        final Object active = invoker.getClientProperty(ACTIVE_POPUP_PROPERTY);
+        return active instanceof JPopupMenu popup ? popup : null;
+    }
+
+    /** Prevents the trigger button from reopening a popup that Swing's mouse grabber just dismissed. */
+    private static void installPopupToggleGuard(final JComponent invoker, final JPopupMenu popup) {
+        if (!Boolean.TRUE.equals(invoker.getClientProperty(POPUP_TOGGLE_GUARD_PROPERTY))) {
+            invoker.putClientProperty(POPUP_TOGGLE_GUARD_PROPERTY, Boolean.TRUE);
+            invoker.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(final MouseEvent event) {
+                    if (invoker.getClientProperty(DISMISSED_PRESS_EVENT_PROPERTY) == event) {
+                        invoker.putClientProperty(DISMISSED_PRESS_EVENT_PROPERTY, null);
+                        invoker.putClientProperty(SUPPRESS_NEXT_SHOW_PROPERTY, Boolean.TRUE);
+                    }
+                }
+
+                @Override
+                public void mouseReleased(final MouseEvent event) {
+                    if (Boolean.TRUE.equals(invoker.getClientProperty(SUPPRESS_NEXT_SHOW_PROPERTY))) {
+                        SwingUtilities.invokeLater(() -> invoker.putClientProperty(SUPPRESS_NEXT_SHOW_PROPERTY, null));
+                    }
+                }
+            });
+        }
+        if (!Boolean.TRUE.equals(popup.getClientProperty(DISMISS_LISTENER_INSTALLED_PROPERTY))) {
+            popup.putClientProperty(DISMISS_LISTENER_INSTALLED_PROPERTY, Boolean.TRUE);
+            popup.addPopupMenuListener(new PopupMenuListener() {
+                @Override
+                public void popupMenuWillBecomeVisible(final PopupMenuEvent event) {}
+
+                @Override
+                public void popupMenuWillBecomeInvisible(final PopupMenuEvent event) {
+                    recordInvokerDismissal(popup);
+                }
+
+                @Override
+                public void popupMenuCanceled(final PopupMenuEvent event) {}
+            });
+        }
+    }
+
+    private static void recordInvokerDismissal(final JPopupMenu popup) {
+        final Component rawInvoker = popup.getInvoker();
+        if (!(rawInvoker instanceof JComponent invoker)) return;
+        if (invoker.getClientProperty(ACTIVE_POPUP_PROPERTY) == popup) {
+            invoker.putClientProperty(ACTIVE_POPUP_PROPERTY, null);
+        }
+        final AWTEvent currentEvent = EventQueue.getCurrentEvent();
+        if (currentEvent instanceof MouseEvent mouse
+                && mouse.getID() == MouseEvent.MOUSE_PRESSED
+                && invoker.isShowing()) {
+            final Component source = mouse.getComponent();
+            if (source != null && source.isShowing()) {
+                final Point point = SwingUtilities.convertPoint(source, mouse.getPoint(), invoker);
+                if (invoker.contains(point)) {
+                    invoker.putClientProperty(DISMISSED_PRESS_EVENT_PROPERTY, mouse);
+                    SwingUtilities.invokeLater(() -> {
+                        if (invoker.getClientProperty(DISMISSED_PRESS_EVENT_PROPERTY) == mouse) {
+                            invoker.putClientProperty(DISMISSED_PRESS_EVENT_PROPERTY, null);
+                        }
+                    });
+                }
+            }
         }
     }
 

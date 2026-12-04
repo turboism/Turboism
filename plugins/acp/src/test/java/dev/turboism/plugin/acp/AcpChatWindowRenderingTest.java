@@ -1363,6 +1363,121 @@ final class AcpChatWindowRenderingTest {
                 transcript, transcriptText(transcript).contains("Commands:") ? "Commands:" : "Tools:");
     }
 
+    @Test
+    void permissionAndTargetSdkButtonsNeverUsePersistentActiveModeBackground() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "pi", "", "");
+            try {
+                window.bindExtendedControls(ignored -> {});
+                window.bindTargetSdkControl(ignored -> {});
+                window.showPermissionMode(AcpChatController.PermissionMode.AUTO);
+                window.showTargetSdk(AcpTargetSdk.SDK_5_0);
+                final javax.swing.JButton permissionButton =
+                        component(window, "composerPermissionMode", javax.swing.JButton.class);
+                final javax.swing.JButton sdkButton = component(window, "composerTargetSdk", javax.swing.JButton.class);
+                assertNotEquals(
+                        Boolean.TRUE,
+                        permissionButton.getClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY),
+                        "Permission selector must not paint persistent active background");
+                assertNotEquals(
+                        Boolean.TRUE,
+                        sdkButton.getClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY),
+                        "Target SDK selector must not paint persistent active background");
+
+                final AcpConfigOption agentPermission = new AcpConfigOption(
+                        "permissions",
+                        "Permissions",
+                        "permission",
+                        "",
+                        "ask",
+                        List.of(new AcpConfigOption.Choice("ask", "Ask")));
+                window.showConnected(
+                        AcpClient.AcpAgentInfo.UNKNOWN, List.of(agentPermission), false, AcpClient.McpAttachment.NONE);
+                final var optionButtons = component(window, "composerOptionButtons", java.util.Map.class);
+                final var agentPermissionButton = (javax.swing.JButton) optionButtons.get("permissions");
+                org.junit.jupiter.api.Assertions.assertNotNull(agentPermissionButton);
+                assertNotEquals(
+                        Boolean.TRUE,
+                        agentPermissionButton.getClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY),
+                        "Agent permission override must not paint persistent active background");
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void clickingDropdownTriggerWhilePopupIsOpenClosesInsteadOfReopening() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        final var frameRef = new java.util.concurrent.atomic.AtomicReference<javax.swing.JFrame>();
+        final var buttonRef = new java.util.concurrent.atomic.AtomicReference<javax.swing.JButton>();
+        final var menuRef = new java.util.concurrent.atomic.AtomicReference<AcpThemeControls.ThemedPopupMenu>();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final javax.swing.JFrame frame = new javax.swing.JFrame("popup-toggle-test");
+                final javax.swing.JButton button = new AcpComposerPanel.OptionButton("SDK 5.0");
+                final AcpThemeControls.ThemedPopupMenu menu = new AcpThemeControls.ThemedPopupMenu();
+                menu.addChoice("Auto", false, null, () -> {});
+                menu.addChoice("SDK 5.0", true, null, () -> {});
+                menu.finish();
+                AcpThemeControls.attachPopup(button, menu);
+                button.addActionListener(ignored -> AcpThemeControls.showPopup(button, menu));
+                frame.getContentPane().add(button);
+                frame.pack();
+                frame.setVisible(true);
+                frameRef.set(frame);
+                buttonRef.set(button);
+                menuRef.set(menu);
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                final javax.swing.JButton button = buttonRef.get();
+                final AcpThemeControls.ThemedPopupMenu menu = menuRef.get();
+                button.doClick();
+                assertTrue(menu.isShowing(), "First click must open the dropdown");
+
+                final var press = new java.awt.event.MouseEvent(
+                        button,
+                        java.awt.event.MouseEvent.MOUSE_PRESSED,
+                        System.currentTimeMillis(),
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                        button.getWidth() / 2,
+                        button.getHeight() / 2,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1);
+                java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().postEvent(press);
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                final javax.swing.JButton button = buttonRef.get();
+                final AcpThemeControls.ThemedPopupMenu menu = menuRef.get();
+                final var release = new java.awt.event.MouseEvent(
+                        button,
+                        java.awt.event.MouseEvent.MOUSE_RELEASED,
+                        System.currentTimeMillis(),
+                        0,
+                        button.getWidth() / 2,
+                        button.getHeight() / 2,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1);
+                java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().postEvent(release);
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                final javax.swing.JButton button = buttonRef.get();
+                final AcpThemeControls.ThemedPopupMenu menu = menuRef.get();
+                assertFalse(menu.isShowing(), "Second click on trigger must close the open dropdown");
+                button.doClick();
+                assertTrue(menu.isShowing(), "Subsequent click must open the dropdown again");
+                menu.setVisible(false);
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (frameRef.get() != null) frameRef.get().dispose();
+            });
+        }
+    }
+
     private static void toggleDisclosureWithKeyboard(final JTextPane transcript, final String label) {
         transcript.setCaretPosition(transcriptText(transcript).indexOf(label));
         final Object key = transcript.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
