@@ -4,12 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 
 /**
  * Validated, immutable projection of one {@code api.turboism.dev} release-channel document.
@@ -18,14 +20,28 @@ import java.util.OptionalLong;
  * trust or installation ownership. Legacy discoveries keep the full-update path. Incremental
  * references contain digest/length identities, never arbitrary download URLs.</p>
  */
-public record UpdateDiscovery(int schemaVersion, String channel, Status status, Optional<Candidate> candidate) {
+public record UpdateDiscovery(
+        int schemaVersion,
+        String channel,
+        Status status,
+        Optional<Candidate> candidate,
+        List<UpdateIncrementalDiscovery> installableVersions) {
     public static final int SCHEMA_VERSION = 1;
+    /** Maximum accepted in-place versions below the advertised release. */
+    public static final int MAX_INSTALLABLE_VERSIONS = 128;
+
     public static final String CHANNEL_STABLE = "stable";
     public static final String CHANNEL_BETA = "beta";
     public static final String CHANNEL_NIGHTLY = "nightly";
 
     /** Maximum accepted build number; mirrors the JSON safe-integer bound. */
     public static final long MAX_BUILD_NUMBER = 9_007_199_254_740_991L;
+
+    /** Creates a discovery without intermediate in-place versions. */
+    public UpdateDiscovery(
+            final int schemaVersion, final String channel, final Status status, final Optional<Candidate> candidate) {
+        this(schemaVersion, channel, status, candidate, List.of());
+    }
 
     /** Returns whether {@code channel} is one of the supported product release channels. */
     public static boolean isSupportedChannel(final String channel) {
@@ -49,8 +65,43 @@ public record UpdateDiscovery(int schemaVersion, String channel, Status status, 
         }
         status = Objects.requireNonNull(status, "status");
         candidate = Objects.requireNonNull(candidate, "candidate");
+        installableVersions = List.copyOf(Objects.requireNonNull(installableVersions, "installableVersions"));
         if ((status == Status.READY) != candidate.isPresent()) {
             throw new IllegalArgumentException("only a ready document carries a release candidate");
+        }
+        if (installableVersions.size() > MAX_INSTALLABLE_VERSIONS) {
+            throw new IllegalArgumentException("too many installable versions");
+        }
+        if (!installableVersions.isEmpty()) {
+            if (status != Status.READY || candidate.isEmpty()) {
+                throw new IllegalArgumentException("only a ready document carries installable versions");
+            }
+            final Candidate release = candidate.orElseThrow();
+            if (release.incremental().isEmpty()) {
+                throw new IllegalArgumentException("installable versions require an incremental release candidate");
+            }
+            if (release.buildNumber().isEmpty()) {
+                throw new IllegalArgumentException("installable versions require a release build number");
+            }
+            final long latestBuild = release.buildNumber().getAsLong();
+            long previousBuild = Long.MAX_VALUE;
+            final Set<String> versions = new HashSet<>();
+            for (final UpdateIncrementalDiscovery value : installableVersions) {
+                Objects.requireNonNull(value, "installable version");
+                if (!channel.equals(value.channel())) {
+                    throw new IllegalArgumentException("installable version channel mismatch");
+                }
+                if (value.buildNumber() >= latestBuild) {
+                    throw new IllegalArgumentException("installable version is not older than the release");
+                }
+                if (value.buildNumber() >= previousBuild) {
+                    throw new IllegalArgumentException("installable versions must be strictly ordered");
+                }
+                if (!versions.add(value.version()) || value.version().equals(release.versionText())) {
+                    throw new IllegalArgumentException("duplicate installable version");
+                }
+                previousBuild = value.buildNumber();
+            }
         }
     }
 
@@ -106,7 +157,26 @@ public record UpdateDiscovery(int schemaVersion, String channel, Status status, 
                 }
             }
         });
+        if (!installableVersions.isEmpty()) {
+            final ArrayNode array = root.putArray("versions");
+            for (final UpdateIncrementalDiscovery value : installableVersions) {
+                final ObjectNode item = array.addObject();
+                item.put("version", value.version());
+                item.put("buildNumber", value.buildNumber());
+                item.put("sourceRevision", value.sourceRevision());
+                item.set("manifest", reference(mapper, value.manifest()));
+                item.set("envelope", reference(mapper, value.envelope()));
+                item.put("objectsSha256", value.objectsSha256());
+            }
+        }
         return root;
+    }
+
+    private static ObjectNode reference(final ObjectMapper mapper, final UpdateIncrementalDiscovery.Reference value) {
+        final ObjectNode node = mapper.createObjectNode();
+        node.put("bytes", value.bytes());
+        node.put("sha256", value.sha256());
+        return node;
     }
 
     String statusWireName() {

@@ -91,13 +91,14 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-framework-updates-window"));
     private final List<Registration> subscriptions = new ArrayList<>();
     private final JLabel version = new JLabel();
-    private final JLabel targetVersion = new JLabel("", JLabel.TRAILING);
     private final JLabel phase = new JLabel();
     private final JLabel elapsed = new JLabel();
     private final JEditorPane releaseNotes = new JEditorPane();
     private final JTextArea detail = new JTextArea();
     private final JProgressBar progress = new JProgressBar(0, 100);
     private final JComboBox<ChannelOption> channelSelector;
+    private final JComboBox<VersionChoice> versionSelector;
+    private final JPanel versionRow = new JPanel(new GridBagLayout());
     private final JButton cancel;
     private final JButton install;
     private final JButton check;
@@ -113,6 +114,8 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private boolean subscribed;
     private boolean closed;
     private boolean updatingChannelSelector;
+    private boolean updatingVersionSelector;
+    private String selectedVersion = "";
     private PlanState planState = PlanState.IDLE;
     private BatchState batchState = BatchState.IDLE;
     private long planGeneration;
@@ -134,6 +137,13 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private long completedPluginTotalBytes;
 
     record ChannelOption(String id, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    record VersionChoice(String version, String label) {
         @Override
         public String toString() {
             return label;
@@ -265,6 +275,8 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             new ChannelOption(CoreUpdateService.CHANNEL_BETA, text("updates.channel.beta"))
         });
         channelSelector.addActionListener(e -> onChannelSelected());
+        versionSelector = new JComboBox<>();
+        versionSelector.addActionListener(e -> onVersionSelected());
         cancel = new JButton(text("updates.install.cancel"));
         install = new JButton(text("updates.install.start"));
         check = new JButton(text("updates.check"));
@@ -362,10 +374,76 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         ++planGeneration;
         planState = PlanState.IDLE;
         plannedChannel = selected.id();
+        selectedVersion = "";
         notesCache.clear();
         persistentDetailMessage = "";
         discovery.checkManual().whenComplete((result, failure) -> CoreDialogs.onEdt(this::render));
         render();
+    }
+
+    private void onVersionSelected() {
+        if (updatingVersionSelector || closed) return;
+        final Object selected = versionSelector.getSelectedItem();
+        if (!(selected instanceof VersionChoice choice) || choice.version().equals(selectedVersion)) return;
+        if (batchState == BatchState.COMMITTING
+                || pluginQueued
+                || updates.snapshot().phase() == CoreFrameworkUpdates.Phase.APPLY_PENDING) {
+            syncVersionSelector(discovery.installableVersions());
+            return;
+        }
+        invalidateBatch();
+        selectedVersion = choice.version();
+        ++planGeneration;
+        planState = PlanState.IDLE;
+        plannedVersion = "";
+        plannedChannel = "";
+        notesCache.clear();
+        frameworkNotesCache.clear();
+        persistentDetailMessage = "";
+        updates.reset();
+        render();
+    }
+
+    /** Rebuilds the version choices without discarding an explicit selection that is still offered. */
+    private void syncVersionSelector(final List<CoreUpdateService.VersionOption> options) {
+        updatingVersionSelector = true;
+        try {
+            boolean changed = options.size() != versionSelector.getItemCount();
+            if (!changed) {
+                for (int i = 0; i < options.size(); i++) {
+                    if (!options.get(i)
+                            .version()
+                            .equals(versionSelector.getItemAt(i).version())) {
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            if (changed) {
+                versionSelector.removeAllItems();
+                for (int i = 0; i < options.size(); i++) {
+                    final String versionText = options.get(i).version();
+                    final String label = i == 0 && options.size() > 1
+                            ? versionText + " (" + text("updates.version.latest") + ")"
+                            : versionText;
+                    versionSelector.addItem(new VersionChoice(versionText, label));
+                }
+            }
+            final String desired = options.stream()
+                    .map(CoreUpdateService.VersionOption::version)
+                    .filter(selectedVersion::equals)
+                    .findFirst()
+                    .orElseGet(() -> options.isEmpty() ? "" : options.get(0).version());
+            selectedVersion = desired;
+            for (int i = 0; i < options.size(); i++) {
+                if (options.get(i).version().equals(desired)) {
+                    versionSelector.setSelectedIndex(i);
+                    break;
+                }
+            }
+        } finally {
+            updatingVersionSelector = false;
+        }
     }
 
     private void syncChannelSelector(final String channelId) {
@@ -403,17 +481,29 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 channelSelectorConstraints.anchor = GridBagConstraints.LINE_START;
                 channelSelectorConstraints.weightx = 1;
                 channelRow.add(channelSelector, channelSelectorConstraints);
-                final JPanel versions = new JPanel(new java.awt.GridLayout(1, 3, 8, 0));
-                versions.add(version);
-                versions.add(new JLabel("→", JLabel.CENTER));
-                versions.add(targetVersion);
+                final var versionLabelConstraints = new GridBagConstraints();
+                versionLabelConstraints.anchor = GridBagConstraints.LINE_START;
+                versionLabelConstraints.insets = new java.awt.Insets(0, 0, 0, 8);
+                versionRow.add(new JLabel(text("updates.version.label")), versionLabelConstraints);
+                final var currentVersionConstraints = new GridBagConstraints();
+                currentVersionConstraints.anchor = GridBagConstraints.LINE_START;
+                versionRow.add(version, currentVersionConstraints);
+                final var arrowConstraints = new GridBagConstraints();
+                arrowConstraints.anchor = GridBagConstraints.LINE_START;
+                arrowConstraints.insets = new java.awt.Insets(0, 6, 0, 6);
+                versionRow.add(new JLabel("→"), arrowConstraints);
+                final var versionSelectorConstraints = new GridBagConstraints();
+                versionSelectorConstraints.anchor = GridBagConstraints.LINE_START;
+                versionSelectorConstraints.weightx = 1;
+                versionRow.add(versionSelector, versionSelectorConstraints);
                 final JPanel heading = new JPanel(new java.awt.GridBagLayout());
                 final var headingRow = new java.awt.GridBagConstraints();
                 headingRow.gridwidth = java.awt.GridBagConstraints.REMAINDER;
                 headingRow.weightx = 1;
                 headingRow.fill = java.awt.GridBagConstraints.HORIZONTAL;
                 headingRow.insets = new java.awt.Insets(0, 0, 4, 0);
-                for (var component : List.of(channelRow, versions, phase, progress)) heading.add(component, headingRow);
+                for (var component : List.of(channelRow, versionRow, phase, progress))
+                    heading.add(component, headingRow);
                 content.add(heading, BorderLayout.NORTH);
                 final JPanel center = new JPanel(new BorderLayout(8, 8));
                 center.add(split, BorderLayout.CENTER);
@@ -441,11 +531,20 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         syncChannelSelector(activeChannel);
         final boolean committing = batchState == BatchState.COMMITTING;
         final boolean queued = pluginQueued || state.phase() == CoreFrameworkUpdates.Phase.APPLY_PENDING;
-        final boolean frameworkAvailable = offered.status() == CoreUpdateService.Status.UPDATE_AVAILABLE
+        final boolean busy = batchState == BatchState.DOWNLOADING;
+        final boolean updateOffered = offered.status() == CoreUpdateService.Status.UPDATE_AVAILABLE
                 && state.phase() != CoreFrameworkUpdates.Phase.UNAVAILABLE;
-        pluginTableModel.setFrameworkVersion(
-                frameworkAvailable ? offered.availableVersion().orElse("") : "");
-        final String target = frameworkAvailable ? offered.availableVersion().orElseThrow() : currentApiVersion();
+        final boolean checking = offered.status() == CoreUpdateService.Status.CHECKING;
+        final List<CoreUpdateService.VersionOption> updateVersions =
+                updateOffered ? discovery.installableVersions() : List.of();
+        if (!checking) syncVersionSelector(updateVersions);
+        final boolean frameworkAvailable = !checking && !updateVersions.isEmpty();
+        version.setText(offered.localVersion());
+        version.setToolTipText(offered.localVersion());
+        versionRow.setVisible(frameworkAvailable);
+        versionSelector.setEnabled(!busy && !committing && !queued && discovery.available());
+        pluginTableModel.setFrameworkVersion(frameworkAvailable ? selectedVersion : "");
+        final String target = frameworkAvailable ? selectedVersion : currentApiVersion();
         if (!committing
                 && !queued
                 && offered.status() != CoreUpdateService.Status.CHECKING
@@ -459,15 +558,8 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 startPlanning(target);
             }
         }
-        final boolean busy = batchState == BatchState.DOWNLOADING;
         final boolean planned = planState == PlanState.PLANNED;
         channelSelector.setEnabled(!busy && !committing && !queued && discovery.available());
-        final String displayTarget = queued || state.phase() == CoreFrameworkUpdates.Phase.STAGED
-                ? state.version()
-                : offered.availableVersion().orElse("");
-        version.setText(offered.localVersion());
-        version.setToolTipText(offered.localVersion());
-        targetVersion.setText(displayTarget.isEmpty() ? "—" : displayTarget);
         final String phaseName = queued
                 ? "apply_pending"
                 : committing
@@ -608,8 +700,11 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
 
     private void renderFrameworkNotes(final long generation) {
         final CoreUpdateService.Snapshot snap = discovery.snapshot();
-        final String fallback = snap.notesFor(i18n.locale());
-        final Optional<String> target = snap.availableVersion();
+        final Optional<String> latest = snap.availableVersion();
+        final Optional<String> target = selectedVersion.isBlank() ? latest : Optional.of(selectedVersion);
+        final String fallback = target.filter(value -> latest.map(value::equals).orElse(false))
+                .map(value -> snap.notesFor(i18n.locale()))
+                .orElse("");
         final String current = snap.localVersion();
         if (target.isEmpty() || current == null || current.isBlank() || current.equals(target.orElseThrow())) {
             showNotes(fallback);
@@ -707,7 +802,8 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             try {
                 acquireLease(job);
                 if (job.control.isCancelled()) throw new java.util.concurrent.CancellationException();
-                final var framework = job.framework ? updates.download().toCompletableFuture() : null;
+                final var framework =
+                        job.framework ? updates.download(job.version).toCompletableFuture() : null;
                 if (coordinatedService != null) {
                     final var result = coordinatedService.downloadAndPrepare(
                             rows, Optional.of(FrameworkBuildInfo.parseApiVersion(job.version)), job.control, value -> {
@@ -922,6 +1018,14 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
 
     JComboBox<ChannelOption> channelSelector() {
         return channelSelector;
+    }
+
+    JComboBox<VersionChoice> versionSelector() {
+        return versionSelector;
+    }
+
+    JPanel versionRow() {
+        return versionRow;
     }
 
     JTable pluginTable() {

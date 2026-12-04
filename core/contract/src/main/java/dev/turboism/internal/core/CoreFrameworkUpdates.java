@@ -78,6 +78,27 @@ public interface CoreFrameworkUpdates extends AutoCloseable {
      */
     CompletionStage<Snapshot> download();
 
+    /**
+     * Downloads one offered version instead of the channel's latest release.
+     *
+     * <p>Implementations that cannot target a specific version keep the latest behavior.</p>
+     *
+     * @param version offered version text, or an empty string for the latest release
+     * @return completion with the resulting phase; downloading does not schedule installation
+     */
+    default CompletionStage<Snapshot> download(final String version) {
+        Objects.requireNonNull(version, "version");
+        return download();
+    }
+
+    /**
+     * Discards an uncommitted download or staged update so another target can be prepared.
+     *
+     * <p>A scheduled next-launch installation is never cancelled. Implementations without
+     * staging keep this as a no-op.</p>
+     */
+    default void reset() {}
+
     /** Requests cancellation of an active download without closing Cubism or changing installed files. */
     void cancel();
     /** Schedules application after a user-controlled exit. Must never close Cubism or discard unsaved work. */

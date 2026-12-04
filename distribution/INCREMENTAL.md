@@ -262,6 +262,10 @@ authenticated delivery path:
 4. `/v1/releases/<channel>.json` gains `release.incremental` only when an admitted,
    unwithdrawn record has the same version, channel, buildNumber and sourceRevision as the
    release. Any authority failure silently returns the plain full-installer document.
+   The same response gains `versions` only in that case. The list contains older admitted,
+   unwithdrawn releases of the channel, newest first and capped at 128, so a user can choose
+   any intermediate in-place update. The latest choice remains `release.incremental`.
+   Withdrawn or newer-than-advertised records never appear.
 5. `publish-framework.mjs` finishes with a public preflight (redirect-free, byte-exact, Range).
    Note that this design relies on post-admission failure rollback compensation: an admission-to-preflight
    window exists where the release has committed in the authority before preflight finishes. If public

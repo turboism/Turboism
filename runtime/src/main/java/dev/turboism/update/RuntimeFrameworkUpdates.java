@@ -19,7 +19,7 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
 
     @FunctionalInterface
     interface Admission {
-        PreparedDownload prepare() throws Exception;
+        PreparedDownload prepare(String version) throws Exception;
     }
 
     private final FrameworkUpdateCoordinator coordinator;
@@ -42,11 +42,11 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
             final FrameworkUpdateDownloader downloader,
             final FrameworkUpdateCoordinator coordinator,
             final Executor io) {
-        this(coordinator, io, () -> {
-            final var request = discovery.incrementalRequest(receipt);
+        this(coordinator, io, version -> {
+            final var request = discovery.incrementalRequest(receipt, version);
             return () -> request.downloadWith(coordinator, downloader);
         });
-        capability = () -> discovery.incrementalCandidate().isPresent();
+        capability = () -> !discovery.installableVersions().isEmpty();
         final AtomicReference<String> observedChannel = new AtomicReference<>(discovery.updateChannel());
         discoverySubscription = discovery.subscribe(s -> {
             final String activeChannel = discovery.updateChannel();
@@ -138,6 +138,12 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
 
     @Override
     public CompletableFuture<Snapshot> download() {
+        return download("");
+    }
+
+    @Override
+    public CompletableFuture<Snapshot> download(final String version) {
+        final String requested = version == null ? "" : version.strip();
         final long token;
         final CompletableFuture<Snapshot> result;
         synchronized (gate) {
@@ -157,7 +163,7 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
             io.execute(() -> {
                 try {
                     // May hash the complete installed payload. Never hold gate while doing that IO.
-                    final PreparedDownload prepared = admission.prepare();
+                    final PreparedDownload prepared = admission.prepare(requested);
                     final CompletableFuture<FrameworkUpdateCoordinator.Status> transfer;
                     synchronized (gate) {
                         if (closed || token != generation) {
@@ -175,6 +181,21 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
             finish(token, result, rejected);
         }
         return result;
+    }
+
+    @Override
+    public void reset() {
+        final CompletableFuture<Snapshot> abandoned;
+        synchronized (gate) {
+            if (closed || state.phase() == Phase.APPLY_PENDING) return;
+            ++generation;
+            abandoned = pending;
+            pending = null;
+            if (state.phase() == Phase.DOWNLOADING) coordinator.cancel();
+            coordinator.reset();
+            publish(new Snapshot(Phase.IDLE, "", 0, 0, ""));
+        }
+        if (abandoned != null && !abandoned.isDone()) abandoned.complete(state);
     }
 
     private void finish(final long token, final CompletableFuture<Snapshot> result, final Throwable failure) {
