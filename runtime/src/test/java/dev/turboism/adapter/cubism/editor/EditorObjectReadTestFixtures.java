@@ -381,6 +381,7 @@ public final class EditorObjectReadTestFixtures {
         boolean visible = true;
         boolean locked;
         int idReads;
+        int updatedFlagCalls;
 
         ObjectSource(final String id, final String localName, final Failures failures) {
             this.id = new Id(id);
@@ -441,6 +442,10 @@ public final class EditorObjectReadTestFixtures {
             return handler;
         }
 
+        public void setUpdatedFlag() {
+            updatedFlagCalls++;
+        }
+
         public KeyformGrid keyformGrid() {
             return keyformGrid;
         }
@@ -453,6 +458,7 @@ public final class EditorObjectReadTestFixtures {
     public static class Form {
         float opacity;
         final Id guid = new Id("form-guid");
+        int updatedCalls;
 
         Form(final float opacity) {
             this.opacity = opacity;
@@ -464,6 +470,10 @@ public final class EditorObjectReadTestFixtures {
 
         public void setOpacity(final float value) {
             opacity = value;
+        }
+
+        public void setUpdated() {
+            updatedCalls++;
         }
 
         public int drawOrder() {

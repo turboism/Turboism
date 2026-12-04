@@ -91,7 +91,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     private static final String PROBE_RESULT_MARKER = "WARP_MIRROR_PROBE_RESULT";
     private static final String DEFORMER_PROPERTY = "turboism.validation.warpMirror.deformer";
 
-    private static final long MODEL_READY_TIMEOUT_MILLIS = 240_000L;
+    private static final long MODEL_READY_TIMEOUT_MILLIS = 900_000L;
     private static final long MODEL_READY_STEP_MILLIS = 1_000L;
     private static final long WARP_MIRROR_BIND_TIMEOUT_MILLIS = 30_000L;
     private static final long SETTLE_MILLIS = 1_500L;

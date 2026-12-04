@@ -275,6 +275,10 @@ class EditorObjectReadAccessTest {
         assertArrayEquals(beforeWarp, child.calculated.positions());
         assertArrayEquals(beforeMesh, mesh.calculated.positions());
         assertArrayEquals(beforeMeshKeyform, mesh.form.positions());
+        assertTrue(rootForm.updatedCalls > 0);
+        assertTrue(childForm.updatedCalls > 0);
+        assertTrue(rootSource.updatedFlagCalls > 0);
+        assertTrue(childSource.updatedFlagCalls > 0);
         assertEquals(2, fixture.document.editMode.edits.get(0).undoAddCount);
     }
 
@@ -367,6 +371,9 @@ class EditorObjectReadAccessTest {
                 Handler.class,
                 "undo",
                 "(Ljava/lang/String;)" + type(Undo.class)));
+        aliases.add(method("cubism.editor-model.form.set-updated", Form.class, "setUpdated", "()V"));
+        aliases.add(method(
+                "cubism.editor-model.deformer-source.set-updated-flag", ObjectSource.class, "setUpdatedFlag", "()V"));
         aliases.add(new StaticSelector(
                 "cubism.editor-model.copy-helper.copy",
                 "cubism.editor-model.copy-helper.copy",

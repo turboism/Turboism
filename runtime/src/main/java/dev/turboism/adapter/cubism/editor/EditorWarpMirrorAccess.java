@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
+import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
 import dev.turboism.adapter.cubism.warp.WarpMirrorPairing;
 import dev.turboism.adapter.cubism.warp.WarpMirrorRuntimeService;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -70,6 +71,12 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
     private static final String INTERPOLATED_FORM = "cubism.editor-model.parameter-controllable.interpolated-form";
     private static final String LOCAL_TO_CANVAS = "cubism.editor-model.deformer.transform-local-to-canvas";
     private static final String CANVAS_TO_LOCAL = "cubism.editor-model.deformer.transform-canvas-to-local";
+    /** Native keyform edit notification; no host cache refreshes a written Form without it. */
+    private static final String FORM_SET_UPDATED = "cubism.editor-model.form.set-updated";
+    /** Native deformer source edit notification used by Warp and Rotation keyform writes. */
+    private static final String DEFORMER_SOURCE_SET_UPDATED_FLAG =
+            "cubism.editor-model.deformer-source.set-updated-flag";
+
     private static final String LABEL = "Turboism: Warp Mirror";
     private static final System.Logger LOGGER = System.getLogger(EditorWarpMirrorAccess.class.getName());
 
@@ -335,11 +342,15 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
             final MutationState state) {
         try {
             writePositions(before.rootForm(), proposed);
+            markFormUpdated(before.rootForm());
+            markSourceUpdated(before.root().kind(), before.root().source());
             updateInstances(before.binding().source());
             for (PreparedCompensation compensation : compensations) {
                 final DirectCompensation direct = compensation.direct();
                 final FormState solved = solveCompensation(before, compensation);
                 solved.write(resolver, direct.selectedForm());
+                markFormUpdated(direct.selectedForm());
+                markSourceUpdated(direct.object().kind(), direct.object().source());
                 final FormState actual =
                         FormState.read(resolver, direct.object().kind(), direct.selectedForm());
                 if (!solved.same(actual)) {
@@ -502,8 +513,12 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
 
     private void restore(final Capture before) {
         writePositions(before.rootForm(), before.rootOriginalPositions());
+        markFormUpdated(before.rootForm());
+        markSourceUpdated(before.root().kind(), before.root().source());
         for (DirectCompensation child : before.directCompensations()) {
             child.originalSelectedState().write(resolver, child.selectedForm());
+            markFormUpdated(child.selectedForm());
+            markSourceUpdated(child.object().kind(), child.object().source());
         }
         updateInstances(before.binding().source());
     }
@@ -687,6 +702,8 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
             final DirectCompensation direct = compensation.direct();
             final FormState solved = solveCompensation(before, compensation);
             solved.write(resolver, direct.selectedForm());
+            markFormUpdated(direct.selectedForm());
+            markSourceUpdated(direct.object().kind(), direct.object().source());
             final FormState actual = FormState.read(resolver, direct.object().kind(), direct.selectedForm());
             if (!solved.same(actual)) {
                 throw new IllegalStateException("live descendant Form readback mismatch: expected="
@@ -936,11 +953,38 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
         resolver.invoke("cubism.editor-model.warp-form.set-positions", form, positions.clone());
     }
 
+    /**
+     * Publishes one keyform write to the host form edit version.
+     * Native point editing calls this for every positions write; version-keyed
+     * interpolation, glue, and affecter caches keep pre-write geometry without it.
+     */
+    private void markFormUpdated(final Object form) {
+        resolver.invoke(FORM_SET_UPDATED, form);
+    }
+
+    /**
+     * Publishes one deformer keyform write to the deformer source update version.
+     * ArtMesh sources do not carry this counter; their native edit path only marks
+     * the form itself.
+     */
+    private void markSourceUpdated(final String kind, final Object source) {
+        if (!kind.equals(ART_MESH)) {
+            resolver.invoke(DEFORMER_SOURCE_SET_UPDATED_FLAG, source);
+        }
+    }
+
     private boolean samePositions(final Object form, final float[] expected) {
         return sameBits(positions(form, "WARP"), expected);
     }
 
+    /**
+     * Requests a native model-instance refresh that cannot be coalesced away.
+     * The mirror writes several keyforms inside one edit group; the duplicate-token
+     * coalescer would otherwise drop every update after the first and hide the
+     * descendant compensation from the residual check.
+     */
     private void updateInstances(final Object source) {
+        ModelInstanceCoalesceBridge.invalidateCurrentThread();
         resolver.invoke("cubism.editor-model.model-source.update-instances", source);
     }
 

@@ -51143,6 +51143,82 @@
           "id": "cubism.mapping.v5_3_02.editor_history_semantic.class.selection_class"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.form.set-updated",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACForm",
+        "memberName": "setUpdated",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.form_set_updated"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.form_set_updated"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.form_set_updated"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.deformer-source.set-updated-flag",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+        "memberName": "setUpdatedFlag",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.deformer_source_set_updated_flag"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.deformer_source_set_updated_flag"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.deformer_source_set_updated_flag"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -52250,7 +52326,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -53359,7 +53437,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -54469,7 +54549,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -55581,7 +55663,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -56723,7 +56807,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -57872,7 +57958,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -59026,7 +59114,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -60180,7 +60270,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -61361,7 +61453,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -62551,7 +62645,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -63741,7 +63837,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -64931,7 +65029,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     },
     {
@@ -66124,7 +66224,9 @@
         1269,
         1270,
         1271,
-        1272
+        1272,
+        1273,
+        1274
       ]
     }
   ],
