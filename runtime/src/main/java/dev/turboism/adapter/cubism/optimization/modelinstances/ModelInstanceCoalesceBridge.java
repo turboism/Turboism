@@ -54,6 +54,10 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
 
     private static volatile boolean configuredDefault = true;
 
+    /** Installed bridge whose thread-local tokens explicit writers may invalidate. */
+    private static final java.util.concurrent.atomic.AtomicReference<ModelInstanceCoalesceBridge> ACTIVE =
+            new java.util.concurrent.atomic.AtomicReference<>();
+
     private final Host host;
     private final Consumer<Runnable> eventScheduler;
     private final AtomicBoolean active = new AtomicBoolean();
@@ -125,6 +129,7 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
                 properties.put(STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
+                ACTIVE.set(this);
             } catch (RuntimeException | Error failure) {
                 removeSlots(properties);
                 throw failure;
@@ -278,9 +283,25 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
                 "failures", failures.sum());
     }
 
+    /**
+     * Invalidates the calling thread's coalescing tokens after an explicit model mutation.
+     *
+     * <p>A writer that changes stored geometry without changing the native edit group or
+     * undo count is invisible to the duplicate token. The next update must still run, so
+     * such writers clear the token before requesting evaluation. The call is a no-op when
+     * coalescing is not installed.</p>
+     */
+    public static void invalidateCurrentThread() {
+        final ModelInstanceCoalesceBridge bridge = ACTIVE.get();
+        if (bridge != null) {
+            bridge.invalidate();
+        }
+    }
+
     /** Clears all owned slots; outstanding callbacks immediately fall back to native. */
     @Override
     public synchronized void close() {
+        ACTIVE.compareAndSet(this, null);
         closed = true;
         active.set(false);
         states.remove();

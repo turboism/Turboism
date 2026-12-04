@@ -95,6 +95,18 @@ class ModelInstanceCoalesceBridgeTest {
     }
 
     @Test
+    void explicitMutationInvalidatesTheDuplicateToken() {
+        begin(3);
+        assertFalse(bridge.beforeUpdate(source));
+        bridge.afterUpdate(source);
+        assertTrue(bridge.beforeUpdate(source), "same group and edit count is an exact repeat");
+
+        ModelInstanceCoalesceBridge.invalidateCurrentThread();
+
+        assertFalse(bridge.beforeUpdate(source), "an explicit mutation must force the next update to run");
+    }
+
+    @Test
     void committedGroupSuppressesThePostEndDuplicate() {
         final Undo undo = begin(5);
         assertFalse(bridge.beforeUpdate(source));

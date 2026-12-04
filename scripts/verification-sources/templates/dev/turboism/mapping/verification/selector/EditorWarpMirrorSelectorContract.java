@@ -18,8 +18,9 @@ public final class EditorWarpMirrorSelectorContract {
     /**
      * Mirror-specific selectors beyond the shared object read/write contracts:
      * evaluated descendant capture, native Warp-grid transforms, canvas/local
-     * conversions, stored-keyform membership, detached Form copies, and the
-     * native keyform-edit Undo admission used inside the authoring transaction.
+     * conversions, stored-keyform membership, detached Form copies, native
+     * Form/deformer-source edit notifications, and the native keyform-edit Undo
+     * admission used inside the authoring transaction.
      */
     private static final Set<String> MIRROR_ALIASES = Set.of(
         "cubism.editor-model.parameter-controllable.calculated-form",
@@ -31,6 +32,8 @@ public final class EditorWarpMirrorSelectorContract {
         "cubism.editor-model.warp-source.keyforms",
         "cubism.editor-model.rotation-source.keyforms",
         "cubism.editor-model.copy-helper.copy",
+        "cubism.editor-model.form.set-updated",
+        "cubism.editor-model.deformer-source.set-updated-flag",
         "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit"
     );
 
