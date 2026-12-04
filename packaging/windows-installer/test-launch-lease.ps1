@@ -551,6 +551,9 @@ public static class SyntheticLeaseHost {
                     '-Djava.locale.providers=CLDR,SPI',
                     '-XX:+UseZGC',
                     '-XX:ZUncommitDelay=60',
+                    # The saved edge-index setting defaults to on, so premain ownership
+                    # is claimed by default; #278 dropped this token by accident.
+                    '-XX:+DisableAttachMechanism',
                     '-Dturboism.optimization.reinitPairElision=false',
                     'com.live2d.cubism.CECubismEditorApp',
                     (Join-Path $chainRoot 'chain probe')
