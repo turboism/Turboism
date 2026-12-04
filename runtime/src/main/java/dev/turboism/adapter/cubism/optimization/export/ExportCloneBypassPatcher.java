@@ -14,6 +14,13 @@ import org.objectweb.asm.Type;
 /**
  * Patches export-cloner scope boundaries, image and primitive-array token transfer, throwaway
  * export Undo elision, fast {@code forceCopy}, fast PNG encode, and clean atlas state propagation.
+ *
+ * <p>The export clone also takes a fast path here. The host clones a model for export by writing it to
+ * an XML document and reading it back, and that round trip costs far more than the copy the host
+ * performs for its own in-memory edits. The patched clone method therefore asks
+ * {@link ExportDeepCopySupport} for a copy-engine clone first and returns it, and it keeps the
+ * untouched host serialization clone as the fallback for every model the copy engine cannot
+ * deliver.</p>
  */
 final class ExportCloneBypassPatcher {
 
@@ -57,11 +64,11 @@ final class ExportCloneBypassPatcher {
     private static final String EXPORTER_PKG_PREFIX = "com/live2d/cubism/doc/model/exporter/";
     private static final String MODEL_SOURCE_NAME = "com/live2d/cubism/doc/model/CModelSource";
     private static final String CLONER_METHOD = "a";
-    private static final String CLONER_DESC = "("
-            + typeDescriptor(MODEL_SOURCE_NAME)
-            + typeDescriptor(owner(PROGRESS_OWNER_ID))
-            + ")"
-            + typeDescriptor(MODEL_SOURCE_NAME);
+    private static final String PROGRESS_INTERNAL = owner(PROGRESS_OWNER_ID);
+    private static final String CLONER_DESC = "(" + typeDescriptor(MODEL_SOURCE_NAME)
+            + typeDescriptor(PROGRESS_INTERNAL) + ")" + typeDescriptor(MODEL_SOURCE_NAME);
+    private static final String PROGRESS_SETTER_NAME = "b";
+    private static final String PROGRESS_SETTER_DESC = "(Z)V";
     private static final String ORIGIN_REPARENT_METHOD = "a";
     private static final String ORIGIN_REPARENT_DESC =
             "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/exporter/CMocExportSetting;)V";
@@ -128,7 +135,9 @@ final class ExportCloneBypassPatcher {
     private static final String SCOPE_HELPER = Type.getInternalName(RuntimeExportScope.class);
     private static final String PNG_EXPORTER_HELPER = Type.getInternalName(FastPngExporter.class);
     private static final String PNG_ENCODER_HELPER = Type.getInternalName(FastPngEncoder.class);
-    private static final String EXT_INTERP_OWNER = "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/l";
+    private static final String DEEP_COPY_HELPER = Type.getInternalName(ExportDeepCopySupport.class);
+    private static final String DEEP_COPY_TRY_NAME = "tryDeepCopyClone";
+    private static final String DEEP_COPY_TRY_DESC = "(Ljava/lang/Object;Ljava/lang/Object;I)Ljava/lang/Object;";
     private static final String ROOT_DEFORMER_ANCHOR = "__root_deformer_for_model_export__";
     private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
     private static final int CLONER_PARAM_SLOTS = 3;
@@ -672,7 +681,7 @@ final class ExportCloneBypassPatcher {
         final ClassReader reader = new ClassReader(classBytes);
         final ClonerScan scan = new ClonerScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (!scan.matches()) {
+        if (!scan.hookFastClone() && !scan.scopeOriginReparent()) {
             return null;
         }
         final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
@@ -686,11 +695,10 @@ final class ExportCloneBypassPatcher {
                             final String sig,
                             final String[] ex) {
                         final MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
-                        if (CLONER_METHOD.equals(name) && CLONER_DESC.equals(desc)) {
-                            return new ClonerMethodVisitor(
-                                    mv, internalName, scan.copyLocalVar, scan.confirmedExtInterpCallOrdinal);
+                        if (scan.hookFastClone() && CLONER_METHOD.equals(name) && CLONER_DESC.equals(desc)) {
+                            return new ClonerMethodVisitor(mv, scan.progressSetterOrdinal);
                         }
-                        if (scan.hasOriginReparentMethod
+                        if (scan.scopeOriginReparent()
                                 && ORIGIN_REPARENT_METHOD.equals(name)
                                 && ORIGIN_REPARENT_DESC.equals(desc)) {
                             return new ThrowawayEditScopeMethodVisitor(mv);
@@ -811,17 +819,27 @@ final class ExportCloneBypassPatcher {
         private boolean hasAnchorString;
         private boolean hasCloneMethod;
         private boolean hasOriginReparentMethod;
-        private boolean alreadyScoped;
+        private boolean cloneAlreadyPatched;
+        private boolean originAlreadyScoped;
         private boolean overwritesParams;
-        private int copyLocalVar = -1;
-        private int confirmedExtInterpCallOrdinal = -1;
+        private int progressSetterOrdinal = -1;
 
         ClonerScan() {
             super(ASM9);
         }
 
-        boolean matches() {
-            return hasAnchorString && hasCloneMethod && !alreadyScoped && !overwritesParams;
+        /** @return {@code true} when the clone method can take the host copy-engine fast path */
+        boolean hookFastClone() {
+            return hasAnchorString
+                    && hasCloneMethod
+                    && !cloneAlreadyPatched
+                    && !overwritesParams
+                    && progressSetterOrdinal >= 0;
+        }
+
+        /** @return {@code true} when the origin re-parent method still needs its throwaway scope */
+        boolean scopeOriginReparent() {
+            return hasOriginReparentMethod && !originAlreadyScoped;
         }
 
         @Override
@@ -837,37 +855,20 @@ final class ExportCloneBypassPatcher {
                 hasOriginReparentMethod = true;
             }
             return new MethodVisitor(ASM9) {
-                private boolean prevCheckcastModelSource;
                 private int methodCallOrdinal;
-                private int pendingExtInterpCall = -1;
 
                 @Override
                 public void visitLdcInsn(final Object value) {
                     if (ROOT_DEFORMER_ANCHOR.equals(value)) {
                         hasAnchorString = true;
                     }
-                    prevCheckcastModelSource = false;
-                    pendingExtInterpCall = -1;
-                }
-
-                @Override
-                public void visitTypeInsn(final int opcode, final String type) {
-                    prevCheckcastModelSource = opcode == CHECKCAST && MODEL_SOURCE_INTERNAL.equals(type);
-                    pendingExtInterpCall = -1;
                 }
 
                 @Override
                 public void visitVarInsn(final int opcode, final int var) {
-                    if (isCloneTarget) {
-                        if (var < CLONER_PARAM_SLOTS && opcode >= ISTORE && opcode <= ASTORE) {
-                            overwritesParams = true;
-                        }
-                        if (prevCheckcastModelSource && opcode == ASTORE) {
-                            copyLocalVar = var;
-                        }
+                    if (isCloneTarget && var < CLONER_PARAM_SLOTS && opcode >= ISTORE && opcode <= ASTORE) {
+                        overwritesParams = true;
                     }
-                    prevCheckcastModelSource = false;
-                    pendingExtInterpCall = -1;
                 }
 
                 @Override
@@ -878,79 +879,42 @@ final class ExportCloneBypassPatcher {
                         final String mDesc,
                         final boolean itf) {
                     if (isOriginReparentTarget && SCOPE_HELPER.equals(owner)) {
-                        alreadyScoped = true;
+                        originAlreadyScoped = true;
                     }
                     if (isCloneTarget) {
-                        if (SCOPE_HELPER.equals(owner)) {
-                            alreadyScoped = true;
+                        if (SCOPE_HELPER.equals(owner)
+                                || (DEEP_COPY_HELPER.equals(owner) && DEEP_COPY_TRY_NAME.equals(mName))) {
+                            cloneAlreadyPatched = true;
                         }
                         final int currentOrdinal = methodCallOrdinal++;
-                        if (EXT_INTERP_OWNER.equals(owner)
-                                && "a".equals(mName)
-                                && "()Z".equals(mDesc)
-                                && copyLocalVar >= 0) {
-                            pendingExtInterpCall = currentOrdinal;
-                        } else {
-                            pendingExtInterpCall = -1;
+                        if (progressSetterOrdinal < 0
+                                && opcode == INVOKEVIRTUAL
+                                && PROGRESS_INTERNAL.equals(owner)
+                                && PROGRESS_SETTER_NAME.equals(mName)
+                                && PROGRESS_SETTER_DESC.equals(mDesc)) {
+                            progressSetterOrdinal = currentOrdinal;
                         }
                     }
-                    prevCheckcastModelSource = false;
-                }
-
-                @Override
-                public void visitJumpInsn(final int opcode, final Label label) {
-                    if (isCloneTarget
-                            && pendingExtInterpCall >= 0
-                            && opcode == IFEQ
-                            && confirmedExtInterpCallOrdinal < 0) {
-                        confirmedExtInterpCallOrdinal = pendingExtInterpCall;
-                    }
-                    prevCheckcastModelSource = false;
-                    pendingExtInterpCall = -1;
-                }
-
-                @Override
-                public void visitInsn(final int opcode) {
-                    prevCheckcastModelSource = false;
-                    pendingExtInterpCall = -1;
-                }
-
-                @Override
-                public void visitIntInsn(final int opcode, final int operand) {
-                    prevCheckcastModelSource = false;
-                    pendingExtInterpCall = -1;
-                }
-
-                @Override
-                public void visitFieldInsn(
-                        final int opcode, final String owner, final String fName, final String fDesc) {
-                    prevCheckcastModelSource = false;
-                    pendingExtInterpCall = -1;
                 }
             };
         }
     }
 
+    /**
+     * Tries the host copy engine before the host serialization clone, and scopes the whole method in
+     * the export clone scope with exit-on-throw coverage.
+     */
     private static final class ClonerMethodVisitor extends MethodVisitor {
-        private final String ownerInternal;
-        private final int copyLocalVar;
-        private final int targetExtInterpOrdinal;
+        private final int progressSetterOrdinal;
         private final Label tryStart = new Label();
         private final Label tryEnd = new Label();
         private final Label catchHandler = new Label();
         private int methodCallOrdinal;
-        private boolean waitingForTargetIfeq;
         private boolean codeVisited;
 
-        ClonerMethodVisitor(
-                final MethodVisitor delegate,
-                final String ownerInternal,
-                final int copyLocalVar,
-                final int targetExtInterpOrdinal) {
+        ClonerMethodVisitor(final MethodVisitor delegate, final int progressSetterOrdinal) {
             super(ASM9, delegate);
-            this.ownerInternal = ownerInternal;
-            this.copyLocalVar = copyLocalVar;
-            this.targetExtInterpOrdinal = targetExtInterpOrdinal;
+            this.progressSetterOrdinal = progressSetterOrdinal;
         }
 
         @Override
@@ -967,46 +931,41 @@ final class ExportCloneBypassPatcher {
                 final int opcode, final String owner, final String name, final String desc, final boolean itf) {
             super.visitMethodInsn(opcode, owner, name, desc, itf);
             final int current = methodCallOrdinal++;
-            waitingForTargetIfeq = targetExtInterpOrdinal >= 0 && current == targetExtInterpOrdinal;
+            if (current == progressSetterOrdinal) {
+                emitFastClone();
+            }
         }
 
-        @Override
-        public void visitJumpInsn(final int opcode, final Label label) {
-            super.visitJumpInsn(opcode, label);
-            if (waitingForTargetIfeq && opcode == IFEQ && copyLocalVar >= 0) {
-                super.visitVarInsn(ALOAD, copyLocalVar);
-                super.visitMethodInsn(
-                        INVOKESTATIC, SCOPE_HELPER, "needsExtendedInterpolationPass", "(Ljava/lang/Object;)Z", false);
-                super.visitJumpInsn(IFEQ, label);
-            }
-            waitingForTargetIfeq = false;
+        /**
+         * Returns the host copy-engine clone when the copy engine delivered a verified one, and
+         * otherwise falls through to the host serialization clone with unchanged state.
+         */
+        private void emitFastClone() {
+            final Label fallback = new Label();
+            super.visitVarInsn(ALOAD, 1);
+            super.visitVarInsn(ALOAD, 2);
+            super.visitVarInsn(ILOAD, 3);
+            super.visitMethodInsn(INVOKESTATIC, DEEP_COPY_HELPER, DEEP_COPY_TRY_NAME, DEEP_COPY_TRY_DESC, false);
+            super.visitInsn(DUP);
+            super.visitJumpInsn(IFNULL, fallback);
+            super.visitTypeInsn(CHECKCAST, MODEL_SOURCE_INTERNAL);
+            super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, "exit", "()V", false);
+            super.visitInsn(ARETURN);
+
+            super.visitLabel(fallback);
+            super.visitFrame(
+                    F_NEW, 4, new Object[] {TOP, MODEL_SOURCE_INTERNAL, PROGRESS_INTERNAL, INTEGER}, 1, new Object[] {
+                        OBJECT_INTERNAL
+                    });
+            super.visitInsn(POP);
         }
 
         @Override
         public void visitInsn(final int opcode) {
-            waitingForTargetIfeq = false;
             if (opcode == ARETURN) {
                 super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, "exit", "()V", false);
             }
             super.visitInsn(opcode);
-        }
-
-        @Override
-        public void visitVarInsn(final int opcode, final int var) {
-            waitingForTargetIfeq = false;
-            super.visitVarInsn(opcode, var);
-        }
-
-        @Override
-        public void visitTypeInsn(final int opcode, final String type) {
-            waitingForTargetIfeq = false;
-            super.visitTypeInsn(opcode, type);
-        }
-
-        @Override
-        public void visitFieldInsn(final int opcode, final String owner, final String name, final String desc) {
-            waitingForTargetIfeq = false;
-            super.visitFieldInsn(opcode, owner, name, desc);
         }
 
         @Override
