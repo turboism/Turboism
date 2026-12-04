@@ -49,6 +49,7 @@ include(
     "plugins:artmesh-mirror",
     "plugins:boundingbox-warp-mirror",
     "plugins:frame-animation-import",
+    "plugins:main-view-ime-lock",
     "testing:test-support",
     "testing:integration-tests"
 )

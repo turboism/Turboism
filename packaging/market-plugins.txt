@@ -13,6 +13,7 @@
 :plugins:frame-animation-import
 :plugins:geometric-mesh-layout
 :plugins:history-panel
+:plugins:main-view-ime-lock
 :plugins:mcp
 :plugins:mesh-edit-mirror-axis-enhance
 :plugins:model-import-3d
