@@ -29,7 +29,7 @@ import java.util.List;
  * runtime's own loader, so the support works for every reviewed host release and for host classes
  * the agent never links against.</p>
  */
-final class ExportDeepCopySupport {
+public final class ExportDeepCopySupport {
 
     private static final String COPY_PARAM_CLASS = "com.live2d.core.a";
     private static final String COPY_PARAM_KIND_CLASS = "com.live2d.core.a$c";
@@ -77,7 +77,7 @@ final class ExportDeepCopySupport {
      * @param progressFlag progress-enabled state the export held before the clone started
      * @return the verified clone, or {@code null} when the caller must run the serialization path
      */
-    static Object tryDeepCopyClone(final Object source, final Object progress, final int progressFlag) {
+    public static Object tryDeepCopyClone(final Object source, final Object progress, final int progressFlag) {
         if (source == null) {
             return null;
         }

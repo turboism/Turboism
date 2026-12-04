@@ -95,7 +95,7 @@ final class PngExportPatcher {
                         if (!METHOD_NAME.equals(name) || !scan.matchedDesc.equals(desc)) {
                             return mv;
                         }
-                        return new ExportScopeMethodVisitor(mv, bundleSlot, scaleSlot);
+                        return new ExportScopeMethodVisitor(mv, bundleSlot, scaleSlot, scan.rewriteZeroCopyHandoff);
                     }
                 },
                 ClassReader.EXPAND_FRAMES);
@@ -164,6 +164,7 @@ final class PngExportPatcher {
         private int matchedAccess;
         private boolean alreadyPatched;
         private boolean overwritesParams;
+        private boolean rewriteZeroCopyHandoff;
 
         ExportMethodScan() {
             super(ASM9);
@@ -232,11 +233,12 @@ final class PngExportPatcher {
 
                 @Override
                 public void visitEnd() {
-                    if (callsWritePng && pageWrites > 0 && pageWrites == pageHandoffs) {
+                    if (callsWritePng) {
                         matchedDesc = desc;
                         matchedAccess = access;
                         alreadyPatched = hasHelperCall;
                         overwritesParams = writesParamSlot;
+                        rewriteZeroCopyHandoff = pageWrites > 0 && pageWrites == pageHandoffs;
                     }
                 }
             };
@@ -306,12 +308,18 @@ final class PngExportPatcher {
         private final Label tryStart = new Label();
         private final Label tryEnd = new Label();
         private final Label catchHandler = new Label();
+        private final boolean rewriteZeroCopyHandoff;
         private boolean codeVisited;
 
-        ExportScopeMethodVisitor(final MethodVisitor delegate, final int bundleSlot, final int scaleSlot) {
+        ExportScopeMethodVisitor(
+                final MethodVisitor delegate,
+                final int bundleSlot,
+                final int scaleSlot,
+                final boolean rewriteZeroCopyHandoff) {
             super(ASM9, delegate);
             this.bundleSlot = bundleSlot;
             this.scaleSlot = scaleSlot;
+            this.rewriteZeroCopyHandoff = rewriteZeroCopyHandoff;
         }
 
         @Override
@@ -328,14 +336,16 @@ final class PngExportPatcher {
         @Override
         public void visitMethodInsn(
                 final int opcode, final String owner, final String name, final String desc, final boolean itf) {
-            if (opcode == INVOKEVIRTUAL
+            if (rewriteZeroCopyHandoff
+                    && opcode == INVOKEVIRTUAL
                     && WRITABLE_IMAGE_INTERNAL.equals(owner)
                     && WRITE_PNG_METHOD.equals(name)
                     && WRITE_PNG_DESC.equals(desc)) {
                 super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, PAGE_PNG_METHOD, PAGE_PNG_DESC, false);
                 return;
             }
-            if (opcode == INVOKEVIRTUAL
+            if (rewriteZeroCopyHandoff
+                    && opcode == INVOKEVIRTUAL
                     && BYTE_ARRAY_STREAM_INTERNAL.equals(owner)
                     && TO_BYTE_ARRAY_METHOD.equals(name)
                     && TO_BYTE_ARRAY_DESC.equals(desc)) {

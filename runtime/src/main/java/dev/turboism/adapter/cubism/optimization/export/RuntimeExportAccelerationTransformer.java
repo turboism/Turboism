@@ -44,6 +44,14 @@ public final class RuntimeExportAccelerationTransformer implements ClassFileTran
                             PngExportPatcher.TARGET::equals,
                             (internalName, loader, classfileBuffer) -> PngExportPatcher.patch(classfileBuffer)),
                     PatchStep.whenAdmitted(
+                            PngExportPatcher.MODEL_EXPORTER_TARGET::equals,
+                            (internalName, loader, classfileBuffer) ->
+                                    PngExportPatcher.patchModelExporter(classfileBuffer)),
+                    PatchStep.whenAdmitted(
+                            ExportDiskWritePatcher::isSupportedTarget,
+                            (internalName, loader, classfileBuffer) ->
+                                    ExportDiskWritePatcher.patch(internalName, classfileBuffer)),
+                    PatchStep.whenAdmitted(
                             ExportCloneBypassPatcher::isSupportedTarget,
                             (internalName, loader, classfileBuffer) ->
                                     ExportCloneBypassPatcher.patch(internalName, classfileBuffer)),

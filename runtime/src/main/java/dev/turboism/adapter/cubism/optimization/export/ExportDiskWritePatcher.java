@@ -184,6 +184,52 @@ public final class ExportDiskWritePatcher {
                 private final Map<Label, Boolean> exitTargets = new IdentityHashMap<>();
                 private Label pendingExit;
                 private boolean sinkVisited;
+                private boolean pendingFlush;
+
+                private void emitPendingFlush() {
+                    if (!pendingFlush) {
+                        return;
+                    }
+                    pendingFlush = false;
+                    flushed = true;
+                    super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, FLUSH_NAME, FLUSH_DESC, false);
+                }
+
+                @Override
+                public void visitFrame(
+                        final int type,
+                        final int numLocal,
+                        final Object[] local,
+                        final int numStack,
+                        final Object[] stack) {
+                    super.visitFrame(type, numLocal, local, numStack, stack);
+                    emitPendingFlush();
+                }
+
+                @Override
+                public void visitInsn(final int opcode) {
+                    emitPendingFlush();
+                    super.visitInsn(opcode);
+                }
+
+                @Override
+                public void visitFieldInsn(
+                        final int opcode, final String owner, final String fName, final String fDesc) {
+                    emitPendingFlush();
+                    super.visitFieldInsn(opcode, owner, fName, fDesc);
+                }
+
+                @Override
+                public void visitVarInsn(final int opcode, final int varIndex) {
+                    emitPendingFlush();
+                    super.visitVarInsn(opcode, varIndex);
+                }
+
+                @Override
+                public void visitTypeInsn(final int opcode, final String type) {
+                    emitPendingFlush();
+                    super.visitTypeInsn(opcode, type);
+                }
 
                 @Override
                 public void visitMethodInsn(
@@ -192,6 +238,7 @@ public final class ExportDiskWritePatcher {
                         final String mName,
                         final String mDesc,
                         final boolean itf) {
+                    emitPendingFlush();
                     if (opcode == INVOKESTATIC && HELPER_INTERNAL.equals(owner)) {
                         super.visitMethodInsn(opcode, owner, mName, mDesc, itf);
                         return;
@@ -209,6 +256,7 @@ public final class ExportDiskWritePatcher {
 
                 @Override
                 public void visitJumpInsn(final int opcode, final Label label) {
+                    emitPendingFlush();
                     super.visitJumpInsn(opcode, label);
                     if (opcode == GOTO || opcode == JSR || sinkVisited) {
                         return;
@@ -219,11 +267,9 @@ public final class ExportDiskWritePatcher {
                 @Override
                 public void visitLabel(final Label label) {
                     super.visitLabel(label);
-                    if (exitTargets.remove(label) == null) {
-                        return;
+                    if (exitTargets.remove(label) != null) {
+                        pendingFlush = true;
                     }
-                    flushed = true;
-                    super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, FLUSH_NAME, FLUSH_DESC, false);
                 }
             };
         }
