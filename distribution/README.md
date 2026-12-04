@@ -23,6 +23,12 @@ No software is built or published by the synchronization service.
 - A ready release may carry optional `release.incremental` (see `INCREMENTAL.md`); its
   absence means only the full installer is offered. Signed manifests and payloads are
   served at `/v1/framework/documents/<sha256>` and `/v1/framework/objects/<sha256>/payload`.
+- When the advertised release is admitted for in-place updates, the same ready document
+  carries optional `versions`: older admitted, unwithdrawn releases of that channel, newest
+  first, bounded to 128 entries. Each entry supplies `version`, `buildNumber`,
+  `sourceRevision`, `manifest`, `envelope` and `objectsSha256`. The latest choice comes
+  only from `release.incremental`; a document without it has no in-place update list.
+  Clients that do not know the field ignore it.
 - `GET /health` reports synchronization and mirror configuration separately.
 - `GET /files/<sha256>/<filename>` serves only known, nonwithdrawn product files
   from the new R2 binding. No arbitrary URL or transparent GitHub proxy exists.

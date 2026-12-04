@@ -161,6 +161,32 @@ public interface CoreUpdateService extends AutoCloseable {
         return CoreFrameworkUpdates.unavailable();
     }
 
+    /**
+     * One in-place installable release of the active update channel.
+     *
+     * @param version published version text, for example {@code 0.70.2}
+     * @param buildNumber authoritative build number of that release
+     */
+    record VersionOption(String version, long buildNumber) {
+        public VersionOption {
+            Objects.requireNonNull(version, "version");
+            if (version.isBlank()) throw new IllegalArgumentException("version must not be blank");
+            if (buildNumber <= 0) throw new IllegalArgumentException("buildNumber must be positive");
+        }
+    }
+
+    /**
+     * Returns releases of the active channel newer than the installed build, newest first.
+     *
+     * <p>The first option is the channel's latest release. An empty list means no in-place
+     * update is available, including when the latest release has no signed framework manifest.</p>
+     *
+     * @return immutable ordered installable versions
+     */
+    default List<VersionOption> installableVersions() {
+        return List.of();
+    }
+
     /** Persisted update preferences exposed to the shell: automatic checks and target channel. */
     record Preferences(boolean automaticChecksEnabled, Optional<String> selectedChannel) {
         /** Validates the optional selectable update channel wire name. */

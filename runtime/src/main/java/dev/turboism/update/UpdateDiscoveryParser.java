@@ -109,9 +109,15 @@ public final class UpdateDiscoveryParser {
         final UpdateDiscovery.Status status = statusFor(statusName);
         final Optional<UpdateDiscovery.Candidate> candidate =
                 status == UpdateDiscovery.Status.READY ? Optional.of(candidate(object)) : Optional.empty();
-        if (status != UpdateDiscovery.Status.READY) requireAbsentRelease(object);
+        if (status != UpdateDiscovery.Status.READY) {
+            requireAbsentRelease(object);
+            requireAbsentVersions(object);
+        }
+        final List<UpdateIncrementalDiscovery> versions = status == UpdateDiscovery.Status.READY
+                ? installableVersions(object, candidate.orElseThrow())
+                : List.of();
         try {
-            return new UpdateDiscovery(schemaVersion, channel, status, candidate);
+            return new UpdateDiscovery(schemaVersion, channel, status, candidate, versions);
         } catch (IllegalArgumentException invalidContract) {
             throw invalid("discovery document failed contract validation", invalidContract);
         }
@@ -238,6 +244,71 @@ public final class UpdateDiscoveryParser {
             };
         } catch (IllegalArgumentException invalidVersion) {
             throw invalid("release version is not canonical", invalidVersion);
+        }
+    }
+
+    private List<UpdateIncrementalDiscovery> installableVersions(
+            final ObjectNode object, final UpdateDiscovery.Candidate candidate) {
+        final JsonNode values = object.get("versions");
+        if (values == null || values.isNull()) return List.of();
+        if (!values.isArray()) throw invalid("versions must be an array");
+        if (values.size() > UpdateDiscovery.MAX_INSTALLABLE_VERSIONS) {
+            throw invalid("too many installable versions");
+        }
+        if (candidate.incremental().isEmpty()) {
+            throw invalid("versions require an incremental release candidate");
+        }
+        final JsonNode source = required(object, "source");
+        if (!source.isObject()
+                || !UpdateIncrementalDiscovery.REPOSITORY.equals(text((ObjectNode) source, "repository"))
+                || !HttpUpdateTransport.endpointForChannel(expectedChannel)
+                        .toString()
+                        .equals(text(object, "metadataUrl"))) {
+            throw invalid("installable version authority mismatch");
+        }
+        final List<UpdateIncrementalDiscovery> list = new ArrayList<>();
+        for (final JsonNode item : values) {
+            if (!(item instanceof ObjectNode entry)) {
+                throw invalid("installable version must be a JSON object");
+            }
+            final String version = text(entry, "version");
+            final long buildNumber = longValue(entry, "buildNumber");
+            final String sourceRevision = text(entry, "sourceRevision");
+            if (!sourceRevision.matches("[0-9a-f]{40}")) {
+                throw invalid("invalid installable version sourceRevision");
+            }
+            final String objectsSha256 = text(entry, "objectsSha256");
+            if (!objectsSha256.matches("[0-9a-f]{64}")) {
+                throw invalid("invalid installable version closure digest");
+            }
+            try {
+                list.add(new UpdateIncrementalDiscovery(
+                        version,
+                        expectedChannel,
+                        buildNumber,
+                        sourceRevision,
+                        reference(entry, "manifest"),
+                        reference(entry, "envelope"),
+                        objectsSha256));
+            } catch (IllegalArgumentException invalidVersion) {
+                throw invalid("installable version failed contract validation", invalidVersion);
+            }
+        }
+        return list;
+    }
+
+    private static UpdateIncrementalDiscovery.Reference reference(final ObjectNode entry, final String name) {
+        final JsonNode value = required(entry, name);
+        if (!(value instanceof ObjectNode object)) {
+            throw invalid(name + " must be a JSON object");
+        }
+        return new UpdateIncrementalDiscovery.Reference(longValue(object, "bytes"), text(object, "sha256"));
+    }
+
+    private static void requireAbsentVersions(final ObjectNode object) {
+        final JsonNode versions = object.get("versions");
+        if (versions != null && !versions.isNull()) {
+            throw invalid("a non-ready document must not carry installable versions");
         }
     }
 

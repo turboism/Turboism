@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -1313,7 +1314,7 @@ final class FrameworkUpdateDownloaderTest {
         try (Fixture f = new Fixture();
                 var c = coordinator(f, command -> null);
                 var ui = new RuntimeFrameworkUpdates(
-                        c, f.io, () -> () -> c.download(f.downloader(), f.candidate, f.context))) {
+                        c, f.io, ignored -> () -> c.download(f.downloader(), f.candidate, f.context))) {
             final var result = ui.download().get(20, TimeUnit.SECONDS);
             assertEquals(dev.turboism.internal.core.CoreFrameworkUpdates.Phase.STAGED, result.phase());
             assertEquals("2.0.0", result.version());
@@ -1324,12 +1325,63 @@ final class FrameworkUpdateDownloaderTest {
     }
 
     @Test
+    void frameworkUiAdapterTargetsTheRequestedVersionAndResetsStaleStaging() throws Exception {
+        try (Fixture f = new Fixture();
+                var c = coordinator(f, command -> null)) {
+            final var requested = new AtomicReference<String>();
+            try (var ui = new RuntimeFrameworkUpdates(c, f.io, version -> {
+                requested.set(version);
+                return () -> c.download(f.downloader(), f.candidate, f.context);
+            })) {
+                assertEquals(
+                        dev.turboism.internal.core.CoreFrameworkUpdates.Phase.STAGED,
+                        ui.download("1.5.0").get(20, TimeUnit.SECONDS).phase());
+                assertEquals("1.5.0", requested.get());
+                ui.reset();
+                assertEquals(
+                        dev.turboism.internal.core.CoreFrameworkUpdates.Phase.IDLE,
+                        ui.snapshot().phase());
+                requested.set(null);
+                assertEquals(
+                        dev.turboism.internal.core.CoreFrameworkUpdates.Phase.STAGED,
+                        ui.download("1.6.0").get(20, TimeUnit.SECONDS).phase());
+                assertEquals("1.6.0", requested.get());
+            }
+        }
+    }
+
+    @Test
+    void frameworkUiResetDuringAdmissionDiscardsTheAttemptWithoutStartingIt() throws Exception {
+        try (Fixture f = new Fixture();
+                var c = coordinator(f, command -> null)) {
+            final var entered = new CountDownLatch(1);
+            final var release = new CountDownLatch(1);
+            try (var ui = new RuntimeFrameworkUpdates(c, f.io, version -> {
+                entered.countDown();
+                if (!release.await(10, TimeUnit.SECONDS)) throw new IOException("admission timeout");
+                return () -> c.download(f.downloader(), f.candidate, f.context);
+            })) {
+                final var task = ui.download("1.5.0");
+                assertTrue(entered.await(5, TimeUnit.SECONDS));
+                ui.reset();
+                assertEquals(
+                        dev.turboism.internal.core.CoreFrameworkUpdates.Phase.IDLE,
+                        task.get(2, TimeUnit.SECONDS).phase());
+                assertEquals(0, f.documentRequests.get());
+                assertEquals(0, f.objectRequests.get());
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    @Test
     void frameworkUiCancelDuringReceiptAdmissionDoesNotBlockOrStartNetworkLater() throws Exception {
         try (Fixture f = new Fixture();
                 var c = coordinator(f, command -> null)) {
             final var entered = new java.util.concurrent.CountDownLatch(1);
             final var release = new java.util.concurrent.CountDownLatch(1);
-            try (var ui = new RuntimeFrameworkUpdates(c, f.io, () -> {
+            try (var ui = new RuntimeFrameworkUpdates(c, f.io, ignored -> {
                 entered.countDown();
                 if (!release.await(10, TimeUnit.SECONDS)) throw new IOException("admission timeout");
                 return () -> c.download(f.downloader(), f.candidate, f.context);
@@ -1355,7 +1407,7 @@ final class FrameworkUpdateDownloaderTest {
     void frameworkUiAdmissionFailurePreservesDiagnosticMessage() throws Exception {
         try (Fixture f = new Fixture();
                 var c = coordinator(f, command -> null);
-                var ui = new RuntimeFrameworkUpdates(c, f.io, () -> {
+                var ui = new RuntimeFrameworkUpdates(c, f.io, ignored -> {
                     throw new IOException("Installation receipt is missing (installed-receipt.json)");
                 })) {
             final var result = ui.download().get(5, TimeUnit.SECONDS);
@@ -1369,7 +1421,7 @@ final class FrameworkUpdateDownloaderTest {
         try (Fixture f = new Fixture();
                 var c = coordinator(f, command -> null);
                 var ui = new RuntimeFrameworkUpdates(
-                        c, f.io, () -> () -> c.download(f.downloader(), f.candidate, f.context))) {
+                        c, f.io, ignored -> () -> c.download(f.downloader(), f.candidate, f.context))) {
             final List<dev.turboism.internal.core.CoreFrameworkUpdates.Snapshot> snapshots =
                     new java.util.concurrent.CopyOnWriteArrayList<>();
             ui.subscribe(snapshots::add);

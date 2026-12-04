@@ -405,6 +405,60 @@ final class UpdateDiscoveryParserTest {
                 "reading another channel must not rewrite the stored document");
     }
 
+    @Test
+    void parsesAndPersistsOlderInstallableVersions(@TempDir final Path home) {
+        final ObjectNode root = incrementalDocument();
+        addVersion(root, "1.9.0", 49, "e");
+        addVersion(root, "1.8.0", 48, "f");
+        final UpdateDiscovery discovery = parser.parseNode(root);
+        assertEquals(2, discovery.installableVersions().size());
+        assertEquals("1.9.0", discovery.installableVersions().get(0).version());
+        assertEquals(discovery, parser.parseNode(discovery.toJson(UpdateFileSupport.JSON)));
+        final UpdateStateStore store = new UpdateStateStore(home);
+        assertTrue(store.save(new UpdateStateStore.State(Optional.empty(), Optional.of(discovery), Optional.empty()))
+                .saved());
+        assertEquals(Optional.of(discovery), store.read().cachedResult());
+    }
+
+    @Test
+    void rejectsInstallableVersionsThatAreNotStrictlyOlderOrMatchTheRelease() {
+        final List<Consumer<ObjectNode>> mutations = List.of(
+                root -> addVersion(root, "2.0.0", 49, "e"),
+                root -> addVersion(root, "1.9.0", 50, "e"),
+                root -> {
+                    addVersion(root, "1.9.0", 49, "e");
+                    addVersion(root, "1.8.0", 49, "f");
+                },
+                root -> {
+                    addVersion(root, "1.9.0", 49, "e");
+                    ((ObjectNode) root.withArray("versions").get(0)).put("sourceRevision", "BAD");
+                },
+                root -> {
+                    addVersion(root, "1.9.0", 49, "e");
+                    ((ObjectNode) root.get("release")).remove("incremental");
+                });
+        for (int i = 0; i < mutations.size(); i++) {
+            final ObjectNode root = incrementalDocument();
+            mutations.get(i).accept(root);
+            assertThrows(IllegalArgumentException.class, () -> parser.parseNode(root), "case " + i);
+        }
+        final ObjectNode nonReady = UpdateFileSupport.JSON.createObjectNode();
+        nonReady.put("schemaVersion", 1).put("channel", "stable").put("status", "not_published");
+        nonReady.putArray("versions");
+        assertThrows(IllegalArgumentException.class, () -> parser.parseNode(nonReady));
+    }
+
+    private static void addVersion(
+            final ObjectNode root, final String version, final long buildNumber, final String revisionPrefix) {
+        final ObjectNode item = root.withArray("versions").addObject();
+        item.put("version", version)
+                .put("buildNumber", buildNumber)
+                .put("sourceRevision", revisionPrefix.repeat(40))
+                .put("objectsSha256", "3".repeat(64));
+        item.putObject("manifest").put("bytes", 1024).put("sha256", "1".repeat(64));
+        item.putObject("envelope").put("bytes", 512).put("sha256", "2".repeat(64));
+    }
+
     private static byte[] bytes(final String value) {
         return value.getBytes(StandardCharsets.UTF_8);
     }

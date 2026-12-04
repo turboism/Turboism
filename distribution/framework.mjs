@@ -1,6 +1,6 @@
 /** Framework self-update resources: admitted signed manifests, immutable payload objects and
- * the optional `release.incremental` projection. Signature and layout verification stay in
- * incremental.mjs; this module supplies the storage authority and public reads.
+ * the optional `release.incremental` plus `versions` projection. Signature and layout verification
+ * stay in incremental.mjs; this module supplies the storage authority and public reads.
  *
  * R2 holds immutable bytes (`framework/<key>`); a SQLite Durable Object is the linearizable
  * authority for channel pointers and for which resources are public. The protected publisher
@@ -12,6 +12,8 @@ import {hasVerifiedBytes} from './mirror.mjs';
 import {CHANNELS,ORIGIN,jsonResponse} from './protocol.mjs';
 export const FRAMEWORK_PATH='/v1/framework/';
 export const RESOURCE_RE=/^\/v1\/framework\/(documents\/[a-f0-9]{64}|objects\/[a-f0-9]{64}\/payload)$/;
+/** Bounds both the authority response and the public in-place update choices. */
+export const MAX_INSTALLABLE_VERSIONS=128;
 const ADMIT_LIMIT=65536,PUBLIC_KEY_PREFIX='302a300506032b6570032100';
 const FINAL='framework/',INCOMING='framework-incoming/';
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
@@ -146,6 +148,12 @@ export class FrameworkAuthority {
    const row=sql.exec('SELECT candidate FROM framework_releases WHERE version=? AND channel=? AND withdrawn=0',url.searchParams.get('version')??'',url.searchParams.get('channel')??'').toArray()[0];
    return row?json({candidate:JSON.parse(row.candidate)}):json({error:{code:'NOT_ADVERTISED'}},404);
   }
+  if(url.pathname==='/versions'){
+   const channel=url.searchParams.get('channel')??'';
+   if(!CHANNELS.includes(channel))return json({error:{code:'INVALID_REQUEST'}},400);
+   const rows=sql.exec('SELECT candidate FROM framework_releases WHERE channel=? AND withdrawn=0 ORDER BY build_number DESC LIMIT ?',channel,MAX_INSTALLABLE_VERSIONS).toArray();
+   return json({channel,candidates:rows.map(row=>JSON.parse(row.candidate))});
+  }
   return json({error:{code:'NOT_FOUND'}},404);
  }
 }
@@ -168,19 +176,38 @@ export async function serveFramework(request,env){
  if(range){headers.set('Content-Range',`bytes ${range.offset}-${range.offset+range.length-1}/${bytes}`);headers.set('Content-Length',String(range.length));}
  return new Response(object.body,{status:range?206:200,headers});
 }
-/** Add `release.incremental` only for an admitted, unwithdrawn release with an identical identity.
- * Any lookup failure falls back to the plain full-installer document. */
+/** Add `release.incremental` and older admitted versions only when the advertised release itself
+ * is admitted with an identical identity. Any lookup failure returns the plain full-installer
+ * document, so old clients and unavailable authorities keep working. */
 export async function withIncremental(document,env){
  const release=document.release;
  if(!env.FRAMEWORK||document.status!=='ready'||!release||!Number.isSafeInteger(release.buildNumber))return document;
  try{
-  const query=new URLSearchParams({version:release.version,channel:document.channel});
-  const response=await Promise.race([authority(env).fetch(new Request('https://framework.internal/advertise?'+query)),new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),3000))]);
+  const query=new URLSearchParams({channel:document.channel});
+  const response=await Promise.race([authority(env).fetch(new Request('https://framework.internal/versions?'+query)),new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),3000))]);
   if(!response.ok)return document;
-  const {candidate}=await response.json(),identity=candidate?.identity;
-  if(identity?.version!==release.version||identity.channel!==document.channel||identity.buildNumber!==release.buildNumber||identity.sourceRevision!==release.sourceRevision)return document;
-  return {...document,release:{...release,incremental:{source:{origin:ORIGIN,redirects:'reject'},descriptor:candidate}}};
+  const {candidates}=await response.json();
+  if(!Array.isArray(candidates))return document;
+  const matching=candidates.find(candidate=>sameReleaseIdentity(candidate?.identity,release,document.channel));
+  if(!matching)return document;
+  const versions=olderInstallableVersions(candidates,release,document.channel);
+  return {...document,release:{...release,incremental:{source:{origin:ORIGIN,redirects:'reject'},descriptor:matching}},...(versions.length?{versions}:{})};
  }catch{return document;}
+}
+function sameReleaseIdentity(identity,release,channel){
+ return Boolean(identity)&&identity.version===release.version&&identity.channel===channel&&identity.buildNumber===release.buildNumber&&identity.sourceRevision===release.sourceRevision;
+}
+/** Selects older admitted releases for in-place updates; the latest choice always comes from release.incremental. */
+function olderInstallableVersions(candidates,release,channel){
+ const versions=[];
+ for(const candidate of candidates){
+  const identity=candidate?.identity;
+  if(!identity||identity.channel!==channel||!Number.isSafeInteger(identity.buildNumber)||identity.buildNumber>=release.buildNumber)continue;
+  if(typeof identity.version!=='string'||typeof identity.sourceRevision!=='string')continue;
+  if(!candidate.manifest||!candidate.envelope||typeof candidate.objectsSha256!=='string')continue;
+  versions.push({version:identity.version,buildNumber:identity.buildNumber,sourceRevision:identity.sourceRevision,manifest:candidate.manifest,envelope:candidate.envelope,objectsSha256:candidate.objectsSha256});
+ }
+ return versions.slice(0,MAX_INSTALLABLE_VERSIONS);
 }
 /** Worker-side entry for protected publisher calls (OIDC already verified). */
 export function forwardPublisher(request,env,action){

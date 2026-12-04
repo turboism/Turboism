@@ -43,7 +43,7 @@ function durableObject(env){
  const db=new DatabaseSync(':memory:'),storage={sql:{exec(query,...args){const rows=db.prepare(query).all(...args);return {toArray:()=>rows};}},
   transactionSync(fn){db.exec('SAVEPOINT t');try{const r=fn();db.exec('RELEASE t');return r;}catch(e){db.exec('ROLLBACK TO t');db.exec('RELEASE t');throw e;}}};
  const instance=new FrameworkAuthority({storage,blockConcurrencyWhile:fn=>fn()},env);
- return {idFromName:()=>'turboism',get:()=>({fetch:request=>instance.fetch(request)})};
+ return {db,idFromName:()=>'turboism',get:()=>({fetch:request=>instance.fetch(request)})};
 }
 function setup(){
  const {candidate,source,keys}=producerOutput(),r2=bucket();
@@ -93,6 +93,21 @@ test('tampered staging, wrong keys and bad identity are rejected before anything
  const key=setup();key.env.FRAMEWORK_TRUSTED_KEYS='{}';assert.equal((await key.admit()).status,503);
  const identity=setup();identity.candidate.identity.sourceRevision='f'.repeat(40);assert.equal((await identity.admit()).status,422);
  const implicit=setup();assert.equal((await implicit.admit({initialize:false})).status,422,'an empty channel needs explicit initialization');
+});
+test('channel documents project older admitted versions but never the current or withdrawn release',async()=>{
+ const x=setup();await x.admit();
+ const older={...x.candidate,identity:{...x.candidate.identity,version:'0.67.0',buildNumber:x.candidate.identity.buildNumber-1}};
+ const olderId='a'.repeat(64);
+ x.env.FRAMEWORK.db.prepare('INSERT INTO framework_releases (id,version,build_number,channel,candidate) VALUES (?,?,?,?,?)')
+  .run(olderId,older.identity.version,older.identity.buildNumber,older.identity.channel,JSON.stringify(older));
+ const projected=await withIncremental(x.release,x.env);
+ assert.equal(projected.release.incremental.descriptor.identity.version,x.candidate.identity.version,'the latest remains release.incremental');
+ assert.deepEqual(projected.versions,[{version:'0.67.0',buildNumber:older.identity.buildNumber,sourceRevision:older.identity.sourceRevision,manifest:older.manifest,envelope:older.envelope,objectsSha256:older.objectsSha256}]);
+ const versions=await x.env.FRAMEWORK.get().fetch(new Request('https://framework.internal/versions?channel=stable'));
+ assert.deepEqual((await versions.json()).candidates.map(value=>value.identity.version),['0.68.0','0.67.0']);
+ assert.equal((await x.env.FRAMEWORK.get().fetch(new Request('https://framework.internal/versions?channel=unknown'))).status,400);
+ await x.env.FRAMEWORK.get().fetch(new Request('https://framework.internal/withdraw',{method:'POST',body:JSON.stringify({id:olderId})}));
+ assert.equal((await withIncremental(x.release,x.env)).versions,undefined,'withdrawn versions disappear from the public document');
 });
 test('release.incremental is projected only for an identical, admitted, unwithdrawn release',async()=>{
  const x=setup();assert.equal((await withIncremental(x.release,x.env)).release.incremental,undefined);

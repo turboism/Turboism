@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -226,35 +227,110 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     }
 
     /**
+     * Returns releases of the active channel newer than the installed build, newest first.
+     * The latest choice is always the first entry when any in-place update is available.
+     */
+    @Override
+    public List<VersionOption> installableVersions() {
+        synchronized (lock) {
+            if (closed || inFlight != null || safeModeLocked() || snapshot.status() != Status.UPDATE_AVAILABLE) {
+                return List.of();
+            }
+            final UpdateDiscovery discovery = state.cachedResult().orElse(null);
+            final UpdateDiscovery.Candidate latest =
+                    discovery == null ? null : discovery.candidate().orElse(null);
+            if (latest == null
+                    || latest.incremental().isEmpty()
+                    || latest.buildNumber().isEmpty()
+                    || !isNewer(latest)) {
+                return List.of();
+            }
+            final List<VersionOption> options = new ArrayList<>();
+            options.add(
+                    new VersionOption(latest.versionText(), latest.buildNumber().orElseThrow()));
+            for (final UpdateIncrementalDiscovery value : discovery.installableVersions()) {
+                if (isNewerThanInstalled(value)) {
+                    options.add(new VersionOption(value.version(), value.buildNumber()));
+                }
+            }
+            options.sort(Comparator.comparingLong(VersionOption::buildNumber).reversed());
+            return List.copyOf(options);
+        }
+    }
+
+    /**
      * Returns complete metadata from the last successful check only while an update is available.
      * This is not signature authentication, installation evidence or permission to apply files.
      */
     public Optional<UpdateDiscovery.Candidate> incrementalCandidate() {
         synchronized (lock) {
-            if (closed || inFlight != null || safeModeLocked() || snapshot.status() != Status.UPDATE_AVAILABLE) {
-                return Optional.empty();
-            }
-            return state.cachedResult()
-                    .flatMap(UpdateDiscovery::candidate)
-                    .filter(candidate -> candidate.incremental().isPresent());
+            return candidateForVersionLocked("");
         }
+    }
+
+    /** Resolves one offered in-place candidate; empty selects the channel's latest release. */
+    private Optional<UpdateDiscovery.Candidate> candidateForVersionLocked(final String requested) {
+        if (closed || inFlight != null || safeModeLocked() || snapshot.status() != Status.UPDATE_AVAILABLE) {
+            return Optional.empty();
+        }
+        final UpdateDiscovery discovery = state.cachedResult().orElse(null);
+        if (discovery == null) return Optional.empty();
+        final UpdateDiscovery.Candidate latest = discovery.candidate().orElse(null);
+        if (latest == null || latest.incremental().isEmpty()) return Optional.empty();
+        final String version = requested == null ? "" : requested.strip();
+        if (version.isEmpty() || version.equals(latest.versionText())) return Optional.of(latest);
+        return discovery.installableVersions().stream()
+                .filter(value -> value.version().equals(version) && isNewerThanInstalled(value))
+                .findFirst()
+                .map(value -> new UpdateDiscovery.Candidate(
+                        UpdateVersion.parseInstalled(value.version()),
+                        value.version(),
+                        OptionalLong.of(value.buildNumber()),
+                        Optional.empty(),
+                        List.of(),
+                        Optional.of(value.sourceRevision()),
+                        Optional.of(value)));
+    }
+
+    private boolean isNewerThanInstalled(final UpdateIncrementalDiscovery value) {
+        final UpdateVersion local = installed.version().orElse(null);
+        if (local == null) return false;
+        if (installed.buildNumber().isPresent()) {
+            return value.buildNumber() > installed.buildNumber().getAsLong();
+        }
+        return installed.channel().equals(preferences.updateChannel())
+                && UpdateVersion.parseInstalled(value.version()).compareTo(local) > 0;
     }
 
     /**
      * Builds a read-only staging request on the caller's IO worker. No cached status or caller hash map
      * can establish installation authority. No product keyring/receipt writer is enabled by this API.
      */
-    @SuppressWarnings("ReferenceEquality") // Exact successful check snapshot, including repeated identical responses.
     public IncrementalRequest incrementalRequest(final FrameworkInstallationReceiptLoader loader)
             throws java.io.IOException, InterruptedException,
                     UpdateManifestVerifier.UpdateManifestVerificationException {
+        return incrementalRequest(loader, "");
+    }
+
+    /**
+     * Builds a read-only staging request for one offered version.
+     *
+     * @param loader authenticated installation evidence loader
+     * @param version offered version text, or an empty string for the latest release
+     * @return bound request that revalidates the exact discovery snapshot
+     */
+    @SuppressWarnings("ReferenceEquality") // Exact successful check snapshot, including repeated identical responses.
+    public IncrementalRequest incrementalRequest(final FrameworkInstallationReceiptLoader loader, final String version)
+            throws java.io.IOException, InterruptedException,
+                    UpdateManifestVerifier.UpdateManifestVerificationException {
+        final String requested = version == null ? "" : version.strip();
         final Snapshot checked;
         final String activeChannel;
         final UpdateDiscovery.Candidate candidate;
         synchronized (lock) {
             checked = snapshot;
             activeChannel = preferences.updateChannel();
-            candidate = incrementalCandidate()
+            candidate = candidateForVersionLocked(requested)
                     .orElseThrow(() -> new java.io.IOException("No current successful incremental discovery"));
         }
         final UpdateIncrementalDiscovery incremental = candidate.incremental().orElseThrow();
@@ -273,7 +349,7 @@ public final class RuntimeUpdateService implements CoreUpdateService {
                 synchronized (lock) {
                     if (snapshot != checked
                             || !activeChannel.equals(preferences.updateChannel())
-                            || !incrementalCandidate().equals(Optional.of(candidate))) {
+                            || !candidateForVersionLocked(requested).equals(Optional.of(candidate))) {
                         throw new java.io.IOException("Successful discovery changed or is no longer available");
                     }
                 }

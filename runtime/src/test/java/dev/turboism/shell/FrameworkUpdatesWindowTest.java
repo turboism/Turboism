@@ -89,9 +89,14 @@ class FrameworkUpdatesWindowTest {
             this(planner, row -> "");
         }
 
+        Fixture(Function<String, List<PluginUpdateRow>> planner, List<CoreUpdateService.VersionOption> versions)
+                throws Exception {
+            this(planner, row -> "", (from, to, locale) -> Optional.empty(), versions);
+        }
+
         Fixture(Function<String, List<PluginUpdateRow>> planner, Function<PluginUpdateRow, String> notes)
                 throws Exception {
-            this(planner, notes, (from, to, locale) -> Optional.empty());
+            this(planner, notes, (from, to, locale) -> Optional.empty(), null);
         }
 
         Fixture(
@@ -99,6 +104,16 @@ class FrameworkUpdatesWindowTest {
                 Function<PluginUpdateRow, String> notes,
                 FrameworkUpdatesWindow.FrameworkNotesLoader frameworkNotes)
                 throws Exception {
+            this(planner, notes, frameworkNotes, null);
+        }
+
+        Fixture(
+                Function<String, List<PluginUpdateRow>> planner,
+                Function<PluginUpdateRow, String> notes,
+                FrameworkUpdatesWindow.FrameworkNotesLoader frameworkNotes,
+                List<CoreUpdateService.VersionOption> versions)
+                throws Exception {
+            if (versions != null) discovery.versions = versions;
             window = edt(() -> new FrameworkUpdatesWindow(
                     I18N, discovery, new EmptyPlugins(), service, planner, nanos::get, notes, frameworkNotes));
             edt(() -> {
@@ -781,6 +796,69 @@ class FrameworkUpdatesWindowTest {
                 return null;
             });
             assertFalse(edt(() -> f.window.channelSelector().isEnabled()));
+            assertFalse(edt(() -> f.window.versionSelector().isEnabled()));
+        }
+    }
+
+    @Test
+    void versionSelectorDefaultsToLatestAndPlansTheSelectedVersion() throws Exception {
+        final AtomicReference<String> planned = new AtomicReference<>();
+        try (Fixture f = new Fixture(
+                target -> {
+                    planned.set(target);
+                    return List.of();
+                },
+                List.of(
+                        new CoreUpdateService.VersionOption("0.45.0", 2),
+                        new CoreUpdateService.VersionOption("0.44.0", 1)))) {
+            f.planned();
+            assertEquals("0.45.0", planned.get());
+            assertEquals(2, edt(() -> f.window.versionSelector().getItemCount()));
+            assertEquals(
+                    "0.45.0",
+                    edt(() -> ((FrameworkUpdatesWindow.VersionChoice)
+                                    f.window.versionSelector().getSelectedItem())
+                            .version()));
+            assertTrue(edt(() -> f.window.versionRow().isVisible()));
+
+            f.download();
+            assertEquals("0.45.0", f.framework.requestedVersion);
+            assertEquals(FrameworkUpdatesWindow.BatchState.PREPARED, edt(() -> f.window.currentBatchState()));
+            edt(() -> {
+                f.window.versionSelector().setSelectedIndex(1);
+                return null;
+            });
+            assertEquals(1, f.framework.resets.get());
+            await(() -> "0.44.0".equals(planned.get())
+                    && f.window.currentPlanState() == FrameworkUpdatesWindow.PlanState.PLANNED);
+            f.download();
+            assertEquals("0.44.0", f.framework.requestedVersion);
+            assertEquals(FrameworkUpdatesWindow.BatchState.PREPARED, edt(() -> f.window.currentBatchState()));
+        }
+    }
+
+    @Test
+    void versionSelectorIsHiddenWhenNoUpdateCanBeInstalled() throws Exception {
+        try (Fixture f = new Fixture(target -> List.of(), List.of(new CoreUpdateService.VersionOption("0.44.0", 1)))) {
+            f.planned();
+            assertTrue(edt(() -> f.window.versionRow().isVisible()));
+            f.discovery.target = null;
+            edt(() -> {
+                f.window.render();
+                return null;
+            });
+            assertFalse(edt(() -> f.window.versionRow().isVisible()));
+            assertEquals(0, edt(() -> f.window.versionSelector().getItemCount()));
+
+            f.discovery.target = "0.44.0";
+            f.discovery.versions = null;
+            f.framework.state = new CoreFrameworkUpdates.Snapshot(
+                    CoreFrameworkUpdates.Phase.UNAVAILABLE, "", 0, 0, "No signing keys");
+            edt(() -> {
+                f.window.render();
+                return null;
+            });
+            assertFalse(edt(() -> f.window.versionRow().isVisible()));
         }
     }
 
@@ -870,8 +948,15 @@ class FrameworkUpdatesWindowTest {
         final CoreFrameworkUpdates framework;
         final AtomicInteger manualChecks = new AtomicInteger();
         volatile String target = "0.44.0";
+        volatile java.util.List<VersionOption> versions;
         volatile java.util.Map<String, String> notes = java.util.Map.of();
         volatile Preferences stored = new Preferences(false, CoreUpdateService.CHANNEL_STABLE);
+
+        public List<VersionOption> installableVersions() {
+            if (target == null) return List.of();
+            if (versions != null) return versions;
+            return List.of(new VersionOption(target, 1));
+        }
 
         FakeDiscovery(CoreFrameworkUpdates f) {
             framework = f;
@@ -925,6 +1010,9 @@ class FrameworkUpdatesWindowTest {
     private static final class FakeFramework implements CoreFrameworkUpdates {
         volatile Snapshot state = new Snapshot(Phase.IDLE, "", 0, 0, "");
         final AtomicInteger downloads = new AtomicInteger();
+        final AtomicInteger resets = new AtomicInteger();
+        volatile String requestedVersion = "";
+        volatile String downloadVersion = "0.44.0";
         volatile boolean failDownload;
         volatile boolean failQueue;
         volatile CompletableFuture<Snapshot> pendingDownload;
@@ -934,24 +1022,35 @@ class FrameworkUpdatesWindowTest {
             return state;
         }
 
+        public CompletionStage<Snapshot> download(String version) {
+            requestedVersion = version;
+            downloadVersion = version == null || version.isBlank() ? "0.44.0" : version;
+            return download();
+        }
+
+        public void reset() {
+            resets.incrementAndGet();
+            if (state.phase() != Phase.APPLY_PENDING) state = new Snapshot(Phase.IDLE, "", 0, 0, "");
+        }
+
         public CompletionStage<Snapshot> download() {
             downloads.incrementAndGet();
             if (failDownload) {
-                state = new Snapshot(Phase.FAILED, "0.44.0", 0, 0, "Installation receipt is missing");
+                state = new Snapshot(Phase.FAILED, downloadVersion, 0, 0, "Installation receipt is missing");
                 return CompletableFuture.completedFuture(state);
             }
             if (pendingDownload != null) {
                 state = downloadingState != null
                         ? downloadingState
-                        : new Snapshot(Phase.DOWNLOADING, "0.44.0", 1_250_000, 10_000_000, "");
+                        : new Snapshot(Phase.DOWNLOADING, downloadVersion, 1_250_000, 10_000_000, "");
                 return pendingDownload;
             }
-            state = new Snapshot(Phase.STAGED, "0.44.0", 100, 100, "");
+            state = new Snapshot(Phase.STAGED, downloadVersion, 100, 100, "");
             return CompletableFuture.completedFuture(state);
         }
 
         public void cancel() {
-            if (state.phase() == Phase.DOWNLOADING) state = new Snapshot(Phase.CANCELLED, "0.44.0", 0, 0, "");
+            if (state.phase() == Phase.DOWNLOADING) state = new Snapshot(Phase.CANCELLED, downloadVersion, 0, 0, "");
             if (pendingDownload != null) pendingDownload.cancel(false);
         }
 

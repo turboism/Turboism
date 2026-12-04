@@ -22,6 +22,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
@@ -581,16 +582,68 @@ final class RuntimeUpdateServiceTest {
             final UpdateTransport transport,
             final Duration startupDelay,
             final Duration interval) {
+        return service(home, scheduler, settings, transport, startupDelay, interval, installed("1.0.0"));
+    }
+
+    private static RuntimeUpdateService service(
+            final Path home,
+            final RuntimeScheduler scheduler,
+            final MutableSettings settings,
+            final UpdateTransport transport,
+            final Duration startupDelay,
+            final Duration interval,
+            final InstalledBuild installed) {
         return new RuntimeUpdateService(
                 home,
                 scheduler,
                 settings,
                 transport,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                installed("1.0.0"),
+                installed,
                 startupDelay,
                 interval,
                 ignored -> {});
+    }
+
+    @Test
+    void installableVersionsExposeOnlyNewerReleasesAndDropLegacyOnes(@TempDir final Path home) throws Exception {
+        final DeferredTransport transport = new DeferredTransport();
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
+        final RuntimeUpdateService service = service(
+                home,
+                scheduler,
+                new MutableSettings(false),
+                transport,
+                Duration.ofDays(1),
+                Duration.ofDays(1),
+                InstalledBuild.of("1.0.0", OptionalLong.of(10), "1.0.0"));
+        try {
+            final var check = service.checkManual();
+            assertTrue(transport.requested.await(2, TimeUnit.SECONDS));
+            final var root = UpdateDiscoveryParserTest.incrementalDocument();
+            final var versions = root.putArray("versions");
+            for (final var entry : List.of(new String[] {"1.9.0", "49"}, new String[] {"1.5.0", "5"})) {
+                final var item = versions.addObject();
+                item.put("version", entry[0])
+                        .put("buildNumber", Long.parseLong(entry[1]))
+                        .put("sourceRevision", "e".repeat(40))
+                        .put("objectsSha256", "3".repeat(64));
+                item.putObject("manifest").put("bytes", 1024).put("sha256", "1".repeat(64));
+                item.putObject("envelope").put("bytes", 512).put("sha256", "2".repeat(64));
+            }
+            transport.completeWithDocument(root.toString());
+            assertEquals(
+                    CoreUpdateService.Status.UPDATE_AVAILABLE,
+                    check.toCompletableFuture().get(2, TimeUnit.SECONDS).status());
+            assertEquals(
+                    List.of(
+                            new CoreUpdateService.VersionOption("2.0.0", 50),
+                            new CoreUpdateService.VersionOption("1.9.0", 49)),
+                    service.installableVersions());
+        } finally {
+            service.close();
+            scheduler.shutdown();
+        }
     }
 
     @Test
