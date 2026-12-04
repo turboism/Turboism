@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Shows total and current-texture model-image counts in Cubism's native texture-at
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-stats` |
 | Category | `analysis` |
 | Tags | texture-atlas, metrics, inspection |
@@ -105,6 +105,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Unavailable text appears | Check the Turboism log for texture-atlas session read failure. |
 
 ## Changelog
+
+### 0.68.6
+
+- Publish the formatted counts when the panel attaches, and refresh them once per second while the panel is on screen. A newly opened editor no longer shows the raw `{0}`/`{1}` pattern.
 
 ### 0.68.5
 
