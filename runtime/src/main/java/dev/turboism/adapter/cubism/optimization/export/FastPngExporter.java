@@ -7,19 +7,29 @@ import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferInt;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
 /**
  * Coordinates parallel per-page atlas downscaling, edge processing, and lossless PNG encoding.
  *
- * <p>Pre-computes PNG payloads concurrently for all atlas pages in {@code exporter.b$a.a} while
- * leaving path formatting, JSON metadata, and ordering entirely in the host's control.</p>
+ * <p>Renders every exported atlas page while leaving path formatting, JSON metadata, and ordering
+ * entirely in the host's control. Two further contracts hold here:</p>
+ *
+ * <ul>
+ *   <li>Clean atlas pages start rendering before the MOC3 build, so PNG encoding overlaps it. The
+ *       speculative payload is used only when the exported pages are the same image instances.</li>
+ *   <li>Prepared payloads reach {@code exporter.b$a.a} as the page byte array itself, so a page never
+ *       crosses a {@code ByteArrayOutputStream} buffer or its defensive copy.</li>
+ * </ul>
  */
 public final class FastPngExporter {
 
@@ -32,11 +42,21 @@ public final class FastPngExporter {
     private static final int MIN_PARALLEL_PAGES = 2;
     private static final int WORK_QUEUE_CAPACITY = 256;
     private static final String WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-png-export";
+    private static final String DIALOG_SETTING_TYPE =
+            "com.live2d.cubism.doc.model.exporter.CModelExportSettingDialogData";
+    private static final String TEXTURE_SCALE_METHOD = "getExportTextureScale";
+    private static final String TO_MOC_SETTING_METHOD = "toMocSetting";
+    private static final String EXTEND_EDGE_METHOD = "getEnableExtendEdgeColor";
+    private static final String PAGE_IMAGE_METHOD = "getJBufferedImage";
+    private static final String PAGE_WRITE_METHOD = "writeImageAsPng";
     private static final ExecutorService WORKER_POOL = createWorkerPool();
 
     private static final ThreadLocal<PreparedBatch> ACTIVE_BATCH = new ThreadLocal<>();
+    private static final ThreadLocal<SpeculativeBatch> SPECULATIVE_BATCH = new ThreadLocal<>();
 
     private static volatile ExportHandles cachedHandles;
+    private static volatile ContractHandles cachedContract;
+    private static volatile WritableHandles cachedWritable;
 
     static {
         ImageSaveFastPngSupport.registerPreparedPngConsumer(FastPngExporter::tryConsumePreparedPng);
@@ -45,7 +65,51 @@ public final class FastPngExporter {
     private FastPngExporter() {}
 
     /**
+     * Starts speculative clean-atlas PNG encoding so it overlaps the MOC3 build of this export.
+     *
+     * <p>Returns immediately and never fails the export: any host shape this code cannot resolve
+     * leaves no speculative state behind, and {@link #enterAndPrepare} then renders inline.</p>
+     *
+     * @param sourceModel source {@code CModelSource} that the export clones for texture extraction
+     * @param exportManager host {@code exporter.b} that owns the pending export settings
+     */
+    public static void prestartFromSourceModel(final Object sourceModel, final Object exportManager) {
+        if (sourceModel == null || exportManager == null || ACTIVE_BATCH.get() != null) {
+            return;
+        }
+        cancelSpeculative();
+        try {
+            final ContractHandles contract = resolveContractHandles(exportManager.getClass());
+            final Object dialogData = contract.getSetting.invoke(exportManager);
+            if (dialogData == null) {
+                return;
+            }
+            final int scale = (int) contract.getTextureScale.invoke(dialogData);
+            if (scale < SCALE_ONE) {
+                return;
+            }
+            final Object mocSetting = contract.toMocSetting.invoke(dialogData);
+            if (mocSetting == null) {
+                return;
+            }
+            final boolean extendEdgeColor = (boolean) contract.getEnableExtendEdgeColor.invoke(mocSetting);
+            final BufferedImage[] sources = RuntimeExportScope.tryCaptureCleanAtlasImages(sourceModel);
+            if (sources == null) {
+                return;
+            }
+            SPECULATIVE_BATCH.set(new SpeculativeBatch(
+                    sources, scale, extendEdgeColor, submitPages(sources, scale, extendEdgeColor)));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            cancelSpeculative();
+        }
+    }
+
+    /**
      * Pre-decodes and concurrently renders/encodes PNG payloads for all atlas pages if eligible.
+     *
+     * <p>Joins the speculative payload started by {@link #prestartFromSourceModel(Object, Object)}
+     * only when every exported page is the same image instance and the export settings match.</p>
      *
      * @param exportPack host export bundle containing textures and {@code CMocExportSetting}
      * @param scale integer downscale factor ({@code >= 1})
@@ -57,54 +121,51 @@ public final class FastPngExporter {
         }
         final PreparedBatch batch = new PreparedBatch();
         ACTIVE_BATCH.set(batch);
-        if (!writeTextures || exportPack == null || scale <= 0) {
-            return;
-        }
+        final SpeculativeBatch speculative = SPECULATIVE_BATCH.get();
+        SPECULATIVE_BATCH.remove();
         try {
+            if (!writeTextures || exportPack == null || scale <= 0) {
+                cancel(speculative);
+                return;
+            }
             final ExportHandles h = resolveHandles(exportPack.getClass());
             final Object listObj = h.getTextureResources.invoke(exportPack);
             if (!(listObj instanceof List<?> resources) || resources.isEmpty()) {
+                cancel(speculative);
                 return;
             }
             final Object setting = h.getSetting.invoke(exportPack);
             final boolean extendEdgeColor = (boolean) h.getEnableExtendEdgeColor.invoke(setting);
-            final int count = resources.size();
+            final BufferedImage[] sources = resolvePageSources(h, resources);
 
-            // Resolve all source WritableImages sequentially because getImage() synchronizes decode.
-            final BufferedImage[] sources = new BufferedImage[count];
-            for (int i = 0; i < count; i++) {
-                final Object res = resources.get(i);
-                final Object wi = res == null ? null : h.resGetImage.invoke(res);
-                final Object buf = wi == null ? null : h.wiGetBufferedImage.invoke(wi);
-                sources[i] = buf instanceof BufferedImage bi ? bi : null;
-            }
-
-            final byte[][] pngs = new byte[count][];
-            if (count < MIN_PARALLEL_PAGES) {
-                pngs[0] = renderAndEncodePage(sources[0], scale, extendEdgeColor);
+            final byte[][] speculativePages =
+                    speculative != null && speculative.matches(sources, scale, extendEdgeColor)
+                            ? speculative.tryJoin()
+                            : null;
+            if (speculativePages != null) {
+                batch.pages = speculativePages;
             } else {
-                final List<Future<byte[]>> futures = new ArrayList<>(count);
-                for (int i = 0; i < count; i++) {
-                    final BufferedImage pageBuf = sources[i];
-                    futures.add(WORKER_POOL.submit(() -> renderAndEncodePage(pageBuf, scale, extendEdgeColor)));
-                }
-                for (int i = 0; i < count; i++) {
-                    pngs[i] = futures.get(i).get();
-                }
+                cancel(speculative);
+                batch.pages = renderPages(sources, scale, extendEdgeColor);
             }
-            batch.pages = pngs;
             batch.cursor = 0;
+        } catch (InterruptedException interruption) {
+            Thread.currentThread().interrupt();
+            cancel(speculative);
+            batch.pages = null;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            cancel(speculative);
             batch.pages = null;
         }
     }
 
     /**
-     * Releases any prepared page payloads held for the current thread's export invocation.
+     * Releases any prepared or speculative page payloads held for the current export invocation.
      */
     public static void exit() {
         ACTIVE_BATCH.remove();
+        cancelSpeculative();
     }
 
     /**
@@ -129,12 +190,10 @@ public final class FastPngExporter {
      */
     public static boolean tryConsumePreparedPng(final OutputStream output) throws IOException {
         final PreparedBatch batch = ACTIVE_BATCH.get();
-        if (batch == null || batch.pages == null || batch.cursor >= batch.pages.length) {
+        if (batch == null || batch.suppressPreparedConsume) {
             return false;
         }
-        final byte[] encoded = batch.pages[batch.cursor];
-        batch.pages[batch.cursor] = null;
-        batch.cursor++;
+        final byte[] encoded = tryTakePreparedPngBytes();
         if (encoded == null) {
             return false;
         }
@@ -142,8 +201,86 @@ public final class FastPngExporter {
         return true;
     }
 
-    private static byte[] renderAndEncodePage(
-            final BufferedImage source, final int scale, final boolean extendEdgeColor) throws IOException {
+    /**
+     * Hands one exported atlas page to the caller without an intermediate stream.
+     *
+     * <p>Replaces {@code CWritableImage.writeImageAsPng(OutputStream)} inside
+     * {@code exporter.b$a.a}. A prepared page becomes the page byte array itself, so the payload
+     * never enters the caller's {@code ByteArrayOutputStream}.</p>
+     *
+     * @param writable host {@code CWritableImage} of the page
+     * @param output stream owned by the export method, written only by the fallback path
+     */
+    public static void writeExportPagePng(final Object writable, final OutputStream output) {
+        final PreparedBatch batch = ACTIVE_BATCH.get();
+        if (batch == null) {
+            writeHostPng(writable, output);
+            return;
+        }
+        final byte[] prepared = tryTakePreparedPngBytes();
+        if (prepared != null) {
+            batch.pendingBytes = prepared;
+            return;
+        }
+        final byte[] encoded = encodePageDirectly(writable);
+        if (encoded != null) {
+            batch.pendingBytes = encoded;
+            return;
+        }
+        batch.suppressPreparedConsume = true;
+        try {
+            writeHostPng(writable, output);
+        } finally {
+            batch.suppressPreparedConsume = false;
+        }
+    }
+
+    /**
+     * Takes the pre-encoded PNG of the current page slot and advances the slot cursor.
+     *
+     * @return prepared PNG bytes, or {@code null} when the slot is absent or cannot be encoded
+     */
+    public static byte[] tryTakePreparedPngBytes() {
+        final PreparedBatch batch = ACTIVE_BATCH.get();
+        if (batch == null || batch.pages == null || batch.cursor >= batch.pages.length) {
+            return null;
+        }
+        final byte[] encoded = batch.pages[batch.cursor];
+        batch.pages[batch.cursor] = null;
+        batch.cursor++;
+        return encoded;
+    }
+
+    /**
+     * Hands over the PNG payload of the current page without a second copy.
+     *
+     * <p>Replaces {@code ByteArrayOutputStream.toByteArray()} inside {@code exporter.b$a.a}. The
+     * prepared payload wins because the caller's stream stays empty.</p>
+     *
+     * @param stream stream written by the unpatched page path
+     * @return prepared payload when available, otherwise the stream contents
+     */
+    public static byte[] finishPngByteArray(final ByteArrayOutputStream stream) {
+        final PreparedBatch batch = ACTIVE_BATCH.get();
+        if (batch != null && batch.pendingBytes != null) {
+            final byte[] prepared = batch.pendingBytes;
+            batch.pendingBytes = null;
+            return prepared;
+        }
+        return stream.toByteArray();
+    }
+
+    /**
+     * Renders and encodes one atlas page for the requested export settings.
+     *
+     * @param source source page image, must be a plain {@code TYPE_INT_ARGB} raster to be encoded
+     * @param scale integer downscale factor ({@code >= 1})
+     * @param extendEdgeColor whether the host extends edge color instead of cleaning sprite edges
+     * @return encoded PNG payload, or {@code null} when the host fallback must run for this page
+     * @throws IOException if PNG serialization fails
+     */
+    static byte[] renderAndEncodePage(final BufferedImage source, final int scale, final boolean extendEdgeColor)
+            throws IOException {
         if (source == null || source.getType() != BufferedImage.TYPE_INT_ARGB) {
             return null;
         }
@@ -192,6 +329,103 @@ public final class FastPngExporter {
         return FastPngEncoder.encodeArgbToBytes(cleaned, dstW, dstH);
     }
 
+    private static BufferedImage[] resolvePageSources(final ExportHandles handles, final List<?> resources)
+            throws Exception {
+        final int count = resources.size();
+        final BufferedImage[] sources = new BufferedImage[count];
+        // Resolve all source WritableImages sequentially because getImage() synchronizes decode.
+        for (int i = 0; i < count; i++) {
+            final Object res = resources.get(i);
+            final Object wi = res == null ? null : handles.resGetImage.invoke(res);
+            final Object buf = wi == null ? null : handles.wiGetBufferedImage.invoke(wi);
+            sources[i] = buf instanceof BufferedImage bi ? bi : null;
+        }
+        return sources;
+    }
+
+    private static List<Future<byte[]>> submitPages(
+            final BufferedImage[] sources, final int scale, final boolean extendEdgeColor) {
+        final List<Future<byte[]>> futures = new ArrayList<>(sources.length);
+        for (final BufferedImage page : sources) {
+            futures.add(WORKER_POOL.submit(() -> renderAndEncodePage(page, scale, extendEdgeColor)));
+        }
+        return futures;
+    }
+
+    private static byte[][] renderPages(final BufferedImage[] sources, final int scale, final boolean extendEdgeColor)
+            throws Exception {
+        final int count = sources.length;
+        final byte[][] pages = new byte[count][];
+        if (count < MIN_PARALLEL_PAGES) {
+            pages[0] = renderAndEncodePage(sources[0], scale, extendEdgeColor);
+            return pages;
+        }
+        final List<Future<byte[]>> futures = submitPages(sources, scale, extendEdgeColor);
+        for (int i = 0; i < count; i++) {
+            pages[i] = futures.get(i).get();
+        }
+        return pages;
+    }
+
+    private static void cancel(final SpeculativeBatch speculative) {
+        if (speculative != null) {
+            speculative.cancel();
+        }
+    }
+
+    private static void cancelSpeculative() {
+        final SpeculativeBatch speculative = SPECULATIVE_BATCH.get();
+        if (speculative == null) {
+            return;
+        }
+        SPECULATIVE_BATCH.remove();
+        speculative.cancel();
+    }
+
+    /**
+     * Encodes one page with the same lossless encoder that {@code UtImage.saveImage_exe} uses.
+     *
+     * <p>Produces the payload the host would write through its patched PNG path, so the export keeps
+     * byte-identical textures while skipping the caller's stream buffer.</p>
+     *
+     * @param writable host {@code CWritableImage} of the page
+     * @return encoded payload, or {@code null} when the host fallback must encode this page
+     */
+    private static byte[] encodePageDirectly(final Object writable) {
+        try {
+            final Object image =
+                    resolveWritableHandles(writable.getClass()).getPageImage.invoke(writable);
+            if (!(image instanceof BufferedImage buffered)) {
+                return null;
+            }
+            return FastPngEncoder.encodeLosslessIfSupported(buffered);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
+        }
+    }
+
+    private static void writeHostPng(final Object writable, final OutputStream output) {
+        try {
+            resolveWritableHandles(writable.getClass()).writePage.invoke(writable, output);
+        } catch (InvocationTargetException failure) {
+            rethrowUnchecked(failure.getCause());
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static void rethrowUnchecked(final Throwable failure) {
+        FatalErrors.rethrowIfFatal(failure);
+        if (failure instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        if (failure instanceof Error error) {
+            throw error;
+        }
+        throw new IllegalStateException(failure);
+    }
+
     private static ExecutorService createWorkerPool() {
         final int threads = Math.max(
                 MIN_PARALLEL_PAGES,
@@ -218,9 +452,94 @@ public final class FastPngExporter {
         }
     }
 
-    private static final class PreparedBatch {
-        private byte[][] pages;
-        private int cursor;
+    private static ContractHandles resolveContractHandles(final Class<?> managerClass) throws Exception {
+        ContractHandles cached = cachedContract;
+        if (cached != null && cached.managerClass == managerClass) {
+            return cached;
+        }
+        synchronized (FastPngExporter.class) {
+            cached = cachedContract;
+            if (cached != null && cached.managerClass == managerClass) {
+                return cached;
+            }
+            cached = new ContractHandles(managerClass);
+            cachedContract = cached;
+            return cached;
+        }
+    }
+
+    private static WritableHandles resolveWritableHandles(final Class<?> writableClass) throws Exception {
+        WritableHandles cached = cachedWritable;
+        if (cached != null && cached.writableClass == writableClass) {
+            return cached;
+        }
+        synchronized (FastPngExporter.class) {
+            cached = cachedWritable;
+            if (cached != null && cached.writableClass == writableClass) {
+                return cached;
+            }
+            cached = new WritableHandles(writableClass);
+            cachedWritable = cached;
+            return cached;
+        }
+    }
+
+    static final class PreparedBatch {
+        byte[][] pages;
+        byte[] pendingBytes;
+        int cursor;
+        boolean suppressPreparedConsume;
+    }
+
+    static final class SpeculativeBatch {
+        private final BufferedImage[] sources;
+        private final int scale;
+        private final boolean extendEdgeColor;
+        private final List<Future<byte[]>> pages;
+
+        SpeculativeBatch(
+                final BufferedImage[] sources,
+                final int scale,
+                final boolean extendEdgeColor,
+                final List<Future<byte[]>> pages) {
+            this.sources = sources;
+            this.scale = scale;
+            this.extendEdgeColor = extendEdgeColor;
+            this.pages = pages;
+        }
+
+        boolean matches(final BufferedImage[] candidates, final int candidateScale, final boolean candidateEdge) {
+            if (candidateScale != scale || candidateEdge != extendEdgeColor || candidates.length != sources.length) {
+                return false;
+            }
+            for (int i = 0; i < sources.length; i++) {
+                if (sources[i] != candidates[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        byte[][] tryJoin() {
+            try {
+                final byte[][] prepared = new byte[pages.size()][];
+                for (int i = 0; i < pages.size(); i++) {
+                    prepared[i] = pages.get(i).get();
+                }
+                return prepared;
+            } catch (InterruptedException interruption) {
+                Thread.currentThread().interrupt();
+                return null;
+            } catch (ExecutionException failure) {
+                return null;
+            }
+        }
+
+        void cancel() {
+            for (final Future<byte[]> page : pages) {
+                page.cancel(true);
+            }
+        }
     }
 
     private static final class ExportHandles {
@@ -236,12 +555,51 @@ public final class FastPngExporter {
             final ClassLoader loader = bundleClass.getClassLoader();
             this.getTextureResources = bundleClass.getMethod("b");
             this.getSetting = bundleClass.getMethod("c");
-            this.getEnableExtendEdgeColor = this.getSetting.getReturnType().getMethod("getEnableExtendEdgeColor");
+            this.getEnableExtendEdgeColor = this.getSetting.getReturnType().getMethod(EXTEND_EDGE_METHOD);
 
             final Class<?> resClass = Class.forName("com.live2d.graphics.CImageResource", false, loader);
             this.resGetImage = resClass.getMethod("getImage");
             final Class<?> wiClass = Class.forName("com.live2d.graphics.CWritableImage", false, loader);
-            this.wiGetBufferedImage = wiClass.getMethod("getJBufferedImage");
+            this.wiGetBufferedImage = wiClass.getMethod(PAGE_IMAGE_METHOD);
+        }
+    }
+
+    private static final class ContractHandles {
+        private final Class<?> managerClass;
+        private final Method getSetting;
+        private final Method getTextureScale;
+        private final Method toMocSetting;
+        private final Method getEnableExtendEdgeColor;
+
+        ContractHandles(final Class<?> managerClass) throws NoSuchMethodException {
+            this.managerClass = managerClass;
+            this.getSetting = findSettingGetter(managerClass);
+            final Class<?> dialogType = this.getSetting.getReturnType();
+            this.getTextureScale = dialogType.getMethod(TEXTURE_SCALE_METHOD);
+            this.toMocSetting = dialogType.getMethod(TO_MOC_SETTING_METHOD);
+            this.getEnableExtendEdgeColor = this.toMocSetting.getReturnType().getMethod(EXTEND_EDGE_METHOD);
+        }
+
+        private static Method findSettingGetter(final Class<?> managerClass) throws NoSuchMethodException {
+            for (final Method method : managerClass.getMethods()) {
+                if (method.getParameterCount() == 0
+                        && DIALOG_SETTING_TYPE.equals(method.getReturnType().getName())) {
+                    return method;
+                }
+            }
+            throw new NoSuchMethodException(DIALOG_SETTING_TYPE);
+        }
+    }
+
+    private static final class WritableHandles {
+        private final Class<?> writableClass;
+        private final Method getPageImage;
+        private final Method writePage;
+
+        WritableHandles(final Class<?> writableClass) throws NoSuchMethodException {
+            this.writableClass = writableClass;
+            this.getPageImage = writableClass.getMethod(PAGE_IMAGE_METHOD);
+            this.writePage = writableClass.getMethod(PAGE_WRITE_METHOD, OutputStream.class);
         }
     }
 }

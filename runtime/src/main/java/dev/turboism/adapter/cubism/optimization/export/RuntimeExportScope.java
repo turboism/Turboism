@@ -639,6 +639,85 @@ public final class RuntimeExportScope {
         }
     }
 
+    /**
+     * Returns the page images of a model whose atlases the export clone reuses without a rebuild.
+     *
+     * <p>Returns {@code null} unless every atlas is clean or locked and already materialized, because
+     * a partial set cannot predict which pages the export will encode.</p>
+     *
+     * @param sourceModel source {@code CModelSource} entering an export clone
+     * @return one materialized page image per atlas in atlas order, or {@code null} when unavailable
+     */
+    public static BufferedImage[] tryCaptureCleanAtlasImages(final Object sourceModel) {
+        if (sourceModel == null) {
+            return null;
+        }
+        try {
+            final ModelSourceHandles mh = resolveModelSourceHandles(sourceModel.getClass());
+            final Object texMgr = mh.getTextureManager.invoke(sourceModel);
+            if (texMgr == null) {
+                return null;
+            }
+            final Object atlases = mh.getTextureAtlases.invoke(texMgr);
+            if (!(atlases instanceof List<?> list) || list.isEmpty()) {
+                return null;
+            }
+            final AtlasHandles ah = resolveAtlasHandles(list.get(0).getClass());
+            final BufferedImage[] pages = new BufferedImage[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                final BufferedImage page = captureAtlasPage(ah, list.get(i));
+                if (page == null) {
+                    return null;
+                }
+                pages[i] = page;
+            }
+            return pages;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
+        }
+    }
+
+    private static BufferedImage captureAtlasPage(final AtlasHandles ah, final Object atlas) throws Exception {
+        final Object cachedRes = cleanAtlasResource(ah, atlas);
+        if (cachedRes == null) {
+            return null;
+        }
+        final Object writable =
+                resolveResourceHandles(cachedRes.getClass()).image.get(cachedRes);
+        final Object image =
+                resolveWritableHandles(writable.getClass()).getJBufferedImage.invoke(writable);
+        return image instanceof BufferedImage buffered ? buffered : null;
+    }
+
+    /**
+     * Returns the cached image resource of an atlas whose pixels stay final for the whole export.
+     *
+     * @param ah reflection handles of the atlas class
+     * @param atlas candidate {@code CTextureAtlas}
+     * @return cached resource that needs no rebuild, or {@code null} when the atlas needs one
+     */
+    private static Object cleanAtlasResource(final AtlasHandles ah, final Object atlas) throws Exception {
+        if (atlas == null) {
+            return null;
+        }
+        final boolean dirty = ah.isDirty.getBoolean(atlas);
+        final boolean locked = ah.lockCachedAtlasImage.getBoolean(atlas);
+        final Object cachedRes = ah.cachedAtlasImage.get(atlas);
+        if (cachedRes == null || (!locked && dirty)) {
+            return null;
+        }
+        final ResourceHandles rh = resolveResourceHandles(cachedRes.getClass());
+        if (rh.image.get(cachedRes) == null) {
+            return null;
+        }
+        if (rh.width.getInt(cachedRes) != ah.width.getInt(atlas)
+                || rh.height.getInt(cachedRes) != ah.height.getInt(atlas)) {
+            return null;
+        }
+        return cachedRes;
+    }
+
     private static void captureCleanAtlases(final Object sourceModel, final ScopeState state) {
         try {
             final ModelSourceHandles mh = resolveModelSourceHandles(sourceModel.getClass());
@@ -652,26 +731,12 @@ public final class RuntimeExportScope {
             }
             final AtlasHandles ah = resolveAtlasHandles(list.get(0).getClass());
             for (final Object atlas : list) {
-                if (atlas == null) {
+                if (cleanAtlasResource(ah, atlas) == null) {
                     continue;
                 }
-                final boolean dirty = ah.isDirty.getBoolean(atlas);
-                final boolean locked = ah.lockCachedAtlasImage.getBoolean(atlas);
-                final Object cachedRes = ah.cachedAtlasImage.get(atlas);
-                if (cachedRes == null || (!locked && dirty)) {
-                    continue;
-                }
-                final ResourceHandles rh = resolveResourceHandles(cachedRes.getClass());
-                if (rh.image.get(cachedRes) == null) {
-                    continue;
-                }
-                final int w = ah.width.getInt(atlas);
-                final int h = ah.height.getInt(atlas);
-                if (rh.width.getInt(cachedRes) == w && rh.height.getInt(cachedRes) == h) {
-                    final Object guid = ah.guid.get(atlas);
-                    if (guid != null) {
-                        state.cleanAtlasGuids.add(String.valueOf(ah.getUuidString.invoke(guid)));
-                    }
+                final Object guid = ah.guid.get(atlas);
+                if (guid != null) {
+                    state.cleanAtlasGuids.add(String.valueOf(ah.getUuidString.invoke(guid)));
                 }
             }
         } catch (Throwable failure) {
