@@ -1205,7 +1205,8 @@ function Test-CurrentProcessElevated {
 # apart from a failed BAT integration (exit code 1).
 $script:ElevationCanceledExitCode = 3
 $script:ElevationTimeoutExitCode = 4
-$script:BatUnmatchedBackupExitCode = 5
+# Completed, but at least one BAT needs a user decision; the install itself succeeded.
+$script:BatIntegrationAttentionExitCode = 6
 
 # An unanswered elevation prompt must never block the caller indefinitely. The
 # installer shows the matching localized timeout notice, which states one minute.
@@ -1479,9 +1480,18 @@ Write-InstallerLog "CONFIGURATOR_START" ("pid={0} elevated={1} integrateBat={2} 
 if ($Cleanup) {
     try {
         if (Test-Path -LiteralPath $statePath) {
+            # A damaged state file must never block an uninstall. Elevate only when a
+            # recognized BAT block still needs one write.
             $cleanupState = Read-CubismInstallationState -StatePath $statePath
-            if (-not $cleanupState.Valid) { throw "Managed installation state is invalid: $($cleanupState.Error)" }
-            if (-not $Elevated -and $cleanupState.BatIntegrations.Count -gt 0) {
+            $cleanupRoots = if ($cleanupState.Valid) {
+                @($cleanupState.Installations | Where-Object { $_.Selected } | ForEach-Object { $_.Root })
+            } else { @((Read-CubismInstallationStateSalvage -StatePath $statePath).Roots) }
+            $needsElevation = if ($cleanupState.Valid) {
+                $cleanupState.BatIntegrations.Count -gt 0
+            } else {
+                Test-CubismBatIntegrationPending -TurboismHome $turboismHome -Candidates @(Get-CubismBatIntegrationCandidates -Roots $cleanupRoots)
+            }
+            if (-not $Elevated -and $needsElevation) {
                 exit (Invoke-ElevatedConfiguratorMode -Mode "Cleanup")
             }
             Invoke-CubismManagedCleanup -TurboismHome $turboismHome -StatePath $statePath
@@ -1620,20 +1630,27 @@ if ($IntegrateBat -or $DisableBat -or $EnableShortcuts -or $DisableShortcuts) {
             }
             $retainedRecords = @($state.BatIntegrations | Where-Object { $selectedBatKeys.Contains([System.IO.Path]::GetFullPath($_.Path)) })
             $removedRecords = @($state.BatIntegrations | Where-Object { -not $selectedBatKeys.Contains([System.IO.Path]::GetFullPath($_.Path)) })
-            if ($removedRecords.Count -gt 0) { Restore-CubismBatIntegrations -Records $removedRecords }
-            $unmatchedBackupPaths = [System.Collections.Generic.List[string]]::new()
-            $records = @(Invoke-CubismBatIntegration -TurboismHome $turboismHome -Candidates $candidates -ExistingRecords $retainedRecords -UnmatchedBackupPaths $unmatchedBackupPaths)
+            if ($removedRecords.Count -gt 0) { Restore-CubismBatIntegrations -Records $removedRecords -TurboismHome $turboismHome }
+            $adoptedBackupPaths = [System.Collections.Generic.List[string]]::new()
+            $batIssues = [System.Collections.Generic.List[object]]::new()
+            $records = @(Invoke-CubismBatIntegration -TurboismHome $turboismHome -Candidates $candidates -ExistingRecords $retainedRecords -AdoptedBackupPaths $adoptedBackupPaths -Issues $batIssues)
             Write-CubismInstallationState -StatePath $statePath -Candidates $candidates -ManagedShortcuts $state.ManagedShortcuts -ManagedShortcutHashes $state.ManagedShortcutHashes -ShortcutTakeovers $state.ShortcutTakeovers -BatIntegrations $records -LaunchMode $state.LaunchMode
-            if ($unmatchedBackupPaths.Count -gt 0) {
-                foreach ($path in $unmatchedBackupPaths) { Write-InstallerLog "BAT_BACKUP_CONFLICT" $path }
-                Write-InstallerLog "BAT_INTEGRATION_PARTIAL" ("applied={0} restored={1} skipped={2}" -f $records.Count, $removedRecords.Count, $unmatchedBackupPaths.Count)
-                exit $script:BatUnmatchedBackupExitCode
+            foreach ($path in $adoptedBackupPaths) { Write-InstallerLog "BAT_THIRD_PARTY_ADOPTED" $path }
+            foreach ($issue in $batIssues) {
+                Write-InstallerLog "BAT_INTEGRATION_ISSUE" ("code={0} path={1} detail={2}" -f $issue.Code, $issue.Path, $issue.Message)
+                Write-InstallerLog "BAT_INTEGRATION_HINT" ("code={0} hint={1}" -f $issue.Code, (Get-CubismBatIssueHint $issue.Code))
+                # Keep ownership of an untouched file so later cleanup can still restore it.
+                foreach ($retained in @($retainedRecords | Where-Object { [System.IO.Path]::GetFullPath($_.Path) -ieq $issue.Path })) {
+                    if (@($records | Where-Object { [System.IO.Path]::GetFullPath($_.Path) -ieq $issue.Path }).Count -eq 0) { $records += $retained }
+                }
             }
-            Write-InstallerLog "BAT_INTEGRATION_OK" ("applied={0} restored={1}" -f $records.Count, $removedRecords.Count)
-            Write-Host "TURBOISM_BAT_INTEGRATION applied=$($records.Count) restored=$($removedRecords.Count)"
+            Write-InstallerLog "BAT_INTEGRATION_OK" ("applied={0} restored={1} adopted={2} attention={3}" -f $records.Count, $removedRecords.Count, $adoptedBackupPaths.Count, $batIssues.Count)
+            Write-Host "TURBOISM_BAT_INTEGRATION applied=$($records.Count) restored=$($removedRecords.Count) attention=$($batIssues.Count)"
+            if ($batIssues.Count -gt 0) { exit $script:BatIntegrationAttentionExitCode }
         }
         elseif ($DisableBat) {
-            if ($state.BatIntegrations.Count -gt 0) { Restore-CubismBatIntegrations -Records $state.BatIntegrations }
+            if ($state.BatIntegrations.Count -gt 0) { Restore-CubismBatIntegrations -Records $state.BatIntegrations -TurboismHome $turboismHome }
+            Remove-CubismUnrecordedBatIntegrations -TurboismHome $turboismHome -Candidates $candidates -RecordedPaths @($state.BatIntegrations | ForEach-Object { $_.Path })
             Write-CubismInstallationState -StatePath $statePath -Candidates $candidates -ManagedShortcuts $state.ManagedShortcuts -ManagedShortcutHashes $state.ManagedShortcutHashes -ShortcutTakeovers $state.ShortcutTakeovers -LaunchMode $state.LaunchMode
             Write-InstallerLog "BAT_INTEGRATION_RESTORED" ("restored={0}" -f $state.BatIntegrations.Count)
             Write-Host "TURBOISM_BAT_INTEGRATION restored=$($state.BatIntegrations.Count)"
@@ -1678,10 +1695,10 @@ $uiStrings = @{
         StateWarning = "Managed installation state is invalid; repair it before saving: {0}"
         AddTitle = "Select a Cubism installation folder"; RemovePrompt = "Select an installation to remove first."
         Saved = "Configuration saved."; SaveError = "Could not save configuration: {0}"
-        BatBackupConflict = "Configuration saved. Turboism skipped Cubism launch BAT files with unmatched backups and preserved both files. See the log for the affected paths."
         TakeoverSummary = "Eligible: {0}; unmatched fallback: {1}; conflicts: {2}"
         TakeoverUnavailable = "Takeover preview unavailable; save will fail closed: {0}"
         IndependentSummary = "Independent mode: existing Cubism shortcuts are untouched."
+        BatAttention = "Configuration saved, but some Cubism launch BAT files need your attention. The installation and the Turboism shortcuts still work. Follow the BAT_INTEGRATION_HINT lines in the log, then save again."
     }
     zh = @{
         FormTitle = "Turboism 配置 - {0}"; PluginsTab = "插件"; CubismTab = "Cubism 安装"
@@ -1699,9 +1716,9 @@ $uiStrings = @{
         StatusNoCubism = "未找到受支持的 Cubism 安装。Turboism 仍可使用；稍后可添加。"
         StateWarning = "托管安装状态无效；修复后才能保存：{0}"; AddTitle = "选择 Cubism 安装文件夹"
         RemovePrompt = "请先选择要移除的安装。"; Saved = "配置已保存。"; SaveError = "无法保存配置：{0}"
-        BatBackupConflict = "配置已保存。Turboism 跳过了备份不匹配的 Cubism 启动 BAT，并保留了 BAT 和备份。请查看日志中的文件路径。"
         TakeoverSummary = "可接管：{0}；未匹配回退：{1}；冲突：{2}"; TakeoverUnavailable = "无法预览接管；保存将安全失败：{0}"
         IndependentSummary = "独立模式：不修改现有 Cubism 快捷方式。"
+        BatAttention = "配置已保存，但部分 Cubism 启动 BAT 需要你处理。安装与 Turboism 快捷方式仍可正常使用。请按日志中 BAT_INTEGRATION_HINT 行的步骤处理后重新保存。"
     }
     ja = @{
         FormTitle = "Turboism 設定 - {0}"; PluginsTab = "プラグイン"; CubismTab = "Cubism インストール"
@@ -1719,9 +1736,9 @@ $uiStrings = @{
         StatusNoCubism = "対応する Cubism インストールが見つかりません。Turboism は利用でき、後で追加できます。"
         StateWarning = "管理対象インストール状態が不正です。修復するまで保存できません：{0}"; AddTitle = "Cubism インストールフォルダーを選択"
         RemovePrompt = "先に削除するインストールを選択してください。"; Saved = "設定を保存しました。"; SaveError = "設定を保存できません：{0}"
-        BatBackupConflict = "設定を保存しました。バックアップが一致しない Cubism 起動 BAT は処理をスキップし、両方のファイルを保持しました。対象のパスはログを確認してください。"
         TakeoverSummary = "対象：{0}；未一致の回退：{1}；競合：{2}"; TakeoverUnavailable = "引き継ぎプレビューを取得できません。保存は失敗します：{0}"
         IndependentSummary = "独立モード：既存の Cubism ショートカットは変更しません。"
+        BatAttention = "設定は保存しましたが、一部の Cubism 起動 BAT は対応が必要です。インストールと Turboism のショートカットはそのまま利用できます。ログの BAT_INTEGRATION_HINT 行の手順を実行してから再度保存してください。"
     }
     ko = @{
         FormTitle = "Turboism 설정 - {0}"; PluginsTab = "플러그인"; CubismTab = "Cubism 설치"
@@ -1739,9 +1756,9 @@ $uiStrings = @{
         StatusNoCubism = "지원되는 Cubism 설치를 찾지 못했습니다. Turboism은 계속 사용할 수 있으며 나중에 추가할 수 있습니다."
         StateWarning = "관리형 설치 상태가 잘못되었습니다. 저장하기 전에 복구하세요: {0}"; AddTitle = "Cubism 설치 폴더 선택"
         RemovePrompt = "먼저 제거할 설치를 선택하세요."; Saved = "설정을 저장했습니다."; SaveError = "설정을 저장할 수 없습니다: {0}"
-        BatBackupConflict = "설정을 저장했습니다. 백업이 일치하지 않는 Cubism 시작 BAT는 건너뛰고 두 파일을 모두 보존했습니다. 해당 경로는 로그에서 확인하세요."
         TakeoverSummary = "인계 가능: {0}; 일치하지 않는 대체: {1}; 충돌: {2}"; TakeoverUnavailable = "인계 미리보기를 사용할 수 없습니다. 저장은 안전하게 실패합니다: {0}"
         IndependentSummary = "독립 모드: 기존 Cubism 바로 가기는 변경되지 않습니다."
+        BatAttention = "설정은 저장했지만 일부 Cubism 시작 BAT에 처리할 항목이 있습니다. 설치와 Turboism 바로 가기는 그대로 사용할 수 있습니다. 로그의 BAT_INTEGRATION_HINT 줄에 있는 절차를 따른 뒤 다시 저장하세요."
     }
 }
 if (-not $uiStrings.ContainsKey($uiLang)) { $uiLang = "en" }
@@ -1926,11 +1943,11 @@ $saveButton.Add_Click({
         }
         $postLaunchState = Read-CubismInstallationState -StatePath $statePath
         if (-not $postLaunchState.Valid) { throw "Managed installation state is invalid after shortcut configuration: $($postLaunchState.Error)" }
-        $batBackupConflict = $false
+        $batAttention = $false
         if ($batCheck.Checked) {
             $batExit = Invoke-ElevatedConfiguratorMode -Mode "IntegrateBat" -OwnerHandle ($form.Handle.ToInt64())
-            $batBackupConflict = $batExit -eq $script:BatUnmatchedBackupExitCode
-            if ($batExit -ne 0 -and -not $batBackupConflict) { throw "Elevated Cubism BAT integration failed with exit code $batExit." }
+            $batAttention = $batExit -eq $script:BatIntegrationAttentionExitCode
+            if ($batExit -ne 0 -and -not $batAttention) { throw "Elevated Cubism BAT integration failed with exit code $batExit." }
             $postLaunchState = Read-CubismInstallationState -StatePath $statePath
         }
         elseif ($postLaunchState.BatIntegrations.Count -gt 0) {
@@ -1966,8 +1983,8 @@ $saveButton.Add_Click({
             $cubismStatus.Text = $S.TakeoverSummary -f $launch.Eligible.Count, $launch.Unmatched.Count, $launch.Conflicted.Count
         }
         else { $statusLabel.Text = $S.StatusSaved -f $selectedCount }
-        if ($batBackupConflict) {
-            $message = $S.BatBackupConflict + "`r`n`r`n" + $installerLogPath
+        if ($batAttention) {
+            $message = $S.BatAttention + "`r`n`r`n" + $installerLogPath
             [System.Windows.Forms.MessageBox]::Show($message, $form.Text, [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
         }
         else {

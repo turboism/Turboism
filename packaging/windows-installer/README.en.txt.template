@@ -6,7 +6,8 @@ through Turboism-owned shortcuts, and by default the NSIS installer also backs
 up and modifies the selected official Cubism startup BAT files so existing
 Cubism shortcuts load Turboism; that option can be unchecked during
 installation. The operation is hash-guarded, idempotent, and restored on
-uninstall.
+uninstall. Edits another tool makes below the injected block are preserved, and
+the official BAT falls back to its original launch when this directory is gone.
 
 Optional JavaScript engine
 --------------------------
@@ -80,6 +81,23 @@ without changing payload.
   recorded managed shortcuts/state and owned payload files. The confirmation
   page has a check box "Keep config.json (user configuration)" - checked
   by default; uncheck it to delete config.json.
+- Last resort: uninstall and reinstall works from any broken state.
+    1. Close Cubism.
+    2. Run uninstall.exe in the Turboism home. It restores the official BAT files
+       where possible and removes owned shortcuts and state; anything it cannot
+       restore is logged as a WARNING in
+       <home>\logs\installer\configure-turboism.log and left untouched.
+    3. If the uninstaller itself is unavailable (folder deleted by hand, or
+       blocked by the system), finish manually:
+       a. Delete the Turboism folder if it remains.
+       b. Open CubismEditor5.bat / CubismEditor5_d3d.bat in the Cubism folder:
+          if a "rem TURBOISM ... BEGIN" through "rem TURBOISM ... END" comment
+          block leads the file, delete that block; the matching
+          *.turboism-original.bak is the original file, so copy it over the BAT
+          and delete the backup; *.previous files are history and can be deleted.
+       c. Delete leftover Turboism*.lnk files under Start Menu Programs\Turboism.
+    4. Run the installer again with "Modify the selected official Cubism BAT"
+       checked, then start Cubism from its official shortcut to verify.
 - ZIP manual installs have no uninstaller and do not enable official-BAT
   integration: close Cubism and delete the Turboism folder.
 
@@ -94,4 +112,13 @@ without changing payload.
   command line to see the localized diagnostic.
 - Plugins not working: make sure plugin jars are under plugins/ and the plugin id
   is not listed in disabledPlugins in config.json.
+- BAT integration asks for attention (BAT_INTEGRATION_ISSUE in the log): Turboism
+  is installed and its shortcuts keep working. Follow the BAT_INTEGRATION_HINT line
+  with the same code, then re-enable BAT integration in Turboism_Configurator:
+  NotRegularFile=let the Cubism installer restore CubismEditor5.bat, or use the
+  Turboism shortcuts; BackupUnavailable=close Cubism, delete the
+  .turboism-original.bak beside the BAT, and retry; ForeignInjection=remove the
+  -javaagent:...turboism-agent.jar option from the BAT and retry;
+  UnsupportedHome=move Turboism to a path without % or double quotes and retry;
+  WriteFailed=make sure the BAT is writable and not locked by antivirus, then retry.
 - Logs: <Turboism home>\logs\runtime\YYYY-MM-DD\turboism-*.log

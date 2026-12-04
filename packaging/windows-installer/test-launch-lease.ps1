@@ -91,7 +91,7 @@ function Compare-LeaseArgv {
 }
 
 function New-LeaseCubismFixture {
-    param([string]$Root, [string]$Version, [bool]$WithoutEditorMainClass = $false)
+    param([string]$Root, [string]$Version)
     New-Item -ItemType Directory -Path (Join-Path $Root "app\jre\bin"), (Join-Path $Root "app\lib") -Force | Out-Null
     $batLines = @(
         '@echo off',
@@ -105,11 +105,6 @@ function New-LeaseCubismFixture {
         '  "%~f1"',
         'exit /b %ERRORLEVEL%'
     )
-    if ($WithoutEditorMainClass) {
-        # Admission still passes (same files), but the managed options BAT cannot be built. That is a
-        # genuine pre-spawn failure raised by production code after the lease was prepared.
-        $batLines = @($batLines | Where-Object { $_ -notlike '*CECubismEditorApp*' })
-    }
     Set-Content -LiteralPath (Join-Path $Root "CubismEditor5.bat") -Encoding ASCII -Value $batLines
     Set-Content -LiteralPath (Join-Path $Root "app\jre\bin\java.cmd") -Encoding ASCII -Value @(
         '@echo off',
@@ -412,7 +407,7 @@ public static class SyntheticLeaseHost {
         $fixtureRoot = Join-Path $temp "fixtures"
         New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
         $goodRoot = New-LeaseCubismFixture -Root (Join-Path $fixtureRoot "Live2D Cubism 5.3.02") -Version "5.3.02"
-        $brokenRoot = New-LeaseCubismFixture -Root (Join-Path $fixtureRoot "Live2D Cubism 5.2.03") -Version "5.2.03" -WithoutEditorMainClass $true
+        $brokenRoot = New-LeaseCubismFixture -Root (Join-Path $fixtureRoot "Live2D Cubism 5.2.03") -Version "5.2.03"
 
         # --- ProbeOnly never prepares, never stages a helper, never spawns ---
         Clear-LeaseMarker $marker
@@ -463,8 +458,12 @@ public static class SyntheticLeaseHost {
         }
 
         # --- a pre-spawn production failure after prepare releases the LAUNCHING lease ---
+        # An unrecognized BAT shape now degrades to a passthrough launch, so the trigger is an
+        # exclusive lock: the staged copy cannot be read, and no fallback can execute either.
         Clear-LeaseMarker $marker
-        $brokenRun = Invoke-RealLauncher @('-Home', $turboismHome, '-CubismRoot', $brokenRoot)
+        $brokenLock = [System.IO.File]::Open((Join-Path $brokenRoot "CubismEditor5.bat"), [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
+        try { $brokenRun = Invoke-RealLauncher @('-Home', $turboismHome, '-CubismRoot', $brokenRoot) }
+        finally { $brokenLock.Dispose() }
         $brokenMarker = Get-LeaseMarkerText $marker
         Assert-Lease ($brokenRun.ExitCode -ne 0) "a pre-spawn launcher failure surfaces as a non-zero exit"
         Assert-Lease ($brokenMarker -match '--prepare-launch') "the pre-spawn failure happened after a real prepare"
@@ -552,6 +551,9 @@ public static class SyntheticLeaseHost {
                     '-Djava.locale.providers=CLDR,SPI',
                     '-XX:+UseZGC',
                     '-XX:ZUncommitDelay=60',
+                    # The saved edge-index setting defaults to on, so premain ownership
+                    # is claimed by default; #278 dropped this token by accident.
+                    '-XX:+DisableAttachMechanism',
                     '-Dturboism.optimization.reinitPairElision=false',
                     'com.live2d.cubism.CECubismEditorApp',
                     (Join-Path $chainRoot 'chain probe')
@@ -568,6 +570,9 @@ public static class SyntheticLeaseHost {
         }
     }
 
+    # Expected failing children already asserted their exit codes; a retained native status
+    # must not turn a completed test script into a failing step.
+    $global:LASTEXITCODE = 0
     Write-Host "LAUNCH_LEASE_SYNTHETIC=PASS ($($script:LeaseAssertions) assertions)"
 }
 finally {

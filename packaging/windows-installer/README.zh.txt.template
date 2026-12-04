@@ -4,7 +4,8 @@
 Turboism 是为 Live2D Cubism 编辑器提供增强能力的 Java agent 运行时。可通过
 Turboism 自有快捷方式启动；NSIS 安装器默认还会备份并修改所选 Cubism 官方启动
 BAT，使现有 Cubism 快捷方式同样加载 Turboism，可在安装选项页取消勾选。该操作
-有哈希保护、可幂等升级并在卸载时恢复。
+有哈希保护、可幂等升级并在卸载时恢复；第三方工具改写注入块以下的正文时保留其
+改动，本目录被删除或移动后官方 BAT 自动回退到原始启动。
 
 内置 JavaScript 脚本引擎
 --------------------------
@@ -64,6 +65,20 @@ disabledPlugins，其他有效设置保持不变；若选择未变化，原始�
   目录中的 uninstall.exe。它只清理 Turboism 记录的托管快捷方式/状态与自有
   文件。卸载确认页含「保留 config.json（用户配置）」复选框，默认勾选；
   取消勾选将删除 config.json。
+- 最终保底：任何异常状态下都可以卸载后重装，步骤如下。
+    1. 关闭 Cubism。
+    2. 运行 Turboism home 中的 uninstall.exe。它会尽力还原官方 BAT、移除自有
+       关联与状态；无法还原的文件会以 WARNING 写入
+       <home>\logs\installer\configure-turboism.log，并保持原样。
+    3. 若卸载器不可用（目录被手工删除或被系统阻止），按以下手动步骤收尾：
+       a. 删除 Turboism 目录（若仍在）。
+       b. 打开 Cubism 目录的 CubismEditor5.bat / CubismEditor5_d3d.bat：
+          开头若有 "rem TURBOISM … BEGIN" 到 "rem TURBOISM … END" 的整段注释，
+          整段删除；同目录 *.turboism-original.bak 是该 BAT 的原始备份，
+          用它覆盖 BAT 后删除该备份；*.previous 是历史归档，可删除。
+       c. 删除开始菜单 Programs\Turboism 下残留的 Turboism*.lnk。
+    4. 重新运行安装包并保持「修改所选 Cubism 官方 BAT」勾选，完成后用 Cubism
+       官方快捷方式启动验证。
 - ZIP 手动安装包无卸载器，也不会启用官方 BAT 集成：关闭 Cubism 后删除 Turboism 目录。
 
 五、常见问题
@@ -74,6 +89,13 @@ disabledPlugins，其他有效设置保持不变；若选择未变化，原始�
 - 列出了多个版本：使用对应的开始菜单入口或显式传入 -CubismRoot；Turboism
   不会静默选择第一个结果。
 - 双击 bat 后窗口闪退：在命令行运行 launch-cubism-turboism.ps1 查看本地化报错。
+- BAT 集成提示需要处理（日志中的 BAT_INTEGRATION_ISSUE）：Turboism 仍已安装，快捷方式照常可用。
+  先按同一 code 的 BAT_INTEGRATION_HINT 行处理，再在 Turboism_Configurator 重新勾选 BAT 集成：
+  NotRegularFile=让 Cubism 安装器恢复 CubismEditor5.bat，或改用 Turboism 快捷方式；
+  BackupUnavailable=关闭 Cubism 后删除 BAT 旁的 .turboism-original.bak 再重试；
+  ForeignInjection=从 BAT 中移除 -javaagent:...turboism-agent.jar 后重试；
+  UnsupportedHome=把 Turboism 移到不含 % 或双引号的路径后重试；
+  WriteFailed=确认 BAT 可写、未被杀毒软件锁定后重试。
 - 插件不生效：确认插件 jar 在 plugins/ 下，且 config.json 的 disabledPlugins
   中没有该插件 id。
 - 日志位置：<Turboism home>\logs\runtime\YYYY-MM-DD\turboism-*.log

@@ -881,7 +881,7 @@ public static class SyntheticCubismProbe {
     else {
         Write-Host "ok: JDK 17 parser regression uses runnable Java 17 at $jdk17"
         $regression = Invoke-CubismJdkOptionRegression -Java $jdk17
-        Assert-ManagedLaunch ($regression.Options -eq '-Djava.locale.providers=CLDR,SPI -XX:+UseZGC -XX:ZUncommitDelay=60 -XX:+DisableAttachMechanism') "managed defaults use CLDR/SPI, ZGC, and edge ownership without enabling experimental geometry reuse"
+        Assert-ManagedLaunch ($regression.Options -eq '-Djava.locale.providers=CLDR,SPI -XX:+UseZGC -XX:ZUncommitDelay=60 -XX:+DisableAttachMechanism -Dturboism.optimization.reinitPairElision=false') "managed defaults use CLDR/SPI, ZGC, and edge ownership without enabling experimental geometry reuse"
         Assert-ManagedLaunch ($regression.Options -notmatch 'add-exports=') "managed options omit obsolete internal ASM exports"
         Assert-ManagedLaunch ($regression.ExitCode -eq 0) "real Java 17 accepts the managed JVM options (exit $($regression.ExitCode))"
         Assert-ManagedLaunch ($regression.Output -match 'version "17\.') "managed option run proves a real Java 17 JVM executed"
@@ -902,12 +902,13 @@ public static class SyntheticCubismProbe {
         Assert-ManagedLaunch ($exitCode -eq 23) "official normal BAT exit code is propagated"
         Assert-ManagedLaunch ((Get-ManagedLaunchMarkerText $marker) -match 'NORMAL=1') "normal launch invokes the official BAT"
         $markerText = Get-ManagedLaunchMarkerText $marker
-        Assert-ManagedLaunch ($markerText -match '(?m)^JDK=\s*$') "official BAT receives no inherited JDK_JAVA_OPTIONS"
-        Assert-ManagedLaunch ($markerText -match '(?m)^TOOL=\s*$') "official BAT receives no inherited JAVA_TOOL_OPTIONS"
-        Assert-ManagedLaunch ($markerText -match '(?m)^LEGACY=\s*$') "official BAT receives no inherited _JAVA_OPTIONS"
+        Assert-ManagedLaunch ($markerText -match '(?m)^JDK=\s*-Xmx192m\s*$') "official BAT keeps a user JDK_JAVA_OPTIONS entry and drops Turboism tokens"
+        Assert-ManagedLaunch ($markerText -match '(?m)^TOOL=\s*-Dfile\.encoding=UTF-8 -Xmx192m\s*$') "official BAT keeps a user-installed agent variable minus Turboism tokens"
+        Assert-ManagedLaunch ($markerText -match '(?m)^LEGACY=\s*-Dlegacy\.parent\.option=true\s*$') "official BAT keeps a user _JAVA_OPTIONS entry"
         Assert-ManagedLaunch (([regex]::Matches($markerText, '-javaagent:')).Count -eq 1) "Turboism agent is attached exactly once"
         Assert-ManagedLaunch ($markerText -match 'JAVA_ARGS=.*-javaagent:.*turboism-agent\.jar') "current Turboism agent is a direct quoted BAT argument"
-        Assert-ManagedLaunch ($markerText -notmatch 'old-turboism-agent\.jar|legacy\.parent\.option') "inherited Java options do not enter the managed child"
+        Assert-ManagedLaunch ($markerText -notmatch 'old-turboism-agent\.jar') "stale Turboism agent tokens do not enter the managed child"
+        Assert-ManagedLaunch ($markerText -match 'legacy\.parent\.option=true') "a user-installed JVM option survives the managed launch"
         Assert-ManagedLaunch (([regex]::Matches($markerText, 'add-exports=')).Count -eq 0) "obsolete internal ASM exports are not emitted"
         Assert-ManagedLaunch (([regex]::Matches($markerText, '-Djava\.locale\.providers=CLDR,SPI')).Count -eq 1) "supported locale providers are attached exactly once"
         Assert-ManagedLaunch ($markerText -notmatch 'java\.locale\.providers=COMPAT') "removed COMPAT locale provider is not emitted"
@@ -931,6 +932,31 @@ public static class SyntheticCubismProbe {
     Assert-ManagedLaunch ((($null -eq $oldJdk) -and -not (Test-Path Env:JDK_JAVA_OPTIONS)) -or (($null -ne $oldJdk) -and $env:JDK_JAVA_OPTIONS -eq $oldJdk)) "parent JDK options are restored"
     Assert-ManagedLaunch ((($null -eq $oldTool) -and -not (Test-Path Env:JAVA_TOOL_OPTIONS)) -or (($null -ne $oldTool) -and $env:JAVA_TOOL_OPTIONS -eq $oldTool)) "parent tool options are restored"
     Assert-ManagedLaunch ((($null -eq $oldLegacy) -and -not (Test-Path Env:_JAVA_OPTIONS)) -or (($null -ne $oldLegacy) -and $env:_JAVA_OPTIONS -eq $oldLegacy)) "parent legacy Java options are restored"
+
+    # A BAT shape we cannot rewrite must still launch the editor: the body runs
+    # unchanged and the agent arrives through the JVM option environment.
+    $fallbackRoot = New-SyntheticCubism -Name "BAT fallback" -Version "5.3.04"
+    $fallbackBat = Join-Path $fallbackRoot "CubismEditor5.bat"
+    $fallbackLines = @(Get-Content -LiteralPath $fallbackBat) | Where-Object { $_ -notmatch '^cd /d' }
+    Set-Content -LiteralPath $fallbackBat -Encoding ASCII -Value $fallbackLines
+    $fallbackMarker = Join-Path $temp ("fallback-marker-" + [guid]::NewGuid().ToString("N"))
+    $savedFallbackOutput = $env:TURBOISM_TEST_OUTPUT
+    $env:TURBOISM_TEST_OUTPUT = $fallbackMarker
+    try {
+        $fallbackExit = Invoke-CubismOfficialBat -OfficialBat $fallbackBat -CubismRoot $fallbackRoot -TurboismHome $turboismHome -Agent $agent -Arguments @("fallback argument")
+        $fallbackText = Get-ManagedLaunchMarkerText $fallbackMarker
+        Assert-ManagedLaunch ($fallbackExit -eq 23) "an unrecognized BAT shape still launches the editor"
+        Assert-ManagedLaunch ($fallbackText -match 'NORMAL=1') "the fallback executes the user's BAT body"
+        Assert-ManagedLaunch ($fallbackText -notmatch 'JAVA_ARGS=.*-javaagent:') "the fallback adds no direct BAT arguments"
+        Assert-ManagedLaunch ($fallbackText -match 'TOOL=.*-javaagent:.*turboism-agent\.jar') "the fallback injects the agent through JAVA_TOOL_OPTIONS"
+        Assert-ManagedLaunch ($fallbackText -match 'ARG1=fallback argument') "the fallback forwards file arguments"
+    }
+    finally {
+        # Restore the shared marker path; later blocks still write to it.
+        if ($null -eq $savedFallbackOutput) { Remove-Item Env:TURBOISM_TEST_OUTPUT -ErrorAction SilentlyContinue }
+        else { $env:TURBOISM_TEST_OUTPUT = $savedFallbackOutput }
+    }
+
     Assert-ManagedLaunch ((Get-FileHash -LiteralPath $bat -Algorithm SHA256).Hash -eq $beforeBat) "normal official BAT is unchanged"
     Assert-ManagedLaunch ((Get-FileHash -LiteralPath $d3dBat -Algorithm SHA256).Hash -eq $beforeD3D) "D3D official BAT is unchanged"
     Assert-ManagedLaunch ((Get-FileHash -LiteralPath $agent -Algorithm SHA256).Hash -eq $beforeAgent) "Turboism agent is unchanged"
@@ -1384,10 +1410,11 @@ public static class SyntheticCubismProbe {
     $batRecords2 = @(Invoke-CubismBatIntegration -TurboismHome $batHome -Candidates @($batCandidate) -ExistingRecords $batRecords)
     Assert-ManagedLaunch ((Get-CubismSha256 $batCandidate.OfficialBat) -eq $batHash -and $batRecords2[0].ManagedSha256 -eq $batHash) "current update skips unnecessary BAT rewrite"
     Add-Content -LiteralPath $batCandidate.OfficialBat -Encoding ASCII -Value "rem user edit"
-    $batConflict = $false
-    try { [void](Invoke-CubismBatIntegration -TurboismHome $batHome -Candidates @($batCandidate) -ExistingRecords $batRecords2) } catch { $batConflict = $true }
-    Assert-ManagedLaunch $batConflict "post-integration unknown BAT edits fail closed"
+    $batDrift = @(Invoke-CubismBatIntegration -TurboismHome $batHome -Candidates @($batCandidate) -ExistingRecords $batRecords2)
+    Assert-ManagedLaunch ($batDrift.Count -eq 1 -and [System.IO.File]::ReadAllText($batCandidate.OfficialBat, [System.Text.Encoding]::Default) -match 'rem user edit') "post-integration body edits are adopted, not rejected"
+    # Restore the pre-drift state so cleanup still proves exact byte restoration.
     [System.IO.File]::WriteAllText($batCandidate.OfficialBat, $batManaged, [System.Text.Encoding]::Default)
+    [System.IO.File]::WriteAllBytes($batCandidate.OfficialBat + ".turboism-original.bak", [byte[]]$batOriginal)
     Restore-CubismBatIntegrations -Records $batRecords2
     Assert-ManagedLaunch ([System.Linq.Enumerable]::SequenceEqual([byte[]]$batOriginal, [byte[]][System.IO.File]::ReadAllBytes($batCandidate.OfficialBat))) "cleanup restores exact original BAT bytes"
     Assert-ManagedLaunch (-not (Test-Path -LiteralPath ($batCandidate.OfficialBat + ".turboism-original.bak"))) "cleanup removes owned BAT backup"

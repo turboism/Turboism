@@ -116,3 +116,6 @@ runtime/data/
 *.can3
 *.moc3
 *.psd
+
+# Stray log4j placeholder file; the colon makes it un-checkoutable on Windows.
+runtime/${sys:logFilename}

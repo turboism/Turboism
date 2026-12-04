@@ -18,7 +18,56 @@
     "known_limitations"
   ],
   "unreleased": {
-    "sections": {}
+    "sections": {
+      "changed": [
+        {
+          "en": "Official Cubism BAT integration now tolerates third-party rewrites. When the injected block stays byte-identical, the body below it becomes the new original and the superseded backup is kept as `<backup>.<sha8>.previous`, so JAR-swapping tools no longer fail install or upgrade.",
+          "zh": "官方 Cubism BAT 集成现在承受第三方改写：注入块逐字节不变时，块后正文被收编为新的原文，旧备份改名为 `<备份>.<sha8>.previous` 保留；替换 JAR 的工具不再使安装升级失败。"
+        },
+        {
+          "en": "The injected block gained existence guards. When this directory is deleted or moved, the official BAT skips delegation and runs the original body.",
+          "zh": "注入块新增存在性守卫：Turboism 目录被删除或移动后，官方 BAT 跳过委托并运行原始正文。"
+        },
+        {
+          "en": "When the official BAT carries no injected block but an unattributable `.turboism-original.bak` remains, the install no longer skips that BAT: the stray backup is archived as `.previous` and the current file becomes the baseline.",
+          "zh": "官方 BAT 已无注入块、旁边却残留无法归属的 `.turboism-original.bak` 时不再跳过该 BAT：备份归档为 `.previous`，当前文件成为新基线，安装继续。"
+        },
+        {
+          "en": "BAT integration no longer fails the installation because of one file: each file records `BAT_INTEGRATION_ISSUE` and a `BAT_INTEGRATION_HINT` repair step, then the install continues (exit code 6 only advises). A hand-edited block is archived before it is stripped, and an installation path with an ampersand is accepted.",
+          "zh": "BAT 集成不再因单个文件失败而中断安装：逐文件记录 `BAT_INTEGRATION_ISSUE` 与 `BAT_INTEGRATION_HINT`（含修复步骤）后继续，退出码 6 只提示、不判失败；手工改坏的注入块先归档再剥离；安装路径含 `&` 等字符不再被拒绝。"
+        },
+        {
+          "en": "Older injection forms migrate to the guarded delegation: the unguarded delegation, the `JAVA_TOOL_OPTIONS` form, and the earliest `rem TURBOISM BEGIN/END` pair. A missing retained backup is rebuilt from the managed block instead of failing the upgrade.",
+          "zh": "旧版注入块在升级时统一迁移为带守卫的委托块：无守卫委托块、`JAVA_TOOL_OPTIONS` 形式、最早的 `rem TURBOISM BEGIN/END` 形式均可识别；保留的原始备份丢失时从注入块重建基线，升级不再失败。"
+        },
+        {
+          "en": "Uninstall removes only the Turboism block. External body edits no longer abort removal, and files whose ownership cannot be proven stay untouched with their backup.",
+          "zh": "卸载只移除 Turboism 自己的注入块。正文被外部改动时不再中止卸载；无法证明归属的文件与备份保持原样。"
+        },
+        {
+          "en": "Blocks written by releases without ownership records are recognized and removed when BAT integration is disabled or Turboism is removed, so a later uninstall cannot leave a launcher reference behind.",
+          "zh": "未带归属记录的旧版注入块在关闭 BAT 集成或卸载时会被识别并移除，避免升级后卸载留下指向已删除目录的启动块。"
+        },
+        {
+          "en": "Managed launch no longer clears inherited `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, and `JDK_JAVA_OPTIONS`. Only Turboism-owned tokens are removed, so user-installed agents keep working.",
+          "zh": "托管启动不再清空继承的 `JAVA_TOOL_OPTIONS`、`_JAVA_OPTIONS`、`JDK_JAVA_OPTIONS`，只剔除 Turboism 自有项，用户自装的 agent 保持生效。"
+        },
+        {
+          "en": "When the official BAT shape is unrecognized, Turboism runs that BAT unchanged and injects options through `JAVA_TOOL_OPTIONS` instead of blocking the editor.",
+          "zh": "官方 BAT 结构无法识别时，Turboism 原样运行该 BAT 并经 `JAVA_TOOL_OPTIONS` 注入选项，编辑器不会因集成而无法启动。"
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.",
+          "zh": "修复外部工具改写官方 BAT 后安装升级报错、卸载被 `ShortcutCleanupFailure` 中止的问题。"
+        },
+        {
+          "en": "Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.",
+          "zh": "卸载在状态文件损坏时仍能完成：宽松读取取回安装根目录并清理可识别的注入块；快捷方式无法还原时只告警，不再中止卸载。README 新增「最终保底：卸载并重装」步骤。"
+        }
+      ]
+    }
   },
   "releases": [
     {

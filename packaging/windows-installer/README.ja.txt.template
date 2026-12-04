@@ -5,7 +5,8 @@ Turboism は Live2D Cubism エディター用の Java agent ランタイムで�
 所有のショートカットから起動します。既定では NSIS インストーラーは選択した
 Cubism 公式起動 BAT もバックアップして変更し、既存の Cubism ショートカットからも
 Turboism を読み込みます（オプション画面で解除できます）。ハッシュで保護し、
-更新は冪等で、アンインストール時に復元します。
+更新は冪等で、アンインストール時に復元します。挿入ブロックより下の第三者編集は
+保持し、このディレクトリが無い場合は公式 BAT が元の起動に戻ります。
 
 同梱 JavaScript エンジン
 -------------------------------
@@ -71,6 +72,22 @@ format 宣言または解析不能なファイルのみが、ペイロード変�
   保持する」チェックは既定でオンです。オフにすると config.json を削除します。
 - ZIP 手動インストールにはアンインストーラーがなく、公式 BAT 統合も有効に
   なりません。Cubism を閉じて Turboism フォルダーを削除してください。
+- 最終手段: どのような異常状態でもアンインストールして再インストールできます。
+    1. Cubism を閉じます。
+    2. Turboism home の uninstall.exe を実行します。公式 BAT を可能な範囲で復元し、
+       自前のショートカットと状態を削除します。復元できないファイルは
+       <home>\logs\installer\configure-turboism.log に WARNING として記録され、
+       そのまま残ります。
+    3. アンインストーラー自体が使えない場合（フォルダーを手動削除した、システムに
+       ブロックされたなど）は手動で完了します:
+       a. Turboism フォルダーが残っていれば削除します。
+       b. Cubism フォルダーの CubismEditor5.bat / CubismEditor5_d3d.bat を開き、
+          先頭に "rem TURBOISM … BEGIN" から "rem TURBOISM … END" のコメント塊が
+          あれば塊ごと削除します。同じ場所の *.turboism-original.bak が元の BAT なので、
+          それを BAT に上書きしてからバックアップを削除します。*.previous は履歴です。
+       c. スタートメニューの Programs\Turboism に残った Turboism*.lnk を削除します。
+    4. 「選択した Cubism 公式 BAT を変更する」をオンのままインストーラーを再実行し、
+       公式ショートカットから Cubism を起動して確認します。
 
 5. よくある質問
 ---------------
@@ -82,5 +99,14 @@ format 宣言または解析不能なファイルのみが、ペイロード変�
 - bat の画面がすぐ閉じる場合: コマンドラインから launch-cubism-turboism.ps1 を
   実行して診断を確認してください。
 - プラグインが動かない場合: plugins/ 配下の jar と config.json の disabledPlugins
+- BAT 統合が対応を求めています（ログの BAT_INTEGRATION_ISSUE）：Turboism はインストール済みで、
+  ショートカットはそのまま使えます。同じ code の BAT_INTEGRATION_HINT 行の手順を実行し、
+  Turboism_Configurator で BAT 統合を再度有効にしてください：
+  NotRegularFile=Cubism インストーラーで CubismEditor5.bat を復元するか、Turboism の
+  ショートカットを使ってください。BackupUnavailable=Cubism を閉じ、BAT の隣の
+  .turboism-original.bak を削除して再試行してください。ForeignInjection=BAT から
+  -javaagent:...turboism-agent.jar を削除して再試行してください。
+  UnsupportedHome=Turboism を % や二重引用符を含まないパスへ移動して再試行してください。
+  WriteFailed=BAT が書き込み可能で、ウイルス対策ソフトにロックされていないことを確認して再試行してください。
   を確認してください。
 - ログ: <Turboism home>\logs\runtime\YYYY-MM-DD\turboism-*.log

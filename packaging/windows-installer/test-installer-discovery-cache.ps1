@@ -112,14 +112,14 @@ try {
     $originalBatBytes = [IO.File]::ReadAllBytes($bat)
     $unmatchedBackup = $bat + '.turboism-original.bak'
     [IO.File]::WriteAllText($unmatchedBackup, 'rem unmatched backup fixture')
-    $unmatchedBackupHash = Get-CubismSha256 $unmatchedBackup
     & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configurator -Home $homePath -IntegrateBat -Elevated -InstallerDiscoverySnapshot $snapshot -InstallerDiscoverySnapshotSha256 $snapshotHash
-    Assert-DiscoveryCache ($LASTEXITCODE -eq 5) 'headless installation reports an unmatched backup as partial integration'
+    Assert-DiscoveryCache ($LASTEXITCODE -eq 0) 'headless installation integrates over an unattributable backup'
     $state = Read-CubismInstallationState -StatePath $statePath
     $log = [IO.File]::ReadAllText((Join-Path $homePath 'logs/installer/configure-turboism.log'))
-    Assert-DiscoveryCache ($state.Valid -and $state.BatIntegrations.Count -eq 0 -and $log.Contains('BAT_BACKUP_CONFLICT ' + $bat)) 'partial integration records the affected path without claiming the BAT'
-    Assert-DiscoveryCache ((Get-CubismSha256 $unmatchedBackup) -eq $unmatchedBackupHash -and [Convert]::ToBase64String([IO.File]::ReadAllBytes($bat)) -ceq [Convert]::ToBase64String($originalBatBytes)) 'headless installation preserves the conflicting BAT and backup'
-    [IO.File]::Delete($unmatchedBackup)
+    Assert-DiscoveryCache ($state.Valid -and $state.BatIntegrations.Count -eq 1 -and $log.Contains('BAT_THIRD_PARTY_ADOPTED ' + $bat)) 'integration claims the BAT and logs the archived backup'
+    Assert-DiscoveryCache ([Convert]::ToBase64String([IO.File]::ReadAllBytes($unmatchedBackup)) -ceq [Convert]::ToBase64String($originalBatBytes)) 'the current bytes became the new baseline'
+    $strayArchive = @(Get-ChildItem -LiteralPath (Split-Path -Parent $bat) -Filter '*.previous' -File -Force | Where-Object { [IO.File]::ReadAllText($_.FullName) -ceq 'rem unmatched backup fixture' })
+    Assert-DiscoveryCache ($strayArchive.Count -eq 1) 'the unattributable backup was archived'
 
     # Verify reinstall recovery against an existing integration.
     & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configurator -Home $homePath -IntegrateBat -Elevated -InstallerDiscoverySnapshot $snapshot -InstallerDiscoverySnapshotSha256 $snapshotHash
