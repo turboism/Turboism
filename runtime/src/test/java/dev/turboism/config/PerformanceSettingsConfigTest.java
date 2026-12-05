@@ -40,6 +40,7 @@ class PerformanceSettingsConfigTest {
             Field.SCENE_HANDLER_CACHE,
             Field.CURSOR_VALIDATION_ELISION,
             Field.PARAMETER_ROW_REPAINT,
+            Field.CLIP_MASK_PICKER,
             Field.WARP_DEFORM_EDIT_ACCELERATION,
             Field.MESH_TRIANGULATION_HASH,
             Field.TRIANGULATION_EDGE_INDEX,
@@ -108,7 +109,7 @@ class PerformanceSettingsConfigTest {
             PerformanceSettingsConfig.save(repository, field, value);
         }
         var first = PerformanceSettingsConfig.load(home, ignored -> {});
-        assertEquals(49, Field.values().length);
+        assertEquals(50, Field.values().length);
         for (Field field : Field.values()) {
             assertEquals("global-config", first.value(field).source());
             assertEquals(

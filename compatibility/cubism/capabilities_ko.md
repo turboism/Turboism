@@ -311,6 +311,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`automesh-funnel.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`automesh-ui.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-dedup.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`clip-mask-picker.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`edit-drag-responsiveness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`editor-model-statistics.json` | `TargetClassTable` | 5.0.00–5.3.05 |

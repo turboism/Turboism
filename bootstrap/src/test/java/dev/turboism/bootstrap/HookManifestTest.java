@@ -112,6 +112,7 @@ final class HookManifestTest {
                         PhysicsAccelerationHookContributor.class,
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
+                        DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class),
                 contributors.stream().map(HookContributor::getClass).toList());
     }

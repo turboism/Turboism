@@ -1336,7 +1336,11 @@ class DeclarativeSettingsRendererTest {
 
                     final List<JCheckBox> editingBoxes = checkboxes(editingSection);
                     assertEquals(
-                            List.of("editing-model-update", "editing-warp-interpolation", "editing-canvas-input"),
+                            List.of(
+                                    "editing-model-update",
+                                    "editing-warp-interpolation",
+                                    "editing-canvas-input",
+                                    "clip-mask-picker"),
                             editingBoxes.stream().map(JCheckBox::getName).toList());
                     final JCheckBox modelUpdateBox = editingBoxes.get(0);
                     assertFalse(modelUpdateBox.isSelected());
