@@ -38,17 +38,12 @@ final class ExportSettingsHookContributor implements HookContributor {
     }
 
     /**
-     * Export-settings admission: the ordinary reviewed-runtime gate plus the
-     * protected-export slice the bound contract admitted.
-     *
-     * <p>The shared gate admits every reviewed build, while the export-settings and
-     * chooser-redirect selectors exist only on the builds the protected-export record
-     * covers. That record declares the window, so the contract answers it and this hook
-     * no longer restates a version range that could disagree.</p>
+     * Admits the export-settings hook on reviewed and declared-generation compatible hosts
+     * when the bound contract admits the protected-export slice.
      */
     @Override
     public boolean admitted(final HookEnvironment environment) {
-        return environment.ordinaryReviewedRuntimeAdmitted()
+        return environment.hookRuntimeAdmitted()
                 && environment.sliceAdmitted(ProtectedExportChooserProfile.ADAPTER_SLICE_ID);
     }
 

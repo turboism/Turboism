@@ -853,6 +853,13 @@ class CubismHostCompatibilityResolverTest {
                 slices.get("ui-top-menu").status());
     }
 
+    @Test
+    void protectedExportHookContractRequiresDeclaredGeneration() {
+        assertEquals(
+                Optional.of(CubismSliceCatalog.HookContractKind.DECLARED_GENERATION),
+                CubismSliceCatalog.hookContract("protected-export"));
+    }
+
     private CubismHostCompatibilityResolver.CandidateOutcome outcome(final String sliceId, final String version)
             throws Exception {
         final byte[] record = recordBytes(
