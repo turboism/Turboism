@@ -754,6 +754,9 @@ class FrameworkUpdatesWindowTest {
                 return null;
             });
             assertFalse(edt(() -> f.window.installButton().isEnabled()));
+            final String detail = edt(f.window::currentDetailText);
+            assertTrue(detail.contains("updates.install.unsupported"), detail);
+            assertTrue(detail.contains("No signing keys"), detail);
         }
     }
 

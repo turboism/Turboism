@@ -10,11 +10,10 @@ import java.util.Locale;
  * same JVM family that staged the update. Both facts are platform specific, so this class states
  * them once instead of inlining {@code .cache} or {@code java} at the call site.</p>
  *
- * <p>The cache area follows the platform convention: a dedicated {@code turboism-cache} directory
- * under {@code %LOCALAPPDATA%} on Windows (kept outside the default {@code %LOCALAPPDATA%\Turboism}
- * installation root), {@code ~/Library/Caches} on macOS, and {@code $XDG_CACHE_HOME} on the
- * remaining platforms when it holds an absolute path. A missing or relative variable falls back to
- * {@code ~/.cache}.</p>
+ * <p>The cache area follows the platform convention: {@code ~/Library/Caches} on macOS,
+ * {@code $XDG_CACHE_HOME} on POSIX platforms when it holds an absolute path, and
+ * {@code ~/.cache} on Windows and as the fallback (keeping the cache outside the default
+ * {@code %LOCALAPPDATA%\Turboism} Windows installation root).</p>
  */
 final class FrameworkUpdatePaths {
 
@@ -30,9 +29,6 @@ final class FrameworkUpdatePaths {
     /** Environment variable holding the XDG cache directory. */
     private static final String XDG_CACHE_HOME_ENV = "XDG_CACHE_HOME";
 
-    /** Environment variable holding the Windows local application data directory. */
-    private static final String LOCAL_APP_DATA_ENV = "LOCALAPPDATA";
-
     /** Fallback cache directory name below the home directory. */
     private static final String HOME_CACHE_DIRECTORY = ".cache";
 
@@ -44,9 +40,6 @@ final class FrameworkUpdatePaths {
 
     /** Product directory inside the platform cache root. */
     private static final String PRODUCT_DIRECTORY = "turboism";
-
-    /** Product cache directory under Windows {@code %LOCALAPPDATA%}, distinct from the default install root. */
-    private static final String WINDOWS_CACHE_DIRECTORY = "turboism-cache";
 
     /** Self-update directory inside the product directory. */
     private static final String SELF_UPDATE_DIRECTORY = "self-update";
@@ -96,23 +89,18 @@ final class FrameworkUpdatePaths {
         return selfUpdateArea(
                 System.getProperty(OS_NAME_PROPERTY, ABSENT),
                 System.getProperty(HOME_PROPERTY, ABSENT),
-                System.getenv(XDG_CACHE_HOME_ENV),
-                System.getenv(LOCAL_APP_DATA_ENV));
+                System.getenv(XDG_CACHE_HOME_ENV));
     }
 
     /**
      * @param osName the {@code os.name} value
      * @param userHome the {@code user.home} value
      * @param xdgCacheHome the {@code XDG_CACHE_HOME} value, or {@code null} when unset
-     * @param localAppData the {@code LOCALAPPDATA} value, or {@code null} when unset
      * @return the absolute cache area of the self-update trees
      */
-    static Path selfUpdateArea(
-            final String osName, final String userHome, final String xdgCacheHome, final String localAppData) {
-        final String productDirectory =
-                isWindows(osName) && declaredAbsolute(localAppData) ? WINDOWS_CACHE_DIRECTORY : PRODUCT_DIRECTORY;
-        return cacheRoot(osName, userHome, xdgCacheHome, localAppData)
-                .resolve(productDirectory)
+    static Path selfUpdateArea(final String osName, final String userHome, final String xdgCacheHome) {
+        return cacheRoot(osName, userHome, xdgCacheHome)
+                .resolve(PRODUCT_DIRECTORY)
                 .resolve(SELF_UPDATE_DIRECTORY)
                 .toAbsolutePath()
                 .normalize();
@@ -122,13 +110,11 @@ final class FrameworkUpdatePaths {
      * @param osName the {@code os.name} value
      * @param userHome the {@code user.home} value
      * @param xdgCacheHome the {@code XDG_CACHE_HOME} value, or {@code null} when unset
-     * @param localAppData the {@code LOCALAPPDATA} value, or {@code null} when unset
      * @return the platform cache root the product keeps its own directory under
      */
-    static Path cacheRoot(
-            final String osName, final String userHome, final String xdgCacheHome, final String localAppData) {
-        if (isWindows(osName) && declaredAbsolute(localAppData)) {
-            return Path.of(localAppData);
+    static Path cacheRoot(final String osName, final String userHome, final String xdgCacheHome) {
+        if (isWindows(osName)) {
+            return Path.of(userHome, HOME_CACHE_DIRECTORY);
         }
         if (isMac(osName)) {
             return Path.of(userHome, LIBRARY_DIRECTORY, CACHES_DIRECTORY);

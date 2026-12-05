@@ -26,47 +26,36 @@ class FrameworkUpdatePathsTest {
 
     @Test
     void linuxUsesTheXdgCacheHomeWhenItIsAbsolute() {
-        assertEquals(Path.of(XDG_CACHE_HOME), FrameworkUpdatePaths.cacheRoot("Linux", UNIX_HOME, XDG_CACHE_HOME, null));
-        assertSelfUpdateArea(Path.of(XDG_CACHE_HOME), "Linux", UNIX_HOME, XDG_CACHE_HOME, null);
+        assertEquals(Path.of(XDG_CACHE_HOME), FrameworkUpdatePaths.cacheRoot("Linux", UNIX_HOME, XDG_CACHE_HOME));
+        assertSelfUpdateArea(Path.of(XDG_CACHE_HOME), "Linux", UNIX_HOME, XDG_CACHE_HOME);
     }
 
     @Test
     void linuxFallsBackToTheHomeCacheWhenXdgIsMissingOrRelative() {
-        assertEquals(Path.of(UNIX_HOME, ".cache"), FrameworkUpdatePaths.cacheRoot("Linux", UNIX_HOME, null, null));
-        assertEquals(Path.of(UNIX_HOME, ".cache"), FrameworkUpdatePaths.cacheRoot("Linux", UNIX_HOME, "", null));
-        assertSelfUpdateArea(Path.of(UNIX_HOME, ".cache"), "Linux", UNIX_HOME, "relative/cache", null);
+        assertEquals(Path.of(UNIX_HOME, ".cache"), FrameworkUpdatePaths.cacheRoot("Linux", UNIX_HOME, null));
+        assertEquals(Path.of(UNIX_HOME, ".cache"), FrameworkUpdatePaths.cacheRoot("Linux", UNIX_HOME, ""));
+        assertSelfUpdateArea(Path.of(UNIX_HOME, ".cache"), "Linux", UNIX_HOME, "relative/cache");
     }
 
     @Test
     void macOSUsesTheLibraryCachesDirectory() {
         assertEquals(
                 Path.of(UNIX_HOME, "Library", "Caches"),
-                FrameworkUpdatePaths.cacheRoot("Mac OS X", UNIX_HOME, XDG_CACHE_HOME, null));
-        assertSelfUpdateArea(Path.of(UNIX_HOME, "Library", "Caches"), "Mac OS X", UNIX_HOME, XDG_CACHE_HOME, null);
+                FrameworkUpdatePaths.cacheRoot("Mac OS X", UNIX_HOME, XDG_CACHE_HOME));
+        assertSelfUpdateArea(Path.of(UNIX_HOME, "Library", "Caches"), "Mac OS X", UNIX_HOME, XDG_CACHE_HOME);
     }
 
     @Test
-    void windowsPrefersTheLocalApplicationDataDirectoryOutsideTheDefaultInstallRoot() {
-        assertEquals(
-                Path.of(LOCAL_APP_DATA),
-                FrameworkUpdatePaths.cacheRoot("Windows 11", WINDOWS_HOME, null, LOCAL_APP_DATA));
-        assertEquals(
-                Path.of(WINDOWS_HOME, ".cache"),
-                FrameworkUpdatePaths.cacheRoot("Windows 11", WINDOWS_HOME, null, null));
-        final Path area = FrameworkUpdatePaths.selfUpdateArea("Windows 11", WINDOWS_HOME, null, LOCAL_APP_DATA);
-        assertEquals(Path.of("turboism-cache"), area.getParent().getFileName(), area.toString());
-        assertEquals(Path.of("self-update"), area.getFileName(), area.toString());
-        assertEquals(
-                Path.of(LOCAL_APP_DATA).toAbsolutePath().normalize(),
-                area.getParent().getParent(),
-                area.toString());
+    void windowsUsesTheHomeCacheOutsideTheDefaultInstallRoot() {
+        assertEquals(Path.of(WINDOWS_HOME, ".cache"), FrameworkUpdatePaths.cacheRoot("Windows 11", WINDOWS_HOME, null));
+        assertSelfUpdateArea(Path.of(WINDOWS_HOME, ".cache"), "Windows 11", WINDOWS_HOME, null);
+        final Path area = FrameworkUpdatePaths.selfUpdateArea("Windows 11", WINDOWS_HOME, null);
         final Path defaultInstallRoot =
                 Path.of(LOCAL_APP_DATA, "Turboism").toAbsolutePath().normalize();
         assertFalse(
                 Path.of(area.toString().toLowerCase(Locale.ROOT))
                         .startsWith(Path.of(defaultInstallRoot.toString().toLowerCase(Locale.ROOT))),
                 area.toString());
-        assertSelfUpdateArea(Path.of(WINDOWS_HOME, ".cache"), "Windows 11", WINDOWS_HOME, null, null);
     }
 
     @Test
@@ -80,12 +69,8 @@ class FrameworkUpdatePathsTest {
     }
 
     private static void assertSelfUpdateArea(
-            final Path cacheRoot,
-            final String osName,
-            final String userHome,
-            final String xdgCacheHome,
-            final String localAppData) {
-        final Path area = FrameworkUpdatePaths.selfUpdateArea(osName, userHome, xdgCacheHome, localAppData);
+            final Path cacheRoot, final String osName, final String userHome, final String xdgCacheHome) {
+        final Path area = FrameworkUpdatePaths.selfUpdateArea(osName, userHome, xdgCacheHome);
         assertTrue(area.isAbsolute(), area.toString());
         assertEquals(Path.of("turboism"), area.getParent().getFileName(), area.toString());
         assertEquals(Path.of("self-update"), area.getFileName(), area.toString());
