@@ -1,0 +1,552 @@
+package dev.turboism.adapter.cubism.optimization.clipmaskpicker;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.mapping.verification.HostArtifactDigest;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.stream.Stream;
+import javax.swing.JTree;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+/**
+ * Verifies {@link ClipMaskPickerTarget}, {@link ClipMaskPickerTransformer}, and
+ * {@link ClipMaskPickerBridge} across every reviewed Cubism host release and synthetic runtime
+ * contracts.
+ */
+class ClipMaskPickerArtifactTest {
+
+    private static final String REF_ROOT_ENV = "TURBOISM_CUBISM_REF_ROOT";
+    private static final String CUBISM_JAR_NAME = "Live2D_Cubism.jar";
+    private static final String CLASS_SUFFIX = ".class";
+    private static final int ASYNC_WAIT_SECONDS = 5;
+
+    @Test
+    void weavesAllReviewedCubismReleasesCleanly() throws Exception {
+        final String refRootValue = System.getenv(REF_ROOT_ENV);
+        Assumptions.assumeTrue(refRootValue != null && !refRootValue.isBlank(), REF_ROOT_ENV + " not set");
+        final Path refRoot = Path.of(refRootValue);
+        Assumptions.assumeTrue(Files.isDirectory(refRoot), "Reference root missing: " + refRoot);
+
+        final List<ClipMaskPickerTarget> targets = ClipMaskPickerTarget.all();
+        assertFalse(targets.isEmpty(), "Expected reviewed ClipMaskPickerTarget entries");
+
+        int verifiedJars = 0;
+        for (final ClipMaskPickerTarget expected : targets) {
+            final Path jarPath = refRoot.resolve(expected.version()).resolve(CUBISM_JAR_NAME);
+            if (!Files.isRegularFile(jarPath)) {
+                continue;
+            }
+            verifiedJars++;
+            final HostArtifactDigest digest = HostArtifactDigest.cached(jarPath);
+            final ClipMaskPickerTarget resolved = ClipMaskPickerTarget.of(digest).orElseThrow();
+            assertEquals(expected, resolved, "Digest target mismatch for " + expected.version());
+
+            try (URLClassLoader loader = new URLClassLoader(new URL[] {jarPath.toUri().toURL()}, null);
+                    JarFile jar = new JarFile(jarPath.toFile())) {
+                for (final ClipMaskPickerTarget.MethodDep dep : resolved.methodDependencies()) {
+                    assertBytecodeMethodPresent(jar, dep.owner(), dep.name(), dep.descriptor(), expected.version());
+                }
+                for (final ClipMaskPickerTarget.FieldDep dep : resolved.fieldDependencies()) {
+                    assertBytecodeFieldPresent(jar, dep.owner(), dep.name(), dep.descriptor(), expected.version());
+                }
+
+                final ClipMaskPickerTransformer transformer =
+                        new ClipMaskPickerTransformer(loader, jarPath, resolved);
+                for (final String owner : resolved.rewrittenOwners()) {
+                    final byte[] raw = readEntry(jar, owner + CLASS_SUFFIX);
+                    final byte[] rewritten = transformer.rewrite(owner, raw);
+                    assertNotNull(rewritten, "Rewrite returned null for " + expected.version() + " " + owner);
+                    assertNull(transformer.failure(), "Unexpected failure for " + expected.version() + " " + owner);
+                    new ClassReader(rewritten);
+                }
+                assertEquals(
+                        ClipMaskPickerTransformer.EXPECTED_SITES,
+                        transformer.sites(),
+                        "Unexpected woven site count for " + expected.version());
+            }
+        }
+        assertEquals(targets.size(), verifiedJars, "Expected every reviewed Cubism jar under " + refRoot);
+    }
+
+    @Test
+    void bridgeEnablesLargeModelLoadsThumbnailsAsyncAndCleansUpOnClose() throws Exception {
+        final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
+        final ClipMaskPickerTarget target = ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+
+        try (ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target)) {
+            bridge.install();
+            assertNotNull(System.getProperties().get(ClipMaskPickerBridge.TREE_INIT_SLOT_KEY));
+            assertNotNull(System.getProperties().get(ClipMaskPickerBridge.ICON_SLOT_KEY));
+
+            final CountDownLatch repainted = new CountDownLatch(1);
+            final java.util.concurrent.atomic.AtomicBoolean armed = new java.util.concurrent.atomic.AtomicBoolean();
+            final JTree tree = new JTree() {
+                @Override
+                public boolean isShowing() {
+                    return true;
+                }
+
+                @Override
+                public void repaint() {
+                    super.repaint();
+                    if (armed.get()) {
+                        repainted.countDown();
+                    }
+                }
+            };
+            assertFalse(tree.isLargeModel());
+
+            final Object cTree = hostLoader.newCTree(tree);
+            bridge.onTreeCreated(cTree);
+            assertTrue(tree.isLargeModel(), "onTreeCreated must enable JTree largeModel");
+
+            armed.set(true);
+            final Object artMesh = hostLoader.newArtMeshSource();
+            final Object firstIcon = bridge.resolveIcon16(artMesh, tree);
+            assertNotNull(firstIcon, "Cache miss must immediately return placeholder CIcon");
+            assertNull(hostLoader.getArtMeshIcon16Field(artMesh), "Cache miss must not synchronously populate icon16");
+
+            assertTrue(repainted.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS), "Async thumbnail must trigger repaint");
+            final Object populated = hostLoader.getArtMeshIcon16Field(artMesh);
+            assertNotNull(populated, "Async worker must populate CArtMeshSource.icon16 on EDT");
+            assertSame(populated, bridge.resolveIcon16(artMesh, tree), "Cache hit must return populated icon directly");
+            assertEquals(1, hostLoader.thumbnailCalls.get(), "Thumbnail generator must run exactly once");
+        }
+        assertNull(System.getProperties().get(ClipMaskPickerBridge.TREE_INIT_SLOT_KEY));
+        assertNull(System.getProperties().get(ClipMaskPickerBridge.ICON_SLOT_KEY));
+    }
+
+    @Test
+    void realCubism5305AppLibVerifiesMembersWovenBytecodeAndBridge() throws Exception {
+        final Path appLib = Path.of(
+                System.getProperty("user.home"),
+                ".local/share/cubism-reference/5.3.05/proton/pfx/drive_c/Program Files/Live2D Cubism 5.3/app/lib");
+        final Path cubismJar = appLib.resolve(CUBISM_JAR_NAME);
+        Assumptions.assumeTrue(Files.isRegularFile(cubismJar), "Local Cubism 5.3.05 app/lib not present");
+
+        final HostArtifactDigest digest = HostArtifactDigest.cached(cubismJar);
+        final ClipMaskPickerTarget target = ClipMaskPickerTarget.of(digest).orElseThrow();
+        final List<URL> urls = new ArrayList<>();
+        try (Stream<Path> stream = Files.walk(appLib, 2)) {
+            for (final Path entry : stream.toList()) {
+                if (Files.isRegularFile(entry) && entry.getFileName().toString().endsWith(".jar")) {
+                    urls.add(entry.toUri().toURL());
+                }
+            }
+        }
+        try (URLClassLoader hostLoader =
+                        new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader());
+                JarFile jar = new JarFile(cubismJar.toFile());
+                ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target)) {
+            for (final ClipMaskPickerTarget.MethodDep dep : target.methodDependencies()) {
+                HostMemberVerifier.requireMethod(
+                        Class.forName(dep.owner().replace('/', '.'), false, hostLoader), dep.name(), dep.descriptor());
+            }
+            for (final ClipMaskPickerTarget.FieldDep dep : target.fieldDependencies()) {
+                HostMemberVerifier.requireField(
+                        Class.forName(dep.owner().replace('/', '.'), false, hostLoader), dep.name(), dep.descriptor());
+            }
+
+            final ClipMaskPickerTransformer transformer =
+                    new ClipMaskPickerTransformer(hostLoader, cubismJar, target);
+            final DefiningVerifierLoader verifierLoader = new DefiningVerifierLoader(hostLoader);
+            for (final String owner : target.rewrittenOwners()) {
+                final byte[] raw = readEntry(jar, owner + CLASS_SUFFIX);
+                final byte[] rewritten = transformer.rewrite(owner, raw);
+                assertNotNull(rewritten, "Rewrite returned null for " + owner);
+                final Class<?> verified = verifierLoader.define(owner.replace('/', '.'), rewritten);
+                // Force JVM bytecode verification of all methods in the woven class.
+                verified.getDeclaredMethods();
+            }
+            assertEquals(ClipMaskPickerTransformer.EXPECTED_SITES, transformer.sites());
+            bridge.install();
+            assertNotNull(System.getProperties().get(ClipMaskPickerBridge.TREE_INIT_SLOT_KEY));
+            assertNotNull(System.getProperties().get(ClipMaskPickerBridge.ICON_SLOT_KEY));
+        }
+        assertNull(System.getProperties().get(ClipMaskPickerBridge.TREE_INIT_SLOT_KEY));
+        assertNull(System.getProperties().get(ClipMaskPickerBridge.ICON_SLOT_KEY));
+    }
+
+    private static final class DefiningVerifierLoader extends ClassLoader {
+        DefiningVerifierLoader(final ClassLoader parent) {
+            super(parent);
+        }
+
+        Class<?> define(final String binaryName, final byte[] bytes) {
+            final Class<?> defined = defineClass(binaryName, bytes, 0, bytes.length);
+            resolveClass(defined);
+            return defined;
+        }
+    }
+
+    private static void assertBytecodeMethodPresent(
+            final JarFile jar,
+            final String owner,
+            final String name,
+            final String descriptor,
+            final String version)
+            throws Exception {
+        final Set<String> methods = new HashSet<>();
+        final ClassReader reader = new ClassReader(readEntry(jar, owner + CLASS_SUFFIX));
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String mName,
+                            final String mDesc,
+                            final String signature,
+                            final String[] exceptions) {
+                        methods.add(mName + mDesc);
+                        return null;
+                    }
+                },
+                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        assertTrue(
+                methods.contains(name + descriptor),
+                "Missing method " + owner + "." + name + descriptor + " in " + version);
+    }
+
+    private static void assertBytecodeFieldPresent(
+            final JarFile jar,
+            final String owner,
+            final String name,
+            final String descriptor,
+            final String version)
+            throws Exception {
+        final Set<String> fields = new HashSet<>();
+        final ClassReader reader = new ClassReader(readEntry(jar, owner + CLASS_SUFFIX));
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public FieldVisitor visitField(
+                            final int access,
+                            final String fName,
+                            final String fDesc,
+                            final String signature,
+                            final Object value) {
+                        fields.add(fName + ":" + fDesc);
+                        return null;
+                    }
+                },
+                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        assertTrue(
+                fields.contains(name + ":" + descriptor),
+                "Missing field " + owner + "." + name + ":" + descriptor + " in " + version);
+    }
+
+    private static byte[] readEntry(final JarFile jar, final String entryName) throws Exception {
+        final JarEntry entry = jar.getJarEntry(entryName);
+        assertNotNull(entry, "Missing JAR entry: " + entryName);
+        try (InputStream in = jar.getInputStream(entry)) {
+            return in.readAllBytes();
+        }
+    }
+
+    /** Defines minimal synthetic Cubism host types in memory for {@link ClipMaskPickerBridge} tests. */
+    private static final class SyntheticHostLoader extends ClassLoader {
+
+        final AtomicInteger thumbnailCalls = new AtomicInteger();
+
+        SyntheticHostLoader() {
+            super(ClipMaskPickerArtifactTest.class.getClassLoader());
+            defineStub("com/live2d/type/ah", stubSimpleClass("com/live2d/type/ah"));
+            defineStub("com/live2d/graphics/CWritableImage", stubWritableImage());
+            defineStub("com/live2d/graphics/CImageResource", stubImageResource());
+            defineStub("com/live2d/graphics3d/texture/GTexture", stubSimpleClass("com/live2d/graphics3d/texture/GTexture"));
+            defineStub("com/live2d/graphics3d/texture/GTexture2D", stubGTexture2D());
+            defineStub("com/live2d/type/CIcon", stubCIcon());
+            defineStub("com/live2d/type/CImageIcon", stubCImageIcon());
+            defineStub("com/live2d/ui/tree/CTree", stubCTree());
+            defineStub(
+                    "com/live2d/cubism/doc/model/ACParameterControllableSource",
+                    stubControllableSource());
+            defineStub("com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", stubArtMeshSource());
+            defineStub("com/live2d/cubism/doc/model/drawable/artMesh/e", stubThumbnailHelper());
+        }
+
+        private void defineStub(final String internalName, final byte[] bytes) {
+            defineClass(internalName.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        Object newCTree(final JTree tree) throws Exception {
+            final Class<?> type = loadClass("com.live2d.ui.tree.CTree");
+            return type.getConstructor(JTree.class).newInstance(tree);
+        }
+
+        Object newArtMeshSource() throws Exception {
+            final Class<?> helper = loadClass("com.live2d.cubism.doc.model.drawable.artMesh.e");
+            helper.getField("counter").set(null, thumbnailCalls);
+            final Class<?> type = loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
+            return type.getConstructor().newInstance();
+        }
+
+        Object getArtMeshIcon16Field(final Object artMesh) throws Exception {
+            final var f = artMesh.getClass().getDeclaredField("icon16");
+            f.setAccessible(true);
+            return f.get(artMesh);
+        }
+
+        private static byte[] stubSimpleClass(final String internalName) {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+            emitDefaultCtor(cw, "java/lang/Object");
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] stubWritableImage() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/graphics/CWritableImage", null, "java/lang/Object", null);
+            emitDefaultCtor(cw, "java/lang/Object");
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "getJImage", "()Ljava/awt/Image;", null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ARETURN);
+            mv.visitMaxs(1, 1);
+            mv.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] stubImageResource() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/graphics/CImageResource", null, "java/lang/Object", null);
+            emitDefaultCtor(cw, "java/lang/Object");
+            final MethodVisitor mv = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC, "getImage", "()Lcom/live2d/graphics/CWritableImage;", null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ARETURN);
+            mv.visitMaxs(1, 1);
+            mv.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] stubGTexture2D() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC,
+                    "com/live2d/graphics3d/texture/GTexture2D",
+                    null,
+                    "com/live2d/graphics3d/texture/GTexture",
+                    null);
+            emitDefaultCtor(cw, "com/live2d/graphics3d/texture/GTexture");
+            final MethodVisitor mv = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC,
+                    "getSrcImageResource",
+                    "()Lcom/live2d/graphics/CImageResource;",
+                    null,
+                    null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ARETURN);
+            mv.visitMaxs(1, 1);
+            mv.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] stubCIcon() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/type/CIcon", null, "java/lang/Object", null);
+            emitDefaultCtor(cw, "java/lang/Object");
+            final MethodVisitor ctor =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljavax/swing/Icon;)V", null, null);
+            ctor.visitCode();
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            ctor.visitInsn(Opcodes.RETURN);
+            ctor.visitMaxs(1, 2);
+            ctor.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] stubCImageIcon() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/type/CImageIcon", null, "com/live2d/type/CIcon", null);
+            final MethodVisitor ctor = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC, "<init>", "(Lcom/live2d/graphics/CWritableImage;)V", null, null);
+            ctor.visitCode();
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "com/live2d/type/CIcon", "<init>", "()V", false);
+            ctor.visitInsn(Opcodes.RETURN);
+            ctor.visitMaxs(1, 2);
+            ctor.visitEnd();
+            final MethodVisitor filled =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "getJFilledBGIcon", "()Lcom/live2d/type/ah;", null, null);
+            filled.visitCode();
+            filled.visitInsn(Opcodes.ACONST_NULL);
+            filled.visitInsn(Opcodes.ARETURN);
+            filled.visitMaxs(1, 1);
+            filled.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] stubCTree() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/ui/tree/CTree", null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE, "jTree", "Ljavax/swing/JTree;", null, null).visitEnd();
+            final MethodVisitor ctor =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljavax/swing/JTree;)V", null, null);
+            ctor.visitCode();
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitVarInsn(Opcodes.ALOAD, 1);
+            ctor.visitFieldInsn(Opcodes.PUTFIELD, "com/live2d/ui/tree/CTree", "jTree", "Ljavax/swing/JTree;");
+            ctor.visitInsn(Opcodes.RETURN);
+            ctor.visitMaxs(2, 2);
+            ctor.visitEnd();
+            final MethodVisitor get =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "getJTree", "()Ljavax/swing/JTree;", null, null);
+            get.visitCode();
+            get.visitVarInsn(Opcodes.ALOAD, 0);
+            get.visitFieldInsn(Opcodes.GETFIELD, "com/live2d/ui/tree/CTree", "jTree", "Ljavax/swing/JTree;");
+            get.visitInsn(Opcodes.ARETURN);
+            get.visitMaxs(1, 1);
+            get.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] stubControllableSource() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC,
+                    "com/live2d/cubism/doc/model/ACParameterControllableSource",
+                    null,
+                    "java/lang/Object",
+                    null);
+            emitDefaultCtor(cw, "java/lang/Object");
+            final MethodVisitor mv =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "getIcon16", "()Lcom/live2d/type/CIcon;", null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ARETURN);
+            mv.visitMaxs(1, 1);
+            mv.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] stubArtMeshSource() {
+            final String owner = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC,
+                    owner,
+                    null,
+                    "com/live2d/cubism/doc/model/ACParameterControllableSource",
+                    null);
+            cw.visitField(Opcodes.ACC_PRIVATE, "icon16", "Lcom/live2d/type/CImageIcon;", null, null).visitEnd();
+            emitDefaultCtor(cw, "com/live2d/cubism/doc/model/ACParameterControllableSource");
+            final MethodVisitor setter =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "setIcon16", "(Lcom/live2d/type/CImageIcon;)V", null, null);
+            setter.visitCode();
+            setter.visitVarInsn(Opcodes.ALOAD, 0);
+            setter.visitVarInsn(Opcodes.ALOAD, 1);
+            setter.visitFieldInsn(Opcodes.PUTFIELD, owner, "icon16", "Lcom/live2d/type/CImageIcon;");
+            setter.visitInsn(Opcodes.RETURN);
+            setter.visitMaxs(2, 2);
+            setter.visitEnd();
+            final MethodVisitor tex = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC, "getTexture", "()Lcom/live2d/graphics3d/texture/GTexture;", null, null);
+            tex.visitCode();
+            tex.visitInsn(Opcodes.ACONST_NULL);
+            tex.visitInsn(Opcodes.ARETURN);
+            tex.visitMaxs(1, 1);
+            tex.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] stubThumbnailHelper() {
+            final String owner = "com/live2d/cubism/doc/model/drawable/artMesh/e";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "a", "L" + owner + ";", null, null).visitEnd();
+            cw.visitField(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                            "counter",
+                            "Ljava/util/concurrent/atomic/AtomicInteger;",
+                            null,
+                            null)
+                    .visitEnd();
+            emitDefaultCtor(cw, "java/lang/Object");
+            final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+            clinit.visitCode();
+            clinit.visitTypeInsn(Opcodes.NEW, owner);
+            clinit.visitInsn(Opcodes.DUP);
+            clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, owner, "<init>", "()V", false);
+            clinit.visitFieldInsn(Opcodes.PUTSTATIC, owner, "a", "L" + owner + ";");
+            clinit.visitInsn(Opcodes.RETURN);
+            clinit.visitMaxs(2, 0);
+            clinit.visitEnd();
+
+            final MethodVisitor gen = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC,
+                    "a",
+                    "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;I)"
+                            + "Lcom/live2d/graphics/CWritableImage;",
+                    null,
+                    null);
+            gen.visitCode();
+            gen.visitFieldInsn(Opcodes.GETSTATIC, owner, "counter", "Ljava/util/concurrent/atomic/AtomicInteger;");
+            gen.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, "java/util/concurrent/atomic/AtomicInteger", "incrementAndGet", "()I", false);
+            gen.visitInsn(Opcodes.POP);
+            gen.visitTypeInsn(Opcodes.NEW, "com/live2d/graphics/CWritableImage");
+            gen.visitInsn(Opcodes.DUP);
+            gen.visitMethodInsn(Opcodes.INVOKESPECIAL, "com/live2d/graphics/CWritableImage", "<init>", "()V", false);
+            gen.visitInsn(Opcodes.ARETURN);
+            gen.visitMaxs(2, 3);
+            gen.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static void emitDefaultCtor(final ClassWriter cw, final String superName) {
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(1, 1);
+            mv.visitEnd();
+        }
+    }
+}

@@ -46,17 +46,17 @@ final class OptimizationCatalogTest {
 
     @Test
     void everyDeclaredOptimizationIsTheOneTheProductShips() {
-        assertEquals(49, OptimizationCatalog.all().size());
-        assertEquals(44, OptimizationCatalog.persisted().size());
+        assertEquals(50, OptimizationCatalog.all().size());
+        assertEquals(45, OptimizationCatalog.persisted().size());
         assertEquals(
                 5,
                 OptimizationCatalog.all().size()
                         - OptimizationCatalog.persisted().size());
-        assertEquals(44, OptimizationCatalog.placed().size());
+        assertEquals(45, OptimizationCatalog.placed().size());
         assertEquals(32, OptimizationCatalog.launcherFieldNames().size());
         assertEquals(32, OptimizationCatalog.booleanLauncherFieldNames().size());
-        assertEquals(12, OptimizationCatalog.rootFieldNames().size());
-        assertEquals(53, OptimizationCatalog.protocols().size(), "48 reported protocols plus 5 probe protocols");
+        assertEquals(13, OptimizationCatalog.rootFieldNames().size());
+        assertEquals(54, OptimizationCatalog.protocols().size(), "49 reported protocols plus 5 probe protocols");
     }
 
     private static final java.util.Set<Optimization> DEFAULT_ON = java.util.Set.of(
@@ -80,6 +80,7 @@ final class OptimizationCatalogTest {
             OptimizationCatalog.SCENE_HANDLER_CACHE,
             OptimizationCatalog.CURSOR_VALIDATION_ELISION,
             OptimizationCatalog.PARAMETER_ROW_REPAINT,
+            OptimizationCatalog.CLIP_MASK_PICKER,
             OptimizationCatalog.WARP_DEFORM_EDIT_ACCELERATION,
             OptimizationCatalog.MESH_TRIANGULATION_HASH,
             OptimizationCatalog.TRIANGULATION_EDGE_INDEX,

@@ -48,6 +48,7 @@ public final class PerformanceSettingsConfig {
         SCENE_HANDLER_CACHE("sceneHandlerCache", true),
         CURSOR_VALIDATION_ELISION("cursorValidationElision", true),
         PARAMETER_ROW_REPAINT("parameterRowRepaint", true),
+        CLIP_MASK_PICKER("clipMaskPicker", false),
         WARP_DEFORM_EDIT_ACCELERATION("warpDeformEditAcceleration", true),
         MESH_TRIANGULATION_HASH("meshTriangulationHashFix", false),
         TRIANGULATION_EDGE_INDEX("meshTriangulationEdgeIndex", false),

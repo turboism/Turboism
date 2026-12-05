@@ -506,6 +506,22 @@ public final class OptimizationCatalog {
             "settings.optimization.parameter-row-repaint.tooltip",
             List.of());
 
+    /**
+     * Accelerates the Clipping Mask object-picker tree popup with fixed-height large-model layout,
+     * branch-only expansion, and asynchronous ArtMesh thumbnail loading.
+     */
+    public static final Optimization CLIP_MASK_PICKER = new Optimization(
+            "clipMaskPicker",
+            "clip-mask-picker",
+            Optimization.Access.PERSISTED_ROOT,
+            List.of("turboism.optimization.clipMaskPicker"),
+            List.of("TURBOISM_CLIP_MASK_PICKER"),
+            Set.of("cubism.ui.clip-mask-picker"),
+            Optional.of(new Optimization.Placement(SECTION_EDITING, 63)),
+            "settings.optimization.clip-mask-picker",
+            "settings.optimization.clip-mask-picker.tooltip",
+            List.of());
+
     // ------------------------------------------------------------ root-level asset-load preferences
 
     public static final Optimization MESH_TRIANGULATION_HASH = new Optimization(
@@ -794,6 +810,7 @@ public final class OptimizationCatalog {
             SCENE_HANDLER_CACHE,
             CURSOR_VALIDATION_ELISION,
             PARAMETER_ROW_REPAINT,
+            CLIP_MASK_PICKER,
             MESH_TRIANGULATION_HASH,
             TRIANGULATION_EDGE_INDEX,
             ATLAS_TILE_BBOX,
@@ -872,6 +889,7 @@ public final class OptimizationCatalog {
                     53,
                     List.of(CURSOR_VALIDATION_ELISION, SCENE_HANDLER_CACHE, MESH_HIT_TEST, PARAMETER_ROW_REPAINT),
                     Optional.empty()),
+            singleRow(CLIP_MASK_PICKER, 54),
             bundledRow(
                     "rendering-pipeline-cache",
                     SECTION_RENDERING,

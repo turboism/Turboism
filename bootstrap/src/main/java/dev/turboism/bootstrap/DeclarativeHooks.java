@@ -63,7 +63,8 @@ final class DeclarativeHooks {
             DeclarativeHook.of(
                     OptimizationCatalog.ATLAS_INTERACTIVE_RENDER, VerifiedAtlasInteractiveRenderInstaller::new),
             DeclarativeHook.of(OptimizationCatalog.MEMORY_LEAK_MITIGATION, VerifiedMemoryLeakMitigationInstaller::new),
-            DeclarativeHook.of(OptimizationCatalog.PSD_PASS_THROUGH_BLEND, VerifiedPsdPassThroughBlendInstaller::new));
+            DeclarativeHook.of(OptimizationCatalog.PSD_PASS_THROUGH_BLEND, VerifiedPsdPassThroughBlendInstaller::new),
+            DeclarativeHook.of(OptimizationCatalog.CLIP_MASK_PICKER, VerifiedClipMaskPickerInstaller::new));
 
     private DeclarativeHooks() {}
 

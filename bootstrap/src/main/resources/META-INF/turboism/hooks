@@ -156,3 +156,5 @@ dev.turboism.bootstrap.PhysicsAccelerationHookContributor
 @verified-memory-leak-mitigation
 # Resolve PSD folder Pass Through ("pass") blend keys to CBlend_PassThrough instead of logging an error.
 @verified-psd-pass-through-blend
+# Accelerate Clipping Mask object-picker tree popup layout, leaf expansion, and async thumbnail loading.
+@verified-clip-mask-picker

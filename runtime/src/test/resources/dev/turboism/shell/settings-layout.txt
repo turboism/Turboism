@@ -7,6 +7,7 @@ performance 50 note performance.section.editing
 performance 51 toggle editing-model-update
 performance 52 toggle editing-warp-interpolation
 performance 53 toggle editing-canvas-input
+performance 54 toggle clip-mask-picker
 performance 70 note performance.section.rendering
 performance 71 toggle rendering-pipeline-cache
 performance 72 toggle rendering-upload-elision

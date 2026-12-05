@@ -1,0 +1,217 @@
+{
+  "default": [
+    "com/live2d/cubism/view/palette/inspector/editPalette/properties/am",
+    "com/live2d/cubism/view/palette/inspector/editPalette/properties/am$c",
+    "com/live2d/cubism/view/palette/inspector/editPalette/properties/an"
+  ],
+  "overrides": {
+    "5.0.00": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.0.01": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.0.02": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.0.03": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.0.04": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.0.05": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.0.06": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.1.00": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.1.01": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.1.02": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.1.03": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    ],
+    "5.2.00": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/aj"
+    ],
+    "5.2.01": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/aj"
+    ],
+    "5.2.02": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/aj"
+    ],
+    "5.2.03": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/aj"
+    ],
+    "5.3.00": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/al",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/al$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/am"
+    ],
+    "5.3.01": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/al",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/al$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/am"
+    ],
+    "5.3.02": [
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/al",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/al$c",
+      "com/live2d/cubism/view/palette/inspector/editPalette/properties/am"
+    ]
+  },
+  "values": {
+    "default": {
+      "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/am",
+      "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/am$c",
+      "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/an",
+      "treeNodeChildrenMethod": "l"
+    },
+    "overrides": {
+      "5.0.00": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "g"
+      },
+      "5.0.01": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "g"
+      },
+      "5.0.02": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "g"
+      },
+      "5.0.03": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "g"
+      },
+      "5.0.04": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "g"
+      },
+      "5.0.05": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "g"
+      },
+      "5.0.06": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "g"
+      },
+      "5.1.00": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "i"
+      },
+      "5.1.01": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "i"
+      },
+      "5.1.02": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "i"
+      },
+      "5.1.03": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
+        "treeNodeChildrenMethod": "i"
+      },
+      "5.2.00": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/aj",
+        "treeNodeChildrenMethod": "l"
+      },
+      "5.2.01": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/aj",
+        "treeNodeChildrenMethod": "l"
+      },
+      "5.2.02": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/aj",
+        "treeNodeChildrenMethod": "l"
+      },
+      "5.2.03": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/aj",
+        "treeNodeChildrenMethod": "l"
+      },
+      "5.3.00": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/al",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/al$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/am",
+        "treeNodeChildrenMethod": "l"
+      },
+      "5.3.01": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/al",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/al$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/am",
+        "treeNodeChildrenMethod": "l"
+      },
+      "5.3.02": {
+        "popupOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/al",
+        "rendererOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/al$c",
+        "openedOwner": "com/live2d/cubism/view/palette/inspector/editPalette/properties/am",
+        "treeNodeChildrenMethod": "l"
+      }
+    }
+  }
+}
