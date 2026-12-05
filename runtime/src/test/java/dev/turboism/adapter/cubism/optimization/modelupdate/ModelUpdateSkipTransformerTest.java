@@ -12,6 +12,7 @@ import java.security.Permissions;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import org.objectweb.asm.Type;
 public class ModelUpdateSkipTransformerTest {
 
     private static final String CTX = "com/live2d/cubism/view/context/CEViewContext";
+    private static final String DOC = "com/live2d/cubism/doc/modeling/CModelingDocument";
     private static final String MODEL = "com/live2d/cubism/doc/model/CModel";
     private static final String UC = "com/live2d/cubism/doc/model/ax";
     private static final String BL = "com/live2d/cubism/view/context/bL";
@@ -77,6 +79,7 @@ public class ModelUpdateSkipTransformerTest {
         ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         w.visit(V17, ACC_PUBLIC, target.owner(), null, "java/lang/Object", null);
         w.visitField(ACC_PUBLIC | ACC_STATIC, "calls", "I", null, null).visitEnd();
+        w.visitField(ACC_PUBLIC | ACC_STATIC, "directCalls", "I", null, null).visitEnd();
         MethodVisitor m = w.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
         m.visitCode();
         m.visitVarInsn(ALOAD, 0);
@@ -98,6 +101,15 @@ public class ModelUpdateSkipTransformerTest {
             m.visitInsn(RETURN);
             m.visitLabel(end);
         }
+        m.visitInsn(RETURN);
+        m.visitMaxs(0, 0);
+        m.visitEnd();
+        m = w.visitMethod(ACC_PUBLIC, ModelUpdateSkipTarget.METHOD, target.directUpdateDescriptor(), null, null);
+        m.visitCode();
+        m.visitFieldInsn(GETSTATIC, target.owner(), "directCalls", "I");
+        m.visitInsn(ICONST_1);
+        m.visitInsn(IADD);
+        m.visitFieldInsn(PUTSTATIC, target.owner(), "directCalls", "I");
         m.visitInsn(RETURN);
         m.visitMaxs(0, 0);
         m.visitEnd();
@@ -147,6 +159,7 @@ public class ModelUpdateSkipTransformerTest {
         byte[] output = transformer.transform(null, loader, T5303.owner(), null, loader.domain, reference);
         assertNotNull(output, transformer.failure());
         Class<?> type = loader.define(T5303.owner(), output);
+        loader.define(DOC, empty(DOC));
         Class<?> contextType = loader.define(CTX, empty(CTX));
         Class<?> modelType = loader.define(MODEL, empty(MODEL));
         Class<?> updateType = loader.define(UC, empty(UC));
@@ -187,6 +200,7 @@ public class ModelUpdateSkipTransformerTest {
         byte[] output = transformer.transform(null, loader, T5303.owner(), null, loader.domain, reference);
         assertNotNull(output, transformer.failure());
         Class<?> type = loader.define(T5303.owner(), output);
+        loader.define(DOC, empty(DOC));
         Class<?> contextType = loader.define(CTX, empty(CTX));
         Class<?> modelType = loader.define(MODEL, empty(MODEL));
         Class<?> updateType = loader.define(UC, empty(UC));
@@ -249,6 +263,38 @@ public class ModelUpdateSkipTransformerTest {
     }
 
     @Test
+    void directUpdateClearsStaleSkippedFrameFlag() throws Exception {
+        Path artifact = Files.createTempFile("host", ".jar");
+        Loader loader = new Loader(artifact);
+        byte[] reference = target(T5303, false, false);
+        var transformer = new ModelUpdateSkipTransformer(loader, artifact, reference, T5303);
+        byte[] output = transformer.transform(null, loader, T5303.owner(), null, loader.domain, reference);
+        assertNotNull(output, transformer.failure());
+        Class<?> type = loader.define(T5303.owner(), output);
+        Class<?>[] parameters = argumentTypes(loader, T5303.directUpdateDescriptor());
+        Method directMethod = type.getMethod(ModelUpdateSkipTarget.METHOD, parameters);
+        Object[] args = new Object[parameters.length];
+        for (int i = 0; i < args.length; i++) {
+            if (parameters[i] == boolean.class) args[i] = false;
+        }
+        Object instance = type.getDeclaredConstructor().newInstance();
+        Object savedFlag = slot(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
+        try {
+            AtomicBoolean skipped = new AtomicBoolean(true);
+            put(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY, skipped);
+            directMethod.invoke(instance, args);
+            assertFalse(skipped.get(), "direct update must clear stale skipped-frame flag");
+            assertEquals(1, type.getField("directCalls").getInt(null));
+
+            put(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY, "not-an-atomic-boolean");
+            directMethod.invoke(instance, args);
+            assertEquals(2, type.getField("directCalls").getInt(null));
+        } finally {
+            put(ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY, savedFlag);
+        }
+    }
+
+    @Test
     void wrongLoaderNameAndArtifactAreRejected() throws Exception {
         Path artifact = Files.createTempFile("host", ".jar");
         Loader loader = new Loader(artifact);
@@ -302,7 +348,12 @@ public class ModelUpdateSkipTransformerTest {
     }
 
     private static Class<?>[] argumentTypes(Loader loader, ModelUpdateSkipTarget target) {
-        Type[] types = Type.getArgumentTypes(target.methodDescriptor());
+        loader.define(DOC, empty(DOC));
+        return argumentTypes(loader, target.methodDescriptor());
+    }
+
+    private static Class<?>[] argumentTypes(Loader loader, String descriptor) {
+        Type[] types = Type.getArgumentTypes(descriptor);
         Class<?>[] result = new Class<?>[types.length];
         for (int i = 0; i < types.length; i++) {
             result[i] = types[i].equals(Type.BOOLEAN_TYPE)

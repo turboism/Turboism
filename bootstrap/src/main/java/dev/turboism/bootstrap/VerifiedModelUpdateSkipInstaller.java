@@ -42,8 +42,13 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
                     ModelUpdateSkipTarget.targetClasses(),
                     version -> ModelUpdateSkipTarget.forReviewedVersion(version).orElse(null),
                     version -> ModelUpdateSkipTarget.forReviewedVersion(version)
-                            .map(target -> List.of(new ReviewedHostContract.MethodSignatureSpec(
-                                    target.owner(), ModelUpdateSkipTarget.METHOD, target.methodDescriptor())))
+                            .map(target -> List.of(
+                                    new ReviewedHostContract.MethodSignatureSpec(
+                                            target.owner(), ModelUpdateSkipTarget.METHOD, target.methodDescriptor()),
+                                    new ReviewedHostContract.MethodSignatureSpec(
+                                            target.owner(),
+                                            ModelUpdateSkipTarget.METHOD,
+                                            target.directUpdateDescriptor())))
                             .orElse(List.of()));
 
     static final WeaveSpec<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> SPEC =

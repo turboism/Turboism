@@ -126,6 +126,10 @@ class ModelUpdateSkipArtifactTest {
                     ReviewedMethodShape.read(
                             entry, target.owner(), ModelUpdateSkipTarget.METHOD, target.methodDescriptor()),
                     "reviewed entry shape absent from official bytes");
+            assertNotNull(
+                    ReviewedMethodShape.read(
+                            entry, target.owner(), ModelUpdateSkipTarget.METHOD, target.directUpdateDescriptor()),
+                    "reviewed direct entry shape absent from official bytes");
 
             int concrete = 0, declaredAbstract = 0;
             for (final Dep dep : target.dependencies()) {
@@ -161,8 +165,11 @@ class ModelUpdateSkipArtifactTest {
                                         final String desc,
                                         final String sig,
                                         final String[] exceptions) {
-                                    if (!ModelUpdateSkipTarget.METHOD.equals(name)
-                                            || !target.methodDescriptor().equals(desc)) {
+                                    final boolean instrumented = ModelUpdateSkipTarget.METHOD.equals(name)
+                                            && (target.methodDescriptor().equals(desc)
+                                                    || target.directUpdateDescriptor()
+                                                            .equals(desc));
+                                    if (!instrumented) {
                                         methods.add(new String[] {name, desc});
                                     }
                                     return null;

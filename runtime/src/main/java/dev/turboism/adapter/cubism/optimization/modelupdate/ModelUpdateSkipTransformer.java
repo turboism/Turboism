@@ -42,6 +42,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
     private final ClassLoader loader;
     private final Path artifact;
     private final List<String> shape;
+    private final List<String> directShape;
     private volatile String failure;
     private volatile int matches;
 
@@ -62,6 +63,11 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                 reference, target.owner(), ModelUpdateSkipTarget.METHOD, target.methodDescriptor());
         if (shape == null) {
             throw new IllegalArgumentException("reviewed model-update entry absent");
+        }
+        directShape = ReviewedMethodShape.read(
+                reference, target.owner(), ModelUpdateSkipTarget.METHOD, target.directUpdateDescriptor());
+        if (directShape == null) {
+            throw new IllegalArgumentException("reviewed direct model-update entry absent");
         }
     }
 
@@ -92,7 +98,9 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                 return null;
             }
             if (!shape.equals(ReviewedMethodShape.read(
-                    bytes, target.owner(), ModelUpdateSkipTarget.METHOD, target.methodDescriptor()))) {
+                            bytes, target.owner(), ModelUpdateSkipTarget.METHOD, target.methodDescriptor()))
+                    || !directShape.equals(ReviewedMethodShape.read(
+                            bytes, target.owner(), ModelUpdateSkipTarget.METHOD, target.directUpdateDescriptor()))) {
                 failure = "model-update entry method shape mismatch";
                 return null;
             }
@@ -109,11 +117,16 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                                 final String[] exceptions) {
                             final MethodVisitor visitor =
                                     super.visitMethod(access, method, descriptor, signature, exceptions);
-                            if (!ModelUpdateSkipTarget.METHOD.equals(method)
-                                    || !target.methodDescriptor().equals(descriptor)) {
+                            if (!ModelUpdateSkipTarget.METHOD.equals(method)) {
                                 return visitor;
                             }
-                            return new EntryVisitor(visitor, descriptor);
+                            if (target.methodDescriptor().equals(descriptor)) {
+                                return new EntryVisitor(visitor, descriptor);
+                            }
+                            if (target.directUpdateDescriptor().equals(descriptor)) {
+                                return new DirectUpdateResetVisitor(visitor);
+                            }
+                            return visitor;
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -255,6 +268,60 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             } else {
                 super.visitIntInsn(Opcodes.BIPUSH, value);
             }
+        }
+    }
+
+    /**
+     * Clears the global skipped-frame slot at entry to the direct model-update overload so
+     * non-modeling viewers (such as Physics preview) never inherit a stale skip flag.
+     */
+    private static final class DirectUpdateResetVisitor extends MethodVisitor {
+        private static final String ATOMIC_BOOLEAN = "java/util/concurrent/atomic/AtomicBoolean";
+        private final List<Handler> handlers = new ArrayList<>();
+
+        DirectUpdateResetVisitor(final MethodVisitor visitor) {
+            super(Opcodes.ASM9, visitor);
+        }
+
+        @Override
+        public void visitTryCatchBlock(final Label start, final Label end, final Label handler, final String type) {
+            handlers.add(new Handler(start, end, handler, type));
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            emitSkippedFrameReset();
+        }
+
+        @Override
+        public void visitMaxs(final int stack, final int locals) {
+            for (final Handler handler : handlers) {
+                super.visitTryCatchBlock(handler.start(), handler.end(), handler.target(), handler.type());
+            }
+            super.visitMaxs(stack, locals);
+        }
+
+        private void emitSkippedFrameReset() {
+            final Label start = new Label(), end = new Label(), handler = new Label();
+            final Label discard = new Label(), nativePath = new Label();
+            super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
+            super.visitLabel(start);
+            SlotBridgeEmitter.emitGetSlot(this, ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
+            this.visitInsn(Opcodes.DUP);
+            this.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_BOOLEAN);
+            super.visitJumpInsn(Opcodes.IFEQ, discard);
+            super.visitTypeInsn(Opcodes.CHECKCAST, ATOMIC_BOOLEAN);
+            super.visitInsn(Opcodes.ICONST_0);
+            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, ATOMIC_BOOLEAN, "set", "(Z)V", false);
+            super.visitLabel(end);
+            super.visitJumpInsn(Opcodes.GOTO, nativePath);
+            super.visitLabel(discard);
+            super.visitInsn(Opcodes.POP);
+            super.visitJumpInsn(Opcodes.GOTO, nativePath);
+            super.visitLabel(handler);
+            super.visitInsn(Opcodes.POP);
+            super.visitLabel(nativePath);
         }
     }
 

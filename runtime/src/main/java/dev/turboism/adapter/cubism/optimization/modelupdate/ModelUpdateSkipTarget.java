@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.objectweb.asm.Type;
 
 /**
  * One reviewed model-update entry point per admitted Cubism Editor artifact.
@@ -57,6 +58,28 @@ public record ModelUpdateSkipTarget(
 
     /** The reviewed entry method name, identical across versions. */
     public static final String METHOD = "a";
+
+    private static final int CONTEXT_PARAM_INDEX = 5;
+
+    /**
+     * Descriptor of the direct model-update overload bypassed by non-modeling views.
+     *
+     * <p>Offscreen viewers such as the Physics preview invoke this overload directly without
+     * passing through {@link #methodDescriptor()}, so the transformer clears the global
+     * skipped-frame flag at its entry to prevent stale background-view state from leaking into
+     * downstream sorting and upload caches.</p>
+     */
+    public String directUpdateDescriptor() {
+        final Type[] args = Type.getArgumentTypes(methodDescriptor);
+        final String contextParam = args[CONTEXT_PARAM_INDEX].getDescriptor();
+        final String tail = conflictPolygonFlag ? "Z)V" : ")V";
+        return "(Lcom/live2d/cubism/doc/model/CModel;L"
+                + updateContext.replace('.', '/')
+                + ";Lcom/live2d/cubism/doc/modeling/CModelingDocument;"
+                + "Lcom/live2d/cubism/view/context/CEViewContext;"
+                + contextParam
+                + tail;
+    }
 
     /** A reviewed dependency method used by the predicate or the probe digest. */
     public record Dep(String owner, String name, String descriptor) {
