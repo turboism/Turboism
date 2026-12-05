@@ -217,6 +217,74 @@ final class PsdOptimizationParityTest {
         assertArrayEquals(new int[] {3, 1, 0, 2}, order);
     }
 
+    @Test
+    void psdExportChannelExtractionAndPackBitsEncodingRoundTripBitIdentically() {
+        final int[] imageTypes = {
+            BufferedImage.TYPE_INT_ARGB,
+            BufferedImage.TYPE_INT_RGB,
+            BufferedImage.TYPE_4BYTE_ABGR,
+            BufferedImage.TYPE_3BYTE_BGR,
+            BufferedImage.TYPE_INT_ARGB_PRE
+        };
+        final Random rng = new Random(0x50534445L);
+        final int width = 257;
+        final int height = 11;
+        for (final int type : imageTypes) {
+            final BufferedImage image = new BufferedImage(width, height, type);
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    // Mix repeated runs, short literals, and edge pixels across 128-byte chunk boundaries.
+                    final int argb = (x % 17 < 6) ? 0x80336699 : rng.nextInt();
+                    image.setRGB(x, y, argb);
+                }
+            }
+            final int pixels = width * height;
+            final byte[] r = new byte[pixels];
+            final byte[] g = new byte[pixels];
+            final byte[] b = new byte[pixels];
+            final byte[] a = new byte[pixels];
+            PsdExportEncodeBridge.extractChannels(image, width, height, r, g, b, a);
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    final int idx = y * width + x;
+                    final int expected = image.getRGB(x, y);
+                    assertEquals((byte) ((expected >>> 16) & 0xFF), r[idx]);
+                    assertEquals((byte) ((expected >>> 8) & 0xFF), g[idx]);
+                    assertEquals((byte) (expected & 0xFF), b[idx]);
+                    assertEquals((byte) ((expected >>> 24) & 0xFF), a[idx]);
+                }
+            }
+
+            final PsdExportEncodeBridge.RleEncoded encoded = PsdExportEncodeBridge.encodePackBits(r, width);
+            assertEquals(height, encoded.scanlineLengths().length);
+            // Reconstruct the RLE byte stream from headers and decode it back through PsdRleBridge.
+            final ByteArrayOutputStream rleStream = new ByteArrayOutputStream();
+            for (final int len : encoded.scanlineLengths()) {
+                rleStream.write((len >>> 8) & 0xFF);
+                rleStream.write(len & 0xFF);
+            }
+            int srcPos = 0;
+            for (final int header : encoded.headers()) {
+                final int runLen = Math.abs(header) + 1;
+                rleStream.write(header & 0xFF);
+                if (header < 0) {
+                    rleStream.write(r[srcPos] & 0xFF);
+                } else {
+                    rleStream.write(r, srcPos, runLen);
+                }
+                srcPos += runLen;
+            }
+            assertEquals(pixels, srcPos);
+            final byte[] decoded = new byte[pixels];
+            final PsdRleBridge.DecodeResult roundTrip =
+                    PsdRleBridge.decodeChannels(rleStream.toByteArray(), 0, width, height, 1, new byte[][] {decoded});
+            assertNotNull(roundTrip);
+            assertArrayEquals(r, decoded);
+            assertArrayEquals(encoded.scanlineLengths(), roundTrip.scanlineLengths());
+            assertArrayEquals(encoded.headers(), roundTrip.rleHeaders());
+        }
+    }
+
     private static byte[] referenceEdgeConvolve(
             final int[] src, final int width, final int height, final int[] kernel, final int size, final int div) {
         final byte[] out = new byte[width * height];

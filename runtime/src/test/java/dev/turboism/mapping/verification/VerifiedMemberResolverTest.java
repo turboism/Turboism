@@ -274,6 +274,52 @@ class VerifiedMemberResolverTest {
     }
 
     @Test
+    void writesVerifiedMutableFieldsWithCachedSetterAndPrimitiveWidening() {
+        final String owner = internalName(MutableFieldHost.class);
+        final int writableForbidden = StaticSelector.ACCESS_STATIC | java.lang.reflect.Modifier.FINAL;
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(
+                        new StaticSelector(
+                                "fixture.mutable.label",
+                                "fixture.mutable.label",
+                                StaticSelector.Kind.FIELD,
+                                owner,
+                                "label",
+                                "Ljava/lang/String;",
+                                0,
+                                writableForbidden),
+                        new StaticSelector(
+                                "fixture.mutable.count",
+                                "fixture.mutable.count",
+                                StaticSelector.Kind.FIELD,
+                                owner,
+                                "count",
+                                "J",
+                                0,
+                                writableForbidden),
+                        StaticSelector.field("fixture.readonly.label", owner, "label", "Ljava/lang/String;", 0)),
+                MutableFieldHost.class.getClassLoader());
+        final MutableFieldHost host = new MutableFieldHost();
+
+        resolver.writeField("fixture.mutable.label", host, "updated");
+        resolver.writeField("fixture.mutable.label", host, "cached-second");
+        resolver.writeField("fixture.mutable.count", host, 42);
+        resolver.writeField("fixture.mutable.count", host, 99L);
+
+        assertEquals("cached-second", resolver.readField("fixture.mutable.label", host));
+        assertEquals(99L, resolver.readField("fixture.mutable.count", host));
+        assertThrows(
+                VerifiedAccessException.class, () -> resolver.writeField("fixture.mutable.label", new Object(), "bad"));
+        assertThrows(
+                VerifiedAccessException.class, () -> resolver.writeField("fixture.readonly.label", host, "blocked"));
+    }
+
+    static final class MutableFieldHost {
+        private String label = "initial";
+        private long count;
+    }
+
+    @Test
     void constructsOnlyExactVerifiedConstructors() {
         VerifiedMemberResolver resolver = new VerifiedMemberResolver(
                 plan(StaticSelector.constructor(

@@ -3,13 +3,17 @@ package dev.turboism.mapping.verification;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -37,9 +41,10 @@ final class HostClassSourceAttestor {
         for (final StaticSelector selector : selectors) {
             distinctOwners.add(selector.ownerInternalName());
         }
+        final Set<String> attestedOwners = ArtifactJarSession.attestedOwners(verifiedArtifact, hostClassLoader);
         final List<String> pending = new ArrayList<>(distinctOwners.size());
         for (final String owner : distinctOwners) {
-            if (!ArtifactJarSession.isOwnerAttested(verifiedArtifact, hostClassLoader, owner)) {
+            if (attestedOwners == null || !attestedOwners.contains(owner)) {
                 pending.add(owner);
             }
         }
@@ -47,31 +52,36 @@ final class HostClassSourceAttestor {
             return;
         }
         final Path expectedRealPath = verifiedArtifact.toRealPath();
+        final Map<String, Path> resolvedCodeSources = new ConcurrentHashMap<>();
         try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(verifiedArtifact)) {
             final JarFile jar = handle.jar();
             if (pending.size() < PARALLEL_ATTESTATION_THRESHOLD) {
                 for (final String owner : pending) {
-                    attestOwner(expectedRealPath, jar, hostClassLoader, owner);
-                    ArtifactJarSession.markOwnerAttested(verifiedArtifact, hostClassLoader, owner);
+                    attestOwner(expectedRealPath, jar, hostClassLoader, owner, resolvedCodeSources);
+                    if (attestedOwners != null) {
+                        attestedOwners.add(owner);
+                    }
                 }
                 return;
             }
-            attestConcurrently(verifiedArtifact, expectedRealPath, jar, hostClassLoader, pending);
+            attestConcurrently(expectedRealPath, jar, hostClassLoader, pending, attestedOwners, resolvedCodeSources);
         }
     }
 
     /**
-     * Attests owners on worker threads. Every worker reads through the caller's archive handle, which
-     * is safe because {@link JarFile} serializes its own entry reads.
+     * Attests owners on worker threads while sharing the parent's attested-owner set and resolved
+     * CodeSource cache.
      */
     private void attestConcurrently(
-            final Path verifiedArtifact,
             final Path expectedRealPath,
             final JarFile jar,
             final ClassLoader hostClassLoader,
-            final List<String> pending)
+            final List<String> pending,
+            final Set<String> attestedOwners,
+            final Map<String, Path> resolvedCodeSources)
             throws IOException {
         final AtomicReference<Throwable> failure = new AtomicReference<>();
+        final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
         final ExecutorService pool = RuntimeThreads.fixedLane(
                 Math.min(ATTESTATION_THREADS, pending.size()),
                 pending.size(),
@@ -83,9 +93,11 @@ final class HostClassSourceAttestor {
                     if (failure.get() != null) {
                         return;
                     }
-                    try {
-                        attestOwner(expectedRealPath, jar, hostClassLoader, owner);
-                        ArtifactJarSession.markOwnerAttested(verifiedArtifact, hostClassLoader, owner);
+                    try (ArtifactJarSession ignored = ArtifactJarSession.join(parentScope)) {
+                        attestOwner(expectedRealPath, jar, hostClassLoader, owner, resolvedCodeSources);
+                        if (attestedOwners != null) {
+                            attestedOwners.add(owner);
+                        }
                     } catch (Throwable problem) {
                         // @containment-exempt: the calling thread rethrows fatal errors after the pass
                         failure.compareAndSet(null, problem);
@@ -123,7 +135,8 @@ final class HostClassSourceAttestor {
             final Path expectedRealPath,
             final JarFile jar,
             final ClassLoader hostClassLoader,
-            final String ownerInternalName)
+            final String ownerInternalName,
+            final Map<String, Path> resolvedCodeSources)
             throws IOException {
         final String entryName = ownerInternalName + ".class";
         final JarEntry entry = jar.getJarEntry(entryName);
@@ -145,12 +158,7 @@ final class HostClassSourceAttestor {
         if (codeSource == null || codeSource.getLocation() == null) {
             throw new IllegalArgumentException("runtime selector owner has no attestable code source");
         }
-        final Path runtimeSource;
-        try {
-            runtimeSource = Path.of(codeSource.getLocation().toURI()).toRealPath();
-        } catch (java.net.URISyntaxException exception) {
-            throw new IllegalArgumentException("runtime selector owner code source is invalid");
-        }
+        final Path runtimeSource = resolveCodeSourcePath(codeSource.getLocation(), resolvedCodeSources);
         if (!runtimeSource.equals(expectedRealPath)) {
             throw new IllegalArgumentException("runtime selector owner code source is not the verified artifact: "
                     + ownerInternalName + " loaded from " + runtimeSource);
@@ -165,5 +173,21 @@ final class HostClassSourceAttestor {
                         "runtime selector owner bytes do not match the verified artifact: " + ownerInternalName);
             }
         }
+    }
+
+    private static Path resolveCodeSourcePath(final URL location, final Map<String, Path> cache) throws IOException {
+        final String key = location.toExternalForm();
+        final Path cached = cache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        final Path resolved;
+        try {
+            resolved = Path.of(location.toURI()).toRealPath();
+        } catch (URISyntaxException exception) {
+            throw new IllegalArgumentException("runtime selector owner code source is invalid");
+        }
+        cache.putIfAbsent(key, resolved);
+        return resolved;
     }
 }

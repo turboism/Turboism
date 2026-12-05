@@ -7,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferByte;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.List;
@@ -114,6 +118,119 @@ final class MeshEditAccelerationParityTest {
 
         assertNull(PointInTriangleAccelerator.tryTransformBatch(
                 fixture.srcPos, fixture.dstPos, fixture.indices, STRIDE_XYZW, new float[3], new float[3]));
+    }
+
+    @Test
+    void autoMeshThinningMatchesReferenceZhangSuenBitIdenticallyAcrossShapesAndImageTypes() {
+        final int width = 96;
+        final int height = 72;
+        final BufferedImage gray = new BufferedImage(width, height, BufferedImage.TYPE_BYTE_GRAY);
+        final Graphics2D g = gray.createGraphics();
+        g.setColor(Color.WHITE);
+        // Thick branching hair-like stroke, hollow ring, border-touching bar, and 1px segment.
+        g.fillOval(8, 8, 36, 36);
+        g.setColor(Color.BLACK);
+        g.fillOval(18, 18, 16, 16);
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 50, 28, 12);
+        g.fillPolygon(new int[] {45, 88, 72, 55}, new int[] {6, 18, 66, 40}, 4);
+        g.drawLine(4, 68, 40, 68);
+        g.dispose();
+
+        final BufferedImage argb = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                argb.setRGB(x, y, gray.getRGB(x, y));
+            }
+        }
+
+        final byte[] expected = referenceZhangSuenThin(gray);
+        final BufferedImage fromGray = AutoMeshThinningAccelerator.tryThin(gray);
+        final BufferedImage fromArgb = AutoMeshThinningAccelerator.tryThin(argb);
+        assertNotNull(fromGray);
+        assertNotNull(fromArgb);
+        assertEquals(BufferedImage.TYPE_BYTE_GRAY, fromGray.getType());
+        assertEquals(BufferedImage.TYPE_BYTE_GRAY, fromArgb.getType());
+        final byte[] actualGray = ((DataBufferByte) fromGray.getRaster().getDataBuffer()).getData();
+        final byte[] actualArgb = ((DataBufferByte) fromArgb.getRaster().getDataBuffer()).getData();
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(expected[i], actualGray[i], "gray pixel mismatch at " + i);
+            assertEquals(expected[i], actualArgb[i], "argb pixel mismatch at " + i);
+        }
+
+        final BufferedImage empty = new BufferedImage(16, 16, BufferedImage.TYPE_BYTE_GRAY);
+        final BufferedImage emptyOut = AutoMeshThinningAccelerator.tryThin(empty);
+        assertNotNull(emptyOut);
+        for (final byte px : ((DataBufferByte) emptyOut.getRaster().getDataBuffer()).getData()) {
+            assertEquals(0, px);
+        }
+        assertNull(AutoMeshThinningAccelerator.tryThin(null));
+    }
+
+    private static byte[] referenceZhangSuenThin(final BufferedImage source) {
+        final int w = source.getWidth();
+        final int h = source.getHeight();
+        final byte[] grid = new byte[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (source.getRGB(x, y) == 0xFFFFFFFF) {
+                    grid[y * w + x] = (byte) 0xFF;
+                }
+            }
+        }
+        final int[][] dirs = {{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}};
+        boolean c1;
+        boolean c2;
+        do {
+            c1 = referenceThinPass(grid, w, h, dirs, true);
+            c2 = referenceThinPass(grid, w, h, dirs, false);
+        } while (c1 || c2);
+        return grid;
+    }
+
+    private static boolean referenceThinPass(
+            final byte[] grid, final int w, final int h, final int[][] dirs, final boolean first) {
+        final java.util.List<Integer> del = new java.util.ArrayList<>();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                final int idx = y * w + x;
+                if (grid[idx] == 0) {
+                    continue;
+                }
+                final boolean[] black = new boolean[8];
+                int blackCount = 0;
+                for (int d = 0; d < 8; d++) {
+                    final int nx = x + dirs[d][0];
+                    final int ny = y + dirs[d][1];
+                    black[d] = nx < 0 || nx >= w || ny < 0 || ny >= h || grid[ny * w + nx] == 0;
+                    if (black[d]) {
+                        blackCount++;
+                    }
+                }
+                if (blackCount < 2 || blackCount > 6) {
+                    continue;
+                }
+                int transitions = 0;
+                for (int d = 0; d < 8; d++) {
+                    if (black[d] && !black[(d + 1) % 8]) {
+                        transitions++;
+                    }
+                }
+                if (transitions != 1) {
+                    continue;
+                }
+                final boolean ok = first
+                        ? (black[0] || black[2] || black[4]) && (black[2] || black[4] || black[6])
+                        : (black[0] || black[2] || black[6]) && (black[0] || black[4] || black[6]);
+                if (ok) {
+                    del.add(idx);
+                }
+            }
+        }
+        for (final int idx : del) {
+            grid[idx] = 0;
+        }
+        return !del.isEmpty();
     }
 
     @Test

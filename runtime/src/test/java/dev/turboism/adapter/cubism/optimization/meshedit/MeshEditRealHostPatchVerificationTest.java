@@ -70,7 +70,8 @@ final class MeshEditRealHostPatchVerificationTest {
             MeshEditTopologyPatcher.TRIANGULATION_G_INTERNAL,
             MeshEditTopologyPatcher.EDITABLE_MESH_HELPER_INTERNAL,
             MeshEditTopologyPatcher.MESH_HANDLER_INTERNAL,
-            MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL);
+            MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
+            AutoMeshThinningPatcher.THINNING_TARGET_INTERNAL);
 
     @Test
     void patchesVerifyAllTargetsAndIsIdempotentAcrossAllTwentyOneCubismJars(@TempDir final Path tempDir)

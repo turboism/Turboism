@@ -12,6 +12,9 @@ public final class PsdOptimizationTransformer {
     /** Host PackBits RLE codec internal class name. */
     public static final String RLE_DECODER = PsdRlePatcher.TARGET_INTERNAL_NAME;
 
+    /** Host PSD layer image encoder internal class name. */
+    public static final String LAYER_ENCODER = PsdLayerEncodePatcher.TARGET_INTERNAL_NAME;
+
     /** Host PSD layer-info reader companion internal class name. */
     public static final String LAYER_INFO_READER = PsdLayerDecodePatcher.LAYER_INFO_READER;
 
@@ -57,6 +60,9 @@ public final class PsdOptimizationTransformer {
         try {
             if (PsdRlePatcher.TARGET_INTERNAL_NAME.equals(className)) {
                 return PsdRlePatcher.tryPatch(loader, classfileBuffer);
+            }
+            if (PsdLayerEncodePatcher.TARGET_INTERNAL_NAME.equals(className)) {
+                return PsdLayerEncodePatcher.tryPatch(loader, classfileBuffer);
             }
             if (PsdLayerDecodePatcher.isSupportedTarget(className)) {
                 return PsdLayerDecodePatcher.tryPatch(className, loader, classfileBuffer);

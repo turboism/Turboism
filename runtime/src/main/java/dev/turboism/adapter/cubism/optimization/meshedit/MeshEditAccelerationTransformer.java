@@ -83,16 +83,23 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
         }
         final boolean geometryTarget = MeshEditGeometryPatcher.supports(className);
         final boolean topologyTarget = !geometryTarget && MeshEditTopologyPatcher.supports(className);
-        if (!geometryTarget && !topologyTarget) {
+        final boolean thinningTarget =
+                !geometryTarget && !topologyTarget && AutoMeshThinningPatcher.supports(className);
+        if (!geometryTarget && !topologyTarget && !thinningTarget) {
             return null;
         }
         try {
             if (MeshEditAsmSupport.isAlreadyInstrumented(MeshEditAsmSupport.newClassReader(classfileBuffer))) {
                 return null;
             }
-            final byte[] patched = geometryTarget
-                    ? MeshEditGeometryPatcher.patch(className, classfileBuffer, loader)
-                    : MeshEditTopologyPatcher.patch(className, classfileBuffer, loader);
+            final byte[] patched;
+            if (geometryTarget) {
+                patched = MeshEditGeometryPatcher.patch(className, classfileBuffer, loader);
+            } else if (topologyTarget) {
+                patched = MeshEditTopologyPatcher.patch(className, classfileBuffer, loader);
+            } else {
+                patched = AutoMeshThinningPatcher.patch(className, classfileBuffer, loader);
+            }
             if (patched == null) {
                 recordFailure(className, "Patcher returned null for " + className);
                 return null;

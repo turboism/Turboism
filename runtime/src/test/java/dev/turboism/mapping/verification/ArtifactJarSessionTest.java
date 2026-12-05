@@ -62,6 +62,40 @@ class ArtifactJarSessionTest {
         assertThrows(IllegalStateException.class, () -> opened.getJarEntry("entry.txt"));
     }
 
+    @Test
+    void joinedWorkerSharesParentArchiveAndAttestedOwnersWithoutClosingParent() throws Exception {
+        final Path archive = writeJar("worker-shared.jar", "entry.txt", "v1");
+        final ClassLoader loader = getClass().getClassLoader();
+        final JarFile parentJar;
+        try (ArtifactJarSession parent = ArtifactJarSession.open();
+                ArtifactJarSession.JarHandle first = ArtifactJarSession.openJar(archive)) {
+            parentJar = first.jar();
+            final ArtifactJarSession.Scope scope = ArtifactJarSession.capture();
+            final java.util.concurrent.atomic.AtomicReference<JarFile> workerJar =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final java.util.concurrent.atomic.AtomicReference<Throwable> workerError =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final Thread worker = new Thread(() -> {
+                try (ArtifactJarSession ignored = ArtifactJarSession.join(scope);
+                        ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(archive)) {
+                    workerJar.set(handle.jar());
+                    ArtifactJarSession.markOwnerAttested(archive, loader, "com/example/WorkerOwner");
+                } catch (Throwable failure) {
+                    workerError.set(failure);
+                }
+            });
+            worker.start();
+            worker.join(5_000L);
+            assertTrue(workerError.get() == null, "worker failed: " + workerError.get());
+            assertSame(parentJar, workerJar.get(), "joined worker must share parent JarFile");
+            assertTrue(
+                    ArtifactJarSession.isOwnerAttested(archive, loader, "com/example/WorkerOwner"),
+                    "parent session must observe owners attested by joined worker");
+            assertTrue(parentJar.getJarEntry("entry.txt") != null, "worker close must keep parent archive open");
+        }
+        assertThrows(IllegalStateException.class, () -> parentJar.getJarEntry("entry.txt"));
+    }
+
     private Path writeJar(final String fileName, final String entryName, final String content) throws Exception {
         final Path path = tempDir.resolve(fileName);
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(path))) {

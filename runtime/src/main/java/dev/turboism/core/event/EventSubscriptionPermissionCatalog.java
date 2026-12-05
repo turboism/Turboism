@@ -47,6 +47,24 @@ import java.util.Set;
 /** Domain permissions required by event subscription types. */
 public final class EventSubscriptionPermissionCatalog {
 
+    private static final String SUBSCRIBE_OP_PREFIX = "event.subscribe.";
+    private static final String DELIVER_OP_PREFIX = "event.deliver.";
+
+    /**
+     * Caches per-event-class required permissions and prebuilt operation names using
+     * {@link ClassValue} so hot-reloaded plugin event classes remain collectible.
+     */
+    private static final ClassValue<CachedEventPermissions> CACHE = new ClassValue<>() {
+        @Override
+        protected CachedEventPermissions computeValue(final Class<?> type) {
+            @SuppressWarnings("unchecked")
+            final Set<String> permissions = computeRequiredPermissions((Class<? extends EventBus.TurboismEvent>) type);
+            final String[] array = permissions.toArray(String[]::new);
+            return new CachedEventPermissions(
+                    permissions, array, SUBSCRIBE_OP_PREFIX + type.getName(), DELIVER_OP_PREFIX + type.getName());
+        }
+    };
+
     private EventSubscriptionPermissionCatalog() {}
 
     /** Checks every permission required to subscribe to the requested event type. */
@@ -55,8 +73,9 @@ public final class EventSubscriptionPermissionCatalog {
         final Class<? extends EventBus.TurboismEvent> type =
                 Objects.requireNonNull(subscriptionType, "subscriptionType");
         final PermissionChecker checker = Objects.requireNonNull(permissionChecker, "permissionChecker");
-        for (String permission : requiredPermissions(type)) {
-            checker.check(permission, "event.subscribe." + type.getName());
+        final CachedEventPermissions cached = CACHE.get(type);
+        for (final String permission : cached.permissionArray) {
+            checker.check(permission, cached.subscribeOperation);
         }
     }
 
@@ -72,9 +91,15 @@ public final class EventSubscriptionPermissionCatalog {
     public static boolean isPermitted(
             final Class<? extends EventBus.TurboismEvent> concreteType, final PermissionChecker permissionChecker) {
         final PermissionChecker checker = Objects.requireNonNull(permissionChecker, "permissionChecker");
-        for (String permission : requiredPermissions(Objects.requireNonNull(concreteType, "concreteType"))) {
+        final CachedEventPermissions cached = CACHE.get(Objects.requireNonNull(concreteType, "concreteType"));
+        final String[] permissions = cached.permissionArray;
+        if (permissions.length == 0) {
+            return true;
+        }
+        final String operation = cached.deliverOperation;
+        for (final String permission : permissions) {
             try {
-                checker.check(permission, "event.deliver." + concreteType.getName());
+                checker.check(permission, operation);
             } catch (dev.turboism.sdk.permission.CubismPermissionException denied) {
                 return false;
             }
@@ -90,7 +115,7 @@ public final class EventSubscriptionPermissionCatalog {
                 .map(PluginDescriptor.PermissionRef::id)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
         for (EventSubscriberDescriptor subscriber : Objects.requireNonNull(subscribers, "subscribers")) {
-            for (String permission : requiredPermissions(subscriber.eventType())) {
+            for (String permission : CACHE.get(subscriber.eventType()).permissionArray) {
                 if (!declared.contains(permission)) {
                     throw new IllegalArgumentException("@SubscribeEvent for "
                             + subscriber.eventType().getName() + " requires " + permission + ": " + plugin.id());
@@ -100,6 +125,14 @@ public final class EventSubscriptionPermissionCatalog {
     }
 
     static Set<String> requiredPermissions(final Class<? extends EventBus.TurboismEvent> subscriptionType) {
+        return CACHE.get(Objects.requireNonNull(subscriptionType, "subscriptionType")).permissions;
+    }
+
+    private record CachedEventPermissions(
+            Set<String> permissions, String[] permissionArray, String subscribeOperation, String deliverOperation) {}
+
+    private static Set<String> computeRequiredPermissions(
+            final Class<? extends EventBus.TurboismEvent> subscriptionType) {
         if (subscriptionType == EventBus.TurboismEvent.class
                 || subscriptionType == dev.turboism.sdk.event.TurboismEvent.class) {
             return Set.of();
