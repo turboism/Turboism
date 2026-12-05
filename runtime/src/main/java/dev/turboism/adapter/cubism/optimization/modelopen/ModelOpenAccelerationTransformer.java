@@ -33,6 +33,7 @@ public final class ModelOpenAccelerationTransformer implements ClassFileTransfor
             .exact(ImageDecodePatcher.UT_IMAGE, ImageDecodePatcher::tryPatch)
             .exact(ImageDecodePatcher.IMAGE_RESOURCE, ImageDecodePatcher::tryPatch)
             .exact(ModelOpenFlowPatcher.MODEL_SOURCE_COMPANION, ModelOpenFlowPatcher::tryPatch)
+            .exact(ModelVerifyAssertionPatcher.TARGET, ModelVerifyAssertionPatcher::tryPatch)
             .exact(ModelOpenFlowPatcher.DOCUMENT_LOADER, ModelOpenFlowPatcher::tryPatch)
             .exact(FloatArrayDeserializerPatcher.TARGET_INTERNAL_NAME, FloatArrayDeserializerPatcher::tryPatch)
             .exact(IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME, IntArrayDeserializerPatcher::tryPatch)

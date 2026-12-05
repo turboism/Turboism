@@ -346,6 +346,54 @@ class VerifiedInstallTest {
         assertTrue(fake.active.isEmpty());
     }
 
+    @Test
+    void batchedHooksShareSingleRetransformCallAndRollBackCleanlyOnFailure() throws Exception {
+        final Fake fake = new Fake();
+        final Woven first = fake.transformer("first", HostA.class);
+        final Woven second = fake.transformer("second", HostB.class);
+        final InstallContext ctx = context(fake, openPolicy());
+
+        final var boundA = assertInstanceOf(
+                        VerifiedInstall.Attempt.Installed.class,
+                        VerifiedInstall.bind(spec(fake, List.of(target(first, HostA.class))), ctx))
+                .hook();
+        final var boundB = assertInstanceOf(
+                        VerifiedInstall.Attempt.Installed.class,
+                        VerifiedInstall.bind(spec(fake, List.of(target(second, HostB.class))), ctx))
+                .hook();
+
+        final List<Class<?>> batch = new ArrayList<>();
+        batch.addAll(boundA.prepareAndRegister());
+        batch.addAll(boundB.prepareAndRegister());
+        ctx.instrumentation().retransformClasses(batch.toArray(Class<?>[]::new));
+        boundA.finishAfterRetransform();
+        boundB.finishAfterRetransform();
+
+        assertEquals(
+                1L,
+                fake.events.stream().filter("call:retransformClasses"::equals).count(),
+                "two prepared hooks must share one batched retransformClasses safepoint");
+
+        boundA.close();
+        boundB.close();
+        assertTrue(boundA.restored());
+        assertTrue(boundB.restored());
+        assertTrue(fake.active.isEmpty());
+
+        final Woven replay = fake.transformer("replay", HostA.class);
+        final var boundReplay = assertInstanceOf(
+                        VerifiedInstall.Attempt.Installed.class,
+                        VerifiedInstall.bind(spec(fake, List.of(target(replay, HostA.class))), ctx))
+                .hook();
+        boundReplay.prepareAndRegister();
+        boundReplay.resetAfterBatchRollback();
+        assertTrue(fake.active.isEmpty(), "batch rollback must unregister prepared transformers");
+        boundReplay.weave();
+        assertEquals(1, replay.matches());
+        boundReplay.close();
+        assertTrue(boundReplay.restored());
+    }
+
     private WeaveSpec<Contract> spec(final Fake fake) {
         return spec(fake, List.of(target(fake.transformer("only", HostA.class), HostA.class)));
     }

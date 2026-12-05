@@ -255,6 +255,15 @@ final class VerifiedInstall<T> implements AutoCloseable {
         }
     }
 
+    /** Closes and resets handle state so a failed batched retransform can replay this hook alone. */
+    synchronized void resetAfterBatchRollback() {
+        close();
+        registered.clear();
+        registrations.clear();
+        closed = false;
+        restored = false;
+    }
+
     /**
      * Runs the weave for a handle that was obtained from {@link #bind}: on failure every transformer this
      * attempt registered is removed again, and the handle stays open so a close can still prove the
@@ -264,14 +273,26 @@ final class VerifiedInstall<T> implements AutoCloseable {
      */
     void weave() throws Exception {
         try {
-            runProtocol();
+            final List<Class<?>> targets = prepareAndRegister();
+            final long weaveStartedAt = System.nanoTime();
+            if (!targets.isEmpty()) {
+                context.instrumentation().retransformClasses(targets.toArray(Class<?>[]::new));
+            }
+            HookInstallCostProbe.recordStep("weaveMs", System.nanoTime() - weaveStartedAt);
+            finishAfterRetransform();
         } catch (Exception | Error failure) {
             VerifiedHookInstallerSupport.closeOnInstallFailure(failure, this);
             throw failure;
         }
     }
 
-    private void runProtocol() throws Exception {
+    /**
+     * Prepares reviewed targets, publishes the bridge, and registers transformers without
+     * retransforming yet so a phase can combine retransformations into one safepoint.
+     *
+     * @return distinct non-null target classes requiring retransformation
+     */
+    List<Class<?>> prepareAndRegister() throws Exception {
         final Instrumentation instrumentation = context.instrumentation();
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException(spec.feature() + " host cannot be transformed");
@@ -303,7 +324,6 @@ final class VerifiedInstall<T> implements AutoCloseable {
                 .filter(Objects::nonNull)
                 .toList());
         HookInstallCostProbe.recordStep("invalidateMs", System.nanoTime() - invalidateStartedAt);
-        final long weaveStartedAt = System.nanoTime();
         bridge.install();
         for (final WeaveTarget target : registered) {
             if (registrations.add(target.transformer())) {
@@ -311,15 +331,18 @@ final class VerifiedInstall<T> implements AutoCloseable {
             }
         }
         // A target may declare no class of its own: a guard transformer observes the classes it is
-        // asked about, so it is registered without joining the single retransformation call.
-        final Class<?>[] retransformed = registered.stream()
-                .map(WeaveTarget::type)
-                .filter(Objects::nonNull)
-                .toArray(Class<?>[]::new);
-        if (retransformed.length > 0) {
-            instrumentation.retransformClasses(retransformed);
+        // asked about, so it is registered without joining the retransformation set.
+        final List<Class<?>> targets = new ArrayList<>();
+        for (final WeaveTarget target : registered) {
+            if (target.type() != null) {
+                targets.add(target.type());
+            }
         }
-        HookInstallCostProbe.recordStep("weaveMs", System.nanoTime() - weaveStartedAt);
+        return targets;
+    }
+
+    /** Verifies every target's weave proof and confirms post-weave effects after retransformation. */
+    void finishAfterRetransform() throws Exception {
         final long verifyStartedAt = System.nanoTime();
         verifyWeave();
         HookInstallCostProbe.recordStep("verifyMs", System.nanoTime() - verifyStartedAt);

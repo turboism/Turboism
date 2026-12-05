@@ -10,9 +10,11 @@ import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -257,6 +259,9 @@ public final class TurboismAgent {
                     + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos));
             RuntimeDiagnostics.debug("bootstrap", "Agent active; waiting for the Cubism host");
             final ResolvedHost resolved;
+            final KernelRuntime runtime;
+            // Share one open archive session across host resolution, host-bind attestation, and
+            // runtime-started hooks so Cubism's JAR central directory and parsed metadata are reused.
             try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
                 final Optional<ResolvedHost> located = KernelRuntimeLauncher.resolveHost(instrumentation, options);
                 if (located.isEmpty()) {
@@ -272,45 +277,41 @@ public final class TurboismAgent {
                         contributors,
                         HookContributor.Phase.HOST_RESOLVED,
                         environment(instrumentation, attachmentMode, options, resolved, null, launchPlan)));
-            }
-            final KernelRuntime runtime = KernelRuntimeLauncher.startKernelRuntime(
-                    meshMirrorHook,
-                    warpAltMirrorHook,
-                    () -> KernelRuntimeLauncher.start(
-                            options,
-                            resolved,
-                            prepared -> {
-                                final HookEnvironment runtimeEnvironment = environment(
-                                        instrumentation, attachmentMode, options, resolved, prepared, launchPlan);
-                                prepareEarlyHooks(
-                                        contributors,
-                                        bound,
-                                        contributor -> disableHookCapabilities(contributor, runtimeEnvironment),
-                                        contributor -> {
-                                            for (final String hookId : contributor.runtimeHookIds()) {
-                                                prepared.editorModelResolver().deferCapabilitiesRequiringHook(hookId);
-                                            }
-                                        },
-                                        contributor -> bindRuntimeHook(contributor, runtimeEnvironment));
-                                try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
+                runtime = KernelRuntimeLauncher.startKernelRuntime(
+                        meshMirrorHook,
+                        warpAltMirrorHook,
+                        () -> KernelRuntimeLauncher.start(
+                                options,
+                                resolved,
+                                prepared -> {
+                                    final HookEnvironment runtimeEnvironment = environment(
+                                            instrumentation, attachmentMode, options, resolved, prepared, launchPlan);
+                                    prepareEarlyHooks(
+                                            contributors,
+                                            bound,
+                                            contributor -> disableHookCapabilities(contributor, runtimeEnvironment),
+                                            contributor -> {
+                                                for (final String hookId : contributor.runtimeHookIds()) {
+                                                    prepared.editorModelResolver()
+                                                            .deferCapabilitiesRequiringHook(hookId);
+                                                }
+                                            },
+                                            contributor -> bindRuntimeHook(contributor, runtimeEnvironment));
                                     installPhase(
                                             contributors, HookContributor.Phase.RUNTIME_STARTED, runtimeEnvironment);
-                                } catch (java.io.IOException closeFailure) {
-                                    runtimeWarn("Turboism archive session cleanup failed safely: "
-                                            + closeFailure.getMessage());
-                                }
-                                loading.phase(StartupLoadingWindow.Phase.PLUGINS);
-                            },
-                            prepared -> {
-                                loading.phase(StartupLoadingWindow.Phase.INTERFACE);
-                                final HookEnvironment runtimeEnvironment = environment(
-                                        instrumentation, attachmentMode, options, resolved, prepared, launchPlan);
-                                for (HookContributor contributor : bound) {
-                                    if (contributor.phase() == HookContributor.Phase.PREMAIN) {
-                                        bindRuntimeHook(contributor, runtimeEnvironment);
+                                    loading.phase(StartupLoadingWindow.Phase.PLUGINS);
+                                },
+                                prepared -> {
+                                    loading.phase(StartupLoadingWindow.Phase.INTERFACE);
+                                    final HookEnvironment runtimeEnvironment = environment(
+                                            instrumentation, attachmentMode, options, resolved, prepared, launchPlan);
+                                    for (HookContributor contributor : bound) {
+                                        if (contributor.phase() == HookContributor.Phase.PREMAIN) {
+                                            bindRuntimeHook(contributor, runtimeEnvironment);
+                                        }
                                     }
-                                }
-                            }));
+                                }));
+            }
             if (!RUNTIME.compareAndSet(null, runtime)) {
                 loading.close();
                 KernelRuntimeLauncher.closeDuplicateRuntimeAndHooks(runtime::close, meshMirrorHook, warpAltMirrorHook);
@@ -404,19 +405,152 @@ public final class TurboismAgent {
             }
         }
         final Map<HookContributor, BoundHook> bound = bindPhaseHooks(ordered, environment);
-        final List<HookContributor> installed = new ArrayList<>();
-        for (HookContributor contributor : ordered) {
-            final BoundHook pending = bound.get(contributor);
-            if (pending != null && weaveBoundHook(pending, environment)) {
-                installed.add(contributor);
-            }
-        }
+        final List<HookContributor> installed = weavePhaseHooks(ordered, bound, environment);
         // Hook installation runs before the runtime exists, so its cost is invisible to the
         // runtime's phase timer even though every launch pays it.
         runtimeInfo("Turboism hook phase " + phase + " completed: installed=" + installed.size() + " of "
                 + contributors.size() + " elapsedMs="
                 + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - phaseStartedAt));
         return installed;
+    }
+
+    /**
+     * Weaves deferred hooks of one phase in declaration order, combining their retransformations
+     * into one JVM safepoint when multiple hooks share the same instrumentation.
+     */
+    private static List<HookContributor> weavePhaseHooks(
+            final List<HookContributor> ordered,
+            final Map<HookContributor, BoundHook> bound,
+            final HookEnvironment environment) {
+        final List<BoundHook> deferredOrder = new ArrayList<>();
+        for (HookContributor contributor : ordered) {
+            final BoundHook pending = bound.get(contributor);
+            if (pending != null && !pending.deferred().isEmpty()) {
+                deferredOrder.add(pending);
+            }
+        }
+        if (deferredOrder.size() <= 1 || !canBatchRetransform(deferredOrder)) {
+            final List<HookContributor> installed = new ArrayList<>();
+            for (HookContributor contributor : ordered) {
+                final BoundHook pending = bound.get(contributor);
+                if (pending != null && weaveBoundHook(pending, environment)) {
+                    installed.add(contributor);
+                }
+            }
+            return installed;
+        }
+        final Instrumentation sharedInstrumentation =
+                deferredOrder.get(0).deferred().get(0).context().instrumentation();
+        final List<BoundHook> preparedHooks = new ArrayList<>(deferredOrder.size());
+        final Set<Class<?>> batchTargets = new LinkedHashSet<>();
+        for (BoundHook pending : deferredOrder) {
+            if (prepareBoundHook(pending, environment, batchTargets)) {
+                preparedHooks.add(pending);
+            }
+        }
+        boolean batchSucceeded = true;
+        if (!batchTargets.isEmpty()) {
+            try {
+                sharedInstrumentation.retransformClasses(batchTargets.toArray(Class<?>[]::new));
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                batchSucceeded = false;
+                runtimeWarn("Turboism batched retransform fell back to per-hook weaving: "
+                        + failure.getClass().getSimpleName());
+            }
+        }
+        final Set<HookContributor> wovenDeferred = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        if (batchSucceeded) {
+            for (BoundHook pending : preparedHooks) {
+                if (finishBoundHook(pending, environment)) {
+                    wovenDeferred.add(pending.contributor());
+                }
+            }
+        } else {
+            // Roll back every prepared registration and replay hooks individually so one broken
+            // hook cannot suppress healthy siblings.
+            for (int i = preparedHooks.size() - 1; i >= 0; i--) {
+                final BoundHook pending = preparedHooks.get(i);
+                for (VerifiedInstall<?> hook : pending.deferred()) {
+                    try {
+                        hook.resetAfterBatchRollback();
+                    } catch (Throwable cleanup) {
+                        FatalErrors.rethrowIfFatal(cleanup);
+                    }
+                }
+            }
+            for (BoundHook pending : preparedHooks) {
+                if (weaveBoundHook(pending, environment)) {
+                    wovenDeferred.add(pending.contributor());
+                }
+            }
+        }
+        final List<HookContributor> installed = new ArrayList<>();
+        for (HookContributor contributor : ordered) {
+            final BoundHook pending = bound.get(contributor);
+            if (pending == null) {
+                continue;
+            }
+            if (pending.deferred().isEmpty() || wovenDeferred.contains(contributor)) {
+                installed.add(contributor);
+            }
+        }
+        return installed;
+    }
+
+    private static boolean canBatchRetransform(final List<BoundHook> deferredOrder) {
+        Instrumentation shared = null;
+        for (BoundHook pending : deferredOrder) {
+            for (VerifiedInstall<?> hook : pending.deferred()) {
+                final Instrumentation candidate = hook.context().instrumentation();
+                if (candidate == null) {
+                    return false;
+                }
+                if (shared == null) {
+                    shared = candidate;
+                } else if (shared != candidate) {
+                    return false;
+                }
+            }
+        }
+        return shared != null && shared.isRetransformClassesSupported();
+    }
+
+    private static boolean prepareBoundHook(
+            final BoundHook pending, final HookEnvironment environment, final Set<Class<?>> batchTargets) {
+        try {
+            for (VerifiedInstall<?> hook : pending.deferred()) {
+                batchTargets.addAll(hook.prepareAndRegister());
+            }
+            return true;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            RuntimeDiagnostics.error(
+                    "bootstrap",
+                    "Turboism hook disabled safely: " + pending.contributor().id(),
+                    failure);
+            disableHookCapabilities(pending.contributor(), environment);
+            HOOKS.get().closeHook(pending.contributor().id(), TurboismAgent::runtimeWarn, TurboismAgent::runtimeInfo);
+            return false;
+        }
+    }
+
+    private static boolean finishBoundHook(final BoundHook pending, final HookEnvironment environment) {
+        try {
+            for (VerifiedInstall<?> hook : pending.deferred()) {
+                hook.finishAfterRetransform();
+            }
+            return true;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            RuntimeDiagnostics.error(
+                    "bootstrap",
+                    "Turboism hook disabled safely: " + pending.contributor().id(),
+                    failure);
+            disableHookCapabilities(pending.contributor(), environment);
+            HOOKS.get().closeHook(pending.contributor().id(), TurboismAgent::runtimeWarn, TurboismAgent::runtimeInfo);
+            return false;
+        }
     }
 
     /**
@@ -451,6 +585,7 @@ public final class TurboismAgent {
             final List<HookContributor> contributors,
             final HookEnvironment environment,
             final Map<HookContributor, BoundHook> bound) {
+        final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
         final ExecutorService pool = dev.turboism.runtime.exec.RuntimeThreads.fixedLane(
                 Math.min(PARALLEL_BIND_THREADS, contributors.size()),
                 contributors.size(),
@@ -461,7 +596,7 @@ public final class TurboismAgent {
             for (HookContributor contributor : contributors) {
                 pool.execute(() -> {
                     try (WeaveDeferral.Batch batch = WeaveDeferral.begin();
-                            ArtifactJarSession ignoredSession = ArtifactJarSession.open()) {
+                            ArtifactJarSession ignoredSession = ArtifactJarSession.join(parentScope)) {
                         bindHook(contributor, environment, bound, batch);
                     } catch (Throwable failure) {
                         // The weave stage reports the failure through the hook's own protocol; a

@@ -18,6 +18,11 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
 
     private static final String INVOCATION_FAILURE_MESSAGE = "Verified host method execution failed safely.";
     private static final Object[] NO_ARGUMENTS = new Object[0];
+    private static final int SPECIALIZED_MAX_ARITY = 3;
+    private static final int ARITY_ZERO = 0;
+    private static final int ARITY_ONE = 1;
+    private static final int ARITY_TWO = 2;
+    private static final int ARITY_THREE = 3;
     private static final MethodHandle HOST_FAILURE_WRAPPER = hostFailureWrapper();
 
     private final String alias;
@@ -152,9 +157,7 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         }
         final MethodHandle handle = invocationHandle(resolved, target);
         try {
-            return staticMethod
-                    ? (Object) handle.invoke(invocationArguments)
-                    : (Object) handle.invoke(target, invocationArguments);
+            return invokeHandle(handle, target, invocationArguments);
         } catch (InvocationTargetException exception) {
             final Throwable failure = exception.getCause();
             dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
@@ -185,6 +188,25 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         }
     }
 
+    private Object invokeHandle(final MethodHandle handle, final Object target, final Object[] args) throws Throwable {
+        if (staticMethod) {
+            return switch (parameterCount) {
+                case ARITY_ZERO -> handle.invokeExact();
+                case ARITY_ONE -> handle.invokeExact(args[0]);
+                case ARITY_TWO -> handle.invokeExact(args[0], args[1]);
+                case ARITY_THREE -> handle.invokeExact(args[0], args[1], args[2]);
+                default -> handle.invokeExact(args);
+            };
+        }
+        return switch (parameterCount) {
+            case ARITY_ZERO -> handle.invokeExact(target);
+            case ARITY_ONE -> handle.invokeExact(target, args[0]);
+            case ARITY_TWO -> handle.invokeExact(target, args[0], args[1]);
+            case ARITY_THREE -> handle.invokeExact(target, args[0], args[1], args[2]);
+            default -> handle.invokeExact(target, args);
+        };
+    }
+
     private MethodHandle createInvocationHandle(final Method resolved, final Object target) {
         if (!resolved.canAccess(target)) {
             // Only a public method declared by a non-public owner may be opened. Non-public
@@ -199,14 +221,18 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
             // The access check above has already succeeded, so lookup is allowed to unreflect the
             // member, including a public method whose declaring class is not public.
             final MethodHandle unreflected = MethodHandles.lookup().unreflect(resolved);
-            // Wrap host-body failures in InvocationTargetException before spreading. The spreader
-            // and its receiver/argument conversions stay outside the catch boundary, so conversion
+            // Wrap host-body failures in InvocationTargetException before argument conversion.
+            // Receiver and argument conversions stay outside the catch boundary, so conversion
             // failures remain distinguishable from host throwables.
             final MethodHandle guarded = MethodHandles.catchException(
                     unreflected,
                     Throwable.class,
                     HOST_FAILURE_WRAPPER.asType(
                             MethodType.methodType(unreflected.type().returnType(), Throwable.class)));
+            if (parameterCount <= SPECIALIZED_MAX_ARITY) {
+                final int totalArgs = staticMethod ? parameterCount : parameterCount + 1;
+                return guarded.asType(MethodType.genericMethodType(totalArgs));
+            }
             final MethodHandle spreader = guarded.asSpreader(Object[].class, parameterCount);
             return spreader.asType(
                     staticMethod

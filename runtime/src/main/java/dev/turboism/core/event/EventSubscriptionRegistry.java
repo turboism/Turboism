@@ -41,6 +41,8 @@ final class EventSubscriptionRegistry {
                     Class<? extends EventBus.TurboismEvent>,
                     CopyOnWriteArrayList<EventSubscription<? extends EventBus.TurboismEvent>>>
             subscribers = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Class<?>, List<EventSubscription<? extends EventBus.TurboismEvent>>> exactRoutes =
+            new ConcurrentHashMap<>();
     private final ConcurrentMap<Class<?>, List<EventSubscription<? extends EventBus.TurboismEvent>>> dispatchPlans =
             new ConcurrentHashMap<>();
 
@@ -69,6 +71,7 @@ final class EventSubscriptionRegistry {
                     subscribers.computeIfAbsent(type, ignored -> new CopyOnWriteArrayList<>());
             route.add(subscription);
             route.sort(SUBSCRIPTION_ORDER);
+            exactRoutes.clear();
             dispatchPlans.clear();
         }
         return subscription;
@@ -84,6 +87,7 @@ final class EventSubscriptionRegistry {
                 return;
             }
             eventSubscribers.remove(subscription);
+            exactRoutes.clear();
             dispatchPlans.clear();
             if (eventSubscribers.isEmpty()) {
                 subscribers.remove(type, eventSubscribers);
@@ -106,16 +110,28 @@ final class EventSubscriptionRegistry {
                     subscribers.remove(type, route);
                 }
             });
+            exactRoutes.clear();
             dispatchPlans.clear();
         }
     }
 
     /** Returns the exact-type routes registered for one concrete event class. */
     List<EventSubscription<? extends EventBus.TurboismEvent>> exactRoute(final Class<?> concreteType) {
+        final List<EventSubscription<? extends EventBus.TurboismEvent>> cached = exactRoutes.get(concreteType);
+        if (cached != null) {
+            return cached;
+        }
         synchronized (subscriptionLock) {
-            final CopyOnWriteArrayList<EventSubscription<? extends EventBus.TurboismEvent>> current =
+            final List<EventSubscription<? extends EventBus.TurboismEvent>> current = exactRoutes.get(concreteType);
+            if (current != null) {
+                return current;
+            }
+            final CopyOnWriteArrayList<EventSubscription<? extends EventBus.TurboismEvent>> route =
                     subscribers.get(concreteType);
-            return current == null ? List.of() : List.copyOf(current);
+            final List<EventSubscription<? extends EventBus.TurboismEvent>> snapshot =
+                    route == null ? List.of() : List.copyOf(route);
+            exactRoutes.put(concreteType, snapshot);
+            return snapshot;
         }
     }
 

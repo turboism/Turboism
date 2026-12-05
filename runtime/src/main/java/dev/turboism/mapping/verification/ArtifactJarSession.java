@@ -16,19 +16,21 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarFile;
 
 /**
- * Thread-scoped archive cache that shares open {@link JarFile} handles and per-artifact
- * verification state across one startup phase without leaking file descriptors.
+ * Scoped archive cache that shares open {@link JarFile} handles and per-artifact verification
+ * state across a startup phase and its worker threads without leaking file descriptors.
  */
 public final class ArtifactJarSession implements AutoCloseable {
 
-    private static final ThreadLocal<SessionState> CURRENT = new ThreadLocal<>();
+    private static final ThreadLocal<Binding> CURRENT = new ThreadLocal<>();
 
     private final SessionState state;
+    private final Binding previousBinding;
     private final boolean ownsState;
     private boolean closed;
 
-    private ArtifactJarSession(final SessionState state, final boolean ownsState) {
+    private ArtifactJarSession(final SessionState state, final Binding previousBinding, final boolean ownsState) {
         this.state = state;
+        this.previousBinding = previousBinding;
         this.ownsState = ownsState;
     }
 
@@ -38,14 +40,42 @@ public final class ArtifactJarSession implements AutoCloseable {
      * @return a session handle that releases every cached archive when the outermost scope closes
      */
     public static ArtifactJarSession open() {
-        final SessionState existing = CURRENT.get();
+        final Binding existing = CURRENT.get();
         if (existing != null) {
             existing.depth++;
-            return new ArtifactJarSession(existing, false);
+            return new ArtifactJarSession(existing.state, null, false);
         }
         final SessionState created = new SessionState();
-        CURRENT.set(created);
-        return new ArtifactJarSession(created, true);
+        CURRENT.set(new Binding(created));
+        return new ArtifactJarSession(created, null, true);
+    }
+
+    /**
+     * Captures the active session state so worker threads can share open archives and caches.
+     *
+     * @return opaque scope token, or {@code null} when no session is active on the calling thread
+     */
+    public static Scope capture() {
+        final Binding existing = CURRENT.get();
+        return existing == null ? null : new Scope(existing.state);
+    }
+
+    /**
+     * Binds a captured parent session onto the calling worker thread, or opens a local session when
+     * {@code scope} is {@code null}.
+     *
+     * <p>Closing a joined handle detaches the worker thread without closing parent-owned archives.</p>
+     *
+     * @param scope captured parent scope, or {@code null}
+     * @return closeable session binding for the calling thread
+     */
+    public static ArtifactJarSession join(final Scope scope) {
+        if (scope == null) {
+            return open();
+        }
+        final Binding previous = CURRENT.get();
+        CURRENT.set(new Binding(scope.state));
+        return new ArtifactJarSession(scope.state, previous, false);
     }
 
     /**
@@ -61,11 +91,11 @@ public final class ArtifactJarSession implements AutoCloseable {
      */
     public static JarHandle openJar(final Path artifact) throws IOException {
         Objects.requireNonNull(artifact, "artifact");
-        final SessionState active = CURRENT.get();
+        final Binding active = CURRENT.get();
         if (active == null) {
             return new JarHandle(new JarFile(artifact.toFile(), false), true);
         }
-        final CachedArchive cached = active.acquire(artifact);
+        final CachedArchive cached = active.state.acquire(artifact);
         return new JarHandle(cached.jar, false);
     }
 
@@ -74,11 +104,24 @@ public final class ArtifactJarSession implements AutoCloseable {
      * session is active.
      */
     static Map<String, StaticSelectorVerifier.ClassMetadata> metadataCache(final Path artifact) throws IOException {
-        final SessionState active = CURRENT.get();
+        final Binding active = CURRENT.get();
         if (active == null) {
             return new HashMap<>();
         }
-        return active.acquire(artifact).metadataCache;
+        return active.state.acquire(artifact).metadataCache;
+    }
+
+    /**
+     * Returns the session-scoped attested-owner set for {@code artifact} and {@code hostClassLoader},
+     * or {@code null} when no session is active.
+     */
+    static Set<String> attestedOwners(final Path artifact, final ClassLoader hostClassLoader) throws IOException {
+        final Binding active = CURRENT.get();
+        if (active == null) {
+            return null;
+        }
+        final CachedArchive cached = active.state.acquire(artifact);
+        return cached.attestedOwners(hostClassLoader);
     }
 
     /**
@@ -87,11 +130,11 @@ public final class ArtifactJarSession implements AutoCloseable {
      */
     static boolean isOwnerAttested(
             final Path artifact, final ClassLoader hostClassLoader, final String ownerInternalName) throws IOException {
-        final SessionState active = CURRENT.get();
+        final Binding active = CURRENT.get();
         if (active == null) {
             return false;
         }
-        final CachedArchive cached = active.acquire(artifact);
+        final CachedArchive cached = active.state.acquire(artifact);
         final Set<String> attested = cached.attestedOwnersByLoader.get(hostClassLoader);
         return attested != null && attested.contains(ownerInternalName);
     }
@@ -102,14 +145,12 @@ public final class ArtifactJarSession implements AutoCloseable {
      */
     static void markOwnerAttested(
             final Path artifact, final ClassLoader hostClassLoader, final String ownerInternalName) throws IOException {
-        final SessionState active = CURRENT.get();
+        final Binding active = CURRENT.get();
         if (active == null) {
             return;
         }
-        final CachedArchive cached = active.acquire(artifact);
-        cached.attestedOwnersByLoader
-                .computeIfAbsent(hostClassLoader, ignored -> ConcurrentHashMap.newKeySet())
-                .add(ownerInternalName);
+        final CachedArchive cached = active.state.acquire(artifact);
+        cached.attestedOwners(hostClassLoader).add(ownerInternalName);
     }
 
     @Override
@@ -118,12 +159,30 @@ public final class ArtifactJarSession implements AutoCloseable {
             return;
         }
         closed = true;
-        state.depth--;
-        if (!ownsState && state.depth > 0) {
+        if (!ownsState) {
+            final Binding current = CURRENT.get();
+            if (current != null && current.state == state && previousBinding == null && current.depth > 1) {
+                current.depth--;
+                return;
+            }
+            if (previousBinding == null) {
+                CURRENT.remove();
+            } else {
+                CURRENT.set(previousBinding);
+            }
             return;
         }
         CURRENT.remove();
         state.closeAll();
+    }
+
+    /** Opaque handle representing a parent thread's active archive session. */
+    public static final class Scope {
+        private final SessionState state;
+
+        private Scope(final SessionState state) {
+            this.state = state;
+        }
     }
 
     /** Closeable wrapper around a borrowed or standalone {@link JarFile}. */
@@ -154,37 +213,54 @@ public final class ArtifactJarSession implements AutoCloseable {
         }
     }
 
-    private static final class SessionState {
-        private final Map<Path, CachedArchive> archives = new HashMap<>();
+    private static final class Binding {
+        private final SessionState state;
         private int depth = 1;
+
+        private Binding(final SessionState state) {
+            this.state = state;
+        }
+    }
+
+    private static final class SessionState {
+        private final Map<Path, CachedArchive> archives = new ConcurrentHashMap<>();
+        private final Object lifecycleLock = new Object();
 
         private CachedArchive acquire(final Path artifact) throws IOException {
             final Path realPath = artifact.toRealPath();
             final ArchiveStamp stamp = ArchiveStamp.from(realPath);
-            final CachedArchive existing = archives.get(realPath);
-            if (existing != null && existing.stamp.equals(stamp)) {
-                return existing;
+            final CachedArchive fast = archives.get(realPath);
+            if (fast != null && fast.stamp.equals(stamp)) {
+                return fast;
             }
-            if (existing != null) {
-                archives.remove(realPath);
-                existing.close();
+            synchronized (lifecycleLock) {
+                final CachedArchive existing = archives.get(realPath);
+                if (existing != null && existing.stamp.equals(stamp)) {
+                    return existing;
+                }
+                if (existing != null) {
+                    archives.remove(realPath);
+                    existing.close();
+                }
+                final CachedArchive opened = new CachedArchive(stamp, new JarFile(realPath.toFile(), false));
+                archives.put(realPath, opened);
+                return opened;
             }
-            final CachedArchive opened = new CachedArchive(stamp, new JarFile(realPath.toFile(), false));
-            archives.put(realPath, opened);
-            return opened;
         }
 
         private void closeAll() throws IOException {
             Throwable failure = null;
-            for (final CachedArchive archive : archives.values()) {
-                try {
-                    archive.close();
-                } catch (IOException | RuntimeException | Error error) {
-                    // @containment-exempt: every cached archive closes before rethrowing with fatal prioritized
-                    failure = FatalErrors.mergeForCleanup(failure, error);
+            synchronized (lifecycleLock) {
+                for (final CachedArchive archive : archives.values()) {
+                    try {
+                        archive.close();
+                    } catch (IOException | RuntimeException | Error error) {
+                        // @containment-exempt: every cached archive closes before rethrowing with fatal prioritized
+                        failure = FatalErrors.mergeForCleanup(failure, error);
+                    }
                 }
+                archives.clear();
             }
-            archives.clear();
             if (failure != null) {
                 if (failure instanceof IOException ioe) {
                     throw ioe;
@@ -207,6 +283,13 @@ public final class ArtifactJarSession implements AutoCloseable {
         private CachedArchive(final ArchiveStamp stamp, final JarFile jar) {
             this.stamp = stamp;
             this.jar = jar;
+        }
+
+        private Set<String> attestedOwners(final ClassLoader hostClassLoader) {
+            synchronized (attestedOwnersByLoader) {
+                return attestedOwnersByLoader.computeIfAbsent(
+                        hostClassLoader, ignored -> ConcurrentHashMap.newKeySet());
+            }
         }
 
         @Override

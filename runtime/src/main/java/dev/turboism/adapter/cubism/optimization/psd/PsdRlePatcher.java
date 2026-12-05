@@ -28,17 +28,24 @@ final class PsdRlePatcher {
     static final String TARGET_INTERNAL_NAME = "com/live2d/graphics/psd/d/c";
 
     private static final String BRIDGE_OWNER = "dev/turboism/adapter/cubism/optimization/psd/PsdRleBridge";
+    private static final String ENCODE_BRIDGE_OWNER =
+            "dev/turboism/adapter/cubism/optimization/psd/PsdExportEncodeBridge";
     private static final String RESULT_INTERNAL_NAME = "com/live2d/graphics/psd/d/c$a";
     private static final String DECODE_METHOD_NAME = "a";
+    private static final String ENCODE_METHOD_NAME = "b";
     private static final String CHANNEL_DECODE_DESC =
             "(Lcom/live2d/graphics/psd/b;II[B)Lcom/live2d/graphics/psd/d/c$a;";
     private static final String MERGED_DECODE_DESC =
             "(Lcom/live2d/graphics/psd/b;III[[B)Lcom/live2d/graphics/psd/d/c$a;";
+    private static final String CHANNEL_ENCODE_DESC = "([BI)Lcom/live2d/graphics/psd/d/c$a;";
     private static final String BRIDGE_CHANNEL_METHOD = "tryDecodeChannel";
     private static final String BRIDGE_CHANNEL_DESC = "(Ljava/lang/Object;II[B)Ljava/lang/Object;";
     private static final String BRIDGE_MERGED_METHOD = "tryDecodeMerged";
     private static final String BRIDGE_MERGED_DESC = "(Ljava/lang/Object;III[[B)Ljava/lang/Object;";
+    private static final String BRIDGE_ENCODE_METHOD = "tryEncodeRle";
+    private static final String BRIDGE_ENCODE_DESC = "(Ljava/lang/Object;[BI)Ljava/lang/Object;";
 
+    private static final int ARG_THIS = 0;
     private static final int ARG_READER = 1;
     private static final int ARG_WIDTH = 2;
     private static final int ARG_HEIGHT = 3;
@@ -70,6 +77,30 @@ final class PsdRlePatcher {
                             final String signature,
                             final String[] exceptions) {
                         final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
+                        if (ENCODE_METHOD_NAME.equals(name) && CHANNEL_ENCODE_DESC.equals(desc)) {
+                            return new MethodVisitor(ASM9, mv) {
+                                @Override
+                                public void visitCode() {
+                                    super.visitCode();
+                                    final Label fallback = new Label();
+                                    super.visitVarInsn(ALOAD, ARG_THIS);
+                                    super.visitVarInsn(ALOAD, ARG_READER);
+                                    super.visitVarInsn(ILOAD, ARG_WIDTH);
+                                    super.visitMethodInsn(
+                                            INVOKESTATIC,
+                                            ENCODE_BRIDGE_OWNER,
+                                            BRIDGE_ENCODE_METHOD,
+                                            BRIDGE_ENCODE_DESC,
+                                            false);
+                                    super.visitInsn(DUP);
+                                    super.visitJumpInsn(IFNULL, fallback);
+                                    super.visitTypeInsn(CHECKCAST, RESULT_INTERNAL_NAME);
+                                    super.visitInsn(ARETURN);
+                                    super.visitLabel(fallback);
+                                    super.visitInsn(POP);
+                                }
+                            };
+                        }
                         if (!DECODE_METHOD_NAME.equals(name)) {
                             return mv;
                         }
@@ -152,6 +183,21 @@ final class PsdRlePatcher {
                 final String desc,
                 final String signature,
                 final String[] exceptions) {
+            if (ENCODE_METHOD_NAME.equals(name) && CHANNEL_ENCODE_DESC.equals(desc)) {
+                return new MethodVisitor(ASM9) {
+                    @Override
+                    public void visitMethodInsn(
+                            final int opcode,
+                            final String owner,
+                            final String mName,
+                            final String mDesc,
+                            final boolean isInterface) {
+                        if (ENCODE_BRIDGE_OWNER.equals(owner)) {
+                            alreadyPatched = true;
+                        }
+                    }
+                };
+            }
             if (!DECODE_METHOD_NAME.equals(name)) {
                 return null;
             }

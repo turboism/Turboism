@@ -1,10 +1,8 @@
 package dev.turboism.mapping.verification;
 
-import java.io.BufferedInputStream;
-import java.io.DataInputStream;
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,6 +18,45 @@ import java.util.jar.JarFile;
 public final class StaticSelectorVerifier {
 
     private static final int CLASS_MAGIC = 0xCAFEBABE;
+    private static final int HEADER_VERSION_BYTES = 4;
+    private static final int TAG_UTF8 = 1;
+    private static final int TAG_INTEGER = 3;
+    private static final int TAG_FLOAT = 4;
+    private static final int TAG_LONG = 5;
+    private static final int TAG_DOUBLE = 6;
+    private static final int TAG_CLASS = 7;
+    private static final int TAG_STRING = 8;
+    private static final int TAG_FIELDREF = 9;
+    private static final int TAG_METHODREF = 10;
+    private static final int TAG_INTERFACE_METHODREF = 11;
+    private static final int TAG_NAME_AND_TYPE = 12;
+    private static final int TAG_METHOD_HANDLE = 15;
+    private static final int TAG_METHOD_TYPE = 16;
+    private static final int TAG_DYNAMIC = 17;
+    private static final int TAG_INVOKE_DYNAMIC = 18;
+    private static final int TAG_MODULE = 19;
+    private static final int TAG_PACKAGE = 20;
+    private static final int BYTE_MASK = 0xFF;
+    private static final int SHORT_HIGH_SHIFT = 8;
+    private static final int INT_B0_SHIFT = 24;
+    private static final int INT_B1_SHIFT = 16;
+    private static final int INT_B2_SHIFT = 8;
+    private static final int BYTES_TWO = 2;
+    private static final int BYTES_THREE = 3;
+    private static final int BYTES_FOUR = 4;
+    private static final int BYTES_EIGHT = 8;
+    private static final int ASCII_SIGN_MASK = 0x80;
+    private static final int UTF8_TWO_BYTE_LEAD_MASK = 0xE0;
+    private static final int UTF8_TWO_BYTE_LEAD = 0xC0;
+    private static final int UTF8_THREE_BYTE_LEAD_MASK = 0xF0;
+    private static final int UTF8_THREE_BYTE_LEAD = 0xE0;
+    private static final int UTF8_CONT_MASK = 0xC0;
+    private static final int UTF8_CONT_BITS = 0x80;
+    private static final int UTF8_FIVE_BIT_MASK = 0x1F;
+    private static final int UTF8_FOUR_BIT_MASK = 0x0F;
+    private static final int UTF8_SIX_BIT_MASK = 0x3F;
+    private static final int UTF8_SHIFT_SIX = 6;
+    private static final int UTF8_SHIFT_TWELVE = 12;
 
     static final class AdmissionSession implements AutoCloseable {
         private final Map<Path, CachedArtifact> artifacts = new HashMap<>();
@@ -314,22 +351,25 @@ public final class StaticSelectorVerifier {
         if (sameName.isEmpty()) {
             return result(selector, StaticVerificationStatus.MEMBER_MISSING, "Selector member is missing.");
         }
-        final List<MemberMetadata> sameDescriptor = sameName.stream()
-                .filter(member -> member.descriptor().equals(selector.descriptor()))
-                .toList();
-        if (sameDescriptor.isEmpty()) {
+        boolean matchedDescriptor = false;
+        for (final MemberMetadata member : sameName) {
+            if (!member.descriptor().equals(selector.descriptor())) {
+                continue;
+            }
+            matchedDescriptor = true;
+            if (hasExpectedAccess(
+                    member.accessFlags(), selector.requiredAccessFlags(), selector.forbiddenAccessFlags())) {
+                return result(
+                        selector, StaticVerificationStatus.VERIFIED_STATIC, "Member signature is verified statically.");
+            }
+        }
+        if (!matchedDescriptor) {
             return result(
                     selector,
                     StaticVerificationStatus.DESCRIPTOR_MISMATCH,
                     "Selector member descriptor does not match.");
         }
-        if (sameDescriptor.stream()
-                .noneMatch(member -> hasExpectedAccess(
-                        member.accessFlags(), selector.requiredAccessFlags(), selector.forbiddenAccessFlags()))) {
-            return result(
-                    selector, StaticVerificationStatus.ACCESS_MISMATCH, "Selector member access flags do not match.");
-        }
-        return result(selector, StaticVerificationStatus.VERIFIED_STATIC, "Member signature is verified statically.");
+        return result(selector, StaticVerificationStatus.ACCESS_MISMATCH, "Selector member access flags do not match.");
     }
 
     private static ClassMetadata metadata(
@@ -344,7 +384,7 @@ public final class StaticSelectorVerifier {
             throw new MissingClassException();
         }
         try (InputStream input = jar.getInputStream(entry)) {
-            final ClassMetadata parsed = parseClass(input);
+            final ClassMetadata parsed = parseClass(input.readAllBytes());
             if (!ownerInternalName.equals(parsed.internalName())) {
                 throw new IOException("Class entry name does not match class metadata owner");
             }
@@ -353,94 +393,154 @@ public final class StaticSelectorVerifier {
         }
     }
 
-    private static ClassMetadata parseClass(final InputStream input) throws IOException {
-        try (DataInputStream data = new DataInputStream(new BufferedInputStream(input))) {
-            if (data.readInt() != CLASS_MAGIC) {
-                throw new IOException("Invalid class magic");
-            }
-            data.readUnsignedShort();
-            data.readUnsignedShort();
-            final ConstantPool constantPool = readConstantPool(data);
-            final int classAccess = data.readUnsignedShort();
-            final int thisClassIndex = data.readUnsignedShort();
-            final int superClassIndex = data.readUnsignedShort();
-            final List<String> interfaces = readInterfaces(data, constantPool);
-            final List<MemberMetadata> fields = readMembers(data, constantPool.utf8());
-            final List<MemberMetadata> methods = readMembers(data, constantPool.utf8());
-            skipAttributes(data);
-            return new ClassMetadata(
-                    classAccess,
-                    constantPool.classInternalName(thisClassIndex),
-                    superClassIndex == 0 ? null : constantPool.classInternalName(superClassIndex),
-                    interfaces,
-                    fields,
-                    methods);
-        } catch (EOFException exception) {
-            throw new IOException("Truncated class metadata", exception);
+    /**
+     * Parses class headers and member tables directly from raw classfile bytes, decoding only the
+     * constant-pool UTF-8 strings referenced by class and member declarations.
+     */
+    private static ClassMetadata parseClass(final byte[] bytes) throws IOException {
+        final ByteCursor cursor = new ByteCursor(bytes);
+        if (cursor.readInt() != CLASS_MAGIC) {
+            throw new IOException("Invalid class magic");
         }
+        cursor.skip(HEADER_VERSION_BYTES);
+        final ConstantPool constantPool = readConstantPool(cursor, bytes);
+        final int classAccess = cursor.readUnsignedShort();
+        final int thisClassIndex = cursor.readUnsignedShort();
+        final int superClassIndex = cursor.readUnsignedShort();
+        final List<String> interfaces = readInterfaces(cursor, constantPool);
+        final Map<String, List<MemberMetadata>> fields = readMembers(cursor, constantPool);
+        final Map<String, List<MemberMetadata>> methods = readMembers(cursor, constantPool);
+        skipAttributes(cursor);
+        return new ClassMetadata(
+                classAccess,
+                constantPool.classInternalName(thisClassIndex),
+                superClassIndex == 0 ? null : constantPool.classInternalName(superClassIndex),
+                interfaces,
+                fields,
+                methods);
     }
 
-    private static ConstantPool readConstantPool(final DataInputStream data) throws IOException {
-        final int count = data.readUnsignedShort();
-        final String[] utf8 = new String[count];
+    private static ConstantPool readConstantPool(final ByteCursor cursor, final byte[] bytes) throws IOException {
+        final int count = cursor.readUnsignedShort();
+        final int[] utf8Offsets = new int[count];
+        final int[] utf8Lengths = new int[count];
         final int[] classNameIndexes = new int[count];
         for (int index = 1; index < count; index++) {
-            final int tag = data.readUnsignedByte();
+            final int tag = cursor.readUnsignedByte();
             switch (tag) {
-                case 1 -> utf8[index] = data.readUTF();
-                case 3, 4 -> data.skipNBytes(4);
-                case 5, 6 -> {
-                    data.skipNBytes(8);
+                case TAG_UTF8 -> {
+                    final int length = cursor.readUnsignedShort();
+                    utf8Offsets[index] = cursor.position();
+                    utf8Lengths[index] = length;
+                    cursor.skip(length);
+                }
+                case TAG_INTEGER, TAG_FLOAT -> cursor.skip(BYTES_FOUR);
+                case TAG_LONG, TAG_DOUBLE -> {
+                    cursor.skip(BYTES_EIGHT);
                     index++;
                 }
-                case 7 -> classNameIndexes[index] = data.readUnsignedShort();
-                case 8, 16, 19, 20 -> data.skipNBytes(2);
-                case 9, 10, 11, 12, 17, 18 -> data.skipNBytes(4);
-                case 15 -> data.skipNBytes(3);
+                case TAG_CLASS -> classNameIndexes[index] = cursor.readUnsignedShort();
+                case TAG_STRING, TAG_METHOD_TYPE, TAG_MODULE, TAG_PACKAGE -> cursor.skip(BYTES_TWO);
+                case TAG_FIELDREF,
+                        TAG_METHODREF,
+                        TAG_INTERFACE_METHODREF,
+                        TAG_NAME_AND_TYPE,
+                        TAG_DYNAMIC,
+                        TAG_INVOKE_DYNAMIC -> cursor.skip(BYTES_FOUR);
+                case TAG_METHOD_HANDLE -> cursor.skip(BYTES_THREE);
                 default -> throw new IOException("Unsupported constant-pool tag " + tag);
             }
         }
-        return new ConstantPool(utf8, classNameIndexes);
+        return new ConstantPool(bytes, utf8Offsets, utf8Lengths, classNameIndexes);
     }
 
-    private static List<String> readInterfaces(final DataInputStream data, final ConstantPool constantPool)
+    private static List<String> readInterfaces(final ByteCursor cursor, final ConstantPool constantPool)
             throws IOException {
-        final int count = data.readUnsignedShort();
+        final int count = cursor.readUnsignedShort();
+        if (count == 0) {
+            return List.of();
+        }
         final List<String> names = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
-            names.add(constantPool.classInternalName(data.readUnsignedShort()));
+            names.add(constantPool.classInternalName(cursor.readUnsignedShort()));
         }
         return List.copyOf(names);
     }
 
-    private static List<MemberMetadata> readMembers(final DataInputStream data, final String[] utf8)
+    private static Map<String, List<MemberMetadata>> readMembers(
+            final ByteCursor cursor, final ConstantPool constantPool) throws IOException {
+        final int count = cursor.readUnsignedShort();
+        if (count == 0) {
+            return Map.of();
+        }
+        final Map<String, List<MemberMetadata>> membersByName = new HashMap<>(count);
+        for (int index = 0; index < count; index++) {
+            final int access = cursor.readUnsignedShort();
+            final String name = constantPool.utf8(cursor.readUnsignedShort());
+            final String descriptor = constantPool.utf8(cursor.readUnsignedShort());
+            membersByName
+                    .computeIfAbsent(name, ignored -> new ArrayList<>(1))
+                    .add(new MemberMetadata(name, descriptor, access));
+            skipAttributes(cursor);
+        }
+        return membersByName;
+    }
+
+    private static void skipAttributes(final ByteCursor cursor) throws IOException {
+        final int count = cursor.readUnsignedShort();
+        for (int index = 0; index < count; index++) {
+            cursor.skip(BYTES_TWO);
+            final long length = Integer.toUnsignedLong(cursor.readInt());
+            cursor.skipLong(length);
+        }
+    }
+
+    private static String decodeModifiedUtf8(final byte[] bytes, final int offset, final int length)
             throws IOException {
-        final int count = data.readUnsignedShort();
-        final List<MemberMetadata> members = new ArrayList<>(count);
-        for (int index = 0; index < count; index++) {
-            final int access = data.readUnsignedShort();
-            final String name = requireUtf8(utf8, data.readUnsignedShort());
-            final String descriptor = requireUtf8(utf8, data.readUnsignedShort());
-            members.add(new MemberMetadata(name, descriptor, access));
-            skipAttributes(data);
+        boolean ascii = true;
+        final int end = offset + length;
+        for (int i = offset; i < end; i++) {
+            if ((bytes[i] & ASCII_SIGN_MASK) != 0) {
+                ascii = false;
+                break;
+            }
         }
-        return List.copyOf(members);
-    }
-
-    private static void skipAttributes(final DataInputStream data) throws IOException {
-        final int count = data.readUnsignedShort();
-        for (int index = 0; index < count; index++) {
-            data.readUnsignedShort();
-            final long length = Integer.toUnsignedLong(data.readInt());
-            data.skipNBytes(length);
+        if (ascii) {
+            return new String(bytes, offset, length, StandardCharsets.ISO_8859_1);
         }
-    }
-
-    private static String requireUtf8(final String[] utf8, final int index) throws IOException {
-        if (index <= 0 || index >= utf8.length || utf8[index] == null) {
-            throw new IOException("Invalid UTF-8 constant-pool index");
+        final char[] chars = new char[length];
+        int charPos = 0;
+        int i = offset;
+        while (i < end) {
+            final int b0 = bytes[i++] & BYTE_MASK;
+            if ((b0 & ASCII_SIGN_MASK) == 0) {
+                chars[charPos++] = (char) b0;
+            } else if ((b0 & UTF8_TWO_BYTE_LEAD_MASK) == UTF8_TWO_BYTE_LEAD) {
+                if (i >= end) {
+                    throw new IOException("Truncated modified UTF-8 sequence");
+                }
+                final int b1 = bytes[i++] & BYTE_MASK;
+                if ((b1 & UTF8_CONT_MASK) != UTF8_CONT_BITS) {
+                    throw new IOException("Malformed modified UTF-8 sequence");
+                }
+                chars[charPos++] = (char) (((b0 & UTF8_FIVE_BIT_MASK) << UTF8_SHIFT_SIX) | (b1 & UTF8_SIX_BIT_MASK));
+            } else if ((b0 & UTF8_THREE_BYTE_LEAD_MASK) == UTF8_THREE_BYTE_LEAD) {
+                if (i + 1 >= end) {
+                    throw new IOException("Truncated modified UTF-8 sequence");
+                }
+                final int b1 = bytes[i++] & BYTE_MASK;
+                final int b2 = bytes[i++] & BYTE_MASK;
+                if ((b1 & UTF8_CONT_MASK) != UTF8_CONT_BITS || (b2 & UTF8_CONT_MASK) != UTF8_CONT_BITS) {
+                    throw new IOException("Malformed modified UTF-8 sequence");
+                }
+                chars[charPos++] = (char) (((b0 & UTF8_FOUR_BIT_MASK) << UTF8_SHIFT_TWELVE)
+                        | ((b1 & UTF8_SIX_BIT_MASK) << UTF8_SHIFT_SIX)
+                        | (b2 & UTF8_SIX_BIT_MASK));
+            } else {
+                throw new IOException("Invalid modified UTF-8 lead byte");
+            }
         }
-        return utf8[index];
+        return new String(chars, 0, charPos);
     }
 
     private static Set<String> duplicateAliases(final List<StaticSelector> selectors) {
@@ -463,16 +563,94 @@ public final class StaticSelectorVerifier {
         return new StaticSelectorResult(selector, status, message);
     }
 
-    private record ConstantPool(String[] utf8, int[] classNameIndexes) {
+    private static final class ByteCursor {
+        private final byte[] bytes;
+        private int pos;
+
+        private ByteCursor(final byte[] bytes) {
+            this.bytes = bytes;
+        }
+
+        private int position() {
+            return pos;
+        }
+
+        private int readUnsignedByte() throws IOException {
+            if (pos >= bytes.length) {
+                throw new IOException("Truncated class metadata");
+            }
+            return bytes[pos++] & BYTE_MASK;
+        }
+
+        private int readUnsignedShort() throws IOException {
+            if (pos + BYTES_TWO > bytes.length) {
+                throw new IOException("Truncated class metadata");
+            }
+            final int value = ((bytes[pos] & BYTE_MASK) << SHORT_HIGH_SHIFT) | (bytes[pos + 1] & BYTE_MASK);
+            pos += BYTES_TWO;
+            return value;
+        }
+
+        private int readInt() throws IOException {
+            if (pos + BYTES_FOUR > bytes.length) {
+                throw new IOException("Truncated class metadata");
+            }
+            final int value = ((bytes[pos] & BYTE_MASK) << INT_B0_SHIFT)
+                    | ((bytes[pos + 1] & BYTE_MASK) << INT_B1_SHIFT)
+                    | ((bytes[pos + 2] & BYTE_MASK) << INT_B2_SHIFT)
+                    | (bytes[pos + 3] & BYTE_MASK);
+            pos += BYTES_FOUR;
+            return value;
+        }
+
+        private void skip(final int length) throws IOException {
+            if (length < 0 || pos + length > bytes.length) {
+                throw new IOException("Truncated class metadata");
+            }
+            pos += length;
+        }
+
+        private void skipLong(final long length) throws IOException {
+            if (length < 0 || length > bytes.length - pos) {
+                throw new IOException("Truncated class metadata");
+            }
+            pos += (int) length;
+        }
+    }
+
+    private static final class ConstantPool {
+        private final byte[] bytes;
+        private final int[] utf8Offsets;
+        private final int[] utf8Lengths;
+        private final int[] classNameIndexes;
+        private final String[] decoded;
+
+        private ConstantPool(
+                final byte[] bytes, final int[] utf8Offsets, final int[] utf8Lengths, final int[] classNameIndexes) {
+            this.bytes = bytes;
+            this.utf8Offsets = utf8Offsets;
+            this.utf8Lengths = utf8Lengths;
+            this.classNameIndexes = classNameIndexes;
+            this.decoded = new String[utf8Offsets.length];
+        }
+
+        private String utf8(final int index) throws IOException {
+            if (index <= 0 || index >= utf8Offsets.length || utf8Offsets[index] == 0) {
+                throw new IOException("Invalid UTF-8 constant-pool index");
+            }
+            String value = decoded[index];
+            if (value == null) {
+                value = decodeModifiedUtf8(bytes, utf8Offsets[index], utf8Lengths[index]);
+                decoded[index] = value;
+            }
+            return value;
+        }
+
         private String classInternalName(final int classIndex) throws IOException {
             if (classIndex <= 0 || classIndex >= classNameIndexes.length) {
                 throw new IOException("Invalid class constant-pool index");
             }
-            final int nameIndex = classNameIndexes[classIndex];
-            if (nameIndex <= 0 || nameIndex >= utf8.length || utf8[nameIndex] == null) {
-                throw new IOException("Invalid class name constant-pool index");
-            }
-            return utf8[nameIndex];
+            return utf8(classNameIndexes[classIndex]);
         }
     }
 
@@ -481,11 +659,13 @@ public final class StaticSelectorVerifier {
             String internalName,
             String superName,
             List<String> interfaces,
-            List<MemberMetadata> fields,
-            List<MemberMetadata> methods) {
+            Map<String, List<MemberMetadata>> fieldsByName,
+            Map<String, List<MemberMetadata>> methodsByName) {
         private List<MemberMetadata> members(final StaticSelector.Kind kind, final String name) {
-            final List<MemberMetadata> source = kind == StaticSelector.Kind.FIELD ? fields : methods;
-            return source.stream().filter(member -> member.name().equals(name)).toList();
+            final Map<String, List<MemberMetadata>> source =
+                    kind == StaticSelector.Kind.FIELD ? fieldsByName : methodsByName;
+            final List<MemberMetadata> found = source.get(name);
+            return found == null ? List.of() : found;
         }
     }
 

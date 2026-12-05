@@ -1,5 +1,7 @@
 package dev.turboism.mapping.verification;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -27,6 +29,10 @@ public final class VerifiedMemberResolver {
     private final java.util.concurrent.ConcurrentMap<String, VerifiedMethodCallSite> invocationCallSites =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentMap<String, Field> invocationFields =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentMap<String, MethodHandle> fieldGetters =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentMap<String, FieldWriteBinding> fieldWriters =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentMap<String, Constructor<?>> invocationConstructors =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -280,14 +286,12 @@ public final class VerifiedMemberResolver {
             throw resolutionFailure(alias, "Verified alias is not a static field.");
         }
         try {
-            final Field field = resolveField(selector);
-            if (!field.canAccess(null) && !field.trySetAccessible()) {
-                throw resolutionFailure(alias, "Verified host field is not accessible.");
-            }
-            return field.get(null);
+            final MethodHandle getter = resolveStaticFieldGetter(selector);
+            return getter.invokeExact();
         } catch (VerifiedAccessException exception) {
             throw exception;
-        } catch (IllegalAccessException | IllegalArgumentException | LinkageError | SecurityException exception) {
+        } catch (Throwable exception) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(exception);
             throw resolutionFailure(alias, "Verified host field resolution failed safely.");
         }
     }
@@ -339,14 +343,12 @@ public final class VerifiedMemberResolver {
             throw resolutionFailure(alias, "Verified instance field target is unavailable.");
         }
         try {
-            final Field field = resolveField(selector);
-            if (!field.canAccess(target) && !field.trySetAccessible()) {
-                throw resolutionFailure(alias, "Verified host field is not accessible.");
-            }
-            return field.get(target);
+            final MethodHandle getter = resolveInstanceFieldGetter(selector, target);
+            return getter.invokeExact(target);
         } catch (VerifiedAccessException exception) {
             throw exception;
-        } catch (IllegalAccessException | IllegalArgumentException | LinkageError | SecurityException exception) {
+        } catch (Throwable exception) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(exception);
             throw resolutionFailure(alias, "Verified host field resolution failed safely.");
         }
     }
@@ -378,38 +380,25 @@ public final class VerifiedMemberResolver {
             throw resolutionFailure(alias, "Verified instance field target is unavailable.");
         }
         try {
-            final Class<?> owner =
-                    Class.forName(selector.ownerInternalName().replace('/', '.'), false, hostClassLoader);
-            if (owner.getClassLoader() != hostClassLoader) {
-                throw resolutionFailure(alias, "Verified host classloader attestation no longer matches.");
-            }
-            if (!owner.isInstance(target)) {
+            final FieldWriteBinding binding = resolveInstanceFieldWriter(selector, target);
+            if (!binding.owner().isInstance(target)) {
                 throw resolutionFailure(alias, "Verified instance field target type does not match.");
             }
-            final Class<?> fieldType = MethodType.fromMethodDescriptorString(
-                            "()" + selector.descriptor(), hostClassLoader)
-                    .returnType();
-            final Field field = owner.getDeclaredField(selector.memberName());
-            if (!field.getDeclaringClass().equals(owner)
-                    || !field.getType().equals(fieldType)
-                    || !matchesAccess(field.getModifiers(), selector)) {
-                throw resolutionFailure(alias, "Verified host field no longer matches.");
+            if (binding.primitiveField() && value == null) {
+                throw resolutionFailure(alias, "Verified host field resolution failed safely.");
             }
-            if (Modifier.isFinal(field.getModifiers())) {
-                throw resolutionFailure(alias, "Verified host field is final.");
+            try {
+                binding.setter().invokeExact(target, value);
+            } catch (ClassCastException wideningCandidate) {
+                if (!binding.primitiveField()) {
+                    throw wideningCandidate;
+                }
+                binding.field().set(target, value);
             }
-            if (!field.canAccess(target) && !field.trySetAccessible()) {
-                throw resolutionFailure(alias, "Verified host field is not accessible.");
-            }
-            field.set(target, value);
         } catch (VerifiedAccessException exception) {
             throw exception;
-        } catch (ClassNotFoundException
-                | NoSuchFieldException
-                | IllegalAccessException
-                | IllegalArgumentException
-                | LinkageError
-                | SecurityException exception) {
+        } catch (Throwable exception) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(exception);
             throw resolutionFailure(alias, "Verified host field resolution failed safely.");
         }
     }
@@ -686,6 +675,79 @@ public final class VerifiedMemberResolver {
     private Field resolveField(final StaticSelector selector) {
         return invocationFields.computeIfAbsent(selector.alias(), ignored -> resolveFieldUncached(selector));
     }
+
+    private MethodHandle resolveStaticFieldGetter(final StaticSelector selector) {
+        final MethodHandle cached = fieldGetters.get(selector.alias());
+        if (cached != null) {
+            return cached;
+        }
+        final Field field = resolveField(selector);
+        if (!field.canAccess(null) && !field.trySetAccessible()) {
+            throw resolutionFailure(selector.alias(), "Verified host field is not accessible.");
+        }
+        try {
+            final MethodHandle handle =
+                    MethodHandles.lookup().unreflectGetter(field).asType(MethodType.methodType(Object.class));
+            final MethodHandle existing = fieldGetters.putIfAbsent(selector.alias(), handle);
+            return existing != null ? existing : handle;
+        } catch (IllegalAccessException | LinkageError | SecurityException exception) {
+            throw resolutionFailure(selector.alias(), "Verified host field resolution failed safely.");
+        }
+    }
+
+    private MethodHandle resolveInstanceFieldGetter(final StaticSelector selector, final Object target) {
+        final MethodHandle cached = fieldGetters.get(selector.alias());
+        if (cached != null) {
+            return cached;
+        }
+        final Field field = resolveField(selector);
+        if (!field.getDeclaringClass().isInstance(target)) {
+            throw resolutionFailure(selector.alias(), "Verified host field resolution failed safely.");
+        }
+        if (!field.canAccess(target) && !field.trySetAccessible()) {
+            throw resolutionFailure(selector.alias(), "Verified host field is not accessible.");
+        }
+        try {
+            final MethodHandle handle = MethodHandles.lookup()
+                    .unreflectGetter(field)
+                    .asType(MethodType.methodType(Object.class, Object.class));
+            final MethodHandle existing = fieldGetters.putIfAbsent(selector.alias(), handle);
+            return existing != null ? existing : handle;
+        } catch (IllegalAccessException | LinkageError | SecurityException exception) {
+            throw resolutionFailure(selector.alias(), "Verified host field resolution failed safely.");
+        }
+    }
+
+    private FieldWriteBinding resolveInstanceFieldWriter(final StaticSelector selector, final Object target) {
+        final FieldWriteBinding cached = fieldWriters.get(selector.alias());
+        if (cached != null) {
+            return cached;
+        }
+        final Field field = resolveField(selector);
+        final Class<?> owner = field.getDeclaringClass();
+        if (!owner.isInstance(target)) {
+            throw resolutionFailure(selector.alias(), "Verified instance field target type does not match.");
+        }
+        if (Modifier.isFinal(field.getModifiers())) {
+            throw resolutionFailure(selector.alias(), "Verified host field is final.");
+        }
+        if (!field.canAccess(target) && !field.trySetAccessible()) {
+            throw resolutionFailure(selector.alias(), "Verified host field is not accessible.");
+        }
+        try {
+            final MethodHandle setter = MethodHandles.lookup()
+                    .unreflectSetter(field)
+                    .asType(MethodType.methodType(void.class, Object.class, Object.class));
+            final FieldWriteBinding created =
+                    new FieldWriteBinding(owner, field, field.getType().isPrimitive(), setter);
+            final FieldWriteBinding existing = fieldWriters.putIfAbsent(selector.alias(), created);
+            return existing != null ? existing : created;
+        } catch (IllegalAccessException | LinkageError | SecurityException exception) {
+            throw resolutionFailure(selector.alias(), "Verified host field resolution failed safely.");
+        }
+    }
+
+    private record FieldWriteBinding(Class<?> owner, Field field, boolean primitiveField, MethodHandle setter) {}
 
     private Field resolveFieldUncached(final StaticSelector selector) {
         try {
