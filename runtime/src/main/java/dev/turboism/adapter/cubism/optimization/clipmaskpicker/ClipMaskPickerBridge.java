@@ -102,8 +102,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         final Class<?> cImageIconType = load(hostLoader, ClipMaskPickerTarget.CIMAGE_ICON_OWNER);
 
         this.cTreeGetJTree = unreflectMethod(lookup, cTreeType, ClipMaskPickerTarget.CTREE_GET_JTREE_METHOD);
-        this.controllableGetIcon16 =
-                unreflectMethod(lookup, controllableType, ClipMaskPickerTarget.GET_ICON16_METHOD);
+        this.controllableGetIcon16 = unreflectMethod(lookup, controllableType, ClipMaskPickerTarget.GET_ICON16_METHOD);
 
         this.artMeshIcon16Field = this.artMeshSourceType.getDeclaredField(ClipMaskPickerTarget.ART_MESH_ICON16_FIELD);
         this.artMeshIcon16Field.setAccessible(true);
@@ -113,12 +112,12 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
                 unreflectMethod(lookup, this.artMeshSourceType, ClipMaskPickerTarget.GET_TEXTURE_METHOD);
         this.gTexture2DGetSrcImageResource =
                 unreflectMethod(lookup, this.gTexture2DType, ClipMaskPickerTarget.GET_SRC_IMAGE_RESOURCE_METHOD);
-        this.imageResourceGetImage =
-                unreflectMethod(lookup, imageResourceType, ClipMaskPickerTarget.GET_IMAGE_METHOD);
+        this.imageResourceGetImage = unreflectMethod(lookup, imageResourceType, ClipMaskPickerTarget.GET_IMAGE_METHOD);
         this.writableImageGetJImage =
                 unreflectMethod(lookup, writableImageType, ClipMaskPickerTarget.GET_JIMAGE_METHOD);
 
-        final Field helperField = thumbHelperType.getDeclaredField(ClipMaskPickerTarget.THUMBNAIL_HELPER_INSTANCE_FIELD);
+        final Field helperField =
+                thumbHelperType.getDeclaredField(ClipMaskPickerTarget.THUMBNAIL_HELPER_INSTANCE_FIELD);
         helperField.setAccessible(true);
         this.thumbnailHelperInstance = Objects.requireNonNull(helperField.get(null), "thumbnailHelperInstance");
         this.thumbnailHelperGenerate = unreflectMethod(
@@ -138,14 +137,13 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         cIconConstructor.setAccessible(true);
         this.placeholderCIcon = cIconConstructor.newInstance(PLACEHOLDER_SWING_ICON);
 
-        final int workerCount = Math.min(MAX_WORKERS, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
+        final int workerCount =
+                Math.min(MAX_WORKERS, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
         this.executor = RuntimeThreads.fixedLane(
                 workerCount, WORKER_QUEUE_CAPACITY, RuntimeThreads.daemonThreads(WORKER_THREAD_PREFIX));
 
         this.treeInitHandle = lookup.findVirtual(
-                        ClipMaskPickerBridge.class,
-                        "onTreeCreated",
-                        MethodType.methodType(void.class, Object.class))
+                        ClipMaskPickerBridge.class, "onTreeCreated", MethodType.methodType(void.class, Object.class))
                 .bindTo(this);
         this.iconHandle = lookup.findVirtual(
                         ClipMaskPickerBridge.class,
@@ -346,8 +344,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         }
     }
 
-    private static Class<?> load(final ClassLoader loader, final String internalName)
-            throws ClassNotFoundException {
+    private static Class<?> load(final ClassLoader loader, final String internalName) throws ClassNotFoundException {
         return Class.forName(internalName.replace('/', '.'), false, loader);
     }
 

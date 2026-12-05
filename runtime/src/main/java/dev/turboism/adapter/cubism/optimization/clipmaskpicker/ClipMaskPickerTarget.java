@@ -34,8 +34,7 @@ public record ClipMaskPickerTarget(
             TargetClassTable.load(TABLE).keySet();
 
     /** Popup constructor descriptor prefix (owner window parameter type varies across releases). */
-    public static final String POPUP_CTOR_DESCRIPTOR_PREFIX =
-            "(Lcom/live2d/cubism/doc/model/CModelSource;";
+    public static final String POPUP_CTOR_DESCRIPTOR_PREFIX = "(Lcom/live2d/cubism/doc/model/CModelSource;";
 
     /** Popup field holding the tree widget. */
     public static final String POPUP_TREE_FIELD = "c";
@@ -68,16 +67,13 @@ public record ClipMaskPickerTarget(
     public static final String RENDERER_METHOD = "getTreeCellRendererComponent";
 
     /** Cell renderer method descriptor. */
-    public static final String RENDERER_DESCRIPTOR =
-            "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;";
+    public static final String RENDERER_DESCRIPTOR = "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;";
 
     /** Parameter-controllable source owner. */
-    public static final String CONTROLLABLE_SOURCE_OWNER =
-            "com/live2d/cubism/doc/model/ACParameterControllableSource";
+    public static final String CONTROLLABLE_SOURCE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllableSource";
 
     /** ArtMesh source owner. */
-    public static final String ART_MESH_SOURCE_OWNER =
-            "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
+    public static final String ART_MESH_SOURCE_OWNER = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
 
     /** Cached 16px icon field on {@code CArtMeshSource}. */
     public static final String ART_MESH_ICON16_FIELD = "icon16";
@@ -131,8 +127,7 @@ public record ClipMaskPickerTarget(
     public static final String GET_JIMAGE_DESCRIPTOR = "()Ljava/awt/Image;";
 
     /** Native ArtMesh thumbnail helper owner. */
-    public static final String THUMBNAIL_HELPER_OWNER =
-            "com/live2d/cubism/doc/model/drawable/artMesh/e";
+    public static final String THUMBNAIL_HELPER_OWNER = "com/live2d/cubism/doc/model/drawable/artMesh/e";
 
     /** Singleton field name on the thumbnail helper. */
     public static final String THUMBNAIL_HELPER_INSTANCE_FIELD = "a";
@@ -230,9 +225,7 @@ public record ClipMaskPickerTarget(
                 new FieldDep(popupOwner, POPUP_TREE_FIELD, CTREE_DESCRIPTOR),
                 new FieldDep(ART_MESH_SOURCE_OWNER, ART_MESH_ICON16_FIELD, CIMAGE_ICON_DESCRIPTOR),
                 new FieldDep(
-                        THUMBNAIL_HELPER_OWNER,
-                        THUMBNAIL_HELPER_INSTANCE_FIELD,
-                        "L" + THUMBNAIL_HELPER_OWNER + ";"));
+                        THUMBNAIL_HELPER_OWNER, THUMBNAIL_HELPER_INSTANCE_FIELD, "L" + THUMBNAIL_HELPER_OWNER + ";"));
     }
 
     /** Identifies one reviewed host method verified before arming the weave. */
