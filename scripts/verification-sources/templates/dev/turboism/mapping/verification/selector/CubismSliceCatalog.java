@@ -2913,6 +2913,7 @@ public final class CubismSliceCatalog {
         Map.entry("object-context-menu", HookContractKind.DECLARED_GENERATION),
         Map.entry("performance-fps", HookContractKind.DECLARED_GENERATION),
         Map.entry("physics-editor", HookContractKind.DECLARED_GENERATION),
+        Map.entry("protected-export", HookContractKind.DECLARED_GENERATION),
         Map.entry("texture-atlas", HookContractKind.DECLARED_GENERATION),
         Map.entry("warp-alt-mirror", HookContractKind.TRANSFORMED_TARGET),
         Map.entry("workspace-control", HookContractKind.DECLARED_GENERATION)

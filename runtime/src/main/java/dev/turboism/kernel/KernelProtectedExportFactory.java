@@ -2,7 +2,12 @@ package dev.turboism.kernel;
 
 import dev.turboism.bootstrap.HostRuntimeIngress;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.exportsettings.ProtectedExportChooserProfile;
 import dev.turboism.home.TurboismHomeLayout;
+import dev.turboism.mapping.verification.CompatibilityResolution;
+import dev.turboism.mapping.verification.SliceContract;
+import dev.turboism.mapping.verification.SliceRegistry;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -33,6 +38,7 @@ final class KernelProtectedExportFactory {
             final Optional<Path> protectedExportVerificationRecord,
             final Path normalizedHostArtifact,
             final ClassLoader verifiedHostClassLoader,
+            final CompatibilityResolution hostResolution,
             final dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettings,
             final HostRuntimeIngress ingress,
             final TurboismHomeLayout layout,
@@ -43,13 +49,19 @@ final class KernelProtectedExportFactory {
             return null;
         }
         try {
-            final dev.turboism.mapping.verification.VerifiedMemberResolver resolver =
-                    dev.turboism.mapping.verification.SliceRegistry.PROTECTED_EXPORT
+            final Path record = protectedExportVerificationRecord.orElseThrow();
+            final Optional<SliceContract> contract = hostResolution == null
+                    ? Optional.empty()
+                    : hostResolution.contractFor(ProtectedExportChooserProfile.ADAPTER_SLICE_ID);
+            final VerifiedMemberResolver resolver = contract.isPresent()
+                            && contract.orElseThrow().compatible()
+                    ? SliceRegistry.PROTECTED_EXPORT
                             .resolverFactory()
-                            .create(
-                                    protectedExportVerificationRecord.orElseThrow(),
-                                    normalizedHostArtifact,
-                                    verifiedHostClassLoader);
+                            .createCompatible(
+                                    record, normalizedHostArtifact, verifiedHostClassLoader, contract.orElseThrow())
+                    : SliceRegistry.PROTECTED_EXPORT
+                            .resolverFactory()
+                            .create(record, normalizedHostArtifact, verifiedHostClassLoader);
             final java.util.function.Supplier<java.util.Optional<String>> orchestrationOwner =
                     () -> admittedOrchestrationOwner(loadReport.get(), log);
             final dev.turboism.exportsettings.ProtectedExportOrchestrator.EdtDispatcher edt =

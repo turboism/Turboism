@@ -393,6 +393,7 @@ final class KernelStartupSequence {
                             protectedExportVerificationRecord,
                             normalizedHostArtifact,
                             verifiedHostClassLoader,
+                            hostResolution,
                             exportSettings,
                             ingress,
                             layout,
