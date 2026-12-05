@@ -621,14 +621,14 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 && !queued
                 && planState != PlanState.PLANNING
                 && offered.status() != CoreUpdateService.Status.CHECKING);
+        final boolean frameworkUnavailable = state.phase() == CoreFrameworkUpdates.Phase.UNAVAILABLE
+                && (coordinatedService == null
+                        || offered.status() == CoreUpdateService.Status.UPDATE_AVAILABLE
+                        || !state.detail().isBlank());
         detail.setText(
                 !persistentDetailMessage.isBlank()
                         ? persistentDetailMessage
-                        : text(
-                                        state.phase() == CoreFrameworkUpdates.Phase.UNAVAILABLE
-                                                        && coordinatedService == null
-                                                ? "updates.install.unsupported"
-                                                : "updates.install.no-shutdown")
+                        : text(frameworkUnavailable ? "updates.install.unsupported" : "updates.install.no-shutdown")
                                 + (state.detail().isBlank() ? "" : "\n" + state.detail()));
     }
 

@@ -125,21 +125,34 @@ public interface CoreFrameworkUpdates extends AutoCloseable {
         return Unavailable.INSTANCE;
     }
 
+    /**
+     * Returns an inert service that explains why framework self-update is unavailable.
+     *
+     * @param detail diagnostic reason shown in the update window, or blank for the shared sentinel
+     * @return an inert service reporting {@link Phase#UNAVAILABLE} with {@code detail}
+     */
+    static CoreFrameworkUpdates unavailable(final String detail) {
+        final String normalized = detail == null ? "" : detail.strip();
+        return normalized.isEmpty() ? Unavailable.INSTANCE : new Unavailable(normalized);
+    }
+
     /** Inert implementation that reports unavailable and never downloads, stages or schedules an update. */
     final class Unavailable implements CoreFrameworkUpdates {
-        private static final Unavailable INSTANCE = new Unavailable();
-        private static final Snapshot STATE = new Snapshot(Phase.UNAVAILABLE, "", 0, 0, "");
+        private static final Unavailable INSTANCE = new Unavailable("");
+        private final Snapshot state;
 
-        private Unavailable() {}
+        private Unavailable(final String detail) {
+            this.state = new Snapshot(Phase.UNAVAILABLE, "", 0, 0, detail);
+        }
 
         @Override
         public Snapshot snapshot() {
-            return STATE;
+            return state;
         }
 
         @Override
         public CompletionStage<Snapshot> download() {
-            return CompletableFuture.completedFuture(STATE);
+            return CompletableFuture.completedFuture(state);
         }
 
         @Override
@@ -147,12 +160,12 @@ public interface CoreFrameworkUpdates extends AutoCloseable {
 
         @Override
         public CompletionStage<Snapshot> installOnExit() {
-            return CompletableFuture.completedFuture(STATE);
+            return CompletableFuture.completedFuture(state);
         }
 
         @Override
         public Registration subscribe(final Consumer<Snapshot> listener) {
-            Objects.requireNonNull(listener, "listener").accept(STATE);
+            Objects.requireNonNull(listener, "listener").accept(state);
             return () -> {};
         }
     }

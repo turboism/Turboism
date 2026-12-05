@@ -79,6 +79,9 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
                 : current;
     }
 
+    private static final String DISABLED_IN_BUILD_REASON = "Framework self-update is disabled in this build";
+    private static final String DIAGNOSTIC_PREFIX = "FRAMEWORK_INSTALL_UNAVAILABLE: ";
+
     /** Production startup seam: absence of release activation or dedicated keys leaves installation unavailable. */
     public static CoreFrameworkUpdates createConfigured(
             final java.nio.file.Path home, final RuntimeUpdateService discovery, final Consumer<String> diagnostic) {
@@ -86,7 +89,7 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
         java.util.concurrent.ScheduledExecutorService timer = null;
         try {
             final var policy = FrameworkUpdateClientPolicy.bundled();
-            if (!policy.enabled()) return CoreFrameworkUpdates.unavailable();
+            if (!policy.enabled()) return CoreFrameworkUpdates.unavailable(DISABLED_IN_BUILD_REASON);
             final var keys = FrameworkUpdateTrust.bundled().activeKeys();
             if (keys.isEmpty()) throw new java.io.IOException("Framework signing authority is not provisioned");
             final var info = dev.turboism.core.FrameworkBuildInfo.current();
@@ -130,9 +133,9 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
         } catch (Exception unavailable) {
             if (worker != null) worker.shutdownNow();
             if (timer != null) timer.shutdownNow();
-            diagnostic.accept(
-                    "FRAMEWORK_INSTALL_UNAVAILABLE: " + unavailable.getClass().getSimpleName());
-            return CoreFrameworkUpdates.unavailable();
+            final String reason = describeFailure(unavailable);
+            diagnostic.accept(DIAGNOSTIC_PREFIX + unavailable.getClass().getSimpleName() + ": " + reason);
+            return CoreFrameworkUpdates.unavailable(reason);
         }
     }
 
