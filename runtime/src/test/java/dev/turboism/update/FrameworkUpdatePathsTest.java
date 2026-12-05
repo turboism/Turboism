@@ -1,9 +1,11 @@
 package dev.turboism.update;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -44,14 +46,27 @@ class FrameworkUpdatePathsTest {
     }
 
     @Test
-    void windowsPrefersTheLocalApplicationDataDirectory() {
+    void windowsPrefersTheLocalApplicationDataDirectoryOutsideTheDefaultInstallRoot() {
         assertEquals(
                 Path.of(LOCAL_APP_DATA),
                 FrameworkUpdatePaths.cacheRoot("Windows 11", WINDOWS_HOME, null, LOCAL_APP_DATA));
         assertEquals(
                 Path.of(WINDOWS_HOME, ".cache"),
                 FrameworkUpdatePaths.cacheRoot("Windows 11", WINDOWS_HOME, null, null));
-        assertSelfUpdateArea(Path.of(LOCAL_APP_DATA), "Windows 11", WINDOWS_HOME, null, LOCAL_APP_DATA);
+        final Path area = FrameworkUpdatePaths.selfUpdateArea("Windows 11", WINDOWS_HOME, null, LOCAL_APP_DATA);
+        assertEquals(Path.of("turboism-cache"), area.getParent().getFileName(), area.toString());
+        assertEquals(Path.of("self-update"), area.getFileName(), area.toString());
+        assertEquals(
+                Path.of(LOCAL_APP_DATA).toAbsolutePath().normalize(),
+                area.getParent().getParent(),
+                area.toString());
+        final Path defaultInstallRoot =
+                Path.of(LOCAL_APP_DATA, "Turboism").toAbsolutePath().normalize();
+        assertFalse(
+                Path.of(area.toString().toLowerCase(Locale.ROOT))
+                        .startsWith(Path.of(defaultInstallRoot.toString().toLowerCase(Locale.ROOT))),
+                area.toString());
+        assertSelfUpdateArea(Path.of(WINDOWS_HOME, ".cache"), "Windows 11", WINDOWS_HOME, null, null);
     }
 
     @Test

@@ -10,9 +10,11 @@ import java.util.Locale;
  * same JVM family that staged the update. Both facts are platform specific, so this class states
  * them once instead of inlining {@code .cache} or {@code java} at the call site.</p>
  *
- * <p>The cache area follows the platform convention: {@code %LOCALAPPDATA%} on Windows,
- * {@code ~/Library/Caches} on macOS, and {@code $XDG_CACHE_HOME} on the remaining platforms when
- * it holds an absolute path. A missing or relative variable falls back to {@code ~/.cache}.</p>
+ * <p>The cache area follows the platform convention: a dedicated {@code turboism-cache} directory
+ * under {@code %LOCALAPPDATA%} on Windows (kept outside the default {@code %LOCALAPPDATA%\Turboism}
+ * installation root), {@code ~/Library/Caches} on macOS, and {@code $XDG_CACHE_HOME} on the
+ * remaining platforms when it holds an absolute path. A missing or relative variable falls back to
+ * {@code ~/.cache}.</p>
  */
 final class FrameworkUpdatePaths {
 
@@ -42,6 +44,9 @@ final class FrameworkUpdatePaths {
 
     /** Product directory inside the platform cache root. */
     private static final String PRODUCT_DIRECTORY = "turboism";
+
+    /** Product cache directory under Windows {@code %LOCALAPPDATA%}, distinct from the default install root. */
+    private static final String WINDOWS_CACHE_DIRECTORY = "turboism-cache";
 
     /** Self-update directory inside the product directory. */
     private static final String SELF_UPDATE_DIRECTORY = "self-update";
@@ -104,8 +109,10 @@ final class FrameworkUpdatePaths {
      */
     static Path selfUpdateArea(
             final String osName, final String userHome, final String xdgCacheHome, final String localAppData) {
+        final String productDirectory =
+                isWindows(osName) && declaredAbsolute(localAppData) ? WINDOWS_CACHE_DIRECTORY : PRODUCT_DIRECTORY;
         return cacheRoot(osName, userHome, xdgCacheHome, localAppData)
-                .resolve(PRODUCT_DIRECTORY)
+                .resolve(productDirectory)
                 .resolve(SELF_UPDATE_DIRECTORY)
                 .toAbsolutePath()
                 .normalize();
