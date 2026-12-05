@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -65,10 +64,12 @@ class ClipMaskPickerArtifactTest {
             }
             verifiedJars++;
             final HostArtifactDigest digest = HostArtifactDigest.cached(jarPath);
-            final ClipMaskPickerTarget resolved = ClipMaskPickerTarget.of(digest).orElseThrow();
+            final ClipMaskPickerTarget resolved =
+                    ClipMaskPickerTarget.of(digest).orElseThrow();
             assertEquals(expected, resolved, "Digest target mismatch for " + expected.version());
 
-            try (URLClassLoader loader = new URLClassLoader(new URL[] {jarPath.toUri().toURL()}, null);
+            try (URLClassLoader loader =
+                            new URLClassLoader(new URL[] {jarPath.toUri().toURL()}, null);
                     JarFile jar = new JarFile(jarPath.toFile())) {
                 for (final ClipMaskPickerTarget.MethodDep dep : resolved.methodDependencies()) {
                     assertBytecodeMethodPresent(jar, dep.owner(), dep.name(), dep.descriptor(), expected.version());
@@ -77,8 +78,7 @@ class ClipMaskPickerArtifactTest {
                     assertBytecodeFieldPresent(jar, dep.owner(), dep.name(), dep.descriptor(), expected.version());
                 }
 
-                final ClipMaskPickerTransformer transformer =
-                        new ClipMaskPickerTransformer(loader, jarPath, resolved);
+                final ClipMaskPickerTransformer transformer = new ClipMaskPickerTransformer(loader, jarPath, resolved);
                 for (final String owner : resolved.rewrittenOwners()) {
                     final byte[] raw = readEntry(jar, owner + CLASS_SUFFIX);
                     final byte[] rewritten = transformer.rewrite(owner, raw);
@@ -98,7 +98,8 @@ class ClipMaskPickerArtifactTest {
     @Test
     void bridgeEnablesLargeModelLoadsThumbnailsAsyncAndCleansUpOnClose() throws Exception {
         final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
-        final ClipMaskPickerTarget target = ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+        final ClipMaskPickerTarget target =
+                ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
 
         try (ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target)) {
             bridge.install();
@@ -174,8 +175,7 @@ class ClipMaskPickerArtifactTest {
                         Class.forName(dep.owner().replace('/', '.'), false, hostLoader), dep.name(), dep.descriptor());
             }
 
-            final ClipMaskPickerTransformer transformer =
-                    new ClipMaskPickerTransformer(hostLoader, cubismJar, target);
+            final ClipMaskPickerTransformer transformer = new ClipMaskPickerTransformer(hostLoader, cubismJar, target);
             final DefiningVerifierLoader verifierLoader = new DefiningVerifierLoader(hostLoader);
             for (final String owner : target.rewrittenOwners()) {
                 final byte[] raw = readEntry(jar, owner + CLASS_SUFFIX);
@@ -207,11 +207,7 @@ class ClipMaskPickerArtifactTest {
     }
 
     private static void assertBytecodeMethodPresent(
-            final JarFile jar,
-            final String owner,
-            final String name,
-            final String descriptor,
-            final String version)
+            final JarFile jar, final String owner, final String name, final String descriptor, final String version)
             throws Exception {
         final Set<String> methods = new HashSet<>();
         final ClassReader reader = new ClassReader(readEntry(jar, owner + CLASS_SUFFIX));
@@ -235,11 +231,7 @@ class ClipMaskPickerArtifactTest {
     }
 
     private static void assertBytecodeFieldPresent(
-            final JarFile jar,
-            final String owner,
-            final String name,
-            final String descriptor,
-            final String version)
+            final JarFile jar, final String owner, final String name, final String descriptor, final String version)
             throws Exception {
         final Set<String> fields = new HashSet<>();
         final ClassReader reader = new ClassReader(readEntry(jar, owner + CLASS_SUFFIX));
@@ -280,14 +272,14 @@ class ClipMaskPickerArtifactTest {
             defineStub("com/live2d/type/ah", stubSimpleClass("com/live2d/type/ah"));
             defineStub("com/live2d/graphics/CWritableImage", stubWritableImage());
             defineStub("com/live2d/graphics/CImageResource", stubImageResource());
-            defineStub("com/live2d/graphics3d/texture/GTexture", stubSimpleClass("com/live2d/graphics3d/texture/GTexture"));
+            defineStub(
+                    "com/live2d/graphics3d/texture/GTexture",
+                    stubSimpleClass("com/live2d/graphics3d/texture/GTexture"));
             defineStub("com/live2d/graphics3d/texture/GTexture2D", stubGTexture2D());
             defineStub("com/live2d/type/CIcon", stubCIcon());
             defineStub("com/live2d/type/CImageIcon", stubCImageIcon());
             defineStub("com/live2d/ui/tree/CTree", stubCTree());
-            defineStub(
-                    "com/live2d/cubism/doc/model/ACParameterControllableSource",
-                    stubControllableSource());
+            defineStub("com/live2d/cubism/doc/model/ACParameterControllableSource", stubControllableSource());
             defineStub("com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", stubArtMeshSource());
             defineStub("com/live2d/cubism/doc/model/drawable/artMesh/e", stubThumbnailHelper());
         }
@@ -324,7 +316,13 @@ class ClipMaskPickerArtifactTest {
 
         private static byte[] stubWritableImage() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
-            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/graphics/CWritableImage", null, "java/lang/Object", null);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC,
+                    "com/live2d/graphics/CWritableImage",
+                    null,
+                    "java/lang/Object",
+                    null);
             emitDefaultCtor(cw, "java/lang/Object");
             final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "getJImage", "()Ljava/awt/Image;", null, null);
             mv.visitCode();
@@ -338,7 +336,13 @@ class ClipMaskPickerArtifactTest {
 
         private static byte[] stubImageResource() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
-            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/graphics/CImageResource", null, "java/lang/Object", null);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC,
+                    "com/live2d/graphics/CImageResource",
+                    null,
+                    "java/lang/Object",
+                    null);
             emitDefaultCtor(cw, "java/lang/Object");
             final MethodVisitor mv = cw.visitMethod(
                     Opcodes.ACC_PUBLIC, "getImage", "()Lcom/live2d/graphics/CWritableImage;", null, null);
@@ -362,11 +366,7 @@ class ClipMaskPickerArtifactTest {
                     null);
             emitDefaultCtor(cw, "com/live2d/graphics3d/texture/GTexture");
             final MethodVisitor mv = cw.visitMethod(
-                    Opcodes.ACC_PUBLIC,
-                    "getSrcImageResource",
-                    "()Lcom/live2d/graphics/CImageResource;",
-                    null,
-                    null);
+                    Opcodes.ACC_PUBLIC, "getSrcImageResource", "()Lcom/live2d/graphics/CImageResource;", null, null);
             mv.visitCode();
             mv.visitInsn(Opcodes.ACONST_NULL);
             mv.visitInsn(Opcodes.ARETURN);
@@ -394,9 +394,10 @@ class ClipMaskPickerArtifactTest {
 
         private static byte[] stubCImageIcon() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
-            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/type/CImageIcon", null, "com/live2d/type/CIcon", null);
-            final MethodVisitor ctor = cw.visitMethod(
-                    Opcodes.ACC_PUBLIC, "<init>", "(Lcom/live2d/graphics/CWritableImage;)V", null, null);
+            cw.visit(
+                    Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/type/CImageIcon", null, "com/live2d/type/CIcon", null);
+            final MethodVisitor ctor =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Lcom/live2d/graphics/CWritableImage;)V", null, null);
             ctor.visitCode();
             ctor.visitVarInsn(Opcodes.ALOAD, 0);
             ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "com/live2d/type/CIcon", "<init>", "()V", false);
@@ -417,7 +418,8 @@ class ClipMaskPickerArtifactTest {
         private static byte[] stubCTree() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
             cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/ui/tree/CTree", null, "java/lang/Object", null);
-            cw.visitField(Opcodes.ACC_PRIVATE, "jTree", "Ljavax/swing/JTree;", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "jTree", "Ljavax/swing/JTree;", null, null)
+                    .visitEnd();
             final MethodVisitor ctor =
                     cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljavax/swing/JTree;)V", null, null);
             ctor.visitCode();
@@ -472,7 +474,8 @@ class ClipMaskPickerArtifactTest {
                     null,
                     "com/live2d/cubism/doc/model/ACParameterControllableSource",
                     null);
-            cw.visitField(Opcodes.ACC_PRIVATE, "icon16", "Lcom/live2d/type/CImageIcon;", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "icon16", "Lcom/live2d/type/CImageIcon;", null, null)
+                    .visitEnd();
             emitDefaultCtor(cw, "com/live2d/cubism/doc/model/ACParameterControllableSource");
             final MethodVisitor setter =
                     cw.visitMethod(Opcodes.ACC_PUBLIC, "setIcon16", "(Lcom/live2d/type/CImageIcon;)V", null, null);
@@ -498,7 +501,8 @@ class ClipMaskPickerArtifactTest {
             final String owner = "com/live2d/cubism/doc/model/drawable/artMesh/e";
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
             cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
-            cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "a", "L" + owner + ";", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "a", "L" + owner + ";", null, null)
+                    .visitEnd();
             cw.visitField(
                             Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                             "counter",
@@ -527,7 +531,11 @@ class ClipMaskPickerArtifactTest {
             gen.visitCode();
             gen.visitFieldInsn(Opcodes.GETSTATIC, owner, "counter", "Ljava/util/concurrent/atomic/AtomicInteger;");
             gen.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, "java/util/concurrent/atomic/AtomicInteger", "incrementAndGet", "()I", false);
+                    Opcodes.INVOKEVIRTUAL,
+                    "java/util/concurrent/atomic/AtomicInteger",
+                    "incrementAndGet",
+                    "()I",
+                    false);
             gen.visitInsn(Opcodes.POP);
             gen.visitTypeInsn(Opcodes.NEW, "com/live2d/graphics/CWritableImage");
             gen.visitInsn(Opcodes.DUP);

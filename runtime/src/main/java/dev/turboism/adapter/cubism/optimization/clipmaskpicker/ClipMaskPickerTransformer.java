@@ -58,8 +58,7 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
      * @param artifact official host JAR path
      * @param target reviewed version target descriptors
      */
-    public ClipMaskPickerTransformer(
-            final ClassLoader loader, final Path artifact, final ClipMaskPickerTarget target) {
+    public ClipMaskPickerTransformer(final ClassLoader loader, final Path artifact, final ClipMaskPickerTarget target) {
         this.loader = Objects.requireNonNull(loader, "loader");
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
@@ -198,9 +197,7 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
         private final AtomicInteger classSites;
 
         OpenedExpandVisitor(
-                final MethodVisitor delegate,
-                final String treeNodeChildrenMethod,
-                final AtomicInteger classSites) {
+                final MethodVisitor delegate, final String treeNodeChildrenMethod, final AtomicInteger classSites) {
             super(Opcodes.ASM9, delegate);
             this.treeNodeChildrenMethod = treeNodeChildrenMethod;
             this.classSites = classSites;
@@ -231,11 +228,7 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
                         ClipMaskPickerTarget.LIST_GETTER_DESCRIPTOR,
                         false);
                 mv.visitMethodInsn(
-                        Opcodes.INVOKEINTERFACE,
-                        LIST_OWNER,
-                        LIST_IS_EMPTY_METHOD,
-                        BOOLEAN_GETTER_DESCRIPTOR,
-                        true);
+                        Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_IS_EMPTY_METHOD, BOOLEAN_GETTER_DESCRIPTOR, true);
                 mv.visitJumpInsn(Opcodes.IFEQ, restoreAndExpand);
                 mv.visitInsn(Opcodes.POP);
                 mv.visitInsn(Opcodes.POP);
@@ -284,11 +277,7 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
                 mv.visitInsn(Opcodes.SWAP);
                 mv.visitVarInsn(Opcodes.ALOAD, RENDERER_JTREE_LOCAL_SLOT);
                 mv.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        METHOD_HANDLE_OWNER,
-                        INVOKE_EXACT_METHOD,
-                        ICON_INVOKE_DESCRIPTOR,
-                        false);
+                        Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, ICON_INVOKE_DESCRIPTOR, false);
                 mv.visitTypeInsn(Opcodes.CHECKCAST, ClipMaskPickerTarget.CICON_OWNER);
                 mv.visitJumpInsn(Opcodes.GOTO, done);
                 mv.visitLabel(fallback);

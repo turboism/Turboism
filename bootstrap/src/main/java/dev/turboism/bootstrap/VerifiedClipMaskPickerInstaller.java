@@ -32,8 +32,7 @@ final class VerifiedClipMaskPickerInstaller implements VerifiedHookInstaller {
             ADMISSION,
             FEATURE_NAME,
             VerifiedClipMaskPickerInstaller::resolve,
-            new WeavePlan<>(
-                    VerifiedClipMaskPickerInstaller::targets, VerifiedClipMaskPickerInstaller::sitesProven),
+            new WeavePlan<>(VerifiedClipMaskPickerInstaller::targets, VerifiedClipMaskPickerInstaller::sitesProven),
             (target, launch) -> {
                 final ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(launch.hostLoader(), target);
                 return BridgeLayer.of(bridge::install, bridge);
@@ -85,8 +84,7 @@ final class VerifiedClipMaskPickerInstaller implements VerifiedHookInstaller {
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {
-        final ClipMaskPickerTransformer transformer =
-                targets.get(0).transformer(ClipMaskPickerTransformer.class);
+        final ClipMaskPickerTransformer transformer = targets.get(0).transformer(ClipMaskPickerTransformer.class);
         final int sites = transformer.sites();
         return sites == ClipMaskPickerTransformer.EXPECTED_SITES
                 ? null
