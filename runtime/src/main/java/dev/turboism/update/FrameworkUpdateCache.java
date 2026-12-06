@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Private resource cache. POSIX uses owner-only permission bits; Windows uses an owner/SYSTEM/Administrators-only
@@ -34,6 +35,11 @@ final class FrameworkUpdateCache implements AutoCloseable {
     private static final byte[] MARKER =
             "turboism-framework-resource-cache-v1\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
     static final long DEFAULT_QUOTA = 2L * 1024 * 1024 * 1024;
+    private static final Pattern SHA256_HEX_PATTERN = Pattern.compile("[a-f0-9]{64}");
+    private static final Pattern TASK_NAME_PATTERN = Pattern.compile("task-[a-f0-9]{64}\\.(json|writing)");
+    private static final Pattern CACHE_ENTRY_PATTERN =
+            Pattern.compile("(document|object)-[a-f0-9]{64}\\.(part|etag|verified)");
+    private static final Set<String> VALID_SUFFIXES = Set.of("part", "etag", "verified");
 
     @FunctionalInterface
     interface Faults {
@@ -115,16 +121,15 @@ final class FrameworkUpdateCache implements AutoCloseable {
 
     Path path(final String kind, final String hash, final String suffix) {
         if (!(kind.equals("document") || kind.equals("object"))
-                || !hash.matches("[a-f0-9]{64}")
-                || !Set.of("part", "etag", "verified").contains(suffix)) {
+                || !SHA256_HEX_PATTERN.matcher(hash).matches()
+                || !VALID_SUFFIXES.contains(suffix)) {
             throw new IllegalArgumentException("Invalid resource cache key");
         }
         return root.resolve(kind + "-" + hash + "." + suffix);
     }
 
     Path ownedPath(final String name) {
-        if (!name.matches("task-[a-f0-9]{64}\\.(json|writing)"))
-            throw new IllegalArgumentException("Invalid task path");
+        if (!TASK_NAME_PATTERN.matcher(name).matches()) throw new IllegalArgumentException("Invalid task path");
         return root.resolve(name);
     }
 
@@ -172,7 +177,7 @@ final class FrameworkUpdateCache implements AutoCloseable {
         for (final Path path : paths) {
             if (used <= quota - bytes) break;
             final String name = path.getFileName().toString();
-            if (!name.matches("(document|object)-[a-f0-9]{64}\\.(part|etag|verified)")) continue;
+            if (!CACHE_ENTRY_PATTERN.matcher(name).matches()) continue;
             final String resource = name.substring(0, name.lastIndexOf('.'));
             if (pins.contains(resource)) continue;
             final long size = Files.size(path);
@@ -287,7 +292,7 @@ final class FrameworkUpdateCache implements AutoCloseable {
     static String hash(final Path path, final long limit) throws IOException, InterruptedException {
         final MessageDigest digest = Sha256.digest();
         try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-            final byte[] bytes = new byte[32768];
+            final byte[] bytes = new byte[UpdateFileSupport.STREAM_BUFFER_BYTES];
             long total = 0;
             for (int n; (n = input.read(bytes)) != -1; ) {
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Cache hashing cancelled");

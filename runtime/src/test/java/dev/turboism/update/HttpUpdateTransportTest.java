@@ -49,7 +49,27 @@ final class HttpUpdateTransportTest {
         assertArrayEquals(bytes("{}"), response.body());
         assertEquals(Optional.of("\"server-etag\""), response.etag());
         assertEquals("\"client-etag\"", connection.requestProperties.get("If-None-Match"));
+        assertEquals("gzip", connection.requestProperties.get("Accept-Encoding"));
         assertFalse(connection.getInstanceFollowRedirects());
+        assertTrue(awaitTrue(connection.disconnected), "connection teardown must complete");
+    }
+
+    @Test
+    void decompressesGzipDiscoveryResponsesWithinTheBoundedLimit() throws Exception {
+        final byte[] payload = bytes("{\"schemaVersion\":1,\"latest\":{\"version\":\"1.0.0\"}}");
+        final java.io.ByteArrayOutputStream compressed = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream gzip = new java.util.zip.GZIPOutputStream(compressed)) {
+            gzip.write(payload);
+        }
+        final FakeConnection connection = new FakeConnection(200, compressed.toByteArray());
+        connection.contentEncoding = "gzip";
+        final HttpUpdateTransport transport = transport(Duration.ofSeconds(1), connection);
+
+        final UpdateTransport.Response response =
+                transport.fetch(Optional.empty()).toCompletableFuture().get(2, TimeUnit.SECONDS);
+
+        assertEquals(200, response.statusCode());
+        assertArrayEquals(payload, response.body());
         assertTrue(awaitTrue(connection.disconnected), "connection teardown must complete");
     }
 
@@ -330,6 +350,7 @@ final class HttpUpdateTransportTest {
         private int responseCode;
         private long contentLength = -1L;
         private String etag;
+        private String contentEncoding;
 
         private FakeConnection(final int responseCode, final InputStream input) throws Exception {
             super(HttpUpdateTransport.ENDPOINT.toURL());
@@ -381,7 +402,13 @@ final class HttpUpdateTransportTest {
 
         @Override
         public String getHeaderField(final String name) {
-            return "ETag".equalsIgnoreCase(name) ? etag : null;
+            if ("ETag".equalsIgnoreCase(name)) {
+                return etag;
+            }
+            if ("Content-Encoding".equalsIgnoreCase(name)) {
+                return contentEncoding;
+            }
+            return null;
         }
 
         @Override

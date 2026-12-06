@@ -16,14 +16,14 @@ import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.zip.GZIPInputStream;
 
 /** Fixed-origin HTTPS transport for the small channel-aware discovery response. */
 public final class HttpUpdateTransport implements UpdateTransport {
@@ -31,7 +31,13 @@ public final class HttpUpdateTransport implements UpdateTransport {
     public static final URI ENDPOINT = endpointForChannel(UpdateDiscovery.CHANNEL_STABLE);
     public static final Duration REQUEST_DEADLINE = Duration.ofSeconds(15);
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
-    private static final AtomicLong REQUEST_IDS = new AtomicLong();
+    private static final String GZIP_ENCODING = "gzip";
+    private static final int SHARED_IO_WORKERS = 4;
+    private static final int SHARED_IO_QUEUE_CAPACITY = 64;
+    private static final ExecutorService SHARED_IO_EXECUTOR = RuntimeThreads.fixedLane(
+            SHARED_IO_WORKERS, SHARED_IO_QUEUE_CAPACITY, RuntimeThreads.daemonThreads("turboism-update-http-io"));
+    private static final ScheduledExecutorService SHARED_DEADLINE_TIMER =
+            RuntimeThreads.serialTimer(RuntimeThreads.daemonThreadsWithFixedName("turboism-update-http-deadline"));
 
     /** Resolves the fixed-origin discovery endpoint for the given channel wire name. */
     public static URI endpointForChannel(final String channel) {
@@ -112,7 +118,6 @@ public final class HttpUpdateTransport implements UpdateTransport {
         private final Optional<String> etag;
         private final long deadlineNanos;
         private final Object resourceLock = new Object();
-        private final ScheduledExecutorService executor = RuntimeThreads.scheduledLane(2, requestThreadFactory());
         private final RequestFuture result = new RequestFuture(this);
         private final AtomicBoolean cancelled = new AtomicBoolean();
         private final AtomicBoolean finished = new AtomicBoolean();
@@ -129,8 +134,8 @@ public final class HttpUpdateTransport implements UpdateTransport {
 
         private CompletionStage<Response> start() {
             try {
-                registerDeadline(executor.schedule(this::timeout, remainingNanos(), TimeUnit.NANOSECONDS));
-                registerTask(executor.submit(this::run));
+                registerDeadline(SHARED_DEADLINE_TIMER.schedule(this::timeout, remainingNanos(), TimeUnit.NANOSECONDS));
+                registerTask(SHARED_IO_EXECUTOR.submit(this::run));
             } catch (RejectedExecutionException failure) {
                 result.completeExceptionally(failure);
                 finish();
@@ -167,6 +172,7 @@ public final class HttpUpdateTransport implements UpdateTransport {
             opened.setReadTimeout(timeoutMillis(remaining));
             opened.setRequestMethod("GET");
             opened.setRequestProperty("Accept", "application/json");
+            opened.setRequestProperty("Accept-Encoding", GZIP_ENCODING);
             etag.filter(value -> !value.isBlank())
                     .ifPresent(value -> opened.setRequestProperty("If-None-Match", value));
 
@@ -176,8 +182,15 @@ public final class HttpUpdateTransport implements UpdateTransport {
             if (contentLength > UpdateDiscoveryParser.MAX_BYTES) {
                 throw new IOException("discovery metadata exceeds the 256 KiB limit");
             }
-            final InputStream responseBody = statusCode >= 400 ? opened.getErrorStream() : opened.getInputStream();
-            registerBody(responseBody);
+            final InputStream rawBody = statusCode >= 400 ? opened.getErrorStream() : opened.getInputStream();
+            registerBody(rawBody);
+            final String contentEncoding = opened.getHeaderField("Content-Encoding");
+            final InputStream responseBody = rawBody != null && GZIP_ENCODING.equalsIgnoreCase(contentEncoding)
+                    ? new GZIPInputStream(rawBody)
+                    : rawBody;
+            if (responseBody != rawBody) {
+                registerBody(responseBody);
+            }
             return new Response(
                     statusCode, readBounded(responseBody), Optional.ofNullable(opened.getHeaderField("ETag")));
         }
@@ -303,7 +316,7 @@ public final class HttpUpdateTransport implements UpdateTransport {
 
         private void scheduleTeardown() {
             if (!teardownScheduled.compareAndSet(false, true)) return;
-            executor.execute(this::teardown);
+            SHARED_IO_EXECUTOR.execute(this::teardown);
         }
 
         private void teardown() {
@@ -314,7 +327,6 @@ public final class HttpUpdateTransport implements UpdateTransport {
             }
             if (deadline != null) deadline.cancel(false);
             closeResources();
-            executor.shutdownNow();
         }
     }
 
@@ -331,11 +343,6 @@ public final class HttpUpdateTransport implements UpdateTransport {
             if (cancelled) operation.cancelFromCaller();
             return cancelled;
         }
-    }
-
-    private static ThreadFactory requestThreadFactory() {
-        final long requestId = REQUEST_IDS.incrementAndGet();
-        return RuntimeThreads.daemonThreadsWithFixedName("turboism-update-http-" + requestId);
     }
 
     private static long deadlineNanos(final Duration duration) {

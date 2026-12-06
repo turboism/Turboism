@@ -286,20 +286,23 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
                 throw new IOException("Invalid helper JAR size");
             }
             final Path helperArea = Files.createTempDirectory(stagesRoot, "helper-");
-            final Path helperCopy = helperArea.resolve("turboism-agent.jar");
-            Files.copy(helperClasspath, helperCopy);
-            if (!FrameworkUpdateCache.hash(helperClasspath, helperBytes)
-                    .equals(FrameworkUpdateCache.hash(helperCopy, helperBytes))) {
-                throw new IOException("Helper copy digest mismatch");
+            try {
+                final Path helperCopy = helperArea.resolve("turboism-agent.jar");
+                final String copiedHash = UpdateFileSupport.copyAndHash(helperClasspath, helperCopy, helperBytes);
+                if (!FrameworkUpdateCache.hash(helperCopy, helperBytes).equals(copiedHash)) {
+                    throw new IOException("Helper copy digest mismatch");
+                }
+                if (!workDir.equals(FrameworkUpdateHealth.workDirectory(root))) {
+                    throw new IOException("Helper work directory must match the startup recovery location");
+                }
+                final Path runner = workDir.getParent().resolve("helper-runner.jar");
+                Files.createDirectories(runner.getParent());
+                UpdateFileSupport.copyAtomic(helperCopy, runner);
+                FrameworkUpdatePendingTask.write(workDir, root, directory, version);
+                command.add(runner.toString());
+            } finally {
+                deleteDirectoryQuietly(helperArea);
             }
-            if (!workDir.equals(FrameworkUpdateHealth.workDirectory(root))) {
-                throw new IOException("Helper work directory must match the startup recovery location");
-            }
-            final Path runner = workDir.getParent().resolve("helper-runner.jar");
-            Files.createDirectories(runner.getParent());
-            UpdateFileSupport.copyAtomic(helperCopy, runner);
-            FrameworkUpdatePendingTask.write(workDir, root, directory, version);
-            command.add(runner.toString());
             command.add(FrameworkUpdateHelper.class.getName());
             command.add("--root");
             command.add(root.toString());
@@ -375,6 +378,20 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
         }
         final String message = cause.getMessage();
         return message == null || message.isBlank() ? cause.getClass().getSimpleName() : message;
+    }
+
+    private static void deleteDirectoryQuietly(final Path directory) {
+        if (directory == null || !Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        try (var stream = Files.walk(directory)) {
+            for (final Path entry :
+                    stream.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(entry);
+            }
+        } catch (IOException ignored) {
+            // Best-effort cleanup of temporary helper staging directory.
+        }
     }
 
     /** True if an interrupted earlier update left a journal that the helper must repair before anything else. */

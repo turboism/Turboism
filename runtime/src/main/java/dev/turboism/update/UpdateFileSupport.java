@@ -5,22 +5,27 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.PathLocks;
+import dev.turboism.core.io.Sha256;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.security.MessageDigest;
 import java.util.Objects;
 import java.util.function.Consumer;
 
 /** Atomic file replacement and bounded, symlink-rejecting update state IO. */
 public final class UpdateFileSupport {
     static final ObjectMapper JSON = RuntimeJson.strict();
+    static final int STREAM_BUFFER_BYTES = 65536;
     private static final long MAX_FILE_BYTES = 1024L * 1024L;
 
     /**
@@ -196,6 +201,43 @@ public final class UpdateFileSupport {
         try (InputStream input = Files.newInputStream(source)) {
             writeAtomic(target, input);
         }
+    }
+
+    /**
+     * Streams {@code source} to a new {@code target} file while computing its SHA-256 hex digest in
+     * a single pass, enforcing exact byte length and interrupt checks.
+     *
+     * @param source readable regular file path
+     * @param target destination path that must not already exist
+     * @param expectedBytes exact expected byte length
+     * @return lowercase hex SHA-256 digest of the copied bytes
+     * @throws IOException on read/write error or length mismatch
+     * @throws InterruptedException if the calling thread is interrupted
+     */
+    static String copyAndHash(final Path source, final Path target, final long expectedBytes)
+            throws IOException, InterruptedException {
+        final MessageDigest digest = Sha256.digest();
+        long copied = 0L;
+        try (InputStream input = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS);
+                OutputStream output = Files.newOutputStream(
+                        target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+            final byte[] buffer = new byte[STREAM_BUFFER_BYTES];
+            for (int read; (read = input.read(buffer)) != -1; ) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException("File copy and hash cancelled");
+                }
+                if (read > expectedBytes - copied) {
+                    throw new IOException("Source file grew beyond expected length");
+                }
+                output.write(buffer, 0, read);
+                digest.update(buffer, 0, read);
+                copied += read;
+            }
+        }
+        if (copied != expectedBytes) {
+            throw new IOException("Source file length mismatch during copy");
+        }
+        return Sha256.hex(digest);
     }
 
     /** Replaces a file from a stream via a temporary sibling; does not close the stream. */

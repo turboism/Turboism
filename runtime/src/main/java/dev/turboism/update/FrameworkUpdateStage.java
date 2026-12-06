@@ -64,8 +64,7 @@ final class FrameworkUpdateStage {
                         building.resolve("files").resolve(entry.relativePath()).normalize();
                 if (!file.startsWith(building.resolve("files"))) throw new IOException("Path escapes stage");
                 Files.createDirectories(file.getParent());
-                Files.copy(object, file);
-                if (!FrameworkUpdateCache.hash(file, entry.bytes()).equals(entry.sha256())) {
+                if (!UpdateFileSupport.copyAndHash(object, file, entry.bytes()).equals(entry.sha256())) {
                     throw new IOException("Cache object no longer matches manifest: " + entry.relativePath());
                 }
             }

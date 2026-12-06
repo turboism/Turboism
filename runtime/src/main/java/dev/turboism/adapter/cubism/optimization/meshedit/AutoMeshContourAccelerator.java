@@ -11,6 +11,7 @@ import java.awt.image.SinglePixelPackedSampleModel;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Field;
 
 /**
  * Accelerates {@code com.live2d.graphics.image.polygonMaker2.o} Auto-Mesh contour mask creation
@@ -30,6 +31,11 @@ public final class AutoMeshContourAccelerator {
     private static final String REGION_WIDTH_METHOD = "j";
     private static final String REGION_HEIGHT_METHOD = "k";
     private static final String REGION_PIXEL_METHOD = "a";
+    private static final String REGION_MAKER_FIELD = "b";
+    private static final String MAKER_LABEL_MAP_FIELD = "j";
+    private static final String LABEL_DATA_FIELD = "a";
+    private static final String LABEL_WIDTH_FIELD = "b";
+    private static final int MAX_UNSIGNED_SHORT = 0xFFFF;
 
     private static final ClassValue<PointBindings> POINT_BINDINGS = new ClassValue<>() {
         @Override
@@ -75,6 +81,9 @@ public final class AutoMeshContourAccelerator {
                 return null;
             }
             final byte[] pixels = byteBuffer.getData();
+            if (tryFillMaskFromLabelArray(regionMap, bindings, regionId, width, height, pixels)) {
+                return mask;
+            }
             int rowBase = 0;
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
@@ -244,6 +253,66 @@ public final class AutoMeshContourAccelerator {
         }
     }
 
+    private static boolean tryFillMaskFromLabelArray(
+            final Object regionMap,
+            final RegionBindings bindings,
+            final int regionId,
+            final int width,
+            final int height,
+            final byte[] pixels) {
+        if (bindings.makerField == null
+                || bindings.labelMapField == null
+                || bindings.labelDataField == null
+                || bindings.labelWidthField == null) {
+            return false;
+        }
+        try {
+            final Object maker = bindings.makerField.get(regionMap);
+            if (maker == null) {
+                return false;
+            }
+            final Object labelMap = bindings.labelMapField.get(maker);
+            if (labelMap == null) {
+                return false;
+            }
+            final short[] labels = (short[]) bindings.labelDataField.get(labelMap);
+            final int labelStride = bindings.labelWidthField.getInt(labelMap);
+            if (labels == null || labelStride < width) {
+                return false;
+            }
+            final int required = Math.multiplyExact(labelStride, height);
+            if (labels.length < required) {
+                return false;
+            }
+            if (regionId < 0 || regionId > MAX_UNSIGNED_SHORT) {
+                return true;
+            }
+            final short target = (short) regionId;
+            if (labelStride == width) {
+                final int total = width * height;
+                for (int i = 0; i < total; i++) {
+                    if (labels[i] == target) {
+                        pixels[i] = WHITE_BYTE;
+                    }
+                }
+            } else {
+                for (int y = 0; y < height; y++) {
+                    final int srcRow = y * labelStride;
+                    final int dstRow = y * width;
+                    for (int x = 0; x < width; x++) {
+                        if (labels[srcRow + x] == target) {
+                            pixels[dstRow + x] = WHITE_BYTE;
+                        }
+                    }
+                }
+            }
+            return true;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
+        }
+    }
+
     private static RegionBindings resolveRegionBindings(final Class<?> regionClass) {
         try {
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
@@ -253,7 +322,30 @@ public final class AutoMeshContourAccelerator {
                     lookup.findVirtual(regionClass, REGION_HEIGHT_METHOD, MethodType.methodType(int.class));
             final MethodHandle pixelAt = lookup.findVirtual(
                     regionClass, REGION_PIXEL_METHOD, MethodType.methodType(int.class, int.class, int.class));
-            return new RegionBindings(width, height, pixelAt);
+            Field makerField = null;
+            Field labelMapField = null;
+            Field labelDataField = null;
+            Field labelWidthField = null;
+            try {
+                final Field candidateMaker = regionClass.getDeclaredField(REGION_MAKER_FIELD);
+                candidateMaker.setAccessible(true);
+                final Field candidateLabelMap = candidateMaker.getType().getDeclaredField(MAKER_LABEL_MAP_FIELD);
+                candidateLabelMap.setAccessible(true);
+                final Field candidateData = candidateLabelMap.getType().getDeclaredField(LABEL_DATA_FIELD);
+                final Field candidateWidth = candidateLabelMap.getType().getDeclaredField(LABEL_WIDTH_FIELD);
+                candidateData.setAccessible(true);
+                candidateWidth.setAccessible(true);
+                if (candidateData.getType() == short[].class && candidateWidth.getType() == int.class) {
+                    makerField = candidateMaker;
+                    labelMapField = candidateLabelMap;
+                    labelDataField = candidateData;
+                    labelWidthField = candidateWidth;
+                }
+            } catch (final ReflectiveOperationException ignored) {
+                // Fall back to virtual pixelAt invocation when host backing fields are absent.
+            }
+            return new RegionBindings(
+                    width, height, pixelAt, makerField, labelMapField, labelDataField, labelWidthField);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -262,5 +354,12 @@ public final class AutoMeshContourAccelerator {
 
     private record PointBindings(MethodHandle ctor) {}
 
-    private record RegionBindings(MethodHandle width, MethodHandle height, MethodHandle pixelAt) {}
+    private record RegionBindings(
+            MethodHandle width,
+            MethodHandle height,
+            MethodHandle pixelAt,
+            Field makerField,
+            Field labelMapField,
+            Field labelDataField,
+            Field labelWidthField) {}
 }

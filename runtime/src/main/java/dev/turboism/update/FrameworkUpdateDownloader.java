@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,6 +33,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import javax.swing.SwingUtilities;
 
 /**
@@ -62,6 +64,9 @@ public final class FrameworkUpdateDownloader {
     private static final int REQUEST_DEADLINE_SECONDS = 30;
     private static final int STREAM_BUFFER_BYTES = 32768;
     private static final int MAX_TRANSIENT_RETRIES = 2;
+    private static final long PROGRESS_EMIT_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
+    private static final long PROGRESS_EMIT_MIN_DELTA_BYTES = 262_144L;
+    private static final Pattern STRONG_ETAG_PATTERN = Pattern.compile("\"[\\x21\\x23-\\x7E]*\"");
     private static final String JAR_SUFFIX = ".jar";
     private static final String OBJECT_KIND = "object";
     private static final Set<Integer> TRANSIENT_HTTP_STATUSES = Set.of(408, 429, 500, 502, 503, 504);
@@ -246,13 +251,20 @@ public final class FrameworkUpdateDownloader {
         private final FrameworkUpdateTaskStore task;
         private final boolean recovery;
         private final Set<String> verifiedObjects = new HashSet<>();
+        private final Map<String, Long> nonReuseBytesByHash = new HashMap<>();
         private final Map<String, Long> plannedDownloadBytes = new LinkedHashMap<>();
         private final Set<String> completedDownloads = new HashSet<>();
         private FrameworkDeltaPlanner.Plan targetPlan;
         private long taskTotal;
+        private long reusedBytes;
+        private long verifiedNonReuseBytes;
+        private long completedDownloadBytes;
         private long totalDownloadBytes;
         private String activeDownloadHash = "";
         private long activeDownloadReceived;
+        private String lastEmittedReceivingHash = "";
+        private long lastEmittedReceivingBytes = -1L;
+        private long lastEmittedReceivingNanos;
         private Future<?> worker;
         private ScheduledFuture<?> timeout;
         private HttpURLConnection connection;
@@ -335,11 +347,20 @@ public final class FrameworkUpdateDownloader {
                     final FrameworkDeltaPlanner.Plan plan = FrameworkDeltaPlanner.plan(installation, trusted);
                     targetPlan = plan;
                     taskTotal = total;
+                    reusedBytes = 0L;
+                    verifiedNonReuseBytes = 0L;
+                    completedDownloadBytes = 0L;
+                    nonReuseBytesByHash.clear();
                     final Map<String, Long> needed = new LinkedHashMap<>();
                     final Map<String, LocalCopySource> localCopies = new LinkedHashMap<>();
                     final Map<String, String> deltaBasePaths = new LinkedHashMap<>();
                     for (final FrameworkDeltaPlanner.Decision decision : plan.decisions()) {
                         final UpdateManifestEntry entry = decision.entry();
+                        if (decision.action() == FrameworkDeltaPlanner.Action.REUSE) {
+                            reusedBytes += entry.bytes();
+                        } else {
+                            nonReuseBytesByHash.merge(entry.sha256(), entry.bytes(), Long::sum);
+                        }
                         if (decision.action() == FrameworkDeltaPlanner.Action.DOWNLOAD) {
                             needed.put(entry.sha256(), entry.bytes());
                             if (entry.relativePath().endsWith(JAR_SUFFIX)
@@ -937,7 +958,7 @@ public final class FrameworkUpdateDownloader {
                     try (input;
                             OutputStream output =
                                     Files.newOutputStream(part, StandardOpenOption.APPEND, LinkOption.NOFOLLOW_LINKS)) {
-                        final byte[] buffer = new byte[32768];
+                        final byte[] buffer = new byte[STREAM_BUFFER_BYTES];
                         long count = offset;
                         for (int read; ; ) {
                             try {
@@ -1000,11 +1021,15 @@ public final class FrameworkUpdateDownloader {
 
         private void emit(final Phase phase, final String hash, final long received, final long total) {
             active();
-            if (phase == Phase.VERIFIED && targetPlan != null) verifiedObjects.add(hash);
+            if (phase == Phase.VERIFIED && targetPlan != null && verifiedObjects.add(hash)) {
+                verifiedNonReuseBytes += nonReuseBytesByHash.getOrDefault(hash, 0L);
+            }
             if (plannedDownloadBytes.containsKey(hash)) {
                 final long planned = plannedDownloadBytes.get(hash);
                 if (phase == Phase.VERIFIED) {
-                    completedDownloads.add(hash);
+                    if (completedDownloads.add(hash)) {
+                        completedDownloadBytes += planned;
+                    }
                     if (hash.equals(activeDownloadHash)) {
                         activeDownloadHash = "";
                         activeDownloadReceived = 0L;
@@ -1014,19 +1039,28 @@ public final class FrameworkUpdateDownloader {
                     activeDownloadReceived = Math.min(Math.max(0L, received), planned);
                 }
             }
-            long verified = 0;
-            if (targetPlan != null) {
-                for (final var decision : targetPlan.decisions()) {
-                    if (decision.action() == FrameworkDeltaPlanner.Action.REUSE
-                            || verifiedObjects.contains(decision.entry().sha256())) {
-                        verified += decision.entry().bytes();
-                    }
+            if (phase == Phase.RECEIVING
+                    && received > 0L
+                    && received < total
+                    && hash.equals(lastEmittedReceivingHash)
+                    && lastEmittedReceivingBytes > 0L) {
+                final long now = System.nanoTime();
+                if (now - lastEmittedReceivingNanos < PROGRESS_EMIT_INTERVAL_NANOS
+                        && received - lastEmittedReceivingBytes < PROGRESS_EMIT_MIN_DELTA_BYTES) {
+                    return;
                 }
+                lastEmittedReceivingNanos = now;
+                lastEmittedReceivingBytes = received;
+            } else if (phase == Phase.RECEIVING) {
+                lastEmittedReceivingHash = hash;
+                lastEmittedReceivingBytes = received;
+                lastEmittedReceivingNanos = System.nanoTime();
+            } else {
+                lastEmittedReceivingHash = "";
+                lastEmittedReceivingBytes = -1L;
             }
-            long downloaded = 0L;
-            for (final String completedHash : completedDownloads) {
-                downloaded += plannedDownloadBytes.getOrDefault(completedHash, 0L);
-            }
+            final long verified = targetPlan == null ? 0L : reusedBytes + verifiedNonReuseBytes;
+            long downloaded = completedDownloadBytes;
             if (!activeDownloadHash.isEmpty() && !completedDownloads.contains(activeDownloadHash)) {
                 downloaded +=
                         Math.min(activeDownloadReceived, plannedDownloadBytes.getOrDefault(activeDownloadHash, 0L));
@@ -1151,6 +1185,8 @@ public final class FrameworkUpdateDownloader {
     }
 
     private static boolean strong(final String etag) {
-        return etag != null && etag.length() <= 512 && etag.matches("\"[\\x21\\x23-\\x7E]*\"");
+        return etag != null
+                && etag.length() <= 512
+                && STRONG_ETAG_PATTERN.matcher(etag).matches();
     }
 }
