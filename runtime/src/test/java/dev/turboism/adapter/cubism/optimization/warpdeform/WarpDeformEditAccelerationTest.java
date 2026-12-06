@@ -320,6 +320,7 @@ class WarpDeformEditAccelerationTest {
 
                 verifyFormReinitParityAndReuse(origLoader, rewLoader);
                 verifyWarpSourceReinitPosReuseAndNoUndoAliasing(origLoader, rewLoader, bridge);
+                verifyCanvasToLocalAliasedOutOfBoundsFallback(origLoader, rewLoader);
                 verifyRotationTransformScratchParity(origLoader, rewLoader, bridge);
                 verifySimpleGridAndTransformParity(origLoader, rewLoader);
                 verifyBezierPointsParity(origLoader, rewLoader);
@@ -482,6 +483,7 @@ class WarpDeformEditAccelerationTest {
                 runLocalMeshEpochFastSkipAndMutationParity(origLoader, rewLoader, warpEditTarget, warpEditBridge);
                 runSelectionDrawDirtyGatingParityOnComposedLoader(rewLoader, warpEditTarget, warpEditBridge);
                 runKeyformGridAndBindingParity(origLoader, rewLoader, warpEditBridge);
+                runHighLightDeformerChildToggleParity(rewLoader, warpEditTarget, warpEditBridge);
             }
         } finally {
             if (prevSkipProp == null) {
@@ -1709,8 +1711,7 @@ class WarpDeformEditAccelerationTest {
                 getPreClampM.invoke(rewMorphDef),
                 "second morph target update must reuse preClampMorphedForm instance in place");
 
-        // Trigger CWarpDeformerSource.reinitInstance (undo simulation) and verify buffer reuse + exact parity.
-        final long beforeReinitReused = bridge.snapshot().get("warpReinitPosReused");
+        // Trigger CWarpDeformerSource.reinitInstance (undo simulation) and verify fresh buffer + exact parity.
         origMorphSrc
                 .getClass()
                 .getMethod(
@@ -1723,7 +1724,6 @@ class WarpDeformEditAccelerationTest {
                         "reinitInstance",
                         Class.forName("com.live2d.cubism.doc.model.ACParameterControllable", false, rewLoader))
                 .invoke(rewMorphSrc, rewMorphDef);
-        assertTrue(bridge.snapshot().get("warpReinitPosReused") > beforeReinitReused);
         origHarness.invokeUpdate();
         rewHarness.invokeUpdate();
         assertAllMeshesRawFloatParity(origHarness, rewHarness, "deep-dag-warp-reinit-undo");
@@ -2463,12 +2463,18 @@ class WarpDeformEditAccelerationTest {
         final float[] originalDstBuffer = (float[]) getPositions.invoke(b);
 
         reinit.invoke(b, a, copyParam);
-        assertSame(originalDstBuffer, getPositions.invoke(b), "same-length distinct array must reuse buffer");
+        assertNotSame(
+                originalDstBuffer,
+                getPositions.invoke(b),
+                "reinit must allocate a fresh buffer so external Bezier drag baselines stay unaliased");
+        assertArrayEquals(new float[srcArr1.length], originalDstBuffer, 0.0f);
         assertArrayEquals(srcArr1, (float[]) getPositions.invoke(b), 0.0f);
 
+        final float[] firstReinitBuffer = (float[]) getPositions.invoke(b);
         setPositions.invoke(a, srcArr2);
         reinit.invoke(b, a, copyParam);
-        assertSame(originalDstBuffer, getPositions.invoke(b));
+        assertNotSame(firstReinitBuffer, getPositions.invoke(b));
+        assertArrayEquals(srcArr1, firstReinitBuffer, 0.0f);
         assertArrayEquals(srcArr2, (float[]) getPositions.invoke(b), 0.0f);
 
         // Mutating src after reinit must never affect b, and deepCopy must never alias.
@@ -2539,8 +2545,11 @@ class WarpDeformEditAccelerationTest {
         reinitRew.invoke(rewSrc, rewDef);
 
         final float[] afterBuf = (float[]) getPosRew.invoke(rewInterp);
-        assertSame(initialBuf, afterBuf, "same-length CWarpDeformerSource.reinitInstance must reuse float[] buffer");
-        assertTrue(bridge.snapshot().get("warpReinitPosReused") > beforeReused);
+        assertNotSame(
+                initialBuf,
+                afterBuf,
+                "CWarpDeformerSource.reinitInstance must allocate a fresh float[] so CSimpleGrid baselines stay unaliased");
+        assertEquals(beforeReused, bridge.snapshot().get("warpReinitPosReused"));
 
         final Object origInterp =
                 origDef.getClass().getMethod("getInterpolatedForm").invoke(origDef);
@@ -2561,8 +2570,10 @@ class WarpDeformEditAccelerationTest {
         origKfPos[0] = 77.25f;
         reinitOrig.invoke(origSrc, origDef);
         reinitRew.invoke(rewSrc, rewDef);
+        final float[] secondBuf = (float[]) getPosRew.invoke(rewInterp);
+        assertNotSame(afterBuf, secondBuf, "subsequent reinitInstance must preserve previous positions array");
         kfPos[0] = -123.5f;
-        assertEquals(77.25f, afterBuf[0], 0.0f, "mutating source keyform must not alias deformer positions");
+        assertEquals(77.25f, secondBuf[0], 0.0f, "mutating source keyform must not alias deformer positions");
 
         // Mismatched destination buffer length must reallocate cleanly without ArrayIndexOutOfBoundsException.
         rewInterp.getClass().getMethod("setPositions", float[].class).invoke(rewInterp, new float[2]);
@@ -2575,6 +2586,62 @@ class WarpDeformEditAccelerationTest {
                 (float[]) origInterp.getClass().getMethod("getPositions").invoke(origInterp);
         assertEquals(origRealloc.length, reallocated.length);
         assertRawFloatArraysEqual(origRealloc, reallocated, "reinitInstance mismatched-length fallback");
+    }
+
+    private static void verifyCanvasToLocalAliasedOutOfBoundsFallback(
+            final ClassLoader origLoader, final ClassLoader rewLoader) throws Exception {
+        final Object[] origPair = buildSingleWarpDeformerModel(origLoader);
+        final Object[] rewPair = buildSingleWarpDeformerModel(rewLoader);
+        final Object origDef = origPair[1];
+        final Object rewDef = rewPair[1];
+        final Method origTransform = origDef.getClass()
+                .getMethod("transformCanvasToLocal", float[].class, float[].class, int.class, int.class, int.class);
+        final Method rewTransform = rewDef.getClass()
+                .getMethod("transformCanvasToLocal", float[].class, float[].class, int.class, int.class, int.class);
+
+        // Point 0 lies inside the deformer bounds and point 1 lies outside; src aliases dst.
+        final float[] origPts = {50.0f, 50.0f, 5000.0f, 5000.0f};
+        final float[] rewPts = origPts.clone();
+        origTransform.invoke(origDef, origPts, origPts, 2, 0, 2);
+        rewTransform.invoke(rewDef, rewPts, rewPts, 2, 0, 2);
+        assertRawFloatArraysEqual(origPts, rewPts, "transformCanvasToLocal aliased OOB fallback");
+    }
+
+    private static void runHighLightDeformerChildToggleParity(
+            final ClassLoader rewLoader, final WarpDeformEditTarget target, final WarpDeformEditBridge bridge)
+            throws Exception {
+        final SyntheticModelHarness harness = buildSyntheticHierarchy(rewLoader, target);
+        // Prime baseline on first native update, then verify steady-state fast path runs cleanly.
+        harness.invokeUpdate();
+        final long fastBefore = bridge.snapshot().get("fastModelUpdates");
+        harness.invokeUpdate();
+        assertTrue(bridge.snapshot().get("fastModelUpdates") > fastBefore, "steady-state frame must hit fast path");
+
+        final Class<?> appSettingCls = Class.forName("com.live2d.cubism.setting.AppSetting", true, rewLoader);
+        final Object appSetting = appSettingCls.getField("INSTANCE").get(null);
+        final Object devSetting = appSettingCls.getMethod("getDeveloper").invoke(appSetting);
+        final Method setHighLight = devSetting.getClass().getMethod("setHighLightDeformerChild", boolean.class);
+        final Method getHighLight = devSetting.getClass().getMethod("getHighLightDeformerChild");
+        final boolean prior = (boolean) getHighLight.invoke(devSetting);
+        try {
+            // Toggling highlight ON must invalidate baseline immediately so appearance updates run on the same frame.
+            setHighLight.invoke(devSetting, !prior);
+            final long fallbackBeforeToggleOn = bridge.snapshot().get("fallbackModelUpdates");
+            harness.invokeUpdate();
+            assertTrue(
+                    bridge.snapshot().get("fallbackModelUpdates") > fallbackBeforeToggleOn,
+                    "toggling highLightDeformerChild ON must invalidate cached appearance skip immediately");
+
+            // Toggling highlight back OFF must also invalidate baseline immediately without re-selecting.
+            setHighLight.invoke(devSetting, prior);
+            final long fallbackBeforeToggleOff = bridge.snapshot().get("fallbackModelUpdates");
+            harness.invokeUpdate();
+            assertTrue(
+                    bridge.snapshot().get("fallbackModelUpdates") > fallbackBeforeToggleOff,
+                    "toggling highLightDeformerChild OFF must invalidate cached appearance skip immediately");
+        } finally {
+            setHighLight.invoke(devSetting, prior);
+        }
     }
 
     private static Object[] buildSingleWarpDeformerModel(final ClassLoader loader) throws Exception {

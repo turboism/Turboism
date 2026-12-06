@@ -39,6 +39,12 @@ final class EditModelTopologyCache {
     boolean lastUpdCtxSubDiv;
     boolean lastUpdCtxA;
     boolean lastUpdCtxF;
+    boolean lastHighLightDeformerChild;
+    boolean lastHideSelectedState;
+    boolean lastMaskWarning;
+    boolean lastBlendModeWarning;
+    int lastAppearanceOpacityBits;
+    Object[] lastUpdCtxSelection = new Object[0];
     int lastPartsCount;
     int[] lastPartSignatures = new int[0];
     Object[] parts = new Object[0];
@@ -182,7 +188,8 @@ final class EditModelTopologyCache {
                 || optimizeMesh != lastOptimizeArtMesh
                 || ctxSubDiv != lastUpdCtxSubDiv
                 || ctxA != lastUpdCtxA
-                || ctxF != lastUpdCtxF) {
+                || ctxF != lastUpdCtxF
+                || !matchesAppearanceGlobals(viewCtx, updCtx, h)) {
             return false;
         }
         if ((ctxSubDiv && subDiv)) {
@@ -292,6 +299,108 @@ final class EditModelTopologyCache {
         return true;
     }
 
+    private void captureAppearanceGlobals(final Object viewCtx, final Object updCtx, final EditSubtreeHandles h)
+            throws Throwable {
+        lastHighLightDeformerChild = readHighLightDeformerChild(h);
+        lastHideSelectedState = readHideSelectedState(h);
+        lastMaskWarning = readMaskWarning(h);
+        lastBlendModeWarning = readBlendModeWarning(h);
+        lastAppearanceOpacityBits = readAppearanceOpacityBits(viewCtx, h);
+        lastUpdCtxSelection = lastHighLightDeformerChild ? snapshotSelection(updCtx, h) : new Object[0];
+    }
+
+    private boolean matchesAppearanceGlobals(final Object viewCtx, final Object updCtx, final EditSubtreeHandles h)
+            throws Throwable {
+        final boolean highLight = readHighLightDeformerChild(h);
+        if (highLight != lastHighLightDeformerChild
+                || readHideSelectedState(h) != lastHideSelectedState
+                || readMaskWarning(h) != lastMaskWarning
+                || readBlendModeWarning(h) != lastBlendModeWarning
+                || readAppearanceOpacityBits(viewCtx, h) != lastAppearanceOpacityBits) {
+            return false;
+        }
+        return !highLight || selectionMatches(updCtx, h, lastUpdCtxSelection);
+    }
+
+    private static boolean readHighLightDeformerChild(final EditSubtreeHandles h) throws Throwable {
+        if (h.devSettingGetHighLightDeformerChild == null) {
+            return false;
+        }
+        final Object devSetting = (Object) h.appSettingGetDev.invokeExact(h.appSettingInstance);
+        return devSetting != null && (boolean) h.devSettingGetHighLightDeformerChild.invokeExact(devSetting);
+    }
+
+    private static boolean readHideSelectedState(final EditSubtreeHandles h) throws Throwable {
+        final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance);
+        return canvasSetting != null && (boolean) h.canvasSettingGetHideSelected.invokeExact(canvasSetting);
+    }
+
+    private static boolean readMaskWarning(final EditSubtreeHandles h) throws Throwable {
+        if (h.appSettingGetGui == null || h.guiSettingGetWarning == null || h.warningIsVisibleMask == null) {
+            return false;
+        }
+        final Object guiSetting = (Object) h.appSettingGetGui.invokeExact(h.appSettingInstance);
+        final Object warning = guiSetting == null ? null : (Object) h.guiSettingGetWarning.invokeExact(guiSetting);
+        return warning != null && (boolean) h.warningIsVisibleMask.invokeExact(warning);
+    }
+
+    private static boolean readBlendModeWarning(final EditSubtreeHandles h) throws Throwable {
+        if (h.appSettingGetGui == null || h.guiSettingGetWarning == null || h.warningIsBlendMode == null) {
+            return false;
+        }
+        final Object guiSetting = (Object) h.appSettingGetGui.invokeExact(h.appSettingInstance);
+        final Object warning = guiSetting == null ? null : (Object) h.guiSettingGetWarning.invokeExact(guiSetting);
+        return warning != null && (boolean) h.warningIsBlendMode.invokeExact(warning);
+    }
+
+    private static int readAppearanceOpacityBits(final Object viewCtx, final EditSubtreeHandles h) throws Throwable {
+        if (viewCtx == null
+                || !h.modelingViewClass.isInstance(viewCtx)
+                || h.modelingViewGetAppearanceSetting == null
+                || h.appearanceSettingGetD == null) {
+            return 0;
+        }
+        final Object setting = (Object) h.modelingViewGetAppearanceSetting.invokeExact(viewCtx);
+        return setting == null ? 0 : Float.floatToRawIntBits((float) h.appearanceSettingGetD.invokeExact(setting));
+    }
+
+    private static Object[] snapshotSelection(final Object updCtx, final EditSubtreeHandles h) throws Throwable {
+        if (updCtx == null || h.updCtxGetSelection == null) {
+            return new Object[0];
+        }
+        final Object raw = (Object) h.updCtxGetSelection.invokeExact(updCtx);
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return new Object[0];
+        }
+        final int size = list.size();
+        final Object[] copy = new Object[size];
+        for (int i = 0; i < size; i++) {
+            copy[i] = list.get(i);
+        }
+        return copy;
+    }
+
+    private static boolean selectionMatches(final Object updCtx, final EditSubtreeHandles h, final Object[] expected)
+            throws Throwable {
+        if (updCtx == null || h.updCtxGetSelection == null) {
+            return expected.length == 0;
+        }
+        final Object raw = (Object) h.updCtxGetSelection.invokeExact(updCtx);
+        if (!(raw instanceof List<?> list)) {
+            return expected.length == 0;
+        }
+        final int size = list.size();
+        if (size != expected.length) {
+            return false;
+        }
+        for (int i = 0; i < size; i++) {
+            if (list.get(i) != expected[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Captures a full clean baseline immediately after native {@code updateModel} completes. */
     void captureFullBaseline(
             final Object model,
@@ -328,6 +437,7 @@ final class EditModelTopologyCache {
         lastUpdCtxSubDiv = (boolean) h.updCtxGetSubDivision.invokeExact(updCtx);
         lastUpdCtxA = (boolean) h.updCtxGetBoolA.invokeExact(updCtx);
         lastUpdCtxF = (boolean) h.updCtxGetBoolF.invokeExact(updCtx);
+        captureAppearanceGlobals(viewCtx, updCtx, h);
 
         final Object aliasesObj =
                 h.modelGetAllAliases == null ? null : (Object) h.modelGetAllAliases.invokeExact(model);

@@ -185,6 +185,20 @@ final class ExtendedInterpolationSetupBridgeTest {
         loader.setStatic(EXTENSION, "morphSetObj", morph);
     }
 
+    @Test
+    void fallsBackWhenAnchorKeyValueMovesWithUnchangedCount() throws Exception {
+        final Object ellipse = loader.getStatic(EXT_TYPE, "ELLIPSE");
+        final Object movedOwner = newBinding("p1", ellipse, 1.0f, 1, List.of(-1.0f, 0.25f, 1.0f));
+        loader.setStatic(CONTROLLABLE, "grid", newGrid(List.of(movedOwner)));
+        ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+
+        final Object answer = consult(currentExtension());
+
+        assertEquals(Boolean.FALSE, answer);
+        assertEquals(0, updates());
+        assertEquals(1L, bridge.snapshot().get("fallback.bindingChanged"));
+    }
+
     private Object newGrid(final List<?> bindings) throws Exception {
         final Object grid = loader.type(GRID).getDeclaredConstructor().newInstance();
         loader.type(GRID).getField("bindings").set(grid, bindings);

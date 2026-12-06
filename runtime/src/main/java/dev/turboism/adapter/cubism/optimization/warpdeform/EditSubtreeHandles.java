@@ -84,6 +84,8 @@ final class EditSubtreeHandles {
     private static final String CAMERA_MGR_OWNER = "com/live2d/cubism/view/context/CECameraManager";
     private static final String APP_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting";
     private static final String DRAW_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$DrawSetting";
+    private static final String GUI_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$GuiSetting";
+    private static final String WARNING_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$Warning";
     private static final String CANVAS_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$CanvasSetting";
     private static final String ARTMESH_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$ArtMesh";
     private static final String DEFORMER_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$Deformer";
@@ -145,6 +147,7 @@ final class EditSubtreeHandles {
     final MethodHandle updCtxGetSubParam;
     final MethodHandle updCtxGetBoolA;
     final MethodHandle updCtxGetBoolF;
+    final MethodHandle updCtxGetSelection;
 
     final MethodHandle modelGetAllDeformers;
     final MethodHandle modelGetAllArtMeshes;
@@ -195,6 +198,7 @@ final class EditSubtreeHandles {
     final MethodHandle developSettingGetC;
     final MethodHandle modelingViewGetAppearanceSetting;
     final MethodHandle appearanceSettingGetA;
+    final MethodHandle appearanceSettingGetD;
     final MethodHandle modelingViewGetOptionOrNull;
     final MethodHandle modelingViewGetCameraManager;
     final MethodHandle modelingViewGetLastActionPack;
@@ -221,6 +225,10 @@ final class EditSubtreeHandles {
 
     final MethodHandle appSettingGetDraw;
     final MethodHandle drawSettingGetOptimizeArtMesh;
+    final MethodHandle appSettingGetGui;
+    final MethodHandle guiSettingGetWarning;
+    final MethodHandle warningIsVisibleMask;
+    final MethodHandle warningIsBlendMode;
     final MethodHandle appSettingGetCanvas;
     final MethodHandle canvasSettingGetHideSelected;
     final MethodHandle appSettingGetDeformer;
@@ -228,6 +236,7 @@ final class EditSubtreeHandles {
     final MethodHandle rotSettingGetMode;
     final MethodHandle appSettingGetDev;
     final MethodHandle devSettingGetShowChildUnderWarp;
+    final MethodHandle devSettingGetHighLightDeformerChild;
     final MethodHandle warpOIsCtrlChildMode;
     final MethodHandle formAnimIsActive;
     final MethodHandle morphTargetApply;
@@ -527,6 +536,8 @@ final class EditSubtreeHandles {
         final Class<?> selectionDrawMeshClass = tryOptionalLoad(loader, SELECTION_DRAW_MESH_OWNER);
         final Class<?> appSettingClass = HostHandles.load(loader, APP_SETTING_OWNER);
         final Class<?> drawSettingClass = HostHandles.load(loader, DRAW_SETTING_OWNER);
+        final Class<?> guiSettingClass = tryOptionalLoad(loader, GUI_SETTING_OWNER);
+        final Class<?> warningSettingClass = tryOptionalLoad(loader, WARNING_SETTING_OWNER);
         final Class<?> canvasSettingClass = HostHandles.load(loader, CANVAS_SETTING_OWNER);
         final Class<?> artMeshSettingClass = tryOptionalLoad(loader, ARTMESH_SETTING_OWNER);
         final Class<?> deformerSettingClass = HostHandles.load(loader, DEFORMER_SETTING_OWNER);
@@ -606,6 +617,7 @@ final class EditSubtreeHandles {
         updCtxGetSubParam = tryOptionalVirtual(updater.updateContextClass(), "m", "()Ljava/lang/Integer;", objUnary);
         updCtxGetBoolA = HostHandles.virtual(updater.updateContextClass(), "a", "()Z", boolUnary);
         updCtxGetBoolF = HostHandles.virtual(updater.updateContextClass(), "f", "()Z", boolUnary);
+        updCtxGetSelection = tryOptionalVirtual(updater.updateContextClass(), "i", "()Ljava/util/List;", objUnary);
 
         modelGetAllDeformers = HostHandles.virtual(modelClass, "getAllDeformers", "()Ljava/util/List;", objUnary);
         modelGetAllArtMeshes = HostHandles.virtual(modelClass, "getAllArtMeshes", "()Ljava/util/List;", objUnary);
@@ -673,11 +685,12 @@ final class EditSubtreeHandles {
         modelingViewIsControllerVisible =
                 tryOptionalVirtual(modelingViewClass, "isControllerVisible", "()Z", boolUnary);
         final MethodHandle[] devAndAppHandles =
-                resolveModelingViewSettingHandles(modelingViewClass, objUnary, boolUnary);
+                resolveModelingViewSettingHandles(modelingViewClass, objUnary, boolUnary, floatUnary);
         modelingViewGetDevelopSetting = devAndAppHandles[0];
         developSettingGetC = devAndAppHandles[1];
         modelingViewGetAppearanceSetting = devAndAppHandles[2];
         appearanceSettingGetA = devAndAppHandles[3];
+        appearanceSettingGetD = devAndAppHandles[4];
         modelingViewGetOptionOrNull = tryOptionalVirtual(
                 modelingViewClass,
                 "getOption",
@@ -735,6 +748,14 @@ final class EditSubtreeHandles {
 
         appSettingGetDraw = HostHandles.virtual(appSettingClass, "getDraw", "()L" + DRAW_SETTING_OWNER + ";", objUnary);
         drawSettingGetOptimizeArtMesh = HostHandles.virtual(drawSettingClass, "getOptimizeArtMesh", "()Z", boolUnary);
+        appSettingGetGui = guiSettingClass == null
+                ? null
+                : tryOptionalVirtual(appSettingClass, "getGui", "()L" + GUI_SETTING_OWNER + ";", objUnary);
+        guiSettingGetWarning = warningSettingClass == null
+                ? null
+                : tryOptionalVirtual(guiSettingClass, "getWarning", "()L" + WARNING_SETTING_OWNER + ";", objUnary);
+        warningIsVisibleMask = tryOptionalVirtual(warningSettingClass, "isVisibleMaskWarning", "()Z", boolUnary);
+        warningIsBlendMode = tryOptionalVirtual(warningSettingClass, "isBlendModeAppearanceWarning", "()Z", boolUnary);
         appSettingGetCanvas =
                 HostHandles.virtual(appSettingClass, "getCanvas", "()L" + CANVAS_SETTING_OWNER + ";", objUnary);
         canvasSettingGetHideSelected =
@@ -748,6 +769,8 @@ final class EditSubtreeHandles {
                 HostHandles.virtual(appSettingClass, "getDeveloper", "()L" + DEV_SETTING_OWNER + ";", objUnary);
         devSettingGetShowChildUnderWarp =
                 HostHandles.virtual(devSettingClass, "getShowChildUnderWarpDeformerCtrlMode", "()Z", boolUnary);
+        devSettingGetHighLightDeformerChild =
+                tryOptionalVirtual(devSettingClass, "getHighLightDeformerChild", "()Z", boolUnary);
         warpOIsCtrlChildMode = HostHandles.virtual(warpOClass, "a", "()Z", boolUnary);
         formAnimIsActive = HostHandles.virtual(
                 formAnimTClass,
@@ -1290,7 +1313,10 @@ final class EditSubtreeHandles {
     }
 
     private static MethodHandle[] resolveModelingViewSettingHandles(
-            final Class<?> modelingViewClass, final MethodType objUnary, final MethodType boolUnary) {
+            final Class<?> modelingViewClass,
+            final MethodType objUnary,
+            final MethodType boolUnary,
+            final MethodType floatUnary) {
         final MethodHandle devGetter = tryOptionalMethodReturnType(modelingViewClass, "getDevelopSetting", objUnary);
         MethodHandle devGetC = null;
         if (devGetter != null) {
@@ -1304,16 +1330,18 @@ final class EditSubtreeHandles {
         }
         final MethodHandle appGetter = tryOptionalMethodReturnType(modelingViewClass, "getAppearanceSetting", objUnary);
         MethodHandle appGetA = null;
+        MethodHandle appGetD = null;
         if (appGetter != null) {
             try {
                 final Class<?> ret =
                         modelingViewClass.getMethod("getAppearanceSetting").getReturnType();
                 appGetA = tryOptionalVirtual(ret, "a", "()Z", boolUnary);
+                appGetD = tryOptionalVirtual(ret, "d", "()F", floatUnary);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
             }
         }
-        return new MethodHandle[] {devGetter, devGetC, appGetter, appGetA};
+        return new MethodHandle[] {devGetter, devGetC, appGetter, appGetA, appGetD};
     }
 
     private static Object resolveDefaultCopyInfo(final Class<?> copyInfoClass, final Class<?> copyModeClass) {

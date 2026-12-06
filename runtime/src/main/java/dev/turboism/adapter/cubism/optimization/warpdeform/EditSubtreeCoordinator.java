@@ -889,9 +889,8 @@ final class EditSubtreeCoordinator {
         final Object src = acc.deformerGetSource(deformer);
         final int srcVer = acc.sourceGetUpdateVersion(src);
         final int copiedVer = acc.deformerGetCopiedUpdateVersion(deformer);
-        final Object prevDeformed =
-                (copiedVer != srcVer && isWarp && hasParent) ? acc.deformerGetDeformedForm(deformer) : null;
         if (copiedVer != srcVer) {
+            // Respect native deformedForm clearing so external Bezier drag baselines never alias mutated buffers.
             h.sourceReinitInstance.invokeExact(src, deformer);
         }
         final Object interpForm = acc.deformerGetInterpolatedForm(deformer);
@@ -910,12 +909,6 @@ final class EditSubtreeCoordinator {
             if (targets != null && !targets.isEmpty()) {
                 final List<?> params = acc.paramSetGetParameters(paramSet);
                 applyMorphTargetsFast(deformer, src, interpForm, targets, params, isWarp, isRotation, acc);
-            }
-        }
-        if (prevDeformed != null && acc.deformerGetDeformedForm(deformer) == null && interpForm != null) {
-            // Reattach compatible deformedForm buffer cleared by reinitInstance to avoid deepCopy churn.
-            if (acc.formIsCompatible(prevDeformed, interpForm)) {
-                acc.deformerSetDeformedForm(deformer, prevDeformed);
             }
         }
         acc.deformerSetDirtyDeformedForm(deformer, true);

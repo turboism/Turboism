@@ -1738,6 +1738,9 @@ public final class WarpDeformEditBridge implements AutoCloseable {
                 if (py > maxY) maxY = py;
             }
             final float[] uv = FLOAT2_SCRATCH.get();
+            final int coordCount = numPoint * 2;
+            // Stage results separately when src aliases dst so out-of-bounds fallback reads uncorrupted inputs.
+            final float[] out = src == dst ? new float[coordCount] : dst;
             for (int i = 0; i < numPoint; i++) {
                 final float x = src[i * 2];
                 final float y = src[i * 2 + 1];
@@ -1747,8 +1750,11 @@ public final class WarpDeformEditBridge implements AutoCloseable {
                 if (WarpDeformMath.get01ExQuad(points, col, row, x, y, ZERO_F, ZERO_F, false, uv) == null) {
                     return false;
                 }
-                dst[i * 2] = uv[0];
-                dst[i * 2 + 1] = uv[1];
+                out[i * 2] = uv[0];
+                out[i * 2 + 1] = uv[1];
+            }
+            if (out != dst) {
+                System.arraycopy(out, 0, dst, 0, coordCount);
             }
             return true;
         } catch (Throwable failure) {

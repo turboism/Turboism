@@ -343,7 +343,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
                     isExtended,
                     ownerScale,
                     ownerInsertPoints,
-                    ownerKeys.size());
+                    ownerKeys);
             if (matchIndex < 0) {
                 return false;
             }
@@ -361,7 +361,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
             final boolean isExtended,
             final float ownerScale,
             final int ownerInsertPoints,
-            final int ownerKeyCount)
+            final List<?> ownerKeys)
             throws Throwable {
         if ((matchedMask & (1L << preferredIndex)) == 0L
                 && bindingMatches(
@@ -371,7 +371,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
                         isExtended,
                         ownerScale,
                         ownerInsertPoints,
-                        ownerKeyCount)) {
+                        ownerKeys)) {
             return preferredIndex;
         }
         final int count = rebuiltBindings.size();
@@ -386,7 +386,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
                     isExtended,
                     ownerScale,
                     ownerInsertPoints,
-                    ownerKeyCount)) {
+                    ownerKeys)) {
                 return j;
             }
         }
@@ -400,7 +400,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
             final boolean isExtended,
             final float ownerScale,
             final int ownerInsertPoints,
-            final int ownerKeyCount)
+            final List<?> ownerKeys)
             throws Throwable {
         if (rebuiltBinding == null) {
             return false;
@@ -417,8 +417,12 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         if (rebuiltKeys == null) {
             return false;
         }
+        final int ownerKeyCount = ownerKeys.size();
         if (!isExtended) {
-            return rebuiltKeys.size() == ownerKeyCount;
+            if (rebuiltKeys.size() != ownerKeyCount) {
+                return false;
+            }
+            return anchorKeysMatch(ownerKeys, rebuiltKeys, 1);
         }
         final float rebuiltScale = (float) getExtendedInterpolationScale.invokeExact(rebuiltBinding);
         if (Float.floatToRawIntBits(ownerScale) != Float.floatToRawIntBits(rebuiltScale)) {
@@ -430,6 +434,30 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         }
         final int effectiveInsert = ownerKeyCount <= MIN_KEYS_FOR_INSERTION ? 0 : ownerInsertPoints;
         final int expectedRebuiltKeys = (ownerKeyCount - 1) * effectiveInsert + ownerKeyCount;
-        return rebuiltKeys.size() == expectedRebuiltKeys;
+        if (rebuiltKeys.size() != expectedRebuiltKeys) {
+            return false;
+        }
+        return anchorKeysMatch(ownerKeys, rebuiltKeys, effectiveInsert + 1);
+    }
+
+    private static boolean anchorKeysMatch(final List<?> ownerKeys, final List<?> rebuiltKeys, final int anchorStride) {
+        final int ownerCount = ownerKeys.size();
+        for (int k = 0; k < ownerCount; k++) {
+            final int rebuiltIndex = k * anchorStride;
+            if (rebuiltIndex >= rebuiltKeys.size()) {
+                return false;
+            }
+            final Object ownerKey = ownerKeys.get(k);
+            final Object rebuiltKey = rebuiltKeys.get(rebuiltIndex);
+            if (ownerKey instanceof Number ownerNum && rebuiltKey instanceof Number rebuiltNum) {
+                if (Float.floatToRawIntBits(ownerNum.floatValue())
+                        != Float.floatToRawIntBits(rebuiltNum.floatValue())) {
+                    return false;
+                }
+            } else if (!Objects.equals(ownerKey, rebuiltKey)) {
+                return false;
+            }
+        }
+        return true;
     }
 }
