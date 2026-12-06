@@ -93,10 +93,38 @@ final class TurboMeshPlacement {
         }
         final dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.RefinementOptions options =
                 dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.RefinementOptions.defaults();
-        final dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.RefinementResult result =
-                dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.refine(source, null, options);
+        final Runnable workflow = () -> {
+            final dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.RefinementResult result =
+                    dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.refine(source, null, options);
+            context.uiScheduler().runOnUiThread(() -> commitRefinement(target, source, result));
+        };
+        if (context.tasks().isAvailable()) {
+            final TaskSubmission submission = context.tasks()
+                    .submit(new PluginTaskRequest(
+                            new TaskId("turbo-mesh-refine-" + PLAN_SEQUENCE.incrementAndGet()),
+                            PluginTaskKind.COMPUTE,
+                            PluginTaskPriority.NORMAL,
+                            token -> {
+                                token.checkCanceled();
+                                workflow.run();
+                            }));
+            if (submission.accepted()) {
+                return;
+            }
+        }
+        workflow.run();
+    }
+
+    private void commitRefinement(
+            final ArtMeshId target,
+            final ArtMeshGeometry source,
+            final dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.RefinementResult result) {
         if (result.addedPoints() == 0) {
             notify("INFO", text("turbo-mesh.status.already-refined"));
+            return;
+        }
+        final Drawable drawable = findDrawable(target);
+        if (drawable == null) {
             return;
         }
         try {

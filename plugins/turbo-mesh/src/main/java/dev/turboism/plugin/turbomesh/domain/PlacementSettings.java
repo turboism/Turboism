@@ -204,6 +204,18 @@ public record PlacementSettings(
             final double minSpacingUv,
             final int maxPoints,
             final double bleedMarginPx) {
+        return withNativeParams(
+                maxBoundarySpacingUv, interiorSpacingUv, minSpacingUv, sagittaUv, maxPoints, bleedMarginPx);
+    }
+
+    /** Copies settings with density, contour fit, vertex cap, and bleed margin replaced. */
+    public PlacementSettings withNativeParams(
+            final double maxBoundarySpacingUv,
+            final double interiorSpacingUv,
+            final double minSpacingUv,
+            final double sagittaUv,
+            final int maxPoints,
+            final double bleedMarginPx) {
         return new PlacementSettings(
                 maxBoundarySpacingUv,
                 interiorSpacingUv,

@@ -20,6 +20,8 @@ turbo-mesh.algorithm.adaptive.parameter.maxPoints.description
 turbo-mesh.algorithm.adaptive.parameter.maxPoints.label
 turbo-mesh.algorithm.adaptive.parameter.minSpacing.description
 turbo-mesh.algorithm.adaptive.parameter.minSpacing.label
+turbo-mesh.algorithm.adaptive.parameter.sagitta.description
+turbo-mesh.algorithm.adaptive.parameter.sagitta.label
 turbo-mesh.algorithm.adaptive.preset.auto-blend
 turbo-mesh.algorithm.adaptive.preset.rigid-geometry
 turbo-mesh.algorithm.adaptive.preset.soft-sheet
@@ -31,6 +33,8 @@ turbo-mesh.algorithm.region.parameter.autoBleedMargin.description
 turbo-mesh.algorithm.region.parameter.autoBleedMargin.label
 turbo-mesh.algorithm.region.parameter.autoContrast.description
 turbo-mesh.algorithm.region.parameter.autoContrast.label
+turbo-mesh.algorithm.region.parameter.autoInteriorSpacing.description
+turbo-mesh.algorithm.region.parameter.autoInteriorSpacing.label
 turbo-mesh.algorithm.region.parameter.autoMaxSpacing.description
 turbo-mesh.algorithm.region.parameter.autoMaxSpacing.label
 turbo-mesh.algorithm.region.parameter.autoMinRegionRatio.description
@@ -43,6 +47,8 @@ turbo-mesh.algorithm.region.parameter.bleedMargin.description
 turbo-mesh.algorithm.region.parameter.bleedMargin.label
 turbo-mesh.algorithm.region.parameter.contrast.description
 turbo-mesh.algorithm.region.parameter.contrast.label
+turbo-mesh.algorithm.region.parameter.interiorSpacing.description
+turbo-mesh.algorithm.region.parameter.interiorSpacing.label
 turbo-mesh.algorithm.region.parameter.level.description
 turbo-mesh.algorithm.region.parameter.level.label
 turbo-mesh.algorithm.region.parameter.maxSpacing.description

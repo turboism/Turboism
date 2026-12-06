@@ -33,23 +33,37 @@ public final class AutoMeshRequestBuilder {
      * @throws UnsupportedOperationException when the host cannot read the target geometry
      */
     public AutoMeshRequest build(final Drawable target, final Map<String, String> parameterValues) {
+        return buildChecked(target, parameterValues).request();
+    }
+
+    /** Builds one request and reports whether multi-keyform authoring data was readable on the same pass. */
+    CheckedRequest buildChecked(final Drawable target, final Map<String, String> parameterValues) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(parameterValues, "parameterValues");
         final ArtMeshGeometry geometry = target.geometry();
-        return new AutoMeshRequest(
+        final KeyformProbe keyforms = probeKeyforms(target);
+        final AutoMeshRequest request = new AutoMeshRequest(
                 target.id().value(),
                 geometry,
                 target.texturePixels(),
-                keyformCount(target),
+                keyforms.count(),
                 parameterValues,
                 AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET);
+        return new CheckedRequest(request, keyforms.readable());
     }
 
-    private static int keyformCount(final Drawable target) {
+    /** Request paired with whether its stored keyforms were readable during construction. */
+    record CheckedRequest(AutoMeshRequest request, boolean keyformsReadable) {}
+
+    private record KeyformProbe(int count, boolean readable) {}
+
+    private static KeyformProbe probeKeyforms(final Drawable target) {
         try {
-            return Math.max(target.authoringSnapshot().forms().size(), SINGLE_KEYFORM_COUNT);
+            return new KeyformProbe(Math.max(target.authoringSnapshot().forms().size(), SINGLE_KEYFORM_COUNT), true);
         } catch (UnsupportedOperationException unavailable) {
-            return hasParameterBindings(target) ? MINIMUM_MULTI_KEYFORM_COUNT : SINGLE_KEYFORM_COUNT;
+            return hasParameterBindings(target)
+                    ? new KeyformProbe(MINIMUM_MULTI_KEYFORM_COUNT, false)
+                    : new KeyformProbe(SINGLE_KEYFORM_COUNT, true);
         }
     }
 

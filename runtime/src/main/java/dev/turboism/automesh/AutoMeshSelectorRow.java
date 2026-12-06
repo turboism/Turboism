@@ -185,7 +185,7 @@ public final class AutoMeshSelectorRow {
      * <p>A slider reports every step of a drag and each store write forces the preset file. The
      * selection state follows every step, so only the durable copy waits for this delay.</p>
      */
-    private static final int PARAMETER_COMMIT_DELAY_MILLIS = 400;
+    private static final int PARAMETER_COMMIT_DELAY_MILLIS = 150;
 
     private static final int MAX_WIDGET_SCAN_DEPTH = 8;
     private static final int NO_PRESET_SELECTION = 0;

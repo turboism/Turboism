@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 
 /**
  * Plans a texture-driven constraint mesh for one image.
@@ -65,26 +66,36 @@ public final class RegionPlacementPlanner {
      */
     public static RegionPlacementPlan plan(
             final int[] argb, final int width, final int height, final RegionPlacementParams params) {
+        return plan(argb, width, height, params, () -> false);
+    }
+
+    /** Plans the mesh for one image and aborts early when {@code cancelled} becomes true. */
+    public static RegionPlacementPlan plan(
+            final int[] argb,
+            final int width,
+            final int height,
+            final RegionPlacementParams params,
+            final BooleanSupplier cancelled) {
         params.validate();
+        checkCancelled(cancelled);
         final double span = RegionRaster.silhouetteSpan(argb, width, height);
         final RegionPlacementParams.Resolved resolved = params.resolve(span);
         final RegionRaster raster = RegionRaster.cropped(argb, width, height, resolved.bleedMargin());
         // An absent contrast means the run follows the artwork gradient, not a fixed default.
         final double contrast = params.contrast() == null ? raster.autoContrast() : resolved.contrast();
-        checkInterrupted();
-        final TextureRegionSegmenter.Levels levels =
-                TextureRegionSegmenter.segment(raster, resolved.minRegionRatio(), contrast);
-        final int[] paintedLabels = levels.level(resolved.level());
+        checkCancelled(cancelled);
+        final int[] paintedLabels =
+                TextureRegionSegmenter.segmentLevel(raster, resolved.minRegionRatio(), contrast, resolved.level());
         final int[] labels = resolved.bleedMargin() > 0.0
                 ? expandLabelsToDomain(paintedLabels, raster.domainMask(), raster.width(), raster.height())
                 : paintedLabels;
-        checkInterrupted();
+        checkCancelled(cancelled);
         final List<String> rejections = new ArrayList<>(RETRY_LADDER.size());
         for (final RegionPlacementPlan.Fallback fallback : RETRY_LADDER) {
-            final Attempt attempt = planOnce(raster, resolved, labels, fallback);
-            checkInterrupted();
+            final Attempt attempt = planOnce(raster, resolved, labels, fallback, cancelled);
+            checkCancelled(cancelled);
             if (attempt.failure() == null) {
-                return attempt.candidate().toPlan(labels, raster, fallback);
+                return attempt.candidate().toPlan(labels, raster, fallback, attempt.triangleIou());
             }
             rejections.add(fallback + ": " + attempt.failure());
         }
@@ -138,7 +149,8 @@ public final class RegionPlacementPlanner {
             final RegionRaster raster,
             final RegionPlacementParams.Resolved resolved,
             final int[] labels,
-            final RegionPlacementPlan.Fallback fallback) {
+            final RegionPlacementPlan.Fallback fallback,
+            final BooleanSupplier cancelled) {
         final boolean mergeEnabled = fallback == RegionPlacementPlan.Fallback.NONE;
         final boolean simplifyEnabled = fallback != RegionPlacementPlan.Fallback.SIMPLIFICATION_DISABLED;
         final double tolerance = simplifyEnabled ? resolved.simplifyTolerance() : 0.0;
@@ -148,37 +160,45 @@ public final class RegionPlacementPlanner {
         if (domain == null) {
             throw new IllegalArgumentException("silhouette outline does not close, so no domain exists");
         }
-        checkInterrupted();
+        checkCancelled(cancelled);
         final SiteGraph graph = new SiteGraph();
         for (final BoundaryPath path : PolylineNoder.node(borders)) {
             graph.addPath(path.line(), path.role());
         }
         graph.sealBoundary();
         RegionInteriorFill.fill(
-                graph, labels, raster.width(), raster.height(), domain, resolved.maxSpacing(), resolved.minSpacing());
+                graph,
+                labels,
+                raster.width(),
+                raster.height(),
+                domain,
+                resolved.maxSpacing(),
+                resolved.interiorSpacing(),
+                resolved.minSpacing());
         final List<int[]> domainLoops = domainRings(domain, graph);
         if (domainLoops == null) {
-            return new Attempt(null, "a domain ring edge has no matching mesh edge chain");
+            return new Attempt(null, 0.0, "a domain ring edge has no matching mesh edge chain");
         }
         final int beforeMerge = graph.siteCount();
         final SiteGraph.Snapshot filled = graph.snapshot().withRings(domainLoops);
-        checkInterrupted();
+        checkCancelled(cancelled);
         final SiteGraph.Snapshot merged = mergeEnabled ? SiteMerger.merge(filled, resolved.minSpacing()) : filled;
         final List<int[]> rings = merged.rings();
         final DomainRingAudit.Verdict verdict = DomainRingAudit.check(merged, rings, domain.area());
         if (verdict != DomainRingAudit.Verdict.PASSED) {
-            return new Attempt(null, "domain rings failed the audit with " + verdict);
+            return new Attempt(null, 0.0, "domain rings failed the audit with " + verdict);
         }
-        checkInterrupted();
+        checkCancelled(cancelled);
         final ConstraintDelaunay.Result mesh = triangulate(merged, rings);
         final Candidate candidate =
                 Candidate.of(mesh, merged, rings, constraints(merged), beforeMerge, ShapeFamily.NONE);
         if (candidate.triangleCount() == 0) {
-            return new Attempt(null, "triangulation returned no triangle");
+            return new Attempt(null, 0.0, "triangulation returned no triangle");
         }
         if (candidate.coverage() < MIN_COVERAGE_RATIO) {
             return new Attempt(
                     null,
+                    0.0,
                     String.format(
                             "triangles cover %.3f of the domain (%.1f of %.1f px^2) with %d unreferenced vertices",
                             candidate.coverage(),
@@ -186,14 +206,21 @@ public final class RegionPlacementPlanner {
                             candidate.ringArea(),
                             candidate.droppedVertices()));
         }
-        final double overlap = PixelCoverage.overlapRatio(
-                candidate.rasterVertices(), candidate.triangles(), raster.width(), raster.height());
-        if (overlap > MAX_TRIANGLE_OVERLAP_RATIO) {
+        final PixelCoverage.Metrics metrics = PixelCoverage.evaluate(
+                candidate.rasterVertices(),
+                candidate.triangles(),
+                raster.domainMask(),
+                raster.width(),
+                raster.height());
+        if (metrics.overlapRatio() > MAX_TRIANGLE_OVERLAP_RATIO) {
             return new Attempt(
                     null,
-                    String.format("%s on %.1f%% of the covered pixels", OVERLAP_REJECTION, PERCENT_SCALE * overlap));
+                    0.0,
+                    String.format(
+                            "%s on %.1f%% of the covered pixels",
+                            OVERLAP_REJECTION, PERCENT_SCALE * metrics.overlapRatio()));
         }
-        return new Attempt(candidate, null);
+        return new Attempt(candidate, metrics.triangleIou(), null);
     }
 
     private static ConstraintDelaunay.Result triangulate(final SiteGraph.Snapshot merged, final List<int[]> rings) {
@@ -328,14 +355,14 @@ public final class RegionPlacementPlanner {
         return constraints;
     }
 
-    private static void checkInterrupted() {
-        if (Thread.currentThread().isInterrupted()) {
-            throw new CancellationException("texture region planning was interrupted");
+    private static void checkCancelled(final BooleanSupplier cancelled) {
+        if (Thread.currentThread().isInterrupted() || (cancelled != null && cancelled.getAsBoolean())) {
+            throw new CancellationException("texture region planning was cancelled");
         }
     }
 
     /** Outcome of one attempt; {@code failure} names the contract breach and is null on success. */
-    private record Attempt(Candidate candidate, String failure) {}
+    private record Attempt(Candidate candidate, double triangleIou, String failure) {}
 
     /**
      * Triangulated attempt with its coverage numbers.
@@ -389,7 +416,10 @@ public final class RegionPlacementPlanner {
         }
 
         RegionPlacementPlan toPlan(
-                final int[] labels, final RegionRaster raster, final RegionPlacementPlan.Fallback fallback) {
+                final int[] labels,
+                final RegionRaster raster,
+                final RegionPlacementPlan.Fallback fallback,
+                final double triangleIou) {
             final List<Point2> vertices = new ArrayList<>(rasterVertices.size());
             for (final Point2 vertex : rasterVertices) {
                 vertices.add(
@@ -404,8 +434,7 @@ public final class RegionPlacementPlanner {
                             labels, raster.width(), raster.height(), raster.originX(), raster.originY()),
                     vertexCountBeforeMerge,
                     vertices.size(),
-                    PixelCoverage.triangleIou(
-                            rasterVertices, triangles, raster.domainMask(), raster.width(), raster.height()),
+                    triangleIou,
                     shapeFamily,
                     fallback);
         }
