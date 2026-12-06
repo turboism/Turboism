@@ -13,8 +13,21 @@ public record RegionPlacementParams(
         int level,
         Double bleedMargin,
         Double maxSpacing,
+        Double interiorSpacing,
         Double simplifyTolerance,
         Double minSpacing) {
+
+    /** Legacy 7-argument constructor that ties interior spacing to boundary spacing. */
+    public RegionPlacementParams(
+            final Double minRegionRatio,
+            final Double contrast,
+            final int level,
+            final Double bleedMargin,
+            final Double maxSpacing,
+            final Double simplifyTolerance,
+            final Double minSpacing) {
+        this(minRegionRatio, contrast, level, bleedMargin, maxSpacing, null, simplifyTolerance, minSpacing);
+    }
 
     /** Fraction of the solid area below which a region merges into its closest neighbour. */
     public static final double DEFAULT_MIN_REGION_RATIO = 0.006;
@@ -71,22 +84,22 @@ public record RegionPlacementParams(
     static final double AUTO_MIN_REGION_CEILING = 0.015;
 
     /**
-     * Sparse preset: coarse mesh with automatic silhouette scaling.
+     * Sparse preset: coarse mesh with explicit native-like bleed and automatic silhouette scaling.
      */
     public static final RegionPlacementParams SPARSE =
-            new RegionPlacementParams(0.008, null, 1, null, null, null, null);
+            new RegionPlacementParams(0.008, null, 1, DEFAULT_BLEED_MARGIN_PX, null, null, null, null);
 
     /**
      * Detailed preset: preserves fine texture divisions and dense curvature sampling.
      */
     public static final RegionPlacementParams DETAILED =
-            new RegionPlacementParams(0.003, null, 3, null, 24.0, 1.0, 3.5);
+            new RegionPlacementParams(0.003, null, 3, DEFAULT_BLEED_MARGIN_PX, 24.0, 28.0, 1.0, 3.5);
 
     /**
      * Hard-surface preset: clean geometric outline with moderate region separation.
      */
     public static final RegionPlacementParams HARD_SURFACE =
-            new RegionPlacementParams(0.010, 6.5, 2, 5.0, 30.0, 1.0, 3.5);
+            new RegionPlacementParams(0.010, 6.5, 2, 5.0, 30.0, 44.0, 1.0, 3.5);
 
     /**
      * Rejects values the planner cannot honour.
@@ -101,6 +114,7 @@ public record RegionPlacementParams(
         }
         requireNonNegative("bleedMargin", bleedMargin);
         requirePositive("maxSpacing", maxSpacing);
+        requirePositive("interiorSpacing", interiorSpacing);
         requirePositive("simplifyTolerance", simplifyTolerance);
         requirePositive("minSpacing", minSpacing);
     }
@@ -124,12 +138,15 @@ public record RegionPlacementParams(
         final double resolvedBleed = bleedMargin == null
                 ? Math.max(AUTO_BLEED_FLOOR_PX, Math.min(AUTO_BLEED_CEILING_PX, AUTO_BLEED_SPAN_RATIO * silhouetteSpan))
                 : bleedMargin;
+        final double resolvedMaxSpacing = maxSpacing == null ? AUTO_SPACING_SPAN_RATIO * silhouetteSpan : maxSpacing;
+        final double resolvedInteriorSpacing = interiorSpacing == null ? resolvedMaxSpacing : interiorSpacing;
         return new Resolved(
                 resolvedMinRatio,
                 contrast == null ? DEFAULT_CONTRAST : contrast,
                 level,
                 resolvedBleed,
-                maxSpacing == null ? AUTO_SPACING_SPAN_RATIO * silhouetteSpan : maxSpacing,
+                resolvedMaxSpacing,
+                resolvedInteriorSpacing,
                 simplifyTolerance == null
                         ? Math.max(AUTO_TOLERANCE_FLOOR_PX, AUTO_TOLERANCE_SPAN_RATIO * silhouetteSpan)
                         : simplifyTolerance,
@@ -145,6 +162,7 @@ public record RegionPlacementParams(
             int level,
             double bleedMargin,
             double maxSpacing,
+            double interiorSpacing,
             double simplifyTolerance,
             double minSpacing) {}
 

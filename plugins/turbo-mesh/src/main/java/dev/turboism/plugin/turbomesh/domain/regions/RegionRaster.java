@@ -142,10 +142,11 @@ final class RegionRaster {
         final float[] rgb = filledColour(croppedPixels, cropWidth, cropHeight);
         final float[] lab = new float[rgb.length];
         for (int i = 0; i < solidMask.length; i++) {
-            final float[] value = MeshFeatureAnalyzer.srgbToLab(rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2]);
-            lab[3 * i] = value[0];
-            lab[3 * i + 1] = value[1];
-            lab[3 * i + 2] = value[2];
+            final int base = 3 * i;
+            final int r8 = Math.round(rgb[base] * 255f);
+            final int g8 = Math.round(rgb[base + 1] * 255f);
+            final int b8 = Math.round(rgb[base + 2] * 255f);
+            MeshFeatureAnalyzer.srgb8ToLab(r8, g8, b8, lab, base);
         }
         return new RegionRaster(
                 cropWidth,

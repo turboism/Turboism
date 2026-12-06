@@ -339,18 +339,45 @@ public final class MeshFeatureAnalyzer {
         return (channel[y1 * w + x1] - channel[y0 * w + x0]) * 0.5f;
     }
 
-    /** sRGB (linearized) to CIELAB, D65 reference white; L in [0, 100], a/b in roughly [-128, 128]. */
+    private static final int SRGB_CHANNEL_LEVELS = 256;
+    private static final double[] SRGB_LINEAR_LUT = buildSrgbLinearLut();
+
+    private static double[] buildSrgbLinearLut() {
+        final double[] lut = new double[SRGB_CHANNEL_LEVELS];
+        for (int i = 0; i < SRGB_CHANNEL_LEVELS; i++) {
+            lut[i] = linearize(i / 255.0f);
+        }
+        return lut;
+    }
+
+    /** Converts normalized sRGB channels to D65 CIELAB in a new array. */
     public static float[] srgbToLab(final float r, final float g, final float b) {
-        final double lr = linearize(r);
-        final double lg = linearize(g);
-        final double lb = linearize(b);
-        double x = (0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb) / 0.95047;
-        double y = 0.2126729 * lr + 0.7151522 * lg + 0.0721750 * lb;
-        double z = (0.0193339 * lr + 0.1191920 * lg + 0.9503041 * lb) / 1.08883;
+        final float[] out = new float[3];
+        srgbToLab(r, g, b, out, 0);
+        return out;
+    }
+
+    /** Writes D65 CIELAB coordinates for normalized sRGB channels without allocating. */
+    public static void srgbToLab(final float r, final float g, final float b, final float[] out, final int offset) {
+        linearRgbToLab(linearize(r), linearize(g), linearize(b), out, offset);
+    }
+
+    /** Writes D65 CIELAB coordinates for 8-bit sRGB channels using the precomputed LUT. */
+    public static void srgb8ToLab(final int r8, final int g8, final int b8, final float[] out, final int offset) {
+        linearRgbToLab(SRGB_LINEAR_LUT[r8 & 0xFF], SRGB_LINEAR_LUT[g8 & 0xFF], SRGB_LINEAR_LUT[b8 & 0xFF], out, offset);
+    }
+
+    private static void linearRgbToLab(
+            final double lr, final double lg, final double lb, final float[] out, final int offset) {
+        final double x = (0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb) / 0.95047;
+        final double y = 0.2126729 * lr + 0.7151522 * lg + 0.0721750 * lb;
+        final double z = (0.0193339 * lr + 0.1191920 * lg + 0.9503041 * lb) / 1.08883;
         final double fx = fLab(x);
         final double fy = fLab(y);
         final double fz = fLab(z);
-        return new float[] {(float) (116.0 * fy - 16.0), (float) (500.0 * (fx - fy)), (float) (200.0 * (fy - fz))};
+        out[offset] = (float) (116.0 * fy - 16.0);
+        out[offset + 1] = (float) (500.0 * (fx - fy));
+        out[offset + 2] = (float) (200.0 * (fy - fz));
     }
 
     private static double linearize(final double c) {

@@ -72,11 +72,18 @@ class TurboMeshAlgorithmTest {
                         "autoBleedMargin",
                         "maxSpacing",
                         "autoMaxSpacing",
+                        "interiorSpacing",
+                        "autoInteriorSpacing",
                         "simplifyTolerance",
                         "autoSimplifyTolerance",
                         "minSpacing",
                         "autoMinSpacing"),
                 parameterIds(algorithm));
+        assertEquals("bleedMargin", algorithm.parameters().get(0).id(), "bleed margin leads the native-style knobs");
+        assertEquals(
+                "false",
+                algorithm.parameters().get(1).canonicalDefaultValue(),
+                "manual bleed margin stays enabled by default");
         assertPresetValuesAreCanonical(algorithm);
         assertEquals(
                 List.of(
@@ -95,14 +102,16 @@ class TurboMeshAlgorithmTest {
         final AlgorithmPreset hardSurface = presets.get("turbo-mesh.algorithm.region.preset.hard-surface");
         assertEquals("false", hardSurface.values().get("autoMaxSpacing"));
         assertEquals("30", hardSurface.values().get("maxSpacing"));
+        assertEquals("false", hardSurface.values().get("autoInteriorSpacing"));
+        assertEquals("44", hardSurface.values().get("interiorSpacing"));
         assertEquals("false", hardSurface.values().get("autoBleedMargin"));
         assertEquals("5", hardSurface.values().get("bleedMargin"));
 
         final AlgorithmPreset sparse = presets.get("turbo-mesh.algorithm.region.preset.sparse");
         assertEquals("true", sparse.values().get("autoMaxSpacing"));
         assertFalse(sparse.values().containsKey("maxSpacing"), "an automatic value carries no number");
-        assertEquals("true", sparse.values().get("autoBleedMargin"));
-        assertFalse(sparse.values().containsKey("bleedMargin"), "an automatic value carries no number");
+        assertEquals("false", sparse.values().get("autoBleedMargin"));
+        assertEquals("6", sparse.values().get("bleedMargin"));
     }
 
     @Test
@@ -111,7 +120,14 @@ class TurboMeshAlgorithmTest {
 
         assertEquals(AdaptiveAlgorithm.ID, algorithm.id());
         assertEquals(
-                Set.of("density", "maxBoundarySpacing", "interiorSpacing", "minSpacing", "bleedMargin", "maxPoints"),
+                Set.of(
+                        "density",
+                        "bleedMargin",
+                        "maxBoundarySpacing",
+                        "interiorSpacing",
+                        "sagitta",
+                        "minSpacing",
+                        "maxPoints"),
                 parameterIds(algorithm));
         assertPresetValuesAreCanonical(algorithm);
         assertEquals(4, algorithm.presets().size(), "one preset per density");
@@ -233,6 +249,46 @@ class TurboMeshAlgorithmTest {
         assertTrue(
                 bleedWidth > plainWidth,
                 "bleed mesh horizontal span (" + bleedWidth + ") must exceed zero-bleed span (" + plainWidth + ")");
+    }
+
+    @Test
+    void regionAlgorithmHonorsIndependentInteriorSpacing() throws IOException, AutoMeshComputeException {
+        final TexturePixels texture = sampleTexture();
+        final AutoMeshAlgorithm algorithm = RegionAlgorithm.create(LOCALIZATION);
+        final AutoMeshResult denseInterior = algorithm
+                .compute()
+                .compute(
+                        request(
+                                Optional.of(texture),
+                                Map.of(
+                                        "autoMaxSpacing", "false",
+                                        "maxSpacing", "40",
+                                        "autoInteriorSpacing", "false",
+                                        "interiorSpacing", "16")),
+                        activeToken());
+        final AutoMeshResult sparseInterior = algorithm
+                .compute()
+                .compute(
+                        request(
+                                Optional.of(texture),
+                                Map.of(
+                                        "autoMaxSpacing", "false",
+                                        "maxSpacing", "40",
+                                        "autoInteriorSpacing", "false",
+                                        "interiorSpacing", "96")),
+                        activeToken());
+        final int denseVertices = assertInstanceOf(AutoMeshResult.Success.class, denseInterior)
+                .geometry()
+                .positions()
+                .size();
+        final int sparseVertices = assertInstanceOf(AutoMeshResult.Success.class, sparseInterior)
+                .geometry()
+                .positions()
+                .size();
+        assertTrue(
+                denseVertices > sparseVertices,
+                "tighter interior spacing (" + denseVertices + ") must place more vertices than sparse ("
+                        + sparseVertices + ")");
     }
 
     private static double uvSpanX(final List<Point2> uvs) {

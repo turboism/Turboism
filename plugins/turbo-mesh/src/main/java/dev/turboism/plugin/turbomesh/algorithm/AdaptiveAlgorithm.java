@@ -48,6 +48,7 @@ public final class AdaptiveAlgorithm {
     static final String PARAMETER_MAX_BOUNDARY_SPACING = "maxBoundarySpacing";
     static final String PARAMETER_INTERIOR_SPACING = "interiorSpacing";
     static final String PARAMETER_MIN_SPACING = "minSpacing";
+    static final String PARAMETER_SAGITTA = "sagitta";
     static final String PARAMETER_BLEED_MARGIN = "bleedMargin";
     static final String PARAMETER_MAX_POINTS = "maxPoints";
 
@@ -68,6 +69,11 @@ public final class AdaptiveAlgorithm {
     private static final double MIN_SPACING_STEP = 0.001;
     private static final int MIN_SPACING_DECIMALS = 3;
     private static final double DEFAULT_MIN_SPACING = 0.005;
+    private static final double SAGITTA_MIN = 0.0005;
+    private static final double SAGITTA_MAX = 0.05;
+    private static final double SAGITTA_STEP = 0.0005;
+    private static final int SAGITTA_DECIMALS = 4;
+    private static final double DEFAULT_SAGITTA = 0.0025;
     private static final double BLEED_MARGIN_MIN = 0.0;
     private static final double BLEED_MARGIN_MAX = 64.0;
     private static final double BLEED_MARGIN_STEP = 0.5;
@@ -159,6 +165,15 @@ public final class AdaptiveAlgorithm {
                         options,
                         DensityPreset.AUTO_BLEND.name()),
                 new AlgorithmParameterDescriptor.DoubleParameter(
+                        PARAMETER_BLEED_MARGIN,
+                        localization.text(labelKey(PARAMETER_BLEED_MARGIN)),
+                        localization.text(descriptionKey(PARAMETER_BLEED_MARGIN)),
+                        BLEED_MARGIN_MIN,
+                        BLEED_MARGIN_MAX,
+                        BLEED_MARGIN_STEP,
+                        BLEED_MARGIN_DECIMALS,
+                        DEFAULT_BLEED_MARGIN),
+                new AlgorithmParameterDescriptor.DoubleParameter(
                         PARAMETER_MAX_BOUNDARY_SPACING,
                         localization.text(labelKey(PARAMETER_MAX_BOUNDARY_SPACING)),
                         localization.text(descriptionKey(PARAMETER_MAX_BOUNDARY_SPACING)),
@@ -177,6 +192,15 @@ public final class AdaptiveAlgorithm {
                         INTERIOR_SPACING_DECIMALS,
                         DEFAULT_INTERIOR_SPACING),
                 new AlgorithmParameterDescriptor.DoubleParameter(
+                        PARAMETER_SAGITTA,
+                        localization.text(labelKey(PARAMETER_SAGITTA)),
+                        localization.text(descriptionKey(PARAMETER_SAGITTA)),
+                        SAGITTA_MIN,
+                        SAGITTA_MAX,
+                        SAGITTA_STEP,
+                        SAGITTA_DECIMALS,
+                        DEFAULT_SAGITTA),
+                new AlgorithmParameterDescriptor.DoubleParameter(
                         PARAMETER_MIN_SPACING,
                         localization.text(labelKey(PARAMETER_MIN_SPACING)),
                         localization.text(descriptionKey(PARAMETER_MIN_SPACING)),
@@ -185,15 +209,6 @@ public final class AdaptiveAlgorithm {
                         MIN_SPACING_STEP,
                         MIN_SPACING_DECIMALS,
                         DEFAULT_MIN_SPACING),
-                new AlgorithmParameterDescriptor.DoubleParameter(
-                        PARAMETER_BLEED_MARGIN,
-                        localization.text(labelKey(PARAMETER_BLEED_MARGIN)),
-                        localization.text(descriptionKey(PARAMETER_BLEED_MARGIN)),
-                        BLEED_MARGIN_MIN,
-                        BLEED_MARGIN_MAX,
-                        BLEED_MARGIN_STEP,
-                        BLEED_MARGIN_DECIMALS,
-                        DEFAULT_BLEED_MARGIN),
                 new AlgorithmParameterDescriptor.IntParameter(
                         PARAMETER_MAX_POINTS,
                         localization.text(labelKey(PARAMETER_MAX_POINTS)),
@@ -261,10 +276,11 @@ public final class AdaptiveAlgorithm {
 
     private static PlacementSettings toSettings(final AlgorithmParameters values) {
         return PlacementSettings.defaults()
-                .withDensityAndBleed(
+                .withNativeParams(
                         values.decimal(PARAMETER_MAX_BOUNDARY_SPACING),
                         values.decimal(PARAMETER_INTERIOR_SPACING),
                         values.decimal(PARAMETER_MIN_SPACING),
+                        values.decimal(PARAMETER_SAGITTA),
                         values.integer(PARAMETER_MAX_POINTS),
                         values.decimal(PARAMETER_BLEED_MARGIN));
     }

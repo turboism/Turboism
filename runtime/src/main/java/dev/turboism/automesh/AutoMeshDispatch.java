@@ -16,6 +16,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Routes one native Auto Mesh Generate confirmation to the Editor's generator or to a registered
@@ -80,6 +81,7 @@ public final class AutoMeshDispatch<T extends AutoMeshTarget> {
     private final AutoMeshEditableWrite<T> editableWrite;
     private final AutoMeshUndoGroupProbe undoGroup;
     private final Executor uiThread;
+    private final AtomicReference<RuntimeRun<T>> activeRun = new AtomicReference<>();
 
     /**
      * Creates the dispatcher.
@@ -127,51 +129,41 @@ public final class AutoMeshDispatch<T extends AutoMeshTarget> {
         if (algorithm == null || algorithm.isNative()) {
             return new DispatchOutcome.Refused(REASON_ALGORITHM_UNAVAILABLE, MESSAGE_ALGORITHM_UNAVAILABLE);
         }
-        final List<AutoMeshRequest> requests;
+        final List<AutoMeshRequestBuilder.CheckedRequest> checked;
         try {
-            requests = buildRequests(selection, algorithm, targets);
+            checked = buildRequests(selection, algorithm, targets);
         } catch (RuntimeException unreadable) {
             FatalErrors.rethrowIfFatal(unreadable);
             return new DispatchOutcome.Refused(REASON_TARGET_UNREADABLE, MESSAGE_TARGET_UNREADABLE);
         }
-        final DispatchOutcome unreadableKeyforms = refuseUnreadableKeyforms(requests, targets);
+        final DispatchOutcome unreadableKeyforms = refuseUnreadableKeyforms(checked);
         if (unreadableKeyforms != null) {
             return unreadableKeyforms;
         }
-        return start(algorithm, requests, targets);
+        final List<AutoMeshRequest> requests = new ArrayList<>(checked.size());
+        for (final AutoMeshRequestBuilder.CheckedRequest entry : checked) {
+            requests.add(entry.request());
+        }
+        return start(algorithm, List.copyOf(requests), targets);
     }
 
-    private List<AutoMeshRequest> buildRequests(
+    private List<AutoMeshRequestBuilder.CheckedRequest> buildRequests(
             final AutoMeshSelectionState selection, final AutoMeshAlgorithm algorithm, final List<T> targets) {
         final Map<String, String> parameterValues = selection.parameterValues(algorithm);
-        final List<AutoMeshRequest> requests = new ArrayList<>(targets.size());
+        final List<AutoMeshRequestBuilder.CheckedRequest> requests = new ArrayList<>(targets.size());
         for (final T target : targets) {
-            requests.add(requestBuilder.build(target.drawable(), parameterValues));
+            requests.add(requestBuilder.buildChecked(target.drawable(), parameterValues));
         }
         return List.copyOf(requests);
     }
 
-    /**
-     * Refuses a keyformed target whose stored forms the host cannot read.
-     *
-     * <p>The Editor derives every stored form from the editable mesh after the topology change, so
-     * the run only starts when the host can expose those forms at all. A host without that read
-     * hides whether the topology write kept them, and the run would report a success the user
-     * cannot verify.</p>
-     */
-    private static DispatchOutcome refuseUnreadableKeyforms(
-            final List<AutoMeshRequest> requests, final List<? extends AutoMeshTarget> targets) {
-        for (int index = 0; index < requests.size(); index++) {
-            final AutoMeshRequest request = requests.get(index);
-            if (request.keyformCount() <= SINGLE_KEYFORM_COUNT) {
-                continue;
-            }
-            try {
-                targets.get(index).drawable().authoringSnapshot();
-            } catch (RuntimeException unavailable) {
-                FatalErrors.rethrowIfFatal(unavailable);
+    /** Refuses any keyformed target whose stored forms were unreadable during request construction. */
+    private static DispatchOutcome refuseUnreadableKeyforms(final List<AutoMeshRequestBuilder.CheckedRequest> checked) {
+        for (final AutoMeshRequestBuilder.CheckedRequest entry : checked) {
+            if (entry.request().keyformCount() > SINGLE_KEYFORM_COUNT && !entry.keyformsReadable()) {
                 return new DispatchOutcome.Refused(
-                        REASON_KEYFORM_UNREADABLE, MESSAGE_KEYFORM_UNREADABLE + request.targetId() + MESSAGE_SUFFIX);
+                        REASON_KEYFORM_UNREADABLE,
+                        MESSAGE_KEYFORM_UNREADABLE + entry.request().targetId() + MESSAGE_SUFFIX);
             }
         }
         return null;
@@ -181,6 +173,10 @@ public final class AutoMeshDispatch<T extends AutoMeshTarget> {
             final AutoMeshAlgorithm algorithm, final List<AutoMeshRequest> requests, final List<T> targets) {
         final AutoMeshExecutor.Handle handle = executor.submit(algorithm, requests);
         final RuntimeRun<T> run = new RuntimeRun<>(handle, targets, requests);
+        final RuntimeRun<T> previous = activeRun.getAndSet(run);
+        if (previous != null) {
+            previous.cancel();
+        }
         handle.completion().whenComplete((results, failure) -> postToUiThread(run, results, failure));
         return new DispatchOutcome.Started(run);
     }
@@ -195,6 +191,7 @@ public final class AutoMeshDispatch<T extends AutoMeshTarget> {
     }
 
     private void settle(final RuntimeRun<T> run, final List<AutoMeshResult> results, final Throwable failure) {
+        activeRun.compareAndSet(run, null);
         if (run.cancelled()) {
             run.settle(cancelled());
             return;

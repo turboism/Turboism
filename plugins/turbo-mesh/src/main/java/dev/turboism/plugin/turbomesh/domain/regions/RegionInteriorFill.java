@@ -68,10 +68,23 @@ final class RegionInteriorFill {
             final PolygonShape domain,
             final double maxSpacing,
             final double minSpacing) {
+        fill(graph, labels, width, height, domain, maxSpacing, maxSpacing, minSpacing);
+    }
+
+    /** Adds interior sites using an explicit interior pitch decoupled from boundary spacing. */
+    static void fill(
+            final SiteGraph graph,
+            final int[] labels,
+            final int width,
+            final int height,
+            final PolygonShape domain,
+            final double maxSpacing,
+            final double interiorSpacing,
+            final double minSpacing) {
         final BoundaryDistanceField field = BoundaryDistanceField.of(graph.snapshot(), width, height);
         final boolean[] material = domain.rasterize(width, height);
-        final double minRadius = Math.max(minSpacing, MIN_RADIUS_RATIO * maxSpacing);
-        final double maxRadius = MAX_RADIUS_RATIO * maxSpacing;
+        final double minRadius = Math.max(minSpacing, MIN_RADIUS_RATIO * interiorSpacing);
+        final double maxRadius = MAX_RADIUS_RATIO * interiorSpacing;
         final double layerHeight = Math.max(1.0, LAYER_HEIGHT_RATIO * minSpacing);
         final int layerCount = (int) Math.floor(field.peak() / layerHeight) + 1;
         final int[] offsets = new int[layerCount + 1];
@@ -99,7 +112,7 @@ final class RegionInteriorFill {
                 }
             }
         }
-        final Sampling sampling = new Sampling(graph, field, width, minRadius, maxRadius, maxSpacing, minSpacing);
+        final Sampling sampling = new Sampling(graph, field, width, minRadius, maxRadius, interiorSpacing, minSpacing);
         final Random shuffle = new Random(SHUFFLE_SEED);
         for (int layer = layerCount - 1; layer >= 0; layer--) {
             shuffleRegion(order, offsets[layer], offsets[layer + 1], shuffle);

@@ -151,6 +151,43 @@ class AutoMeshDispatchTest {
     }
 
     @Test
+    void newerDispatchCancelsInFlightRunAndCommitsOnlyLatestLayout() throws Exception {
+        final CountDownLatch firstStarted = new CountDownLatch(1);
+        final CountDownLatch releaseFirst = new CountDownLatch(1);
+        final AtomicInteger invocation = new AtomicInteger();
+        select(algorithm((request, cancellation) -> {
+            final int call = invocation.incrementAndGet();
+            if (call == 1) {
+                firstStarted.countDown();
+                try {
+                    releaseFirst.await(AWAIT_SECONDS, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return new AutoMeshResult.Success(triangle().withVertexPosition(0, 1.0f, 0.0f), "first");
+            }
+            return new AutoMeshResult.Success(triangle().withVertexPosition(0, 9.0f, 0.0f), "second");
+        }));
+        final AutoMeshDispatch<AutoMeshResolvedTarget> dispatcher = dispatch();
+        final StubDrawable target = new StubDrawable("ArtMesh1");
+
+        final DispatchOutcome firstOutcome = dispatcher.dispatch(selection, targetsOf(target));
+        assertTrue(firstStarted.await(AWAIT_SECONDS, TimeUnit.SECONDS));
+        final DispatchOutcome secondOutcome = dispatcher.dispatch(selection, targetsOf(target));
+        releaseFirst.countDown();
+
+        final DispatchResult firstResult = await(firstOutcome);
+        final DispatchResult secondResult = await(secondOutcome);
+
+        assertEquals(DispatchResult.Status.CANCELLED, firstResult.status());
+        assertEquals(DispatchResult.Status.APPLIED, secondResult.status());
+        assertEquals(1, write.calls(), "only the superseding run should commit");
+        assertEquals(
+                new Point2(9.0f, 0.0f),
+                write.writes().get(0).layouts().get(0).geometry().positions().get(0));
+    }
+
+    @Test
     void rejectedResultWritesNothingForAnyTarget() throws Exception {
         select(algorithm(
                 (request, cancellation) -> new AutoMeshResult.Rejected("no-fit", "The texture has no free area.")));

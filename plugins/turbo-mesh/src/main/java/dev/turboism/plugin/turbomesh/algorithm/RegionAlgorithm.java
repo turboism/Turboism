@@ -68,6 +68,8 @@ public final class RegionAlgorithm {
     static final String PARAMETER_AUTO_BLEED_MARGIN = "autoBleedMargin";
     static final String PARAMETER_MAX_SPACING = "maxSpacing";
     static final String PARAMETER_AUTO_MAX_SPACING = "autoMaxSpacing";
+    static final String PARAMETER_INTERIOR_SPACING = "interiorSpacing";
+    static final String PARAMETER_AUTO_INTERIOR_SPACING = "autoInteriorSpacing";
     static final String PARAMETER_SIMPLIFY_TOLERANCE = "simplifyTolerance";
     static final String PARAMETER_AUTO_SIMPLIFY_TOLERANCE = "autoSimplifyTolerance";
     static final String PARAMETER_MIN_SPACING = "minSpacing";
@@ -95,6 +97,7 @@ public final class RegionAlgorithm {
     private static final double SPACING_STEP = 0.5;
     private static final int SPACING_DECIMALS = 1;
     private static final double SPACING_DEFAULT = 40.0;
+    private static final double INTERIOR_SPACING_DEFAULT = 48.0;
     private static final double TOLERANCE_MIN = 0.1;
     private static final double TOLERANCE_MAX = 20.0;
     private static final double TOLERANCE_STEP = 0.05;
@@ -145,42 +148,6 @@ public final class RegionAlgorithm {
     private static List<AlgorithmParameterDescriptor> parameters(final PluginLocalization localization) {
         return List.of(
                 new AlgorithmParameterDescriptor.DoubleParameter(
-                        PARAMETER_MIN_REGION_RATIO,
-                        localization.text(labelKey(PARAMETER_MIN_REGION_RATIO)),
-                        localization.text(descriptionKey(PARAMETER_MIN_REGION_RATIO)),
-                        MIN_REGION_RATIO_MIN,
-                        MIN_REGION_RATIO_MAX,
-                        MIN_REGION_RATIO_STEP,
-                        MIN_REGION_RATIO_DECIMALS,
-                        RegionPlacementParams.DEFAULT_MIN_REGION_RATIO),
-                new AlgorithmParameterDescriptor.BoolParameter(
-                        PARAMETER_AUTO_MIN_REGION_RATIO,
-                        localization.text(labelKey(PARAMETER_AUTO_MIN_REGION_RATIO)),
-                        localization.text(descriptionKey(PARAMETER_AUTO_MIN_REGION_RATIO)),
-                        true),
-                new AlgorithmParameterDescriptor.DoubleParameter(
-                        PARAMETER_CONTRAST,
-                        localization.text(labelKey(PARAMETER_CONTRAST)),
-                        localization.text(descriptionKey(PARAMETER_CONTRAST)),
-                        CONTRAST_MIN,
-                        CONTRAST_MAX,
-                        CONTRAST_STEP,
-                        CONTRAST_DECIMALS,
-                        RegionPlacementParams.DEFAULT_CONTRAST),
-                new AlgorithmParameterDescriptor.BoolParameter(
-                        PARAMETER_AUTO_CONTRAST,
-                        localization.text(labelKey(PARAMETER_AUTO_CONTRAST)),
-                        localization.text(descriptionKey(PARAMETER_AUTO_CONTRAST)),
-                        true),
-                new AlgorithmParameterDescriptor.IntParameter(
-                        PARAMETER_LEVEL,
-                        localization.text(labelKey(PARAMETER_LEVEL)),
-                        localization.text(descriptionKey(PARAMETER_LEVEL)),
-                        LEVEL_MIN,
-                        LEVEL_MAX,
-                        UNIT_STEP,
-                        RegionPlacementParams.DEFAULT_LEVEL),
-                new AlgorithmParameterDescriptor.DoubleParameter(
                         PARAMETER_BLEED_MARGIN,
                         localization.text(labelKey(PARAMETER_BLEED_MARGIN)),
                         localization.text(descriptionKey(PARAMETER_BLEED_MARGIN)),
@@ -193,7 +160,7 @@ public final class RegionAlgorithm {
                         PARAMETER_AUTO_BLEED_MARGIN,
                         localization.text(labelKey(PARAMETER_AUTO_BLEED_MARGIN)),
                         localization.text(descriptionKey(PARAMETER_AUTO_BLEED_MARGIN)),
-                        true),
+                        false),
                 new AlgorithmParameterDescriptor.DoubleParameter(
                         PARAMETER_MAX_SPACING,
                         localization.text(labelKey(PARAMETER_MAX_SPACING)),
@@ -207,6 +174,20 @@ public final class RegionAlgorithm {
                         PARAMETER_AUTO_MAX_SPACING,
                         localization.text(labelKey(PARAMETER_AUTO_MAX_SPACING)),
                         localization.text(descriptionKey(PARAMETER_AUTO_MAX_SPACING)),
+                        true),
+                new AlgorithmParameterDescriptor.DoubleParameter(
+                        PARAMETER_INTERIOR_SPACING,
+                        localization.text(labelKey(PARAMETER_INTERIOR_SPACING)),
+                        localization.text(descriptionKey(PARAMETER_INTERIOR_SPACING)),
+                        SPACING_MIN,
+                        SPACING_MAX,
+                        SPACING_STEP,
+                        SPACING_DECIMALS,
+                        INTERIOR_SPACING_DEFAULT),
+                new AlgorithmParameterDescriptor.BoolParameter(
+                        PARAMETER_AUTO_INTERIOR_SPACING,
+                        localization.text(labelKey(PARAMETER_AUTO_INTERIOR_SPACING)),
+                        localization.text(descriptionKey(PARAMETER_AUTO_INTERIOR_SPACING)),
                         true),
                 new AlgorithmParameterDescriptor.DoubleParameter(
                         PARAMETER_SIMPLIFY_TOLERANCE,
@@ -235,6 +216,42 @@ public final class RegionAlgorithm {
                         PARAMETER_AUTO_MIN_SPACING,
                         localization.text(labelKey(PARAMETER_AUTO_MIN_SPACING)),
                         localization.text(descriptionKey(PARAMETER_AUTO_MIN_SPACING)),
+                        true),
+                new AlgorithmParameterDescriptor.IntParameter(
+                        PARAMETER_LEVEL,
+                        localization.text(labelKey(PARAMETER_LEVEL)),
+                        localization.text(descriptionKey(PARAMETER_LEVEL)),
+                        LEVEL_MIN,
+                        LEVEL_MAX,
+                        UNIT_STEP,
+                        RegionPlacementParams.DEFAULT_LEVEL),
+                new AlgorithmParameterDescriptor.DoubleParameter(
+                        PARAMETER_CONTRAST,
+                        localization.text(labelKey(PARAMETER_CONTRAST)),
+                        localization.text(descriptionKey(PARAMETER_CONTRAST)),
+                        CONTRAST_MIN,
+                        CONTRAST_MAX,
+                        CONTRAST_STEP,
+                        CONTRAST_DECIMALS,
+                        RegionPlacementParams.DEFAULT_CONTRAST),
+                new AlgorithmParameterDescriptor.BoolParameter(
+                        PARAMETER_AUTO_CONTRAST,
+                        localization.text(labelKey(PARAMETER_AUTO_CONTRAST)),
+                        localization.text(descriptionKey(PARAMETER_AUTO_CONTRAST)),
+                        true),
+                new AlgorithmParameterDescriptor.DoubleParameter(
+                        PARAMETER_MIN_REGION_RATIO,
+                        localization.text(labelKey(PARAMETER_MIN_REGION_RATIO)),
+                        localization.text(descriptionKey(PARAMETER_MIN_REGION_RATIO)),
+                        MIN_REGION_RATIO_MIN,
+                        MIN_REGION_RATIO_MAX,
+                        MIN_REGION_RATIO_STEP,
+                        MIN_REGION_RATIO_DECIMALS,
+                        RegionPlacementParams.DEFAULT_MIN_REGION_RATIO),
+                new AlgorithmParameterDescriptor.BoolParameter(
+                        PARAMETER_AUTO_MIN_REGION_RATIO,
+                        localization.text(labelKey(PARAMETER_AUTO_MIN_REGION_RATIO)),
+                        localization.text(descriptionKey(PARAMETER_AUTO_MIN_REGION_RATIO)),
                         true));
     }
 
@@ -259,6 +276,7 @@ public final class RegionAlgorithm {
         values.put(PARAMETER_LEVEL, Integer.toString(params.level()));
         putOptional(values, PARAMETER_BLEED_MARGIN, PARAMETER_AUTO_BLEED_MARGIN, params.bleedMargin());
         putOptional(values, PARAMETER_MAX_SPACING, PARAMETER_AUTO_MAX_SPACING, params.maxSpacing());
+        putOptional(values, PARAMETER_INTERIOR_SPACING, PARAMETER_AUTO_INTERIOR_SPACING, params.interiorSpacing());
         putOptional(
                 values, PARAMETER_SIMPLIFY_TOLERANCE, PARAMETER_AUTO_SIMPLIFY_TOLERANCE, params.simplifyTolerance());
         putOptional(values, PARAMETER_MIN_SPACING, PARAMETER_AUTO_MIN_SPACING, params.minSpacing());
@@ -280,6 +298,7 @@ public final class RegionAlgorithm {
                 values.integer(PARAMETER_LEVEL),
                 optional(values, PARAMETER_BLEED_MARGIN, PARAMETER_AUTO_BLEED_MARGIN),
                 optional(values, PARAMETER_MAX_SPACING, PARAMETER_AUTO_MAX_SPACING),
+                optional(values, PARAMETER_INTERIOR_SPACING, PARAMETER_AUTO_INTERIOR_SPACING),
                 optional(values, PARAMETER_SIMPLIFY_TOLERANCE, PARAMETER_AUTO_SIMPLIFY_TOLERANCE),
                 optional(values, PARAMETER_MIN_SPACING, PARAMETER_AUTO_MIN_SPACING));
     }
@@ -311,8 +330,12 @@ public final class RegionAlgorithm {
             try {
                 final RegionPlacementParams params =
                         toParams(AlgorithmParameters.of(parameters, request.parameterValues()));
-                final RegionPlacementPlan plan =
-                        RegionPlacementPlanner.plan(texture.argb(), texture.width(), texture.height(), params);
+                final RegionPlacementPlan plan = RegionPlacementPlanner.plan(
+                        texture.argb(),
+                        texture.width(),
+                        texture.height(),
+                        params,
+                        cancellation::isCancellationRequested);
                 if (cancellation.isCancellationRequested()) {
                     return AutoMeshResult.Cancelled.INSTANCE;
                 }

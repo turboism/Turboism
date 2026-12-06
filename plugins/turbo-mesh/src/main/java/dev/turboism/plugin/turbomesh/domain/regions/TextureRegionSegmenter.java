@@ -133,9 +133,47 @@ final class TextureRegionSegmenter {
         final int width = raster.width();
         final int height = raster.height();
         final int solidCount = raster.solidCount();
+        final float[] lab = raster.lab();
+        final float[] salience = salience(lab, width, height);
+        final int[] fine = segmentFine(raster, lab, salience, solidCount, minRegionRatio, contrast);
+        final int[] medium = merge(fine, lab, salience, width, height, contrast, 0);
+        final int[] coarse = merge(medium, lab, salience, width, height, contrast * COARSE_THRESHOLD_SCALE, 0);
+        return new Levels(coarse, medium, fine);
+    }
+
+    /** Segments only up to the requested hierarchy level to avoid redundant coarse merges. */
+    static int[] segmentLevel(
+            final RegionRaster raster, final double minRegionRatio, final double contrast, final int targetLevel) {
+        if (targetLevel < 1 || targetLevel > RegionPlacementParams.LEVEL_COUNT) {
+            throw new IllegalArgumentException("level must be within 1..3 but was " + targetLevel);
+        }
+        final int width = raster.width();
+        final int height = raster.height();
+        final int solidCount = raster.solidCount();
+        final float[] lab = raster.lab();
+        final float[] salience = salience(lab, width, height);
+        final int[] fine = segmentFine(raster, lab, salience, solidCount, minRegionRatio, contrast);
+        if (targetLevel == 3) {
+            return fine;
+        }
+        final int[] medium = merge(fine, lab, salience, width, height, contrast, 0);
+        if (targetLevel == 2) {
+            return medium;
+        }
+        return merge(medium, lab, salience, width, height, contrast * COARSE_THRESHOLD_SCALE, 0);
+    }
+
+    private static int[] segmentFine(
+            final RegionRaster raster,
+            final float[] lab,
+            final float[] salience,
+            final int solidCount,
+            final double minRegionRatio,
+            final double contrast) {
+        final int width = raster.width();
+        final int height = raster.height();
         final int minComponentSize =
                 Math.max(MIN_COMPONENT_FLOOR, Math.min(MIN_COMPONENT_CEILING, solidCount / COMPONENT_AREA_DIVISOR));
-        final float[] salience = salience(raster.lab(), width, height);
         final int[] graph = felzenszwalb(raster.rgb(), salience, width, height, minComponentSize);
         final boolean[] mask = raster.mask();
         for (int i = 0; i < graph.length; i++) {
@@ -143,12 +181,8 @@ final class TextureRegionSegmenter {
             graph[i] = mask[i] ? graph[i] + 1 : 0;
         }
         final int[] autonomous = splitDisconnected(graph, width, height);
-        final float[] lab = raster.lab();
         final int minArea = Math.max(MIN_AREA_FLOOR_PIXELS, (int) (solidCount * minRegionRatio));
-        final int[] fine = merge(autonomous, lab, salience, width, height, contrast * FINE_THRESHOLD_SCALE, minArea);
-        final int[] medium = merge(fine, lab, salience, width, height, contrast, 0);
-        final int[] coarse = merge(medium, lab, salience, width, height, contrast * COARSE_THRESHOLD_SCALE, 0);
-        return new Levels(coarse, medium, fine);
+        return merge(autonomous, lab, salience, width, height, contrast * FINE_THRESHOLD_SCALE, minArea);
     }
 
     /**
