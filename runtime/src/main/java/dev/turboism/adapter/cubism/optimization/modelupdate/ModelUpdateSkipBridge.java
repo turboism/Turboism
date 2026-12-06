@@ -226,9 +226,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         blendWarning = target.appearanceAuxSettings() ? handles.get(dep(WARN, "isBlendModeAppearanceWarning")) : null;
         getCanvas = target.appearanceAuxSettings() ? handles.get(dep(AS, "getCanvas")) : null;
         hideSelected = target.appearanceAuxSettings() ? handles.get(dep(CS, "getHideSelectedState")) : null;
-        getDeveloper = target.appearanceAuxSettings() ? handles.get(dep(AS, "getDeveloper")) : null;
-        highLightDeformerChild =
-                target.appearanceAuxSettings() ? handles.get(dep(DEVSET, "getHighLightDeformerChild")) : null;
+        getDeveloper = handles.get(dep(AS, "getDeveloper"));
+        highLightDeformerChild = handles.get(dep(DEVSET, "getHighLightDeformerChild"));
         formAnimationGate = handles.get(dep(FT, "a"));
         isModelEditing = handles.get(dep(MS, "isModelEditing"));
         ucA = handles.get(dep(target.updateContext(), "a"));

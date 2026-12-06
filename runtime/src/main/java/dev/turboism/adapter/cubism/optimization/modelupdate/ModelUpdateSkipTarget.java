@@ -230,6 +230,8 @@ public record ModelUpdateSkipTarget(
         deps.add(new Dep(GV, "getY", "()F"));
         deps.add(new Dep(owner().replace('/', '.'), "a", "()Z"));
         deps.add(new Dep(owner().replace('/', '.'), "b", "()Z"));
+        deps.add(new Dep(AS, "getDeveloper", "()Lcom/live2d/cubism/setting/AppSetting$DeveloperSetting;"));
+        deps.add(new Dep(DEVSET, "getHighLightDeformerChild", "()Z"));
         if (appearanceAuxSettings()) {
             deps.add(new Dep(AS, "getGui", "()Lcom/live2d/cubism/setting/AppSetting$GuiSetting;"));
             deps.add(new Dep(GS, "getWarning", "()Lcom/live2d/cubism/setting/AppSetting$Warning;"));
@@ -237,8 +239,6 @@ public record ModelUpdateSkipTarget(
             deps.add(new Dep(WARN, "isBlendModeAppearanceWarning", "()Z"));
             deps.add(new Dep(AS, "getCanvas", "()Lcom/live2d/cubism/setting/AppSetting$CanvasSetting;"));
             deps.add(new Dep(CS, "getHideSelectedState", "()Z"));
-            deps.add(new Dep(AS, "getDeveloper", "()Lcom/live2d/cubism/setting/AppSetting$DeveloperSetting;"));
-            deps.add(new Dep(DEVSET, "getHighLightDeformerChild", "()Z"));
         }
         return List.copyOf(deps);
     }

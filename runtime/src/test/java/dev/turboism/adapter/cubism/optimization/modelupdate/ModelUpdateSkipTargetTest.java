@@ -143,8 +143,8 @@ public class ModelUpdateSkipTargetTest {
         assertTrue(v5203.dependencies().stream()
                 .noneMatch(dep -> dep.owner().contains("GuiSetting")
                         || dep.owner().contains("CanvasSetting")
-                        || dep.owner().contains("DeveloperSetting")
                         || dep.owner().contains("Warning")));
+        assertTrue(v5203.dependencies().stream().anyMatch(dep -> dep.name().equals("getHighLightDeformerChild")));
         List<String> names5303 = v5303.dependencies().stream()
                 .map(dep -> dep.owner() + "." + dep.name() + dep.descriptor())
                 .toList();

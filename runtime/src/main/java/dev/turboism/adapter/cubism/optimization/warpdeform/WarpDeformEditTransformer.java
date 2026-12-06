@@ -434,9 +434,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     private MethodVisitor adaptMethod(
             final String owner, final String methodName, final String desc, final MethodVisitor out) {
         if (WarpDeformEditTarget.WARP_FORM_OWNER.equals(owner)) {
-            if (WarpDeformEditTarget.REINIT_METHOD.equals(methodName)) {
-                return new ReinitAdapter(out);
-            }
             if (WarpDeformEditTarget.FORM_IS_INSIDE_METHOD.equals(methodName)) {
                 return new EntrySlotIntBoolAdapter(
                         out, WarpDeformEditBridge.FORM_IS_INSIDE_PROPERTY, MH_FORM_IS_INSIDE_DESC, new int[] {0, 1});
@@ -582,9 +579,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             }
         }
         if (WarpDeformEditTarget.WARP_SOURCE_OWNER.equals(owner)) {
-            if (WarpDeformEditTarget.WARP_SOURCE_REINIT_METHOD.equals(methodName)) {
-                return EditSubtreeMethodWeavers.warpSourceReinitAdapter(out, warpSourceReinitNextFreeLocal);
-            }
             if (WarpDeformEditTarget.SET_KEYFORMS_METHOD.equals(methodName)) {
                 return new EditSubtreeMethodWeavers.DeformerSourceMutationAdapter(out);
             }
@@ -692,19 +686,13 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                                 WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.KEYFORM_REINIT_DESCRIPTOR));
             case WarpDeformEditTarget.KEYFORM_GRID_SOURCE_OWNER -> buildKeyformGridMethodSpecs();
             case WarpDeformEditTarget.WARP_FORM_OWNER ->
-                List.of(
-                        new MethodSpec(WarpDeformEditTarget.REINIT_METHOD, WarpDeformEditTarget.REINIT_DESCRIPTOR),
-                        new MethodSpec(
-                                WarpDeformEditTarget.FORM_IS_INSIDE_METHOD,
-                                WarpDeformEditTarget.FORM_IS_INSIDE_DESCRIPTOR));
+                // Preserve native Arrays.copyOf allocation in reinit so Bezier drag baselines stay unaliased.
+                List.of(new MethodSpec(
+                        WarpDeformEditTarget.FORM_IS_INSIDE_METHOD, WarpDeformEditTarget.FORM_IS_INSIDE_DESCRIPTOR));
             case WarpDeformEditTarget.WARP_SOURCE_OWNER ->
-                List.of(
-                        new MethodSpec(
-                                WarpDeformEditTarget.WARP_SOURCE_REINIT_METHOD,
-                                WarpDeformEditTarget.WARP_SOURCE_REINIT_DESCRIPTOR),
-                        new MethodSpec(
-                                WarpDeformEditTarget.SET_KEYFORMS_METHOD,
-                                WarpDeformEditTarget.SET_KEYFORMS_DESCRIPTOR));
+                // Preserve native Arrays.copyOf allocation in reinitInstance so CSimpleGrid baselines stay unaliased.
+                List.of(new MethodSpec(
+                        WarpDeformEditTarget.SET_KEYFORMS_METHOD, WarpDeformEditTarget.SET_KEYFORMS_DESCRIPTOR));
             case WarpDeformEditTarget.AC_DEFORMER_SOURCE_OWNER ->
                 List.of(
                         new MethodSpec(
