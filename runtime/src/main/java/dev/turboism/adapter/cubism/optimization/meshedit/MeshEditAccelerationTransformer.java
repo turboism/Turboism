@@ -85,7 +85,25 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
         final boolean topologyTarget = !geometryTarget && MeshEditTopologyPatcher.supports(className);
         final boolean thinningTarget =
                 !geometryTarget && !topologyTarget && AutoMeshThinningPatcher.supports(className);
-        if (!geometryTarget && !topologyTarget && !thinningTarget) {
+        final boolean contourTarget =
+                !geometryTarget && !topologyTarget && !thinningTarget && AutoMeshContourPatcher.supports(className);
+        final boolean subdivisionUtilsTarget = !geometryTarget
+                && !topologyTarget
+                && !thinningTarget
+                && !contourTarget
+                && SubdivisionUtilsPatcher.supports(className);
+        final boolean subdivideTarget = !geometryTarget
+                && !topologyTarget
+                && !thinningTarget
+                && !contourTarget
+                && !subdivisionUtilsTarget
+                && MeshSubdividePatcher.supports(className);
+        if (!geometryTarget
+                && !topologyTarget
+                && !thinningTarget
+                && !contourTarget
+                && !subdivisionUtilsTarget
+                && !subdivideTarget) {
             return null;
         }
         try {
@@ -97,8 +115,17 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
                 patched = MeshEditGeometryPatcher.patch(className, classfileBuffer, loader);
             } else if (topologyTarget) {
                 patched = MeshEditTopologyPatcher.patch(className, classfileBuffer, loader);
-            } else {
+            } else if (thinningTarget) {
                 patched = AutoMeshThinningPatcher.patch(className, classfileBuffer, loader);
+            } else if (contourTarget) {
+                patched = AutoMeshContourPatcher.patch(className, classfileBuffer, loader);
+            } else if (subdivisionUtilsTarget) {
+                patched = SubdivisionUtilsPatcher.patch(className, classfileBuffer, loader);
+            } else {
+                patched = MeshSubdividePatcher.patchIfMatched(className, classfileBuffer, loader);
+                if (patched == null) {
+                    return null;
+                }
             }
             if (patched == null) {
                 recordFailure(className, "Patcher returned null for " + className);

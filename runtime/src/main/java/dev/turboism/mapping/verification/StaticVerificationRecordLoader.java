@@ -7,29 +7,72 @@ import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** Parses static verification records from one immutable in-memory byte snapshot. */
 final class StaticVerificationRecordLoader {
 
+    private static final int MAX_CACHED_RECORDS = 128;
+    private static final Map<String, LoadedRecord> BY_SHA256 =
+            Collections.synchronizedMap(new LinkedHashMap<>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<String, LoadedRecord> eldest) {
+                    return size() > MAX_CACHED_RECORDS;
+                }
+            });
+    private static final Map<Path, PathEntry> BY_PATH =
+            Collections.synchronizedMap(new LinkedHashMap<>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<Path, PathEntry> eldest) {
+                    return size() > MAX_CACHED_RECORDS;
+                }
+            });
+
     private final ObjectMapper mapper;
     private final StaticVerificationRecordValidator validator;
+    private final boolean sharedCacheEnabled;
 
     StaticVerificationRecordLoader() {
-        this(RuntimeJson.standard(), new StaticVerificationRecordValidator());
+        this(RuntimeJson.standard(), new StaticVerificationRecordValidator(), true);
     }
 
     StaticVerificationRecordLoader(final ObjectMapper mapper, final StaticVerificationRecordValidator validator) {
+        this(mapper, validator, false);
+    }
+
+    private StaticVerificationRecordLoader(
+            final ObjectMapper mapper,
+            final StaticVerificationRecordValidator validator,
+            final boolean sharedCacheEnabled) {
         this.mapper = Objects.requireNonNull(mapper, "mapper");
         this.validator = Objects.requireNonNull(validator, "validator");
+        this.sharedCacheEnabled = sharedCacheEnabled;
     }
 
     LoadedRecord load(final Path recordPath) throws IOException {
         Objects.requireNonNull(recordPath, "recordPath");
+        if (sharedCacheEnabled) {
+            final Path realPath = recordPath.toRealPath();
+            final FileStamp stamp = FileStamp.from(realPath);
+            final PathEntry cached = BY_PATH.get(realPath);
+            if (cached != null && cached.stamp().equals(stamp)) {
+                return cached.loaded();
+            }
+            final LoadedRecord loaded = load(Files.readAllBytes(realPath), recordPath.toString());
+            if (stamp.equals(FileStamp.from(realPath))) {
+                BY_PATH.put(realPath, new PathEntry(stamp, loaded));
+            }
+            return loaded;
+        }
         return load(Files.readAllBytes(recordPath), recordPath.toString());
     }
 
@@ -40,6 +83,14 @@ final class StaticVerificationRecordLoader {
     LoadedRecord load(final byte[] bytes, final String sourceName) throws IOException {
         Objects.requireNonNull(bytes, "bytes");
         Objects.requireNonNull(sourceName, "sourceName");
+        final String sha256 =
+                HexFormat.of().formatHex(HostArtifactDigest.sha256Digest().digest(bytes));
+        if (sharedCacheEnabled) {
+            final LoadedRecord cached = BY_SHA256.get(sha256);
+            if (cached != null) {
+                return cached;
+            }
+        }
         final JsonNode root = mapper.readTree(bytes);
         final List<SchemaValidationError> errors = validator.validate(root, sourceName);
         if (!errors.isEmpty()) {
@@ -74,9 +125,20 @@ final class StaticVerificationRecordLoader {
                 Instant.parse(root.get("verifiedAt").asText()),
                 root.get("safeMode").asText(),
                 selectors);
-        return new LoadedRecord(
-                record,
-                HexFormat.of().formatHex(HostArtifactDigest.sha256Digest().digest(bytes)));
+        final LoadedRecord loaded = new LoadedRecord(record, sha256);
+        if (sharedCacheEnabled) {
+            BY_SHA256.put(sha256, loaded);
+        }
+        return loaded;
+    }
+
+    private record PathEntry(FileStamp stamp, LoadedRecord loaded) {}
+
+    private record FileStamp(long size, FileTime modified, Object fileKey) {
+        private static FileStamp from(final Path path) throws IOException {
+            final BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
+            return new FileStamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey());
+        }
     }
 
     private StaticSelector selector(final JsonNode node) {

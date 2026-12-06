@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Resolves descriptor-declared provider-owned event contracts without ClassLoader delegation. */
 final class PublicEventRouteCatalog {
@@ -19,6 +20,7 @@ final class PublicEventRouteCatalog {
     private final Map<PluginEventOwnerKey, Provider> admitted = new HashMap<>();
     private final Map<String, Provider> active = new HashMap<>();
     private final Map<String, Provider> retained = new HashMap<>();
+    private volatile RouteSnapshot snapshot = RouteSnapshot.EMPTY;
 
     void preflight(final PluginDescriptor descriptor) {
         final PluginDescriptor value = Objects.requireNonNull(descriptor, "descriptor");
@@ -77,6 +79,7 @@ final class PublicEventRouteCatalog {
         requireUnambiguousClaims(provider);
         validateImports(provider, false);
         admitted.put(key, provider);
+        rebuildSnapshot();
     }
 
     synchronized void activate(final PluginEventOwnerKey owner) {
@@ -92,6 +95,7 @@ final class PublicEventRouteCatalog {
         validateConsumers(provider);
         active.put(owner.pluginId(), provider);
         retained.put(owner.pluginId(), provider);
+        rebuildSnapshot();
     }
 
     synchronized List<String> remove(final PluginEventOwnerKey owner) {
@@ -101,30 +105,36 @@ final class PublicEventRouteCatalog {
                 key.pluginId(), (ignored, current) -> current.owner().equals(key) ? null : current);
         retained.computeIfPresent(
                 key.pluginId(), (ignored, current) -> current.owner().equals(key) ? null : current);
+        rebuildSnapshot();
         if (removed == null) {
             return List.of();
         }
         return removed.exports().values().stream().map(Export::eventType).toList();
     }
 
-    synchronized void requirePublication(final PluginEventOwnerKey publisher, final EventBus.TurboismEvent event) {
+    void requirePublication(final PluginEventOwnerKey publisher, final EventBus.TurboismEvent event) {
         final PluginEventOwnerKey owner = Objects.requireNonNull(publisher, "publisher");
         final EventBus.TurboismEvent value = Objects.requireNonNull(event, "event");
-        final PublicRoute route = route(value.getClass().getName());
+        final RouteSnapshot current = snapshot;
+        if (current.routesByType().isEmpty()) {
+            return;
+        }
+        final String eventTypeName = value.getClass().getName();
+        final PublicRoute route = current.routesByType().get(eventTypeName);
         if (route == null) {
             return;
         }
         if (!route.key().providerId().equals(owner.pluginId())) {
-            throw new IllegalArgumentException("Only the declared provider may publish public event type "
-                    + value.getClass().getName());
+            throw new IllegalArgumentException(
+                    "Only the declared provider may publish public event type " + eventTypeName);
         }
-        final Provider provider = active.get(owner.pluginId());
+        final Provider provider = current.activeByPluginId().get(owner.pluginId());
         if (provider == null || !provider.owner().equals(owner)) {
             throw new IllegalStateException(
                     "Inactive or stale provider generation cannot publish public events: " + owner);
         }
         final Export exported = provider.exports().get(route.key().eventId());
-        if (exported == null || !exported.eventType().equals(value.getClass().getName())) {
+        if (exported == null || !exported.eventType().equals(eventTypeName)) {
             throw new IllegalStateException("Active provider does not export public event " + route.key());
         }
     }
@@ -160,23 +170,118 @@ final class PublicEventRouteCatalog {
         }
     }
 
-    synchronized boolean isPublicType(final Class<?> eventType) {
-        return route(Objects.requireNonNull(eventType, "eventType").getName()) != null;
+    boolean isPublicType(final Class<?> eventType) {
+        final String eventTypeName =
+                Objects.requireNonNull(eventType, "eventType").getName();
+        final RouteSnapshot current = snapshot;
+        return !current.routesByType().isEmpty() && current.routesByType().containsKey(eventTypeName);
     }
 
-    synchronized boolean mayReceive(final PluginEventOwnerKey subscriber, final Class<?> concreteEventType) {
-        if (!isPublicType(concreteEventType)) {
+    boolean mayReceive(final PluginEventOwnerKey subscriber, final Class<?> concreteEventType) {
+        final RouteSnapshot current = snapshot;
+        if (current.routesByType().isEmpty()) {
             return true;
         }
-        try {
-            @SuppressWarnings("unchecked")
-            final Class<? extends EventBus.TurboismEvent> type =
-                    (Class<? extends EventBus.TurboismEvent>) concreteEventType;
-            requireSubscription(subscriber, type);
+        final String eventTypeName =
+                Objects.requireNonNull(concreteEventType, "concreteEventType").getName();
+        final PublicRoute route = current.routesByType().get(eventTypeName);
+        if (route == null) {
             return true;
-        } catch (IllegalArgumentException | IllegalStateException denied) {
+        }
+        final PluginEventOwnerKey owner = Objects.requireNonNull(subscriber, "subscriber");
+        if (route.key().providerId().equals(owner.pluginId())) {
+            return true;
+        }
+        return current.mayReceiveCache()
+                .computeIfAbsent(
+                        new MayReceiveKey(owner, concreteEventType),
+                        ignored -> evaluateMayReceive(current, route, owner, concreteEventType));
+    }
+
+    private void rebuildSnapshot() {
+        final Map<String, Provider> effectiveByPluginId = new HashMap<>();
+        final Set<String> pluginIds = new HashSet<>();
+        pluginIds.addAll(retained.keySet());
+        for (final PluginEventOwnerKey owner : admitted.keySet()) {
+            pluginIds.add(owner.pluginId());
+        }
+        for (final String pluginId : pluginIds) {
+            final Provider resolved = effectiveProvider(pluginId);
+            if (resolved != null) {
+                effectiveByPluginId.put(pluginId, resolved);
+            }
+        }
+        final Map<String, PublicRoute> routesByType = new HashMap<>();
+        for (final Provider provider : effectiveByPluginId.values()) {
+            for (final Export exported : provider.exports().values()) {
+                final PublicRoute candidate =
+                        new PublicRoute(new RouteKey(exported.providerId(), exported.id()), exported.eventType());
+                final PublicRoute existing = routesByType.get(exported.eventType());
+                routesByType.put(exported.eventType(), mergeRoute(existing, candidate));
+            }
+        }
+        for (final Provider consumer : admitted.values()) {
+            for (final Import imported : consumer.imports().values()) {
+                final PublicRoute candidate = new PublicRoute(imported.route(), imported.eventType());
+                final PublicRoute existing = routesByType.get(imported.eventType());
+                routesByType.put(imported.eventType(), mergeRoute(existing, candidate));
+            }
+        }
+        if (routesByType.isEmpty()) {
+            snapshot = RouteSnapshot.EMPTY;
+            return;
+        }
+        snapshot = new RouteSnapshot(
+                Map.copyOf(routesByType),
+                Map.copyOf(active),
+                Map.copyOf(admitted),
+                Map.copyOf(effectiveByPluginId),
+                new ConcurrentHashMap<>());
+    }
+
+    private boolean evaluateMayReceive(
+            final RouteSnapshot current,
+            final PublicRoute route,
+            final PluginEventOwnerKey owner,
+            final Class<?> concreteEventType) {
+        final Provider consumer = current.admittedByOwner().get(owner);
+        if (consumer == null) {
             return false;
         }
+        final Import imported = consumer.imports().get(route.key());
+        if (imported == null || !imported.eventType().equals(concreteEventType.getName())) {
+            return false;
+        }
+        final Provider provider = current.effectiveByPluginId().get(route.key().providerId());
+        if (provider != null) {
+            final Export exported = provider.exports().get(route.key().eventId());
+            if (exported != null) {
+                return isCompatible(consumer, imported, exported, provider, concreteEventType);
+            }
+        }
+        return true;
+    }
+
+    private boolean isCompatible(
+            final Provider consumer,
+            final Import imported,
+            final Export exported,
+            final Provider provider,
+            final Class<?> eventType) {
+        final PluginDescriptor.DependencyRef dependency =
+                consumer.dependencies().get(exported.providerId());
+        if (dependency == null
+                || !VersionRange.parse(dependency.version()).contains(PluginVersion.parse(provider.pluginVersion()))) {
+            return false;
+        }
+        if (!VersionRange.parse(imported.contractVersion()).contains(PluginVersion.parse(exported.contractVersion()))) {
+            return false;
+        }
+        if (!imported.eventType().equals(exported.eventType())
+                || !imported.eventType().equals(eventType.getName())) {
+            return false;
+        }
+        return eventType.getClassLoader() == EventBus.class.getClassLoader();
     }
 
     private void validateImports(final Provider consumer, final boolean requireActiveProviders) {
@@ -411,5 +516,17 @@ final class PublicEventRouteCatalog {
         public String toString() {
             return providerId + ":" + eventId;
         }
+    }
+
+    private record MayReceiveKey(PluginEventOwnerKey owner, Class<?> eventType) {}
+
+    private record RouteSnapshot(
+            Map<String, PublicRoute> routesByType,
+            Map<String, Provider> activeByPluginId,
+            Map<PluginEventOwnerKey, Provider> admittedByOwner,
+            Map<String, Provider> effectiveByPluginId,
+            ConcurrentHashMap<MayReceiveKey, Boolean> mayReceiveCache) {
+        private static final RouteSnapshot EMPTY =
+                new RouteSnapshot(Map.of(), Map.of(), Map.of(), Map.of(), new ConcurrentHashMap<>());
     }
 }
