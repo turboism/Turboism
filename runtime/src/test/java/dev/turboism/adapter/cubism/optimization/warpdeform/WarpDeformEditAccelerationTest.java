@@ -1328,6 +1328,73 @@ class WarpDeformEditAccelerationTest {
                 hashesBeforeOvElide,
                 afterOv.get("fullArrayHashes"),
                 "WarpDeformer overlay elision under active epoch must skip float[] hashing");
+
+        verifyOverlayElisionPreservesBezierDragVersion(
+                rew.loader,
+                bridge,
+                ovMethod,
+                kbInstance,
+                unselectedWarp,
+                rewSceneGraph,
+                rotModeAuto,
+                rewPackAction,
+                falsePred);
+    }
+
+    private static void verifyOverlayElisionPreservesBezierDragVersion(
+            final ClassLoader loader,
+            final WarpDeformEditBridge bridge,
+            final Method ovMethod,
+            final Object kbInstance,
+            final Object warpDeformer,
+            final Object sceneGraph,
+            final Object rotModeAuto,
+            final Object packAction,
+            final Object falsePred)
+            throws Exception {
+        final String bezierExtName = "com.live2d.cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension";
+        final String acExtName = "com.live2d.cubism.doc.model.extension.ACExtension";
+        final Class<?> bezierExtCls = Class.forName(bezierExtName, false, loader);
+        final Class<?> acExtCls = Class.forName(acExtName, false, loader);
+        final Class<?> warpSrcCls =
+                Class.forName(WarpDeformEditTarget.WARP_SOURCE_OWNER.replace('/', '.'), false, loader);
+        final Object warpSrc = warpDeformer.getClass().getMethod("getSource").invoke(warpDeformer);
+        final int bezierEditLevel = 2;
+        final int bezierDiv = 2;
+        final int appendIndex = -1;
+        final Object ext = bezierExtCls
+                .getConstructor(warpSrcCls, int.class, int.class, int.class)
+                .newInstance(warpSrc, bezierEditLevel, bezierDiv, bezierDiv);
+        warpSrc.getClass().getMethod("addExtension", acExtCls, int.class).invoke(warpSrc, ext, appendIndex);
+        ovMethod.invoke(kbInstance, warpDeformer, sceneGraph, false, true, rotModeAuto, packAction, falsePred);
+
+        final Method getUpdateVersion = warpSrc.getClass().getMethod("getUpdateVersion");
+        final int versionBefore = (int) getUpdateVersion.invoke(warpSrc);
+        final Object calcForm =
+                warpDeformer.getClass().getMethod("getCalculatedForm").invoke(warpDeformer);
+        final float[] positions =
+                (float[]) calcForm.getClass().getMethod("getPositions").invoke(calcForm);
+        final float originalX = positions[0];
+        final float dragDeltaX = 1.5f;
+        try {
+            // Mutate conversion grid in place without setUpdatedFlag, mirroring an active Bezier drag tick.
+            positions[0] = originalX + dragDeltaX;
+            ovMethod.invoke(kbInstance, warpDeformer, sceneGraph, false, true, rotModeAuto, packAction, falsePred);
+            assertEquals(
+                    versionBefore,
+                    (int) getUpdateVersion.invoke(warpSrc),
+                    "overlay elision must not bump source updateVersion during active Bezier drag");
+
+            // Explicit setUpdatedFlag from an external writer must still invalidate overlay elision.
+            final long updatesBeforeFlag = bridge.snapshot().get("overlayUpdates");
+            warpSrc.getClass().getMethod("setUpdatedFlag").invoke(warpSrc);
+            ovMethod.invoke(kbInstance, warpDeformer, sceneGraph, false, true, rotModeAuto, packAction, falsePred);
+            assertTrue(
+                    bridge.snapshot().get("overlayUpdates") > updatesBeforeFlag,
+                    "explicit setUpdatedFlag must still trigger an overlay refresh");
+        } finally {
+            positions[0] = originalX;
+        }
     }
 
     private static Object[] createEditViewContext(

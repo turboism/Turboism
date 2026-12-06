@@ -24,9 +24,6 @@ final class EditOverlayElisionCoordinator {
     private static final long NULL_SENTINEL_HASH = 17L;
     private static final long UNINIT_LAZY_HASH = -19937L;
     private static final String SELECTION_DRAW_KEY = WarpDeformEditTarget.SELECTION_DRAW_KEY;
-    /** Host extension that owns the per-edit-level Bezier cage; its overlay cache keys on the source version. */
-    private static final String BEZIER_EXTENSION_CLASS =
-            "com.live2d.cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension";
 
     private final EditSubtreeHandles h;
     private final EditSubtreeCoordinator subtreeCoordinator;
@@ -41,8 +38,6 @@ final class EditOverlayElisionCoordinator {
     final LongAdder selectionMeshElisions = new LongAdder();
     final LongAdder selectionMeshCreateElisions = new LongAdder();
     final LongAdder selectionSetVolatileElisions = new LongAdder();
-    /** Bezier anchor cache rebuilds published for grid writes made outside host edit commits. */
-    final LongAdder bezierCacheRefreshes = new LongAdder();
 
     private long cachedGlobalActionHash = Long.MIN_VALUE;
     private boolean cachedGlobalValid;
@@ -175,10 +170,6 @@ final class EditOverlayElisionCoordinator {
             }
             final boolean useBone = isRot && resolveUseBoneUi(src, rotMode);
             if (useBone != entry.lastUseBone || !matchesDrawType(entry.primaryDraw, isWarp, useBone)) {
-                return false;
-            }
-            if (isWarp && publishBezierGridChange(deformer, src, entry)) {
-                // A grid write without a host edit commit must rebuild the Bezier cage this frame.
                 return false;
             }
             if (isDeformerAffectedOrSelected(deformer, src, frame)) {
@@ -999,55 +990,6 @@ final class EditOverlayElisionCoordinator {
         return false;
     }
 
-    /**
-     * Publishes the Warp source update version when its grid changed without a host edit commit.
-     *
-     * <p>The modeling view keys its cached Bezier anchor grid on this version. Native temporary
-     * deformation writes point positions through {@code moveToOnLocal}, which bumps only the form
-     * edit counter; without this publication the green anchor overlay keeps the pre-drag lattice
-     * while the grid already moved.</p>
-     *
-     * @return true when the grid changed and the caller must redraw this deformer
-     */
-    private boolean publishBezierGridChange(final Object deformer, final Object src, final OverlayEntry entry)
-            throws Throwable {
-        if (h.sourceSetUpdatedFlag == null || !hasBezierExtension(src)) {
-            return false;
-        }
-        final Object calcForm = (Object) h.deformerGetCalculatedForm.invokeExact(deformer);
-        if (calcForm == null) {
-            return false;
-        }
-        final float[] positions = (float[]) h.warpFormGetPositions.invokeExact(calcForm);
-        final long hash = positions == null ? NULL_SENTINEL_HASH : (long) Arrays.hashCode(positions);
-        final boolean changed = !entry.lastPositionsHashKnown || entry.lastPositionsHash != hash;
-        entry.lastPositionsHash = hash;
-        entry.lastPositionsHashKnown = true;
-        if (!changed) {
-            return false;
-        }
-        h.sourceSetUpdatedFlag.invokeExact(src);
-        bezierCacheRefreshes.increment();
-        return true;
-    }
-
-    private boolean hasBezierExtension(final Object src) throws Throwable {
-        if (h.sourceGetExtensions == null) {
-            return false;
-        }
-        final Object extensions = (Object) h.sourceGetExtensions.invokeExact(src);
-        if (!(extensions instanceof List<?> list) || list.isEmpty()) {
-            return false;
-        }
-        for (final Object extension : list) {
-            if (extension != null
-                    && BEZIER_EXTENSION_CLASS.equals(extension.getClass().getName())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private boolean matchesDeformerGeometry(final Object deformer, final boolean isWarp, final OverlayEntry entry)
             throws Throwable {
         if ((boolean) h.deformerGetDirtyDeformedForm.invokeExact(deformer)) {
@@ -1334,9 +1276,5 @@ final class EditOverlayElisionCoordinator {
         boolean lastGeomFormsKnown;
         long lastGeomSig;
         boolean lastGeomSigKnown;
-        /** Positions hash used to publish grid writes that no host edit commit announced. */
-        long lastPositionsHash;
-
-        boolean lastPositionsHashKnown;
     }
 }
