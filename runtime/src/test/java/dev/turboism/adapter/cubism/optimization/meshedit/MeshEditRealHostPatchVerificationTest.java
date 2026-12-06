@@ -73,6 +73,7 @@ final class MeshEditRealHostPatchVerificationTest {
             MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
             AutoMeshThinningPatcher.THINNING_TARGET_INTERNAL,
             AutoMeshContourPatcher.CONTOUR_TARGET_INTERNAL,
+            AutoMeshPolygonMakerPatcher.POLYGON_MAKER_TARGET_INTERNAL,
             SubdivisionUtilsPatcher.SUBDIVISION_UTILS_INTERNAL);
 
     @Test

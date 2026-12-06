@@ -9,9 +9,30 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Coordinates fail-closed premain bytecode acceleration for Cubism interactive mesh-edit
- * geometry, overlay rendering, soft selection, triangulation, and topology lookups.
+ * geometry, overlay rendering, soft selection, triangulation, Auto-Mesh, and topology lookups.
  */
 public final class MeshEditAccelerationTransformer implements ClassFileTransformer {
+
+    @FunctionalInterface
+    private interface ClassPatcher {
+        byte[] patch(String className, byte[] classBytes, ClassLoader loader);
+    }
+
+    private static final Map<String, ClassPatcher> EXACT_PATCHERS = Map.ofEntries(
+            Map.entry(MeshEditGeometryPatcher.PITD_COMPANION_INTERNAL, MeshEditGeometryPatcher::patch),
+            Map.entry(MeshEditGeometryPatcher.PIT_COMPANION_INTERNAL, MeshEditGeometryPatcher::patch),
+            Map.entry(MeshEditGeometryPatcher.MESH_UTILS_INTERNAL, MeshEditGeometryPatcher::patch),
+            Map.entry(MeshEditGeometryPatcher.MESH_GEN_TRANSFORMER_INTERNAL, MeshEditGeometryPatcher::patch),
+            Map.entry(MeshEditGeometryPatcher.DRAW_EDITABLE_MESH_INTERNAL, MeshEditGeometryPatcher::patch),
+            Map.entry(MeshEditGeometryPatcher.DRAW_ARTMESH_SELECTION_INTERNAL, MeshEditGeometryPatcher::patch),
+            Map.entry(MeshEditTopologyPatcher.TRIANGULATION_G_INTERNAL, MeshEditTopologyPatcher::patch),
+            Map.entry(MeshEditTopologyPatcher.EDITABLE_MESH_HELPER_INTERNAL, MeshEditTopologyPatcher::patch),
+            Map.entry(MeshEditTopologyPatcher.MESH_HANDLER_INTERNAL, MeshEditTopologyPatcher::patch),
+            Map.entry(MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL, MeshEditTopologyPatcher::patch),
+            Map.entry(AutoMeshThinningPatcher.THINNING_TARGET_INTERNAL, AutoMeshThinningPatcher::patch),
+            Map.entry(AutoMeshContourPatcher.CONTOUR_TARGET_INTERNAL, AutoMeshContourPatcher::patch),
+            Map.entry(AutoMeshPolygonMakerPatcher.POLYGON_MAKER_TARGET_INTERNAL, AutoMeshPolygonMakerPatcher::patch),
+            Map.entry(SubdivisionUtilsPatcher.SUBDIVISION_UTILS_INTERNAL, SubdivisionUtilsPatcher::patch));
 
     /** Transformation disposition recorded per target host class. */
     public enum Outcome {
@@ -81,29 +102,9 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
         if (classfileBuffer == null || className == null || classBeingRedefined != null) {
             return null;
         }
-        final boolean geometryTarget = MeshEditGeometryPatcher.supports(className);
-        final boolean topologyTarget = !geometryTarget && MeshEditTopologyPatcher.supports(className);
-        final boolean thinningTarget =
-                !geometryTarget && !topologyTarget && AutoMeshThinningPatcher.supports(className);
-        final boolean contourTarget =
-                !geometryTarget && !topologyTarget && !thinningTarget && AutoMeshContourPatcher.supports(className);
-        final boolean subdivisionUtilsTarget = !geometryTarget
-                && !topologyTarget
-                && !thinningTarget
-                && !contourTarget
-                && SubdivisionUtilsPatcher.supports(className);
-        final boolean subdivideTarget = !geometryTarget
-                && !topologyTarget
-                && !thinningTarget
-                && !contourTarget
-                && !subdivisionUtilsTarget
-                && MeshSubdividePatcher.supports(className);
-        if (!geometryTarget
-                && !topologyTarget
-                && !thinningTarget
-                && !contourTarget
-                && !subdivisionUtilsTarget
-                && !subdivideTarget) {
+        final ClassPatcher exactPatcher = EXACT_PATCHERS.get(className);
+        final boolean subdivideTarget = exactPatcher == null && MeshSubdividePatcher.supports(className);
+        if (exactPatcher == null && !subdivideTarget) {
             return null;
         }
         try {
@@ -111,16 +112,8 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
                 return null;
             }
             final byte[] patched;
-            if (geometryTarget) {
-                patched = MeshEditGeometryPatcher.patch(className, classfileBuffer, loader);
-            } else if (topologyTarget) {
-                patched = MeshEditTopologyPatcher.patch(className, classfileBuffer, loader);
-            } else if (thinningTarget) {
-                patched = AutoMeshThinningPatcher.patch(className, classfileBuffer, loader);
-            } else if (contourTarget) {
-                patched = AutoMeshContourPatcher.patch(className, classfileBuffer, loader);
-            } else if (subdivisionUtilsTarget) {
-                patched = SubdivisionUtilsPatcher.patch(className, classfileBuffer, loader);
+            if (exactPatcher != null) {
+                patched = exactPatcher.patch(className, classfileBuffer, loader);
             } else {
                 patched = MeshSubdividePatcher.patchIfMatched(className, classfileBuffer, loader);
                 if (patched == null) {

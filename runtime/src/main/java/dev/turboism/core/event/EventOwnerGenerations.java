@@ -1,6 +1,7 @@
 package dev.turboism.core.event;
 
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.core.runtime.contract.PluginTask;
 import dev.turboism.core.runtime.contract.RuntimeCancellationToken;
 import dev.turboism.core.runtime.work.PluginExecutorSet;
 import dev.turboism.sdk.event.EventBus;
@@ -323,11 +324,15 @@ final class EventOwnerGenerations {
      */
     static final class OwnerMailbox {
 
+        private static final String EVENT_TASK_TYPE = "event.subscribe";
+        private static final String DEFAULT_CAPABILITY = "none";
+
         private final PluginEventOwnerKey key;
+        private final PluginTask drainTask;
         private final int mailboxCapacity;
         private final Object monitor = new Object();
         private final ArrayDeque<EventDelivery> mailbox = new ArrayDeque<>();
-        private RuntimeEventBroker.OwnerLifecycle lifecycle;
+        private volatile RuntimeEventBroker.OwnerLifecycle lifecycle;
         private RuntimeCancellationToken drainToken = new RuntimeCancellationToken();
         private boolean drainScheduled;
         private int runningDeliveries;
@@ -338,6 +343,11 @@ final class EventOwnerGenerations {
                 final int mailboxCapacity,
                 final RuntimeEventBroker.OwnerLifecycle lifecycle) {
             this.key = key;
+            this.drainTask = new PluginTask(
+                    EVENT_TASK_TYPE,
+                    key.pluginId(),
+                    key.pluginId() + " event generation " + key.generation(),
+                    DEFAULT_CAPABILITY);
             this.mailboxCapacity = mailboxCapacity;
             this.lifecycle = lifecycle;
         }
@@ -346,14 +356,16 @@ final class EventOwnerGenerations {
             return key;
         }
 
+        PluginTask drainTask() {
+            return drainTask;
+        }
+
         Object monitor() {
             return monitor;
         }
 
         RuntimeEventBroker.OwnerLifecycle lifecycleSnapshot() {
-            synchronized (monitor) {
-                return lifecycle;
-            }
+            return lifecycle;
         }
 
         RuntimeEventBroker.OwnerLifecycle lifecycle() {

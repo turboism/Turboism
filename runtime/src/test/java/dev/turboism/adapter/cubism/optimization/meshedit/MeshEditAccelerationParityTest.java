@@ -517,6 +517,263 @@ final class MeshEditAccelerationParityTest {
                 batchFixture.srcPos(), batchFixture.indices(), STRIDE_XY));
     }
 
+    @Test
+    void polygonMakerAcceleratorMatchesHostReferenceSemantics() {
+        final java.util.Random rng = new java.util.Random(42L);
+        final int pointCount = 240;
+        final double mergeRadius = 4.5;
+        final java.util.ArrayList<java.awt.geom.Point2D.Double> refPoints = new java.util.ArrayList<>(pointCount);
+        final java.util.ArrayList<java.awt.geom.Point2D.Double> accPoints = new java.util.ArrayList<>(pointCount);
+        for (int i = 0; i < pointCount; i++) {
+            final double x = rng.nextDouble() * 40.0;
+            final double y = rng.nextDouble() * 40.0;
+            refPoints.add(new java.awt.geom.Point2D.Double(x, y));
+            accPoints.add(new java.awt.geom.Point2D.Double(x, y));
+        }
+
+        final double distSq = mergeRadius * mergeRadius;
+        final java.util.ArrayList<java.awt.geom.Point2D.Double> work = new java.util.ArrayList<>(refPoints);
+        while (!work.isEmpty()) {
+            final java.awt.geom.Point2D.Double p = work.remove(0);
+            final java.util.ArrayList<java.awt.geom.Point2D.Double> near = new java.util.ArrayList<>();
+            for (final java.awt.geom.Point2D.Double q : work) {
+                if (q.distanceSq(p) < distSq) {
+                    near.add(q);
+                }
+            }
+            if (!near.isEmpty()) {
+                final java.awt.geom.Point2D.Double target = new java.awt.geom.Point2D.Double(p.x, p.y);
+                p.setLocation(target);
+                for (final java.awt.geom.Point2D.Double q : near) {
+                    q.setLocation(target);
+                    work.remove(q);
+                }
+            }
+        }
+        assertTrue(AutoMeshPolygonMakerAccelerator.tryMergeClosePoints(accPoints, mergeRadius));
+        assertEquals(refPoints, accPoints);
+
+        final java.awt.geom.Point2D.Double p0 = new java.awt.geom.Point2D.Double(1.0, 2.0);
+        final java.awt.geom.Point2D.Double p1 = new java.awt.geom.Point2D.Double(1.0, 2.0);
+        final java.awt.geom.Point2D.Double p2 = new java.awt.geom.Point2D.Double(5.0, 6.0);
+        final java.awt.geom.Point2D.Double p3 = new java.awt.geom.Point2D.Double(1.0, 2.0);
+        final java.util.ArrayList<java.awt.geom.Point2D.Double> cyclic =
+                new java.util.ArrayList<>(java.util.List.of(p0, p1, p2, p3));
+        assertTrue(AutoMeshPolygonMakerAccelerator.tryCompactAdjacentDuplicates(cyclic));
+        assertEquals(2, cyclic.size());
+        assertEquals(p2, cyclic.get(0));
+        assertEquals(p3, cyclic.get(1));
+
+        final int w = 16;
+        final int h = 12;
+        final short[] labelsA = new short[w * h];
+        final short[] labelsB = new short[w * h];
+        labelsA[5 + 4 * w] = 3;
+        labelsA[11 + 8 * w] = 7;
+        System.arraycopy(labelsA, 0, labelsB, 0, labelsA.length);
+        final byte[] distA = new byte[w * h];
+        final byte[] distB = new byte[w * h];
+        java.util.Arrays.fill(distA, (byte) -1);
+        java.util.Arrays.fill(distB, (byte) -1);
+        final SyntheticDistanceMap accDist = new SyntheticDistanceMap(true, labelsA, distA, w, h);
+        assertTrue(AutoMeshPolygonMakerAccelerator.tryComputeDistanceMap(accDist));
+        referenceDistanceMap(true, labelsB, distB, w, h, 250);
+        assertArrayEquals(distB, distA);
+        assertArrayEquals(labelsB, labelsA);
+
+        final short[] dilateA = new short[w * h];
+        final short[] dilateB = new short[w * h];
+        dilateA[4 + 4 * w] = 2;
+        dilateA[10 + 7 * w] = 5;
+        System.arraycopy(dilateA, 0, dilateB, 0, dilateA.length);
+        final SyntheticLabelMap labelMap = new SyntheticLabelMap(dilateA, w, h);
+        final SyntheticPolygonMaker maker = new SyntheticPolygonMaker(labelMap);
+        assertTrue(AutoMeshPolygonMakerAccelerator.tryExpandLabels(maker, w, h, 2));
+        referenceExpandLabels(dilateB, w, h, 2);
+        assertArrayEquals(dilateB, dilateA);
+        assertTrue(labelMap.h);
+
+        final SyntheticRegionMap regionMap = new SyntheticRegionMap(maker, w, h);
+        final java.awt.image.BufferedImage mask = AutoMeshContourAccelerator.tryBuildRegionMask(regionMap, 2);
+        assertNotNull(mask);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                final int expected = (dilateA[x + y * w] & 0xFFFF) == 2 ? 0xFFFFFFFF : 0xFF000000;
+                assertEquals(expected, mask.getRGB(x, y));
+            }
+        }
+    }
+
+    private static void referenceDistanceMap(
+            final boolean flag, final short[] labels, final byte[] dist, final int w, final int h, final int maxDist) {
+        for (int y = 0; y < h; y++) {
+            for (int x = 1; x < w; x++) {
+                if (((labels[x + y * w] & 0xFFFF) != 0) == flag) {
+                    dist[x + y * w] = 0;
+                }
+            }
+            for (int x = 1; x < w; x++) {
+                referenceRelax(flag, labels, dist, x + y * w, (x - 1) + y * w, maxDist);
+            }
+            for (int x = w - 2; x >= 0; x--) {
+                referenceRelax(flag, labels, dist, x + y * w, (x + 1) + y * w, maxDist);
+            }
+        }
+        for (int x = 0; x < w; x++) {
+            for (int y = 1; y < h; y++) {
+                referenceRelax(flag, labels, dist, x + y * w, x + (y - 1) * w, maxDist);
+            }
+            for (int y = h - 2; y >= 0; y--) {
+                referenceRelax(flag, labels, dist, x + y * w, x + (y + 1) * w, maxDist);
+            }
+        }
+    }
+
+    private static void referenceRelax(
+            final boolean flag, final short[] labels, final byte[] dist, final int idx, final int nei, final int max) {
+        final int cur = dist[idx] & 0xFF;
+        final int nd = dist[nei] & 0xFF;
+        if (nd + 1 < cur) {
+            dist[idx] = (byte) Math.min(nd + 1, max);
+            if (flag) {
+                labels[idx] = labels[nei];
+            }
+        }
+    }
+
+    private static void referenceExpandLabels(final short[] data, final int w, final int h, final int r) {
+        for (int y = 0; y < h; y++) {
+            int carry = data[y * w] & 0xFFFF;
+            int d = 0;
+            for (int x = 1; x < w; x++) {
+                final int cur = data[x + y * w] & 0xFFFF;
+                if (d > r) {
+                    d = 0;
+                    carry = cur;
+                } else if (cur == 0 && carry != 0) {
+                    data[x + y * w] = (short) carry;
+                } else {
+                    carry = cur;
+                    d = 0;
+                }
+                d++;
+            }
+            carry = data[(w - 1) + y * w] & 0xFFFF;
+            d = 0;
+            for (int x = w - 2; x >= 0; x--) {
+                final int cur = data[x + y * w] & 0xFFFF;
+                if (d > r) {
+                    d = 0;
+                    carry = cur;
+                } else if (cur == 0 && carry != 0) {
+                    data[x + y * w] = (short) carry;
+                } else {
+                    carry = cur;
+                    d = 0;
+                }
+                d++;
+            }
+        }
+        for (int x = 0; x < w; x++) {
+            int carry = data[x] & 0xFFFF;
+            int d = 0;
+            for (int y = 1; y < h; y++) {
+                final int cur = data[x + y * w] & 0xFFFF;
+                if (d > r) {
+                    d = 0;
+                    carry = cur;
+                } else if (cur == 0 && carry != 0) {
+                    data[x + y * w] = (short) carry;
+                } else {
+                    carry = cur;
+                    d = 0;
+                }
+                d++;
+            }
+            carry = data[x + (h - 1) * w] & 0xFFFF;
+            d = 0;
+            for (int y = h - 2; y >= 0; y--) {
+                final int cur = data[x + y * w] & 0xFFFF;
+                if (d > r) {
+                    d = 0;
+                    carry = cur;
+                } else if (cur == 0 && carry != 0) {
+                    data[x + y * w] = (short) carry;
+                } else {
+                    carry = cur;
+                    d = 0;
+                }
+                d++;
+            }
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class SyntheticDistanceMap {
+        private static final int i = 250;
+        private final boolean b;
+        private final short[] c;
+        private final byte[] d;
+        private final int e;
+        private final int f;
+
+        SyntheticDistanceMap(final boolean b, final short[] c, final byte[] d, final int e, final int f) {
+            this.b = b;
+            this.c = c;
+            this.d = d;
+            this.e = e;
+            this.f = f;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class SyntheticLabelMap {
+        final short[] a;
+        final int b;
+        final int c;
+        boolean h;
+
+        SyntheticLabelMap(final short[] a, final int b, final int c) {
+            this.a = a;
+            this.b = b;
+            this.c = c;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class SyntheticPolygonMaker {
+        final SyntheticLabelMap j;
+
+        SyntheticPolygonMaker(final SyntheticLabelMap j) {
+            this.j = j;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class SyntheticRegionMap {
+        private final SyntheticPolygonMaker b;
+        private final int width;
+        private final int height;
+
+        SyntheticRegionMap(final SyntheticPolygonMaker b, final int width, final int height) {
+            this.b = b;
+            this.width = width;
+            this.height = height;
+        }
+
+        public int j() {
+            return width;
+        }
+
+        public int k() {
+            return height;
+        }
+
+        public int a(final int x, final int y) {
+            return b.j.a[x + y * width] & 0xFFFF;
+        }
+    }
+
     private static void assertBarycentricReconstructs(
             final float[] pos,
             final int step,

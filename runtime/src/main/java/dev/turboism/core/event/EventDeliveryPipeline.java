@@ -1,7 +1,6 @@
 package dev.turboism.core.event;
 
 import dev.turboism.core.runtime.RuntimeScheduler;
-import dev.turboism.core.runtime.contract.PluginTask;
 import dev.turboism.core.runtime.contract.RuntimeCancellationToken;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkSubmission;
@@ -24,9 +23,6 @@ import java.util.concurrent.ConcurrentMap;
  * reported instead of interrupted, so a delivery always completes or fails as a whole.
  */
 final class EventDeliveryPipeline {
-
-    private static final String EVENT_TASK_TYPE = "event.subscribe";
-    private static final String DEFAULT_CAPABILITY = "none";
 
     private final RuntimeScheduler scheduler;
     private final EventOwnerGenerations generations;
@@ -121,15 +117,8 @@ final class EventDeliveryPipeline {
 
     private void scheduleDrain(final EventOwnerGenerations.OwnerMailbox owner) {
         final RuntimeCancellationToken token = owner.drainToken();
-        final PluginWorkSubmission submission = scheduler.submitEventDelivery(
-                new PluginTask(
-                        EVENT_TASK_TYPE,
-                        owner.key().pluginId(),
-                        owner.key().pluginId() + " event generation "
-                                + owner.key().generation(),
-                        DEFAULT_CAPABILITY),
-                token,
-                () -> drain(owner));
+        final PluginWorkSubmission submission =
+                scheduler.submitEventDelivery(owner.drainTask(), token, () -> drain(owner));
         if (!submission.accepted()) {
             owner.rejectDrain();
             diagnostics.reportSchedulerRejected(owner.key());

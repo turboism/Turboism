@@ -26,7 +26,7 @@ import java.util.TreeMap;
  * helper must revalidate platform-specific paths, ownership and bytes at application time.
  */
 public final class FrameworkDeltaPlanner {
-    private static final int HASH_BUFFER_BYTES = 8192;
+    private static final int HASH_BUFFER_BYTES = UpdateFileSupport.STREAM_BUFFER_BYTES;
 
     private FrameworkDeltaPlanner() {}
 
