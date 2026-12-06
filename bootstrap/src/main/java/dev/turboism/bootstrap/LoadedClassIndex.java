@@ -2,6 +2,7 @@ package dev.turboism.bootstrap;
 
 import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -23,8 +24,10 @@ import java.util.function.Predicate;
  */
 final class LoadedClassIndex {
 
+    private static final int COLLISION_PAIR_SIZE = 2;
+
     private final Class<?>[] classes;
-    private final Map<String, List<Class<?>>> byName;
+    private final Map<String, Object> byName;
 
     private LoadedClassIndex(final Class<?>[] classes) {
         this.classes = classes;
@@ -42,18 +45,31 @@ final class LoadedClassIndex {
     }
 
     /**
-     * Takes one enumeration and indexes it by binary name, so a name lookup costs the number of
-     * names asked for instead of the number of loaded classes.
+     * Indexes loaded classes by binary name while storing unique names directly as {@link Class}
+     * values, avoiding per-class list wrappers and defensive map copies.
      */
-    private static Map<String, List<Class<?>>> index(final Class<?>[] classes) {
-        final Map<String, List<Class<?>>> names = new HashMap<>(classes.length * 2);
+    private static Map<String, Object> index(final Class<?>[] classes) {
+        final int capacity = Math.max(16, (classes.length * 4) / 3 + 1);
+        final Map<String, Object> names = new HashMap<>(capacity);
         for (final Class<?> loaded : classes) {
-            if (loaded == null) continue;
-            names.computeIfAbsent(loaded.getName(), ignored -> new ArrayList<>(1))
-                    .add(loaded);
+            if (loaded == null) {
+                continue;
+            }
+            final String binaryName = loaded.getName();
+            final Object existing = names.putIfAbsent(binaryName, loaded);
+            if (existing == null) {
+                continue;
+            }
+            if (existing instanceof Class<?> single) {
+                names.put(binaryName, new Class<?>[] {single, loaded});
+            } else {
+                final Class<?>[] prior = (Class<?>[]) existing;
+                final Class<?>[] grown = Arrays.copyOf(prior, prior.length + 1);
+                grown[prior.length] = loaded;
+                names.put(binaryName, grown);
+            }
         }
-        names.replaceAll((name, owners) -> List.copyOf(owners));
-        return Map.copyOf(names);
+        return names;
     }
 
     /**
@@ -84,8 +100,17 @@ final class LoadedClassIndex {
     List<Class<?>> select(final Collection<String> binaryNames, final ClassLoader loader) {
         final List<Class<?>> selected = new ArrayList<>(binaryNames.size());
         for (final String binaryName : binaryNames) {
-            for (final Class<?> loaded : named(binaryName)) {
-                if (loaded.getClassLoader() == loader) selected.add(loaded);
+            final Object entry = byName.get(binaryName);
+            if (entry instanceof Class<?> single) {
+                if (single.getClassLoader() == loader) {
+                    selected.add(single);
+                }
+            } else if (entry instanceof Class<?>[] multiple) {
+                for (final Class<?> loaded : multiple) {
+                    if (loaded.getClassLoader() == loader) {
+                        selected.add(loaded);
+                    }
+                }
             }
         }
         return selected;
@@ -109,8 +134,16 @@ final class LoadedClassIndex {
      * @return {@code true} when that loader already defined the name
      */
     boolean containsName(final String binaryName, final ClassLoader loader) {
-        for (final Class<?> loaded : named(binaryName)) {
-            if (loaded.getClassLoader() == loader) return true;
+        final Object entry = byName.get(binaryName);
+        if (entry instanceof Class<?> single) {
+            return single.getClassLoader() == loader;
+        }
+        if (entry instanceof Class<?>[] multiple) {
+            for (final Class<?> loaded : multiple) {
+                if (loaded.getClassLoader() == loader) {
+                    return true;
+                }
+            }
         }
         return false;
     }
@@ -120,7 +153,15 @@ final class LoadedClassIndex {
      * @return every loaded class with that name, in enumeration order
      */
     List<Class<?>> named(final String binaryName) {
-        return byName.getOrDefault(binaryName, List.of());
+        final Object entry = byName.get(binaryName);
+        if (entry == null) {
+            return List.of();
+        }
+        if (entry instanceof Class<?> single) {
+            return List.of(single);
+        }
+        final Class<?>[] multiple = (Class<?>[]) entry;
+        return multiple.length == COLLISION_PAIR_SIZE ? List.of(multiple[0], multiple[1]) : List.of(multiple);
     }
 
     /** @return the enumeration size this snapshot was built from */

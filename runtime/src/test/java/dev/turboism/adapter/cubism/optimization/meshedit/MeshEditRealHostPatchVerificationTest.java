@@ -71,7 +71,9 @@ final class MeshEditRealHostPatchVerificationTest {
             MeshEditTopologyPatcher.EDITABLE_MESH_HELPER_INTERNAL,
             MeshEditTopologyPatcher.MESH_HANDLER_INTERNAL,
             MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
-            AutoMeshThinningPatcher.THINNING_TARGET_INTERNAL);
+            AutoMeshThinningPatcher.THINNING_TARGET_INTERNAL,
+            AutoMeshContourPatcher.CONTOUR_TARGET_INTERNAL,
+            SubdivisionUtilsPatcher.SUBDIVISION_UTILS_INTERNAL);
 
     @Test
     void patchesVerifyAllTargetsAndIsIdempotentAcrossAllTwentyOneCubismJars(@TempDir final Path tempDir)
@@ -123,6 +125,34 @@ final class MeshEditRealHostPatchVerificationTest {
                     Files.write(outFile, patched);
                     manifestLines.add(version + "\t" + jarPath + "\t" + versionOutDir + "\t" + internalName);
                 }
+                int subdivideMatches = 0;
+                for (final String candidate : MeshSubdividePatcher.SUPPORTED_INTERNAL_NAMES) {
+                    final JarEntry entry = jar.getJarEntry(candidate + CLASS_SUFFIX);
+                    if (entry == null) {
+                        continue;
+                    }
+                    final byte[] original;
+                    try (InputStream in = jar.getInputStream(entry)) {
+                        original = in.readAllBytes();
+                    }
+                    final byte[] patched = transformer.transform(hostLoader, candidate, null, null, original);
+                    if (patched == null) {
+                        continue;
+                    }
+                    subdivideMatches++;
+                    assertEquals(
+                            MeshEditAccelerationTransformer.Outcome.PATCHED,
+                            transformer.outcomeFor(candidate),
+                            candidate + " in " + version);
+                    assertNull(
+                            transformer.transform(hostLoader, candidate, null, null, patched),
+                            "Patch must be idempotent for " + candidate + " in " + version);
+                    final Path outFile = versionOutDir.resolve(candidate + CLASS_SUFFIX);
+                    Files.createDirectories(outFile.getParent());
+                    Files.write(outFile, patched);
+                    manifestLines.add(version + "\t" + jarPath + "\t" + versionOutDir + "\t" + candidate);
+                }
+                assertEquals(1, subdivideMatches, "Expected exactly one mesh-subdivide action class in " + version);
             }
         }
 

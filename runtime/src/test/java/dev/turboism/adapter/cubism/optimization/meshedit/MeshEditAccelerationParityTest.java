@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -165,6 +166,166 @@ final class MeshEditAccelerationParityTest {
             assertEquals(0, px);
         }
         assertNull(AutoMeshThinningAccelerator.tryThin(null));
+    }
+
+    @Test
+    void meshSubdivideMatchesReferenceLinearDeduplicationBitExactly() {
+        final float epsilon = 1.0e-6f;
+        // Include shared edges, negative coordinates, and vertices separated by 0.4e-6f and 2.5e-6f.
+        final float[] positions = new float[] {
+            -125.5f,
+            -40.25f,
+            10.0f,
+            -40.25f,
+            10.0f,
+            80.75f,
+            -125.5f,
+            80.75f,
+            10.0f + 0.4e-6f,
+            -40.25f,
+            145.25f,
+            15.5f,
+            10.0f + 2.5e-6f,
+            80.75f
+        };
+        final int[] indices = new int[] {
+            0, 1, 2,
+            0, 2, 3,
+            4, 5, 2,
+            1, 5, 6
+        };
+
+        for (final int divisions : new int[] {1, 2, 3, 4}) {
+            final MeshSubdivideAccelerator.SubdividedMesh fast =
+                    MeshSubdivideAccelerator.subdivide(positions, indices, divisions, epsilon);
+            final MeshSubdivideAccelerator.SubdividedMesh ref =
+                    referenceSubdivide(positions, indices, divisions, epsilon);
+            assertNotNull(fast);
+            assertArrayEquals(ref.positions(), fast.positions(), "positions mismatch for div=" + divisions);
+            assertArrayEquals(ref.indices(), fast.indices(), "indices mismatch for div=" + divisions);
+        }
+
+        final MeshSubdivideAccelerator.SubdividedMesh empty =
+                MeshSubdivideAccelerator.subdivide(new float[0], new int[0], 2, epsilon);
+        assertNotNull(empty);
+        assertEquals(0, empty.positions().length);
+        assertEquals(0, empty.indices().length);
+        assertNull(MeshSubdivideAccelerator.subdivide(positions, indices, 0, epsilon));
+    }
+
+    @Test
+    void subdivisionUtilsTriangleVertexIndexMatchesReferenceLoop() {
+        for (int div = 1; div <= 10; div++) {
+            for (int row = -2; row <= div; row++) {
+                for (int col = 0; col <= Math.max(0, div - Math.max(0, row)); col++) {
+                    int expected = 0;
+                    for (int k = 0; k < row; k++) {
+                        expected += (div - k + 1);
+                    }
+                    expected += col;
+                    assertEquals(expected, SubdivisionUtilsAccelerator.triangleVertexIndex(div, row, col));
+                }
+            }
+        }
+    }
+
+    @Test
+    void autoMeshContourWhitePixelScanMatchesGetRgbAcrossImageTypes() {
+        final int width = 64;
+        final int height = 48;
+        final int[] types =
+                new int[] {BufferedImage.TYPE_BYTE_GRAY, BufferedImage.TYPE_INT_ARGB, BufferedImage.TYPE_INT_RGB};
+        for (final int type : types) {
+            final BufferedImage empty = new BufferedImage(width, height, type);
+            assertEquals(-1L, AutoMeshContourAccelerator.findFirstWhitePixelPacked(empty, width, height));
+            assertFalse(AutoMeshContourAccelerator.isWhitePixel(empty, 10, 12));
+
+            empty.setRGB(37, 29, 0xFFFFFFFF);
+            empty.setRGB(5, 40, 0xFFFFFFFF);
+            final long packed = AutoMeshContourAccelerator.findFirstWhitePixelPacked(empty, width, height);
+            assertEquals(37, (int) (packed >>> 32));
+            assertEquals(29, (int) packed);
+            assertTrue(AutoMeshContourAccelerator.isWhitePixel(empty, 37, 29));
+            assertFalse(AutoMeshContourAccelerator.isWhitePixel(empty, 36, 29));
+        }
+    }
+
+    private static MeshSubdivideAccelerator.SubdividedMesh referenceSubdivide(
+            final float[] positions, final int[] indices, final int divisions, final float epsilon) {
+        final List<float[]> rawPoints = new java.util.ArrayList<>();
+        final List<Integer> rawIndices = new java.util.ArrayList<>();
+        final int triCount = indices.length / 3;
+        for (int t = 0; t < triCount; t++) {
+            final int i0 = indices[t * 3];
+            final int i1 = indices[t * 3 + 1];
+            final int i2 = indices[t * 3 + 2];
+            final float x0 = positions[i0 * 2];
+            final float y0 = positions[i0 * 2 + 1];
+            final float x1 = positions[i1 * 2];
+            final float y1 = positions[i1 * 2 + 1];
+            final float x2 = positions[i2 * 2];
+            final float y2 = positions[i2 * 2 + 1];
+            final int base = rawPoints.size();
+            for (int i = 0; i <= divisions; i++) {
+                for (int j = 0; j <= divisions; j++) {
+                    if (i + j <= divisions) {
+                        final int k = divisions - (i + j);
+                        final float u = (float) i / (float) divisions;
+                        final float v = (float) j / (float) divisions;
+                        final float w = (float) k / (float) divisions;
+                        rawPoints.add(new float[] {(x0 * u + x1 * v) + x2 * w, (y0 * u + y1 * v) + y2 * w});
+                    }
+                }
+            }
+            for (int i = 0; i <= divisions - 1; i++) {
+                for (int j = 0; j <= divisions - i - 1; j++) {
+                    final int p0 = SubdivisionUtilsAccelerator.triangleVertexIndex(divisions, i, j);
+                    final int p1 = p0 + 1;
+                    final int p2 = SubdivisionUtilsAccelerator.triangleVertexIndex(divisions, i + 1, j);
+                    rawIndices.add(base + p0);
+                    rawIndices.add(base + p1);
+                    rawIndices.add(base + p2);
+                }
+            }
+            for (int i = 0; i <= divisions - 2; i++) {
+                for (int j = 0; j <= divisions - i - 2; j++) {
+                    final int p0 = SubdivisionUtilsAccelerator.triangleVertexIndex(divisions, i, j + 1);
+                    final int p1 = SubdivisionUtilsAccelerator.triangleVertexIndex(divisions, i + 1, j + 1);
+                    final int p2 = p1 - 1;
+                    rawIndices.add(base + p0);
+                    rawIndices.add(base + p1);
+                    rawIndices.add(base + p2);
+                }
+            }
+        }
+        final List<float[]> unique = new java.util.ArrayList<>();
+        final int[] remap = new int[rawPoints.size()];
+        for (int idx = 0; idx < rawPoints.size(); idx++) {
+            final float[] p = rawPoints.get(idx);
+            int found = -1;
+            for (int u = 0; u < unique.size(); u++) {
+                final float[] q = unique.get(u);
+                if (Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) < epsilon) {
+                    found = u;
+                    break;
+                }
+            }
+            if (found < 0) {
+                found = unique.size();
+                unique.add(p);
+            }
+            remap[idx] = found;
+        }
+        final float[] outPos = new float[unique.size() * 2];
+        for (int u = 0; u < unique.size(); u++) {
+            outPos[u * 2] = unique.get(u)[0];
+            outPos[u * 2 + 1] = unique.get(u)[1];
+        }
+        final int[] outIdx = new int[rawIndices.size()];
+        for (int i = 0; i < rawIndices.size(); i++) {
+            outIdx[i] = remap[rawIndices.get(i)];
+        }
+        return new MeshSubdivideAccelerator.SubdividedMesh(outPos, outIdx);
     }
 
     private static byte[] referenceZhangSuenThin(final BufferedImage source) {
