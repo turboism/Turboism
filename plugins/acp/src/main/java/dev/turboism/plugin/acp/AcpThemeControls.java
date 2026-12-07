@@ -74,6 +74,10 @@ final class AcpThemeControls {
     static final int MAX_POPUP_SCROLL_HEIGHT = 256;
     static final String POPUP_PROPERTY = "acp.popup-menu";
     static final String PRESERVE_FOREGROUND_PROPERTY = "acp.preserve-foreground";
+    static final String MUTED_FOREGROUND_PROPERTY = "acp.muted-foreground";
+    private static final int CARD_CORNER_ARC = 10;
+    private static final int CARD_VERTICAL_PADDING = 12;
+    private static final int CARD_HORIZONTAL_PADDING = 14;
     private static final int MIN_POPUP_WIDTH = 196;
     private static final int MAX_POPUP_WIDTH = 380;
     private static final int POPUP_GAP = 4;
@@ -184,6 +188,19 @@ final class AcpThemeControls {
         return new DynamicLineBorder();
     }
 
+    /** Creates a rounded surface card that repaints dynamically across theme changes. */
+    static JPanel createSectionCard(final java.awt.LayoutManager layout) {
+        return new SectionCardPanel(Objects.requireNonNull(layout, "layout"));
+    }
+
+    /** Marks a label to track {@link AcpChatTheme#muted()} across theme refreshes. */
+    static JLabel styleMutedLabel(final JLabel label) {
+        Objects.requireNonNull(label, "label");
+        label.putClientProperty(MUTED_FOREGROUND_PROPERTY, Boolean.TRUE);
+        label.setForeground(AcpChatTheme.muted());
+        return label;
+    }
+
     /** Recursively applies semantic colors and themed scrollbars across a Swing component tree. */
     static void applyThemeTree(final Component component) {
         if (component == null) return;
@@ -207,9 +224,12 @@ final class AcpThemeControls {
                 titled.setTitleColor(AcpChatTheme.foreground());
             }
         }
-        if (component instanceof JLabel label
-                && !Boolean.TRUE.equals(label.getClientProperty(PRESERVE_FOREGROUND_PROPERTY))) {
-            label.setForeground(AcpChatTheme.foreground());
+        if (component instanceof JLabel label) {
+            if (Boolean.TRUE.equals(label.getClientProperty(MUTED_FOREGROUND_PROPERTY))) {
+                label.setForeground(AcpChatTheme.muted());
+            } else if (!Boolean.TRUE.equals(label.getClientProperty(PRESERVE_FOREGROUND_PROPERTY))) {
+                label.setForeground(AcpChatTheme.foreground());
+            }
         }
         if (component instanceof AbstractButton button) {
             button.setForeground(AcpChatTheme.foreground());
@@ -1663,6 +1683,30 @@ final class AcpThemeControls {
         @Override
         public Insets getBorderInsets(final Component component) {
             return new Insets(1, 1, 1, 1);
+        }
+    }
+
+    private static final class SectionCardPanel extends JPanel {
+        private SectionCardPanel(final java.awt.LayoutManager layout) {
+            super(layout);
+            setOpaque(false);
+            setBorder(BorderFactory.createEmptyBorder(
+                    CARD_VERTICAL_PADDING, CARD_HORIZONTAL_PADDING, CARD_VERTICAL_PADDING, CARD_HORIZONTAL_PADDING));
+        }
+
+        @Override
+        protected void paintComponent(final Graphics graphics) {
+            final Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(AcpChatTheme.surface());
+                g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, CARD_CORNER_ARC, CARD_CORNER_ARC);
+                g.setColor(AcpChatTheme.border());
+                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, CARD_CORNER_ARC, CARD_CORNER_ARC);
+            } finally {
+                g.dispose();
+            }
+            super.paintComponent(graphics);
         }
     }
 

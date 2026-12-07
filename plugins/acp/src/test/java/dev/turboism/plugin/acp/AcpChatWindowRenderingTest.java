@@ -176,33 +176,57 @@ final class AcpChatWindowRenderingTest {
     }
 
     @Test
-    void settingsOnlyEditsInstructionsAndAgentSetupLivesInItsOwnMenu() throws Exception {
+    void unifiedSettingsHousesAgentSetupInstructionsAndCoordinatedConnectionControls() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
             final AcpChatWindow window = new AcpChatWindow(localization(), "codex", "", "saved instructions");
             try {
                 final var settings = component(window, "settingsFrame", javax.swing.JFrame.class);
+                final var agentWindow = component(window, "agentFrame", javax.swing.JFrame.class);
                 final JTextArea instructions = component(window, "initialPrompt", JTextArea.class);
+                final JButton connect = component(window, "connect", JButton.class);
+                final JButton saveSettings = component(window, "saveSettings", JButton.class);
+                final JButton quickConnect = component(window, "quickConnect", JButton.class);
                 assertTrue(SwingUtilities.isDescendingFrom(instructions, settings));
-                assertFalse(SwingUtilities.isDescendingFrom(window.agentSelector(), settings));
+                assertTrue(SwingUtilities.isDescendingFrom(window.agentSelector(), settings));
+                assertTrue(SwingUtilities.isDescendingFrom(connect, settings));
+                assertTrue(SwingUtilities.isDescendingFrom(saveSettings, settings));
+                assertTrue(SwingUtilities.isDescendingFrom(quickConnect, agentWindow));
                 assertEquals("saved instructions", instructions.getText());
                 assertEquals(
                         "You are an Agent assisting users with Live2D modeling. You can operate Live2D Cubism Editor through MCP.",
                         instructions.getClientProperty("JTextField.placeholderText"));
+
                 final JButton agent = component(window, "composerAgent", JButton.class);
                 assertEquals("Codex", agent.getText());
                 assertEquals(
                         Boolean.TRUE, agent.getClientProperty(AcpComposerPanel.CARET_PROPERTY), "caret is painted");
                 final var menu = AcpThemeControls.attachedPopup(agent);
                 ((JMenuItem) menu.getComponent(menu.getComponentCount() - 1)).doClick();
-                final var manager = component(window, "agentManager", javax.swing.JDialog.class);
-                assertTrue(manager.isVisible());
-                assertTrue(SwingUtilities.isDescendingFrom(window.agentSelector(), manager));
+                assertTrue(settings.isVisible());
                 window.showAgentSelected(AgentCatalog.CUSTOM_AGENT_ID);
                 assertEquals(
                         1,
                         countLabelsContaining(
-                                manager.getContentPane(), localization().text("label.custom-command-detail")));
+                                settings.getContentPane(), localization().text("label.custom-command-detail")));
+
+                window.showConnecting("Codex");
+                assertEquals(localization().text("button.connecting"), connect.getText());
+                assertEquals(connect.getText(), quickConnect.getText());
+                assertFalse(connect.isEnabled());
+                assertFalse(quickConnect.isEnabled());
+
+                window.showConnected(AcpClient.AcpAgentInfo.UNKNOWN, List.of(), false, AcpClient.McpAttachment.NONE);
+                assertEquals(localization().text("button.reconnect"), connect.getText());
+                assertEquals(connect.getText(), quickConnect.getText());
+                assertTrue(connect.isEnabled());
+                assertTrue(quickConnect.isEnabled());
+
+                window.showDisconnected();
+                assertEquals(localization().text("button.connect"), connect.getText());
+                assertEquals(connect.getText(), quickConnect.getText());
+                assertTrue(connect.isEnabled());
+                assertTrue(quickConnect.isEnabled());
             } finally {
                 window.dispose();
             }
