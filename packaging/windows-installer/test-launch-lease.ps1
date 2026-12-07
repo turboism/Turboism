@@ -12,6 +12,7 @@
 [CmdletBinding()]
 param([switch]$SkipRealLauncher)
 $ErrorActionPreference = "Stop"
+$env:TURBOISM_NONINTERACTIVE = "1"
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDir "cubism-launch-common.ps1")
 Set-StrictMode -Version 3.0
