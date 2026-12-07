@@ -67,13 +67,14 @@ import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 
 /**
- * Paired plugin-owned Swing windows for agent conversation and settings.
+ * Paired plugin-owned Swing windows for agent conversation and unified settings.
  *
- * <p>The Agent window owns a typed, bounded live transcript and the session surface the connected
- * ACP agent advertises. Durable controls stay disabled when the agent advertises only an ephemeral
- * active session. Settings contains initial instructions; Agent setup is available from the composer.
- * Both windows share one controller and hide rather than
- * terminate it when closed; plugin lifecycle teardown owns the ACP process.</p>
+ * <p>The Agent window owns a typed, bounded live transcript, quick connection controls, and the
+ * session surface the connected ACP agent advertises. Durable controls stay disabled when the agent
+ * advertises only an ephemeral active session. The unified Settings window consolidates agent
+ * selection, detection, custom command, authentication, connection actions, and initial
+ * instructions. Both windows share one controller and hide rather than terminate it when closed;
+ * plugin lifecycle teardown owns the ACP process.</p>
  */
 final class AcpChatWindow implements AcpChatController.View {
 
@@ -90,6 +91,16 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int POPOVER_MAX_SCROLL_HEIGHT = 220;
     private static final int POPOVER_WIDTH = 300;
     private static final int PERMISSION_DETAIL_SCROLL_HEIGHT = 150;
+    private static final int SETTINGS_WINDOW_MIN_WIDTH = 560;
+    private static final int SETTINGS_WINDOW_MIN_HEIGHT = 440;
+    private static final int SETTINGS_WINDOW_PREF_WIDTH = 640;
+    private static final int SETTINGS_WINDOW_PREF_HEIGHT = 520;
+    private static final int SETTINGS_OUTER_PADDING_TOP = 16;
+    private static final int SETTINGS_OUTER_PADDING_SIDE = 18;
+    private static final int SETTINGS_OUTER_PADDING_BOTTOM = 14;
+    private static final int SETTINGS_SECTION_GAP = 14;
+    private static final int SETTINGS_HEADER_GAP = 6;
+    private static final int STATUS_DOT_WIDTH = 12;
     private static final Pattern GRAPHEME = Pattern.compile("\\X");
     private static final Pattern MARKDOWN_IMAGE_LINE =
             Pattern.compile("^!\\[[^\\]]*\\]\\(([^\\r\\n]+)\\)$", Pattern.MULTILINE);
@@ -108,18 +119,18 @@ final class AcpChatWindow implements AcpChatController.View {
     private final PluginLocalization localization;
     private final JFrame agentFrame;
     private final JFrame settingsFrame;
-    private JDialog agentManager;
     private JDialog activePermissionDialog;
     private final JComboBox<AgentItem> agentSelector = new JComboBox<>();
     private final JTextField customCommand = new JTextField(30);
     private final JButton connect = new JButton();
+    private final JButton quickConnect = new JButton();
     private final JButton detectAgents = new JButton();
     private final JButton agentLogin = new JButton();
     private final JButton agentLogout = new JButton();
     private final JLabel agentDetection = new JLabel();
     private final JLabel agentHint = new JLabel();
+    private final StatusDotLabel settingsConnectionDot = new StatusDotLabel();
     private final JLabel settingsStatus = new JLabel();
-    private final JLabel managerStatus = new JLabel();
     private final JTextArea initialPrompt = new AcpComposerPanel.PromptArea();
     private final JButton saveSettings = new JButton();
     private final JButton authenticate = new JButton();
@@ -320,7 +331,7 @@ final class AcpChatWindow implements AcpChatController.View {
     boolean claimAutoConnect() {
         if (connected || connecting) return false;
         connecting = true;
-        connect.setEnabled(false);
+        setConnectionButtonsEnabled(false);
         return true;
     }
 
@@ -339,6 +350,7 @@ final class AcpChatWindow implements AcpChatController.View {
         taskbarAttention.stop();
         submitSlot.stopAnimations();
         connectionDot.stopAnimations();
+        settingsConnectionDot.stopAnimations();
         sessionList.stopAnimations();
         transcript.stopAnimations();
         attachmentStrip.stopAnimations();
@@ -347,7 +359,6 @@ final class AcpChatWindow implements AcpChatController.View {
         if (composerCard != null) composerCard.stopAnimations();
         agentFrame.dispose();
         settingsFrame.dispose();
-        if (agentManager != null) agentManager.dispose();
         if (activePermissionDialog != null) activePermissionDialog.dispose();
     }
 
@@ -359,8 +370,7 @@ final class AcpChatWindow implements AcpChatController.View {
         prompting = false;
         authenticate.setVisible(false);
         showLifecycleStatus("status.connecting", StatusTone.WORKING);
-        connect.setText(localization.text("button.connecting"));
-        connect.setEnabled(false);
+        updateConnectionButtons("button.connecting", false, false);
         setConversationControls(false, false);
     }
 
@@ -378,8 +388,7 @@ final class AcpChatWindow implements AcpChatController.View {
         authenticate.setVisible(false);
         showConfigOptions(options);
         showLifecycleStatus("status.connected", StatusTone.CONNECTED);
-        connect.setText(localization.text("button.reconnect"));
-        connect.setEnabled(true);
+        updateConnectionButtons("button.reconnect", true, true);
         agentLogout.setEnabled(true);
         setConversationControls(true, false);
         final String display = agentInfo.displayName();
@@ -405,8 +414,7 @@ final class AcpChatWindow implements AcpChatController.View {
         authenticate.setText(localization.text("button.sign-in"));
         authenticate.setVisible(!authMethods.isEmpty());
         showLifecycleStatus("status.auth-required", StatusTone.WORKING);
-        connect.setText(localization.text("button.reconnect"));
-        connect.setEnabled(true);
+        updateConnectionButtons("button.reconnect", true, false);
         agentLogout.setEnabled(false);
         setConversationControls(false, false);
         appendSystem(localization.text("transcript.auth-required"));
@@ -502,7 +510,9 @@ final class AcpChatWindow implements AcpChatController.View {
         }
         agentSelector.repaint();
         updateAgentDetail();
-        managerStatus.setText(localization.text("status.detection-complete"));
+        final String completed = localization.text("status.detection-complete");
+        settingsStatus.setText(completed);
+        settingsStatus.setToolTipText(completed);
     }
 
     @Override
@@ -593,8 +603,7 @@ final class AcpChatWindow implements AcpChatController.View {
             taskElapsedSeconds = elapsed;
             finishTask("failed", "");
         }
-        connect.setText(localization.text("button.connect"));
-        connect.setEnabled(true);
+        updateConnectionButtons("button.connect", true, false);
         agentLogout.setEnabled(false);
         setConversationControls(false, false);
     }
@@ -614,7 +623,7 @@ final class AcpChatWindow implements AcpChatController.View {
         appendError(errorText);
         if (!taskState.equals("working")) taskElapsedSeconds = 0;
         finishTask("failed", "");
-        connect.setEnabled(true);
+        setConnectionButtonsEnabled(true);
         setConversationControls(connected, false);
     }
 
@@ -625,8 +634,7 @@ final class AcpChatWindow implements AcpChatController.View {
         connecting = false;
         prompting = false;
         showLifecycleStatus("status.disconnected", StatusTone.WORKING);
-        connect.setText(localization.text("button.connect"));
-        connect.setEnabled(true);
+        updateConnectionButtons("button.connect", true, false);
         agentLogout.setEnabled(false);
         setConversationControls(false, false);
     }
@@ -634,7 +642,9 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void showSettingsSaved() {
         if (!acceptingEvents.get()) return;
-        settingsStatus.setText(localization.text("status.settings-saved"));
+        final String savedText = localization.text("status.settings-saved");
+        settingsStatus.setText(savedText);
+        settingsStatus.setToolTipText(savedText);
     }
 
     @Override
@@ -858,6 +868,7 @@ final class AcpChatWindow implements AcpChatController.View {
         agentSelector.setName("turboism-acp.agent-selector");
         customCommand.setName("turboism-acp.custom-command");
         connect.setName("turboism-acp.connect");
+        quickConnect.setName("turboism-acp.quick-connect");
         detectAgents.setName("turboism-acp.detect-agents");
         agentLogin.setName("turboism-acp.agent-login");
         agentLogout.setName("turboism-acp.agent-logout");
@@ -939,6 +950,7 @@ final class AcpChatWindow implements AcpChatController.View {
         selectAgentItem(Objects.requireNonNullElse(selectedAgentId, ""));
 
         connect.setText(localization.text("button.connect"));
+        quickConnect.setText(localization.text("button.connect"));
         detectAgents.setText(localization.text("button.detect-agents"));
         agentLogin.setText(localization.text("button.agent-login"));
         agentLogout.setText(localization.text("button.agent-logout"));
@@ -996,13 +1008,16 @@ final class AcpChatWindow implements AcpChatController.View {
         openSettings.getAccessibleContext().setAccessibleName(localization.text("button.settings"));
         saveSettings.setText(localization.text("button.save-settings"));
         AcpThemeControls.styleButton(connect, AcpThemeControls.ButtonVariant.PRIMARY);
-        AcpThemeControls.styleButton(saveSettings, AcpThemeControls.ButtonVariant.PRIMARY);
-        for (JButton secondary : List.of(detectAgents, agentLogin, agentLogout, authenticate)) {
+        for (JButton secondary :
+                List.of(saveSettings, quickConnect, detectAgents, agentLogin, agentLogout, authenticate)) {
             AcpThemeControls.styleButton(secondary, AcpThemeControls.ButtonVariant.SECONDARY);
         }
         for (JButton ghost : List.of(newSession, refreshSessions, openSettings)) {
             AcpThemeControls.styleButton(ghost, AcpThemeControls.ButtonVariant.GHOST);
         }
+        AcpThemeControls.styleMutedLabel(agentDetection);
+        AcpThemeControls.styleMutedLabel(agentHint);
+        AcpThemeControls.styleMutedLabel(settingsStatus);
         AcpThemeControls.styleTextField(customCommand);
         AcpThemeControls.styleComboBox(agentSelector);
         customCommand.setText(Objects.requireNonNullElse(savedCustomCommand, ""));
@@ -1053,8 +1068,8 @@ final class AcpChatWindow implements AcpChatController.View {
         agentFrame.pack();
         agentFrame.setLocationByPlatform(true);
         settingsFrame.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
-        settingsFrame.setMinimumSize(new Dimension(480, 320));
-        settingsFrame.setPreferredSize(new Dimension(560, 400));
+        settingsFrame.setMinimumSize(new Dimension(SETTINGS_WINDOW_MIN_WIDTH, SETTINGS_WINDOW_MIN_HEIGHT));
+        settingsFrame.setPreferredSize(new Dimension(SETTINGS_WINDOW_PREF_WIDTH, SETTINGS_WINDOW_PREF_HEIGHT));
         settingsFrame.setContentPane(settingsContent());
         settingsFrame.pack();
         settingsFrame.setLocationByPlatform(true);
@@ -1062,10 +1077,13 @@ final class AcpChatWindow implements AcpChatController.View {
 
     private void bindComponentEvents() {
         connect.addActionListener(ignored -> onConnect.run());
+        quickConnect.addActionListener(ignored -> triggerConnect());
         saveSettings.addActionListener(ignored -> onSaveSettings.run());
         detectAgents.addActionListener(ignored -> {
             detectAgents.setEnabled(false);
-            managerStatus.setText(localization.text("status.detecting"));
+            final String detecting = localization.text("status.detecting");
+            settingsStatus.setText(detecting);
+            settingsStatus.setToolTipText(detecting);
             onDetectAgents.run();
             detectAgents.setEnabled(true);
         });
@@ -1321,12 +1339,13 @@ final class AcpChatWindow implements AcpChatController.View {
         final JPanel strip = new JPanel(new BorderLayout(8, 0));
         strip.setBorder(BorderFactory.createEmptyBorder(6, 0, 2, 0));
         final JPanel state = new JPanel(new BorderLayout(6, 0));
-        connectionDot.setPreferredSize(new Dimension(12, connectionDot.getPreferredSize().height));
+        connectionDot.setPreferredSize(new Dimension(STATUS_DOT_WIDTH, connectionDot.getPreferredSize().height));
         connectionDot.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
         state.add(connectionDot, BorderLayout.WEST);
         state.add(agentStatus, BorderLayout.CENTER);
         final JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         actions.add(authenticate);
+        actions.add(quickConnect);
         actions.add(openSettings);
         strip.add(state, BorderLayout.CENTER);
         strip.add(actions, BorderLayout.EAST);
@@ -1334,95 +1353,170 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private JPanel settingsContent() {
-        final JPanel root = new JPanel(new BorderLayout(0, 12)) {
+        final JPanel root = new JPanel(new BorderLayout(0, SETTINGS_SECTION_GAP)) {
             @Override
             public void updateUI() {
                 super.updateUI();
                 if (themeReady) SwingUtilities.invokeLater(AcpChatWindow.this::refreshTheme);
             }
         };
-        root.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
-        root.add(new JLabel(localization.text("settings.initial-prompt")), BorderLayout.NORTH);
-        initialPrompt.setMargin(new Insets(10, 10, 10, 10));
+        root.setBorder(BorderFactory.createEmptyBorder(
+                SETTINGS_OUTER_PADDING_TOP,
+                SETTINGS_OUTER_PADDING_SIDE,
+                SETTINGS_OUTER_PADDING_BOTTOM,
+                SETTINGS_OUTER_PADDING_SIDE));
+
+        final JPanel body = new JPanel(new GridBagLayout());
+        final GridBagConstraints gc = new GridBagConstraints();
+        gc.gridx = 0;
+        gc.gridy = 0;
+        gc.weightx = 1;
+        gc.fill = GridBagConstraints.HORIZONTAL;
+        gc.anchor = GridBagConstraints.WEST;
+        gc.insets = new Insets(0, 0, SETTINGS_HEADER_GAP, 0);
+        body.add(sectionHeading("section.agent"), gc);
+
+        gc.gridy++;
+        gc.insets = new Insets(0, 0, SETTINGS_SECTION_GAP, 0);
+        body.add(agentSection(), gc);
+
+        gc.gridy++;
+        gc.insets = new Insets(0, 0, SETTINGS_HEADER_GAP, 0);
+        body.add(sectionHeading("settings.initial-prompt"), gc);
+
+        gc.gridy++;
+        gc.weighty = 1;
+        gc.fill = GridBagConstraints.BOTH;
+        gc.insets = new Insets(0, 0, 0, 0);
+        initialPrompt.setMargin(new Insets(6, 8, 6, 8));
+        initialPrompt.setOpaque(false);
         final JScrollPane initialPromptScroll = new JScrollPane(initialPrompt);
-        initialPromptScroll.setBorder(BorderFactory.createCompoundBorder(
-                AcpThemeControls.dynamicLineBorder(), BorderFactory.createEmptyBorder()));
-        AcpThemeControls.configureScrollPane(initialPromptScroll, false);
-        root.add(initialPromptScroll, BorderLayout.CENTER);
-        final JPanel footer = new JPanel(new BorderLayout(8, 0));
-        footer.add(settingsStatus, BorderLayout.CENTER);
-        footer.add(saveSettings, BorderLayout.EAST);
+        initialPromptScroll.setBorder(BorderFactory.createEmptyBorder());
+        initialPromptScroll.setOpaque(false);
+        initialPromptScroll.getViewport().setOpaque(false);
+        AcpThemeControls.configureScrollPane(initialPromptScroll, true);
+        final JPanel instructionsCard = AcpThemeControls.createSectionCard(new BorderLayout());
+        instructionsCard.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        instructionsCard.add(initialPromptScroll, BorderLayout.CENTER);
+        body.add(instructionsCard, gc);
+        root.add(body, BorderLayout.CENTER);
+
+        final JPanel footer = new JPanel(new BorderLayout(12, 0));
+        footer.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
+        final JPanel statusPanel = new JPanel(new BorderLayout(6, 0));
+        settingsConnectionDot.setPreferredSize(
+                new Dimension(STATUS_DOT_WIDTH, settingsConnectionDot.getPreferredSize().height));
+        settingsConnectionDot.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+        statusPanel.add(settingsConnectionDot, BorderLayout.WEST);
+        statusPanel.add(settingsStatus, BorderLayout.CENTER);
+        final JPanel footerActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        footerActions.add(saveSettings);
+        footerActions.add(connect);
+        footer.add(statusPanel, BorderLayout.CENTER);
+        footer.add(footerActions, BorderLayout.EAST);
         root.add(footer, BorderLayout.SOUTH);
         return root;
     }
 
+    /** Brings the unified Settings window to the front and focuses the active agent control. */
     void showAgentManager() {
         if (!acceptingEvents.get()) return;
-        if (agentManager == null) {
-            agentManager = new JDialog(agentFrame, localization.text("button.manage-agents"), false);
-            agentManager.setName("turboism-acp.agent-manager");
-            agentManager.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
-            final JPanel content = new JPanel(new BorderLayout(0, 10));
-            content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-            content.add(agentSection(), BorderLayout.CENTER);
-            content.add(managerStatus, BorderLayout.SOUTH);
-            agentManager.setContentPane(content);
-            agentManager.setMinimumSize(new Dimension(600, 360));
-            agentManager.pack();
-            agentManager.setLocationRelativeTo(agentFrame);
-            applyThemeTree(content);
-        }
-        agentManager.setVisible(true);
-        agentManager.toFront();
+        final Component focusTarget = AgentCatalog.CUSTOM_AGENT_ID.equals(agentId()) ? customCommand : agentSelector;
+        showAndFront(settingsFrame, focusTarget);
     }
 
     private JPanel agentSection() {
-        final JPanel panel = section("section.agent");
+        final JPanel panel = AcpThemeControls.createSectionCard(new GridBagLayout());
+        panel.setAlignmentX(Component.LEFT_ALIGNMENT);
         final GridBagConstraints constraints = formConstraints();
         add(panel, constraints, localization.text("label.agent"), agentSelector);
         constraints.gridx = 2;
+        constraints.gridwidth = 1;
         constraints.weightx = 0;
         panel.add(detectAgents, constraints);
+
         constraints.gridy++;
         constraints.gridx = 0;
         constraints.gridwidth = 3;
         constraints.weightx = 1;
         panel.add(agentDetection, constraints);
+
         constraints.gridy++;
-        add(panel, constraints, localization.text("label.custom-command"), customCommand);
+        constraints.gridx = 0;
+        constraints.gridwidth = 1;
+        constraints.weightx = 0;
+        panel.add(new JLabel(localization.text("label.custom-command")), constraints);
+        constraints.gridx = 1;
+        constraints.gridwidth = 2;
+        constraints.weightx = 1;
+        panel.add(customCommand, constraints);
+
         constraints.gridy++;
         constraints.gridx = 0;
         constraints.gridwidth = 3;
         constraints.weightx = 1;
         panel.add(agentHint, constraints);
-        constraints.gridy++;
-        constraints.gridx = 0;
-        constraints.gridwidth = 1;
-        constraints.weightx = 0;
-        final JPanel authButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        authButtons.add(agentLogin);
-        authButtons.add(agentLogout);
-        panel.add(authButtons, constraints);
-        constraints.gridx = 1;
-        constraints.weightx = 1;
-        panel.add(new JLabel("<html>" + localization.text("label.agent-login-detail") + "</html>"), constraints);
-        constraints.gridx = 2;
-        constraints.weightx = 0;
-        panel.add(connect, constraints);
+
         constraints.gridy++;
         constraints.gridx = 0;
         constraints.gridwidth = 3;
         constraints.weightx = 1;
-        panel.add(new JLabel("<html>" + localization.text("label.agent-external-detail") + "</html>"), constraints);
+        final JPanel authButtons = new JPanel();
+        authButtons.setLayout(new javax.swing.BoxLayout(authButtons, javax.swing.BoxLayout.X_AXIS));
+        authButtons.setOpaque(false);
+        authButtons.add(agentLogin);
+        authButtons.add(javax.swing.Box.createHorizontalStrut(6));
+        authButtons.add(agentLogout);
+        panel.add(authButtons, constraints);
+
+        constraints.gridy++;
+        constraints.gridx = 0;
+        constraints.gridwidth = 3;
+        constraints.weightx = 1;
+        panel.add(
+                AcpThemeControls.styleMutedLabel(
+                        new JLabel("<html>" + localization.text("label.agent-login-detail") + "</html>")),
+                constraints);
+
+        constraints.gridy++;
+        constraints.gridx = 0;
+        constraints.gridwidth = 3;
+        constraints.weightx = 1;
+        panel.add(
+                AcpThemeControls.styleMutedLabel(
+                        new JLabel("<html>" + localization.text("label.agent-external-detail") + "</html>")),
+                constraints);
         return panel;
     }
 
-    private JPanel section(final String titleKey) {
-        final JPanel panel = new JPanel(new GridBagLayout());
-        panel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        AcpThemeControls.styleTitledSection(panel, localization.text(titleKey));
-        panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
-        return panel;
+    private JLabel sectionHeading(final String titleKey) {
+        final JLabel heading = new JLabel(localization.text(titleKey));
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD));
+        return heading;
+    }
+
+    private void triggerConnect() {
+        if (AgentCatalog.CUSTOM_AGENT_ID.equals(agentId()) && customCommand().isBlank()) {
+            showAgentManager();
+            return;
+        }
+        onConnect.run();
+    }
+
+    private void updateConnectionButtons(final String textKey, final boolean enabled, final boolean connectedState) {
+        final String label = localization.text(textKey);
+        connect.setText(label);
+        connect.setEnabled(enabled);
+        quickConnect.setText(label);
+        quickConnect.setEnabled(enabled);
+        AcpThemeControls.styleButton(
+                quickConnect,
+                connectedState ? AcpThemeControls.ButtonVariant.GHOST : AcpThemeControls.ButtonVariant.SECONDARY);
+    }
+
+    private void setConnectionButtonsEnabled(final boolean enabled) {
+        connect.setEnabled(enabled);
+        quickConnect.setEnabled(enabled);
     }
 
     private JPanel promptPanel() {
@@ -2504,10 +2598,14 @@ final class AcpChatWindow implements AcpChatController.View {
         taskState = "";
         connectionDot.setPulsing(false);
         connectionDot.setText("●");
+        settingsConnectionDot.setPulsing(false);
+        settingsConnectionDot.setText("●");
         agentStatus.setToolTipText(null);
         agentStatus.setText(text);
-        managerStatus.setText(text);
+        settingsStatus.setToolTipText(text);
+        settingsStatus.setText(text);
         connectionDot.setForeground(color);
+        settingsConnectionDot.setForeground(color);
     }
 
     private long elapsedTaskSeconds() {
@@ -2537,13 +2635,19 @@ final class AcpChatWindow implements AcpChatController.View {
                 .strip();
         agentStatus.setText(text);
         agentStatus.setToolTipText(text);
-        managerStatus.setText(text);
-        connectionDot.setForeground(taskState.equals("failed") ? AcpChatTheme.error() : AcpChatTheme.success());
-        connectionDot.setPulsing(taskState.equals("working"));
+        settingsStatus.setText(text);
+        settingsStatus.setToolTipText(text);
+        final Color dotColor = taskState.equals("failed") ? AcpChatTheme.error() : AcpChatTheme.success();
+        final boolean working = taskState.equals("working");
+        connectionDot.setForeground(dotColor);
+        connectionDot.setPulsing(working);
+        settingsConnectionDot.setForeground(dotColor);
+        settingsConnectionDot.setPulsing(working);
         // Keep the dot's layout slot stable while blinking; do not hide the component.
-        final boolean lit =
-                !taskState.equals("working") || ((taskClock.getAsLong() - taskStartedNanos) / 500_000_000L) % 2 == 0;
-        connectionDot.setText(lit ? "●" : " ");
+        final boolean lit = !working || ((taskClock.getAsLong() - taskStartedNanos) / 500_000_000L) % 2 == 0;
+        final String dotGlyph = lit ? "●" : " ";
+        connectionDot.setText(dotGlyph);
+        settingsConnectionDot.setText(dotGlyph);
     }
 
     static String selectedConfigValue(final JComboBox<AcpConfigOption.Choice> combo) {
@@ -3671,7 +3775,6 @@ final class AcpChatWindow implements AcpChatController.View {
         if (!acceptingEvents.get()) return;
         applyThemeTree(agentFrame.getContentPane());
         applyThemeTree(settingsFrame.getContentPane());
-        if (agentManager != null) applyThemeTree(agentManager.getContentPane());
         if (activePermissionDialog != null) applyThemeTree(activePermissionDialog.getContentPane());
         for (Component child : agentFrame.getContentPane().getComponents()) {
             if (child instanceof JSplitPane split
@@ -3691,14 +3794,15 @@ final class AcpChatWindow implements AcpChatController.View {
         composerOptionButtons.values().forEach(button -> button.setForeground(AcpChatTheme.foreground()));
         refreshTodoPill();
         refreshTpsPill();
-        connectionDot.setForeground(statusColor(currentStatusTone));
+        final Color statusDotColor = statusColor(currentStatusTone);
+        connectionDot.setForeground(statusDotColor);
+        settingsConnectionDot.setForeground(statusDotColor);
         refreshTaskStatus();
         final java.awt.Rectangle visible = transcript.getVisibleRect();
         renderTranscript();
         transcript.scrollRectToVisible(visible);
         agentFrame.repaint();
         settingsFrame.repaint();
-        if (agentManager != null) agentManager.repaint();
         if (activePermissionDialog != null) activePermissionDialog.repaint();
     }
 
@@ -4234,6 +4338,7 @@ final class AcpChatWindow implements AcpChatController.View {
 
         private StatusDotLabel() {
             super("●");
+            putClientProperty(AcpThemeControls.PRESERVE_FOREGROUND_PROPERTY, Boolean.TRUE);
             this.pulseTimer = new javax.swing.Timer(AcpMotion.FRAME_INTERVAL_MS, ignored -> repaint());
             this.pulseTimer.setCoalesce(true);
         }
