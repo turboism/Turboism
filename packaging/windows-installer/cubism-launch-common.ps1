@@ -2827,18 +2827,18 @@ function Read-CubismExplicitFalse {
 
 function Read-CubismZgcPreference {
     param([string]$TurboismHome)
-    # ZGC is on by default; only an explicit `"zgc": false` disables it. An
-    # absent home/config/field therefore resolves enabled rather than off.
-    if ([string]::IsNullOrWhiteSpace($TurboismHome)) { return $true }
+    # ZGC is off by default; only an explicit `"zgc": true` enables it. An
+    # absent home/config/field therefore resolves disabled.
+    if ([string]::IsNullOrWhiteSpace($TurboismHome)) { return $false }
     $path = Join-Path $TurboismHome "config.json"
-    if (-not (Test-Path -LiteralPath $path)) { return $true }
+    if (-not (Test-Path -LiteralPath $path)) { return $false }
     if (-not (Test-CubismNormalFile $path)) { throw "Turboism config is not a normal file" }
     try { $document = Read-CubismStateBytes $path | ConvertFrom-Json -ErrorAction Stop }
     catch { throw "Turboism config is invalid or exceeds bound" }
     $launcherProperty = $document.PSObject.Properties["launcher"]
-    if ($null -eq $launcherProperty -or $null -eq $launcherProperty.Value) { return $true }
+    if ($null -eq $launcherProperty -or $null -eq $launcherProperty.Value) { return $false }
     $zgcProperty = $launcherProperty.Value.PSObject.Properties["zgc"]
-    if ($null -eq $zgcProperty -or $null -eq $zgcProperty.Value) { return $true }
+    if ($null -eq $zgcProperty -or $null -eq $zgcProperty.Value) { return $false }
     if ($zgcProperty.Value -isnot [bool]) { throw "Turboism launcher.zgc setting is invalid" }
     return [bool]$zgcProperty.Value
 }

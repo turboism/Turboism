@@ -24,7 +24,7 @@ class CubismJvmSettingsServiceTest {
         assertEquals(Optional.empty(), service.graalVmJava());
         assertFalse(service.graalVmAvailable());
         assertEquals(MemoryProfile.SYSTEM, service.memoryProfile());
-        assertTrue(service.zgc());
+        assertFalse(service.zgc());
         assertFalse(service.reduceAutoBackup());
     }
 

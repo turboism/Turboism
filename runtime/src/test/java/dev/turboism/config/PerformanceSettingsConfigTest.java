@@ -66,7 +66,7 @@ class PerformanceSettingsConfigTest {
                             field.key());
                 }
             }
-            assertEquals("true", Field.ZGC.defaultValue(proton));
+            assertEquals("false", Field.ZGC.defaultValue(proton));
             assertEquals("bundled", Field.CUBISM_JVM.defaultValue(proton));
         }
     }
@@ -91,7 +91,7 @@ class PerformanceSettingsConfigTest {
                 .enabled("modelUpdateSkip"));
         assertFalse(dev.turboism.internal.core.OptimizationSettingsService.unavailable()
                 .enabled("uniformLocationCache"));
-        assertTrue(CubismJvmSettingsService.unavailable().zgc());
+        assertFalse(CubismJvmSettingsService.unavailable().zgc());
     }
 
     @Test

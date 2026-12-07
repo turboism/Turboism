@@ -311,11 +311,11 @@ if ($ProbeAgent) {
 
 function Read-PreviewZgcPreference {
     param([string]$TurboismHome)
-    # Matches the managed launcher's default-on semantics: absent
-    # config/field means enabled; only an explicit false opts out.
+    # Matches the managed launcher's default-off semantics: absent
+    # config/field means disabled; only an explicit true opts in.
     $config = Join-Path $TurboismHome "config.json"
     if (-not (Test-Path -LiteralPath $config -PathType Leaf)) {
-        return $true
+        return $false
     }
     if ((Get-Item -LiteralPath $config).Length -gt 65536) {
         throw "Turboism config exceeds 64 KiB: $config"
@@ -328,11 +328,11 @@ function Read-PreviewZgcPreference {
     }
     $launcherProperty = $document.PSObject.Properties["launcher"]
     if ($null -eq $launcherProperty -or $null -eq $launcherProperty.Value) {
-        return $true
+        return $false
     }
     $zgcProperty = $launcherProperty.Value.PSObject.Properties["zgc"]
     if ($null -eq $zgcProperty -or $null -eq $zgcProperty.Value) {
-        return $true
+        return $false
     }
     if ($zgcProperty.Value -isnot [bool]) {
         throw "Turboism launcher.zgc setting is invalid"

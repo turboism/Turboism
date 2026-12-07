@@ -65,7 +65,7 @@ public final class PerformanceSettingsConfig {
         CUBISM_JVM("cubismJvm", true, "bundled"),
         GRAAL_VM_PATH("graalVmPath", true, ""),
         REDUCE_AUTO_BACKUP("reduceAutoBackup", false, "false"),
-        ZGC("zgc", true, "true"),
+        ZGC("zgc", true, "false"),
         MEMORY_PROFILE("memoryProfile", true, "system");
 
         private final String key;

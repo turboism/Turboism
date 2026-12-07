@@ -71,9 +71,9 @@ class CubismJvmSettingsFileServiceTest {
     }
 
     @Test
-    void zgcDefaultsToTrue() throws Exception {
+    void zgcDefaultsToFalse() throws Exception {
         try (CubismJvmSettingsFileService service = service(Map.of())) {
-            assertTrue(service.zgc());
+            assertFalse(service.zgc());
         }
     }
 
