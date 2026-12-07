@@ -21,6 +21,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -67,6 +68,10 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
 
     private static final String LIST_TABLE_CARD = "table";
     private static final String LIST_PLACEHOLDER_CARD = "placeholder";
+    private static final int VERSION_ROW_ROWS = 1;
+    private static final int VERSION_ROW_COLUMNS = 3;
+    private static final int VERSION_ROW_GAP = 8;
+    private static final String VERSION_ARROW = "→";
 
     @FunctionalInterface
     interface FrameworkNotesLoader {
@@ -98,7 +103,8 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private final JProgressBar progress = new JProgressBar(0, 100);
     private final JComboBox<ChannelOption> channelSelector;
     private final JComboBox<VersionChoice> versionSelector;
-    private final JPanel versionRow = new JPanel(new GridBagLayout());
+    private final JPanel versionRow =
+            new JPanel(new GridLayout(VERSION_ROW_ROWS, VERSION_ROW_COLUMNS, VERSION_ROW_GAP, 0));
     private final JButton cancel;
     private final JButton install;
     private final JButton check;
@@ -481,21 +487,25 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 channelSelectorConstraints.anchor = GridBagConstraints.LINE_START;
                 channelSelectorConstraints.weightx = 1;
                 channelRow.add(channelSelector, channelSelectorConstraints);
+                final JPanel currentVersionGroup = new JPanel(new GridBagLayout());
                 final var versionLabelConstraints = new GridBagConstraints();
                 versionLabelConstraints.anchor = GridBagConstraints.LINE_START;
-                versionLabelConstraints.insets = new java.awt.Insets(0, 0, 0, 8);
-                versionRow.add(new JLabel(text("updates.version.label")), versionLabelConstraints);
+                versionLabelConstraints.insets = new java.awt.Insets(0, 0, 0, VERSION_ROW_GAP);
+                currentVersionGroup.add(new JLabel(text("updates.version.label")), versionLabelConstraints);
                 final var currentVersionConstraints = new GridBagConstraints();
                 currentVersionConstraints.anchor = GridBagConstraints.LINE_START;
-                versionRow.add(version, currentVersionConstraints);
-                final var arrowConstraints = new GridBagConstraints();
-                arrowConstraints.anchor = GridBagConstraints.LINE_START;
-                arrowConstraints.insets = new java.awt.Insets(0, 6, 0, 6);
-                versionRow.add(new JLabel("→"), arrowConstraints);
+                currentVersionConstraints.weightx = 1;
+                currentVersionConstraints.fill = GridBagConstraints.HORIZONTAL;
+                currentVersionGroup.add(version, currentVersionConstraints);
+                final JLabel versionArrow = new JLabel(VERSION_ARROW, JLabel.CENTER);
+                final JPanel targetVersionGroup = new JPanel(new GridBagLayout());
                 final var versionSelectorConstraints = new GridBagConstraints();
-                versionSelectorConstraints.anchor = GridBagConstraints.LINE_START;
+                versionSelectorConstraints.anchor = GridBagConstraints.LINE_END;
                 versionSelectorConstraints.weightx = 1;
-                versionRow.add(versionSelector, versionSelectorConstraints);
+                targetVersionGroup.add(versionSelector, versionSelectorConstraints);
+                versionRow.add(currentVersionGroup);
+                versionRow.add(versionArrow);
+                versionRow.add(targetVersionGroup);
                 final JPanel heading = new JPanel(new java.awt.GridBagLayout());
                 final var headingRow = new java.awt.GridBagConstraints();
                 headingRow.gridwidth = java.awt.GridBagConstraints.REMAINDER;
