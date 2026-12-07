@@ -25,6 +25,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.5] - 2026-12-07
+
+Changes since the previous beta base, **0.70.4**.
+
+### Added
+
+- SDK and MCP support for reading and writing canvas-space evaluated Warp deformer control points.
+
+### Changed
+
+- Launcher ZGC tuning keeps uncapped maximum heap while applying a physical-RAM-derived `SoftMaxHeapSize` (20% of RAM clamped to 512m–4096m when explicit heap flags are absent), `ZCollectionInterval=30`, and `ZUncommitDelay=15`.
+- The MCP plugin raises its SDK API floor to `[0.70.5,)` for the new evaluated Warp deformer SDK surface.
+
+### Fixed
+
+- Windows private state ACLs now retain the active interactive user alongside `BUILTIN\Administrators` on admin-owned directories and files, preventing access lockouts under UAC split tokens.
+
 ## [0.70.4] - 2026-12-03
 
 Changes since the previous stable release, **0.70.2**.

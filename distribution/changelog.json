@@ -71,6 +71,50 @@
   },
   "releases": [
     {
+      "version": "0.70.5",
+      "channel": "stable",
+      "date": "2026-12-07",
+      "previousVersion": "0.70.4",
+      "summary": {
+        "en": "Changes since the previous beta base, **0.70.4**.",
+        "zh": "相比上一个测试基线 **0.70.4** 的变更。",
+        "ja": "前回のベータベース **0.70.4** からの変更。",
+        "ko": "이전 베타 베이스 **0.70.4** 이후의 변경 사항입니다."
+      },
+      "sections": {
+        "added": [
+          {
+            "en": "SDK and MCP support for reading and writing canvas-space evaluated Warp deformer control points.",
+            "zh": "SDK 与 MCP 新增对画布空间求值后弯曲变形器控制点的读取与写入支持。",
+            "ja": "キャンバス空間で評価されたワープデフォーマの制御点を読み書きするための SDK および MCP サポートを追加しました。",
+            "ko": "캔버스 공간에서 평가된 워프 디포머 제어점을 읽고 쓰기 위한 SDK 및 MCP 지원을 추가했습니다."
+          }
+        ],
+        "changed": [
+          {
+            "en": "Launcher ZGC tuning keeps uncapped maximum heap while applying a physical-RAM-derived `SoftMaxHeapSize` (20% of RAM clamped to 512m–4096m when explicit heap flags are absent), `ZCollectionInterval=30`, and `ZUncommitDelay=15`.",
+            "zh": "启动器 ZGC 调优在保持最大堆不封顶的同时，在未显式指定堆参数时按物理内存的 20%（限制在 512m–4096m）设置 `SoftMaxHeapSize`，并启用 `ZCollectionInterval=30` 与 `ZUncommitDelay=15`。",
+            "ja": "ランチャーの ZGC 調整では最大ヒープの上限を設けず、明示的なヒープフラグがない場合に物理メモリ比 20%（512m–4096m に制限）の `SoftMaxHeapSize`、`ZCollectionInterval=30`、`ZUncommitDelay=15` を適用します。",
+            "ko": "런처 ZGC 튜닝은 최대 힙 상한을 유지하지 않으면서 명시적 힙 플래그가 없을 때 물리 메모리 20%(512m–4096m 범위로 제한) 기준 `SoftMaxHeapSize`, `ZCollectionInterval=30`, `ZUncommitDelay=15`를 적용합니다."
+          },
+          {
+            "en": "The MCP plugin raises its SDK API floor to `[0.70.5,)` for the new evaluated Warp deformer SDK surface.",
+            "zh": "MCP 插件因引用新增的弯曲变形器求值 SDK 接口，将 SDK API 下限提升至 `[0.70.5,)`。",
+            "ja": "新しいワープデフォーマ評価 SDK に合わせて、MCP プラグインの SDK API 下限を `[0.70.5,)` に引き上げました。",
+            "ko": "새로운 평가 워프 디포머 SDK 표면에 맞춰 MCP 플러그인의 SDK API 하한을 `[0.70.5,)`로 상향했습니다."
+          }
+        ],
+        "fixed": [
+          {
+            "en": "Windows private state ACLs now retain the active interactive user alongside `BUILTIN\\Administrators` on admin-owned directories and files, preventing access lockouts under UAC split tokens.",
+            "zh": "修复 Windows 管理员拥有的私有状态目录与文件 ACL 仅保留 `BUILTIN\\Administrators` 导致 UAC 拆分令牌下当前活跃用户被锁定的问题。",
+            "ja": "Windows で管理者所有のプライベート状態ディレクトリおよびファイルの ACL に `BUILTIN\\Administrators` と併せて現在の対話ユーザーを保持し、UAC 分割トークン環境でのアクセス遮断を防止しました。",
+            "ko": "Windows에서 관리자 소유의 비공개 상태 디렉터리 및 파일 ACL에 `BUILTIN\\Administrators`와 함께 현재 활성 사용자를 유지하여 UAC 분할 토큰 환경에서의 접근 차단을 방지했습니다."
+          }
+        ]
+      }
+    },
+    {
       "version": "0.70.4",
       "channel": "stable",
       "date": "2026-12-03",
