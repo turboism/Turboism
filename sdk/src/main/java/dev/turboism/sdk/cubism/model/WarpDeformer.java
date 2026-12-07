@@ -18,6 +18,22 @@ public interface WarpDeformer extends Deformer {
         throw new UnsupportedOperationException("stored Warp authoring reads are unavailable");
     }
 
+    /** Detached evaluated control points in canvas and direct-parent local space at the current pose. */
+    @CubismEditor(from = "5.0.00")
+    default WarpEvaluationSnapshot evaluationSnapshot() {
+        throw new UnsupportedOperationException("evaluated Warp reads are unavailable");
+    }
+
+    /**
+     * Writes canvas-space control points into the current active stored keyform in one authoring operation.
+     * Inverse-maps canvas coordinates into direct-parent local space through live ancestor transforms.
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setCurrentKeyformCanvasPositions(
+            WarpEvaluationSnapshot expected, java.util.List<Point2> canvasControlPoints) {
+        throw new UnsupportedOperationException("canvas-space Warp control writes are unavailable");
+    }
+
     /** Compare-and-set controls in existing non-default ordinary forms, in one authoring operation.
      * Complete GUID coordinates and independent stored form identities are required.
      * Grid dimensions, default form, bindings and other forms are preserved. */

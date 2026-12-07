@@ -497,6 +497,8 @@ final class McpHttpServer implements AutoCloseable {
                 documents);
         final McpEvaluatedMeshDomain evaluated =
                 new McpEvaluatedMeshDomain(authoringSnapshots, execution, storedAuthoring::context);
+        final McpEvaluatedWarpDomain evaluatedWarps =
+                new McpEvaluatedWarpDomain(checked.cubism(), authoringSnapshots, execution, storedAuthoring::context);
         final McpSourcePropertiesDomain properties = new McpSourcePropertiesDomain(
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context);
         final McpAssetSourceDomain assetSources = new McpAssetSourceDomain(execution, storedAuthoring::context);
@@ -575,6 +577,7 @@ final class McpHttpServer implements AutoCloseable {
                         meshRig.tools(),
                         masks.tools(),
                         evaluated.tools(),
+                        evaluatedWarps.tools(),
                         properties.tools(),
                         assetSources.tools(),
                         imageBindings.tools(),

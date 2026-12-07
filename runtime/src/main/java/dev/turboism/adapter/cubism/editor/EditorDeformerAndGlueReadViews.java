@@ -381,6 +381,41 @@ final class EditorDeformerAndGlueReadViews {
         }
 
         @Override
+        public dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot evaluationSnapshot() {
+            return EditorHostThread.dispatch("Warp evaluated canvas snapshot", () -> {
+                final DeformerRef value = current();
+                return new EditorWarpEvaluationAccess(resolver)
+                        .read(new DeformerId(ref.id()), value.source(), value.instance(), modelSource);
+            });
+        }
+
+        @Override
+        public void setCurrentKeyformCanvasPositions(
+                final dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot expected,
+                final List<Point2> canvasControlPoints) {
+            new EditorWarpEvaluationAccess(resolver)
+                    .writeCanvasPositions(
+                            new DeformerId(ref.id()),
+                            this::current,
+                            modelSource,
+                            model,
+                            expected,
+                            canvasControlPoints,
+                            () -> {
+                                if (authoringCoordinator == null
+                                        || !resolver.authorizesFeature(
+                                                "adapter.editor-model.readwrite",
+                                                "cubism.editor-history.read",
+                                                EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
+                                    throw new UnsupportedOperationException(
+                                            "Canvas-space Warp writes require the authoring transaction coordinator");
+                                }
+                            },
+                            (label, mutation, applied, compensation, restored) -> writes.writeWarpKeyforms(
+                                    modelSource, current().source(), label, mutation, applied, compensation, restored));
+        }
+
+        @Override
         public dev.turboism.sdk.cubism.model.WarpMorphSnapshot morphSnapshot() {
             return EditorHostThread.dispatch(
                     "Warp opacity morph snapshot",
