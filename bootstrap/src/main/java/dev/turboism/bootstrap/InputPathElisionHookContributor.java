@@ -41,7 +41,7 @@ final class InputPathElisionHookContributor extends NativeOptimizationHookContri
         }
         final VerifiedInputPathElisionInstaller installer = new VerifiedInputPathElisionInstaller(context);
         installer.install(production && !validation);
-        log(
+        WeaveDeferral.afterWeave(() -> log(
                 environment,
                 id() + " elision=ACTIVE sites=" + installer.sites()
                         + " mode=" + (validation ? "validation" : "production")
@@ -49,7 +49,7 @@ final class InputPathElisionHookContributor extends NativeOptimizationHookContri
                         + InputPathElisionTarget.FOCUS_METHOD
                         + InputPathElisionTarget.FOCUS_DESCRIPTOR
                         + '+' + InputPathElisionTarget.CURSOR_METHOD
-                        + InputPathElisionTarget.CURSOR_DESCRIPTOR);
+                        + InputPathElisionTarget.CURSOR_DESCRIPTOR));
         return installer;
     }
 }

@@ -27,11 +27,11 @@ final class ExtendedInterpolationSetupHookContributor extends NativeOptimization
         final var installer = new VerifiedExtendedInterpolationSetupInstaller(
                 environment.instrumentation(), host.artifact(), host.classLoader());
         installer.install();
-        log(
+        WeaveDeferral.afterWeave(() -> log(
                 environment,
                 id() + " incremental-setup=ACTIVE sites=" + installer.sites()
                         + " version=" + installer.cubismVersion()
-                        + (installer.failure() == null ? "" : " refused=" + installer.failure()));
+                        + (installer.failure() == null ? "" : " refused=" + installer.failure())));
         return () -> {
             final java.util.Map<String, Long> stats = installer.snapshot();
             installer.close();

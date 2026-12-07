@@ -391,7 +391,8 @@ public final class TurboismAgent {
     }
 
     /** One hook that bound its weave and waits for the phase thread to run it. */
-    private record BoundHook(HookContributor contributor, List<VerifiedInstall<?>> deferred) {}
+    private record BoundHook(
+            HookContributor contributor, List<VerifiedInstall<?>> deferred, List<Runnable> afterWeave) {}
 
     private static List<HookContributor> installPhase(
             final List<HookContributor> contributors,
@@ -540,6 +541,9 @@ public final class TurboismAgent {
             for (VerifiedInstall<?> hook : pending.deferred()) {
                 hook.finishAfterRetransform();
             }
+            for (Runnable callback : pending.afterWeave()) {
+                callback.run();
+            }
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -628,7 +632,12 @@ public final class TurboismAgent {
             return;
         }
         synchronized (bound) {
-            bound.put(contributor, new BoundHook(contributor, batch == null ? List.of() : batch.hooks()));
+            bound.put(
+                    contributor,
+                    new BoundHook(
+                            contributor,
+                            batch == null ? List.of() : batch.hooks(),
+                            batch == null ? List.of() : batch.afterWeave()));
         }
     }
 
@@ -694,6 +703,9 @@ public final class TurboismAgent {
         try {
             for (VerifiedInstall<?> hook : pending.deferred()) {
                 hook.weave();
+            }
+            for (Runnable callback : pending.afterWeave()) {
+                callback.run();
             }
             return true;
         } catch (Throwable failure) {

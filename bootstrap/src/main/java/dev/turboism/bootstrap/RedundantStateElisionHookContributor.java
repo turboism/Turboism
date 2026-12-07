@@ -28,10 +28,10 @@ final class RedundantStateElisionHookContributor extends NativeOptimizationHookC
         final VerifiedRedundantStateElisionInstaller installer = new VerifiedRedundantStateElisionInstaller(
                 environment.instrumentation(), host.artifact(), host.classLoader());
         installer.install();
-        log(
+        WeaveDeferral.afterWeave(() -> log(
                 environment,
                 id() + " elision=ACTIVE sites=" + installer.sites() + " target="
-                        + RedundantStateElisionTransformer.OWNER_DESCRIPTION);
+                        + RedundantStateElisionTransformer.OWNER_DESCRIPTION));
         return installer;
     }
 }

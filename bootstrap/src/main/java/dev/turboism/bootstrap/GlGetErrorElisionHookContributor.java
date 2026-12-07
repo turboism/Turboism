@@ -25,9 +25,9 @@ final class GlGetErrorElisionHookContributor extends NativeOptimizationHookContr
         final VerifiedGlGetErrorElisionInstaller installer = new VerifiedGlGetErrorElisionInstaller(
                 environment.instrumentation(), host.artifact(), host.classLoader());
         installer.install();
-        log(
+        WeaveDeferral.afterWeave(() -> log(
                 environment,
-                id() + " elision=ACTIVE sites=" + installer.elided() + " target=" + installer.targetDescription());
+                id() + " elision=ACTIVE sites=" + installer.elided() + " target=" + installer.targetDescription()));
         return installer;
     }
 }

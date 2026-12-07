@@ -50,12 +50,12 @@ final class SkippedFrameMeshSetupElisionHookContributor extends NativeOptimizati
         final VerifiedSkippedFrameMeshSetupElisionInstaller installer =
                 new VerifiedSkippedFrameMeshSetupElisionInstaller(context);
         installer.install();
-        log(
+        WeaveDeferral.afterWeave(() -> log(
                 environment,
                 id() + " elision=ACTIVE sites=" + installer.sites()
                         + " target=" + SkippedFrameMeshSetupElisionTarget.OWNER + '.'
                         + SkippedFrameMeshSetupElisionTarget.METHOD
-                        + SkippedFrameMeshSetupElisionTarget.DESCRIPTOR);
+                        + SkippedFrameMeshSetupElisionTarget.DESCRIPTOR));
         return installer;
     }
 }

@@ -30,7 +30,7 @@ final class CanvasCompositeElisionHookContributor extends NativeOptimizationHook
         final VerifiedCanvasCompositeElisionInstaller installer = new VerifiedCanvasCompositeElisionInstaller(
                 environment.instrumentation(), host.artifact(), host.classLoader());
         installer.install();
-        log(
+        WeaveDeferral.afterWeave(() -> log(
                 environment,
                 id() + " elision=ACTIVE sites=" + installer.sites()
                         + " targets=" + CanvasCompositeElisionTarget.PAINT_OWNER + '.'
@@ -38,7 +38,7 @@ final class CanvasCompositeElisionHookContributor extends NativeOptimizationHook
                         + CanvasCompositeElisionTarget.PAINT_DESCRIPTOR
                         + '+' + CanvasCompositeElisionTarget.FILL_OWNER + '.'
                         + CanvasCompositeElisionTarget.FILL_METHOD
-                        + CanvasCompositeElisionTarget.FILL_DESCRIPTOR);
+                        + CanvasCompositeElisionTarget.FILL_DESCRIPTOR));
         return installer;
     }
 }
