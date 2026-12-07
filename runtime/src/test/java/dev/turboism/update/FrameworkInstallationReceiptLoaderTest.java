@@ -1218,8 +1218,10 @@ final class FrameworkInstallationReceiptLoaderTest {
             view.setAcl(acl);
         }
 
-        /** True when the path is private on this platform: owner-only POSIX bits, or an ACL limited to the owner,
-         * SYSTEM and Administrators (matching the production reader's trusted-principal rule). */
+        /**
+         * Returns true when the path is private on this platform under POSIX owner-only bits or
+         * the production trusted-principal ACL rule.
+         */
         static boolean aclPrivate(final Path path) throws IOException {
             if (posix(path)) {
                 return Files.getPosixFilePermissions(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
@@ -1228,12 +1230,12 @@ final class FrameworkInstallationReceiptLoaderTest {
             final var view = Files.getFileAttributeView(
                     path, java.nio.file.attribute.AclFileAttributeView.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
             final var owner = Files.getOwner(path, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            final var activeUser =
+                    dev.turboism.core.io.PrivateAclSupport.currentUserIfOwnerIsAdministrators(path, owner);
             for (final var entry : view.getAcl()) {
-                final String name = entry.principal().getName().toUpperCase(java.util.Locale.ROOT);
                 if (entry.type() == java.nio.file.attribute.AclEntryType.ALLOW
-                        && !entry.principal().equals(owner)
-                        && !name.endsWith("\\SYSTEM")
-                        && !name.endsWith("\\ADMINISTRATORS")) {
+                        && !dev.turboism.core.io.PrivateAclSupport.isTrustedPrivatePrincipal(
+                                entry.principal(), owner, activeUser)) {
                     return false;
                 }
             }
