@@ -7,6 +7,11 @@ description: Autonomous, aesthetically accurate Live2D Cubism rigging workflow v
 
 Use this skill when rigging a Live2D character model in Cubism Editor through Turboism MCP, from PSD import through studio-grade **Head XYZ** and **Body XYZ** with clean 2.5D perspective and appealing anime silhouettes.
 
+### Bundled Official Live2D References
+Consult these official Cubism 5 manual summaries (from `docs.live2d.com/en/`) whenever you need exact Live2D rules, limits, standard parameter IDs, or animation/export contracts:
+- [Live2D Official Modeling Reference](references/live2d-official-modeling.md): Production flow, file types, Target SDK matrix, PSD rules, ArtMeshes, Draw Order, Masks, Blend Modes, Offscreen Drawing, Deformer combinations, Standard Parameter List, Extended Interpolation, Repeat, Glue, Deform Paths, Skinning, Blend Shapes & weight limits, Cubism 5.x assisted rigging, Physics pendulum model, Texture Atlas, and SDK performance rules.
+- [Live2D Official Animation & Export Reference](references/live2d-official-animation.md): Pre-animation ID/part contracts, `.can3` scenes & tracks, Dope Sheet & Graph Editor, Unity Bezier limits, Fading, Loop editing, Eye Blinking & Audio Lip-sync, Motion-sync & Physics baking, Pose switching (`.pose3.json`), Facial Expressions (`.exp3.json`), Form Animation (video-only), User Data/Events, and embedded SDK export checklist.
+
 ---
 
 ## 1. Anatomical Deformer Hierarchy (Head XYZ + Body XYZ)
@@ -145,7 +150,7 @@ Follow this exact sequence to minimize round-trips and prevent stale-snapshot re
    - **Repeat & Blend-Shape Parameters**: Use `turboism.parameters.apply` to define normal, repeat (`repeat: true`), or blend-shape (`type: "blend_shape"`) parameters. Ordinary repeat parameters are supported directly in `turboism.authoring.bindings.initialize_plan` / `initialize`; Blend Shape parameters use `turboism.authoring.blend_shapes.read` / `bind` / `write` (with `TARGET` or `DELTA` geometry and optional `weightLimits`). Prefer Blend Shape parameters for additive physics outputs and show/hide toggles (Section 5.2).
    - **Glue & Skinning**: Use `turboism.glues.*` for stitching adjacent ArtMesh seams, and `turboism.authoring.skinning.inspect` / `apply` for non-interactive Skinning from a RotationDeformer chain onto an ArtMesh.
    - **Cubism 5.x Advanced Capabilities**: Call `turboism.rig.advanced.capabilities` to inspect host version and availability of Auto Facial Motion, Auto Sway Motion, and 3D Rotation Expression.
-   - Whenever encountering unfamiliar Cubism concepts (Skinning, Extended Interpolation, Blend Shape weight limits, Auto Facial Motion, Auto Sway Motion, or 3D Rotation Expression), consult the official Live2D Cubism Editor Manual before authoring.
+   - Whenever encountering unfamiliar Cubism concepts (Target SDK limits, Standard Parameter IDs, Skinning, Extended Interpolation, Blend Shape weight limits, Auto Facial/Sway Motion, 3D Rotation Expression, Physics settings, or Animation/Export contracts), read `references/live2d-official-modeling.md` and `references/live2d-official-animation.md` first before authoring.
 
 ### Phase 2: One-Call Spatial, Style & Parameter Discovery
 1. Call `turboism.authoring.spatial_summary.read({})`:
