@@ -92,6 +92,7 @@ class CompleteCubismModelReadApiContractTest {
         assertMethods(
                 Drawable.class,
                 "authoringSnapshot",
+                "autoGenerateMesh",
                 "blendMode",
                 "constantFlag",
                 "createMorphKeyform",

@@ -6,7 +6,6 @@ import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
-import dev.turboism.sdk.cubism.model.ArtMeshSourceTriangulation;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Part;
@@ -38,18 +37,15 @@ final class McpArtMeshGeometryDomain {
     private static final int MAX_TRIANGLES_INDICES = 24576;
     private static final int MAX_EXPLICIT_TARGETS = 256;
     private static final int AUTO_MESH_BATCH_SIZE = 32;
-    private static final int STANDARD_GRID_STEPS = 4;
-    private static final int HEAVY_GRID_STEPS = 6;
-    private static final int DEFORMATION_GRID_STEPS = 8;
-    private static final int MIN_CUSTOM_GRID_STEPS = 2;
-    private static final int MAX_CUSTOM_GRID_STEPS = 24;
     private static final double MIN_AFFINE_DETERMINANT = 1e-6;
-    private static final double MIN_DEGENERATE_SPAN = 1e-4;
     private static final int MAX_REPORTED_MESH_ROWS = 64;
 
+    private static final String PRESET_LIGHT = "light";
     private static final String PRESET_STANDARD = "standard";
     private static final String PRESET_HEAVY = "heavy";
     private static final String PRESET_DEFORMATION = "deformation";
+    private static final List<String> SUPPORTED_PRESETS =
+            List.of(PRESET_LIGHT, PRESET_STANDARD, PRESET_HEAVY, PRESET_DEFORMATION);
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
@@ -137,12 +133,7 @@ final class McpArtMeshGeometryDomain {
                 indices = parseIndices(args.get("triangleIndices"), positions.size());
                 autoTriangulated = false;
             } else {
-                final ArtMeshSourceTriangulation tri =
-                        model.drawables().previewSourceTriangulation(new ArtMeshGeometry(positions, uvs, List.of()));
-                if (tri == null || tri.triangleIndices().isEmpty()) {
-                    throw new IllegalStateException("Auto-triangulation returned no triangles");
-                }
-                indices = tri.triangleIndices();
+                indices = DelaunayTriangulator.triangulate(positions);
                 autoTriangulated = true;
             }
             final ArtMeshGeometry nextGeometry = new ArtMeshGeometry(positions, uvs, indices);
@@ -163,33 +154,16 @@ final class McpArtMeshGeometryDomain {
     private Map<String, Object> autoMesh(final Map<String, Object> args) {
         try {
             for (String key : args.keySet()) {
-                if (!Set.of(
-                                "preset",
-                                "columns",
-                                "rows",
-                                "artMeshIds",
-                                "partIds",
-                                "includeDescendantParts",
-                                "applyToAll")
+                if (!Set.of("preset", "artMeshIds", "partIds", "includeDescendantParts", "applyToAll")
                         .contains(key)) {
                     throw new IllegalArgumentException("Unexpected argument: " + key);
                 }
             }
             final String preset =
                     args.containsKey("preset") ? McpDomainSupport.text(args.get("preset"), 32) : PRESET_STANDARD;
-            final int defaultSteps =
-                    switch (preset) {
-                        case PRESET_STANDARD -> STANDARD_GRID_STEPS;
-                        case PRESET_HEAVY -> HEAVY_GRID_STEPS;
-                        case PRESET_DEFORMATION -> DEFORMATION_GRID_STEPS;
-                        default -> throw new IllegalArgumentException("Unsupported preset: " + preset);
-                    };
-            final int cols = args.containsKey("columns")
-                    ? boundedInt(args.get("columns"), MIN_CUSTOM_GRID_STEPS, MAX_CUSTOM_GRID_STEPS)
-                    : defaultSteps;
-            final int rows = args.containsKey("rows")
-                    ? boundedInt(args.get("rows"), MIN_CUSTOM_GRID_STEPS, MAX_CUSTOM_GRID_STEPS)
-                    : defaultSteps;
+            if (!SUPPORTED_PRESETS.contains(preset)) {
+                throw new IllegalArgumentException("Unsupported preset: " + preset);
+            }
             final boolean applyToAll = Boolean.TRUE.equals(args.get("applyToAll"));
             final boolean includeDescendants = !Boolean.FALSE.equals(args.get("includeDescendantParts"));
 
@@ -202,10 +176,6 @@ final class McpArtMeshGeometryDomain {
                         true,
                         "preset",
                         preset,
-                        "columns",
-                        cols,
-                        "rows",
-                        rows,
                         "processedCount",
                         0,
                         "skippedCount",
@@ -224,21 +194,20 @@ final class McpArtMeshGeometryDomain {
                 final int[] counts = new int[2];
                 transactions.execute(AuthoringTransactionOptions.of("MCP Auto-Mesh Batch"), () -> {
                     for (Drawable drawable : batch) {
-                        final ArtMeshGeometry generated = buildSubdividedGeometry(model, drawable, cols, rows);
-                        if (generated == null) {
+                        if (!drawable.autoGenerateMesh(preset)) {
                             counts[1]++;
                             continue;
                         }
-                        drawable.replaceGeometry(generated);
+                        final ArtMeshGeometry updated = drawable.geometry();
                         counts[0]++;
                         if (preview.size() < MAX_REPORTED_MESH_ROWS) {
                             preview.add(Map.of(
                                     "artMeshId",
                                     drawable.id().value(),
                                     "vertexCount",
-                                    generated.positions().size(),
+                                    updated.positions().size(),
                                     "triangleCount",
-                                    generated.triangleIndices().size() / 3));
+                                    updated.triangleIndices().size() / 3));
                         }
                     }
                     return null;
@@ -249,8 +218,6 @@ final class McpArtMeshGeometryDomain {
             final var out = new LinkedHashMap<String, Object>();
             out.put("ok", true);
             out.put("preset", preset);
-            out.put("columns", cols);
-            out.put("rows", rows);
             out.put("processedCount", processed);
             out.put("skippedCount", skipped);
             out.put("meshesPreview", preview);
@@ -332,56 +299,6 @@ final class McpArtMeshGeometryDomain {
             }
         }
         return scope;
-    }
-
-    private static ArtMeshGeometry buildSubdividedGeometry(
-            final CubismModel model, final Drawable drawable, final int cols, final int rows) {
-        final ArtMeshGeometry existing = drawable.geometry();
-        final List<Point2> oldPos = existing.positions();
-        if (oldPos.size() < MIN_VERTICES) {
-            return null;
-        }
-        float minX = Float.POSITIVE_INFINITY;
-        float maxX = Float.NEGATIVE_INFINITY;
-        float minY = Float.POSITIVE_INFINITY;
-        float maxY = Float.NEGATIVE_INFINITY;
-        for (Point2 p : oldPos) {
-            if (p.x() < minX) minX = p.x();
-            if (p.x() > maxX) maxX = p.x();
-            if (p.y() < minY) minY = p.y();
-            if (p.y() > maxY) maxY = p.y();
-        }
-        if (maxX - minX < MIN_DEGENERATE_SPAN || maxY - minY < MIN_DEGENERATE_SPAN) {
-            return null;
-        }
-        final var positions = new ArrayList<Point2>((rows + 1) * (cols + 1));
-        for (int r = 0; r <= rows; r++) {
-            final float ty = (float) r / (float) rows;
-            final float y = minY + (maxY - minY) * ty;
-            for (int c = 0; c <= cols; c++) {
-                final float tx = (float) c / (float) cols;
-                final float x = minX + (maxX - minX) * tx;
-                positions.add(new Point2(x, y));
-            }
-        }
-        final List<Point2> uvs = projectUvsFromExisting(existing, positions);
-        final var indices = new ArrayList<Integer>(rows * cols * 6);
-        final int stride = cols + 1;
-        for (int r = 0; r < rows; r++) {
-            for (int c = 0; c < cols; c++) {
-                final int v00 = r * stride + c;
-                final int v10 = v00 + 1;
-                final int v01 = v00 + stride;
-                final int v11 = v01 + 1;
-                indices.add(v00);
-                indices.add(v10);
-                indices.add(v11);
-                indices.add(v00);
-                indices.add(v11);
-                indices.add(v01);
-            }
-        }
-        return new ArtMeshGeometry(positions, uvs, indices);
     }
 
     /** Fits an affine (x, y) -> (u, v) mapping from three non-collinear source vertices. */
@@ -500,17 +417,6 @@ final class McpArtMeshGeometryDomain {
         return result;
     }
 
-    private static int boundedInt(final Object raw, final int min, final int max) {
-        if (!(raw instanceof Number n)) {
-            throw new IllegalArgumentException("Expected integer");
-        }
-        final int value = n.intValue();
-        if (value < min || value > max) {
-            throw new IllegalArgumentException("Value out of range: " + value);
-        }
-        return value;
-    }
-
     private static String errorCode(final RuntimeException failure) {
         if (failure instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
         if (failure instanceof NoSuchElementException) return "NOT_FOUND";
@@ -580,9 +486,7 @@ final class McpArtMeshGeometryDomain {
 
     private static Map<String, Object> autoMeshDefinition() {
         final var props = new LinkedHashMap<String, Object>();
-        props.put("preset", Map.of("enum", List.of(PRESET_STANDARD, PRESET_HEAVY, PRESET_DEFORMATION)));
-        props.put("columns", integer(MIN_CUSTOM_GRID_STEPS, MAX_CUSTOM_GRID_STEPS));
-        props.put("rows", integer(MIN_CUSTOM_GRID_STEPS, MAX_CUSTOM_GRID_STEPS));
+        props.put("preset", Map.of("enum", SUPPORTED_PRESETS));
         props.put(
                 "artMeshIds",
                 array(Map.of("type", "string", "minLength", 1, "maxLength", 4096), 1, MAX_EXPLICIT_TARGETS));
@@ -601,9 +505,7 @@ final class McpArtMeshGeometryDomain {
                 Map.of("type", "integer", "minimum", 0)));
         final var okFields = new LinkedHashMap<String, Object>();
         okFields.put("ok", Map.of("const", true));
-        okFields.put("preset", Map.of("enum", List.of(PRESET_STANDARD, PRESET_HEAVY, PRESET_DEFORMATION)));
-        okFields.put("columns", Map.of("type", "integer", "minimum", 1));
-        okFields.put("rows", Map.of("type", "integer", "minimum", 1));
+        okFields.put("preset", Map.of("enum", SUPPORTED_PRESETS));
         okFields.put("processedCount", Map.of("type", "integer", "minimum", 0));
         okFields.put("skippedCount", Map.of("type", "integer", "minimum", 0));
         okFields.put("meshesPreview", array(meshRow, 0, MAX_REPORTED_MESH_ROWS));
@@ -620,9 +522,9 @@ final class McpArtMeshGeometryDomain {
                 "name",
                 AUTO_MESH,
                 "title",
-                "Auto-generate subdivided ArtMesh topology in batch",
+                "Run native Cubism Auto-Mesh generator in batch",
                 "description",
-                "Regenerate subdivided, triangulated mesh topology for specified artMeshIds, partIds (with optional descendants), or all ArtMeshes (applyToAll=true) using standard (4x4), heavy (6x6), or deformation (8x8) presets or custom columns/rows.",
+                "Invoke Cubism's native texture-contour Auto-Mesh generator for specified artMeshIds, partIds (with optional descendants), or all ArtMeshes (applyToAll=true) using light, standard, heavy, or deformation presets.",
                 "inputSchema",
                 input,
                 "outputSchema",

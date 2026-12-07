@@ -17,18 +17,12 @@ final class McpWarpRigSchemas {
                 "dy",
                 Map.of("type", "number")));
         var anchors = Map.of("type", "array", "minItems", 1, "maxItems", 16, "items", anchor);
+        var axisItem = new LinkedHashMap<>(
+                object(Map.of("parameterGuid", text(4096), "negativeAnchors", anchors, "positiveAnchors", anchors)));
+        axisItem.put("required", List.of("parameterGuid"));
         fields.put(
                 "axes",
-                Map.of(
-                        "type",
-                        "array",
-                        "minItems",
-                        1,
-                        "maxItems",
-                        3,
-                        "items",
-                        object(Map.of(
-                                "parameterGuid", text(4096), "negativeAnchors", anchors, "positiveAnchors", anchors))));
+                Map.of("type", "array", "minItems", 1, "maxItems", 3, "items", Collections.unmodifiableMap(axisItem)));
         fields.put("policy", Map.of("const", "REPLACE_CONTROLS_FROM_DEFAULT"));
         var direction =
                 object(Map.of("parameterGuid", text(4096), "side", Map.of("enum", List.of("NEGATIVE", "POSITIVE"))));

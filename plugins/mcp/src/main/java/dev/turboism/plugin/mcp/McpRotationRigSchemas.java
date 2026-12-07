@@ -14,6 +14,13 @@ final class McpRotationRigSchemas {
         var legacy = new LinkedHashMap<>(fields);
         legacy.put("parameterGuid", text(4096));
         legacy.put("nativeAnglePerParameterUnit", Map.of("type", "number"));
+        legacy.put("allowHistoryAdvance", Map.of("type", "boolean"));
+        var legacySchema = new LinkedHashMap<>(object(legacy));
+        legacySchema.put(
+                "required",
+                legacy.keySet().stream()
+                        .filter(k -> !k.equals("allowHistoryAdvance"))
+                        .toList());
         var multi = new LinkedHashMap<>(fields);
         multi.put(
                 "axes",
@@ -30,11 +37,19 @@ final class McpRotationRigSchemas {
                                 text(4096),
                                 "nativeAnglePerParameterUnit",
                                 Map.of("type", "number")))));
+        multi.put("allowHistoryAdvance", Map.of("type", "boolean"));
+        var multiSchema = new LinkedHashMap<>(object(multi));
+        multiSchema.put(
+                "required",
+                multi.keySet().stream()
+                        .filter(k -> !k.equals("allowHistoryAdvance"))
+                        .toList());
         var allFields = new LinkedHashMap<>(legacy);
         allFields.put("axes", multi.get("axes"));
         var input = new LinkedHashMap<>(object(allFields));
         input.put("required", List.copyOf(fields.keySet()));
-        input.put("oneOf", List.of(object(legacy), object(multi)));
+        input.put(
+                "oneOf", List.of(Collections.unmodifiableMap(legacySchema), Collections.unmodifiableMap(multiSchema)));
         var success = object(Map.of(
                 "ok",
                 Map.of("const", true),

@@ -61,7 +61,13 @@ final class McpRotationRigDomain {
             boolean multi = args.containsKey("axes");
             if (multi) expected.add("axes");
             else expected.addAll(Set.of("parameterGuid", "nativeAnglePerParameterUnit"));
-            if (!args.keySet().equals(expected)) throw new IllegalArgumentException();
+            var allowed = new HashSet<>(expected);
+            allowed.add("allowHistoryAdvance");
+            if (!args.keySet().containsAll(expected) || !allowed.containsAll(args.keySet()))
+                throw new IllegalArgumentException();
+            if (args.containsKey("allowHistoryAdvance") && !(args.get("allowHistoryAdvance") instanceof Boolean))
+                throw new IllegalArgumentException();
+            boolean allowHistoryAdvance = Boolean.TRUE.equals(args.get("allowHistoryAdvance"));
             for (String field : List.of("documentId", "modelId", "objectId", "snapshotId", "operationId"))
                 McpDomainSupport.text(args.get(field), 4096);
             if (!"REPLACE_ANGLE_FROM_DEFAULT".equals(args.get("policy"))) throw new IllegalArgumentException();
@@ -84,19 +90,21 @@ final class McpRotationRigDomain {
             if (!"rotation_deformer".equals(snapshot.kind())
                     || !(snapshot.nativeSnapshot() instanceof RotationAuthoringSnapshot rotation))
                 throw new UnsupportedOperationException();
-            if (!snapshot.binding().equals(initial.binding())
+            boolean bindingValid = allowHistoryAdvance
+                    ? McpDomainSupport.sameScope(snapshot.binding(), initial.binding())
+                    : snapshot.binding().equals(initial.binding());
+            if (!bindingValid
                     || !snapshot.objectId().equals(args.get("objectId"))
                     || !rotation.deformerId().value().equals(snapshot.objectId())
                     || !rotation.sourceGuid().equals(snapshot.sourceGuid())) throw new Stale();
-            verify(snapshot, initial);
+            verify(snapshot, initial, allowHistoryAdvance);
             var edits = McpRotationRigPlan.edits(rotation, axes);
-            var request = Map.of(
-                    "documentId",
-                    args.get("documentId"),
-                    "modelId",
-                    args.get("modelId"),
-                    "operationId",
-                    args.get("operationId"),
+            var request = new LinkedHashMap<String, Object>();
+            request.put("documentId", args.get("documentId"));
+            request.put("modelId", args.get("modelId"));
+            request.put("operationId", args.get("operationId"));
+            if (allowHistoryAdvance) request.put("allowHistoryAdvance", true);
+            request.put(
                     "targets",
                     List.of(Map.of(
                             "kind",
@@ -128,7 +136,7 @@ final class McpRotationRigDomain {
                             "WRITE_REQUIRES_FRESH_CAS_AND_SEPARATE_AUTHORIZATION"));
             if (Json.stringify(output).getBytes(StandardCharsets.UTF_8).length > 128 * 1024)
                 throw new IllegalArgumentException();
-            verify(snapshot, initial);
+            verify(snapshot, initial, allowHistoryAdvance);
             return envelope(output);
         } catch (RuntimeException failure) {
             String code = failure instanceof Stale || failure instanceof McpStoredAuthoringDomain.Stale
@@ -160,9 +168,14 @@ final class McpRotationRigDomain {
         }
     }
 
-    private void verify(McpAuthoringSnapshotStore.Entry snapshot, McpStoredAuthoringDomain.Context initial) {
+    private void verify(
+            McpAuthoringSnapshotStore.Entry snapshot,
+            McpStoredAuthoringDomain.Context initial,
+            boolean allowHistoryAdvance) {
         var now = context.get();
-        if (!initial.binding().equals(now.binding())) throw new Stale();
+        if (allowHistoryAdvance
+                ? !McpDomainSupport.sameScope(initial.binding(), now.binding())
+                : !initial.binding().equals(now.binding())) throw new Stale();
         var object = now.model().deformers().find(new DeformerId(snapshot.objectId()));
         if (!(object instanceof RotationDeformer rotation)
                 || !snapshot.nativeSnapshot().equals(rotation.authoringSnapshot())) throw new Stale();
@@ -176,7 +189,10 @@ final class McpRotationRigDomain {
                 || !Objects.equals(
                         parent.get("parentDeformerId"),
                         rotation.parentDeformerId().map(v -> v.value()).orElse(null))
-                || !initial.binding().equals(context.get().binding())) throw new Stale();
+                || (allowHistoryAdvance
+                        ? !McpDomainSupport.sameScope(
+                                initial.binding(), context.get().binding())
+                        : !initial.binding().equals(context.get().binding()))) throw new Stale();
     }
 
     private static McpRotationRigPlan.Axis axis(Map<?, ?> args) {

@@ -353,6 +353,11 @@ final class SessionDrawable implements Drawable {
     }
 
     @Override
+    public boolean autoGenerateMesh(final String preset) {
+        return host.guarded(generation, () -> delegate.autoGenerateMesh(preset));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.IntSequence masks() {
         return new SessionIntSequence(host, generation, host.guarded(generation, delegate::masks));
     }

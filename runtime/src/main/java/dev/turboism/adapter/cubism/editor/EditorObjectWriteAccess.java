@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
+import dev.turboism.adapter.cubism.mesh.NativeArtMeshTopologyWrite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorInspectorDrawableWriteNoAlphaCompositionSelectorContract;
@@ -167,6 +168,9 @@ final class EditorObjectWriteAccess {
         final float[] uvs = flattenArray(geometry.uvs());
         final int[] indices = indexArray(geometry.triangleIndices());
         write(Kind.ART_MESH, modelSource, value.source(), "Replace ArtMesh geometry", () -> {
+            if (NativeArtMeshTopologyWrite.tryReplaceTopology(resolver, value.source(), positions, uvs, indices)) {
+                return;
+            }
             try {
                 resolver.invoke("cubism.editor-model.art-mesh-source.set-positions", value.source(), positions.clone());
                 resolver.invoke("cubism.editor-model.art-mesh-source.set-uvs", value.source(), uvs.clone());
@@ -218,6 +222,20 @@ final class EditorObjectWriteAccess {
                                                 "Editor ArtMesh form positions")));
             }
         });
+    }
+
+    boolean autoGenerateArtMesh(final Object modelSource, final ObjectRef value, final String preset) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch(
+                    "Cubism native auto-mesh", () -> autoGenerateArtMesh(modelSource, value, preset));
+        }
+        Objects.requireNonNull(preset, "preset");
+        requireWriteAuthorized(Kind.ART_MESH);
+        final boolean[] generated = new boolean[1];
+        write(Kind.ART_MESH, modelSource, value.source(), "Auto-generate ArtMesh", () -> {
+            generated[0] = NativeArtMeshTopologyWrite.autoGenerateNativeMesh(resolver, value.source(), preset);
+        });
+        return generated[0];
     }
 
     void replaceWarpGrid(final Object modelSource, final DeformerRef value, final WarpGrid grid) {

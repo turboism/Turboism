@@ -499,6 +499,12 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     }
 
     @Override
+    public boolean autoGenerateMesh(final String preset) {
+        facade.requireModelWrite("artMesh.autoGenerateMesh");
+        return delegate.autoGenerateMesh(preset);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.IntSequence masks() {
         facade.requireModelRead("artMesh.masks");
         return delegate.masks();

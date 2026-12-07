@@ -32,7 +32,7 @@ Body_Rot_Z (RotationDeformer, pivot at pelvis/waist center)
    - Call `turboism.documents.read` to inspect open documents.
    - To import a PSD into a new model (dialog-free): `turboism.files.request_grant` (`mode: "READ"`, `allowedExtensions: ["psd"]`) -> poll `turboism.files.grant_status` -> `turboism.documents.import_psd` -> re-run `turboism.documents.read`.
    - To import all PSD clipping-mask relationships in one single-Undo batch: call `turboism.authoring.masks.import_psd` (`overwritePolicy: "SKIP_EXISTING"` or `"OVERWRITE_EXISTING"`).
-   - To subdivide ArtMeshes before rigging: call `turboism.authoring.meshes.auto_mesh` (`preset: "standard" | "heavy" | "deformation"`, with `applyToAll: true`, `partIds`, or `artMeshIds`), or `turboism.authoring.meshes.replace_geometry` for custom LLM self-meshing (auto UV projection + auto Delaunay triangulation).
+   - To generate texture-contour ArtMeshes before rigging: call `turboism.authoring.meshes.auto_mesh` (`preset: "light" | "standard" | "heavy" | "deformation"`, with `applyToAll: true`, `partIds`, or `artMeshIds`) to invoke Cubism's native Auto-Mesh generator, or `turboism.authoring.meshes.replace_geometry` for custom LLM self-meshing (auto UV projection + auto Delaunay triangulation).
    - To open an existing CMO3: `turboism.files.request_grant` (`allowedExtensions: ["cmo3"]`) -> `turboism.documents.open`.
 2. **Spatial Discovery (1 Call)**:
    - Call `turboism.authoring.spatial_summary.read({})` to get the model bounding box, every Part's aggregated bounding box, existing deformers, and active 6-field `state`. Never read hundreds of ArtMeshes individually just to find coordinates.

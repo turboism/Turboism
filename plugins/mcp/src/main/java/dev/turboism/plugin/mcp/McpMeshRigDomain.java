@@ -191,15 +191,19 @@ final class McpMeshRigDomain {
     private static List<McpLandmarkRigPlan.Axis> axes(Object raw) {
         if (!(raw instanceof List<?> values) || values.isEmpty() || values.size() > 3)
             throw new IllegalArgumentException();
+        var allowed = Set.of("parameterGuid", "negativeAnchors", "positiveAnchors");
         var result = new ArrayList<McpLandmarkRigPlan.Axis>();
         for (var value : values) {
             if (!(value instanceof Map<?, ?> axis)
-                    || !axis.keySet().equals(Set.of("parameterGuid", "negativeAnchors", "positiveAnchors")))
+                    || !axis.containsKey("parameterGuid")
+                    || !allowed.containsAll(axis.keySet())
+                    || (!axis.containsKey("negativeAnchors") && !axis.containsKey("positiveAnchors")))
                 throw new IllegalArgumentException();
-            result.add(new McpLandmarkRigPlan.Axis(
-                    McpDomainSupport.text(axis.get("parameterGuid"), 4096),
-                    anchors(axis.get("negativeAnchors")),
-                    anchors(axis.get("positiveAnchors"))));
+            List<McpLandmarkRigPlan.Anchor> neg =
+                    axis.containsKey("negativeAnchors") ? anchors(axis.get("negativeAnchors")) : List.of();
+            List<McpLandmarkRigPlan.Anchor> pos =
+                    axis.containsKey("positiveAnchors") ? anchors(axis.get("positiveAnchors")) : List.of();
+            result.add(new McpLandmarkRigPlan.Axis(McpDomainSupport.text(axis.get("parameterGuid"), 4096), neg, pos));
         }
         return List.copyOf(result);
     }
