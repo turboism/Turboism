@@ -151,11 +151,11 @@ final class CubismJvmSettingsContribution {
     }
 
     /**
-     * Launch-time preference: appends {@code -XX:+UseZGC} and its companion
-     * {@code -XX:ZUncommitDelay=60} to the managed JVM options the launcher
-     * injects into the staged launch BAT on the next Cubism start, so freed
-     * heap returns to the OS a minute after editing stops. No live apply —
-     * the current JVM cannot change collectors mid-process.
+     * Launch-time preference: appends {@code -XX:+UseZGC} with
+     * {@code -XX:ZUncommitDelay=15}, {@code -XX:ZCollectionInterval=30}, and
+     * (under the {@code system} memory profile) a physical-RAM-derived
+     * {@code -XX:SoftMaxHeapSize} while leaving {@code MaxHeapSize} uncapped.
+     * No live apply — the current JVM cannot change collectors mid-process.
      */
     static SettingsContribution createZgcToggle(
             final PluginLocalization i18n, final CubismJvmSettingsService settings) {

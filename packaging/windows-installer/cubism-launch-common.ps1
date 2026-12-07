@@ -2520,18 +2520,85 @@ function Remove-TurboismJdkOptions {
 # optimization-explicit-false: uniformLocationCache, inputPathElision, inspectorPropertyBypass
 # optimization-not-emitted: asyncReadback, meshInterpolation, shaderUniform, matrixScratch, imageArchiveReuse, floatArrayParseCache, textureUploadPreparation, warpPositionProjection, modelInstanceCoalesce, extendedInterpolationSiblingElision, warpGridInterpolation, warpNormalPointElision, cameraMatrixCache, renderPassTraversal, meshHitTest, sceneHandlerCache, cursorValidationElision, parameterRowRepaint, warpDeformEditAcceleration
 
+$script:CubismZgcUncommitDelaySeconds = 15
+$script:CubismZgcCollectionIntervalSeconds = 30
+$script:CubismZgcSoftMaxHeapPercent = 20
+$script:CubismZgcSoftMaxHeapMinMiB = 512
+$script:CubismZgcSoftMaxHeapMaxMiB = 4096
+$script:CubismZgcSoftMaxHeapStepMiB = 256
+$script:CubismBytesPerMiB = 1048576.0
+$script:CubismCachedTotalPhysicalMemoryBytes = $null
+
+function Get-CubismTotalPhysicalMemoryBytes {
+    # Cache physical RAM once per launcher process to avoid repeated CIM queries.
+    if ($null -ne $script:CubismCachedTotalPhysicalMemoryBytes) {
+        return [int64]$script:CubismCachedTotalPhysicalMemoryBytes
+    }
+    $bytes = [int64]0
+    try {
+        if ($null -ne ([System.GC].GetMethod('GetGCMemoryInfo'))) {
+            $bytes = [int64]([System.GC]::GetGCMemoryInfo().TotalAvailableMemoryBytes)
+        }
+    }
+    catch { $bytes = [int64]0 }
+    if ($bytes -le 0) {
+        try {
+            $cs = Get-CimInstance -ClassName Win32_ComputerSystem -Property TotalPhysicalMemory -ErrorAction Stop
+            if ($null -ne $cs -and $null -ne $cs.TotalPhysicalMemory) {
+                $bytes = [int64]$cs.TotalPhysicalMemory
+            }
+        }
+        catch { $bytes = [int64]0 }
+    }
+    $script:CubismCachedTotalPhysicalMemoryBytes = $bytes
+    return $bytes
+}
+
+function Get-CubismZgcSoftMaxHeapOption {
+    param([int64]$TotalMemoryBytes = -1)
+    # Keep SoftMaxHeapSize below HotSpot's 25% default MaxHeapSize so JVM startup
+    # never fails even without -XX:MaxRAMPercentage=100, while keeping MaxHeapSize uncapped.
+    $bytes = if ($TotalMemoryBytes -ge 0) { $TotalMemoryBytes } else { Get-CubismTotalPhysicalMemoryBytes }
+    if ($bytes -le 0) { return $null }
+    $rawMiB = [math]::Floor(($bytes / $script:CubismBytesPerMiB) * ($script:CubismZgcSoftMaxHeapPercent / 100.0))
+    $steppedMiB = [int]([math]::Floor($rawMiB / $script:CubismZgcSoftMaxHeapStepMiB) * $script:CubismZgcSoftMaxHeapStepMiB)
+    if ($steppedMiB -lt $script:CubismZgcSoftMaxHeapMinMiB) { return $null }
+    $clampedMiB = [math]::Min($steppedMiB, $script:CubismZgcSoftMaxHeapMaxMiB)
+    return ("-XX:SoftMaxHeapSize=" + $clampedMiB + "m")
+}
+
+function Test-CubismEnvExplicitHeapLimit {
+    foreach ($name in @("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) {
+        $inherited = [Environment]::GetEnvironmentVariable($name, "Process")
+        if (-not [string]::IsNullOrWhiteSpace($inherited) -and
+            ($inherited -match '(?i)(^|\s)-Xmx' -or
+             $inherited -match '(?i)-XX:MaxHeapSize=' -or
+             $inherited -match '(?i)-XX:SoftMaxHeapSize=')) {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Get-CubismManagedJdkOptionTokens {
     param([string]$TurboismHome = "")
     # CLDR replaces the locale data removed with the legacy COMPAT provider.
     # Keep SPI available for Cubism or plugin service-provider extensions.
     $tokens = @("-Djava.locale.providers=CLDR,SPI")
-    if (Read-CubismZgcPreference -TurboismHome $TurboismHome) {
+    $zgcEnabled = Read-CubismZgcPreference -TurboismHome $TurboismHome
+    $memoryProfile = Read-CubismMemoryProfile -TurboismHome $TurboismHome
+    if ($zgcEnabled) {
         $tokens += "-XX:+UseZGC"
-        # ZGC keeps freed heap committed for its 300 s default, so an idle editor
-        # still reports the post-edit resident set. One minute absorbs the burst
-        # after an edit and then returns the pages; the option is ZGC-only, so it
-        # is never emitted for another collector.
-        $tokens += "-XX:ZUncommitDelay=60"
+        # Return freed pages promptly after allocation bursts (such as physics baking)
+        # and run periodic concurrent collections when idle so closed documents release RAM.
+        $tokens += ("-XX:ZUncommitDelay=" + $script:CubismZgcUncommitDelaySeconds)
+        $tokens += ("-XX:ZCollectionInterval=" + $script:CubismZgcCollectionIntervalSeconds)
+        if ($memoryProfile -eq "system" -and -not (Test-CubismEnvExplicitHeapLimit)) {
+            $softMaxOption = Get-CubismZgcSoftMaxHeapOption
+            if (-not [string]::IsNullOrWhiteSpace($softMaxOption)) {
+                $tokens += $softMaxOption
+            }
+        }
     }
     # Lazy edge materialization requires sole-premain definition ownership.
     # The saved edge-index setting owns this startup requirement; turning it
@@ -2539,14 +2606,13 @@ function Get-CubismManagedJdkOptionTokens {
     if (Read-CubismMeshTriangulationEdgeIndexPreference -TurboismHome $TurboismHome) {
         $tokens += "-XX:+DisableAttachMechanism"
     }
-    # Memory-profile tiers are opt-in: "system" emits nothing, so the official
-    # BAT's -XX:MaxRAMPercentage=100 remains the only heap sizing and a default
-    # install is byte-identical in behavior. The capped tiers set an explicit
-    # MaxHeapSize, which HotSpot honors ahead of the BAT's percentage, and they
-    # compose with -XX:+UseZGC. An explicit -Xmx already present in the launch
-    # command still wins over the profile (see New-CubismManagedOptionsBat, and
+    # Memory-profile tiers are opt-in: "system" emits no hard heap cap, so the official
+    # BAT's -XX:MaxRAMPercentage=100 remains authoritative and MaxHeapSize stays uncapped.
+    # The capped tiers set an explicit MaxHeapSize, which HotSpot honors ahead of the
+    # BAT's percentage, and they compose with -XX:+UseZGC. An explicit -Xmx already present
+    # in the launch command still wins over the profile (see New-CubismManagedOptionsBat, and
     # JAVA_TOOL_OPTIONS ordering in Get-CubismBatIntegrationText).
-    switch (Read-CubismMemoryProfile -TurboismHome $TurboismHome) {
+    switch ($memoryProfile) {
         "balanced4g" { $tokens += "-Xmx4g" }
         "balanced4gFastSoft" {
             $tokens += "-Xmx4g"
@@ -3212,10 +3278,11 @@ function New-CubismManagedOptionsBat {
 
     if (Test-CubismBatExplicitHeapLimit -Text $text) {
         # The BAT already carries an explicit heap limit; keep it authoritative
-        # over the managed memory profile's -Xmx (soft-reference tuning is
-        # orthogonal and still applies).
+        # over managed -Xmx and SoftMaxHeapSize (soft-reference tuning still applies).
         $managedOptions = @($managedOptions | Where-Object {
-            $_ -notmatch '(?i)^-Xmx' -and $_ -notmatch '(?i)^-XX:MaxHeapSize='
+            $_ -notmatch '(?i)^-Xmx' -and
+            $_ -notmatch '(?i)^-XX:MaxHeapSize=' -and
+            $_ -notmatch '(?i)^-XX:SoftMaxHeapSize='
         })
     }
 
@@ -3388,7 +3455,9 @@ function Invoke-CubismOfficialBat {
             $fallbackText = [System.IO.File]::ReadAllText($official, $sourceEncoding)
             if (Test-CubismBatExplicitHeapLimit -Text $fallbackText) {
                 $fallbackOptions = @($fallbackOptions | Where-Object {
-                    $_ -notmatch '(?i)^-Xmx' -and $_ -notmatch '(?i)^-XX:MaxHeapSize='
+                    $_ -notmatch '(?i)^-Xmx' -and
+                    $_ -notmatch '(?i)^-XX:MaxHeapSize=' -and
+                    $_ -notmatch '(?i)^-XX:SoftMaxHeapSize='
                 })
             }
             $quoted = @($fallbackOptions | ForEach-Object { ConvertTo-JdkOptionToken $_ })

@@ -399,11 +399,14 @@ $externalHeapLimit = $false
 foreach ($name in @("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) {
     $inherited = [Environment]::GetEnvironmentVariable($name, "Process")
     if (-not [string]::IsNullOrWhiteSpace($inherited) -and
-        ($inherited -match '(?i)(^|\s)-Xmx' -or $inherited -match '(?i)-XX:MaxHeapSize=')) {
+        ($inherited -match '(?i)(^|\s)-Xmx' -or
+         $inherited -match '(?i)-XX:MaxHeapSize=' -or
+         $inherited -match '(?i)-XX:SoftMaxHeapSize=')) {
         $externalHeapLimit = $true
     }
 }
-switch (Read-PreviewMemoryProfile -TurboismHome $previewRoot) {
+$previewMemoryProfile = Read-PreviewMemoryProfile -TurboismHome $previewRoot
+switch ($previewMemoryProfile) {
     "balanced4g" {
         if ($externalHeapLimit) { $javaArgs += "-XX:MaxRAMPercentage=100" }
         else { $javaArgs += "-Xmx4g" }
@@ -417,9 +420,32 @@ switch (Read-PreviewMemoryProfile -TurboismHome $previewRoot) {
 }
 if (Read-PreviewZgcPreference -TurboismHome $previewRoot) {
     $javaArgs += "-XX:+UseZGC"
-    # Mirror the managed launcher: ZGC returns uncommitted heap one minute
-    # after activity stops instead of holding it for the 300 s default.
-    $javaArgs += "-XX:ZUncommitDelay=60"
+    # Mirror the managed launcher: return freed heap promptly and bound burst
+    # growth softly while keeping MaxHeapSize uncapped under the system profile.
+    $javaArgs += "-XX:ZUncommitDelay=15"
+    $javaArgs += "-XX:ZCollectionInterval=30"
+    if ($previewMemoryProfile -eq "system" -and -not $externalHeapLimit) {
+        $totalRamBytes = [int64]0
+        try {
+            if ($null -ne ([System.GC].GetMethod('GetGCMemoryInfo'))) {
+                $totalRamBytes = [int64]([System.GC]::GetGCMemoryInfo().TotalAvailableMemoryBytes)
+            }
+        }
+        catch { $totalRamBytes = [int64]0 }
+        if ($totalRamBytes -le 0) {
+            try {
+                $cs = Get-CimInstance -ClassName Win32_ComputerSystem -Property TotalPhysicalMemory -ErrorAction Stop
+                if ($null -ne $cs -and $null -ne $cs.TotalPhysicalMemory) { $totalRamBytes = [int64]$cs.TotalPhysicalMemory }
+            }
+            catch { $totalRamBytes = [int64]0 }
+        }
+        if ($totalRamBytes -gt 0) {
+            $softMiB = [int]([math]::Floor(([math]::Floor(($totalRamBytes / 1048576.0) * 0.20)) / 256.0) * 256)
+            if ($softMiB -ge 512) {
+                $javaArgs += ("-XX:SoftMaxHeapSize=" + [math]::Min($softMiB, 4096) + "m")
+            }
+        }
+    }
 }
 if (-not [string]::IsNullOrWhiteSpace($graalHostJava)) {
     $javaArgs += "-Dturboism.graal.enabled=true"

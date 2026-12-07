@@ -87,11 +87,11 @@ public interface CubismJvmSettingsService {
     }
 
     /**
-     * Launcher preference: when true the next managed Cubism launch adds
-     * {@code -XX:+UseZGC} plus its companion {@code -XX:ZUncommitDelay=60} to
-     * the managed JVM options the launcher injects into the staged launch BAT.
-     * The shorter uncommit delay returns freed heap to the OS about a minute
-     * after editing stops instead of holding it for the 300 s ZGC default.
+     * Launcher preference: when true, the next managed Cubism launch adds
+     * {@code -XX:+UseZGC} with {@code -XX:ZUncommitDelay=15},
+     * {@code -XX:ZCollectionInterval=30}, and (under {@link MemoryProfile#SYSTEM})
+     * a physical-RAM-derived {@code -XX:SoftMaxHeapSize} while leaving
+     * {@code MaxHeapSize} uncapped.
      * Launch-time flag — takes effect on the next launch only.
      * On by default; users disable it explicitly when startup speed
      * matters more than pause latency.

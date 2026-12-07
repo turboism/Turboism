@@ -199,6 +199,7 @@ public final class CubismJvmSettingsFileService implements CubismJvmSettingsServ
                                 + java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
                                         .filter(argument -> argument.startsWith("-Xmx")
                                                 || argument.startsWith("-XX:MaxRAM")
+                                                || argument.startsWith("-XX:SoftMaxHeapSize=")
                                                 || argument.startsWith("-XX:SoftRefLRUPolicyMSPerMB"))
                                         .collect(java.util.stream.Collectors.joining(" "));
                     default -> NativeOptimizationDiagnostics.observed(field);
@@ -216,20 +217,18 @@ public final class CubismJvmSettingsFileService implements CubismJvmSettingsServ
     }
 
     /**
-     * Reports the collectors actually in force plus the ZGC uncommit delay the
-     * managed launcher passed, so the Performance status row shows whether the
-     * shorter delay is active for this process and not only that ZGC is used.
+     * Reports the active collectors plus the ZGC tuning flags passed by the managed launcher.
      */
     private static String zgcActual() {
         final String collectors = java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().stream()
                 .map(java.lang.management.GarbageCollectorMXBean::getName)
                 .collect(java.util.stream.Collectors.joining(", "));
-        return collectors
-                + java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
-                        .filter(argument -> argument.startsWith("-XX:ZUncommitDelay="))
-                        .findFirst()
-                        .map(argument -> "; " + argument)
-                        .orElse("");
+        final String zgcFlags = java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+                .filter(argument -> argument.startsWith("-XX:ZUncommitDelay=")
+                        || argument.startsWith("-XX:ZCollectionInterval=")
+                        || argument.startsWith("-XX:SoftMaxHeapSize="))
+                .collect(java.util.stream.Collectors.joining(" "));
+        return zgcFlags.isEmpty() ? collectors : collectors + "; " + zgcFlags;
     }
 
     private String savedPerformance(PerformanceSettingsConfig.Field field) {
