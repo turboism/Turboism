@@ -100,24 +100,21 @@ if ($JdkParserOnly) {
     $jdk17 = Find-CubismRunnableJdk17
     if ($null -eq $jdk17) { throw "JDK 17 parser regression cannot run: no runnable Java 17 (JAVA_HOME, PATH)" }
     Write-Host "ok: JDK 17 parser regression uses runnable Java 17 at $jdk17"
-    $expectedSoftMax = Get-CubismZgcSoftMaxHeapOption
-    $expectedDefaultOptions = (@('-Djava.locale.providers=CLDR,SPI', '-XX:+UseZGC', '-XX:ZUncommitDelay=15', '-XX:ZCollectionInterval=30') + @(if ($expectedSoftMax) { $expectedSoftMax }) + @('-XX:+DisableAttachMechanism', '-Dturboism.optimization.reinitPairElision=false')) -join ' '
+    $expectedDefaultOptions = (@('-Djava.locale.providers=CLDR,SPI', '-XX:+DisableAttachMechanism', '-Dturboism.optimization.reinitPairElision=false')) -join ' '
     $regression = Invoke-CubismJdkOptionRegression -Java $jdk17
-    Assert-ManagedLaunch ($regression.Options -eq $expectedDefaultOptions) "managed defaults use CLDR/SPI, ZGC tuning, and edge ownership without enabling experimental geometry reuse"
+    Assert-ManagedLaunch ($regression.Options -eq $expectedDefaultOptions) "managed defaults use CLDR/SPI and edge ownership without enabling ZGC or experimental geometry reuse"
     Assert-ManagedLaunch ($regression.Options -notmatch 'add-exports=') "managed options omit obsolete internal ASM exports"
     Assert-ManagedLaunch ($regression.ExitCode -eq 0) "real Java 17 accepts the managed JVM options (exit $($regression.ExitCode))"
     Assert-ManagedLaunch ($regression.Output -match 'version "17\.') "managed option run proves a real Java 17 JVM executed"
     Assert-ManagedLaunch ($regression.Output -match 'DisableAttachMechanism\s+=\s+true') "an absent edge-index key claims premain attach ownership by default"
-    Assert-ManagedLaunch ($regression.Output -match 'ZUncommitDelay\s+=\s+15\s') "actual default VM applies the 15-second ZGC uncommit delay"
-    Assert-ManagedLaunch ($regression.Output -match 'ZCollectionInterval\s+=\s+30\.000000\s') "actual default VM applies the 30-second ZGC collection interval"
     $zgcHome = Join-Path ([System.IO.Path]::GetTempPath()) ("turboism-zgc-" + [guid]::NewGuid().ToString("N"))
     try {
         New-Item -ItemType Directory -Path $zgcHome -Force | Out-Null
         $defaultTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
-        Assert-ManagedLaunch ($defaultTokens -contains '-XX:+UseZGC') "managed options default to ZGC when launcher.zgc is unset"
-        Assert-ManagedLaunch ($defaultTokens -contains '-XX:ZUncommitDelay=15') "ZGC defaults return uncommitted heap 15 seconds after activity stops"
-        Assert-ManagedLaunch ([array]::IndexOf($defaultTokens, '-XX:ZUncommitDelay=15') -eq ([array]::IndexOf($defaultTokens, '-XX:+UseZGC') + 1)) "the uncommit delay follows -XX:+UseZGC so it reads as its companion flag"
-        Assert-ManagedLaunch ($defaultTokens -contains '-XX:ZCollectionInterval=30') "ZGC defaults schedule periodic idle collections"
+        Assert-ManagedLaunch ($defaultTokens -notcontains '-XX:+UseZGC') "managed options omit ZGC by default when launcher.zgc is unset"
+        Assert-ManagedLaunch ($defaultTokens -notcontains '-XX:ZUncommitDelay=15') "default options omit ZGC uncommit delay when ZGC is off"
+        Assert-ManagedLaunch ($defaultTokens -notcontains '-XX:ZCollectionInterval=30') "default options omit ZGC collection interval when ZGC is off"
+        Assert-ManagedLaunch (@($defaultTokens | Where-Object { $_ -like '-XX:SoftMaxHeapSize=*' }).Count -eq 0) "default options omit ZGC SoftMaxHeapSize when ZGC is off"
         Assert-ManagedLaunch ((Get-CubismZgcSoftMaxHeapOption -TotalMemoryBytes (2L * 1024 * 1024 * 1024)) -eq $null) "sub-4GB RAM omits SoftMaxHeapSize safely"
         Assert-ManagedLaunch ((Get-CubismZgcSoftMaxHeapOption -TotalMemoryBytes (4L * 1024 * 1024 * 1024)) -eq '-XX:SoftMaxHeapSize=768m') "4GB RAM scales SoftMaxHeapSize to 768m"
         Assert-ManagedLaunch ((Get-CubismZgcSoftMaxHeapOption -TotalMemoryBytes (8L * 1024 * 1024 * 1024)) -eq '-XX:SoftMaxHeapSize=1536m') "8GB RAM scales SoftMaxHeapSize to 1536m"
@@ -148,6 +145,11 @@ if ($JdkParserOnly) {
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"zgc":true}}')
         $zgcTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
         Assert-ManagedLaunch ($zgcTokens -contains '-XX:+UseZGC') "managed options append -XX:+UseZGC when launcher.zgc is true"
+        Assert-ManagedLaunch ($zgcTokens -contains '-XX:ZUncommitDelay=15') "enabled ZGC returns uncommitted heap 15 seconds after activity stops"
+        Assert-ManagedLaunch ([array]::IndexOf($zgcTokens, '-XX:ZUncommitDelay=15') -eq ([array]::IndexOf($zgcTokens, '-XX:+UseZGC') + 1)) "the uncommit delay follows -XX:+UseZGC so it reads as its companion flag"
+        Assert-ManagedLaunch ($zgcTokens -contains '-XX:ZCollectionInterval=30') "enabled ZGC schedules periodic idle collections"
+        $zgcVm = Invoke-CubismJdkOptionRegression -Java $jdk17 -TurboismHome $zgcHome
+        Assert-ManagedLaunch ($zgcVm.ExitCode -eq 0 -and $zgcVm.Output -match 'ZUncommitDelay\s+=\s+15\s' -and $zgcVm.Output -match 'ZCollectionInterval\s+=\s+30\.000000\s') "actual VM applies ZGC uncommit delay and collection interval when launcher.zgc is true"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"zgc":false}}')
         Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -notcontains '-XX:+UseZGC') "managed options omit ZGC when launcher.zgc is false"
         Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -notcontains '-XX:ZUncommitDelay=15') "the ZGC-only uncommit delay is never emitted without ZGC"
@@ -158,9 +160,9 @@ if ($JdkParserOnly) {
         try { Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome } catch { $zgcInvalid = $true }
         Assert-ManagedLaunch $zgcInvalid "non-boolean launcher.zgc fails closed"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"cubismJvm":"graalvm","graalVmPath":"x"}}')
-        Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -contains '-XX:+UseZGC') "launcher without zgc defaults to ZGC under strict mode"
+        Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -notcontains '-XX:+UseZGC') "launcher without zgc defaults to ZGC off under strict mode"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"worktreeId":"turboism-runtime"}')
-        Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -contains '-XX:+UseZGC') "config without launcher defaults to ZGC under strict mode"
+        Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -notcontains '-XX:+UseZGC') "config without launcher defaults to ZGC off under strict mode"
         Assert-ManagedLaunch ((Read-CubismJvmPreference -TurboismHome $zgcHome) -eq "bundled") "config without launcher defaults the Cubism JVM preference to bundled Java"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"zgc":false}}')
         Assert-ManagedLaunch ((Read-CubismJvmPreference -TurboismHome $zgcHome) -eq "bundled") "launcher without cubismJvm defaults the preference to bundled Java"
@@ -891,16 +893,13 @@ public static class SyntheticCubismProbe {
     }
     else {
         Write-Host "ok: JDK 17 parser regression uses runnable Java 17 at $jdk17"
-        $expectedSoftMax = Get-CubismZgcSoftMaxHeapOption
-        $expectedDefaultOptions = (@('-Djava.locale.providers=CLDR,SPI', '-XX:+UseZGC', '-XX:ZUncommitDelay=15', '-XX:ZCollectionInterval=30') + @(if ($expectedSoftMax) { $expectedSoftMax }) + @('-XX:+DisableAttachMechanism', '-Dturboism.optimization.reinitPairElision=false')) -join ' '
+        $expectedDefaultOptions = (@('-Djava.locale.providers=CLDR,SPI', '-XX:+DisableAttachMechanism', '-Dturboism.optimization.reinitPairElision=false')) -join ' '
         $regression = Invoke-CubismJdkOptionRegression -Java $jdk17
-        Assert-ManagedLaunch ($regression.Options -eq $expectedDefaultOptions) "managed defaults use CLDR/SPI, ZGC tuning, and edge ownership without enabling experimental geometry reuse"
+        Assert-ManagedLaunch ($regression.Options -eq $expectedDefaultOptions) "managed defaults use CLDR/SPI and edge ownership without enabling ZGC or experimental geometry reuse"
         Assert-ManagedLaunch ($regression.Options -notmatch 'add-exports=') "managed options omit obsolete internal ASM exports"
         Assert-ManagedLaunch ($regression.ExitCode -eq 0) "real Java 17 accepts the managed JVM options (exit $($regression.ExitCode))"
         Assert-ManagedLaunch ($regression.Output -match 'version "17\.') "managed option run proves a real Java 17 JVM executed"
         Assert-ManagedLaunch ($regression.Output -match 'DisableAttachMechanism\s+=\s+true') "an absent edge-index key claims premain attach ownership by default"
-        Assert-ManagedLaunch ($regression.Output -match 'ZUncommitDelay\s+=\s+15\s') "actual default VM applies the 15-second ZGC uncommit delay"
-        Assert-ManagedLaunch ($regression.Output -match 'ZCollectionInterval\s+=\s+30\.000000\s') "actual default VM applies the 30-second ZGC collection interval"
     }
     $env:JDK_JAVA_OPTIONS = '-Xmx192m -javaagent:old-turboism-agent.jar -Dturboism.home=old-home -Dturboism.graal.enabled=true -Dturboism.graal.java=old-java -Dturboism.graal.classpath=old-classpath --add-exports=java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED --add-exports=java.base/jdk.internal.org.objectweb.asm.commons=ALL-UNNAMED --add-exports=java.base.jdk.internal.org.objectweb.asm=ALL-UNNAMED --add-exports=java.base.jdk.internal.org.objectweb.asm.commons=ALL-UNNAMED'
     $env:JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Xmx192m -javaagent:old-turboism-agent.jar -Dturboism.home=old-home -Dturboism.graal.enabled=true -Dturboism.graal.java=old-java -Dturboism.graal.classpath=old-classpath --add-exports=java.base.jdk.internal.org.objectweb.asm=ALL-UNNAMED --add-exports=java.base/jdk.internal.org.objectweb.asm.commons=ALL-UNNAMED'

@@ -89,7 +89,7 @@ silently chooses a first result. Every launch calls the selected installation's
 official Cubism BAT, passes process-scoped Turboism JVM options, and restores
 the caller's environment after the BAT exits.
 
-The performance setting `launcher.zgc` defaults on and makes the managed
+The performance setting `launcher.zgc` defaults off. When enabled, it makes the managed
 launcher pass `-XX:+UseZGC` together with `-XX:ZUncommitDelay=15`,
 `-XX:ZCollectionInterval=30`, and (under the default `system` memory profile) a
 physical-RAM-derived `-XX:SoftMaxHeapSize` (20% of RAM, clamped to 512m–4096m).

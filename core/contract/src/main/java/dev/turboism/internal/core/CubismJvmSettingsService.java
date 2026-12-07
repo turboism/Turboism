@@ -93,11 +93,11 @@ public interface CubismJvmSettingsService {
      * a physical-RAM-derived {@code -XX:SoftMaxHeapSize} while leaving
      * {@code MaxHeapSize} uncapped.
      * Launch-time flag — takes effect on the next launch only.
-     * On by default; users disable it explicitly when startup speed
-     * matters more than pause latency.
+     * Off by default; users enable it explicitly when pause latency matters more
+     * than default collector behavior.
      */
     default boolean zgc() {
-        return true;
+        return false;
     }
 
     /** Persists the ZGC launcher preference. */
