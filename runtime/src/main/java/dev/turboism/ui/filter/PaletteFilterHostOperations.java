@@ -593,9 +593,13 @@ public class PaletteFilterHostOperations
             state.scenePalette = palette;
             PaletteToolbarSupport.ensureFilterBox(state, toolbar, contribution, text -> {
                 state.filterText = normalize(text);
+                state.lastKeyword = state.filterText;
                 if (sceneFilterSink != null) sceneFilterSink.setSceneFilter(state.filterText);
             });
-            if (sceneFilterSink != null) sceneFilterSink.setSceneFilter(state.filterText);
+            if (sceneFilterSink != null && !Objects.equals(state.lastKeyword, state.filterText)) {
+                state.lastKeyword = state.filterText;
+                sceneFilterSink.setSceneFilter(state.filterText);
+            }
         } else {
             PaletteToolbarSupport.detachFilterBox(state);
         }

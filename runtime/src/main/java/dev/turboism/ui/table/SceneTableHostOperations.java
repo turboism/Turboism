@@ -39,6 +39,8 @@ public final class SceneTableHostOperations
 
     private static final int FAST_CONNECT_ATTEMPTS = 8;
     private static final int CONNECT_DELAY_MS = 250;
+    private static final int DRAG_THRESHOLD_PX = 4;
+    private static final int SCENE_COLUMN_COUNT = 3;
     private static final java.util.regex.Pattern UUID_PATTERN =
             java.util.regex.Pattern.compile("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final String PALETTE_PROPERTY = "dev.turboism.scenePalette";
@@ -265,7 +267,9 @@ public final class SceneTableHostOperations
     @Override
     public void setSceneFilter(final String keyword) {
         onEdt(() -> {
-            filterText = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+            final String normalized = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+            if (normalized.equals(filterText)) return;
+            filterText = normalized;
             reconcileRowListeners();
             applyViewState();
         });
@@ -275,8 +279,14 @@ public final class SceneTableHostOperations
         final JTable currentTable = table;
         final List<Object> rows = tableData();
         if (palette == null || currentTable == null || rows == null) return;
-        rewriteTableRows(rows, visibleDocuments());
+        final List<Object> visible = visibleDocuments();
+        final List<Object> projected = projectTableRows(visible);
+        if (rows.equals(projected)) return;
+        final Object selectedDocument = selectedDocumentForRestore(currentTable);
+        rows.clear();
+        rows.addAll(projected);
         fireTableChanged(currentTable);
+        restoreSelectedDocument(currentTable, visible, selectedDocument);
     }
 
     private boolean matchesSceneFilter(final Object document, final String keyword) {
@@ -447,7 +457,7 @@ public final class SceneTableHostOperations
             @Override
             public void mouseDragged(final MouseEvent event) {
                 if (pressedRow < 0 || !manualReordering) return;
-                if (!dragging && pressedPoint != null && pressedPoint.distance(event.getPoint()) >= 4) {
+                if (!dragging && pressedPoint != null && pressedPoint.distance(event.getPoint()) >= DRAG_THRESHOLD_PX) {
                     dragging = true;
                     dragOverlay.startDrag(pressedRow, pressedPoint);
                 }
@@ -462,20 +472,10 @@ public final class SceneTableHostOperations
                 if (dragging) dragOverlay.finish();
                 if (SwingUtilities.isLeftMouseButton(event) && releasedRow >= 0) {
                     if (dragging && manualReordering) moveScene(pressedRow, releasedRow);
-                    else syncSelectedRow(releasedRow);
+                    else openSceneAtRow(releasedRow);
                     event.consume();
                 }
                 reset();
-            }
-
-            @Override
-            public void mouseClicked(final MouseEvent event) {
-                if (!SwingUtilities.isLeftMouseButton(event) || event.getClickCount() < 2) return;
-                final int row = table.rowAtPoint(event.getPoint());
-                if (row >= 0) {
-                    openSceneAtRow(row);
-                    event.consume();
-                }
             }
 
             private void reset() {
@@ -631,14 +631,36 @@ public final class SceneTableHostOperations
         return new SceneTableService.TableSnapshot(SceneTableService.SCENE_TABLE_ID, scopeId(), columns, items);
     }
 
-    private void rewriteTableRows(final List<Object> rows, final List<Object> documents) {
-        rows.clear();
+    private List<Object> projectTableRows(final List<Object> documents) {
+        final List<Object> projected = new ArrayList<>(documents.size() * SCENE_COLUMN_COUNT);
         for (Object document : documents) {
             final SceneProjection projection = project(document);
-            rows.add(projection.name());
-            rows.add(projection.duration());
-            rows.add(projection.tag());
+            projected.add(projection.name());
+            projected.add(projection.duration());
+            projected.add(projection.tag());
         }
+        return projected;
+    }
+
+    private Object selectedDocumentForRestore(final JTable currentTable) {
+        if (currentTable.getSelectedRow() < 0 || palette == null || bindings == null) return null;
+        final int nativeRow = bindings.controllerSelectedRow(palette);
+        final List<Object> authoritative = authoritativeDocuments();
+        return nativeRow >= 0 && nativeRow < authoritative.size() ? authoritative.get(nativeRow) : null;
+    }
+
+    private static void restoreSelectedDocument(
+            final JTable currentTable, final List<Object> visible, final Object selectedDocument) {
+        if (selectedDocument == null) return;
+        final int viewRow = indexOfIdentityOrId(visible, selectedDocument);
+        if (viewRow >= 0 && viewRow < currentTable.getRowCount()) {
+            currentTable.getSelectionModel().setSelectionInterval(viewRow, viewRow);
+        }
+    }
+
+    private void rewriteTableRows(final List<Object> rows, final List<Object> documents) {
+        rows.clear();
+        rows.addAll(projectTableRows(documents));
     }
 
     private static void fireTableChanged(final JTable table) {
