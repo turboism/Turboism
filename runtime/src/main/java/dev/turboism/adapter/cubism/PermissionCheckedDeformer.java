@@ -255,6 +255,25 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot evaluationSnapshot() {
+        facade.requireModelRead("warpDeformer.evaluationSnapshot");
+        return warp.evaluationSnapshot();
+    }
+
+    @Override
+    public void setCurrentKeyformCanvasPositions(
+            final dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.Point2> canvasControlPoints) {
+        facade.requireModelWrite("warpDeformer.setCurrentKeyformCanvasPositions");
+        final var input = List.copyOf(canvasControlPoints);
+        facade.runSemantic(
+                CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
+                warp.id().value(),
+                warp::evaluationSnapshot,
+                () -> warp.setCurrentKeyformCanvasPositions(expected, input));
+    }
+
+    @Override
     public void setOrdinaryKeyformPositions(
             final dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
             final List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {

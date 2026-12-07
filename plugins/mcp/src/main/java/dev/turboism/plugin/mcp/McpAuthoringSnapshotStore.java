@@ -4,6 +4,7 @@ import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshEvaluationSnapshot;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,7 +57,8 @@ final class McpAuthoringSnapshotStore {
         if (!(nativeSnapshot instanceof ArtMeshAuthoringSnapshot
                 || nativeSnapshot instanceof WarpAuthoringSnapshot
                 || nativeSnapshot instanceof RotationAuthoringSnapshot
-                || nativeSnapshot instanceof ArtMeshEvaluationSnapshot))
+                || nativeSnapshot instanceof ArtMeshEvaluationSnapshot
+                || nativeSnapshot instanceof WarpEvaluationSnapshot))
             throw new IllegalArgumentException("Unsupported native authoring snapshot type");
         if (encodedBytes < 0 || encodedBytes > MAX_ENTRY_BYTES)
             throw new IllegalArgumentException("Snapshot byte budget exceeded");

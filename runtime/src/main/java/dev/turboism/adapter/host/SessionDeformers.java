@@ -519,6 +519,19 @@ final class SessionWarpDeformer implements WarpDeformer {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot evaluationSnapshot() {
+        return host.guarded(generation, delegate::evaluationSnapshot);
+    }
+
+    @Override
+    public void setCurrentKeyformCanvasPositions(
+            final dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.Point2> canvasControlPoints) {
+        final var input = List.copyOf(canvasControlPoints);
+        host.guardedVoid(generation, () -> delegate.setCurrentKeyformCanvasPositions(expected, input));
+    }
+
+    @Override
     public void setOrdinaryKeyformPositions(
             dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
             List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {

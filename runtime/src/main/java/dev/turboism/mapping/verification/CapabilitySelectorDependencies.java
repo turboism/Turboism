@@ -382,6 +382,14 @@ final class CapabilitySelectorDependencies {
         add(result, EditorObjectReadSelectorContract.CAPABILITY_ID, EditorObjectReadSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
+                EditorObjectReadSelectorContract.CAPABILITY_ID,
+                Set.of(
+                        "cubism.editor-model.parameter-controllable.calculated-form",
+                        "cubism.editor-model.parameter-controllable.interpolated-form",
+                        "cubism.editor-model.parameter-controllable-source.default-key-form",
+                        "cubism.editor-model.warp-source.keyforms"));
+        add(
+                result,
                 EditorObjectReadSelectorContract.STATISTICS_CAPABILITY_ID,
                 EditorObjectReadSelectorContract.STATISTICS_ALIASES);
         add(
@@ -404,6 +412,18 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorObjectWriteSelectorContract.WARP_CAPABILITY_ID,
                 EditorObjectWriteSelectorContract.WARP_REQUIRED_ALIASES);
+        add(
+                result,
+                EditorObjectWriteSelectorContract.WARP_CAPABILITY_ID,
+                Set.of(
+                        "cubism.editor-model.parameter-controllable.calculated-form",
+                        "cubism.editor-model.parameter-controllable.interpolated-form",
+                        "cubism.editor-model.parameter-controllable-source.default-key-form",
+                        "cubism.editor-model.warp-source.keyforms",
+                        "cubism.editor-model.deformer.transform-local-to-canvas",
+                        "cubism.editor-model.deformer.transform-canvas-to-local",
+                        "cubism.editor-model.form.set-updated",
+                        "cubism.editor-model.deformer-source.set-updated-flag"));
         add(
                 result,
                 EditorParameterBindingBatchWriteSelectorContract.INVERT_CAPABILITY_ID,

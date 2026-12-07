@@ -230,6 +230,8 @@ class CompleteCubismModelReadApiContractTest {
                 "grid",
                 "replaceGrid",
                 "authoringSnapshot",
+                "evaluationSnapshot",
+                "setCurrentKeyformCanvasPositions",
                 "setOrdinaryKeyformPositions",
                 "morphSnapshot",
                 "createOpacityMorphKeyform",
