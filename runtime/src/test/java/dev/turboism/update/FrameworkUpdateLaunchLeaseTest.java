@@ -79,6 +79,34 @@ final class FrameworkUpdateLaunchLeaseTest {
     }
 
     @Test
+    void reapExpiredDeadLaunchingReapsOnlyDeadEntriesPastGraceWindow() throws Exception {
+        final var now = java.time.Instant.parse("2026-04-20T00:10:00Z");
+        final var expiredStart = now.minus(FrameworkUpdateLaunchLease.STALE_LAUNCHING_RECOVERY_GRACE)
+                .minusSeconds(1)
+                .toString();
+        final var recentStart = now.minus(FrameworkUpdateLaunchLease.STALE_LAUNCHING_RECOVERY_GRACE)
+                .plusSeconds(10)
+                .toString();
+        FrameworkUpdateLaunchLease.publishLaunching(work, root, 101, expiredStart, hex(21));
+        FrameworkUpdateLaunchLease.publishLaunching(work, root, 102, recentStart, hex(22));
+        FrameworkUpdateLaunchLease.publishLaunching(work, root, 103, expiredStart, hex(23));
+
+        final int reaped = FrameworkUpdateLaunchLease.reapExpiredDeadLaunching(
+                work,
+                root,
+                (pid, started) -> pid == 103,
+                now,
+                FrameworkUpdateLaunchLease.STALE_LAUNCHING_RECOVERY_GRACE);
+
+        assertEquals(1, reaped);
+        final var remaining = FrameworkUpdateLaunchLease.readAll(work);
+        assertEquals(2, remaining.size());
+        assertTrue(remaining.stream().noneMatch(e -> e.pid() == 101));
+        assertTrue(remaining.stream().anyMatch(e -> e.pid() == 102));
+        assertTrue(remaining.stream().anyMatch(e -> e.pid() == 103));
+    }
+
+    @Test
     void liveUsingBlocksMutator() throws Exception {
         FrameworkUpdateLaunchLease.publishUsing(work, root, 200, STARTED, hex(3));
         final var decision = FrameworkUpdateLaunchLease.mutatorDecision(work, root, (pid, started) -> true);

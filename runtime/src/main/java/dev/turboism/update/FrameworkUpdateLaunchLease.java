@@ -11,6 +11,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -39,6 +40,8 @@ final class FrameworkUpdateLaunchLease {
     static final int MAX_ENTRIES = 256;
     static final int MAX_ENTRY_BYTES = 4096;
     static final String FORMAT = "turboism-launch-lease-v1";
+    /** Grace window after a dead launcher's start instant before an idle process-guard proof may reap its lease. */
+    static final Duration STALE_LAUNCHING_RECOVERY_GRACE = Duration.ofMinutes(2);
 
     /** Lease entries: an atomic replacement is required, permissions inherited from the private lease directory. */
     private static final WriteOptions LEASE_WRITE = WriteOptions.DEFAULT;
@@ -186,6 +189,26 @@ final class FrameworkUpdateLaunchLease {
             }
         }
         return new ReapResult(reaped, recoveryRequired);
+    }
+
+    /**
+     * Deletes dead {@code LAUNCHING} entries older than {@code grace}.
+     * Call only under {@link FrameworkUpdateLock} after {@link FrameworkUpdateProcessGuard#inUse(Path)}
+     * proves that no live JVM references {@code root}.
+     */
+    static int reapExpiredDeadLaunching(
+            final Path work, final Path root, final Liveness liveness, final Instant now, final Duration grace)
+            throws IOException {
+        int reaped = 0;
+        for (final Entry entry : readAll(work)) {
+            if (!root.toString().equals(entry.root)) continue;
+            if (entry.kind != Kind.LAUNCHING || liveness.alive(entry.pid, entry.started)) continue;
+            if (Instant.parse(entry.started).plus(grace).isBefore(now)) {
+                Files.deleteIfExists(entry.file);
+                reaped++;
+            }
+        }
+        return reaped;
     }
 
     /**
