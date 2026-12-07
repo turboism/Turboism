@@ -1,6 +1,7 @@
 package dev.turboism.update;
 
 import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.PrivateAclSupport;
 import dev.turboism.core.io.PublishGuard;
 import dev.turboism.core.io.WriteOptions;
 import java.io.IOException;
@@ -11,7 +12,6 @@ import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
-import java.util.Locale;
 
 /** Exact signed installation receipt. The mutable index is advanced by the applier's rollback journal, not here. */
 final class FrameworkUpdateReceipt {
@@ -273,12 +273,11 @@ final class FrameworkUpdateReceipt {
             final var view = Files.getFileAttributeView(path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
             if (view == null) throw new IOException("Receipt private ACL unavailable");
             final var owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
+            final var adminOwnerActiveUser = PrivateAclSupport.currentUserIfOwnerIsAdministrators(path, owner);
             for (final var entry : view.getAcl()) {
-                final String name = entry.principal().getName().toUpperCase(Locale.ROOT);
                 if (entry.type() == AclEntryType.ALLOW
-                        && !entry.principal().equals(owner)
-                        && !name.endsWith("\\SYSTEM")
-                        && !name.endsWith("\\ADMINISTRATORS")) {
+                        && !PrivateAclSupport.isTrustedPrivatePrincipal(
+                                entry.principal(), owner, adminOwnerActiveUser)) {
                     throw new IOException("Receipt state is not private");
                 }
             }

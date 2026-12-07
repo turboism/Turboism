@@ -143,7 +143,10 @@ final class DurableFiles {
                         "file system exposes neither POSIX permissions nor an ACL: " + path);
             }
             try {
-                acl.setAcl(List.of(ownerOnlyEntry(acl.getOwner())));
+                final List<AclEntry> entries = PrivateAclSupport.ownerOnlyPrincipals(path, acl.getOwner()).stream()
+                        .map(DurableFiles::ownerOnlyEntry)
+                        .toList();
+                acl.setAcl(entries);
             } catch (IOException | UnsupportedOperationException failure) {
                 throw new DurableWriteException(
                         Failure.OWNER_ONLY_UNAVAILABLE, "cannot apply an owner-only ACL to " + path, failure);

@@ -3428,6 +3428,50 @@ function Invoke-CubismOfficialBat {
     return $exitCode
 }
 
+function Test-TurboismPathPermissionDenied {
+    param([System.Management.Automation.ErrorRecord]$ErrorRecord)
+    if ($null -eq $ErrorRecord) { return $false }
+    if ($ErrorRecord.Exception -is [System.UnauthorizedAccessException]) { return $true }
+    if ($ErrorRecord.CategoryInfo -and $ErrorRecord.CategoryInfo.Category -eq [System.Management.Automation.ErrorCategory]::PermissionDenied) {
+        return $true
+    }
+    return $false
+}
+
+function Assert-TurboismStateDirectoryAccessible {
+    param(
+        [string]$TurboismHome,
+        [string]$MessageTemplate = ""
+    )
+    if ([string]::IsNullOrWhiteSpace($TurboismHome)) { return }
+    $stateDir = Join-Path $TurboismHome 'state'
+    $probePaths = @(
+        $stateDir,
+        (Join-Path $stateDir 'runtime'),
+        (Join-Path $stateDir 'runtime\update'),
+        (Join-Path $stateDir 'runtime\update\installed-receipt.json')
+    )
+    foreach ($probePath in $probePaths) {
+        try {
+            $exists = Test-Path -LiteralPath $probePath -ErrorAction Stop
+            if ($exists -and ($probePath -ne $probePaths[$probePaths.Count - 1])) {
+                [void](Get-ChildItem -LiteralPath $probePath -Force -ErrorAction Stop | Select-Object -First 1)
+            }
+        }
+        catch {
+            if (Test-TurboismPathPermissionDenied $_) {
+                $takeownCmd = 'takeown /F "{0}" /R /D Y' -f $TurboismHome
+                $icaclsCmd = 'icacls "{0}" /grant "%USERNAME%:(OI)(CI)F" /T' -f $stateDir
+                if ([string]::IsNullOrWhiteSpace($MessageTemplate)) {
+                    $MessageTemplate = "Access denied to Turboism state path: {0}. This usually happens when Turboism was installed with administrator privileges so the state folder is owned by Administrators. Run these commands once in an Administrator Command Prompt, then launch normally without administrator privileges:`r`n  {1}`r`n  {2}"
+                }
+                throw ($MessageTemplate -f $probePath, $takeownCmd, $icaclsCmd)
+            }
+            throw
+        }
+    }
+}
+
 function Invoke-TurboismBootstrapReceiptInitialization {
     param(
         [string]$TurboismHome,
@@ -3446,6 +3490,7 @@ function Invoke-TurboismBootstrapReceiptInitialization {
     $receiptIndex = Join-Path $TurboismHome 'state\runtime\update\installed-receipt.json'
     $bootstrapScript = Join-Path $TurboismHome 'bootstrap-receipt.ps1'
     $bootstrapDocuments = Join-Path $TurboismHome 'bootstrap'
+    Assert-TurboismStateDirectoryAccessible -TurboismHome $TurboismHome
     if ((Test-Path -LiteralPath $UpdateJournal) -or (Test-Path -LiteralPath $receiptIndex) -or
         -not (Test-Path -LiteralPath $bootstrapScript -PathType Leaf) -or
         -not (Test-Path -LiteralPath (Join-Path $bootstrapDocuments 'manifest.json') -PathType Leaf) -or

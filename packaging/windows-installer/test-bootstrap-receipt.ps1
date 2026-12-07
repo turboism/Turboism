@@ -150,6 +150,19 @@ try {
     }
     Assert-ReceiptRegression (-not $hasEveryone) 'explicit Everyone Allow rule is purged from state namespace'
 
+    # 5b. Admin-owned root retains active user SID without duplicating SYSTEM/Administrators
+    $adminSid = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')
+    $systemSid = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
+    $currentUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    $adminOwnedAllowed = @(Resolve-PrivateStateAllowedSids -RootOwner $adminSid -CurrentUser $currentUserSid | ForEach-Object { $_.Value })
+    Assert-ReceiptRegression ($adminOwnedAllowed -contains $currentUserSid.Value) 'admin-owned state namespace retains active user SID'
+    Assert-ReceiptRegression ($adminOwnedAllowed -contains $adminSid.Value) 'admin-owned state namespace retains Administrators SID'
+    Assert-ReceiptRegression ($adminOwnedAllowed -contains $systemSid.Value) 'admin-owned state namespace retains SYSTEM SID'
+    Assert-ReceiptRegression ($adminOwnedAllowed.Count -eq @($adminOwnedAllowed | Select-Object -Unique).Count) 'admin-owned state namespace deduplicates SIDs'
+
+    $userOwnedAllowed = @(Resolve-PrivateStateAllowedSids -RootOwner $currentUserSid -CurrentUser $adminSid | ForEach-Object { $_.Value })
+    Assert-ReceiptRegression ($userOwnedAllowed.Count -eq 3) 'user-owned state namespace keeps exactly owner, SYSTEM, and Administrators'
+
     # 6. Point 2: Junction isolation - state junction to external dir is rejected without modifying external ACL
     $juncHome = Join-Path $fixture 'junc-home'
     [void][System.IO.Directory]::CreateDirectory($juncHome)
@@ -375,6 +388,31 @@ public class TestReceiptHelper {
         Assert-ReceiptRegression (Test-Path -LiteralPath (Join-Path $resetPluginState 'pending.json')) 'ResetUpdateState preserves plugin-management state'
     } else {
         Write-Warning 'javac not found; Java-dependent mock tests skipped in this run'
+    }
+
+    # 16. Launcher reports actionable repair guidance when state directory denies access
+    $deniedHome = Join-Path $fixture 'denied-state-home'
+    $deniedState = Join-Path $deniedHome 'state'
+    [void][System.IO.Directory]::CreateDirectory($deniedState)
+    $deniedDirInfo = New-Object System.IO.DirectoryInfo($deniedState)
+    $originalDeniedAcl = $deniedDirInfo.GetAccessControl()
+    $denyRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+        $currentUserSid,
+        [System.Security.AccessControl.FileSystemRights]::ReadData,
+        [System.Security.AccessControl.InheritanceFlags]"ContainerInherit, ObjectInherit",
+        [System.Security.AccessControl.PropagationFlags]::None,
+        [System.Security.AccessControl.AccessControlType]::Deny
+    )
+    try {
+        $lockedAcl = $deniedDirInfo.GetAccessControl()
+        $lockedAcl.AddAccessRule($denyRule)
+        $deniedDirInfo.SetAccessControl($lockedAcl)
+        $caughtDenied = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command `
+            ". '$scriptDir\cubism-launch-common.ps1'; try { Assert-TurboismStateDirectoryAccessible -TurboismHome '$deniedHome' } catch { Write-Output `$_.Exception.Message }"
+        $caughtText = ($caughtDenied -join "`n")
+        Assert-ReceiptRegression ($caughtText -match 'takeown /F' -and $caughtText -match 'icacls') 'denied state path reports actionable takeown and icacls guidance'
+    } finally {
+        try { $deniedDirInfo.SetAccessControl($originalDeniedAcl) } catch { }
     }
 
     Write-Host "`nAll $script:Assertions bootstrap receipt regression tests passed." -ForegroundColor Green

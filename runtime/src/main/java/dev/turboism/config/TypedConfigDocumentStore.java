@@ -2,6 +2,7 @@ package dev.turboism.config;
 
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.DurableWriteException;
+import dev.turboism.core.io.PrivateAclSupport;
 import dev.turboism.core.io.PublishGuard;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.io.WriteOptions;
@@ -468,7 +469,9 @@ final class TypedConfigDocumentStore {
             final AclFileAttributeView acl =
                     Files.getFileAttributeView(path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
             if (acl != null) {
-                final List<AclEntry> expected = List.of(ownerOnlyEntry(acl.getOwner(), directory));
+                final List<AclEntry> expected = PrivateAclSupport.ownerOnlyPrincipals(path, acl.getOwner()).stream()
+                        .map(principal -> ownerOnlyEntry(principal, directory))
+                        .toList();
                 if (expected.equals(acl.getAcl())) {
                     return;
                 }

@@ -186,6 +186,41 @@ function Find-BootstrapDocuments {
     return $null
 }
 
+$script:LocalSystemSidValue = "S-1-5-18"
+$script:BuiltinAdministratorsSidValue = "S-1-5-32-544"
+
+function Resolve-PrivateStateAllowedSids {
+    param(
+        [Parameter(Mandatory = $true)]
+        [System.Security.Principal.SecurityIdentifier]$RootOwner,
+        [System.Security.Principal.SecurityIdentifier]$CurrentUser = $null
+    )
+    if ($null -eq $CurrentUser) {
+        try { $CurrentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().User } catch { $CurrentUser = $null }
+    }
+    $allowed = New-Object 'System.Collections.Generic.List[System.Security.Principal.SecurityIdentifier]'
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $addUnique = {
+        param([System.Security.Principal.SecurityIdentifier]$Sid)
+        if ($null -ne $Sid -and $seen.Add($Sid.Value)) {
+            [void]$allowed.Add($Sid)
+        }
+    }
+    & $addUnique $RootOwner
+    # Elevated Windows installers create directories owned by BUILTIN\Administrators.
+    # Retain the active interactive user SID so standard non-elevated launches stay accessible under UAC.
+    if ($RootOwner.Value -ieq $script:BuiltinAdministratorsSidValue -and
+        $null -ne $CurrentUser -and
+        $CurrentUser.Value -ine $script:LocalSystemSidValue -and
+        $CurrentUser.Value -ine $script:BuiltinAdministratorsSidValue) {
+        & $addUnique $CurrentUser
+    }
+    foreach ($sidStr in @($script:LocalSystemSidValue, $script:BuiltinAdministratorsSidValue)) {
+        try { & $addUnique (New-Object System.Security.Principal.SecurityIdentifier($sidStr)) } catch { }
+    }
+    return @($allowed)
+}
+
 function Initialize-PrivateStateNamespace {
     param([string]$TurboismHome)
 
@@ -240,10 +275,7 @@ function Initialize-PrivateStateNamespace {
         foreach ($existingRule in @($newAcl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]))) {
             [void]$newAcl.RemoveAccessRuleSpecific($existingRule)
         }
-        $allowed = @($rootOwner)
-        foreach ($sidStr in @("S-1-5-18", "S-1-5-32-544")) {
-            try { $allowed += New-Object System.Security.Principal.SecurityIdentifier($sidStr) } catch { }
-        }
+        $allowed = Resolve-PrivateStateAllowedSids -RootOwner $rootOwner
         foreach ($sid in $allowed) {
             $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
                 $sid,

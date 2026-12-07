@@ -1,5 +1,6 @@
 package dev.turboism.update;
 
+import dev.turboism.core.io.PrivateAclSupport;
 import dev.turboism.core.io.Sha256;
 import java.io.IOException;
 import java.io.InputStream;
@@ -356,22 +357,13 @@ final class FrameworkUpdateCache implements AutoCloseable {
         }
     }
 
-    /** Replace the DACL with owner-only access (plus SYSTEM and Administrators if resolvable). */
+    /** Replace the DACL with owner-only access (plus active user when admin-owned, SYSTEM, and Administrators). */
     static void restrictAcl(final Path path) throws IOException {
         final AclFileAttributeView view =
                 Files.getFileAttributeView(path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         final UserPrincipal owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
-        final var lookup = path.getFileSystem().getUserPrincipalLookupService();
-        final List<AclEntry> entries = new ArrayList<>();
-        final List<UserPrincipal> principals = new ArrayList<>();
-        principals.add(owner);
-        for (final String name : new String[] {"SYSTEM", "Administrators"}) {
-            try {
-                principals.add(lookup.lookupPrincipalByName(name));
-            } catch (IOException | UnsupportedOperationException unavailable) {
-                // Owner-only is stricter; absence of a well-known account is not an error.
-            }
-        }
+        final List<UserPrincipal> principals = PrivateAclSupport.privateStatePrincipals(path, owner);
+        final List<AclEntry> entries = new ArrayList<>(principals.size());
         final boolean directory = Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS);
         for (final UserPrincipal principal : principals) {
             entries.add(AclEntry.newBuilder()
@@ -389,19 +381,16 @@ final class FrameworkUpdateCache implements AutoCloseable {
         view.setAcl(entries);
     }
 
-    private static boolean trustedAclPrincipal(final UserPrincipal principal, final UserPrincipal owner) {
-        if (principal.equals(owner)) return true;
-        final String name = principal.getName().toUpperCase(java.util.Locale.ROOT);
-        return name.endsWith("\\SYSTEM") || name.endsWith("\\ADMINISTRATORS");
-    }
-
     private void privatePermissions(final Path path, final boolean directory) throws IOException {
         if (!posix) {
             final var view = Files.getFileAttributeView(path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
             final UserPrincipal owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
+            final var adminOwnerActiveUser = PrivateAclSupport.currentUserIfOwnerIsAdministrators(path, owner);
             for (final AclEntry entry : view.getAcl()) {
                 // Any ALLOW for an untrusted principal (Everyone, Users, ...) makes the cache non-private.
-                if (entry.type() == AclEntryType.ALLOW && !trustedAclPrincipal(entry.principal(), owner)) {
+                if (entry.type() == AclEntryType.ALLOW
+                        && !PrivateAclSupport.isTrustedPrivatePrincipal(
+                                entry.principal(), owner, adminOwnerActiveUser)) {
                     throw new IOException("Cache is not private");
                 }
             }
