@@ -37,6 +37,7 @@ $messages = @{
         Ready = "Managed Cubism launch: {0} ({1})"
         Jvm = "Cubism JVM: {0}"
         GraalFallback = "GraalVM is unavailable. This launch will use Cubism bundled Java instead. Install GraalVM from https://www.graalvm.org/downloads/ and select it again in Turboism Settings."
+        PrepareBusy = "Startup update or recovery could not run because another Cubism instance or recent launch is still active (exit {0}). Close all Cubism windows and try again in a moment."
         PrepareFailed = "Update startup preparation failed (exit {0}); no Cubism process was started. If an older Turboism install left a retained update helper behind, that helper predates the launch-lease protocol and is not migrated automatically: reinstall from the full package."
         StatePermissionDenied = "Access denied to Turboism state path: {0}. This usually happens when Turboism was installed with administrator privileges so the state folder is owned by Administrators. Run these commands once in an Administrator Command Prompt, then launch normally without administrator privileges:`r`n  {1}`r`n  {2}"
         Probe = "Managed launch probe passed."
@@ -56,6 +57,7 @@ $messages = @{
         Ready = "托管 Cubism 启动：{0}（{1}）"
         Jvm = "Cubism JVM：{0}"
         GraalFallback = "未检测到 GraalVM，本次启动将改用 Cubism 内置 Java。请从 https://www.graalvm.org/downloads/ 安装 GraalVM，然后在 Turboism 设置中重新选择。"
+        PrepareBusy = "启动前更新或恢复被跳过，因为另一个 Cubism 实例或刚结束的启动仍处于保护窗口内（退出码 {0}）。请关闭所有 Cubism 窗口并在片刻后重试。"
         PrepareFailed = "启动前更新准备失败（退出码 {0}），本次没有启动任何 Cubism 进程。若安装目录中残留旧版 Turboism 的更新 helper，它不支持启动租约协议，当前不做自动迁移：请用完整安装包重新安装。"
         StatePermissionDenied = "无权访问 Turboism 状态路径：{0}。这通常是因为安装时使用了管理员权限，导致 state 目录所有者变为 Administrators。请以管理员身份打开命令提示符执行以下两条命令，之后即可用普通权限正常启动（并恢复拖入文件）：`r`n  {1}`r`n  {2}"
         Probe = "托管启动探针通过。"
@@ -75,6 +77,7 @@ $messages = @{
         Ready = "管理対象 Cubism を起動：{0}（{1}）"
         Jvm = "Cubism JVM：{0}"
         GraalFallback = "GraalVM が見つからないため、今回は Cubism 同梱 Java を使用します。https://www.graalvm.org/downloads/ から GraalVM をインストールし、Turboism 設定で再度選択してください。"
+        PrepareBusy = "別の Cubism インスタンスまたは直前の起動がまだ保護期間中のため、起動前の更新または復旧を実行できませんでした（終了コード {0}）。すべての Cubism ウィンドウを閉じてから少し待って再試行してください。"
         PrepareFailed = "起動前の更新準備に失敗しました（終了コード {0}）。Cubism プロセスは起動していません。旧バージョンの Turboism が更新ヘルパーを残している場合、そのヘルパーは起動リース契約に対応しておらず、自動移行は行いません。完全なパッケージで再インストールしてください。"
         StatePermissionDenied = "Turboism の状態パスにアクセスできません：{0}。管理者権限でインストールしたため、state フォルダの所有者が Administrators になっている可能性があります。管理者権限のコマンド プロンプトで次の 2 つのコマンドを実行した後、通常権限で起動してください：`r`n  {1}`r`n  {2}"
         Probe = "管理起動プローブに成功しました。"
@@ -233,6 +236,9 @@ if (!$ProbeOnly) {
         -UpdateJournal $updateJournal `
         -UpdatePending $updatePending `
         -LaunchToken $launchToken
+    if ($prepareExit -eq 75) {
+        throw ($M.PrepareBusy -f $prepareExit)
+    }
     if ($prepareExit -notin @(0, 10, 20, 30)) {
         throw ($M.PrepareFailed -f $prepareExit)
     }

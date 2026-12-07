@@ -189,7 +189,7 @@ public final class FrameworkUpdateHelper {
                         return EXIT_BUSY;
                     }
                     if (installedAuthority && !launching) {
-                        final String blocked = mutatorBlocked(invocation.root(), invocation.work());
+                        final String blocked = mutatorBlocked(invocation.root(), invocation.work(), clock.get());
                         if (blocked != null) {
                             err.println("Refusing to mutate installation: " + blocked);
                             return EXIT_BUSY;
@@ -213,7 +213,7 @@ public final class FrameworkUpdateHelper {
                             return EXIT_BUSY;
                         }
                         if (installedAuthority && mutationPending) {
-                            final String blocked = mutatorBlocked(invocation.root(), invocation.work());
+                            final String blocked = mutatorBlocked(invocation.root(), invocation.work(), clock.get());
                             if (blocked != null) {
                                 err.println("Refusing to mutate installation: " + blocked);
                                 return EXIT_BUSY;
@@ -467,9 +467,24 @@ public final class FrameworkUpdateHelper {
         return FrameworkUpdateProcessGuard.inUse(root);
     }
 
-    /** Launch-lease gate for mutation. Reaps stale USING entries; never reaps a LAUNCHING entry. */
+    /**
+     * Launch-lease gate for mutation. Reaps dead {@code USING} entries and, because callers prove
+     * {@link #runtimeInUse(Path)} is false before calling, reaps expired dead {@code LAUNCHING} entries
+     * past {@link FrameworkUpdateLaunchLease#STALE_LAUNCHING_RECOVERY_GRACE}.
+     */
     static String mutatorBlocked(final Path root, final Path work) throws IOException, InterruptedException {
+        return mutatorBlocked(root, work, Instant.now());
+    }
+
+    static String mutatorBlocked(final Path root, final Path work, final Instant now)
+            throws IOException, InterruptedException {
         FrameworkUpdateLaunchLease.reapStale(work, root, FrameworkUpdateLaunchLease.SYSTEM);
+        FrameworkUpdateLaunchLease.reapExpiredDeadLaunching(
+                work,
+                root,
+                FrameworkUpdateLaunchLease.SYSTEM,
+                now,
+                FrameworkUpdateLaunchLease.STALE_LAUNCHING_RECOVERY_GRACE);
         final var decision = FrameworkUpdateLaunchLease.mutatorDecision(work, root, FrameworkUpdateLaunchLease.SYSTEM);
         return decision.allowed() ? null : decision.reason();
     }
