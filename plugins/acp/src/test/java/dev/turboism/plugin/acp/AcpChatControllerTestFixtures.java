@@ -60,6 +60,8 @@ final class AcpChatControllerTestFixtures {
         volatile AcpClient.McpAttachment lastMcpAttachment;
         final java.util.concurrent.atomic.AtomicReference<List<AcpSessionSummary>> listedSessions =
                 new java.util.concurrent.atomic.AtomicReference<>(List.of());
+        final java.util.concurrent.atomic.AtomicReference<List<AcpConfigOption>> lastConfigOptions =
+                new java.util.concurrent.atomic.AtomicReference<>(List.of());
 
         void record(final String event) {
             timeline.add(event);
@@ -85,6 +87,7 @@ final class AcpChatControllerTestFixtures {
 
         @Override
         public void showConfigOptions(final List<AcpConfigOption> options) {
+            lastConfigOptions.set(List.copyOf(options));
             record("config");
         }
 
@@ -628,6 +631,22 @@ final class AcpChatControllerTestFixtures {
             assertFalse(line.isEmpty(), "ACP request was not written");
             return object(
                     dev.turboism.sdk.json.Json.parseObject(line.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        }
+
+        Map<String, Object> requestAt(final int index) throws Exception {
+            for (int attempt = 0; attempt < 2000; attempt++) {
+                final String raw = stdin.toString(java.nio.charset.StandardCharsets.UTF_8);
+                final List<String> lines = raw.lines()
+                        .map(String::strip)
+                        .filter(line -> !line.isEmpty())
+                        .toList();
+                if (lines.size() > index) {
+                    return object(dev.turboism.sdk.json.Json.parseObject(
+                            lines.get(index).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                }
+                Thread.sleep(1L);
+            }
+            throw new AssertionError("ACP request #" + index + " was not written");
         }
 
         @Override

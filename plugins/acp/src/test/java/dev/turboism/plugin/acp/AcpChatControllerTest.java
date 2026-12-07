@@ -1223,6 +1223,69 @@ final class AcpChatControllerTest {
     }
 
     @Test
+    void configUpdatesDuringActivePromptSucceedWithoutBlockingCancel() throws Exception {
+        final Fixture fixture = new Fixture();
+        final CapturingTransport transport = new CapturingTransport();
+        final AcpConfigOption initialModel = new AcpConfigOption(
+                "model",
+                "Model",
+                "model-a",
+                List.of(
+                        new AcpConfigOption.Choice("model-a", "Model A"),
+                        new AcpConfigOption.Choice("model-b", "Model B")));
+        try (AcpChatController controller = fixture.controller();
+                AcpClient source = new AcpClient(transport, controller)) {
+            set(controller, "client", source);
+            set(controller, "session", new AcpSession("sess-1", List.of(initialModel)));
+
+            controller.sendPrompt("run work");
+            fixture.view.awaitPrompting();
+            final Map<String, Object> promptReq = transport.requestAt(0);
+            assertEquals("session/prompt", promptReq.get("method"));
+
+            controller.setConfigOption("model", "model-b");
+            final Map<String, Object> configReq = transport.requestAt(1);
+            assertEquals("session/set_config_option", configReq.get("method"));
+
+            controller.cancel();
+            final Map<String, Object> cancelReq = transport.requestAt(2);
+            assertEquals("session/cancel", cancelReq.get("method"));
+
+            writeAgentMessage(
+                    transport,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            configReq.get("id"),
+                            "result",
+                            Map.of(
+                                    "configOptions",
+                                    List.of(Map.of(
+                                            "id",
+                                            "model",
+                                            "name",
+                                            "Model",
+                                            "type",
+                                            "select",
+                                            "currentValue",
+                                            "model-b",
+                                            "options",
+                                            List.of(
+                                                    Map.of("value", "model-a", "name", "Model A"),
+                                                    Map.of("value", "model-b", "name", "Model B")))))));
+            fixture.await(() -> fixture.view.lastConfigOptions.get().stream()
+                    .anyMatch(option ->
+                            option.id().equals("model") && option.currentValue().equals("model-b")));
+
+            writeAgentMessage(
+                    transport,
+                    Map.of("jsonrpc", "2.0", "id", promptReq.get("id"), "result", Map.of("stopReason", "cancelled")));
+            fixture.await(() -> fixture.view.timeline.contains("complete:cancelled"));
+        }
+    }
+
+    @Test
     void closeFlushesTheLatestSettings() {
         final Fixture fixture = new Fixture();
         final AcpChatController controller = fixture.controller();

@@ -42,6 +42,9 @@ final class NativeAgentTransport implements AcpTransport {
     /** Bounded wait for queue space; a stalled consumer must not block the producer forever. */
     private static final long MESSAGE_QUEUE_OFFER_MILLIS = 30_000L;
 
+    private static final int REQUEST_QUEUE_CAPACITY = 64;
+    private static final int CONFIG_QUEUE_CAPACITY = 16;
+
     private final AgentLaunchSpec launch;
     private final ProcessStarter starter;
     private final MessageStream output = new MessageStream();
@@ -49,8 +52,24 @@ final class NativeAgentTransport implements AcpTransport {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicLong ids = new AtomicLong();
     private final java.util.concurrent.ExecutorService requests = new java.util.concurrent.ThreadPoolExecutor(
-            1, 1, 0, TimeUnit.MILLISECONDS, new java.util.concurrent.ArrayBlockingQueue<>(64), work -> {
+            1,
+            1,
+            0,
+            TimeUnit.MILLISECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(REQUEST_QUEUE_CAPACITY),
+            work -> {
                 final Thread thread = new Thread(work, "turboism-native-agent-requests");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private final java.util.concurrent.ExecutorService configRequests = new java.util.concurrent.ThreadPoolExecutor(
+            1,
+            1,
+            0,
+            TimeUnit.MILLISECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(CONFIG_QUEUE_CAPACITY),
+            work -> {
+                final Thread thread = new Thread(work, "turboism-native-agent-config");
                 thread.setDaemon(true);
                 return thread;
             });
@@ -191,8 +210,31 @@ final class NativeAgentTransport implements AcpTransport {
                 }
                 case "session/set_config_option" -> {
                     requireSession(params);
-                    provider.configure(text(params.get("configId")), text(params.get("value")));
-                    reply(id, Map.of("configOptions", provider.configOptions()));
+                    final NativeAgentProvider target = provider;
+                    final String targetSession = sessionId;
+                    final String configId = text(params.get("configId"));
+                    final String value = text(params.get("value"));
+                    // Dispatches off the main request lane so mid-turn config updates cannot block cancel or
+                    // permissions.
+                    try {
+                        configRequests.execute(() -> {
+                            try {
+                                if (closed.get()
+                                        || provider != target
+                                        || !java.util.Objects.equals(sessionId, targetSession)) {
+                                    throw new IOException("Unknown native session");
+                                }
+                                target.configure(configId, value);
+                                reply(id, Map.of("configOptions", target.configOptions()));
+                            } catch (Exception failure) {
+                                if (failure instanceof InterruptedException)
+                                    Thread.currentThread().interrupt();
+                                error(id, failure);
+                            }
+                        });
+                    } catch (java.util.concurrent.RejectedExecutionException failure) {
+                        error(id, new IOException("Native config queue is full or closed", failure));
+                    }
                 }
                 case "session/cancel" -> {
                     requireSession(params);
@@ -449,6 +491,7 @@ final class NativeAgentTransport implements AcpTransport {
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
         requests.shutdownNow();
+        configRequests.shutdownNow();
         stopProvider();
         output.close();
         errors.close();

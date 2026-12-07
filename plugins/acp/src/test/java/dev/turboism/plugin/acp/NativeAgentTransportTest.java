@@ -702,6 +702,23 @@ final class NativeAgentTransportTest {
                             .findFirst()
                             .orElseThrow()
                             .currentValue());
+
+            final CompletableFuture<String> turn = fixture.client.prompt(fixture.session.sessionId(), "work");
+            assertTrue(fixture.raw.accepted.await(2, TimeUnit.SECONDS));
+            final List<AcpConfigOption> midTurnUpdated = fixture.client
+                    .setConfigOption(fixture.session.sessionId(), "thinking", "low")
+                    .result()
+                    .get(2, TimeUnit.SECONDS);
+            assertEquals("low", fixture.raw.piThinkingLevel);
+            assertEquals(
+                    "low",
+                    midTurnUpdated.stream()
+                            .filter(option -> option.id().equals("thinking"))
+                            .findFirst()
+                            .orElseThrow()
+                            .currentValue());
+            fixture.raw.emit(Map.of("type", "agent_settled"));
+            assertEquals("end_turn", turn.get(2, TimeUnit.SECONDS));
         }
         try (Fixture fixture = new Fixture(AgentProtocol.PI)) {
             fixture.raw.piThinkingLevels = List.of("off");

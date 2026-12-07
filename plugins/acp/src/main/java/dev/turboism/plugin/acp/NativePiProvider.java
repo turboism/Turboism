@@ -125,7 +125,11 @@ final class NativePiProvider extends NativeAgentProvider {
     /** Derives supported thinking levels from Pi model metadata when RPC discovery is absent. */
     private List<Map<String, String>> modelThinkingChoices(final Map<String, Object> state) {
         final var stateModel = object(state.get("model"));
-        final var catalogModel = models.getOrDefault(selected.get("model"), Map.of());
+        final String selectedModel;
+        synchronized (configLock) {
+            selectedModel = selected.get("model");
+        }
+        final var catalogModel = models.getOrDefault(selectedModel, Map.of());
         final var activeModel = stateModel.containsKey("reasoning") ? stateModel : catalogModel;
         if (!Boolean.TRUE.equals(activeModel.get("reasoning"))) return List.of();
         final Map<?, ?> levelMap = activeModel.get("thinkingLevelMap") instanceof Map<?, ?> rawMap ? rawMap : null;
@@ -153,18 +157,20 @@ final class NativePiProvider extends NativeAgentProvider {
         final var rpcLevels = rpcThinkingChoices();
         final var levels = rpcLevels.size() > 1 ? rpcLevels : modelThinkingChoices(state);
         // A model without a reasoning choice exposes at most one level, so the composer hides the option.
-        if (levels.size() <= 1) {
-            choices.remove(THINKING_OPTION_ID);
-            selected.remove(THINKING_OPTION_ID);
-            return;
+        synchronized (configLock) {
+            if (levels.size() <= 1) {
+                choices.remove(THINKING_OPTION_ID);
+                selected.remove(THINKING_OPTION_ID);
+                return;
+            }
+            choices.put(THINKING_OPTION_ID, levels);
+            final String current = text(state.get("thinkingLevel")).strip();
+            selected.put(
+                    THINKING_OPTION_ID,
+                    levels.stream().anyMatch(level -> level.get("value").equals(current))
+                            ? current
+                            : defaultThinkingLevel(levels));
         }
-        choices.put(THINKING_OPTION_ID, levels);
-        final String current = text(state.get("thinkingLevel")).strip();
-        selected.put(
-                THINKING_OPTION_ID,
-                levels.stream().anyMatch(level -> level.get("value").equals(current))
-                        ? current
-                        : defaultThinkingLevel(levels));
     }
 
     private CompletableFuture<Map<String, Object>> command(final String type, final Map<String, Object> params) {
@@ -189,7 +195,11 @@ final class NativePiProvider extends NativeAgentProvider {
                         "type", "image", "data", text(block.get("data")), "mimeType", text(block.get("mimeType"))));
         }
         if (!images.isEmpty()) {
-            final var model = models.getOrDefault(selected.get("model"), Map.of());
+            final String selectedModel;
+            synchronized (configLock) {
+                selectedModel = selected.get("model");
+            }
+            final var model = models.getOrDefault(selectedModel, Map.of());
             if (!list(model.get("input")).contains("image"))
                 throw new IOException(
                         "The selected Pi model has no verified image input support; select a vision model");
@@ -215,20 +225,27 @@ final class NativePiProvider extends NativeAgentProvider {
     @Override
     void configure(final String id, final String value) throws Exception {
         if (THINKING_OPTION_ID.equals(id)) {
-            final String previous = selected.get(id);
+            final String previous;
+            synchronized (configLock) {
+                previous = selected.get(id);
+            }
             super.configure(id, value);
             try {
                 await(command("set_thinking_level", Map.of("level", value)));
                 final var state = await(command("get_state", Map.of()));
                 final String confirmed = text(state.get("thinkingLevel")).strip();
-                if (!confirmed.isEmpty()
-                        && choices.getOrDefault(THINKING_OPTION_ID, List.of()).stream()
-                                .anyMatch(level -> level.get("value").equals(confirmed))) {
-                    selected.put(THINKING_OPTION_ID, confirmed);
+                synchronized (configLock) {
+                    if (!confirmed.isEmpty()
+                            && choices.getOrDefault(THINKING_OPTION_ID, List.of()).stream()
+                                    .anyMatch(level -> level.get("value").equals(confirmed))) {
+                        selected.put(THINKING_OPTION_ID, confirmed);
+                    }
                 }
             } catch (Exception failure) {
-                if (previous == null) selected.remove(id);
-                else selected.put(id, previous);
+                synchronized (configLock) {
+                    if (previous == null) selected.remove(id);
+                    else selected.put(id, previous);
+                }
                 throw failure;
             }
             return;
@@ -262,11 +279,15 @@ final class NativePiProvider extends NativeAgentProvider {
     private synchronized void event(final Map<String, Object> message) {
         if ("thinking_level_changed".equals(message.get("type"))) {
             final String level = text(message.get("level")).strip();
-            if (!level.isEmpty()
-                    && !level.equals(selected.get(THINKING_OPTION_ID))
-                    && choices.getOrDefault(THINKING_OPTION_ID, List.of()).stream()
-                            .anyMatch(option -> option.get("value").equals(level))) {
-                selected.put(THINKING_OPTION_ID, level);
+            final boolean changed;
+            synchronized (configLock) {
+                changed = !level.isEmpty()
+                        && !level.equals(selected.get(THINKING_OPTION_ID))
+                        && choices.getOrDefault(THINKING_OPTION_ID, List.of()).stream()
+                                .anyMatch(option -> option.get("value").equals(level));
+                if (changed) selected.put(THINKING_OPTION_ID, level);
+            }
+            if (changed) {
                 host.update(Map.of("sessionUpdate", "config_option_update", "configOptions", configOptions()));
             }
             return;

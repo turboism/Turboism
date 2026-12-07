@@ -18,6 +18,7 @@ abstract class NativeAgentProvider implements AutoCloseable {
     private CompletableFuture<String> activePrompt;
     private boolean requiresReconnection;
     volatile boolean cancelled;
+    final Object configLock = new Object();
     final Map<String, String> selected = new LinkedHashMap<>();
     final Map<String, List<Map<String, String>>> choices = new LinkedHashMap<>();
 
@@ -32,10 +33,12 @@ abstract class NativeAgentProvider implements AutoCloseable {
     abstract void cancel() throws Exception;
 
     void configure(final String id, final String value) throws Exception {
-        if (choices.getOrDefault(id, List.of()).stream()
-                .noneMatch(option -> option.get("value").equals(value)))
-            throw new IOException("Unknown native agent option");
-        selected.put(id, value);
+        synchronized (configLock) {
+            if (choices.getOrDefault(id, List.of()).stream()
+                    .noneMatch(option -> option.get("value").equals(value)))
+                throw new IOException("Unknown native agent option");
+            selected.put(id, value);
+        }
     }
 
     final synchronized CompletableFuture<String> beginPrompt() throws IOException {
@@ -74,22 +77,24 @@ abstract class NativeAgentProvider implements AutoCloseable {
 
     final List<Map<String, Object>> configOptions() {
         final List<Map<String, Object>> options = new ArrayList<>();
-        choices.forEach((id, values) -> {
-            if (!values.isEmpty() && selected.containsKey(id))
-                options.add(Map.of(
-                        "id",
-                        id,
-                        "name",
-                        id.equals("model") ? "Model" : id.equals("permissions") ? "Permissions" : "Thinking",
-                        "type",
-                        "select",
-                        "category",
-                        id.equals("model") ? "model" : id.equals("permissions") ? "permission" : "thought_level",
-                        "currentValue",
-                        selected.get(id),
-                        "options",
-                        values));
-        });
+        synchronized (configLock) {
+            choices.forEach((id, values) -> {
+                if (!values.isEmpty() && selected.containsKey(id))
+                    options.add(Map.of(
+                            "id",
+                            id,
+                            "name",
+                            id.equals("model") ? "Model" : id.equals("permissions") ? "Permissions" : "Thinking",
+                            "type",
+                            "select",
+                            "category",
+                            id.equals("model") ? "model" : id.equals("permissions") ? "permission" : "thought_level",
+                            "currentValue",
+                            selected.get(id),
+                            "options",
+                            List.copyOf(values)));
+            });
+        }
         return options;
     }
 

@@ -189,6 +189,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private boolean extendedControlsBound;
     private boolean scrollToBottomScheduled;
     private boolean applyingOptions;
+    private boolean configUpdating;
     private boolean applyingSessions;
     private boolean applyingAgents;
     private volatile boolean userSelectionDirty;
@@ -368,6 +369,7 @@ final class AcpChatWindow implements AcpChatController.View {
         connected = false;
         connecting = true;
         prompting = false;
+        configUpdating = false;
         authenticate.setVisible(false);
         showLifecycleStatus("status.connecting", StatusTone.WORKING);
         updateConnectionButtons("button.connecting", false, false);
@@ -385,6 +387,7 @@ final class AcpChatWindow implements AcpChatController.View {
         connecting = false;
         durableSessionsAvailable = durableSessions;
         prompting = false;
+        configUpdating = false;
         authenticate.setVisible(false);
         showConfigOptions(options);
         showLifecycleStatus("status.connected", StatusTone.CONNECTED);
@@ -410,6 +413,7 @@ final class AcpChatWindow implements AcpChatController.View {
         connected = false;
         connecting = false;
         prompting = false;
+        configUpdating = false;
         authMethods = List.copyOf(Objects.requireNonNullElse(methods, List.of()));
         authenticate.setText(localization.text("button.sign-in"));
         authenticate.setVisible(!authMethods.isEmpty());
@@ -424,6 +428,7 @@ final class AcpChatWindow implements AcpChatController.View {
     public void showConfigOptions(final List<AcpConfigOption> options) {
         if (!acceptingEvents.get()) return;
         currentConfigOptions = List.copyOf(Objects.requireNonNullElse(options, List.of()));
+        configUpdating = false;
         applyingOptions = true;
         try {
             rebuildComposerOptions(currentConfigOptions);
@@ -435,16 +440,22 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void showConfigUpdating(final String optionId) {
         if (!acceptingEvents.get()) return;
-        applyingOptions = true;
+        configUpdating = true;
         composerOptionButtons.values().forEach(button -> button.setEnabled(false));
     }
 
     @Override
     public void showConfigFailure(final String optionId, final List<AcpConfigOption> confirmedOptions) {
         if (!acceptingEvents.get()) return;
+        configUpdating = false;
         applyingOptions = false;
         showConfigOptions(confirmedOptions);
-        showSessionFailure("status.config-failed");
+        if (prompting) {
+            appendError(localization.text("status.config-failed"));
+            setConversationControls(connected, true);
+        } else {
+            showSessionFailure("status.config-failed");
+        }
     }
 
     @Override
@@ -585,6 +596,7 @@ final class AcpChatWindow implements AcpChatController.View {
         connecting = false;
         durableSessionsAvailable = false;
         prompting = false;
+        configUpdating = false;
         authMethods = List.of();
         authenticate.setVisible(false);
         final long elapsed = elapsedTaskSeconds();
@@ -633,6 +645,7 @@ final class AcpChatWindow implements AcpChatController.View {
         connected = false;
         connecting = false;
         prompting = false;
+        configUpdating = false;
         showLifecycleStatus("status.disconnected", StatusTone.WORKING);
         updateConnectionButtons("button.connect", true, false);
         agentLogout.setEnabled(false);
@@ -1215,6 +1228,7 @@ final class AcpChatWindow implements AcpChatController.View {
                 if (connecting
                         || prompting
                         || applyingOptions
+                        || configUpdating
                         || (connected && item.id().equals(agentId()))) return;
                 agentSelector.setSelectedItem(item);
                 if (AgentCatalog.CUSTOM_AGENT_ID.equals(item.id())
@@ -1590,7 +1604,7 @@ final class AcpChatWindow implements AcpChatController.View {
                             .contains(option.currentValue().toLowerCase(java.util.Locale.ROOT));
             button.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, active);
             button.setForeground(AcpChatTheme.foreground());
-            button.setEnabled(connected && !prompting);
+            button.setEnabled(connected && !configUpdating);
             button.setToolTipText(option.name() + ": " + value
                     + (option.description().isBlank() ? "" : " · " + option.description()));
             button.getAccessibleContext().setAccessibleName(option.name() + ": " + value);
@@ -1605,7 +1619,7 @@ final class AcpChatWindow implements AcpChatController.View {
                         !isAutoPermissionOverride && choice.value().equals(option.currentValue());
                 final String secondary = role == 0 ? modelChannelSubtitle(choice, agentId()) : "";
                 menu.addChoice(choice.name(), secondary, selectedChoice, modelChoiceIcon, () -> {
-                    if (!button.isEnabled() || applyingOptions) return;
+                    if (!button.isEnabled() || applyingOptions || configUpdating) return;
                     if (role == 2 && permissionMode != AcpChatController.PermissionMode.ASK) {
                         permissionMode = AcpChatController.PermissionMode.ASK;
                         onSelectPermissionMode.accept(AcpChatController.PermissionMode.ASK);
@@ -1621,7 +1635,7 @@ final class AcpChatWindow implements AcpChatController.View {
             }
             if (role == 2 && extendedControlsBound) {
                 menu.addChoice(localization.text("permission.mode.auto"), isAutoPermissionOverride, null, () -> {
-                    if (!button.isEnabled() || applyingOptions) return;
+                    if (!button.isEnabled() || applyingOptions || configUpdating) return;
                     permissionMode = AcpChatController.PermissionMode.AUTO;
                     onSelectPermissionMode.accept(AcpChatController.PermissionMode.AUTO);
                     rebuildComposerOptions(currentConfigOptions);
@@ -1650,7 +1664,7 @@ final class AcpChatWindow implements AcpChatController.View {
         final String label = localization.text(auto ? "permission.mode.auto" : "permission.mode.ask");
         composerPermissionMode.setText(label);
         composerPermissionMode.setForeground(AcpChatTheme.foreground());
-        composerPermissionMode.setEnabled(!prompting);
+        composerPermissionMode.setEnabled(true);
         composerPermissionMode.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, false);
         final String tooltip = localization.text("composer.permissions") + ": " + label;
         composerPermissionMode.setToolTipText(tooltip);
@@ -2559,13 +2573,11 @@ final class AcpChatWindow implements AcpChatController.View {
         cancel.setEnabled(connectionReady && busy);
         submitSlot.setStopMode(busy);
         composerAgent.setEnabled(!connecting && !busy);
-        composerPermissionMode.setEnabled(!busy);
+        composerPermissionMode.setEnabled(true);
         newSession.setEnabled(connectionReady && !busy);
         refreshSessions.setEnabled(connectionReady && !busy && durableSessionsAvailable);
         sessionList.setEnabled(connectionReady && !busy && durableSessionsAvailable);
-        composerOptionButtons
-                .values()
-                .forEach(button -> button.setEnabled(connectionReady && !busy && !applyingOptions));
+        composerOptionButtons.values().forEach(button -> button.setEnabled(connectionReady && !configUpdating));
     }
 
     private void updateSendEnabled() {

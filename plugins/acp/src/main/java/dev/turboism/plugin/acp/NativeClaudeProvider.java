@@ -109,8 +109,10 @@ final class NativeClaudeProvider extends NativeAgentProvider {
     @Override
     void configure(final String id, final String value) throws Exception {
         if (!List.of("model", "permissions").contains(id)) throw new IOException("Unsupported Claude Code option");
-        if (choices.getOrDefault(id, List.of()).stream().noneMatch(option -> value.equals(option.get("value"))))
-            throw new IOException("Unknown option");
+        synchronized (configLock) {
+            if (choices.getOrDefault(id, List.of()).stream().noneMatch(option -> value.equals(option.get("value"))))
+                throw new IOException("Unknown option");
+        }
         await(control(
                 id.equals("model")
                         ? Map.of("subtype", "set_model", "model", value)

@@ -92,22 +92,25 @@ final class NativeCodexProvider extends NativeAgentProvider {
     }
 
     private void rebuildEffort(final Map<String, Object> models) {
-        for (Object raw : list(models.get("data"))) {
-            final var entry = object(raw);
-            if (!text(entry.get("model")).equals(selected.get("model"))) continue;
-            final var levels = new ArrayList<Map<String, String>>();
-            for (Object level : list(entry.get("supportedReasoningEfforts"))) {
-                final String value = text(object(level).get("reasoningEffort"));
-                if (!value.isBlank()) levels.add(Map.of("value", value, "name", value));
-            }
-            if (!levels.isEmpty()) {
-                choices.put("effort", levels);
-                final String defaultEffort = text(entry.get("defaultReasoningEffort"));
-                selected.put(
-                        "effort",
-                        levels.stream().anyMatch(value -> value.get("value").equals(defaultEffort))
-                                ? defaultEffort
-                                : levels.get(0).get("value"));
+        synchronized (configLock) {
+            final String activeModel = selected.get("model");
+            for (Object raw : list(models.get("data"))) {
+                final var entry = object(raw);
+                if (!text(entry.get("model")).equals(activeModel)) continue;
+                final var levels = new ArrayList<Map<String, String>>();
+                for (Object level : list(entry.get("supportedReasoningEfforts"))) {
+                    final String value = text(object(level).get("reasoningEffort"));
+                    if (!value.isBlank()) levels.add(Map.of("value", value, "name", value));
+                }
+                if (!levels.isEmpty()) {
+                    choices.put("effort", levels);
+                    final String defaultEffort = text(entry.get("defaultReasoningEffort"));
+                    selected.put(
+                            "effort",
+                            levels.stream().anyMatch(value -> value.get("value").equals(defaultEffort))
+                                    ? defaultEffort
+                                    : levels.get(0).get("value"));
+                }
             }
         }
     }
@@ -135,9 +138,11 @@ final class NativeCodexProvider extends NativeAgentProvider {
         final var params = new LinkedHashMap<String, Object>();
         params.put("threadId", threadId);
         params.put("input", input);
-        if (selected.containsKey("permissions")) params.put("approvalPolicy", selected.get("permissions"));
-        if (selected.containsKey("model")) params.put("model", selected.get("model"));
-        if (selected.containsKey("effort")) params.put("effort", selected.get("effort"));
+        synchronized (configLock) {
+            if (selected.containsKey("permissions")) params.put("approvalPolicy", selected.get("permissions"));
+            if (selected.containsKey("model")) params.put("model", selected.get("model"));
+            if (selected.containsKey("effort")) params.put("effort", selected.get("effort"));
+        }
         final Turn turn;
         synchronized (this) {
             if (unusable)
@@ -180,8 +185,10 @@ final class NativeCodexProvider extends NativeAgentProvider {
     void configure(final String id, final String value) throws Exception {
         super.configure(id, value);
         if (id.equals("model")) {
-            choices.remove("effort");
-            selected.remove("effort");
+            synchronized (configLock) {
+                choices.remove("effort");
+                selected.remove("effort");
+            }
             rebuildEffort(await(rpc("model/list", Map.of("limit", 100L))));
         }
     }
