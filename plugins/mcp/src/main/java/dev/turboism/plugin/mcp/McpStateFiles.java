@@ -13,8 +13,11 @@ import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -29,6 +32,13 @@ final class McpStateFiles {
 
     private static final Set<PosixFilePermission> FILE_OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
     private static final Set<PosixFilePermission> DIRECTORY_OWNER_ONLY = PosixFilePermissions.fromString("rwx------");
+    private static final String ADMINISTRATORS_NAME = "ADMINISTRATORS";
+    private static final String ADMINISTRATORS_SUFFIX = "\\ADMINISTRATORS";
+    private static final String SYSTEM_NAME = "SYSTEM";
+    private static final String SYSTEM_SUFFIX = "\\SYSTEM";
+    private static final String DOMAIN_SEPARATOR = "\\";
+    private static final String USER_DOMAIN_ENV = "USERDOMAIN";
+    private static final String USER_NAME_PROPERTY = "user.name";
 
     private McpStateFiles() {}
 
@@ -132,7 +142,10 @@ final class McpStateFiles {
         final AclFileAttributeView acl =
                 Files.getFileAttributeView(path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         if (acl != null) {
-            acl.setAcl(List.of(ownerOnlyEntry(acl.getOwner(), directory)));
+            final List<AclEntry> entries = ownerOnlyPrincipals(path, acl.getOwner()).stream()
+                    .map(principal -> ownerOnlyEntry(principal, directory))
+                    .toList();
+            acl.setAcl(entries);
             return;
         }
         final java.nio.file.attribute.DosFileAttributeView dos = Files.getFileAttributeView(
@@ -151,7 +164,47 @@ final class McpStateFiles {
         throw new IOException("MCP owner-only permissions are unavailable");
     }
 
-    private static AclEntry ownerOnlyEntry(final java.nio.file.attribute.UserPrincipal owner, final boolean directory) {
+    private static List<UserPrincipal> ownerOnlyPrincipals(final Path path, final UserPrincipal owner) {
+        if (owner == null || owner.getName() == null) {
+            return List.of(owner);
+        }
+        final String ownerName = owner.getName().toUpperCase(Locale.ROOT);
+        if (!ownerName.endsWith(ADMINISTRATORS_SUFFIX) && !ownerName.equals(ADMINISTRATORS_NAME)) {
+            return List.of(owner);
+        }
+        final String userName = System.getProperty(USER_NAME_PROPERTY);
+        if (userName == null || userName.isBlank()) {
+            return List.of(owner);
+        }
+        final List<String> candidates = new ArrayList<>(2);
+        final String trimmedUser = userName.trim();
+        final String userDomain = System.getenv(USER_DOMAIN_ENV);
+        if (userDomain != null && !userDomain.isBlank() && !trimmedUser.contains(DOMAIN_SEPARATOR)) {
+            candidates.add(userDomain.trim() + DOMAIN_SEPARATOR + trimmedUser);
+        }
+        candidates.add(trimmedUser);
+        final var lookup = path.getFileSystem().getUserPrincipalLookupService();
+        for (final String candidate : candidates) {
+            try {
+                final UserPrincipal resolved = lookup.lookupPrincipalByName(candidate);
+                if (resolved != null && !resolved.equals(owner)) {
+                    final String resolvedName = resolved.getName().toUpperCase(Locale.ROOT);
+                    final boolean systemOrAdmin = resolvedName.endsWith(SYSTEM_SUFFIX)
+                            || resolvedName.equals(SYSTEM_NAME)
+                            || resolvedName.endsWith(ADMINISTRATORS_SUFFIX)
+                            || resolvedName.equals(ADMINISTRATORS_NAME);
+                    if (!systemOrAdmin) {
+                        return List.of(owner, resolved);
+                    }
+                }
+            } catch (IOException | UnsupportedOperationException ignored) {
+                // Keep trying the next candidate; owner-only remains the safe fallback.
+            }
+        }
+        return List.of(owner);
+    }
+
+    private static AclEntry ownerOnlyEntry(final UserPrincipal owner, final boolean directory) {
         final Set<AclEntryPermission> permissions = EnumSet.noneOf(AclEntryPermission.class);
         permissions.add(AclEntryPermission.READ_DATA);
         permissions.add(AclEntryPermission.WRITE_DATA);

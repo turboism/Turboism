@@ -1,5 +1,6 @@
 package dev.turboism.update;
 
+import dev.turboism.core.io.PrivateAclSupport;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -11,6 +12,7 @@ import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.UserPrincipal;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -48,6 +50,7 @@ interface FrameworkInstallationFiles extends AutoCloseable {
     final class Local implements FrameworkInstallationFiles {
         private final Path root;
         private final UserPrincipal owner;
+        private final Optional<UserPrincipal> adminOwnerActiveUser;
         private final boolean posix;
 
         Local(final Path root) throws IOException {
@@ -59,6 +62,8 @@ interface FrameworkInstallationFiles extends AutoCloseable {
                 throw new IOException("Receipt loader requires POSIX permissions or ACL support");
             }
             owner = Files.getOwner(root, LinkOption.NOFOLLOW_LINKS);
+            adminOwnerActiveUser =
+                    posix ? Optional.empty() : PrivateAclSupport.currentUserIfOwnerIsAdministrators(root, owner);
             permissions(root, false, true);
         }
 
@@ -159,9 +164,7 @@ interface FrameworkInstallationFiles extends AutoCloseable {
         }
 
         private boolean trusted(final AclEntry entry) {
-            if (entry.principal().equals(owner)) return true;
-            final String name = entry.principal().getName().toUpperCase(java.util.Locale.ROOT);
-            return name.endsWith("\\SYSTEM") || name.endsWith("\\ADMINISTRATORS");
+            return PrivateAclSupport.isTrustedPrivatePrincipal(entry.principal(), owner, adminOwnerActiveUser);
         }
 
         private static void chain(final Path path) throws IOException {

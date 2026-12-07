@@ -38,6 +38,7 @@ $messages = @{
         Jvm = "Cubism JVM: {0}"
         GraalFallback = "GraalVM is unavailable. This launch will use Cubism bundled Java instead. Install GraalVM from https://www.graalvm.org/downloads/ and select it again in Turboism Settings."
         PrepareFailed = "Update startup preparation failed (exit {0}); no Cubism process was started. If an older Turboism install left a retained update helper behind, that helper predates the launch-lease protocol and is not migrated automatically: reinstall from the full package."
+        StatePermissionDenied = "Access denied to Turboism state path: {0}. This usually happens when Turboism was installed with administrator privileges so the state folder is owned by Administrators. Run these commands once in an Administrator Command Prompt, then launch normally without administrator privileges:`r`n  {1}`r`n  {2}"
         Probe = "Managed launch probe passed."
     }
     zh = @{
@@ -56,6 +57,7 @@ $messages = @{
         Jvm = "Cubism JVM：{0}"
         GraalFallback = "未检测到 GraalVM，本次启动将改用 Cubism 内置 Java。请从 https://www.graalvm.org/downloads/ 安装 GraalVM，然后在 Turboism 设置中重新选择。"
         PrepareFailed = "启动前更新准备失败（退出码 {0}），本次没有启动任何 Cubism 进程。若安装目录中残留旧版 Turboism 的更新 helper，它不支持启动租约协议，当前不做自动迁移：请用完整安装包重新安装。"
+        StatePermissionDenied = "无权访问 Turboism 状态路径：{0}。这通常是因为安装时使用了管理员权限，导致 state 目录所有者变为 Administrators。请以管理员身份打开命令提示符执行以下两条命令，之后即可用普通权限正常启动（并恢复拖入文件）：`r`n  {1}`r`n  {2}"
         Probe = "托管启动探针通过。"
     }
     ja = @{
@@ -74,6 +76,7 @@ $messages = @{
         Jvm = "Cubism JVM：{0}"
         GraalFallback = "GraalVM が見つからないため、今回は Cubism 同梱 Java を使用します。https://www.graalvm.org/downloads/ から GraalVM をインストールし、Turboism 設定で再度選択してください。"
         PrepareFailed = "起動前の更新準備に失敗しました（終了コード {0}）。Cubism プロセスは起動していません。旧バージョンの Turboism が更新ヘルパーを残している場合、そのヘルパーは起動リース契約に対応しておらず、自動移行は行いません。完全なパッケージで再インストールしてください。"
+        StatePermissionDenied = "Turboism の状態パスにアクセスできません：{0}。管理者権限でインストールしたため、state フォルダの所有者が Administrators になっている可能性があります。管理者権限のコマンド プロンプトで次の 2 つのコマンドを実行した後、通常権限で起動してください：`r`n  {1}`r`n  {2}"
         Probe = "管理起動プローブに成功しました。"
     }
 }
@@ -201,6 +204,7 @@ $updateJournal = Join-Path $updateWork 'journal.json'
 $updatePending = Join-Path $updateWork 'pending.json'
 $updateJava = if ($javaOverride) { $javaOverride } else { $cubism.Java }
 if (!$ProbeOnly) {
+    Assert-TurboismStateDirectoryAccessible -TurboismHome $turboismHome -MessageTemplate $M.StatePermissionDenied
     # First standard-ZIP launch: initialize the receipt only from the package's dedicated signed
     # documents; the shared orchestration function owns every skip guard (pending recovery journal,
     # existing receipt, legacy/thin package documents). Failure leaves the full framework untouched
