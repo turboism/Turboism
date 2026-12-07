@@ -394,6 +394,43 @@ class VerifiedInstallTest {
         assertTrue(boundReplay.restored());
     }
 
+    @Test
+    void afterWeaveRunsInlineWithoutBatchAndDefersUntilTargetsArePopulatedInBatch() throws Exception {
+        final int[] inlineRuns = {0};
+        WeaveDeferral.afterWeave(() -> inlineRuns[0]++);
+        assertEquals(1, inlineRuns[0]);
+
+        final Fake fake = new Fake();
+        final Woven woven = fake.transformer("deferred", HostA.class);
+        final InstallContext ctx = context(fake, openPolicy());
+        final List<Integer> observedMatches = new ArrayList<>();
+        final List<VerifiedInstall<?>> deferredHooks;
+        final List<Runnable> afterWeaveCallbacks;
+        try (WeaveDeferral.Batch batch = WeaveDeferral.begin()) {
+            final var attempt = VerifiedInstall.install(spec(fake, List.of(target(woven, HostA.class))), ctx);
+            final VerifiedInstall<?> installed = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, attempt)
+                    .hook();
+            assertTrue(installed.targets().isEmpty(), "targets stay empty until deferred weave runs");
+            WeaveDeferral.afterWeave(() ->
+                    observedMatches.add(installed.targets().get(0).matches().getAsInt()));
+            assertTrue(observedMatches.isEmpty(), "afterWeave must wait for deferred weave completion");
+            deferredHooks = batch.hooks();
+            afterWeaveCallbacks = batch.afterWeave();
+        }
+
+        assertEquals(1, deferredHooks.size());
+        assertEquals(1, afterWeaveCallbacks.size());
+        final VerifiedInstall<?> hook = deferredHooks.get(0);
+        final List<Class<?>> retransformTargets = hook.prepareAndRegister();
+        ctx.instrumentation().retransformClasses(retransformTargets.toArray(Class<?>[]::new));
+        hook.finishAfterRetransform();
+        afterWeaveCallbacks.forEach(Runnable::run);
+
+        assertEquals(List.of(1), observedMatches);
+        hook.close();
+        assertTrue(hook.restored());
+    }
+
     private WeaveSpec<Contract> spec(final Fake fake) {
         return spec(fake, List.of(target(fake.transformer("only", HostA.class), HostA.class)));
     }

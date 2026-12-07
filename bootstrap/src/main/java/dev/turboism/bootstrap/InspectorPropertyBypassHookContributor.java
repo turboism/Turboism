@@ -32,11 +32,11 @@ final class InspectorPropertyBypassHookContributor extends NativeOptimizationHoo
         final var installer = new VerifiedInspectorPropertyBypassInstaller(
                 environment.instrumentation(), host.artifact(), host.classLoader());
         installer.install();
-        log(
+        WeaveDeferral.afterWeave(() -> log(
                 environment,
                 id() + " installation=COMPLETE version=" + installer.cubismVersion() + " sites=" + installer.sites()
                         + " stats=" + installer.snapshot()
-                        + (installer.failure() == null ? "" : " refused=" + installer.failure()));
+                        + (installer.failure() == null ? "" : " refused=" + installer.failure())));
         return () -> {
             final var stats = installer.snapshot();
             installer.close();

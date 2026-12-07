@@ -64,13 +64,13 @@ final class SkippedFrameUploadElisionHookContributor extends NativeOptimizationH
         final VerifiedSkippedFrameUploadElisionInstaller installer = new VerifiedSkippedFrameUploadElisionInstaller(
                 InstallContext.of(environment), production && !validation);
         installer.install();
-        log(
+        WeaveDeferral.afterWeave(() -> log(
                 environment,
                 id() + " elision=ACTIVE sites=" + installer.sites()
                         + " mode=" + (validation ? "validation" : "production")
                         + " targets=" + SkippedFrameUploadElisionTarget.FLOAT_OWNER + "{,c}."
                         + SkippedFrameUploadElisionTarget.METHOD
-                        + SkippedFrameUploadElisionTarget.DESCRIPTOR);
+                        + SkippedFrameUploadElisionTarget.DESCRIPTOR));
         return installer;
     }
 }

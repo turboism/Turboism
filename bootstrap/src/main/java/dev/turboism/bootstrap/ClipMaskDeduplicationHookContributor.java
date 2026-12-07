@@ -29,7 +29,7 @@ final class ClipMaskDeduplicationHookContributor extends NativeOptimizationHookC
         final VerifiedClipMaskDeduplicationInstaller installer = new VerifiedClipMaskDeduplicationInstaller(
                 environment.instrumentation(), host.artifact(), host.classLoader());
         installer.install();
-        log(
+        WeaveDeferral.afterWeave(() -> log(
                 environment,
                 id() + " dedupe=ACTIVE scissor="
                         + (installer.scissorFailure() != null
@@ -38,7 +38,7 @@ final class ClipMaskDeduplicationHookContributor extends NativeOptimizationHookC
                         + " sites=" + installer.sites()
                         + " version=" + installer.cubismVersion()
                         + (installer.failure() == null ? "" : " refused=" + installer.failure())
-                        + (installer.scissorFailure() == null ? "" : " scissorRefused=" + installer.scissorFailure()));
+                        + (installer.scissorFailure() == null ? "" : " scissorRefused=" + installer.scissorFailure())));
         return () -> {
             final java.util.Map<String, Long> stats = installer.snapshot();
             installer.close();

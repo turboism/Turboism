@@ -46,16 +46,37 @@ final class WeaveDeferral {
         batch.hooks.add(hook);
     }
 
+    /**
+     * Runs a post-weave action immediately when no deferred weave is pending on this thread, or
+     * queues it to run after deferred weaves complete.
+     *
+     * @param action post-weave callback that inspects woven target state
+     */
+    static void afterWeave(final Runnable action) {
+        final Batch batch = CURRENT.get();
+        if (batch == null || batch.hooks.isEmpty()) {
+            action.run();
+            return;
+        }
+        batch.afterWeave.add(action);
+    }
+
     /** The hooks one binding pass bound but did not weave. */
     static final class Batch implements AutoCloseable {
 
         private final List<VerifiedInstall<?>> hooks = new ArrayList<>();
+        private final List<Runnable> afterWeave = new ArrayList<>();
 
         private Batch() {}
 
         /** @return the bound hooks in bind order */
         List<VerifiedInstall<?>> hooks() {
             return List.copyOf(hooks);
+        }
+
+        /** @return queued post-weave callbacks in registration order */
+        List<Runnable> afterWeave() {
+            return List.copyOf(afterWeave);
         }
 
         @Override
