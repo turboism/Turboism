@@ -166,7 +166,8 @@ class McpKeyformWritePlanTest {
 
     @Test
     void combinedPaddingCountsRetainedVerticesAgainstBudget() {
-        var points = Collections.nCopies(8193, new Point2(0, 0));
+        final int halfPlusOne = McpKeyformWritePlan.MAX_POINTS / 2 + 1;
+        var points = Collections.nCopies(halfPlusOne, new Point2(0, 0));
         var before = new ArtMeshAuthoringSnapshot(
                 new ArtMeshId("mesh"),
                 "source",
@@ -192,7 +193,7 @@ class McpKeyformWritePlanTest {
                 List.of(Map.of("parameterGuid", "axis-guid", "value", 2)),
                 "drawOrder",
                 700);
-        var positions = edit("positions", Collections.nCopies(8193, Map.of("x", 0, "y", 0)));
+        var positions = edit("positions", Collections.nCopies(halfPlusOne, Map.of("x", 0, "y", 0)));
         assertThrows(
                 IllegalArgumentException.class, () -> McpKeyformWritePlan.prepare(before, List.of(positions, order)));
         assertTrue(((McpKeyformWritePlan.Mesh)
@@ -438,11 +439,14 @@ class McpKeyformWritePlanTest {
         var extra = new HashMap<>(edit("positions", pointJson()));
         extra.put("color", "red");
         assertThrows(IllegalArgumentException.class, () -> McpKeyformWritePlan.prepare(mesh(), List.of(extra)));
-        var missing = new HashMap<>(form());
-        missing.remove("reflectedY");
         assertThrows(
                 IllegalArgumentException.class,
-                () -> McpKeyformWritePlan.prepare(rotation(), List.of(edit("form", missing))));
+                () -> McpKeyformWritePlan.prepare(rotation(), List.of(edit("form", Map.of()))));
+        var partial = new HashMap<>(form());
+        partial.remove("reflectedY");
+        var plannedPartial =
+                (McpKeyformWritePlan.Rotation) McpKeyformWritePlan.prepare(rotation(), List.of(edit("form", partial)));
+        assertEquals(1, plannedPartial.edits().size());
         for (Object invalid : List.of(Double.NaN, Double.POSITIVE_INFINITY, Double.MAX_VALUE, "12", true)) {
             var bad = new HashMap<>(form());
             bad.put("angle", invalid);

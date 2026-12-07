@@ -412,6 +412,19 @@ public interface Drawable {
     default void replaceGeometry(final ArtMeshGeometry geometry) {
         throw unavailable("ArtMesh geometry editing");
     }
+
+    /**
+     * Runs Cubism's native texture-contour Auto-Mesh generator on this ArtMesh using a preset
+     * ({@code "light"}, {@code "standard"}, {@code "heavy"}, or {@code "deformation"}).
+     *
+     * @param preset native auto-mesh density preset
+     * @return {@code true} when the native generator updated the mesh, or {@code false} when the
+     *     ArtMesh has no compatible texture input
+     * @throws UnsupportedOperationException when the backend does not expose native auto-mesh generation
+     */
+    default boolean autoGenerateMesh(final String preset) {
+        throw unavailable("ArtMesh native auto-mesh generation");
+    }
     /** Returns the Core drawable indexes in this ArtMesh's clipping-mask list. */
     IntSequence masks();
 

@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mcp;
 
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Bounded admission for transport threads that wait on host execution.
@@ -29,6 +30,22 @@ final class McpHostWorkLane {
     /** @return {@code true} when the caller may wait on host execution; it must then {@link #exit()} */
     boolean tryEnter() {
         return permits.tryAcquire();
+    }
+
+    /**
+     * Acquires a host-work slot, waiting up to {@code timeoutMillis} so short bursts do not
+     * spuriously fail with HTTP 503 while still rejecting genuinely stalled hosts.
+     */
+    boolean tryEnter(final long timeoutMillis) {
+        if (timeoutMillis <= 0L) {
+            return permits.tryAcquire();
+        }
+        try {
+            return permits.tryAcquire(timeoutMillis, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     void exit() {

@@ -100,7 +100,6 @@ class McpBindingInitializationDomainTest {
     void invalidAxesAndUnsupportedParametersNeverStartTransactions() {
         for (String fault : List.of(
                 "missingDefault",
-                "noLower",
                 "outside",
                 "near",
                 "duplicate",
@@ -116,7 +115,6 @@ class McpBindingInitializationDomainTest {
             var axis = new LinkedHashMap<>(axes.get(0));
             switch (fault) {
                 case "missingDefault" -> axis.put("keys", List.of(-1, -.5, 1));
-                case "noLower" -> axis.put("keys", List.of(0, .5, 1));
                 case "outside" -> axis.put("keys", List.of(-2, 0, 1));
                 case "near" -> axis.put("keys", List.of(-1, 0, .0000001, 1));
                 case "duplicate" -> axes.add(axis);
@@ -136,6 +134,20 @@ class McpBindingInitializationDomainTest {
             assertEquals(0, f.writes);
             assertEquals(0, f.transactions);
         }
+    }
+
+    @Test
+    void singleSidedAxesWithEndpointDefaultAreAccepted() {
+        var f = new Fixture("art_mesh");
+        var axes = new ArrayList<>(f.axisRows(1));
+        var axis = new LinkedHashMap<>(axes.get(0));
+        axis.put("keys", List.of(0, 1));
+        axes.set(0, axis);
+        var args = f.planArgs(1);
+        args.put("axes", axes);
+        var planned = f.call(McpBindingInitializationDomain.PLAN, args);
+        assertEquals(true, planned.get("ok"));
+        assertEquals(2, planned.get("cellCount"));
     }
 
     @Test

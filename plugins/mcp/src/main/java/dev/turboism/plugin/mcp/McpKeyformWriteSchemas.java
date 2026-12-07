@@ -36,52 +36,75 @@ final class McpKeyformWriteSchemas {
         var coordinates = nonEmptyBoundedArray(
                 object(Map.of("parameterGuid", text(4096), "value", Map.of("type", "number"))), 64);
         var point = object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")));
-        var rotation = object(Map.of(
-                "angle",
+        var pointOverride = object(Map.of(
+                "index",
+                Map.of("type", "integer", "minimum", 0, "maximum", McpKeyformWritePlan.MAX_POINTS - 1),
+                "x",
                 Map.of("type", "number"),
-                "originX",
+                "y",
+                Map.of("type", "number")));
+        var pointDelta = object(Map.of(
+                "index",
+                Map.of("type", "integer", "minimum", 0, "maximum", McpKeyformWritePlan.MAX_POINTS - 1),
+                "dx",
                 Map.of("type", "number"),
-                "originY",
-                Map.of("type", "number"),
-                "scale",
-                Map.of("type", "number", "exclusiveMinimum", 0),
-                "reflectedX",
-                Map.of("type", "boolean"),
-                "reflectedY",
-                Map.of("type", "boolean")));
+                "dy",
+                Map.of("type", "number")));
+        var overridesArray = nonEmptyBoundedArray(pointOverride, McpKeyformWritePlan.MAX_POINTS);
+        var deltasArray = nonEmptyBoundedArray(pointDelta, McpKeyformWritePlan.MAX_POINTS);
+        var rotationProps = new LinkedHashMap<String, Object>();
+        rotationProps.put("angle", Map.of("type", "number"));
+        rotationProps.put("angleDelta", Map.of("type", "number"));
+        rotationProps.put("originX", Map.of("type", "number"));
+        rotationProps.put("originDx", Map.of("type", "number"));
+        rotationProps.put("originY", Map.of("type", "number"));
+        rotationProps.put("originDy", Map.of("type", "number"));
+        rotationProps.put("scale", Map.of("type", "number", "exclusiveMinimum", 0));
+        rotationProps.put("scaleDelta", Map.of("type", "number"));
+        rotationProps.put("reflectedX", Map.of("type", "boolean"));
+        rotationProps.put("reflectedY", Map.of("type", "boolean"));
+        var rotationObj = new LinkedHashMap<>(object(rotationProps));
+        rotationObj.put("required", List.of());
+        var rotation = Collections.unmodifiableMap(rotationObj);
         var targets = new ArrayList<Object>();
         for (String kind : List.of("art_mesh", "warp_deformer", "rotation_deformer")) {
-            String field =
-                    switch (kind) {
-                        case "art_mesh" -> "positions";
-                        case "warp_deformer" -> "controlPoints";
-                        default -> "form";
-                    };
-            Map<String, Object> edit = object(Map.of(
-                    "formGuid",
-                    text(4096),
-                    "coordinates",
-                    coordinates,
-                    field,
-                    kind.equals("rotation_deformer")
-                            ? rotation
-                            : nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS)));
-            if (kind.equals("art_mesh")) {
-                var alternatives = new ArrayList<Object>();
-                var names = List.of("positions", "drawOrder", "opacity");
-                var schemas = List.of(
-                        nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS),
-                        Map.of("type", "integer", "minimum", 0, "maximum", 1000),
-                        Map.of("type", "number", "minimum", 0, "maximum", 1));
-                for (int mask = 1; mask < 8; mask++) {
-                    var fields = new java.util.LinkedHashMap<String, Object>();
-                    fields.put("formGuid", text(4096));
-                    fields.put("coordinates", coordinates);
-                    for (int bit = 0; bit < 3; bit++)
-                        if ((mask & (1 << bit)) != 0) fields.put(names.get(bit), schemas.get(bit));
-                    alternatives.add(object(fields));
-                }
-                edit = Map.of("oneOf", alternatives);
+            Map<String, Object> edit;
+            if (kind.equals("rotation_deformer")) {
+                edit = object(Map.of("formGuid", text(4096), "coordinates", coordinates, "form", rotation));
+            } else if (kind.equals("warp_deformer")) {
+                var full = object(Map.of(
+                        "formGuid",
+                        text(4096),
+                        "coordinates",
+                        coordinates,
+                        "controlPoints",
+                        nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS)));
+                var deltasOnly = object(
+                        Map.of("formGuid", text(4096), "coordinates", coordinates, "controlPointDeltas", deltasArray));
+                var overridesOnly = object(Map.of(
+                        "formGuid", text(4096), "coordinates", coordinates, "controlPointOverrides", overridesArray));
+                var bothPartial = object(Map.of(
+                        "formGuid",
+                        text(4096),
+                        "coordinates",
+                        coordinates,
+                        "controlPointOverrides",
+                        overridesArray,
+                        "controlPointDeltas",
+                        deltasArray));
+                edit = Map.of("oneOf", List.of(full, deltasOnly, overridesOnly, bothPartial));
+            } else {
+                var editProps = new LinkedHashMap<String, Object>();
+                editProps.put("formGuid", text(4096));
+                editProps.put("coordinates", coordinates);
+                editProps.put("positions", nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS));
+                editProps.put("positionOverrides", overridesArray);
+                editProps.put("positionDeltas", deltasArray);
+                editProps.put("drawOrder", Map.of("type", "integer", "minimum", 0, "maximum", 1000));
+                editProps.put("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+                var meshEdit = new LinkedHashMap<>(object(editProps));
+                meshEdit.put("required", List.of("formGuid", "coordinates"));
+                edit = Collections.unmodifiableMap(meshEdit);
             }
             targets.add(object(Map.of(
                     "kind",
@@ -93,15 +116,105 @@ final class McpKeyformWriteSchemas {
                     "edits",
                     nonEmptyBoundedArray(edit, McpKeyformWritePlan.MAX_EDITS))));
         }
-        return object(Map.of(
-                "documentId",
-                text(4096),
-                "modelId",
-                text(4096),
-                "operationId",
-                text(128),
-                "targets",
-                nonEmptyBoundedArray(Map.of("oneOf", targets), McpKeyformWriteDomain.MAX_TARGETS)));
+        var rootProps = new LinkedHashMap<String, Object>();
+        rootProps.put("documentId", text(4096));
+        rootProps.put("modelId", text(4096));
+        rootProps.put("operationId", text(128));
+        rootProps.put("allowHistoryAdvance", Map.of("type", "boolean"));
+        rootProps.put("targets", nonEmptyBoundedArray(Map.of("oneOf", targets), McpKeyformWriteDomain.MAX_TARGETS));
+        var root = new LinkedHashMap<>(object(rootProps));
+        root.put("required", List.of("documentId", "modelId", "operationId", "targets"));
+        return Collections.unmodifiableMap(root);
+    }
+
+    static Map<String, Object> manageDefinition() {
+        var coordinates = nonEmptyBoundedArray(
+                object(Map.of("parameterGuid", text(4096), "value", Map.of("type", "number"))), 64);
+        var point = object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")));
+        var pointOverride = object(Map.of(
+                "index",
+                Map.of("type", "integer", "minimum", 0, "maximum", McpKeyformWritePlan.MAX_POINTS - 1),
+                "x",
+                Map.of("type", "number"),
+                "y",
+                Map.of("type", "number")));
+        var pointDelta = object(Map.of(
+                "index",
+                Map.of("type", "integer", "minimum", 0, "maximum", McpKeyformWritePlan.MAX_POINTS - 1),
+                "dx",
+                Map.of("type", "number"),
+                "dy",
+                Map.of("type", "number")));
+        var opProps = new LinkedHashMap<String, Object>();
+        opProps.put(
+                "action",
+                Map.of(
+                        "enum",
+                        List.of(
+                                "create_points",
+                                "move_point",
+                                "delete_points",
+                                "adjust_warp",
+                                "adjust_mesh",
+                                "adjust_rotation")));
+        opProps.put("objectKind", Map.of("enum", List.of("art_mesh", "warp_deformer", "rotation_deformer")));
+        opProps.put("objectId", text(4096));
+        opProps.put("parameterId", text(4096));
+        opProps.put("values", nonEmptyBoundedArray(Map.of("type", "number"), 65));
+        opProps.put("pointId", text(4096));
+        opProps.put("pointIds", nonEmptyBoundedArray(text(4096), 65));
+        opProps.put("value", Map.of("type", "number"));
+        opProps.put("unbind", Map.of("type", "boolean"));
+        opProps.put("coordinates", coordinates);
+        opProps.put("controlPoints", nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS));
+        opProps.put("controlPointOverrides", nonEmptyBoundedArray(pointOverride, McpKeyformWritePlan.MAX_POINTS));
+        opProps.put("controlPointDeltas", nonEmptyBoundedArray(pointDelta, McpKeyformWritePlan.MAX_POINTS));
+        opProps.put("positions", nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS));
+        opProps.put("positionOverrides", nonEmptyBoundedArray(pointOverride, McpKeyformWritePlan.MAX_POINTS));
+        opProps.put("positionDeltas", nonEmptyBoundedArray(pointDelta, McpKeyformWritePlan.MAX_POINTS));
+        opProps.put("drawOrder", Map.of("type", "integer", "minimum", 0, "maximum", 1000));
+        opProps.put("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        var rotProps = new LinkedHashMap<String, Object>();
+        rotProps.put("angle", Map.of("type", "number"));
+        rotProps.put("angleDelta", Map.of("type", "number"));
+        rotProps.put("originX", Map.of("type", "number"));
+        rotProps.put("originDx", Map.of("type", "number"));
+        rotProps.put("originY", Map.of("type", "number"));
+        rotProps.put("originDy", Map.of("type", "number"));
+        rotProps.put("scale", Map.of("type", "number", "exclusiveMinimum", 0));
+        rotProps.put("scaleDelta", Map.of("type", "number"));
+        rotProps.put("reflectedX", Map.of("type", "boolean"));
+        rotProps.put("reflectedY", Map.of("type", "boolean"));
+        var rotSchema = new LinkedHashMap<>(object(rotProps));
+        rotSchema.put("required", List.of());
+        opProps.put("form", Collections.unmodifiableMap(rotSchema));
+        var opSchema = new LinkedHashMap<>(object(opProps));
+        opSchema.put("required", List.of("action", "objectKind", "objectId"));
+        var input = object(Map.of("operations", nonEmptyBoundedArray(Collections.unmodifiableMap(opSchema), 64)));
+        var okOutput =
+                object(Map.of("ok", Map.of("const", true), "appliedCount", Map.of("type", "integer", "minimum", 0)));
+        var errOutput = object(Map.of("ok", Map.of("const", false), "error", text(128), "message", text(1024)));
+        return Map.of(
+                "name",
+                McpKeyformWriteDomain.MANAGE,
+                "title",
+                "Create, adjust, or delete single or multiple keyforms",
+                "description",
+                "Batch create, adjust (with full or partial control-point/vertex deltas and overrides), or delete single or multiple keyforms on ArtMeshes, WarpDeformers, and RotationDeformers in one Undo transaction without requiring pre-issued snapshots.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                Map.of("oneOf", List.of(okOutput, errOutput)),
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        false,
+                        "openWorldHint",
+                        false));
     }
 
     private static Map<String, Object> output() {

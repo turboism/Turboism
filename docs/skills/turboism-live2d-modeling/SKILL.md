@@ -139,11 +139,11 @@ Follow this exact sequence to minimize round-trips and prevent stale-snapshot re
    - Re-call `turboism.documents.read({})` to confirm the active document and model IDs.
 3. **Import PSD Clipping Masks (1 Call)**:
    - Call `turboism.authoring.masks.import_psd({ overwritePolicy: "SKIP_EXISTING" })` right after importing the PSD so all PSD clipping groups (eyes, blush, hair highlights, clothing shadows) are bound automatically in one single-Undo batch.
-4. **Generate ArtMesh Topology (Adaptive Auto-Mesh & LLM Self-Meshing)**:
-   - Newly imported PSD layers start as 4-vertex quads. Always subdivide ArtMeshes before rigging, sizing mesh `columns × rows` to the layer's deformation detail and aspect ratio (too few subdivisions prevent smooth high-precision curves!):
-     - Rigid pins/buttons/small accessories: `preset: "standard"` (`4×4`) or low custom grid.
-     - High-detail facial parts (`face`, `eyes`, `mouth`, `brows`): `preset: "heavy"` (`6×6`) or `preset: "deformation"` (`8×8`), or custom LLM self-meshing via `turboism.authoring.meshes.replace_geometry({ artMeshId, positions })` (auto UV projection + auto Delaunay triangulation).
-     - Elongated flowing hair strands, ribbons, sleeves, or skirts: pass aspect-matched custom `columns` and `rows` (e.g. `columns: 4, rows: 12` for long vertical hair locks) so bends stay silky smooth.
+4. **Generate ArtMesh Topology (Native Auto-Mesh & LLM Self-Meshing)**:
+   - Newly imported PSD layers start as 4-vertex quads. Always run `turboism.authoring.meshes.auto_mesh` before rigging to invoke Cubism's native texture-contour Auto-Mesh generator:
+     - Rigid pins/buttons/small accessories: `preset: "light"` or `preset: "standard"`.
+     - High-detail facial parts (`face`, `eyes`, `mouth`, `brows`) and flowing hair/ribbons/sleeves/skirts: `preset: "heavy"` or `preset: "deformation"`.
+     - When you need explicit custom vertex placement along anatomical seams or fold lines, use `turboism.authoring.meshes.replace_geometry({ artMeshId, positions })` (auto UV projection + auto Delaunay triangulation).
    - Similarly, size **WarpDeformer conversion divisions (`columns × rows`) and Bezier divisions** to match detail requirements: use `4×4`–`6×6` for standard parts, and `6×6`–`9×9` (or aspect-matched `6×9`) for high-precision facial S-curves, full-body torso/chest turns, and long flowing hair/skirts.
 5. **Target SDK, Glue, Skinning, Repeat/Blend-Shape Parameters & Official Docs**:
    - Strictly obey the model's Target SDK version (Inverted Masks require SDK 4.0+, Multiply/Screen colors require SDK 4.2+, Blend Shapes require SDK 5.0+).

@@ -403,15 +403,14 @@ final class McpBindingInitializationDomain {
                     || p.get("combinedWith") != null) throw new UnsupportedOperationException();
             if (!Objects.equals(p.get("value"), p.get("defaultValue"))) throw new UnsupportedOperationException();
             float min = (Float) p.get("minimum"), max = (Float) p.get("maximum"), def = (Float) p.get("defaultValue");
-            if (!(row.get("keys") instanceof List<?> keys) || keys.size() < 3 || keys.size() > 9)
+            if (!(row.get("keys") instanceof List<?> keys) || keys.size() < 2 || keys.size() > 9)
                 throw new IllegalArgumentException();
             var parsed = keys.stream()
                     .map(McpBindingInitializationDomain::number)
                     .sorted()
                     .toList();
             if (!parsed.contains(def)
-                    || parsed.get(0) >= def
-                    || parsed.get(parsed.size() - 1) <= def
+                    || (parsed.get(0) >= def && parsed.get(parsed.size() - 1) <= def)
                     || parsed.get(0) < min
                     || parsed.get(parsed.size() - 1) > max) throw new IllegalArgumentException();
             for (int i = 1; i < parsed.size(); i++)

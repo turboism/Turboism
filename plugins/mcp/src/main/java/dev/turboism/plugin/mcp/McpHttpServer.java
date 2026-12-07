@@ -63,6 +63,9 @@ final class McpHttpServer implements AutoCloseable {
 
     private static final int HOST_WORK_SLOTS = HTTP_THREADS - 1;
 
+    /** Short grace wait before returning 503 so normal concurrent bursts succeed. */
+    private static final long HOST_WORK_ACQUIRE_TIMEOUT_MILLIS = 1500L;
+
     /** Methods whose transport thread waits on host execution unconditionally. */
     private static final String METHOD_TOOLS_CALL = "tools/call";
 
@@ -842,9 +845,9 @@ final class McpHttpServer implements AutoCloseable {
             }
             history.record(McpConnectionHistory.Event.REQUEST, "", requestMethod(request));
             final boolean hostWork = waitsOnHost(request);
-            if (hostWork && !this.hostWork.tryEnter()) {
-                // The host-work lane is full: fail explicitly rather than queueing behind a
-                // stalled host write. Lifecycle and read requests keep their own thread.
+            if (hostWork && !this.hostWork.tryEnter(HOST_WORK_ACQUIRE_TIMEOUT_MILLIS)) {
+                // The host-work lane stayed saturated past the grace wait: fail explicitly
+                // rather than queueing indefinitely behind a stalled host write.
                 responseHeaders.set("Retry-After", "1");
                 sendEmpty(exchange, 503);
                 return;

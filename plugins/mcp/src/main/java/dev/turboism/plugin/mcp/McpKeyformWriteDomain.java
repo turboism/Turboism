@@ -4,7 +4,10 @@ import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.transaction.*;
 import dev.turboism.sdk.json.Json;
@@ -17,8 +20,9 @@ final class McpKeyformWriteDomain {
     static final String WRITE = "turboism.authoring.keyforms.write";
     static final String PREVIEW = "turboism.authoring.keyforms.preview";
     static final String RESULT = "turboism.authoring.keyforms.result";
+    static final String MANAGE = "turboism.authoring.keyforms.manage";
     static final int MAX_OPERATIONS = 256;
-    static final int MAX_TARGETS = 8;
+    static final int MAX_TARGETS = 32;
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
     private final McpAuthoringSnapshotStore snapshots;
@@ -81,7 +85,25 @@ final class McpKeyformWriteDomain {
                         McpExecutionAffinity.DIRECT,
                         false,
                         execution,
-                        this::result)));
+                        this::result),
+                McpRegisteredTool.typed(
+                        McpKeyformWriteSchemas.manageDefinition(),
+                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "manage_keyforms_batch",
+                                                McpOperationEffect.TRANSACTION_CONTROL,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Batch create, adjust (full or partial deltas/overrides), or delete keyforms in one Undo transaction."))),
+                        execution,
+                        this::manage)));
     }
 
     private Map<String, Object> write(Map<String, Object> args) {
@@ -89,7 +111,7 @@ final class McpKeyformWriteDomain {
         OperationKey key = null;
         boolean reserved = false;
         try {
-            fields(args, "documentId", "modelId", "operationId", "targets");
+            requireWriteArgs(args);
             id = identity(args.get("operationId"), 128);
             String session = McpRequestRegistry.currentSessionId();
             key = new OperationKey(session, id);
@@ -140,7 +162,7 @@ final class McpKeyformWriteDomain {
                 reserved = true;
             }
             var result = transactions.execute(AuthoringTransactionOptions.of("MCP ordinary keyforms"), () -> {
-                verify(current, plans, false, true); // All targets checked again inside the scope, before any setter.
+                verify(current, plans, false, !prepared.allowHistoryAdvance());
                 for (var target : plans) apply(current.model(), target.plan());
                 verify(current, plans, true, false); // Whole snapshots, including unedited fields and forms.
                 return Boolean.TRUE;
@@ -206,7 +228,7 @@ final class McpKeyformWriteDomain {
 
     private Map<String, Object> preview(Map<String, Object> args) {
         try {
-            fields(args, "documentId", "modelId", "operationId", "targets");
+            requireWriteArgs(args);
             String id = identity(args.get("operationId"), 128), session = McpRequestRegistry.currentSessionId();
             requireUnusedOperation(session, id);
             var prepared = prepare(args, session);
@@ -241,7 +263,7 @@ final class McpKeyformWriteDomain {
                     false);
             if (Json.stringify(output).getBytes(StandardCharsets.UTF_8).length > 240 * 1024)
                 throw new IllegalArgumentException("Preview budget");
-            verify(prepared.context(), prepared.targets(), false, true);
+            verify(prepared.context(), prepared.targets(), false, !prepared.allowHistoryAdvance());
             requireUnusedOperation(session, id);
             return envelope(output);
         } catch (RuntimeException failure) {
@@ -273,6 +295,7 @@ final class McpKeyformWriteDomain {
         var plans = new ArrayList<Target>();
         var seen = new HashSet<String>();
         int edits = 0, points = 0;
+        final boolean allowHistoryAdvance = Boolean.TRUE.equals(args.get("allowHistoryAdvance"));
         for (Object value : rawTargets) {
             var target = fields(value, "kind", "objectId", "snapshotId", "edits");
             String kind = identity(target.get("kind"), 32), objectId = identity(target.get("objectId"), 4096);
@@ -280,9 +303,11 @@ final class McpKeyformWriteDomain {
             if (!seen.add((kind.equals("art_mesh") ? "mesh:" : "deformer:") + objectId))
                 throw new IllegalArgumentException("Duplicate object target");
             var snapshot = snapshots.get(identity(target.get("snapshotId"), 128), session);
-            if (!snapshot.kind().equals(kind)
-                    || !snapshot.objectId().equals(objectId)
-                    || !snapshot.binding().equals(current.binding())) throw new Stale();
+            boolean bindingValid = allowHistoryAdvance
+                    ? McpDomainSupport.sameScope(snapshot.binding(), current.binding())
+                    : snapshot.binding().equals(current.binding());
+            if (!snapshot.kind().equals(kind) || !snapshot.objectId().equals(objectId) || !bindingValid)
+                throw new Stale();
             identity(snapshot.sourceGuid(), 4096);
             var plan = McpKeyformWritePlan.prepare(snapshot.nativeSnapshot(), target.get("edits"));
             if (plan instanceof McpKeyformWritePlan.Mesh m) {
@@ -301,11 +326,11 @@ final class McpKeyformWriteDomain {
                 throw new IllegalArgumentException("Aggregate write budget");
             plans.add(new Target(snapshot, plan));
         }
-        verify(current, plans, false, true);
+        verify(current, plans, false, !allowHistoryAdvance);
         var plannedSummaries = summaries(plans, false);
         if (Json.stringify(plannedSummaries).getBytes(StandardCharsets.UTF_8).length > 96 * 1024)
             throw new IllegalArgumentException("Result summary byte budget");
-        return new Prepared(current, List.copyOf(plans), plannedSummaries, edits, points);
+        return new Prepared(current, List.copyOf(plans), plannedSummaries, edits, points, allowHistoryAdvance);
     }
 
     private Map<String, Object> result(Map<String, Object> args) {
@@ -531,12 +556,313 @@ final class McpKeyformWriteDomain {
         return value;
     }
 
+    private Map<String, Object> manage(final Map<String, Object> args) {
+        try {
+            if (!(args.get("operations") instanceof List<?> rawOps) || rawOps.isEmpty() || rawOps.size() > 64) {
+                throw new IllegalArgumentException("operations must contain 1..64 items");
+            }
+            final var current = context.get();
+            final CubismModel model = current.model();
+            final var transactions = cubism.authoringTransactions();
+            final int[] applied = new int[1];
+            transactions.execute(AuthoringTransactionOptions.of("MCP Manage Keyforms"), () -> {
+                for (final Object item : rawOps) {
+                    if (!(item instanceof Map<?, ?> raw)) {
+                        throw new IllegalArgumentException("Each operation must be an object");
+                    }
+                    @SuppressWarnings("unchecked")
+                    final var op = (Map<String, Object>) raw;
+                    executeManageOperation(model, op);
+                    applied[0]++;
+                }
+                return null;
+            });
+            return envelope(Map.of("ok", true, "appliedCount", applied[0]));
+        } catch (RuntimeException failure) {
+            final String message =
+                    failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            return envelope(Map.of("ok", false, "error", classify(failure), "message", message));
+        }
+    }
+
+    private static void executeManageOperation(final CubismModel model, final Map<String, Object> op) {
+        final String action = identity(op.get("action"), 32);
+        final String objectKind = identity(op.get("objectKind"), 32);
+        final String objectId = identity(op.get("objectId"), 4096);
+        switch (action) {
+            case "create_points" -> {
+                final ParameterId paramId = new ParameterId(identity(op.get("parameterId"), 4096));
+                final ParameterBindingTarget target = bindingTarget(objectKind, objectId);
+                final List<Float> values = floatList(op.get("values"));
+                final ParameterBindingOperations ops = model.parameterBindings(paramId);
+                final List<ParameterBindingPoint> existing =
+                        existingBindingPoints(model, objectKind, objectId, paramId);
+                if (existing.isEmpty()) {
+                    ops.bindValues(target, values);
+                } else {
+                    for (final float v : values) {
+                        ops.createPoint(target, new ParameterBindingPoint(new ParameterBindingPointId("pt-" + v), v));
+                    }
+                }
+            }
+            case "move_point" -> {
+                final ParameterId paramId = new ParameterId(identity(op.get("parameterId"), 4096));
+                final ParameterBindingPointId pointId = new ParameterBindingPointId(identity(op.get("pointId"), 4096));
+                final float value = finiteFloat(op.get("value"));
+                model.parameterBindings(paramId).movePoint(bindingTarget(objectKind, objectId), pointId, value);
+            }
+            case "delete_points" -> {
+                final ParameterId paramId = new ParameterId(identity(op.get("parameterId"), 4096));
+                final ParameterBindingTarget target = bindingTarget(objectKind, objectId);
+                final ParameterBindingOperations ops = model.parameterBindings(paramId);
+                if (Boolean.TRUE.equals(op.get("unbind"))) {
+                    ops.unbind(target);
+                } else {
+                    if (!(op.get("pointIds") instanceof List<?> rawIds) || rawIds.isEmpty()) {
+                        throw new IllegalArgumentException("delete_points requires pointIds or unbind=true");
+                    }
+                    for (final Object rawId : rawIds) {
+                        ops.deletePoint(target, new ParameterBindingPointId(identity(rawId, 4096)));
+                    }
+                }
+            }
+            case "adjust_warp" -> {
+                if (!"warp_deformer".equals(objectKind)) {
+                    throw new IllegalArgumentException("adjust_warp requires objectKind=warp_deformer");
+                }
+                final Deformer deformer = model.deformers().find(new DeformerId(objectId));
+                if (!(deformer instanceof WarpDeformer warp)) {
+                    throw new IllegalArgumentException("Deformer is not a WarpDeformer: " + objectId);
+                }
+                final WarpAuthoringSnapshot snap = warp.authoringSnapshot();
+                final var coordMap = parseCoordMap(op.get("coordinates"));
+                final var cell = findWarpCell(snap, coordMap);
+                final var form = snap.forms().stream()
+                        .filter(f -> f.formGuid().equals(cell.formGuid()))
+                        .findFirst()
+                        .orElseThrow(() -> new NoSuchElementException("Warp form not found: " + cell.formGuid()));
+                final List<Point2> nextPoints;
+                if (op.containsKey("controlPoints")) {
+                    nextPoints = parsePointList(op.get("controlPoints"));
+                    if (nextPoints.size() != form.controlPoints().size()) {
+                        throw new IllegalArgumentException("Wrong control point count");
+                    }
+                } else {
+                    nextPoints = McpKeyformWritePlan.applyPartialPoints(
+                            form.controlPoints(), op.get("controlPointOverrides"), op.get("controlPointDeltas"));
+                }
+                warp.setOrdinaryKeyformPositions(
+                        snap, List.of(new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints)));
+            }
+            case "adjust_mesh" -> {
+                if (!"art_mesh".equals(objectKind)) {
+                    throw new IllegalArgumentException("adjust_mesh requires objectKind=art_mesh");
+                }
+                final Drawable drawable = model.drawables().find(new ArtMeshId(objectId));
+                final ArtMeshAuthoringSnapshot snap = drawable.authoringSnapshot();
+                final var coordMap = parseCoordMap(op.get("coordinates"));
+                final var cell = findMeshCell(snap, coordMap);
+                final var form = snap.forms().stream()
+                        .filter(f -> f.formGuid().equals(cell.formGuid()))
+                        .findFirst()
+                        .orElseThrow(() -> new NoSuchElementException("ArtMesh form not found: " + cell.formGuid()));
+                Optional<List<Point2>> nextPos = Optional.empty();
+                if (op.containsKey("positions")) {
+                    final List<Point2> pts = parsePointList(op.get("positions"));
+                    if (pts.size() != form.positions().size()) {
+                        throw new IllegalArgumentException("Wrong vertex count");
+                    }
+                    nextPos = Optional.of(pts);
+                } else if (op.containsKey("positionOverrides") || op.containsKey("positionDeltas")) {
+                    nextPos = Optional.of(McpKeyformWritePlan.applyPartialPoints(
+                            form.positions(), op.get("positionOverrides"), op.get("positionDeltas")));
+                }
+                final Optional<Integer> nextOrder = op.containsKey("drawOrder")
+                        ? Optional.of(((Number) op.get("drawOrder")).intValue())
+                        : Optional.empty();
+                final Optional<Float> nextOpacity =
+                        op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
+                if (nextPos.isEmpty() && nextOrder.isEmpty() && nextOpacity.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "adjust_mesh requires positions/deltas/overrides, drawOrder, or opacity");
+                }
+                if (nextOpacity.isPresent()) {
+                    drawable.setOrdinaryKeyformValues(
+                            snap,
+                            List.of(new ArtMeshKeyformValues(
+                                    cell.coordinates(), cell.formGuid(), nextPos, nextOrder, nextOpacity)));
+                } else if (nextPos.isPresent() && nextOrder.isPresent()) {
+                    drawable.setOrdinaryKeyforms(
+                            snap,
+                            List.of(new ArtMeshKeyformPositions(cell.coordinates(), cell.formGuid(), nextPos.get())),
+                            List.of(new ArtMeshKeyformDrawOrder(cell.coordinates(), cell.formGuid(), nextOrder.get())));
+                } else if (nextPos.isPresent()) {
+                    drawable.setOrdinaryKeyformPositions(
+                            snap,
+                            List.of(new ArtMeshKeyformPositions(cell.coordinates(), cell.formGuid(), nextPos.get())));
+                } else {
+                    drawable.setOrdinaryKeyformDrawOrders(
+                            snap,
+                            List.of(new ArtMeshKeyformDrawOrder(cell.coordinates(), cell.formGuid(), nextOrder.get())));
+                }
+            }
+            case "adjust_rotation" -> {
+                if (!"rotation_deformer".equals(objectKind)) {
+                    throw new IllegalArgumentException("adjust_rotation requires objectKind=rotation_deformer");
+                }
+                final Deformer deformer = model.deformers().find(new DeformerId(objectId));
+                if (!(deformer instanceof RotationDeformer rotation)) {
+                    throw new IllegalArgumentException("Deformer is not a RotationDeformer: " + objectId);
+                }
+                final RotationAuthoringSnapshot snap = rotation.authoringSnapshot();
+                final var coordMap = parseCoordMap(op.get("coordinates"));
+                final var cell = findRotationCell(snap, coordMap);
+                final var existingForm = snap.forms().stream()
+                        .filter(f -> f.formGuid().equals(cell.formGuid()))
+                        .findFirst()
+                        .orElseThrow(() -> new NoSuchElementException("Rotation form not found: " + cell.formGuid()))
+                        .value();
+                final RotationDeformerForm updated =
+                        McpKeyformWritePlan.applyPartialRotationForm(existingForm, op.get("form"));
+                rotation.setOrdinaryKeyformForms(
+                        snap, List.of(new RotationKeyformForm(cell.coordinates(), cell.formGuid(), updated)));
+            }
+            default -> throw new IllegalArgumentException("Unsupported manage action: " + action);
+        }
+    }
+
+    private static ParameterBindingTarget bindingTarget(final String kind, final String id) {
+        return switch (kind) {
+            case "art_mesh" -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
+            case "warp_deformer" -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
+            case "rotation_deformer" -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
+            default -> throw new IllegalArgumentException("Unsupported objectKind: " + kind);
+        };
+    }
+
+    private static List<ParameterBindingPoint> existingBindingPoints(
+            final CubismModel model, final String kind, final String id, final ParameterId paramId) {
+        final List<ParameterBinding> bindings = "art_mesh".equals(kind)
+                ? model.drawables().find(new ArtMeshId(id)).getParameterBindings()
+                : model.deformers().find(new DeformerId(id)).getParameterBindings();
+        for (final ParameterBinding b : bindings) {
+            if (b.parameterId().equals(paramId)) {
+                return b.points();
+            }
+        }
+        return List.of();
+    }
+
+    private static List<Float> floatList(final Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new IllegalArgumentException("Expected non-empty number list");
+        }
+        final var out = new ArrayList<Float>(list.size());
+        for (final Object item : list) {
+            out.add(finiteFloat(item));
+        }
+        return out;
+    }
+
+    private static float finiteFloat(final Object raw) {
+        if (!(raw instanceof Number n)) throw new IllegalArgumentException("Expected finite number");
+        final float v = n.floatValue();
+        if (!Float.isFinite(v)) throw new IllegalArgumentException("Expected finite number");
+        return v;
+    }
+
+    private static Map<String, Float> parseCoordMap(final Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new IllegalArgumentException("coordinates must be non-empty");
+        }
+        final var map = new LinkedHashMap<String, Float>();
+        for (final Object item : list) {
+            if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Invalid coordinate");
+            map.put(identity(m.get("parameterGuid"), 4096), finiteFloat(m.get("value")));
+        }
+        return map;
+    }
+
+    private static List<Point2> parsePointList(final Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new IllegalArgumentException("Expected non-empty point list");
+        }
+        final var out = new ArrayList<Point2>(list.size());
+        for (final Object item : list) {
+            if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Invalid point");
+            out.add(new Point2(finiteFloat(m.get("x")), finiteFloat(m.get("y"))));
+        }
+        return out;
+    }
+
+    private static WarpAuthoringSnapshot.Cell findWarpCell(
+            final WarpAuthoringSnapshot snap, final Map<String, Float> coords) {
+        return snap.cells().stream()
+                .filter(c -> matchesCoords(
+                        c.coordinates().stream()
+                                .collect(java.util.stream.Collectors.toMap(
+                                        WarpAuthoringSnapshot.Coordinate::parameterGuid,
+                                        WarpAuthoringSnapshot.Coordinate::value)),
+                        coords))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Matching Warp keyform cell not found"));
+    }
+
+    private static ArtMeshAuthoringSnapshot.Cell findMeshCell(
+            final ArtMeshAuthoringSnapshot snap, final Map<String, Float> coords) {
+        return snap.cells().stream()
+                .filter(c -> matchesCoords(
+                        c.coordinates().stream()
+                                .collect(java.util.stream.Collectors.toMap(
+                                        ArtMeshAuthoringSnapshot.Coordinate::parameterGuid,
+                                        ArtMeshAuthoringSnapshot.Coordinate::value)),
+                        coords))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Matching ArtMesh keyform cell not found"));
+    }
+
+    private static RotationAuthoringSnapshot.Cell findRotationCell(
+            final RotationAuthoringSnapshot snap, final Map<String, Float> coords) {
+        return snap.cells().stream()
+                .filter(c -> matchesCoords(
+                        c.coordinates().stream()
+                                .collect(java.util.stream.Collectors.toMap(
+                                        RotationAuthoringSnapshot.Coordinate::parameterGuid,
+                                        RotationAuthoringSnapshot.Coordinate::value)),
+                        coords))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Matching Rotation keyform cell not found"));
+    }
+
+    private static boolean matchesCoords(final Map<String, Float> cell, final Map<String, Float> target) {
+        if (cell.size() != target.size()) return false;
+        for (final var entry : target.entrySet()) {
+            final Float actual = cell.get(entry.getKey());
+            if (actual == null || Math.abs(actual - entry.getValue()) > 1e-4F) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void requireWriteArgs(final Map<String, Object> args) {
+        final var allowed = Set.of("documentId", "modelId", "operationId", "targets", "allowHistoryAdvance");
+        final var required = Set.of("documentId", "modelId", "operationId", "targets");
+        if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet())) {
+            throw new IllegalArgumentException("Closed request required");
+        }
+        if (args.containsKey("allowHistoryAdvance") && !(args.get("allowHistoryAdvance") instanceof Boolean)) {
+            throw new IllegalArgumentException("allowHistoryAdvance must be a boolean");
+        }
+    }
+
     private record Prepared(
             McpStoredAuthoringDomain.Context context,
             List<Target> targets,
             List<Map<String, Object>> summaries,
             int forms,
-            int points) {}
+            int points,
+            boolean allowHistoryAdvance) {}
 
     private static final class AlreadyAdmitted extends IllegalStateException {}
 

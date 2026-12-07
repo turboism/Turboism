@@ -644,6 +644,12 @@ final class EditorObjectReadAccess {
         }
 
         @Override
+        public boolean autoGenerateMesh(final String preset) {
+            final ObjectRef value = current();
+            return writes.autoGenerateArtMesh(modelSource, value, preset);
+        }
+
+        @Override
         public Optional<TexturePixels> texturePixels() {
             return core.texturePixels(current().source());
         }

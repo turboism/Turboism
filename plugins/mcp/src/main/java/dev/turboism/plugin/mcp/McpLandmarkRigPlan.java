@@ -37,7 +37,7 @@ final class McpLandmarkRigPlan {
         var defaults = new HashMap<String, Float>();
         long expectedCells = 1;
         for (var axis : axes) {
-            if (axis.keys().size() < 3
+            if (axis.keys().size() < 2
                     || axis.keys().size() > 65
                     || new HashSet<>(axis.keys()).size() != axis.keys().size()
                     || !axis.keys().contains(axis.defaultValue())) throw new IllegalArgumentException();
@@ -65,16 +65,16 @@ final class McpLandmarkRigPlan {
         var fields = new ArrayList<Field>();
         for (var axis : axes) {
             float low = Collections.min(axis.keys()), high = Collections.max(axis.keys());
-            if (!(low < axis.defaultValue() && high > axis.defaultValue())
-                    || low < axis.minimum()
-                    || high > axis.maximum()) throw new IllegalArgumentException();
+            boolean hasNegative = low < axis.defaultValue();
+            boolean hasPositive = high > axis.defaultValue();
+            if ((!hasNegative && !hasPositive) || low < axis.minimum() || high > axis.maximum())
+                throw new IllegalArgumentException();
             var request = requested.get(axis.parameterGuid());
-            fields.add(new Field(
-                    axis,
-                    interpolate(reference, request.negative()),
-                    interpolate(reference, request.positive()),
-                    low,
-                    high));
+            List<Vector> negative =
+                    hasNegative ? interpolate(reference, request.negative()) : zeroVectors(reference.size());
+            List<Vector> positive =
+                    hasPositive ? interpolate(reference, request.positive()) : zeroVectors(reference.size());
+            fields.add(new Field(axis, negative, positive, low, high));
         }
         var cornerFields = new ArrayList<CornerField>();
         var quadrants = new HashSet<Map<String, Boolean>>();
@@ -136,9 +136,14 @@ final class McpLandmarkRigPlan {
     private static double normalized(Field field, Map<String, Float> coordinates) {
         double delta = (double) coordinates.get(field.axis().parameterGuid())
                 - field.axis().defaultValue();
-        return delta >= 0
+        if (delta == 0.0) return 0.0;
+        return delta > 0.0
                 ? delta / ((double) field.high() - field.axis().defaultValue())
                 : delta / ((double) field.axis().defaultValue() - field.low());
+    }
+
+    private static List<Vector> zeroVectors(int count) {
+        return Collections.nCopies(count, new Vector(0.0, 0.0));
     }
 
     /** Normalized inverse-square distance weights; exact anchors reproduce specified displacement. */

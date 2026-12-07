@@ -150,6 +150,17 @@ class NativeAutoMeshWriteTest {
                 () -> AutoMeshCanvasPoints.of(layout, SOURCE_UVS, SOURCE_POSITIONS, new int[0]));
     }
 
+    @Test
+    void nativeTopologyHelperDeduplicatesTriangleEdgesAndMapsPresets() {
+        final int[] edges = NativeArtMeshTopologyWrite.uniqueEdges(new int[] {0, 1, 2, 0, 2, 3}, 4);
+        assertArrayEquals(new int[] {0, 1, 1, 2, 2, 0, 2, 3, 3, 0}, edges);
+        assertEquals(80, NativeArtMeshTopologyWrite.presetOf("light").outerDensity());
+        assertEquals(50, NativeArtMeshTopologyWrite.presetOf("standard").outerDensity());
+        assertEquals(25, NativeArtMeshTopologyWrite.presetOf("heavy").outerDensity());
+        assertEquals(25, NativeArtMeshTopologyWrite.presetOf("deformation").outerDensity());
+        assertThrows(IllegalArgumentException.class, () -> NativeArtMeshTopologyWrite.presetOf("unknown"));
+    }
+
     private static int[] edgesOfSquare() {
         // Two triangles over one square; the shared diagonal is already offered once.
         return new int[] {0, 1, 1, 2, 0, 2, 2, 3, 0, 3};

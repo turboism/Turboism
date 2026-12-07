@@ -6,8 +6,8 @@ import java.util.*;
 
 /** Pure preflight for ordinary stored writes. No SDK setters or UI state are touched here. */
 final class McpKeyformWritePlan {
-    static final int MAX_EDITS = 64;
-    static final int MAX_POINTS = 16_384;
+    static final int MAX_EDITS = 256;
+    static final int MAX_POINTS = 65_536;
 
     sealed interface Plan permits Mesh, Warp, Rotation {
         Object before();
@@ -48,12 +48,19 @@ final class McpKeyformWritePlan {
         for (Object value : raw) {
             if (!(value instanceof Map<?, ?> candidate)) throw new IllegalArgumentException("Invalid mesh edit");
             boolean hasPositions = candidate.containsKey("positions"),
+                    hasDeltas = candidate.containsKey("positionDeltas"),
+                    hasOverrides = candidate.containsKey("positionOverrides"),
                     hasOrder = candidate.containsKey("drawOrder"),
                     hasOpacity = candidate.containsKey("opacity");
-            if (!hasPositions && !hasOrder && !hasOpacity)
-                throw new IllegalArgumentException("Mesh edit requires positions, drawOrder or opacity");
+            if (hasPositions && (hasDeltas || hasOverrides))
+                throw new IllegalArgumentException("Specify either positions or positionDeltas/positionOverrides");
+            if (!hasPositions && !hasDeltas && !hasOverrides && !hasOrder && !hasOpacity)
+                throw new IllegalArgumentException(
+                        "Mesh edit requires positions, deltas/overrides, drawOrder or opacity");
             var keys = new ArrayList<>(List.of("formGuid", "coordinates"));
             if (hasPositions) keys.add("positions");
+            if (hasDeltas) keys.add("positionDeltas");
+            if (hasOverrides) keys.add("positionOverrides");
             if (hasOrder) keys.add("drawOrder");
             if (hasOpacity) keys.add("opacity");
             var edit = fields(value, keys.toArray(String[]::new));
@@ -70,6 +77,14 @@ final class McpKeyformWritePlan {
                 if (points.size() != before.sourceGeometry().positions().size())
                     throw new IllegalArgumentException("Wrong vertex count");
                 positions.put(guid, points);
+            } else if (hasDeltas || hasOverrides) {
+                var basePoints = existing.get(guid).positions();
+                positions.put(
+                        guid,
+                        applyPartialPoints(
+                                basePoints,
+                                hasOverrides ? edit.get("positionOverrides") : null,
+                                hasDeltas ? edit.get("positionDeltas") : null));
             }
             if (hasOrder) orders.put(guid, drawOrder(edit.get("drawOrder")));
             if (hasOpacity) {
@@ -153,14 +168,39 @@ final class McpKeyformWritePlan {
         var grid = grid(before);
         var edits = new ArrayList<WarpKeyformPositions>();
         var replacements = new HashMap<String, List<Point2>>();
+        var existing = new HashMap<String, WarpAuthoringSnapshot.Form>();
+        before.forms().forEach(f -> existing.put(f.formGuid(), f));
         int total = 0;
         for (Object value : raw) {
-            var edit = fields(value, "formGuid", "coordinates", "controlPoints");
+            if (!(value instanceof Map<?, ?> candidate)) throw new IllegalArgumentException("Invalid warp edit");
+            boolean hasFull = candidate.containsKey("controlPoints"),
+                    hasDeltas = candidate.containsKey("controlPointDeltas"),
+                    hasOverrides = candidate.containsKey("controlPointOverrides");
+            if (hasFull && (hasDeltas || hasOverrides))
+                throw new IllegalArgumentException(
+                        "Specify either controlPoints or controlPointDeltas/controlPointOverrides");
+            if (!hasFull && !hasDeltas && !hasOverrides)
+                throw new IllegalArgumentException(
+                        "Warp edit requires controlPoints, controlPointDeltas, or controlPointOverrides");
+            var keys = new ArrayList<>(List.of("formGuid", "coordinates"));
+            if (hasFull) keys.add("controlPoints");
+            if (hasDeltas) keys.add("controlPointDeltas");
+            if (hasOverrides) keys.add("controlPointOverrides");
+            var edit = fields(value, keys.toArray(String[]::new));
             var coordinates = coordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
-            var points = points(edit.get("controlPoints"));
-            if (points.size() != ((long) before.rows() + 1) * ((long) before.columns() + 1))
-                throw new IllegalArgumentException("Wrong control point count");
+            if (!existing.containsKey(guid)) throw new IllegalArgumentException("Missing stored form");
+            final List<Point2> points;
+            if (hasFull) {
+                points = points(edit.get("controlPoints"));
+                if (points.size() != ((long) before.rows() + 1) * ((long) before.columns() + 1))
+                    throw new IllegalArgumentException("Wrong control point count");
+            } else {
+                points = applyPartialPoints(
+                        existing.get(guid).controlPoints(),
+                        hasOverrides ? edit.get("controlPointOverrides") : null,
+                        hasDeltas ? edit.get("controlPointDeltas") : null);
+            }
             total = pointBudget(total, points.size());
             replacements.put(guid, points);
             edits.add(new WarpKeyformPositions(
@@ -185,22 +225,61 @@ final class McpKeyformWritePlan {
         return new Warp(before, after, List.copyOf(edits));
     }
 
+    static List<Point2> applyPartialPoints(final List<Point2> base, final Object rawOverrides, final Object rawDeltas) {
+        final var updated = new ArrayList<Point2>(base);
+        final int count = updated.size();
+        if (rawOverrides != null) {
+            final var overrides = list(rawOverrides, count);
+            final var seen = new HashSet<Integer>();
+            for (final Object item : overrides) {
+                final var entry = fields(item, "index", "x", "y");
+                final int index = pointIndex(entry.get("index"), count);
+                if (!seen.add(index)) throw new IllegalArgumentException("Duplicate point index");
+                updated.set(index, new Point2(number(entry.get("x")), number(entry.get("y"))));
+            }
+        }
+        if (rawDeltas != null) {
+            final var deltas = list(rawDeltas, count);
+            final var seen = new HashSet<Integer>();
+            for (final Object item : deltas) {
+                final var entry = fields(item, "index", "dx", "dy");
+                final int index = pointIndex(entry.get("index"), count);
+                if (!seen.add(index)) throw new IllegalArgumentException("Duplicate point index");
+                final Point2 current = updated.get(index);
+                final float nx = current.x() + number(entry.get("dx"));
+                final float ny = current.y() + number(entry.get("dy"));
+                if (!Float.isFinite(nx) || !Float.isFinite(ny))
+                    throw new IllegalArgumentException("Delta produced non-finite coordinate");
+                updated.set(index, new Point2(nx, ny));
+            }
+        }
+        return List.copyOf(updated);
+    }
+
+    private static int pointIndex(final Object raw, final int count) {
+        if (!(raw instanceof Number n)) throw new IllegalArgumentException("Point index must be an integer");
+        try {
+            final int index = new BigDecimal(n.toString()).intValueExact();
+            if (index < 0 || index >= count) throw new IllegalArgumentException("Point index out of bounds");
+            return index;
+        } catch (ArithmeticException failure) {
+            throw new IllegalArgumentException("Point index must be an integer", failure);
+        }
+    }
+
     private static Rotation rotation(RotationAuthoringSnapshot before, List<?> raw) {
         var grid = grid(before);
         var edits = new ArrayList<RotationKeyformForm>();
         var replacements = new HashMap<String, RotationDeformerForm>();
+        var existing = new HashMap<String, RotationDeformerForm>();
+        before.forms().forEach(f -> existing.put(f.formGuid(), f.value()));
         for (Object value : raw) {
             var edit = fields(value, "formGuid", "coordinates", "form");
             var coordinates = coordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
-            var form = fields(edit.get("form"), "angle", "originX", "originY", "scale", "reflectedX", "reflectedY");
-            var replacement = new RotationDeformerForm(
-                    number(form.get("angle")),
-                    number(form.get("originX")),
-                    number(form.get("originY")),
-                    number(form.get("scale")),
-                    bool(form.get("reflectedX")),
-                    bool(form.get("reflectedY")));
+            var previous = existing.get(guid);
+            if (previous == null) throw new IllegalArgumentException("Missing stored form");
+            var replacement = applyPartialRotationForm(previous, edit.get("form"));
             replacements.put(guid, replacement);
             edits.add(new RotationKeyformForm(
                     coordinates.entrySet().stream()
@@ -220,6 +299,64 @@ final class McpKeyformWritePlan {
                                 f.formGuid(), replacements.getOrDefault(f.formGuid(), f.value())))
                         .toList());
         return new Rotation(before, after, List.copyOf(edits));
+    }
+
+    static RotationDeformerForm applyPartialRotationForm(final RotationDeformerForm existing, final Object rawForm) {
+        if (!(rawForm instanceof Map<?, ?> map) || map.isEmpty()) {
+            throw new IllegalArgumentException("Rotation form edit must specify at least one field");
+        }
+        final var allowed = Set.of(
+                "angle",
+                "angleDelta",
+                "originX",
+                "originDx",
+                "originY",
+                "originDy",
+                "scale",
+                "scaleDelta",
+                "reflectedX",
+                "reflectedY");
+        if (!allowed.containsAll(map.keySet())) {
+            throw new IllegalArgumentException("Unexpected Rotation form field");
+        }
+        if ((map.containsKey("angle") && map.containsKey("angleDelta"))
+                || (map.containsKey("originX") && map.containsKey("originDx"))
+                || (map.containsKey("originY") && map.containsKey("originDy"))
+                || (map.containsKey("scale") && map.containsKey("scaleDelta"))) {
+            throw new IllegalArgumentException("Specify either absolute or delta field, not both");
+        }
+        final float angle = map.containsKey("angle")
+                ? number(map.get("angle"))
+                : map.containsKey("angleDelta")
+                        ? finiteSum(existing.angle(), number(map.get("angleDelta")))
+                        : existing.angle();
+        final float originX = map.containsKey("originX")
+                ? number(map.get("originX"))
+                : map.containsKey("originDx")
+                        ? finiteSum(existing.originX(), number(map.get("originDx")))
+                        : existing.originX();
+        final float originY = map.containsKey("originY")
+                ? number(map.get("originY"))
+                : map.containsKey("originDy")
+                        ? finiteSum(existing.originY(), number(map.get("originDy")))
+                        : existing.originY();
+        final float scale = map.containsKey("scale")
+                ? number(map.get("scale"))
+                : map.containsKey("scaleDelta")
+                        ? finiteSum(existing.scale(), number(map.get("scaleDelta")))
+                        : existing.scale();
+        if (scale <= 0.0F) {
+            throw new IllegalArgumentException("Rotation scale must be positive");
+        }
+        final boolean reflectedX = map.containsKey("reflectedX") ? bool(map.get("reflectedX")) : existing.reflectedX();
+        final boolean reflectedY = map.containsKey("reflectedY") ? bool(map.get("reflectedY")) : existing.reflectedY();
+        return new RotationDeformerForm(angle, originX, originY, scale, reflectedX, reflectedY);
+    }
+
+    private static float finiteSum(final float base, final float delta) {
+        final float sum = base + delta;
+        if (!Float.isFinite(sum)) throw new IllegalArgumentException("Delta produced non-finite value");
+        return sum;
     }
 
     private static Grid grid(Object snapshot) {

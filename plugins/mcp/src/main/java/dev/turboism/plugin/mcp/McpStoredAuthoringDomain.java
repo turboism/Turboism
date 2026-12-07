@@ -12,12 +12,14 @@ import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /** Immutable, session-bound stored authoring pages. Never moves sliders or selection. */
@@ -158,12 +160,14 @@ final class McpStoredAuthoringDomain {
             nativeSnapshot = snapshot;
             sourceGuid = snapshot.sourceGuid();
             rows = mesh(snapshot);
+            final var parentDeformerId = drawable.parentDeformerId();
             header.put(
                     "parentPartId",
                     drawable.parentPartId().map(value -> value.value()).orElse(null));
             header.put(
                     "parentDeformerId",
-                    drawable.parentDeformerId().map(value -> value.value()).orElse(null));
+                    parentDeformerId.map(value -> value.value()).orElse(null));
+            putParentCoordinateSpace(header, context.model(), parentDeformerId);
         } else {
             Deformer deformer = context.model().deformers().find(new DeformerId(id));
             writeSupport = readWriteSupport(deformer::ordinaryKeyformWriteSupport);
@@ -180,12 +184,14 @@ final class McpStoredAuthoringDomain {
                 sourceGuid = snapshot.sourceGuid();
                 rows = rotation(snapshot);
             } else throw new IllegalArgumentException("Object type mismatch");
+            final var parentDeformerId = deformer.parentDeformerId();
             header.put(
                     "parentPartId",
                     deformer.parentPartId().map(value -> value.value()).orElse(null));
             header.put(
                     "parentDeformerId",
-                    deformer.parentDeformerId().map(value -> value.value()).orElse(null));
+                    parentDeformerId.map(value -> value.value()).orElse(null));
+            putParentCoordinateSpace(header, context.model(), parentDeformerId);
         }
         if (rows.size() > MAX_ROWS - 2) throw new Budget("Snapshot row budget exceeded including parent metadata");
         var completeRows = new ArrayList<Map<String, Object>>(rows.size() + 2);
@@ -291,7 +297,11 @@ final class McpStoredAuthoringDomain {
                 "parentPartId",
                 Map.of("type", List.of("string", "null")),
                 "parentDeformerId",
-                Map.of("type", List.of("string", "null")))));
+                Map.of("type", List.of("string", "null")),
+                "parentDeformerKind",
+                Map.of("enum", Arrays.asList("WARP_DEFORMER", "ROTATION_DEFORMER", null)),
+                "storedCoordinateSpace",
+                Map.of("enum", List.of("WARP_NORMALIZED", "CANVAS_PIXELS")))));
         var output = new LinkedHashMap<String, Object>();
         output.put("ok", Map.of("const", true));
         output.put("kind", Map.of("const", kind));
@@ -340,6 +350,25 @@ final class McpStoredAuthoringDomain {
                                         object(Map.of("code", id(), "message", id())))))),
                 "annotations",
                 Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+    }
+
+    private static void putParentCoordinateSpace(
+            final Map<String, Object> header, final CubismModel model, final Optional<DeformerId> parentDeformerId) {
+        String parentKind = null;
+        if (parentDeformerId.isPresent()) {
+            try {
+                final Deformer parent = model.deformers().find(parentDeformerId.get());
+                if (parent instanceof WarpDeformer) {
+                    parentKind = "WARP_DEFORMER";
+                } else if (parent instanceof RotationDeformer) {
+                    parentKind = "ROTATION_DEFORMER";
+                }
+            } catch (RuntimeException ignored) {
+                // Leave parentKind null when the host does not expose the parent deformer instance.
+            }
+        }
+        header.put("parentDeformerKind", parentKind);
+        header.put("storedCoordinateSpace", "WARP_DEFORMER".equals(parentKind) ? "WARP_NORMALIZED" : "CANVAS_PIXELS");
     }
 
     private static String text(Map<String, Object> args, String key) {
