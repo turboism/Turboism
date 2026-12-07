@@ -27,16 +27,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.70.5] - 2026-12-07
 
-Changes since the previous beta base, **0.70.4**.
-
 ### Added
 
 - SDK and MCP support for reading and writing canvas-space evaluated Warp deformer control points.
 
 ### Changed
 
-- Launcher ZGC tuning keeps uncapped maximum heap while applying a physical-RAM-derived `SoftMaxHeapSize` (20% of RAM clamped to 512m–4096m when explicit heap flags are absent), `ZCollectionInterval=30`, and `ZUncommitDelay=15`.
+- `launcher.zgc` now defaults to off; when enabled, launcher ZGC tuning keeps uncapped maximum heap while applying a physical-RAM-derived `SoftMaxHeapSize` (20% of RAM clamped to 512m–4096m when explicit heap flags are absent), `ZCollectionInterval=30`, and `ZUncommitDelay=15`.
 - The MCP plugin raises its SDK API floor to `[0.70.5,)` for the new evaluated Warp deformer SDK surface.
+- The Updates window aligns the version selector to the right edge and centers the version transition arrow.
 
 ### Fixed
 
