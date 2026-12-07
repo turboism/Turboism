@@ -114,6 +114,7 @@ dev.turboism.config.TypedConfigDocumentStorePermissionTest.* # requires a POSIX 
 # The shared durable-write primitive asserts real POSIX mode bits the same way; its
 # owner-only fail-closed branch is platform-independent and always runs.
 dev.turboism.core.io.DurableFileTest.ownerOnlyRestrictsTheFileBeforeAnyPayloadByteIsWritten() # requires a POSIX filesystem; Windows NTFS skips POSIX mode bit enforcement via assumption.
+dev.turboism.core.io.PrivateAclSupportTest.resolvesCurrentWindowsUserWhenOwnerIsAdministrators(Path) # non-POSIX (Windows ACL) only; POSIX enforces private state with owner-only mode bits.
 dev.turboism.update.FrameworkInstallationReceiptLoaderTest.appliedReceiptIndexAndRollbackBackupStayPrivateUnderWideInheritedAcl() # non-POSIX (Windows ACL) only; POSIX enforces receipt privacy with owner-only mode bits.
 dev.turboism.update.FrameworkInstallationReceiptLoaderTest.receiptIndexRestorePublishesPrivateStateInsteadOfWideCopiedBackup() # non-POSIX (Windows ACL) only; POSIX enforces receipt privacy with owner-only mode bits.
 dev.turboism.update.FrameworkInstallationReceiptLoaderTest.[18] hardlink-file # Requires the Unix link count that Windows NIO does not expose.
