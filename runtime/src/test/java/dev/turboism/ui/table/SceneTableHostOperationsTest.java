@@ -112,7 +112,377 @@ final class SceneTableHostOperationsTest {
         connecting.disconnect();
     }
 
+    @Test
+    void singleClickSwitchesSceneAndFilterReconcilePreservesSelection() throws Exception {
+        final FakeSceneTableFixture fixture = new FakeSceneTableFixture();
+        final SceneTableHostProfile profile = fixture.profile();
+        final Path dummyJar = Files.writeString(temporaryDirectory.resolve("scene-fixture.jar"), "fixture");
+        final SceneTableHostOperations operations = new SceneTableHostOperations(
+                (artifact, loader) -> Optional.of(profile.bind(loader)),
+                ignored -> fixture.palette,
+                (delay, operation) -> {});
+        try {
+            assertEquals(
+                    SceneTableHostOperations.State.CONNECTING,
+                    operations.connect(dummyJar, getClass().getClassLoader()));
+            flushEdt();
+            assertEquals(SceneTableHostOperations.State.CONNECTED, operations.state());
+
+            operations.setManualReordering(true);
+            flushEdt();
+
+            final java.awt.Rectangle secondRowRect = fixture.table.getCellRect(1, 0, true);
+            final int clickX = secondRowRect.x + secondRowRect.width / 2;
+            final int clickY = secondRowRect.y + secondRowRect.height / 2;
+            SwingUtilities.invokeAndWait(() -> {
+                fixture.table.dispatchEvent(new java.awt.event.MouseEvent(
+                        fixture.table,
+                        java.awt.event.MouseEvent.MOUSE_PRESSED,
+                        System.currentTimeMillis(),
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                        clickX,
+                        clickY,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+                fixture.table.dispatchEvent(new java.awt.event.MouseEvent(
+                        fixture.table,
+                        java.awt.event.MouseEvent.MOUSE_RELEASED,
+                        System.currentTimeMillis(),
+                        0,
+                        clickX,
+                        clickY,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+            });
+
+            assertEquals(1, fixture.table.getSelectedRow(), "single click must select the clicked scene row");
+            assertEquals(
+                    List.of("scene-b"),
+                    fixture.switchedScenes,
+                    "single click must switch scenes without requiring double click");
+
+            operations.setSceneFilter("");
+            flushEdt();
+            assertEquals(1, fixture.table.getSelectedRow(), "unchanged filter reconcile must not clear selection");
+
+            operations.setItemOrder(List.of("scene-b", "scene-a"));
+            flushEdt();
+            assertEquals(0, fixture.table.getSelectedRow(), "reordering must preserve selection on the active scene");
+        } finally {
+            operations.disconnect();
+            flushEdt();
+        }
+    }
+
     private static void flushEdt() throws Exception {
         SwingUtilities.invokeAndWait(() -> {});
+    }
+
+    private static final class FakeSceneTableFixture {
+        private final List<Object> tableData = new ArrayList<>();
+        private final List<String> switchedScenes = new ArrayList<>();
+        private final javax.swing.JTable table = new javax.swing.JTable(new javax.swing.table.AbstractTableModel() {
+            @Override
+            public int getRowCount() {
+                return tableData.size() / 3;
+            }
+
+            @Override
+            public int getColumnCount() {
+                return 3;
+            }
+
+            @Override
+            public Object getValueAt(final int rowIndex, final int columnIndex) {
+                return tableData.get(rowIndex * 3 + columnIndex);
+            }
+        });
+        private final FakePalette palette = new FakePalette(this);
+        private final FakeContent content = new FakeContent(
+                List.of(new FakeSceneDoc("scene-a", "Scene A", this), new FakeSceneDoc("scene-b", "Scene B", this)));
+        private final FakeCompletePack completePack = new FakeCompletePack(new FakeViewContext(content.docs.get(0)));
+        private int selectedRow = -1;
+
+        FakeSceneTableFixture() {
+            table.setSize(300, 120);
+            table.doLayout();
+            table.addMouseListener(new FakeNativeListener(palette));
+        }
+
+        SceneTableHostProfile profile() {
+            final String paletteName = FakePalette.class.getName().replace('.', '/');
+            final String listenerName = FakeNativeListener.class.getName().replace('.', '/');
+            final String modelingDocName = FakeModelingDoc.class.getName().replace('.', '/');
+            final String sceneDocName = FakeSceneDoc.class.getName().replace('.', '/');
+            final String wrapperName = FakeTableWrapper.class.getName().replace('.', '/');
+            final String contentName = FakeContent.class.getName().replace('.', '/');
+            final String sourceName = FakeSceneSource.class.getName().replace('.', '/');
+            final String movieInfoName = FakeMovieInfo.class.getName().replace('.', '/');
+            final String completePackName = FakeCompletePack.class.getName().replace('.', '/');
+            final String viewContextName = FakeViewContext.class.getName().replace('.', '/');
+            return new SceneTableHostProfile(
+                    "test",
+                    new HostArtifactDigest(0L, "0".repeat(64)),
+                    List.of(
+                            StaticSelector.classSelector(SceneTableHostProfile.CONTROLLER_CLASS, paletteName),
+                            StaticSelector.classSelector(SceneTableHostProfile.LISTENER_CLASS, listenerName),
+                            StaticSelector.classSelector(
+                                    SceneTableHostProfile.MODELING_DOCUMENT_CLASS, modelingDocName),
+                            StaticSelector.classSelector(SceneTableHostProfile.SCENE_DOCUMENT_CLASS, sceneDocName),
+                            new StaticSelector(
+                                    SceneTableHostProfile.CONTROLLER_TABLE_DATA,
+                                    SceneTableHostProfile.CONTROLLER_TABLE_DATA,
+                                    StaticSelector.Kind.FIELD,
+                                    paletteName,
+                                    "tableData",
+                                    "Ljava/util/List;",
+                                    0,
+                                    0),
+                            new StaticSelector(
+                                    SceneTableHostProfile.LISTENER_PALETTE,
+                                    SceneTableHostProfile.LISTENER_PALETTE,
+                                    StaticSelector.Kind.FIELD,
+                                    listenerName,
+                                    "palette",
+                                    "L" + paletteName + ";",
+                                    0,
+                                    0),
+                            method(
+                                    SceneTableHostProfile.CONTROLLER_COMPLETE_PACK,
+                                    paletteName,
+                                    "completePack",
+                                    "()L" + completePackName + ";"),
+                            method(
+                                    SceneTableHostProfile.CONTROLLER_TABLE,
+                                    paletteName,
+                                    "tableWrapper",
+                                    "()L" + wrapperName + ";"),
+                            method(SceneTableHostProfile.CONTROLLER_SELECTED_ROW, paletteName, "selectedRow", "()I"),
+                            method(SceneTableHostProfile.CONTROLLER_SELECT_ROW, paletteName, "selectRow", "(I)V"),
+                            method(
+                                    SceneTableHostProfile.CONTROLLER_SELECT_ROW_FALLBACK,
+                                    paletteName,
+                                    "selectRowFallback",
+                                    "(I)V"),
+                            method(
+                                    SceneTableHostProfile.CONTROLLER_CONTENT,
+                                    paletteName,
+                                    "content",
+                                    "()L" + contentName + ";"),
+                            method(SceneTableHostProfile.TABLE_SWING, wrapperName, "jTable", "()Ljavax/swing/JTable;"),
+                            method(
+                                    SceneTableHostProfile.CONTENT_SCENE_DOCS,
+                                    contentName,
+                                    "sceneDocs",
+                                    "()Ljava/util/List;"),
+                            method(SceneTableHostProfile.CONTENT_FILE, contentName, "file", "()Ljava/io/File;"),
+                            method(
+                                    SceneTableHostProfile.DOCUMENT_SCENE_SOURCE,
+                                    sceneDocName,
+                                    "source",
+                                    "()L" + sourceName + ";"),
+                            method(SceneTableHostProfile.DOCUMENT_OPEN_SCENE, sceneDocName, "openScene", "()V"),
+                            new StaticSelector(
+                                    SceneTableHostProfile.DOCUMENT_SWITCH_SCENE_DEFAULT,
+                                    SceneTableHostProfile.DOCUMENT_SWITCH_SCENE_DEFAULT,
+                                    StaticSelector.Kind.METHOD,
+                                    sceneDocName,
+                                    "switchSceneDefault",
+                                    "(L" + sceneDocName + ";Ljava/lang/Object;ILjava/lang/Object;)V",
+                                    java.lang.reflect.Modifier.STATIC,
+                                    0),
+                            method(
+                                    SceneTableHostProfile.SOURCE_SCENE_NAME,
+                                    sourceName,
+                                    "sceneName",
+                                    "()Ljava/lang/String;"),
+                            method(SceneTableHostProfile.SOURCE_GUID, sourceName, "guid", "()Ljava/lang/String;"),
+                            method(SceneTableHostProfile.SOURCE_TAG, sourceName, "tag", "()Ljava/lang/String;"),
+                            method(
+                                    SceneTableHostProfile.SOURCE_MOVIE_INFO,
+                                    sourceName,
+                                    "movieInfo",
+                                    "()L" + movieInfoName + ";"),
+                            method(
+                                    SceneTableHostProfile.MOVIE_INFO_DISPLAY_DURATION,
+                                    movieInfoName,
+                                    "displayDuration",
+                                    "()I"),
+                            method(
+                                    SceneTableHostProfile.COMPLETE_PACK_VIEW_CONTEXT,
+                                    completePackName,
+                                    "viewContext",
+                                    "()L" + viewContextName + ";"),
+                            method(
+                                    SceneTableHostProfile.VIEW_CONTEXT_DOC,
+                                    viewContextName,
+                                    "doc",
+                                    "()Ljava/lang/Object;")));
+        }
+
+        private static StaticSelector method(
+                final String alias, final String owner, final String name, final String desc) {
+            return new StaticSelector(alias, alias, StaticSelector.Kind.METHOD, owner, name, desc, 0, 0);
+        }
+    }
+
+    static final class FakePalette {
+        final List<Object> tableData;
+        private final FakeSceneTableFixture fixture;
+        private final FakeTableWrapper wrapper;
+
+        FakePalette(final FakeSceneTableFixture fixture) {
+            this.fixture = fixture;
+            this.tableData = fixture.tableData;
+            this.wrapper = new FakeTableWrapper(fixture.table);
+        }
+
+        FakeCompletePack completePack() {
+            return fixture.completePack;
+        }
+
+        FakeTableWrapper tableWrapper() {
+            return wrapper;
+        }
+
+        int selectedRow() {
+            return fixture.selectedRow;
+        }
+
+        void selectRow(final int row) {
+            fixture.selectedRow = row;
+            fixture.table.clearSelection();
+            if (row >= 0 && row < fixture.table.getRowCount()) {
+                fixture.table.changeSelection(row, 0, true, false);
+            }
+        }
+
+        void selectRowFallback(final int row) {
+            fixture.selectedRow = row;
+        }
+
+        FakeContent content() {
+            return fixture.content;
+        }
+    }
+
+    static final class FakeNativeListener extends java.awt.event.MouseAdapter {
+        final FakePalette palette;
+
+        FakeNativeListener(final FakePalette palette) {
+            this.palette = palette;
+        }
+    }
+
+    static final class FakeTableWrapper {
+        private final javax.swing.JTable table;
+
+        FakeTableWrapper(final javax.swing.JTable table) {
+            this.table = table;
+        }
+
+        javax.swing.JTable jTable() {
+            return table;
+        }
+    }
+
+    static final class FakeContent {
+        private final List<FakeSceneDoc> docs;
+
+        FakeContent(final List<FakeSceneDoc> docs) {
+            this.docs = docs;
+        }
+
+        List<FakeSceneDoc> sceneDocs() {
+            return docs;
+        }
+
+        java.io.File file() {
+            return null;
+        }
+    }
+
+    static final class FakeModelingDoc {}
+
+    static final class FakeSceneDoc {
+        private final FakeSceneSource source;
+        private final FakeSceneTableFixture fixture;
+
+        FakeSceneDoc(final String id, final String name, final FakeSceneTableFixture fixture) {
+            this.source = new FakeSceneSource(id, name);
+            this.fixture = fixture;
+        }
+
+        FakeSceneSource source() {
+            return source;
+        }
+
+        void openScene() {
+            fixture.switchedScenes.add(source.guid());
+        }
+
+        static void switchSceneDefault(
+                final FakeSceneDoc doc, final Object progress, final int mask, final Object marker) {
+            doc.fixture.switchedScenes.add(doc.source.guid());
+        }
+    }
+
+    static final class FakeSceneSource {
+        private final String id;
+        private final String name;
+        private final FakeMovieInfo movieInfo = new FakeMovieInfo();
+
+        FakeSceneSource(final String id, final String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        String sceneName() {
+            return name;
+        }
+
+        String guid() {
+            return id;
+        }
+
+        String tag() {
+            return "";
+        }
+
+        FakeMovieInfo movieInfo() {
+            return movieInfo;
+        }
+    }
+
+    static final class FakeMovieInfo {
+        int displayDuration() {
+            return 100;
+        }
+    }
+
+    static final class FakeCompletePack {
+        private final FakeViewContext viewContext;
+
+        FakeCompletePack(final FakeViewContext viewContext) {
+            this.viewContext = viewContext;
+        }
+
+        FakeViewContext viewContext() {
+            return viewContext;
+        }
+    }
+
+    static final class FakeViewContext {
+        private final Object doc;
+
+        FakeViewContext(final Object doc) {
+            this.doc = doc;
+        }
+
+        Object doc() {
+            return doc;
+        }
     }
 }

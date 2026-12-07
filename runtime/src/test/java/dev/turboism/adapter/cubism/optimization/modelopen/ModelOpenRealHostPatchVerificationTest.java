@@ -72,6 +72,7 @@ final class ModelOpenRealHostPatchVerificationTest {
             ImageDecodePatcher.IMAGE_RESOURCE,
             ModelOpenFlowPatcher.MODEL_SOURCE_COMPANION,
             ModelVerifyAssertionPatcher.TARGET,
+            DropCompletePatcher.EVENT_DROP_HELPER,
             ModelOpenFlowPatcher.DOCUMENT_LOADER,
             FloatArrayDeserializerPatcher.TARGET_INTERNAL_NAME,
             IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME,
@@ -835,5 +836,113 @@ final class ModelOpenRealHostPatchVerificationTest {
                 this.hostJar.close();
             }
         }
+    }
+
+    @Test
+    void dropCompletePatcherSignalsDropCompleteImmediatelyAndIsIdempotent() throws Exception {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                DropCompletePatcher.EVENT_DROP_HELPER,
+                null,
+                "java/lang/Object",
+                null);
+        final MethodVisitor mv = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "a",
+                "(Ljava/awt/dnd/DropTargetDropEvent;)Ljava/util/List;",
+                null,
+                null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/awt/dnd/DropTargetDropEvent", "acceptDrop", "(I)V", false);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/awt/dnd/DropTargetDropEvent",
+                "getTransferable",
+                "()Ljava/awt/datatransfer/Transferable;",
+                false);
+        mv.visitFieldInsn(
+                Opcodes.GETSTATIC,
+                "java/awt/datatransfer/DataFlavor",
+                "javaFileListFlavor",
+                "Ljava/awt/datatransfer/DataFlavor;");
+        mv.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE,
+                "java/awt/datatransfer/Transferable",
+                "getTransferData",
+                "(Ljava/awt/datatransfer/DataFlavor;)Ljava/lang/Object;",
+                true);
+        mv.visitTypeInsn(Opcodes.CHECKCAST, "java/util/List");
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        final byte[] original = cw.toByteArray();
+        final byte[] patched = DropCompletePatcher.tryPatch(
+                DropCompletePatcher.EVENT_DROP_HELPER, getClass().getClassLoader(), original);
+        assertNotNull(patched, "patcher must rewrite uncompleted drop extraction helper");
+        assertNull(
+                DropCompletePatcher.tryPatch(
+                        DropCompletePatcher.EVENT_DROP_HELPER, getClass().getClassLoader(), patched),
+                "second patch pass must be idempotent");
+
+        final ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (name.equals(DropCompletePatcher.EVENT_DROP_HELPER.replace('/', '.'))) {
+                    return defineClass(name, patched, 0, patched.length);
+                }
+                return super.findClass(name);
+            }
+        };
+        final Class<?> helper = loader.loadClass(DropCompletePatcher.EVENT_DROP_HELPER.replace('/', '.'));
+        final Method extractFiles = helper.getMethod("a", java.awt.dnd.DropTargetDropEvent.class);
+
+        final List<java.io.File> droppedFiles = List.of(new java.io.File("sample.cmo3"));
+        final boolean[] completed = new boolean[1];
+        final java.awt.dnd.DropTargetDropEvent event =
+                new java.awt.dnd.DropTargetDropEvent(
+                        new java.awt.dnd.DropTarget().getDropTargetContext(),
+                        new java.awt.Point(0, 0),
+                        java.awt.dnd.DnDConstants.ACTION_COPY,
+                        java.awt.dnd.DnDConstants.ACTION_COPY) {
+                    @Override
+                    public void acceptDrop(final int dropAction) {}
+
+                    @Override
+                    public java.awt.datatransfer.Transferable getTransferable() {
+                        return new java.awt.datatransfer.Transferable() {
+                            @Override
+                            public java.awt.datatransfer.DataFlavor[] getTransferDataFlavors() {
+                                return new java.awt.datatransfer.DataFlavor[] {
+                                    java.awt.datatransfer.DataFlavor.javaFileListFlavor
+                                };
+                            }
+
+                            @Override
+                            public boolean isDataFlavorSupported(final java.awt.datatransfer.DataFlavor flavor) {
+                                return java.awt.datatransfer.DataFlavor.javaFileListFlavor.equals(flavor);
+                            }
+
+                            @Override
+                            public Object getTransferData(final java.awt.datatransfer.DataFlavor flavor) {
+                                return droppedFiles;
+                            }
+                        };
+                    }
+
+                    @Override
+                    public void dropComplete(final boolean success) {
+                        completed[0] = success;
+                    }
+                };
+
+        assertSame(droppedFiles, extractFiles.invoke(null, event));
+        assertTrue(completed[0], "dropComplete(true) must run immediately after getTransferData");
     }
 }
