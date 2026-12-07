@@ -1502,6 +1502,83 @@ final class AcpChatWindowRenderingTest {
         }
     }
 
+    @Test
+    void modelThinkingAndPermissionControlsStayEnabledWhilePrompting() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "");
+            try {
+                final java.util.concurrent.atomic.AtomicReference<List<String>> requestedConfig =
+                        new java.util.concurrent.atomic.AtomicReference<>();
+                final java.util.concurrent.atomic.AtomicReference<AcpChatController.PermissionMode> requestedPerm =
+                        new java.util.concurrent.atomic.AtomicReference<>();
+                window.bind(
+                        () -> {},
+                        ignored -> {},
+                        () -> {},
+                        (id, value) -> requestedConfig.set(List.of(id, value)),
+                        () -> {},
+                        ignored -> {},
+                        () -> {},
+                        () -> {},
+                        ignored -> {},
+                        () -> {},
+                        () -> {},
+                        () -> {});
+                window.bindExtendedControls(requestedPerm::set);
+                final List<AcpConfigOption> options = List.of(
+                        new AcpConfigOption(
+                                "model",
+                                "Model",
+                                "model",
+                                "",
+                                "model-a",
+                                List.of(
+                                        new AcpConfigOption.Choice("model-a", "Model A"),
+                                        new AcpConfigOption.Choice("model-b", "Model B"))),
+                        new AcpConfigOption(
+                                "thinking",
+                                "Thinking",
+                                "thought_level",
+                                "",
+                                "medium",
+                                List.of(
+                                        new AcpConfigOption.Choice("medium", "Medium"),
+                                        new AcpConfigOption.Choice("high", "High"))));
+                window.showConnected(AcpClient.AcpAgentInfo.UNKNOWN, options, false, AcpClient.McpAttachment.NONE);
+                window.showPrompting();
+
+                final var buttons = component(window, "composerOptionButtons", java.util.Map.class);
+                final JButton agent = component(window, "composerAgent", JButton.class);
+                final JButton model = (JButton) buttons.get("model");
+                final JButton thinking = (JButton) buttons.get("thinking");
+                final JButton permission = component(window, "composerPermissionMode", JButton.class);
+                final JButton cancel = component(window, "cancel", JButton.class);
+                final JButton send = component(window, "send", JButton.class);
+
+                assertFalse(agent.isEnabled());
+                assertTrue(model.isEnabled());
+                assertTrue(thinking.isEnabled());
+                assertTrue(permission.isEnabled());
+                assertTrue(cancel.isEnabled());
+
+                ((JMenuItem) AcpThemeControls.attachedPopup(permission).getComponent(1)).doClick();
+                assertEquals(AcpChatController.PermissionMode.AUTO, requestedPerm.get());
+
+                ((JMenuItem) AcpThemeControls.attachedPopup(model).getComponent(1)).doClick();
+                assertEquals(List.of("model", "model-b"), requestedConfig.get());
+                assertFalse(model.isEnabled());
+
+                window.showConfigFailure("model", options);
+                assertTrue(((JButton) buttons.get("model")).isEnabled());
+                assertTrue(cancel.isEnabled(), "Mid-turn config failure must preserve the active turn");
+                assertFalse(send.isEnabled());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
     private static void toggleDisclosureWithKeyboard(final JTextPane transcript, final String label) {
         transcript.setCaretPosition(transcriptText(transcript).indexOf(label));
         final Object key = transcript.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));

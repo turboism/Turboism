@@ -68,6 +68,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private boolean uiDrainScheduled;
     private boolean uiOverflowReported;
     private LoadTransaction loadTransaction;
+    private CompletableFuture<?> activeConfigUpdate;
     private long generationCounter;
     private long sessionGeneration;
     private volatile AcpSession session;
@@ -833,6 +834,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         synchronized (stateLock) {
             session = created;
             sessionGeneration = generationCounter;
+            activeConfigUpdate = null;
         }
         if (created.durableSessionsAvailable()) {
             saveSessionIdSafely(created.sessionId());
@@ -866,6 +868,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             session = restored;
             sessionGeneration = generationCounter;
             generation = generationCounter;
+            activeConfigUpdate = null;
             replay = load.events();
         }
         sessionApprovedTools.clear();
@@ -1020,12 +1023,17 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         }
     }
 
-    // Session currency is identity: a different instance means the async reply is stale.
+    // Runs asynchronously so mid-turn config changes never block cancel or prompt completion.
     @SuppressWarnings("ReferenceEquality")
     private void setConfigNow(final String id, final String value) {
         final AcpClient active = client.get();
-        final AcpSession current = session;
-        if (active == null || current == null || prompting) return;
+        final AcpSession current;
+        final long expectedGeneration;
+        synchronized (stateLock) {
+            current = session;
+            expectedGeneration = sessionGeneration;
+            if (active == null || current == null || loadTransaction != null || activeConfigUpdate != null) return;
+        }
         ui(() -> view.showConfigUpdating(id));
         final AcpClient.PendingConfigUpdate update;
         try {
@@ -1035,24 +1043,43 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             ui(() -> view.showConfigFailure(id, current.configOptions()));
             return;
         }
-        try {
-            final List<AcpConfigOption> options =
-                    update.result().get(REQUEST_TIMEOUT.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
-            if (client.get() != active || session != current) return;
-            session = current.withConfigOptions(options);
-            ui(() -> view.showConfigOptions(options));
-        } catch (InterruptedException interrupted) {
-            active.abandon(update.request());
-            Thread.currentThread().interrupt();
-            ui(() -> view.showConfigFailure(id, current.configOptions()));
-        } catch (java.util.concurrent.TimeoutException failure) {
-            active.abandon(update.request());
-            context.logger().error("ACP configuration update timed out", failure);
-            ui(() -> view.showConfigFailure(id, current.configOptions()));
-        } catch (java.util.concurrent.ExecutionException failure) {
-            context.logger().error("ACP configuration update failed", unwrap(failure));
-            ui(() -> view.showConfigFailure(id, current.configOptions()));
+        synchronized (stateLock) {
+            if (client.get() != active || session == null || sessionGeneration != expectedGeneration) {
+                active.abandon(update.request());
+                return;
+            }
+            activeConfigUpdate = update.request();
         }
+        update.result()
+                .orTimeout(REQUEST_TIMEOUT.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+                .whenComplete((options, failure) -> submit(() -> {
+                    final AcpSession latest;
+                    synchronized (stateLock) {
+                        if (activeConfigUpdate == update.request()) activeConfigUpdate = null;
+                        latest = session;
+                        if (client.get() != active
+                                || latest == null
+                                || sessionGeneration != expectedGeneration
+                                || !latest.sessionId().equals(current.sessionId())) {
+                            return;
+                        }
+                        if (failure == null) {
+                            session = latest.withConfigOptions(options);
+                        }
+                    }
+                    if (failure == null) {
+                        ui(() -> view.showConfigOptions(options));
+                        return;
+                    }
+                    final Throwable cause = unwrap(failure);
+                    if (cause instanceof java.util.concurrent.TimeoutException) {
+                        active.abandon(update.request());
+                        context.logger().error("ACP configuration update timed out", cause);
+                    } else {
+                        context.logger().error("ACP configuration update failed", cause);
+                    }
+                    ui(() -> view.showConfigFailure(id, latest.configOptions()));
+                }));
     }
 
     @Override
@@ -1152,6 +1179,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             sessionApprovedTools.clear();
             synchronized (stateLock) {
                 session = null;
+                activeConfigUpdate = null;
             }
             mcpConnection = null;
             prompting = false;
@@ -1735,6 +1763,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         synchronized (stateLock) {
             current = session;
             session = null;
+            activeConfigUpdate = null;
         }
         mcpConnection = null;
         prompting = false;
