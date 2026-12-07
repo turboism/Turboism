@@ -1,6 +1,6 @@
 ---
 name: turboism-live2d-modeling
-description: Autonomous, aesthetically accurate Live2D Cubism rigging workflow via Turboism MCP. Covers anatomical 2.5D head/body deformer hierarchies, silhouette S-curve and facial parallax targets, real-time aesthetic reference search, high-efficiency batch MCP tool sequences, and two-tier pose-grid visual QA.
+description: Autonomous, aesthetically accurate Live2D Cubism rigging workflow via Turboism MCP. Covers user-supplied video/model reference intake, anatomical 2.5D head/body deformer hierarchies, silhouette S-curve and facial parallax targets, physics simulation pendulum tuning, Blend Shape additive parameters, high-efficiency batch MCP tool sequences, and two-tier pose-grid visual QA.
 ---
 
 # Turboism Live2D Cubism Basic & Aesthetic Modeling Skill
@@ -82,9 +82,16 @@ An anime head is **not** a uniform sphere; it is a **spherical cranium + tapered
 
 ---
 
-## 4. Real-Time Aesthetic Reference Search Protocol
+## 4. Reference Intake & Aesthetic Reference Search Protocol
 
-Whenever you encounter an unfamiliar art style (e.g., chibi round-face, sharp mature ikemen, semi-realistic thick-paint, complex multi-layer bangs/headgear, `±45°` wide-angle turns) OR when Phase 5 visual QA reveals flat/uncanny perspective, **proactively use your available web/image search tools** before guessing control-point offsets:
+### 4.1 Mandatory User Reference Intake (Full Head / Body / Complete Modeling)
+Whenever the user asks to rig a **complete head**, **complete body**, or **any other full modeling scope**, **ask the user to provide a reference video URL or a designated reference model before authoring keyforms**:
+- Use the supplied video or reference model to align silhouette curves, turn amplitude, facial parallax, expression feel, and secondary physics timing.
+- If the user provides a reference video or model, distill concrete geometric and motion targets from it before planning deformers or keyforms.
+- Only proceed without a user-supplied reference if the user explicitly declines or asks you to choose a default style.
+
+### 4.2 Real-Time Aesthetic Reference Search Fallback
+Whenever no user reference is supplied, when you encounter an unfamiliar art style (e.g., chibi round-face, sharp mature ikemen, semi-realistic thick-paint, complex multi-layer bangs/headgear, `±45°` wide-angle turns), OR when visual QA reveals flat/uncanny perspective, **proactively use your available web/image search tools** before guessing control-point offsets:
 
 1. **Diagnose Style Archetype**: From initial PSD part ratios (`faceWidth / faceHeight`, eye-to-face ratio, nose detail), classify the model's proportions.
 2. **Issue Targeted Search Queries** (use domain-native Chinese/Japanese/English Live2D terminology for highest-quality rigging guides):
@@ -95,12 +102,31 @@ Whenever you encounter an unfamiliar art style (e.g., chibi round-face, sharp ma
 
 ---
 
-## 5. High-Efficiency Turboism MCP Execution Sequence
+## 5. Physics Simulation & Blend Shape Parameters
+
+### 5.1 Physics Simulation for Secondary Motion
+For secondary-motion parameters — including **hair sway** (bangs, side locks, back hair, ahoge), **jelly eyes** (iris/highlight/eyelash micro-bounce), **clothing & accessory sway** (sleeves, ribbons, skirts, collars), and **soft-body / thigh jiggle** — **always add physics simulation** rather than leaving them as uncoupled manual parameters:
+- **Tune pendulum parameters per material and motion requirement** (in Cubism Physics Settings / `.physics3.json`):
+  - **Pendulum node count**: Use `1–2` nodes for short, snappy elements (jelly eyes, short bangs, thigh jiggle, collars); use `2–4+` chained nodes for long flowing parts (long hair, ribbons, skirts) so motion propagates with natural wave lag and follow-through.
+  - **Shaking influence / strength**: Keep jelly eyes and soft-body jiggle subtle and well-damped to avoid noisy jitter; give lightweight hair strands and ribbons higher shaking influence; keep heavier fabrics restrained.
+  - **Pendulum length**: Use shorter pendulum lengths for fast, high-frequency rebounds (jelly eyes, ahoge, thigh jiggle); use longer pendulum lengths for slower, broader arcs (long back hair, skirts, wide sleeves).
+- Map primary rig drivers (`ParamAngleX/Y/Z`, `ParamBodyAngleX/Y/Z`, eye open/smile, breath) as physics inputs and bind the simulated outputs to dedicated secondary-motion parameters.
+
+### 5.2 Blend Shape Parameters for Additive Layering
+Whenever a parameter uses **additive superposition** on top of base rigging — especially **physics parameters** (hair sway, jelly eyes, cloth sway, thigh jiggle) and **show/hide visibility toggles** (expressions, accessories, props, outfit swaps) — **use Blend Shape parameters** instead of ordinary Cartesian parameter bindings (requires Target SDK `5.0+`):
+- Define them with `type: "blend_shape"` via `turboism.parameters.apply`, and author their deformations via `turboism.authoring.blend_shapes.read`, `turboism.authoring.blend_shapes.bind`, and `turboism.authoring.blend_shapes.write` (using `TARGET` or `DELTA` geometry and optional `weightLimits`).
+- Using Blend Shape parameters prevents Cartesian keyform explosion on shared ArtMeshes and Deformers, allowing physics and visibility toggles to layer cleanly over Head XYZ / Body XYZ without corrupting corner interpolation.
+- Reserve ordinary multi-axis parameter bindings (`bindings.initialize_plan` / `initialize`) for tightly coupled primary rigs (`ParamAngleX/Y`, `ParamBodyAngleX/Y`) that require explicit corner sculpting.
+
+---
+
+## 6. High-Efficiency Turboism MCP Execution Sequence
 
 Follow this exact sequence to minimize round-trips and prevent stale-snapshot retries:
 
 ### Phase 1: Import PSD or Bind Active Document
-1. Call `turboism.documents.read({})`.
+1. **Confirm Reference Intake**: If the request covers full head, body, or complete character modeling and no reference video URL or reference model has been provided yet, ask the user for one before proceeding (Section 4.1).
+2. Call `turboism.documents.read({})`.
 2. If no model is open and a PSD import is required:
    - `turboism.files.request_grant({ operationId, mode: "READ", purpose: "Import character PSD", allowedExtensions: ["psd"] })`
    - Poll `turboism.files.grant_status({ operationId })` until `state == "GRANTED"`.
@@ -116,7 +142,7 @@ Follow this exact sequence to minimize round-trips and prevent stale-snapshot re
    - Similarly, size **WarpDeformer conversion divisions (`columns × rows`) and Bezier divisions** to match detail requirements: use `4×4`–`6×6` for standard parts, and `6×6`–`9×9` (or aspect-matched `6×9`) for high-precision facial S-curves, full-body torso/chest turns, and long flowing hair/skirts.
 5. **Target SDK, Glue, Skinning, Repeat/Blend-Shape Parameters & Official Docs**:
    - Strictly obey the model's Target SDK version (Inverted Masks require SDK 4.0+, Multiply/Screen colors require SDK 4.2+, Blend Shapes require SDK 5.0+).
-   - **Repeat & Blend-Shape Parameters**: Use `turboism.parameters.apply` to define normal, repeat (`repeat: true`), or blend-shape (`type: "blend_shape"`) parameters. Ordinary repeat parameters are supported directly in `turboism.authoring.bindings.initialize_plan` / `initialize`; Blend Shape parameters use `turboism.authoring.blend_shapes.read` / `bind` / `write` (with `TARGET` or `DELTA` geometry and optional `weightLimits`).
+   - **Repeat & Blend-Shape Parameters**: Use `turboism.parameters.apply` to define normal, repeat (`repeat: true`), or blend-shape (`type: "blend_shape"`) parameters. Ordinary repeat parameters are supported directly in `turboism.authoring.bindings.initialize_plan` / `initialize`; Blend Shape parameters use `turboism.authoring.blend_shapes.read` / `bind` / `write` (with `TARGET` or `DELTA` geometry and optional `weightLimits`). Prefer Blend Shape parameters for additive physics outputs and show/hide toggles (Section 5.2).
    - **Glue & Skinning**: Use `turboism.glues.*` for stitching adjacent ArtMesh seams, and `turboism.authoring.skinning.inspect` / `apply` for non-interactive Skinning from a RotationDeformer chain onto an ArtMesh.
    - **Cubism 5.x Advanced Capabilities**: Call `turboism.rig.advanced.capabilities` to inspect host version and availability of Auto Facial Motion, Auto Sway Motion, and 3D Rotation Expression.
    - Whenever encountering unfamiliar Cubism concepts (Skinning, Extended Interpolation, Blend Shape weight limits, Auto Facial Motion, Auto Sway Motion, or 3D Rotation Expression), consult the official Live2D Cubism Editor Manual before authoring.
