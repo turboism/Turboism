@@ -100,20 +100,29 @@ if ($JdkParserOnly) {
     $jdk17 = Find-CubismRunnableJdk17
     if ($null -eq $jdk17) { throw "JDK 17 parser regression cannot run: no runnable Java 17 (JAVA_HOME, PATH)" }
     Write-Host "ok: JDK 17 parser regression uses runnable Java 17 at $jdk17"
+    $expectedSoftMax = Get-CubismZgcSoftMaxHeapOption
+    $expectedDefaultOptions = (@('-Djava.locale.providers=CLDR,SPI', '-XX:+UseZGC', '-XX:ZUncommitDelay=15', '-XX:ZCollectionInterval=30') + @(if ($expectedSoftMax) { $expectedSoftMax }) + @('-XX:+DisableAttachMechanism', '-Dturboism.optimization.reinitPairElision=false')) -join ' '
     $regression = Invoke-CubismJdkOptionRegression -Java $jdk17
-    Assert-ManagedLaunch ($regression.Options -eq '-Djava.locale.providers=CLDR,SPI -XX:+UseZGC -XX:ZUncommitDelay=60 -XX:+DisableAttachMechanism') "managed defaults use CLDR/SPI, ZGC, and edge ownership without enabling experimental geometry reuse"
+    Assert-ManagedLaunch ($regression.Options -eq $expectedDefaultOptions) "managed defaults use CLDR/SPI, ZGC tuning, and edge ownership without enabling experimental geometry reuse"
     Assert-ManagedLaunch ($regression.Options -notmatch 'add-exports=') "managed options omit obsolete internal ASM exports"
     Assert-ManagedLaunch ($regression.ExitCode -eq 0) "real Java 17 accepts the managed JVM options (exit $($regression.ExitCode))"
     Assert-ManagedLaunch ($regression.Output -match 'version "17\.') "managed option run proves a real Java 17 JVM executed"
     Assert-ManagedLaunch ($regression.Output -match 'DisableAttachMechanism\s+=\s+true') "an absent edge-index key claims premain attach ownership by default"
-    Assert-ManagedLaunch ($regression.Output -match 'ZUncommitDelay\s+=\s+60\s') "actual default VM applies the one-minute ZGC uncommit delay"
+    Assert-ManagedLaunch ($regression.Output -match 'ZUncommitDelay\s+=\s+15\s') "actual default VM applies the 15-second ZGC uncommit delay"
+    Assert-ManagedLaunch ($regression.Output -match 'ZCollectionInterval\s+=\s+30\.000000\s') "actual default VM applies the 30-second ZGC collection interval"
     $zgcHome = Join-Path ([System.IO.Path]::GetTempPath()) ("turboism-zgc-" + [guid]::NewGuid().ToString("N"))
     try {
         New-Item -ItemType Directory -Path $zgcHome -Force | Out-Null
         $defaultTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
         Assert-ManagedLaunch ($defaultTokens -contains '-XX:+UseZGC') "managed options default to ZGC when launcher.zgc is unset"
-        Assert-ManagedLaunch ($defaultTokens -contains '-XX:ZUncommitDelay=60') "ZGC defaults return uncommitted heap one minute after activity stops"
-        Assert-ManagedLaunch ([array]::IndexOf($defaultTokens, '-XX:ZUncommitDelay=60') -eq ([array]::IndexOf($defaultTokens, '-XX:+UseZGC') + 1)) "the uncommit delay follows -XX:+UseZGC so it reads as its companion flag"
+        Assert-ManagedLaunch ($defaultTokens -contains '-XX:ZUncommitDelay=15') "ZGC defaults return uncommitted heap 15 seconds after activity stops"
+        Assert-ManagedLaunch ([array]::IndexOf($defaultTokens, '-XX:ZUncommitDelay=15') -eq ([array]::IndexOf($defaultTokens, '-XX:+UseZGC') + 1)) "the uncommit delay follows -XX:+UseZGC so it reads as its companion flag"
+        Assert-ManagedLaunch ($defaultTokens -contains '-XX:ZCollectionInterval=30') "ZGC defaults schedule periodic idle collections"
+        Assert-ManagedLaunch ((Get-CubismZgcSoftMaxHeapOption -TotalMemoryBytes (2L * 1024 * 1024 * 1024)) -eq $null) "sub-4GB RAM omits SoftMaxHeapSize safely"
+        Assert-ManagedLaunch ((Get-CubismZgcSoftMaxHeapOption -TotalMemoryBytes (4L * 1024 * 1024 * 1024)) -eq '-XX:SoftMaxHeapSize=768m') "4GB RAM scales SoftMaxHeapSize to 768m"
+        Assert-ManagedLaunch ((Get-CubismZgcSoftMaxHeapOption -TotalMemoryBytes (8L * 1024 * 1024 * 1024)) -eq '-XX:SoftMaxHeapSize=1536m') "8GB RAM scales SoftMaxHeapSize to 1536m"
+        Assert-ManagedLaunch ((Get-CubismZgcSoftMaxHeapOption -TotalMemoryBytes (16L * 1024 * 1024 * 1024)) -eq '-XX:SoftMaxHeapSize=3072m') "16GB RAM scales SoftMaxHeapSize to 3072m"
+        Assert-ManagedLaunch ((Get-CubismZgcSoftMaxHeapOption -TotalMemoryBytes (32L * 1024 * 1024 * 1024)) -eq '-XX:SoftMaxHeapSize=4096m') "32GB RAM caps SoftMaxHeapSize at 4096m while MaxHeapSize remains uncapped"
         Assert-ManagedLaunch ($defaultTokens -contains '-XX:+DisableAttachMechanism') "missing config enables edge-index ownership protocol on restart"
         foreach ($edgeValue in @($true, $false)) {
             $edgeJson = if ($edgeValue) { 'true' } else { 'false' }
@@ -141,7 +150,9 @@ if ($JdkParserOnly) {
         Assert-ManagedLaunch ($zgcTokens -contains '-XX:+UseZGC') "managed options append -XX:+UseZGC when launcher.zgc is true"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"zgc":false}}')
         Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -notcontains '-XX:+UseZGC') "managed options omit ZGC when launcher.zgc is false"
-        Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -notcontains '-XX:ZUncommitDelay=60') "the ZGC-only uncommit delay is never emitted without ZGC"
+        Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -notcontains '-XX:ZUncommitDelay=15') "the ZGC-only uncommit delay is never emitted without ZGC"
+        Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -notcontains '-XX:ZCollectionInterval=30') "the ZGC-only collection interval is never emitted without ZGC"
+        Assert-ManagedLaunch (@((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) | Where-Object { $_ -like '-XX:SoftMaxHeapSize=*' }).Count -eq 0) "ZGC SoftMaxHeapSize is never emitted without ZGC"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"zgc":"yes"}}')
         $zgcInvalid = $false
         try { Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome } catch { $zgcInvalid = $true }
@@ -250,7 +261,7 @@ if ($JdkParserOnly) {
         Assert-ManagedLaunch (@((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) | Where-Object { $_ -match '(?i)^-Xmx|SoftRefLRUPolicy' }).Count -eq 0) "explicit system profile still emits no heap option so the official BAT sizing stands"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"memoryProfile":"balanced4g"}}')
         $balancedTokens = @(Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome)
-        Assert-ManagedLaunch (($balancedTokens -contains '-Xmx4g') -and ($balancedTokens -notcontains '-XX:SoftRefLRUPolicyMSPerMB=100')) "balanced4g emits -Xmx4g without soft-reference tuning"
+        Assert-ManagedLaunch (($balancedTokens -contains '-Xmx4g') -and ($balancedTokens -notcontains '-XX:SoftRefLRUPolicyMSPerMB=100') -and (@($balancedTokens | Where-Object { $_ -like '-XX:SoftMaxHeapSize=*' }).Count -eq 0)) "balanced4g emits -Xmx4g without soft-reference tuning or SoftMaxHeapSize"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"memoryProfile":"balanced4gFastSoft","zgc":true}}')
         $fastSoftTokens = @(Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome)
         Assert-ManagedLaunch (($fastSoftTokens -contains '-Xmx4g') -and ($fastSoftTokens -contains '-XX:SoftRefLRUPolicyMSPerMB=100') -and ($fastSoftTokens -contains '-XX:+UseZGC')) "balanced4gFastSoft composes with ZGC and adds soft-reference tuning"
@@ -880,13 +891,16 @@ public static class SyntheticCubismProbe {
     }
     else {
         Write-Host "ok: JDK 17 parser regression uses runnable Java 17 at $jdk17"
+        $expectedSoftMax = Get-CubismZgcSoftMaxHeapOption
+        $expectedDefaultOptions = (@('-Djava.locale.providers=CLDR,SPI', '-XX:+UseZGC', '-XX:ZUncommitDelay=15', '-XX:ZCollectionInterval=30') + @(if ($expectedSoftMax) { $expectedSoftMax }) + @('-XX:+DisableAttachMechanism', '-Dturboism.optimization.reinitPairElision=false')) -join ' '
         $regression = Invoke-CubismJdkOptionRegression -Java $jdk17
-        Assert-ManagedLaunch ($regression.Options -eq '-Djava.locale.providers=CLDR,SPI -XX:+UseZGC -XX:ZUncommitDelay=60 -XX:+DisableAttachMechanism -Dturboism.optimization.reinitPairElision=false') "managed defaults use CLDR/SPI, ZGC, and edge ownership without enabling experimental geometry reuse"
+        Assert-ManagedLaunch ($regression.Options -eq $expectedDefaultOptions) "managed defaults use CLDR/SPI, ZGC tuning, and edge ownership without enabling experimental geometry reuse"
         Assert-ManagedLaunch ($regression.Options -notmatch 'add-exports=') "managed options omit obsolete internal ASM exports"
         Assert-ManagedLaunch ($regression.ExitCode -eq 0) "real Java 17 accepts the managed JVM options (exit $($regression.ExitCode))"
         Assert-ManagedLaunch ($regression.Output -match 'version "17\.') "managed option run proves a real Java 17 JVM executed"
         Assert-ManagedLaunch ($regression.Output -match 'DisableAttachMechanism\s+=\s+true') "an absent edge-index key claims premain attach ownership by default"
-        Assert-ManagedLaunch ($regression.Output -match 'ZUncommitDelay\s+=\s+60\s') "actual default VM applies the one-minute ZGC uncommit delay"
+        Assert-ManagedLaunch ($regression.Output -match 'ZUncommitDelay\s+=\s+15\s') "actual default VM applies the 15-second ZGC uncommit delay"
+        Assert-ManagedLaunch ($regression.Output -match 'ZCollectionInterval\s+=\s+30\.000000\s') "actual default VM applies the 30-second ZGC collection interval"
     }
     $env:JDK_JAVA_OPTIONS = '-Xmx192m -javaagent:old-turboism-agent.jar -Dturboism.home=old-home -Dturboism.graal.enabled=true -Dturboism.graal.java=old-java -Dturboism.graal.classpath=old-classpath --add-exports=java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED --add-exports=java.base/jdk.internal.org.objectweb.asm.commons=ALL-UNNAMED --add-exports=java.base.jdk.internal.org.objectweb.asm=ALL-UNNAMED --add-exports=java.base.jdk.internal.org.objectweb.asm.commons=ALL-UNNAMED'
     $env:JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Xmx192m -javaagent:old-turboism-agent.jar -Dturboism.home=old-home -Dturboism.graal.enabled=true -Dturboism.graal.java=old-java -Dturboism.graal.classpath=old-classpath --add-exports=java.base.jdk.internal.org.objectweb.asm=ALL-UNNAMED --add-exports=java.base/jdk.internal.org.objectweb.asm.commons=ALL-UNNAMED'

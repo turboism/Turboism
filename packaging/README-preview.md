@@ -90,11 +90,13 @@ official Cubism BAT, passes process-scoped Turboism JVM options, and restores
 the caller's environment after the BAT exits.
 
 The performance setting `launcher.zgc` defaults on and makes the managed
-launcher pass `-XX:+UseZGC` together with `-XX:ZUncommitDelay=60`. ZGC holds
-freed heap committed for 300 s by default; the shorter delay returns it to the
-OS about a minute after editing stops, so an idle editor stops reporting the
-post-edit resident set. The two options are emitted as a pair and never for a
-non-ZGC launch.
+launcher pass `-XX:+UseZGC` together with `-XX:ZUncommitDelay=15`,
+`-XX:ZCollectionInterval=30`, and (under the default `system` memory profile) a
+physical-RAM-derived `-XX:SoftMaxHeapSize` (20% of RAM, clamped to 512m–4096m).
+`MaxHeapSize` remains uncapped (`-XX:MaxRAMPercentage=100`), so large models can
+exceed the soft target without OOM while allocation bursts such as physics baking
+avoid runaway heap commitment and return freed pages promptly. These options are
+emitted only when ZGC is enabled.
 
 The performance setting `meshTriangulationEdgeIndex` defaults on, like the other
 verified asset-load optimizations. Managed launches with that setting unset or

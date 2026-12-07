@@ -1,4 +1,4 @@
-# Synthetic launch-lease regression gate.
+﻿# Synthetic launch-lease regression gate.
 #
 # Part 1 exercises the production helper/token functions through a mock argument-echo executable.
 # Part 2 runs the REAL launcher (launch-cubism-turboism.ps1) end to end against an isolated
@@ -542,6 +542,7 @@ public static class SyntheticLeaseHost {
                 Assert-Lease $chainTokenMatch.Success ("the two-stage chain carried a launch token (" + $chainRunner.Name + ")")
                 $chainToken = $chainTokenMatch.Groups[1].Value
                 $record = Get-LeaseArgvRecord -Path $argvEvidence -Containing 'com.live2d.cubism.CECubismEditorApp'
+                $expectedSoftMax = Get-CubismZgcSoftMaxHeapOption
                 $expectedArgv = @(
                     '-showversion',
                     "-Duser.dir=$chainRoot",
@@ -550,7 +551,9 @@ public static class SyntheticLeaseHost {
                     '-Dturboism.graal.enabled=false',
                     '-Djava.locale.providers=CLDR,SPI',
                     '-XX:+UseZGC',
-                    '-XX:ZUncommitDelay=60',
+                    '-XX:ZUncommitDelay=15',
+                    '-XX:ZCollectionInterval=30'
+                ) + @(if ($expectedSoftMax) { $expectedSoftMax }) + @(
                     # The saved edge-index setting defaults to on, so premain ownership
                     # is claimed by default; #278 dropped this token by accident.
                     '-XX:+DisableAttachMechanism',
