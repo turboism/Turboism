@@ -579,19 +579,35 @@ def check_config_migration_contract():
           and '${STAGING_DIR}/configure_turboism.ps1' in section
           and '${STAGING_DIR}/cubism-launch-common.ps1' in section)
     check("CM3 installer selection is explicit and complete",
-          "Call SetBundledPluginIds" in section
+          "Call WriteBundledPluginIdsFile" in section
+          and "Call WriteUncheckedPluginIdsFile" in section
           and "-ApplyInstallerSelection" in section
           and '-Variant "thin"' not in section
           and '-Variant "full"' in section
-          and '-BundledPluginIds "$bundledPluginIds"' in section
-          and "Function SetBundledPluginIds" in generated)
-    exported = re.search(
-        r'Function SetBundledPluginIds\s+StrCpy \$bundledPluginIds "([^"]+)"',
+          and '-BundledPluginIdsFile "$PLUGINSDIR\\Turboism-config\\bundled-plugins.txt"' in section
+          and '-DisabledPluginIdsFile "$PLUGINSDIR\\Turboism-config\\disabled-plugins.txt"' in section
+          and "Function WriteBundledPluginIdsFile" in generated
+          and "Function WriteUncheckedPluginIdsFile" in generated
+          and "function Read-InstallerPluginIdListFile" in configure)
+    bundled_fn = re.search(
+        r'Function WriteBundledPluginIdsFile\b(.*?)FunctionEnd',
         generated,
+        re.DOTALL,
     )
+    exported_ids = re.findall(
+        r'FileWrite \$0 "([^"]+)\$\\r\$\\n"',
+        bundled_fn.group(1),
+    ) if bundled_fn else []
     check("CM3b bundled selection inventory matches release plugin manifest",
-          exported is not None
-          and len(exported.group(1).split(";")) == len(REAL_MODULES))
+          bundled_fn is not None
+          and len(exported_ids) == len(REAL_MODULES))
+    nsis_command_lines = [
+        line for source in (text, generated) for line in source.splitlines()
+        if any(token in line for token in ("StrCpy ", "nsExec::", "FileWrite "))
+    ]
+    check("CM3c NSIS config/command lines stay safely below NSIS_MAX_STRLEN (1024)",
+          bool(nsis_command_lines)
+          and all(len(line) <= 512 for line in nsis_command_lines))
     check("CM4 config failure aborts before payload mutation",
           "ConfigMigrationError" in section and "Abort" in section
           and "-RetirePlugins" not in section)

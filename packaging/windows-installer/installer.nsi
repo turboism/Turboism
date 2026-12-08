@@ -12,7 +12,7 @@
 ;
 ; Access plugin Sections through compile-time ${SEC_<id>} constants regardless of declaration order.
 ; The generated file defines a hidden payload Section (all plugin JARs for Full installs)
-; and the SetPluginSectionsSelected / CollectUncheckedPluginIds helpers.
+; and the SetPluginSectionsSelected / WriteUncheckedPluginIdsFile helpers.
 
 Unicode true
 
@@ -478,8 +478,6 @@ Var integrateCubismBat
 Var StartMenuCheckbox
 Var DesktopShortcutCheckbox
 Var IntegrateBatCheckbox
-Var bundledPluginIds     ; All plugin ids in this release package, ';' separated
-Var uncheckedPluginIds   ; plugin ids unchecked on the selection page, ';' separated (Full)
 Var pos
 Var ch
 Var len
@@ -1284,11 +1282,9 @@ Section "-WriteConfig" SecConfig
   File "/oname=configure_turboism.ps1" "${STAGING_DIR}/configure_turboism.ps1"
   File "/oname=cubism-launch-common.ps1" "${STAGING_DIR}/cubism-launch-common.ps1"
   File "/oname=retired-plugins.txt" "${STAGING_DIR}/retired-plugins.txt"
-  StrCpy $bundledPluginIds ""
-  Call SetBundledPluginIds
-  StrCpy $uncheckedPluginIds ""
-  Call CollectUncheckedPluginIds
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\Turboism-config\configure_turboism.ps1" -Home "$INSTDIR" -ApplyInstallerSelection -Variant "full" -BundledPluginIds "$bundledPluginIds" -DisabledPluginIds "$uncheckedPluginIds"'
+  Call WriteBundledPluginIdsFile
+  Call WriteUncheckedPluginIdsFile
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\Turboism-config\configure_turboism.ps1" -Home "$INSTDIR" -ApplyInstallerSelection -Variant "full" -BundledPluginIdsFile "$PLUGINSDIR\Turboism-config\bundled-plugins.txt" -DisabledPluginIdsFile "$PLUGINSDIR\Turboism-config\disabled-plugins.txt"'
   Pop $0
   RMDir /r "$PLUGINSDIR\Turboism-config"
   ${If} $0 != 0
