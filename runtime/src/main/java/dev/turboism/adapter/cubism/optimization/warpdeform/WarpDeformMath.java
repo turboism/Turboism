@@ -9,7 +9,8 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
  */
 public final class WarpDeformMath {
 
-    private static final double EPSILON = 1.0e-5;
+    private static final float GRID_EPS_F = 1.0e-6f;
+    private static final double UV_TOL_D = GRID_EPS_F;
     private static final float ZERO_F = 0.0f;
     private static final float ONE_F = 1.0f;
     private static final float TWO_F = 2.0f;
@@ -337,30 +338,30 @@ public final class WarpDeformMath {
                 final float x3 = points[i11];
                 final float y3 = points[i11 + 1];
 
-                // Fast AABB rejection before solving bilinear inverse.
+                // Match grid.d.a AABB rejection with 1e-6f padding before solving bilinear inverse.
                 float minX = x0;
                 if (x1 < minX) minX = x1;
                 if (x2 < minX) minX = x2;
                 if (x3 < minX) minX = x3;
-                if (x < minX) continue;
+                if (x < minX - GRID_EPS_F) continue;
 
                 float maxX = x0;
                 if (x1 > maxX) maxX = x1;
                 if (x2 > maxX) maxX = x2;
                 if (x3 > maxX) maxX = x3;
-                if (x > maxX) continue;
+                if (x > maxX + GRID_EPS_F) continue;
 
                 float minY = y0;
                 if (y1 < minY) minY = y1;
                 if (y2 < minY) minY = y2;
                 if (y3 < minY) minY = y3;
-                if (y < minY) continue;
+                if (y < minY - GRID_EPS_F) continue;
 
                 float maxY = y0;
                 if (y1 > maxY) maxY = y1;
                 if (y2 > maxY) maxY = y2;
                 if (y3 > maxY) maxY = y3;
-                if (y > maxY) continue;
+                if (y > maxY + GRID_EPS_F) continue;
 
                 if (!solveBilinearQuad(x0, y0, x1, y1, x2, y2, x3, y3, x, y, out)) {
                     continue;
@@ -418,8 +419,8 @@ public final class WarpDeformMath {
             final double px,
             final double py,
             final float[] out) {
-        final double lo = -EPSILON;
-        final double hi = ONE_D + EPSILON;
+        final double lo = -UV_TOL_D;
+        final double hi = ONE_D + UV_TOL_D;
 
         final double eX = x0 - px;
         final double eY = y0 - py;
@@ -515,10 +516,10 @@ public final class WarpDeformMath {
         final double p = bCoef / aCoef;
         final double q = cCoef / aCoef;
         final double disc = p * p - FOUR_D * q;
-        if (disc < -EPSILON) {
+        if (disc < ZERO_D) {
             return false;
         }
-        if (disc <= EPSILON) {
+        if (!(-disc < ZERO_D)) {
             final double v = -p / TWO_D;
             return tryCandidateV(v, lo, hi, bX, dX, bY, dY, eX, cX, eY, cY, out);
         }
@@ -621,7 +622,7 @@ public final class WarpDeformMath {
     }
 
     private static boolean isZero(final double value) {
-        return !(value < -EPSILON) && !(-value < -EPSILON);
+        return !(value < ZERO_D) && !(-value < ZERO_D);
     }
 
     private static boolean inRange(final double value, final double lo, final double hi) {
