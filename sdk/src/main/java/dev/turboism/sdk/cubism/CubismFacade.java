@@ -15,6 +15,11 @@ public interface CubismFacade {
         return dev.turboism.sdk.cubism.skinning.SkinningService.unavailable();
     }
 
+    /** Returns the optional native Model Template service. */
+    default dev.turboism.sdk.cubism.template.ModelTemplateService templates() {
+        return dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
+    }
+
     /** Returns the host runtime identity and version snapshot. */
     CubismRuntimeSnapshot runtime();
 
