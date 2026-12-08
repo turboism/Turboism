@@ -974,6 +974,11 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
+        public void replacePhysicsSettings(final dev.turboism.sdk.cubism.model.PhysicsSettings.DocumentSpec document) {
+            documentReadAccess.replacePhysicsSettings(identity, source, model, document);
+        }
+
+        @Override
         public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
             return documentReadAccess.autoYure(identity, source, model);
         }

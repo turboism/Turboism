@@ -88,7 +88,7 @@ final class McpDocumentFileDomain {
                 execution,
                 args -> rawOpen(args, PSD_EXTENSIONS));
         importPsd = importPsd.withPublicHandler(args -> save(args, EditorFileCommand.OPEN, PSD_EXTENSIONS));
-        return McpToolCatalog.of(List.of(save, open, importPsd, result));
+        return McpToolCatalog.of(List.of(save, open, importPsd));
     }
 
     private Map<String, Object> rawSave(Map<String, Object> args) {

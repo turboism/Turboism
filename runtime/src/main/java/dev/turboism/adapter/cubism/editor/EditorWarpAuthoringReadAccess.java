@@ -45,11 +45,6 @@ final class EditorWarpAuthoringReadAccess {
                 || count > WarpAuthoringSnapshot.MAX_CONTROL_SAMPLES
                 || nativeForms.size() > WarpAuthoringSnapshot.MAX_CONTROL_SAMPLES / count)
             throw new IllegalArgumentException("Warp stored control sample budget exceeded");
-        Object morph = resolver.invoke("cubism.editor-model.parameter-controllable.morph-target-set", source);
-        if (morph != null
-                && !list(resolver.invoke("cubism.editor-model.morph-target-set.morph-targets", morph))
-                        .isEmpty())
-            throw new UnsupportedOperationException("morph-enabled Warp stored authoring is unavailable");
         Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
         var axes = new ArrayList<Axis>();
         var byBinding = new IdentityHashMap<Object, Axis>();
@@ -76,10 +71,13 @@ final class EditorWarpAuthoringReadAccess {
         var cells = new ArrayList<Cell>();
         for (Object form : nativeForms) {
             Object guid = resolver.invoke("cubism.editor-history.semantic.form.guid", form);
+            // Exclude morph-only forms that have no ordinary keyform-grid membership.
+            List<?> gridRows =
+                    list(resolver.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, guid));
+            if (gridRows.isEmpty()) continue;
             String value = text(resolver.invoke("cubism.editor-model.form-guid.value", guid));
             forms.add(new Form(value, points(resolver.invoke("cubism.editor-model.warp-form.positions", form), count)));
-            for (Object row :
-                    list(resolver.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, guid))) {
+            for (Object row : gridRows) {
                 Object access = resolver.invoke("cubism.editor-history.semantic.keyform-on-grid.access-key", row);
                 var coordinates = new ArrayList<Coordinate>();
                 for (Object coordinate : list(

@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.6,)"
+turboismApi: "[0.70.7,)"
 requiresCubism: true
 interface: swing
 ---
@@ -35,7 +35,7 @@ interface: swing
 
 ## 요구 사항 및 호환성
 
-- **SDK API 範囲:** `[0.70.6,)`。
+- **SDK API 範囲:** `[0.70.7,)`。
 - **Cubism:** Turboism は現在、レビュー済みの正確な Editor アーティファクト `5.0.00` から `5.3.04` を受け入れます。ホスト向けリソースは、その公開 SDK 機能を利用できないとき、クローズドに失敗します。空の成功結果を捏造することはありません。
 - **トランスポート:** プロトコル `2025-11-25` を使用する MCP Streamable HTTP。サポート対象の以前のプロトコルバージョンについては互換性ネゴシエーションを行います。
 - **インターフェースモード:** `swing`。ローカル MCP 接続情報ウィンドウを提供します。
@@ -45,6 +45,7 @@ interface: swing
 **Cubism Editor 버전 지원(자동 생성):** 검토된 모든 버전(5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05, 정확한 버전 21개).
 전체 기능(검토된 버전): 5.3.00–5.3.05.
 - 파트 클리핑 마스크 ID 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- 파트 불투명도 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 외부 편집 세션 API(edit()) 제외 5.0.00–5.1.01（[Cubism 5.1.00에 External application integration (WebSocket API) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP Editor 명령 실행 제외 5.0.00–5.0.06
 - MCP Editor 명령 목록 제외 5.0.00–5.0.06
@@ -290,7 +291,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.1
 
-- 플러그인이 실제로 사용하는 SDK 멤버에 맞춰 최소 Turboism API를 [0.70.6,)으로 올렸습니다.
+- 플러그인이 실제로 사용하는 SDK 멤버에 맞춰 최소 Turboism API를 [0.70.7,)으로 올렸습니다.
 
 ### 0.1.0
 

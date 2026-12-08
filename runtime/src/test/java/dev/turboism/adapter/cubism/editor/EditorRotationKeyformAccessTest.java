@@ -159,8 +159,16 @@ class EditorRotationKeyformAccessTest {
             assertThrows(UnsupportedOperationException.class, f::read);
         }
         var morph = new Fixture();
-        morph.source.base.targets.targets.add(new Target(new Guid("f8"), null));
-        assertThrows(UnsupportedOperationException.class, morph::read);
+        var morphForm = new RotationForm("m1", 45.0F);
+        morph.source.forms.add(morphForm);
+        morph.source.base.targets.targets.add(new Target(new Guid("m1"), 1.0F));
+        var morphBefore = morph.read();
+        assertEquals(9, morphBefore.forms().size());
+        assertTrue(
+                morphBefore.forms().stream().noneMatch(form -> form.formGuid().equals("m1")));
+        morph.write(morphBefore, List.of(edit(1, 1, "f8")));
+        assertEquals(POINTS, morph.read().forms().get(8).value());
+        assertEquals(45.0F, morphForm.angle);
     }
 
     @Test

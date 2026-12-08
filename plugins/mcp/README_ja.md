@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.6,)"
+turboismApi: "[0.70.7,)"
 requiresCubism: true
 interface: swing
 ---
@@ -36,7 +36,7 @@ interface: swing
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.70.6,)`。
+- **SDK API 範囲:** `[0.70.7,)`。
 - **Cubism:** Turboism は現在、レビュー済みの正確な Editor アーティファクト `5.0.00` から `5.3.04` を受け入れます。ホスト向けリソースは、その公開 SDK 機能を利用できないとき、クローズドに失敗します。空の成功結果を捏造することはありません。
 - **トランスポート:** プロトコル `2025-11-25` を使用する MCP Streamable HTTP。サポート対象の以前のプロトコルバージョンについては互換性ネゴシエーションを行います。
 - **インターフェースモード:** `swing`。ローカル MCP 接続情報ウィンドウを提供します。
@@ -46,6 +46,7 @@ interface: swing
 **Cubism Editor バージョン対応（自動生成）：** 全審査済みバージョン（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05、21 個の正確なバージョン）.
 全機能（審査済みバージョン）：5.3.00–5.3.05。
 - パーツクリッピングマスク ID のみ 5.3.00–5.3.05（[Cubism 5.3.00 でPart offscreen drawing (part opacity and clipping masks)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- パーツ不透明度書き込み のみ 5.3.00–5.3.05（[Cubism 5.3.00 でPart offscreen drawing (part opacity and clipping masks)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 外部編集セッション API（edit()） 対象外 5.0.00–5.1.01（[Cubism 5.1.00 でExternal application integration (WebSocket API)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP Editor コマンド実行 対象外 5.0.00–5.0.06
 - MCP Editor コマンド一覧 対象外 5.0.00–5.0.06
@@ -351,7 +352,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.1
 
-- 実際に使用する SDK メンバーに合わせて、必要な Turboism API の下限を [0.70.6,) に引き上げました。
+- 実際に使用する SDK メンバーに合わせて、必要な Turboism API の下限を [0.70.7,) に引き上げました。
 
 ### 0.1.0
 

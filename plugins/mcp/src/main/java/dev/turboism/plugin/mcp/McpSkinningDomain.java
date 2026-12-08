@@ -160,7 +160,18 @@ final class McpSkinningDomain {
                                 entry(MESH_IDS, array(stringSchema())),
                                 entry(CHAINS, array(array(stringSchema()))),
                                 entry(GLUE_IDS, array(stringSchema())),
-                                entry(CREATED, array(stringSchema()))))));
+                                entry(CREATED, array(stringSchema()))))),
+                entry(
+                        "annotations",
+                        Map.of(
+                                "readOnlyHint",
+                                !write,
+                                "destructiveHint",
+                                false,
+                                "idempotentHint",
+                                !write,
+                                "openWorldHint",
+                                false)));
     }
 
     private static Map<String, Object> failure(final String code, final String message) {

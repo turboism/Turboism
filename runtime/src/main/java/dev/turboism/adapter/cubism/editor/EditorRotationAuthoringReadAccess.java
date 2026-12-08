@@ -37,11 +37,6 @@ final class EditorRotationAuthoringReadAccess {
         List<?> nativeForms = list(resolver.invoke("cubism.editor-model.rotation-source.keyforms", source));
         if (nativeForms.size() > RotationAuthoringSnapshot.MAX_FORMS)
             throw new IllegalArgumentException("Rotation stored form budget exceeded");
-        Object morph = resolver.invoke("cubism.editor-model.parameter-controllable.morph-target-set", source);
-        if (morph != null
-                && !list(resolver.invoke("cubism.editor-model.morph-target-set.morph-targets", morph))
-                        .isEmpty())
-            throw new UnsupportedOperationException("morph-enabled Rotation stored authoring is unavailable");
         Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
         var axes = new ArrayList<Axis>();
         var byBinding = new IdentityHashMap<Object, Axis>();
@@ -69,10 +64,13 @@ final class EditorRotationAuthoringReadAccess {
         var cells = new ArrayList<Cell>();
         for (Object form : nativeForms) {
             Object guid = resolver.invoke("cubism.editor-history.semantic.form.guid", form);
+            // Exclude morph-only forms that have no ordinary keyform-grid membership.
+            List<?> gridRows =
+                    list(resolver.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, guid));
+            if (gridRows.isEmpty()) continue;
             String value = text(resolver.invoke("cubism.editor-model.form-guid.value", guid));
             forms.add(new Form(value, value(form)));
-            for (Object row :
-                    list(resolver.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, guid))) {
+            for (Object row : gridRows) {
                 Object access = resolver.invoke("cubism.editor-history.semantic.keyform-on-grid.access-key", row);
                 var coordinates = new ArrayList<Coordinate>();
                 for (Object coordinate : list(

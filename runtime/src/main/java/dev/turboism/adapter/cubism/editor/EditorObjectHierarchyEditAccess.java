@@ -546,15 +546,6 @@ final class EditorObjectHierarchyEditAccess {
         final String name = requireName(requestedName);
         requireEditAuthorized();
         currentGuard.requireCurrent(identity, model);
-        final Object attachmentParent;
-        if (parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver)) {
-            attachmentParent = resolver.invoke("cubism.editor-model.model-source.root-part", modelSource);
-            if (!resolver.isInstance("cubism.editor-model.part-source.class", attachmentParent)) {
-                throw unavailable("Editor root Part is unavailable.");
-            }
-        } else {
-            attachmentParent = parentSource;
-        }
         final Object created = resolver.construct("cubism.editor-model.warp-source.create", modelSource);
         if (!resolver.isInstance("cubism.editor-model.warp-source.class", created)) {
             throw unavailable("Editor Warp Deformer source construction is invalid.");
@@ -563,11 +554,27 @@ final class EditorObjectHierarchyEditAccess {
         setObjectId(created, "Deformer", id);
         resolver.invoke("cubism.editor-model.parameter-controllable-source.set-local-name", created, name);
         initializeWarp(created, modelSource, grid);
-        final Object targetDeformerGuid = targetDeformerSource != null
-                ? resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", targetDeformerSource)
+        final Object effectiveTargetDeformer =
+                targetDeformerSource != null ? targetDeformerSource : (parentIsDeformer ? parentSource : null);
+        final Object targetDeformerGuid = effectiveTargetDeformer != null
+                ? resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", effectiveTargetDeformer)
                 : null;
         final boolean nativeReparent = targetDeformerGuid != null
                 && NativeDeformerReparentBridge.isAvailable(model, created, targetDeformerGuid);
+        final Object attachmentParent;
+        if (nativeReparent && parentIsDeformer) {
+            attachmentParent = resolver.invoke("cubism.editor-model.model-source.root-part", modelSource);
+            if (!resolver.isInstance("cubism.editor-model.part-source.class", attachmentParent)) {
+                throw unavailable("Editor root Part is unavailable.");
+            }
+        } else if (parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver)) {
+            attachmentParent = resolver.invoke("cubism.editor-model.model-source.root-part", modelSource);
+            if (!resolver.isInstance("cubism.editor-model.part-source.class", attachmentParent)) {
+                throw unavailable("Editor root Part is unavailable.");
+            }
+        } else {
+            attachmentParent = parentSource;
+        }
         if (targetDeformerSource != null && !nativeReparent) {
             resolver.invoke(
                     "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid",

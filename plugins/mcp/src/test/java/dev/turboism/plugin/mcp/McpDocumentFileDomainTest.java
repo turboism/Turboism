@@ -25,7 +25,6 @@ class McpDocumentFileDomainTest {
         assertEquals(1, f.handle.closes);
         assertEquals("CONSUMED", f.grants.status("grant0").get("state"));
         assertEquals(output, f.save(args));
-        assertEquals(output, f.result("save"));
         assertEquals(1, f.saves);
         assertEquals(
                 "NOT_APPLIED",
@@ -176,14 +175,9 @@ class McpDocumentFileDomainTest {
     void runningResultsRemainDirectAndStateInputsAreImmutable() {
         var f = new Fixture();
         var args = f.request("running", f.grant(UserFileMode.WRITE));
-        f.onNative = () -> {
-            assertEquals("RUNNING", f.result("running").get("outcome"));
-            assertEquals("RUNNING", f.save(args).get("outcome"));
-        };
+        f.onNative = () -> assertEquals("RUNNING", f.save(args).get("outcome"));
         assertEquals("EXECUTED", f.save(args).get("outcome"));
         assertEquals(1, f.saves);
-        f.session = "foreign";
-        assertEquals("OUTCOME_UNKNOWN", f.result("running").get("error"));
     }
 
     @Test
@@ -200,10 +194,7 @@ class McpDocumentFileDomainTest {
     void queuedQueryIsDirectAndAdmittedStateDoesNotAliasCallerMap() {
         var f = new Fixture();
         var args = f.request("queued-read", f.grant(UserFileMode.WRITE));
-        f.beforeUi = () -> {
-            assertEquals("QUEUED", f.result("queued-read").get("outcome"));
-            ((Map<String, Object>) args.get("expectedState")).put("documentId", "mutated-client-map");
-        };
+        f.beforeUi = () -> ((Map<String, Object>) args.get("expectedState")).put("documentId", "mutated-client-map");
         assertEquals("EXECUTED", f.save(args).get("outcome"));
         assertEquals(1, f.saves);
     }
@@ -243,7 +234,6 @@ class McpDocumentFileDomainTest {
             assertEquals(1, f.handle.closes);
             f.inventory.noReads = true;
             assertEquals(out, f.call(McpDocumentFileDomain.OPEN, args));
-            assertEquals(out, f.result("open"));
             assertEquals(1, f.saves);
             assertEquals(
                     "OPERATION_ID_CONFLICT", f.save(f.request("open", "unused")).get("error"));

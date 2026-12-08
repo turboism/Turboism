@@ -34,7 +34,9 @@ final class McpAuthoringSnapshotStoreTest {
         assertThrows(NoSuchElementException.class, () -> store.get(first.snapshotId(), "a"));
         var large = put(store, "a", McpAuthoringSnapshotStore.MAX_ENTRY_BYTES);
         String oldId = large.snapshotId();
-        for (int i = 0; i < 4; i++) put(store, "a", McpAuthoringSnapshotStore.MAX_ENTRY_BYTES);
+        int entriesForByteBudget =
+                McpAuthoringSnapshotStore.MAX_TOTAL_BYTES / McpAuthoringSnapshotStore.MAX_ENTRY_BYTES;
+        for (int i = 0; i < entriesForByteBudget; i++) put(store, "a", McpAuthoringSnapshotStore.MAX_ENTRY_BYTES);
         assertThrows(NoSuchElementException.class, () -> store.get(oldId, "a"));
         var last = put(store, "a", 10);
         store.invalidate(last.snapshotId());

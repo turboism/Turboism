@@ -9,9 +9,38 @@ const supportedProtocols = new Set([preferredProtocol, '2025-06-18', '2025-03-26
 // host-side operation, so it needs the same budget the Turboism server and stdio
 // bridge allow; a shorter deadline aborts work the server is still completing.
 const HANDSHAKE_TIMEOUT_MS = 15000;
-const TOOL_CALL_TIMEOUT_MS = 120000;
+const TOOL_CALL_TIMEOUT_MS = 300000;
 const CANCEL_TIMEOUT_MS = 2000;
+const MAX_HTTP_RETRIES = 4;
+const BASE_RETRY_DELAY_MS = 250;
+const MAX_RETRY_DELAY_MS = 5000;
+const RETRYABLE_HTTP_STATUS = new Set([429, 503]);
 const REQUEST_TIMEOUT_METHODS = new Set(['initialize', 'tools/list', 'resources/list', 'resources/templates/list']);
+
+function formatRpcError(err) {
+  const message = err?.message || 'MCP request failed';
+  if (err?.data === undefined || err?.data === null) return message;
+  const detail = typeof err.data === 'string' ? err.data : JSON.stringify(err.data);
+  return detail ? `${message}: ${detail}` : message;
+}
+
+function retryDelayMs(response, attempt) {
+  const header = response.headers.get('Retry-After');
+  const parsedSeconds = header ? Number.parseFloat(header) : Number.NaN;
+  if (Number.isFinite(parsedSeconds) && parsedSeconds > 0) {
+    return Math.min(MAX_RETRY_DELAY_MS, Math.ceil(parsedSeconds * 1000));
+  }
+  return Math.min(MAX_RETRY_DELAY_MS, BASE_RETRY_DELAY_MS * (2 ** attempt));
+}
+
+function sleepAbortable(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new Error('MCP request cancelled')); return; }
+    const onAbort = () => { clearTimeout(timer); reject(new Error('MCP request cancelled')); };
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 function timeoutFor(method) {
   return REQUEST_TIMEOUT_METHODS.has(method) ? HANDSHAKE_TIMEOUT_MS : TOOL_CALL_TIMEOUT_MS;
@@ -138,6 +167,7 @@ function markSchema(schema) {
   if (!schema || typeof schema !== 'object') return;
   const kinds = { object: 'Object', array: 'Array', string: 'String', number: 'Number', integer: 'Integer', boolean: 'Boolean', null: 'Null' };
   if (schema.anyOf) { schema[Symbol.for('TypeBox.Kind')] = 'Union'; schema.anyOf.forEach(markSchema); }
+  else if (schema.oneOf) { schema[Symbol.for('TypeBox.Kind')] = 'Union'; schema.oneOf.forEach(markSchema); }
   else if (schema.const !== undefined) schema[Symbol.for('TypeBox.Kind')] = 'Literal';
   else if (schema.enum) {
     schema.anyOf = schema.enum.map(value => ({ const: value, [Symbol.for('TypeBox.Kind')]: 'Literal' }));
@@ -176,7 +206,7 @@ function createClient(config) {
             child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Unsupported MCP server request' } }) + '\n');
           } else if (pending.has(message.id)) {
             const task = pending.get(message.id); pending.delete(message.id);
-            message.error ? task.reject(new Error(message.error.message)) : task.resolve(message.result);
+            message.error ? task.reject(new Error(formatRpcError(message.error))) : task.resolve(message.result);
           }
         } catch (error) { rejectAll(error); child.kill(); }
       }
@@ -257,7 +287,15 @@ function createClient(config) {
       headers.delete('MCP-Protocol-Version');
       if (message.method !== 'initialize') headers.set('MCP-Protocol-Version', protocolVersion);
       if (session) headers.set('Mcp-Session-Id', session);
-      const response = await fetch(config.url, { method: 'POST', headers, body: JSON.stringify(message), signal: controller.signal });
+      const serialized = JSON.stringify(message);
+      let response;
+      for (let attempt = 0; ; attempt++) {
+        response = await fetch(config.url, { method: 'POST', headers, body: serialized, signal: controller.signal });
+        if (response.ok || !RETRYABLE_HTTP_STATUS.has(response.status) || attempt >= MAX_HTTP_RETRIES) break;
+        const delay = retryDelayMs(response, attempt);
+        await response.body?.cancel();
+        await sleepAbortable(delay, controller.signal);
+      }
       if (!response.ok) throw new Error(`MCP HTTP ${response.status}`);
       session = response.headers.get('Mcp-Session-Id') ?? session;
       if (message.id === undefined || response.status === 202 || response.status === 204) { await response.body?.cancel(); return; }
@@ -276,14 +314,14 @@ function createClient(config) {
             if (!data) continue;
             const parsed = JSON.parse(data);
             if (parsed.id === message.id) {
-              if (parsed.error) throw new Error(parsed.error.message);
+              if (parsed.error) throw new Error(formatRpcError(parsed.error));
               return parsed.result;
             }
           }
         }
       }
       const parsed = JSON.parse(body);
-      if (parsed.error) throw new Error(parsed.error.message);
+      if (parsed.error) throw new Error(formatRpcError(parsed.error));
       return parsed.result;
     } catch (error) {
       if (abandonedAs) throw new Error(abandonedAs);

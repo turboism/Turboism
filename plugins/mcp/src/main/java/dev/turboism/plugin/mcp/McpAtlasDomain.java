@@ -110,14 +110,7 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpExecutionAffinity.DIRECT,
                         false,
                         execution,
-                        this::result),
-                McpRegisteredTool.typed(
-                        McpAtlasSchemas.definition(CANCEL),
-                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        McpExecutionAffinity.DIRECT,
-                        false,
-                        execution,
-                        this::cancel)));
+                        this::result)));
     }
 
     private Map<String, Object> read(Map<String, Object> args) {
@@ -331,8 +324,8 @@ final class McpAtlasDomain implements AutoCloseable {
         var service = cubism.textureAtlasLayouts();
         if (!service.isAvailable()) throw new UnsupportedOperationException();
         var snapshot = service.current().orElseThrow(() -> new UnsupportedOperationException());
-        if (!snapshot.documentId().equals(binding.get("documentId"))
-                || !snapshot.modelId().equals(binding.get("modelId"))) throw new Stale();
+        McpDomainSupport.text(snapshot.documentId(), 4096);
+        McpDomainSupport.text(snapshot.modelId(), 4096);
         McpAtlasLayout.project(snapshot);
         return snapshot;
     }

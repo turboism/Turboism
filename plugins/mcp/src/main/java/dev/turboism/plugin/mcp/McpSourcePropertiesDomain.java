@@ -6,45 +6,50 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.transaction.*;
-import dev.turboism.sdk.json.Json;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Supplier;
 
-/** Explicit source-level property writes; never edits a current/selected parameter form. */
+/** Direct batched source-property and appearance reads and writes in one Undo transaction. */
 final class McpSourcePropertiesDomain {
-    static final String READ = "turboism.authoring.properties.read",
-            WRITE = "turboism.authoring.properties.write",
-            RESULT = "turboism.authoring.properties.result";
+    static final String READ = "turboism.authoring.properties.read";
+    static final String WRITE = "turboism.authoring.properties.write";
+    static final String RESULT = "turboism.authoring.properties.result";
+
+    private static final int MAX_TARGETS = 64;
+    private static final int ID_LIMIT = 4096;
+    private static final int MIN_DRAW_ORDER = 0;
+    private static final int MAX_DRAW_ORDER = 1000;
+    private static final float MIN_OPACITY = 0.0F;
+    private static final float MAX_OPACITY = 1.0F;
+    private static final Set<String> KINDS = Set.of("art_mesh", "warp_deformer", "rotation_deformer");
+
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
-    private final McpAuthoringSnapshotStore snapshots;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
-    private final Map<Key, Operation> operations = new HashMap<>();
 
     McpSourcePropertiesDomain(
-            CubismFacade cubism,
-            McpExecutionBridge execution,
-            McpAuthoringSnapshotStore snapshots,
-            Supplier<McpStoredAuthoringDomain.Context> context) {
-        this.cubism = Objects.requireNonNull(cubism);
-        this.execution = Objects.requireNonNull(execution);
-        this.snapshots = Objects.requireNonNull(snapshots);
-        this.context = Objects.requireNonNull(context);
+            final CubismFacade cubism,
+            final McpExecutionBridge execution,
+            final McpAuthoringSnapshotStore ignoredSnapshots,
+            final Supplier<McpStoredAuthoringDomain.Context> context) {
+        this.cubism = Objects.requireNonNull(cubism, "cubism");
+        this.execution = Objects.requireNonNull(execution, "execution");
+        this.context = Objects.requireNonNull(context, "context");
     }
 
     McpToolCatalog tools() {
-        var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final List<String> versions =
+                ReviewedVersions.since("5.0.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
-                        McpSourcePropertiesSchemas.definition(READ),
+                        McpSourcePropertiesSchemas.readDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         false,
                         execution,
                         this::read),
                 McpRegisteredTool.typed(
-                        McpSourcePropertiesSchemas.definition(WRITE),
+                        McpSourcePropertiesSchemas.writeDefinition(),
                         McpOperationEffect.TRANSACTION_CONTROL,
                         McpExecutionAffinity.UI_THREAD,
                         false,
@@ -58,345 +63,298 @@ final class McpSourcePropertiesDomain {
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Source visibility/lock for ArtMesh/Warp/Rotation and ArtMesh culling only. Full stored-state CAS, explicit properties and own SDK transaction; exact native authoring/Undo admission remains authoritative."))),
+                                                "Batched source property and appearance edits for ArtMeshes and Deformers in one Undo transaction."))),
                         execution,
-                        this::write),
-                McpRegisteredTool.typed(
-                        McpSourcePropertiesSchemas.definition(RESULT),
-                        McpOperationEffect.READ,
-                        McpExecutionAffinity.DIRECT,
-                        false,
-                        execution,
-                        this::result)));
+                        this::write)));
     }
 
-    private Map<String, Object> read(Map<String, Object> args) {
+    private Map<String, Object> read(final Map<String, Object> args) {
         try {
-            fields(args, "documentId", "modelId", "kind", "objectId", "authoringSnapshotId");
-            var current = context.get();
-            scope(args, current);
-            String kind = kind(args.get("kind")), id = McpDomainSupport.text(args.get("objectId"), 4096);
-            var expected = snapshots.get(
-                    McpDomainSupport.text(args.get("authoringSnapshotId"), 128), McpRequestRegistry.currentSessionId());
-            if (!expected.kind().equals(kind)
-                    || !expected.objectId().equals(id)
-                    || !expected.binding().equals(current.binding())) throw new Stale();
-            verifyNative(current, expected);
-            var properties = properties(current.model(), kind, id);
-            verifyNative(current, expected);
-            if (!properties.equals(properties(current.model(), kind, id))
-                    || !current.binding().equals(context.get().binding())) throw new Stale();
-            var row = new LinkedHashMap<String, Object>(properties);
-            row.put("kind", "source_properties");
-            var rows = new ArrayList<Map<String, Object>>();
-            rows.add(expected.rows().stream()
-                    .filter(r -> "parent_space".equals(r.get("kind")))
-                    .findFirst()
-                    .orElseThrow(Stale::new));
-            rows.add(row);
-            // Native DTO is already retained by the authoring cache; properties never replace its contents.
-            int budget = expected.encodedBytes() + Json.stringify(row).getBytes(StandardCharsets.UTF_8).length;
-            if (budget > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES) throw new Budget();
-            var issued = snapshots.put(
-                    McpRequestRegistry.currentSessionId(),
-                    current.binding(),
-                    kind + "_properties",
-                    id,
-                    expected.sourceGuid(),
-                    expected.nativeSnapshot(),
-                    rows,
-                    budget,
-                    expected.snapshotId());
-            return envelope(Map.of(
-                    "ok",
-                    true,
-                    "kind",
-                    kind,
-                    "objectId",
-                    id,
-                    "sourceGuid",
-                    issued.sourceGuid(),
-                    "snapshotId",
-                    issued.snapshotId(),
-                    "state",
-                    issued.binding(),
-                    "scope",
-                    "source_object",
-                    "properties",
-                    properties));
-        } catch (RuntimeException e) {
-            return envelope(Map.of("ok", false, "error", code(e)));
+            final var current = scope(args);
+            final List<TargetRef> targets = resolveReadTargets(args);
+            final List<Map<String, Object>> objects = new ArrayList<>(targets.size());
+            for (TargetRef ref : targets) {
+                objects.add(Map.of(
+                        "kind", ref.kind(),
+                        "objectId", ref.objectId(),
+                        "properties", readProperties(current.model(), ref.kind(), ref.objectId())));
+            }
+            final LinkedHashMap<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("state", current.binding());
+            if (objects.size() == 1 && !args.containsKey("targets")) {
+                out.put("properties", objects.get(0).get("properties"));
+            }
+            out.put("objects", List.copyOf(objects));
+            return envelope(out);
+        } catch (RuntimeException failure) {
+            return errorEnvelope(failure);
         }
     }
 
-    private Map<String, Object> write(Map<String, Object> args) {
-        String id = "";
-        Key key = null;
-        boolean reserved = false;
+    private Map<String, Object> write(final Map<String, Object> args) {
         try {
-            fields(args, "documentId", "modelId", "operationId", "targets");
-            id = McpDomainSupport.text(args.get("operationId"), 128);
-            key = new Key(McpRequestRegistry.currentSessionId(), id);
-            String fingerprint = digest(args);
-            synchronized (operations) {
-                var old = operations.get(key);
-                if (old != null)
-                    return envelope(
-                            old.fingerprint.equals(fingerprint)
-                                    ? old.output
-                                    : out(id, "NOT_APPLIED", "OPERATION_ID_CONFLICT", null, null, null, null, false));
+            scope(args);
+            if (!(args.get("targets") instanceof List<?> rawTargets)
+                    || rawTargets.isEmpty()
+                    || rawTargets.size() > MAX_TARGETS) {
+                throw new IllegalArgumentException("targets must contain 1.." + MAX_TARGETS + " items");
             }
-            var current = context.get();
-            scope(args, current);
-            if (McpDomainSupport.bytes(args) > 128 * 1024) throw new Budget();
-            var plans = new ArrayList<Plan>();
-            var seen = new HashSet<String>();
-            for (Object raw : list(args.get("targets"), 8)) {
-                var target = fields(raw, "kind", "objectId", "snapshotId", "properties");
-                String kind = kind(target.get("kind")), objectId = McpDomainSupport.text(target.get("objectId"), 4096);
-                if (!seen.add((kind.equals("art_mesh") ? "mesh:" : "deformer:") + objectId))
-                    throw new IllegalArgumentException();
-                var snapshot = snapshots.get(McpDomainSupport.text(target.get("snapshotId"), 128), key.session);
-                if (!snapshot.kind().equals(kind + "_properties")
-                        || !snapshot.objectId().equals(objectId)
-                        || !snapshot.binding().equals(current.binding())) throw new Stale();
-                var before = new LinkedHashMap<String, Object>(snapshot.rows().stream()
-                        .filter(r -> "source_properties".equals(r.get("kind")))
-                        .findFirst()
-                        .orElseThrow(Stale::new));
-                before.remove("kind");
-                var patch = patch(target.get("properties"), kind);
-                var after = new LinkedHashMap<>(before);
-                after.putAll(patch);
-                plans.add(new Plan(kind, snapshot, Map.copyOf(before), Map.copyOf(after)));
-            }
-            verify(current, plans, false, true);
-            var transactions = cubism.authoringTransactions();
-            synchronized (operations) {
-                if (operations.size() >= 256)
-                    return envelope(out(id, "NOT_APPLIED", "RESULT_STORE_FULL", null, null, null, null, false));
-                operations.put(
-                        key, new Operation(fingerprint, out(id, "RUNNING", "RUNNING", null, null, null, null, false)));
-                reserved = true;
-            }
-            String beforeHash = digest(summary(plans, false)), afterHash = digest(summary(plans, true));
-            var result = transactions.execute(AuthoringTransactionOptions.of("MCP source properties"), () -> {
-                verify(current, plans, false, true);
-                for (var plan : plans) apply(current.model(), plan);
-                verify(current, plans, true, false);
-                return Boolean.TRUE;
-            });
-            String outcome =
-                    switch (result.outcome()) {
-                        case COMMITTED -> "APPLIED";
-                        case NO_CHANGE -> "NO_CHANGE";
-                        case ROLLED_BACK -> "ROLLED_BACK";
-                        case RECOVERY_FAILED -> "OUTCOME_UNKNOWN";
-                        default -> "NOT_APPLIED";
-                    };
-            boolean verified = false;
-            if (result.successful())
-                try {
-                    verify(current, plans, true, false);
-                    verified = true;
-                } catch (RuntimeException e) {
-                    outcome = "APPLIED_WITH_READBACK_WARNING";
+            final List<WriteItem> items = new ArrayList<>(rawTargets.size());
+            for (Object raw : rawTargets) {
+                if (!(raw instanceof Map<?, ?> map)) throw new IllegalArgumentException("target must be an object");
+                final String kind = kind(map.get("kind"));
+                final String objectId = McpDomainSupport.text(map.get("objectId"), ID_LIMIT);
+                if (!(map.get("properties") instanceof Map<?, ?> rawProps) || rawProps.isEmpty()) {
+                    throw new IllegalArgumentException("properties must be a non-empty object");
                 }
-            var output = out(
-                    id,
-                    outcome,
-                    result.outcome().name(),
-                    result.receipt().map(McpWriteResults::receipt).orElse(null),
-                    result.diagnosticId().orElse(null),
-                    beforeHash,
-                    afterHash,
-                    verified);
-            finish(key, output);
-            return envelope(output);
-        } catch (RuntimeException e) {
-            var output = out(
-                    id,
-                    reserved ? "OUTCOME_UNKNOWN" : "NOT_APPLIED",
-                    reserved ? "HOST_OUTCOME_UNKNOWN" : code(e),
-                    null,
-                    null,
-                    null,
-                    null,
-                    false);
-            if (reserved) finish(key, output);
-            return envelope(output);
+                @SuppressWarnings("unchecked")
+                final Map<String, Object> props = (Map<String, Object>) rawProps;
+                items.add(new WriteItem(kind, objectId, props));
+            }
+            final int[] applied = new int[1];
+            final RuntimeException[] innerFailure = new RuntimeException[1];
+            final var tx = cubism.authoringTransactions()
+                    .execute(AuthoringTransactionOptions.of("MCP source properties"), () -> {
+                        try {
+                            final CubismModel model = scope(args).model();
+                            for (WriteItem item : items) {
+                                applyProperties(model, item);
+                                applied[0]++;
+                            }
+                            return Boolean.TRUE;
+                        } catch (RuntimeException ex) {
+                            innerFailure[0] = ex;
+                            throw ex;
+                        }
+                    });
+            final LinkedHashMap<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", tx.successful());
+            out.put("appliedCount", applied[0]);
+            out.put("transactionOutcome", tx.outcome().name());
+            out.put("state", context.get().binding());
+            if (!tx.successful()) {
+                out.put("error", tx.outcome().name());
+                final String detail = innerFailure[0] != null
+                        ? innerFailure[0].getClass().getSimpleName() + ": " + innerFailure[0].getMessage()
+                        : tx.outcome().name();
+                out.put(
+                        "message",
+                        "Property write did not commit (" + tx.outcome().name() + "): " + detail);
+            }
+            return envelope(out);
+        } catch (RuntimeException failure) {
+            return errorEnvelope(failure);
         }
     }
 
-    private Map<String, Object> result(Map<String, Object> args) {
-        fields(args, "operationId");
-        String id = McpDomainSupport.text(args.get("operationId"), 128);
-        synchronized (operations) {
-            var op = operations.get(new Key(McpRequestRegistry.currentSessionId(), id));
-            return envelope(
-                    op == null ? out(id, "OUTCOME_UNKNOWN", "NOT_FOUND", null, null, null, null, false) : op.output);
+    private static Map<String, Object> readProperties(final CubismModel model, final String kind, final String id) {
+        final LinkedHashMap<String, Object> out = new LinkedHashMap<>();
+        if ("art_mesh".equals(kind)) {
+            final Drawable d = model.drawables().find(new ArtMeshId(id));
+            out.put("visible", safeCall(d::visible, true));
+            out.put("locked", safeCall(d::locked, false));
+            out.put("culling", safeCall(d::culling, false));
+            out.put("opacity", (double) safeCall(d::getOpacity, 1.0F));
+            out.put("drawOrder", safeDrawOrder(d));
+            out.put("invertedMask", safeCall(d::invertedMask, false));
+            final String blendMode = safeCall(() -> d.blendMode().name(), null);
+            if (blendMode != null) {
+                out.put("blendMode", blendMode);
+            }
+            safeColor(d::multiplyColor).ifPresent(c -> out.put("multiplyColor", c));
+            safeColor(d::screenColor).ifPresent(c -> out.put("screenColor", c));
+            return Collections.unmodifiableMap(out);
+        }
+        final Deformer d = model.deformers().find(new DeformerId(id));
+        if ("warp_deformer".equals(kind) ? !(d instanceof WarpDeformer) : !(d instanceof RotationDeformer)) {
+            throw new IllegalArgumentException("Deformer kind mismatch for " + id);
+        }
+        out.put("visible", safeCall(d::visible, true));
+        out.put("locked", safeCall(d::locked, false));
+        out.put("opacity", (double) safeCall(d::getOpacity, 1.0F));
+        safeColor(d::multiplyColor).ifPresent(c -> out.put("multiplyColor", c));
+        safeColor(d::screenColor).ifPresent(c -> out.put("screenColor", c));
+        return Collections.unmodifiableMap(out);
+    }
+
+    /** Reads drawable drawOrder with a stored-keyform fallback when Core evaluated data is unavailable. */
+    private static int safeDrawOrder(final Drawable drawable) {
+        try {
+            return drawable.drawOrder();
+        } catch (RuntimeException ignored) {
+            try {
+                final var forms = drawable.authoringSnapshot().forms();
+                return forms.isEmpty() ? 0 : forms.get(0).drawOrder();
+            } catch (RuntimeException unavailable) {
+                return 0;
+            }
         }
     }
 
-    /** Releases every retained operation of a closed or expired session. */
-    void dropSession(String session) {
-        synchronized (operations) {
-            operations.keySet().removeIf(key -> key.session().equals(session));
+    private static void applyProperties(final CubismModel model, final WriteItem item) {
+        if ("art_mesh".equals(item.kind())) {
+            final Drawable d = model.drawables().find(new ArtMeshId(item.objectId()));
+            for (Map.Entry<String, Object> entry : item.properties().entrySet()) {
+                switch (entry.getKey()) {
+                    case "visible" -> d.setVisible(requireBool(entry.getValue(), "visible"));
+                    case "locked" -> d.setLocked(requireBool(entry.getValue(), "locked"));
+                    case "culling" -> d.setCulling(requireBool(entry.getValue(), "culling"));
+                    case "opacity" -> d.setOpacity(requireOpacity(entry.getValue()));
+                    case "drawOrder" -> d.setDrawOrder(requireDrawOrder(entry.getValue()));
+                    case "invertedMask" -> d.setInvertedMask(requireBool(entry.getValue(), "invertedMask"));
+                    case "colorComposition" ->
+                        d.setColorComposition(ColorComposition.valueOf(McpDomainSupport.text(entry.getValue(), 64)));
+                    case "multiplyColor" -> d.setMultiplyColor(parseColor(entry.getValue()));
+                    case "screenColor" -> d.setScreenColor(parseColor(entry.getValue()));
+                    default -> throw new IllegalArgumentException("Unsupported ArtMesh property: " + entry.getKey());
+                }
+            }
+            return;
+        }
+        final Deformer d = model.deformers().find(new DeformerId(item.objectId()));
+        if ("warp_deformer".equals(item.kind()) ? !(d instanceof WarpDeformer) : !(d instanceof RotationDeformer)) {
+            throw new IllegalArgumentException("Deformer kind mismatch for " + item.objectId());
+        }
+        for (Map.Entry<String, Object> entry : item.properties().entrySet()) {
+            switch (entry.getKey()) {
+                case "visible" -> d.setVisible(requireBool(entry.getValue(), "visible"));
+                case "locked" -> d.setLocked(requireBool(entry.getValue(), "locked"));
+                case "opacity" -> d.setOpacity(requireOpacity(entry.getValue()));
+                case "multiplyColor" -> d.setMultiplyColor(parseColor(entry.getValue()));
+                case "screenColor" -> d.setScreenColor(parseColor(entry.getValue()));
+                default -> throw new IllegalArgumentException("Unsupported Deformer property: " + entry.getKey());
+            }
         }
     }
 
-    private void finish(Key key, Map<String, Object> output) {
-        synchronized (operations) {
-            var old = operations.get(key);
-            operations.put(key, new Operation(old.fingerprint, output));
+    private static List<TargetRef> resolveReadTargets(final Map<String, Object> args) {
+        if (args.get("targets") instanceof List<?> rawList) {
+            if (rawList.isEmpty() || rawList.size() > MAX_TARGETS) {
+                throw new IllegalArgumentException("targets must contain 1.." + MAX_TARGETS + " items");
+            }
+            final List<TargetRef> result = new ArrayList<>(rawList.size());
+            for (Object item : rawList) {
+                if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("target must be an object");
+                result.add(new TargetRef(kind(m.get("kind")), McpDomainSupport.text(m.get("objectId"), ID_LIMIT)));
+            }
+            return result;
         }
+        if (args.containsKey("kind") && args.containsKey("objectId")) {
+            return List.of(
+                    new TargetRef(kind(args.get("kind")), McpDomainSupport.text(args.get("objectId"), ID_LIMIT)));
+        }
+        throw new IllegalArgumentException("Specify either (kind + objectId) or targets");
     }
 
-    private void verify(McpStoredAuthoringDomain.Context initial, List<Plan> plans, boolean after, boolean history) {
-        var current = context.get();
-        if (history
-                ? !initial.binding().equals(current.binding())
-                : !McpDomainSupport.sameScope(initial.binding(), current.binding())) throw new Stale();
-        for (var plan : plans) {
-            verifyNative(current, plan.snapshot);
-            if (!(after ? plan.after : plan.before)
-                    .equals(properties(current.model(), plan.kind, plan.snapshot.objectId()))) throw new Stale();
-        }
-        if (!current.binding().equals(context.get().binding())) throw new Stale();
-    }
-
-    private void verifyNative(McpStoredAuthoringDomain.Context current, McpAuthoringSnapshotStore.Entry expected) {
-        String kind = expected.kind().replace("_properties", "");
-        String id = expected.objectId();
-        Object nativeState;
-        String part, deformer;
-        if (kind.equals("art_mesh")) {
-            var handle = current.model().drawables().find(new ArtMeshId(id));
-            nativeState = handle.authoringSnapshot();
-            part = handle.parentPartId().map(v -> v.value()).orElse(null);
-            deformer = handle.parentDeformerId().map(v -> v.value()).orElse(null);
-        } else {
-            var handle = current.model().deformers().find(new DeformerId(id));
-            if (kind.equals("warp_deformer") && handle instanceof WarpDeformer w) nativeState = w.authoringSnapshot();
-            else if (kind.equals("rotation_deformer") && handle instanceof RotationDeformer r)
-                nativeState = r.authoringSnapshot();
-            else throw new Stale();
-            part = handle.parentPartId().map(v -> v.value()).orElse(null);
-            deformer = handle.parentDeformerId().map(v -> v.value()).orElse(null);
-        }
-        if (!expected.nativeSnapshot().equals(nativeState)) throw new Stale();
-        var parent = expected.rows().stream()
-                .filter(r -> "parent_space".equals(r.get("kind")))
-                .findFirst()
-                .orElseThrow(Stale::new);
-        if (!Objects.equals(part, parent.get("parentPartId"))
-                || !Objects.equals(deformer, parent.get("parentDeformerId"))) throw new Stale();
-        if (!current.binding().equals(context.get().binding())) throw new Stale();
-    }
-
-    private static Map<String, Object> properties(CubismModel model, String kind, String id) {
-        if (kind.equals("art_mesh")) {
-            var handle = model.drawables().find(new ArtMeshId(id));
-            return Map.of("visible", handle.visible(), "locked", handle.locked(), "culling", handle.culling());
-        }
-        var handle = model.deformers().find(new DeformerId(id));
-        if (kind.equals("warp_deformer") ? !(handle instanceof WarpDeformer) : !(handle instanceof RotationDeformer))
+    private McpStoredAuthoringDomain.Context scope(final Map<String, Object> args) {
+        final var current = context.get();
+        if (args.containsKey("documentId")
+                && !McpDomainSupport.text(args.get("documentId"), ID_LIMIT)
+                        .equals(current.binding().get("documentId"))) {
             throw new Stale();
-        return Map.of("visible", handle.visible(), "locked", handle.locked());
+        }
+        if (args.containsKey("modelId")
+                && !McpDomainSupport.text(args.get("modelId"), ID_LIMIT)
+                        .equals(current.binding().get("modelId"))) {
+            throw new Stale();
+        }
+        return current;
     }
 
-    private static void apply(CubismModel model, Plan plan) {
-        if (plan.kind.equals("art_mesh")) {
-            var handle = model.drawables().find(new ArtMeshId(plan.snapshot.objectId()));
-            if (changed(plan, "visible")) handle.setVisible((Boolean) plan.after.get("visible"));
-            if (changed(plan, "culling")) handle.setCulling((Boolean) plan.after.get("culling"));
-            if (changed(plan, "locked")) handle.setLocked((Boolean) plan.after.get("locked"));
-        } else {
-            var handle = model.deformers().find(new DeformerId(plan.snapshot.objectId()));
-            if (changed(plan, "visible")) handle.setVisible((Boolean) plan.after.get("visible"));
-            if (changed(plan, "locked")) handle.setLocked((Boolean) plan.after.get("locked"));
+    private static <T> T safeCall(final Supplier<T> getter, final T fallback) {
+        try {
+            return getter.get();
+        } catch (RuntimeException ignored) {
+            return fallback;
         }
     }
 
-    private static boolean changed(Plan plan, String field) {
-        return !Objects.equals(plan.before.get(field), plan.after.get(field));
-    }
-
-    private static List<Map<String, Object>> summary(List<Plan> plans, boolean after) {
-        return plans.stream()
-                .map(p -> Map.<String, Object>of(
-                        "kind",
-                        p.kind,
-                        "objectId",
-                        p.snapshot.objectId(),
-                        "sourceGuid",
-                        p.snapshot.sourceGuid(),
-                        "properties",
-                        after ? p.after : p.before))
-                .toList();
-    }
-
-    private static Map<String, Object> patch(Object raw, String kind) {
-        if (!(raw instanceof Map<?, ?> m) || m.isEmpty()) throw new IllegalArgumentException();
-        var result = new LinkedHashMap<String, Object>();
-        for (var e : m.entrySet()) {
-            String field = (String) e.getKey();
-            if (!(kind.equals("art_mesh") ? Set.of("visible", "locked", "culling") : Set.of("visible", "locked"))
-                            .contains(field)
-                    || !(e.getValue() instanceof Boolean)) throw new IllegalArgumentException();
-            result.put(field, e.getValue());
+    private static Optional<Map<String, Object>> safeColor(final Supplier<Color> getter) {
+        try {
+            final Color c = getter.get();
+            if (c == null) return Optional.empty();
+            return Optional.of(Map.of(
+                    "red", (double) c.red(),
+                    "green", (double) c.green(),
+                    "blue", (double) c.blue(),
+                    "alpha", (double) c.alpha()));
+        } catch (RuntimeException ignored) {
+            return Optional.empty();
         }
-        return result;
     }
 
-    private static void scope(Map<String, Object> args, McpStoredAuthoringDomain.Context context) {
-        if (!McpDomainSupport.text(args.get("documentId"), 4096)
-                        .equals(context.binding().get("documentId"))
-                || !McpDomainSupport.text(args.get("modelId"), 4096)
-                        .equals(context.binding().get("modelId"))) throw new Stale();
+    private static boolean requireBool(final Object value, final String field) {
+        if (!(value instanceof Boolean b)) throw new IllegalArgumentException(field + " must be a boolean");
+        return b;
     }
 
-    private static String kind(Object raw) {
-        String k = McpDomainSupport.text(raw, 32);
-        if (!Set.of("art_mesh", "warp_deformer", "rotation_deformer").contains(k)) throw new IllegalArgumentException();
+    private static float requireOpacity(final Object value) {
+        if (!(value instanceof Number n)) throw new IllegalArgumentException("opacity must be a number");
+        final float v = n.floatValue();
+        if (!Float.isFinite(v) || v < MIN_OPACITY || v > MAX_OPACITY) {
+            throw new IllegalArgumentException("opacity must be within [0, 1]");
+        }
+        return v;
+    }
+
+    private static int requireDrawOrder(final Object value) {
+        if (!(value instanceof Number n)) throw new IllegalArgumentException("drawOrder must be an integer");
+        final int v = n.intValue();
+        if (v < MIN_DRAW_ORDER || v > MAX_DRAW_ORDER) {
+            throw new IllegalArgumentException("drawOrder must be within [0, 1000]");
+        }
+        return v;
+    }
+
+    private static Color parseColor(final Object value) {
+        if (!(value instanceof Map<?, ?> m)) throw new IllegalArgumentException("Color must be an object");
+        return new Color(
+                finiteFloat(m.get("red"), "red"),
+                finiteFloat(m.get("green"), "green"),
+                finiteFloat(m.get("blue"), "blue"),
+                finiteFloat(m.get("alpha"), "alpha"));
+    }
+
+    private static float finiteFloat(final Object raw, final String field) {
+        if (!(raw instanceof Number n) || !Float.isFinite(n.floatValue())) {
+            throw new IllegalArgumentException(field + " must be a finite number");
+        }
+        return n.floatValue();
+    }
+
+    private static String kind(final Object raw) {
+        final String k = McpDomainSupport.text(raw, 32);
+        if (!KINDS.contains(k)) throw new IllegalArgumentException("Unsupported kind: " + k);
         return k;
     }
 
-    private static List<?> list(Object raw, int max) {
-        if (!(raw instanceof List<?> l) || l.isEmpty() || l.size() > max) throw new IllegalArgumentException();
-        return l;
+    void dropSession(final String session) {
+        // Stateless batch domain holds no per-session buffers.
     }
 
-    private static Map<String, Object> fields(Object raw, String... keys) {
-        if (!(raw instanceof Map<?, ?> m) || !m.keySet().equals(Set.of(keys))) throw new IllegalArgumentException();
-        var result = new LinkedHashMap<String, Object>();
-        m.forEach((k, v) -> result.put((String) k, v));
-        return result;
+    private static Map<String, Object> errorEnvelope(final RuntimeException e) {
+        final String code = e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale
+                ? "STALE_STATE"
+                : e instanceof McpStoredAuthoringDomain.NoModel
+                        ? "NO_ACTIVE_MODEL"
+                        : e instanceof NoSuchElementException
+                                ? "NOT_FOUND"
+                                : e instanceof SecurityException
+                                                || e instanceof dev.turboism.sdk.permission.CubismPermissionException
+                                        ? "PERMISSION_DENIED"
+                                        : e instanceof UnsupportedOperationException
+                                                ? "UNAVAILABLE"
+                                                : e instanceof IllegalArgumentException
+                                                        ? "INVALID_ARGUMENT"
+                                                        : "WRITE_FAILED";
+        final String message = e.getMessage() == null ? code : e.getMessage();
+        return envelope(Map.of("ok", false, "error", code, "message", message));
     }
 
-    private static String code(RuntimeException e) {
-        if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
-        if (e instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
-        if (e instanceof NoSuchElementException) return "NOT_FOUND";
-        if (e instanceof Budget) return "BUDGET_EXCEEDED";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (e instanceof UnsupportedOperationException) return "UNAVAILABLE";
-        if (e instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "READ_OR_PREFLIGHT_FAILED";
-    }
+    private record TargetRef(String kind, String objectId) {}
 
-    private record Plan(
-            String kind,
-            McpAuthoringSnapshotStore.Entry snapshot,
-            Map<String, Object> before,
-            Map<String, Object> after) {}
-
-    private record Key(String session, String id) {}
-
-    private record Operation(String fingerprint, Map<String, Object> output) {}
+    private record WriteItem(String kind, String objectId, Map<String, Object> properties) {}
 
     private static final class Stale extends IllegalStateException {}
-
-    private static final class Budget extends IllegalArgumentException {}
 }

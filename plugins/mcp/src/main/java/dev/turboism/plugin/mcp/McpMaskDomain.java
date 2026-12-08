@@ -19,7 +19,7 @@ final class McpMaskDomain {
             WRITE = "turboism.authoring.masks.write",
             IMPORT_PSD = "turboism.authoring.masks.import_psd",
             RESULT = "turboism.authoring.masks.result";
-    static final int MAX_OBJECTS = 64, MAX_TARGETS = 8, MAX_OPERATIONS = 256;
+    static final int MAX_OBJECTS = 64, MAX_TARGETS = 64, MAX_OPERATIONS = 256;
     private static final int MAX_IMPORT_PREVIEW_ROWS = 64;
     private static final String POLICY_SKIP_EXISTING = "SKIP_EXISTING";
     private static final String POLICY_OVERWRITE_EXISTING = "OVERWRITE_EXISTING";
@@ -65,14 +65,13 @@ final class McpMaskDomain {
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
-                                List.of(
-                                        McpVersionSupport.OperationSupport.available(
-                                                "clip_mask_batch",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
-                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                versions,
-                                                "Own SDK transaction and conditional clip-mask batch; exact-host clip-mask/Undo admission remains authoritative. Nonempty replacements only; no visual acceptance claim."))),
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "clip_mask_batch",
+                                        McpOperationEffect.TRANSACTION_CONTROL,
+                                        false,
+                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                        versions,
+                                        "Batched ArtMesh clip-mask replacement or clearing in one Undo transaction."))),
                         execution,
                         this::write),
                 McpRegisteredTool.typed(
@@ -92,35 +91,24 @@ final class McpMaskDomain {
                                                 versions,
                                                 "Imports all PSD clipping relationships from active model PSD sources in one atomic single-Undo batch."))),
                         execution,
-                        this::importPsdClipMasks),
-                McpRegisteredTool.typed(
-                        McpMaskSchemas.definition(RESULT),
-                        McpOperationEffect.READ,
-                        McpExecutionAffinity.DIRECT,
-                        false,
-                        execution,
-                        this::result)));
+                        this::importPsdClipMasks)));
     }
 
     private Map<String, Object> read(Map<String, Object> args) {
         try {
-            fields(args, "documentId", "modelId", "objectIds");
             var initial = context.get();
-            requireScope(args, initial);
+            requireOptionalScope(args, initial);
             var objects = capture(initial, ids(args.get("objectIds"), MAX_OBJECTS, false), true);
-            var expected = new State(initial.binding(), objects);
-            verify(expected, true);
-            if (McpDomainSupport.bytes(expected.json()) > 64 * 1024) throw new Budget();
-            String id = UUID.randomUUID().toString();
-            synchronized (snapshots) {
-                prune();
-                while (snapshots.size() >= 16)
-                    snapshots.remove(snapshots.keySet().iterator().next());
-                snapshots.put(id, new Snapshot(McpRequestRegistry.currentSessionId(), expected, clock.getAsLong()));
-            }
-            return envelope(Map.of("ok", true, "snapshotId", id, "snapshot", expected.json()));
+            return envelope(Map.of(
+                    "ok",
+                    true,
+                    "state",
+                    initial.binding(),
+                    "objects",
+                    objects.stream().map(Mask::json).toList()));
         } catch (RuntimeException e) {
-            return envelope(Map.of("ok", false, "error", code(e)));
+            return envelope(Map.of(
+                    "ok", false, "error", code(e), "message", e.getMessage() == null ? code(e) : e.getMessage()));
         }
     }
 
@@ -283,121 +271,104 @@ final class McpMaskDomain {
         }
     }
 
-    private Map<String, Object> write(Map<String, Object> args) {
-        String id = "";
-        Key key = null;
-        boolean reserved = false;
+    private Map<String, Object> write(final Map<String, Object> args) {
         try {
-            fields(args, "documentId", "modelId", "snapshotId", "operationId", "replacements");
-            id = McpDomainSupport.text(args.get("operationId"), 128);
-            key = new Key(McpRequestRegistry.currentSessionId(), id);
-            String fingerprint = digest(args);
-            synchronized (operations) {
-                var previous = operations.get(key);
-                if (previous != null)
-                    return envelope(
-                            previous.fingerprint.equals(fingerprint)
-                                    ? previous.output
-                                    : out(id, "NOT_APPLIED", "OPERATION_ID_CONFLICT", null, null, null, null, false));
+            final var initial = context.get();
+            requireOptionalScope(args, initial);
+            final var edits = list(args.get("replacements"), MAX_TARGETS, false);
+            final var model = initial.model();
+            final var allDrawables = model.drawables().all();
+            final var drawableById = new LinkedHashMap<String, Drawable>(allDrawables.size());
+            final var currentGraph = new HashMap<String, List<String>>(allDrawables.size());
+            for (Drawable d : allDrawables) {
+                final String dId = d.id().value();
+                drawableById.put(dId, d);
+                currentGraph.put(dId, d.maskIds().stream().map(ArtMeshId::value).toList());
             }
-            var initial = context.get();
-            requireScope(args, initial);
-            Snapshot issued;
-            synchronized (snapshots) {
-                prune();
-                issued = snapshots.get(McpDomainSupport.text(args.get("snapshotId"), 128));
-            }
-            if (issued == null || !issued.session.equals(key.session)) throw new NoSuchElementException();
-            var before = issued.state;
-            if (!before.binding.equals(initial.binding())) throw new Stale();
-            var edits = list(args.get("replacements"), MAX_TARGETS, false);
-            var byId = new LinkedHashMap<String, Mask>();
-            before.objects.forEach(o -> byId.put(o.objectId, o));
-            var changed = new HashMap<String, Mask>();
-            var batch = new ArrayList<ClipMaskReplacement>();
+            final var nextGraph = new HashMap<>(currentGraph);
+            final var nonEmptyBatch = new ArrayList<ClipMaskReplacement>();
+            final var clears = new ArrayList<Map.Entry<Drawable, Boolean>>();
+            final var seenTargets = new HashSet<String>();
             for (Object raw : edits) {
-                var edit = fields(raw, "objectId", "maskIds", "inverted");
-                String objectId = McpDomainSupport.text(edit.get("objectId"), 4096);
-                var old = byId.get(objectId);
-                if (old == null) throw new IllegalArgumentException();
-                var maskIds = ids(edit.get("maskIds"), MAX_OBJECTS, false);
-                if (!(edit.get("inverted") instanceof Boolean inverted)
-                        || maskIds.contains(objectId)
-                        || !byId.keySet().containsAll(maskIds)) throw new IllegalArgumentException();
-                var replacement = new Mask(
-                        old.objectId, old.sourceGuid, old.parentPartId, old.parentDeformerId, maskIds, inverted);
-                if (changed.putIfAbsent(objectId, replacement) != null) throw new IllegalArgumentException();
-                batch.add(new ClipMaskReplacement(
-                        new ArtMeshId(objectId),
-                        old.maskIds.stream().map(ArtMeshId::new).toList(),
-                        old.inverted,
-                        maskIds.stream().map(ArtMeshId::new).toList(),
-                        inverted));
-            }
-            var after = new State(
-                    before.binding,
-                    before.objects.stream()
-                            .map(o -> changed.getOrDefault(o.objectId, o))
-                            .toList());
-            // Keep an existing dependency graph readable, but never introduce a new cycle.
-            if (!before.objects.equals(after.objects)) rejectNewCycles(before.objects, after.objects);
-            if (McpDomainSupport.bytes(args) > 128 * 1024 || McpDomainSupport.bytes(after.json()) > 64 * 1024)
-                throw new Budget();
-            verify(before, true);
-            var transactions = cubism.authoringTransactions();
-            synchronized (operations) {
-                if (operations.size() >= MAX_OPERATIONS)
-                    return envelope(out(id, "NOT_APPLIED", "RESULT_STORE_FULL", null, null, null, null, false));
-                operations.put(
-                        key, new Operation(fingerprint, out(id, "RUNNING", "RUNNING", null, null, null, null, false)));
-                reserved = true;
-            }
-            String beforeHash = digest(before.json()), afterHash = digest(after.json());
-            var result = transactions.execute(AuthoringTransactionOptions.of("MCP ArtMesh masks"), () -> {
-                verify(before, true);
-                if (!before.objects.equals(after.objects)) initial.model().replaceArtMeshClipMasks(batch);
-                verify(after, false);
-                return Boolean.TRUE;
-            });
-            String outcome =
-                    switch (result.outcome()) {
-                        case COMMITTED -> "APPLIED";
-                        case NO_CHANGE -> "NO_CHANGE";
-                        case ROLLED_BACK -> "ROLLED_BACK";
-                        case RECOVERY_FAILED -> "OUTCOME_UNKNOWN";
-                        default -> "NOT_APPLIED";
-                    };
-            boolean verified = false;
-            if (result.successful())
-                try {
-                    verify(after, false);
-                    verified = true;
-                } catch (RuntimeException failure) {
-                    outcome = "APPLIED_WITH_READBACK_WARNING";
+                if (!(raw instanceof Map<?, ?> edit))
+                    throw new IllegalArgumentException("replacement must be an object");
+                final String objectId = McpDomainSupport.text(edit.get("objectId"), 4096);
+                if (!seenTargets.add(objectId)) {
+                    throw new IllegalArgumentException("Duplicate mask replacement target: " + objectId);
                 }
-            var terminal = out(
-                    id,
-                    outcome,
-                    result.outcome().name(),
-                    result.receipt().map(McpWriteResults::receipt).orElse(null),
-                    result.diagnosticId().orElse(null),
-                    beforeHash,
-                    afterHash,
-                    verified);
-            finish(key, terminal);
-            return envelope(terminal);
+                final Drawable target = drawableById.get(objectId);
+                if (target == null) throw new NoSuchElementException("Unknown ArtMesh: " + objectId);
+                final List<String> maskIds = ids(edit.get("maskIds"), MAX_OBJECTS, true);
+                if (maskIds.contains(objectId)) {
+                    throw new IllegalArgumentException("ArtMesh cannot clip to itself: " + objectId);
+                }
+                for (String maskId : maskIds) {
+                    if (!drawableById.containsKey(maskId)) {
+                        throw new NoSuchElementException("Unknown mask ArtMesh: " + maskId);
+                    }
+                }
+                final boolean inverted = edit.containsKey("inverted")
+                        ? Boolean.TRUE.equals(edit.get("inverted"))
+                        : target.invertedMask();
+                nextGraph.put(objectId, maskIds);
+                if (maskIds.isEmpty()) {
+                    clears.add(Map.entry(target, inverted));
+                } else {
+                    nonEmptyBatch.add(new ClipMaskReplacement(
+                            target.id(),
+                            target.maskIds(),
+                            target.invertedMask(),
+                            maskIds.stream().map(ArtMeshId::new).toList(),
+                            inverted));
+                }
+            }
+            for (String targetId : seenTargets) {
+                for (String maskId : nextGraph.getOrDefault(targetId, List.of())) {
+                    if (!currentGraph.getOrDefault(targetId, List.of()).contains(maskId)
+                            && reaches(maskId, targetId, nextGraph, new HashSet<>())) {
+                        throw new IllegalArgumentException("New cyclic masks unsupported");
+                    }
+                }
+            }
+            final var tx = cubism.authoringTransactions()
+                    .execute(AuthoringTransactionOptions.of("MCP ArtMesh masks"), () -> {
+                        if (!nonEmptyBatch.isEmpty()) {
+                            model.replaceArtMeshClipMasks(nonEmptyBatch);
+                        }
+                        for (Map.Entry<Drawable, Boolean> clear : clears) {
+                            clear.getKey().setClippingMaskIds(List.of());
+                            clear.getKey().setInvertedMask(clear.getValue());
+                        }
+                        return Boolean.TRUE;
+                    });
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", tx.successful());
+            out.put("appliedCount", edits.size());
+            out.put("transactionOutcome", tx.outcome().name());
+            out.put("state", context.get().binding());
+            if (!tx.successful()) {
+                out.put("error", tx.outcome().name());
+                out.put("message", "Mask write did not commit: " + tx.outcome().name());
+            }
+            return envelope(out);
         } catch (RuntimeException failure) {
-            var output = out(
-                    id,
-                    reserved ? "OUTCOME_UNKNOWN" : "NOT_APPLIED",
-                    reserved ? "HOST_OUTCOME_UNKNOWN" : code(failure),
-                    null,
-                    null,
-                    null,
-                    null,
-                    false);
-            if (reserved) finish(key, output);
-            return envelope(output);
+            final String code = code(failure);
+            return envelope(Map.of(
+                    "ok", false, "error", code, "message", failure.getMessage() == null ? code : failure.getMessage()));
+        }
+    }
+
+    private static void requireOptionalScope(
+            final Map<String, Object> args, final McpStoredAuthoringDomain.Context current) {
+        if (args.containsKey("documentId")
+                && !McpDomainSupport.text(args.get("documentId"), 4096)
+                        .equals(current.binding().get("documentId"))) {
+            throw new Stale();
+        }
+        if (args.containsKey("modelId")
+                && !McpDomainSupport.text(args.get("modelId"), 4096)
+                        .equals(current.binding().get("modelId"))) {
+            throw new Stale();
         }
     }
 

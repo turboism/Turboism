@@ -99,15 +99,13 @@ final class McpProductionDomainCatalog {
                     entry("diagnosticCode", "MODEL_OBJECT_PROVIDER_UNAVAILABLE"));
         }
         final List<Object> objects = read.objects();
-        final Object model = modelWithObjects(read.model(), objects);
         return linked(
                 entry("ok", true),
                 entry("availability", "AVAILABLE"),
                 entry("document", read.document()),
-                entry("model", model),
+                entry("model", read.model()),
                 entry("selection", read.selection()),
                 entry("objects", objects),
-                entry("modelObjects", objects),
                 entry("diagnosticCode", null));
     }
 
@@ -128,18 +126,12 @@ final class McpProductionDomainCatalog {
     /** One atomic overview read: the projections the overview publishes, and nothing else. */
     private record OverviewRead(Object document, Object model, Object selection, List<Object> objects) {}
 
-    private static Object modelWithObjects(final Object value, final List<Object> objects) {
-        if (!(value instanceof Map<?, ?> raw)) return null;
-        final LinkedHashMap<String, Object> model = new LinkedHashMap<>(stringMap(raw, "model"));
-        model.put("objects", objects);
-        model.put("modelObjects", objects);
-        return model;
-    }
-
     private Map<String, Object> apply(final Map<String, Object> arguments) {
         if (!McpJsonSchema.validates(arguments, inputSchema)) {
-            throw new IllegalArgumentException(
-                    "Model-object batch must match inputSchema before any operation is applied");
+            final String reason = McpJsonSchema.explain(arguments, inputSchema);
+            throw new IllegalArgumentException("Model-object batch must match inputSchema"
+                    + (reason == null ? "" : ": " + reason)
+                    + "; no operation was applied");
         }
         only(arguments, "operations", "stopOnError");
         final List<Object> operations = array(arguments.get("operations"), "operations");
@@ -148,19 +140,25 @@ final class McpProductionDomainCatalog {
         }
         final boolean stopOnError = optionalBoolean(arguments, "stopOnError", false);
         final ArrayList<Map<String, Object>> results = new ArrayList<>(operations.size());
+        final LinkedHashMap<String, String> tempIds = new LinkedHashMap<>();
         int succeeded = 0;
         int failed = 0;
         boolean stopped = false;
 
         for (int index = 0; index < operations.size(); index++) {
-            final Map<String, Object> operation = object(operations.get(index), "operations[" + index + "]");
-            final String type = requiredString(operation, "operation");
+            final Map<String, Object> rawOperation = object(operations.get(index), "operations[" + index + "]");
+            final String type = requiredString(rawOperation, "operation");
             if (stopped) {
                 results.add(skippedResult(index, type));
                 continue;
             }
+            final String tempId = rawOperation.get("tempId") instanceof String alias && !alias.isBlank() ? alias : null;
+            final Map<String, Object> operation = substituteTempIds(rawOperation, tempIds);
             final Map<String, Object> result = execute(type, operation);
             final boolean ok = Boolean.TRUE.equals(result.get("ok"));
+            if (ok && tempId != null && result.get("createdObjectId") instanceof String createdId) {
+                tempIds.put(tempId, createdId);
+            }
             results.add(
                     linked(entry("index", index), entry("operation", type), entry("ok", ok), entry("result", result)));
             if (ok) {
@@ -174,16 +172,39 @@ final class McpProductionDomainCatalog {
             failed += operations.size() - results.size();
         }
         final boolean complete = failed == 0;
-        return toolResult(
-                linked(
-                        entry("ok", complete),
-                        entry("partialSuccess", succeeded > 0 && failed > 0),
-                        entry("stopOnError", stopOnError),
-                        entry("stopped", stopped),
-                        entry("succeeded", succeeded),
-                        entry("failed", failed),
-                        entry("results", results)),
-                !complete);
+        final LinkedHashMap<String, Object> payload = linked(
+                entry("ok", complete),
+                entry("partialSuccess", succeeded > 0 && failed > 0),
+                entry("stopOnError", stopOnError),
+                entry("stopped", stopped),
+                entry("succeeded", succeeded),
+                entry("failed", failed),
+                entry("results", results));
+        if (!tempIds.isEmpty()) {
+            payload.put("createdByTempId", Map.copyOf(tempIds));
+        }
+        return toolResult(payload, !complete);
+    }
+
+    /** Resolves intra-batch {@code tempId} aliases so hierarchy creation and reparenting complete in one call. */
+    private static Map<String, Object> substituteTempIds(
+            final Map<String, Object> operation, final Map<String, String> tempIds) {
+        final LinkedHashMap<String, Object> copy = new LinkedHashMap<>(operation);
+        copy.remove("tempId");
+        if (tempIds.isEmpty()) {
+            return copy;
+        }
+        if (copy.get("id") instanceof String id && tempIds.containsKey(id)) {
+            copy.put("id", tempIds.get(id));
+        }
+        if (copy.get("parent") instanceof Map<?, ?> rawParent) {
+            final LinkedHashMap<String, Object> parent = new LinkedHashMap<>(stringMap(rawParent, "parent"));
+            if (parent.get("id") instanceof String pid && tempIds.containsKey(pid)) {
+                parent.put("id", tempIds.get(pid));
+            }
+            copy.put("parent", parent);
+        }
+        return copy;
     }
 
     private Map<String, Object> execute(final String operation, final Map<String, Object> values) {
@@ -343,6 +364,7 @@ final class McpProductionDomainCatalog {
                         entry("operation", enumSchema(List.of("create"))),
                         entry("kind", enumSchema(List.of("part"))),
                         entry("name", stringSchema()),
+                        entry("tempId", stringSchema()),
                         entry("parent", parentSchema(enumSchema(List.of("part"))))),
                 List.of("operation", "kind", "name"));
     }
@@ -352,6 +374,7 @@ final class McpProductionDomainCatalog {
                 entry("operation", enumSchema(List.of("create"))),
                 entry("kind", enumSchema(List.of("art_mesh"))),
                 entry("name", stringSchema()),
+                entry("tempId", stringSchema()),
                 entry("parent", parentSchema(parentKindSchema())));
         if (explicitGeometry) {
             properties.put("positions", pointArraySchema(3));
@@ -376,6 +399,7 @@ final class McpProductionDomainCatalog {
                         entry("operation", enumSchema(List.of("create"))),
                         entry("kind", enumSchema(List.of("warp_deformer"))),
                         entry("name", stringSchema()),
+                        entry("tempId", stringSchema()),
                         entry("parent", parentSchema(parentKindSchema())),
                         entry("rows", Map.of("type", "integer", "minimum", 1, "maximum", 64)),
                         entry("columns", Map.of("type", "integer", "minimum", 1, "maximum", 64)),
@@ -384,7 +408,10 @@ final class McpProductionDomainCatalog {
                         entry("originX", Map.of("type", "number")),
                         entry("originY", Map.of("type", "number")),
                         entry("width", Map.of("type", "number", "exclusiveMinimum", 0)),
-                        entry("height", Map.of("type", "number", "exclusiveMinimum", 0))),
+                        entry("height", Map.of("type", "number", "exclusiveMinimum", 0)),
+                        entry("fitPartIds", nonEmptyBoundedArray(stringSchema(), 128)),
+                        entry("includeDescendantParts", booleanSchema()),
+                        entry("paddingRatio", Map.of("type", "number", "minimum", 0, "maximum", 2))),
                 List.of("operation", "kind", "name"));
     }
 
@@ -394,13 +421,19 @@ final class McpProductionDomainCatalog {
                         entry("operation", enumSchema(List.of("create"))),
                         entry("kind", enumSchema(List.of("rotation_deformer"))),
                         entry("name", stringSchema()),
+                        entry("tempId", stringSchema()),
                         entry("parent", parentSchema(parentKindSchema())),
                         entry("originX", Map.of("type", "number")),
                         entry("originY", Map.of("type", "number")),
                         entry("angle", Map.of("type", "number")),
                         entry("scale", Map.of("type", "number", "exclusiveMinimum", 0)),
                         entry("reflectedX", Map.of("type", "boolean")),
-                        entry("reflectedY", Map.of("type", "boolean"))),
+                        entry("reflectedY", Map.of("type", "boolean")),
+                        entry("fitPartIds", nonEmptyBoundedArray(stringSchema(), 128)),
+                        entry("includeDescendantParts", booleanSchema()),
+                        entry("paddingRatio", Map.of("type", "number", "minimum", 0, "maximum", 2)),
+                        entry("pivotAnchorX", Map.of("type", "number")),
+                        entry("pivotAnchorY", Map.of("type", "number"))),
                 List.of("operation", "kind", "name"));
     }
 

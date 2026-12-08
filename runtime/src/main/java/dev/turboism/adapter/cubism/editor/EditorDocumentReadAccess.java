@@ -81,8 +81,9 @@ final class EditorDocumentReadAccess {
         final float gravityY = vectorComponent(gravity, "cubism.editor-model.vector2.y", "gravity Y");
         final float windX = vectorComponent(wind, "cubism.editor-model.vector2.x", "wind X");
         final float windY = vectorComponent(wind, "cubism.editor-model.vector2.y", "wind Y");
+        final Map<String, ParameterId> paramByGuid = safeParametersByGuid(model);
         final List<PhysicsSettingsSource> sources = list(rawSources, "Editor physics settings sources").stream()
-                .map(this::physicsSource)
+                .map(rawSource -> physicsSource(rawSource, paramByGuid))
                 .toList();
         modelGuard.requireCurrent(identity, model);
         return new PhysicsSettings() {
@@ -254,7 +255,28 @@ final class EditorDocumentReadAccess {
         return projectedDocuments;
     }
 
-    private PhysicsSettingsSource physicsSource(final Object rawSource) {
+    void replacePhysicsSettings(
+            final String identity,
+            final Object source,
+            final Object model,
+            final PhysicsSettings.DocumentSpec document) {
+        requireAuthorization(
+                EditorPhysicsReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorPhysicsReadSelectorContract.CAPABILITY_ID,
+                EditorPhysicsReadSelectorContract.REQUIRED_ALIASES,
+                "Physics settings document editing");
+        NativePhysicsBridge.replace(resolver, modelGuard, identity, source, model, document);
+    }
+
+    private Map<String, ParameterId> safeParametersByGuid(final Object model) {
+        try {
+            return parametersByGuid(model);
+        } catch (RuntimeException unavailable) {
+            return Map.of();
+        }
+    }
+
+    private PhysicsSettingsSource physicsSource(final Object rawSource, final Map<String, ParameterId> paramByGuid) {
         requireInstance(
                 "cubism.editor-model.physics-settings-source.class",
                 rawSource,
@@ -280,6 +302,13 @@ final class EditorDocumentReadAccess {
                         resolver.invoke("cubism.editor-model.physics-settings-source.vertices", rawSource),
                         "Editor physics vertices")
                 .size();
+        NativePhysicsBridge.PhysicsGroupDetails details;
+        try {
+            details = NativePhysicsBridge.readDetails(resolver, rawSource, paramByGuid);
+        } catch (RuntimeException fallback) {
+            details = null;
+        }
+        final NativePhysicsBridge.PhysicsGroupDetails resolved = details;
         return new PhysicsSettingsSource() {
             @Override
             public String id() {
@@ -289,6 +318,11 @@ final class EditorDocumentReadAccess {
             @Override
             public String name() {
                 return name;
+            }
+
+            @Override
+            public boolean enabled() {
+                return resolved == null || resolved.enabled();
             }
 
             @Override
@@ -309,6 +343,51 @@ final class EditorDocumentReadAccess {
             @Override
             public int vertexCount() {
                 return vertexCount;
+            }
+
+            @Override
+            public float normalizationPositionMin() {
+                return resolved == null ? -10.0F : resolved.normPosMin();
+            }
+
+            @Override
+            public float normalizationPositionDefault() {
+                return resolved == null ? 0.0F : resolved.normPosDefault();
+            }
+
+            @Override
+            public float normalizationPositionMax() {
+                return resolved == null ? 10.0F : resolved.normPosMax();
+            }
+
+            @Override
+            public float normalizationAngleMin() {
+                return resolved == null ? -10.0F : resolved.normAngleMin();
+            }
+
+            @Override
+            public float normalizationAngleDefault() {
+                return resolved == null ? 0.0F : resolved.normAngleDefault();
+            }
+
+            @Override
+            public float normalizationAngleMax() {
+                return resolved == null ? 10.0F : resolved.normAngleMax();
+            }
+
+            @Override
+            public List<PhysicsSettings.InputBinding> inputs() {
+                return resolved == null ? List.of() : resolved.inputs();
+            }
+
+            @Override
+            public List<PhysicsSettings.OutputBinding> outputs() {
+                return resolved == null ? List.of() : resolved.outputs();
+            }
+
+            @Override
+            public List<PhysicsSettings.PendulumVertex> vertices() {
+                return resolved == null ? List.of() : resolved.vertices();
             }
         };
     }

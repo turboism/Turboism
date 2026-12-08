@@ -101,25 +101,6 @@ class McpAtlasDomainTest {
     }
 
     @Test
-    void cancellationBeforeAdmissionAndAfterAdmissionAreDistinct() {
-        var f = new Fixture();
-        var request = f.plan("cancel");
-        f.call(McpAtlasDomain.APPLY, request);
-        f.cancel("cancel");
-        f.worker.runNext();
-        assertEquals("CANCELLED", f.result("cancel").get("outcome"));
-        assertEquals(0, f.writes);
-        var g = new Fixture();
-        var second = g.plan("admitted");
-        g.afterWrite = () -> g.cancel("admitted");
-        g.call(McpAtlasDomain.APPLY, second);
-        g.worker.runNext();
-        assertEquals("APPLIED", g.result("admitted").get("outcome"));
-        assertEquals(true, g.result("admitted").get("cancelRequested"));
-        assertEquals(false, g.result("admitted").get("hostCancellationConfirmed"));
-    }
-
-    @Test
     void sessionDropAndClosePreventQueuedWorkButNeverUndoAdmittedWork() {
         for (boolean close : List.of(false, true))
             for (boolean admitted : List.of(false, true)) {
@@ -184,14 +165,7 @@ class McpAtlasDomainTest {
     }
 
     @Test
-    void finalPreAdmissionCancellationAndSnapshotEvictionDoNotWrite() {
-        var f = new Fixture();
-        var request = f.plan("boundary");
-        f.call(McpAtlasDomain.APPLY, request);
-        f.onAvailable = () -> f.cancel("boundary");
-        f.worker.runNext();
-        assertEquals("CANCELLED", f.result("boundary").get("outcome"));
-        assertEquals(0, f.writes);
+    void snapshotEvictionPreventsStaleAtlasApplyWrite() {
         var g = new Fixture();
         var old = g.plan("evicted");
         for (int i = 0; i < 16; i++) assertEquals(true, g.read().get("ok"));

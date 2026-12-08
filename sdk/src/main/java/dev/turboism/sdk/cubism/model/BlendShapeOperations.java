@@ -17,6 +17,16 @@ public interface BlendShapeOperations {
     /** Replaces one existing nonzero target with absolute stored geometry in the active transaction. */
     void write(float key, Geometry geometry);
 
+    /** Replaces one existing nonzero target's stored opacity in {@code [0, 1]} in the active transaction. */
+    default void writeOpacity(float key, float opacity) {
+        throw new UnsupportedOperationException("Blend-shape opacity editing is unavailable.");
+    }
+
+    /** Returns stored form opacities keyed by native form GUID when exposed by the host. */
+    default java.util.Map<String, Float> formOpacities() {
+        return java.util.Map.of();
+    }
+
     /** Replaces this morph parameter's weight constraints while preserving other parameters' constraints. */
     void setWeightLimits(List<WeightLimit> limits);
 

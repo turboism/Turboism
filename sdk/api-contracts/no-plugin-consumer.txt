@@ -138,7 +138,6 @@ dev.turboism.sdk.cubism.model.AutoYure
 dev.turboism.sdk.cubism.model.AutoYureBinding
 dev.turboism.sdk.cubism.model.AutoYureConfig
 dev.turboism.sdk.cubism.model.BlendMode
-dev.turboism.sdk.cubism.model.ColorComposition
 dev.turboism.sdk.cubism.model.Deformers
 dev.turboism.sdk.cubism.model.DrawableEvaluationState
 dev.turboism.sdk.cubism.model.InstanceRenderType
@@ -150,12 +149,9 @@ dev.turboism.sdk.cubism.model.ModelProfile
 dev.turboism.sdk.cubism.model.MorphTarget
 dev.turboism.sdk.cubism.model.MorphTargets
 dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations
-dev.turboism.sdk.cubism.model.ParameterBindingTargetType
 dev.turboism.sdk.cubism.model.ParameterDefinitions
 dev.turboism.sdk.cubism.model.PartAppearanceAccess
 dev.turboism.sdk.cubism.model.Parts
-dev.turboism.sdk.cubism.model.PhysicsSettings
-dev.turboism.sdk.cubism.model.PhysicsSettingsSource
 dev.turboism.sdk.cubism.model.RawImageDetails
 dev.turboism.sdk.cubism.model.RawLayerBinding
 dev.turboism.sdk.cubism.model.RotationDeformers

@@ -92,10 +92,8 @@ final class McpHttpServerHardeningTest {
                 }
                 awaitSubmitted(host, server.hostWorkBound());
 
-                final List<String> directTools = List.of(
-                        McpCapabilitiesDomain.CAPABILITIES_READ,
-                        McpPoseGridDomain.STATUS,
-                        McpDocumentLifecycleDomain.RESULT);
+                final List<String> directTools =
+                        List.of(McpAtlasDomain.RESULT, McpMocExportDomain.RESULT, McpFileGrantDomain.STATUS);
                 int id = 760;
                 for (String tool : directTools) {
                     final HttpResponse<byte[]> response = toolCallWithin(
@@ -133,9 +131,9 @@ final class McpHttpServerHardeningTest {
             // A new session sees no retained result of the closed one.
             final String next = initializeSession(server.endpoint());
             final HttpResponse<byte[]> retained =
-                    toolCall(server.endpoint(), next, 802, McpPoseGridDomain.RESULT, Map.of("operationId", "absent"));
+                    toolCall(server.endpoint(), next, 802, McpAtlasDomain.RESULT, Map.of("operationId", "absent"));
             assertEquals(200, retained.statusCode());
-            assertEquals("NOT_FOUND", object(structured(retained).get("error")).get("code"));
+            assertEquals("NOT_FOUND", structured(retained).get("error"));
         }
     }
 
@@ -148,7 +146,7 @@ final class McpHttpServerHardeningTest {
             HttpResponse<byte[]> limited = null;
             for (int index = 0; index < perMinute + 10 && limited == null; index++) {
                 final HttpResponse<byte[]> response = toolCall(
-                        server.endpoint(), session, 900 + index, McpCapabilitiesDomain.CAPABILITIES_READ, Map.of());
+                        server.endpoint(), session, 900 + index, McpAtlasDomain.RESULT, Map.of("operationId", "rate"));
                 if (response.statusCode() == 429) limited = response;
             }
             assertTrue(limited != null, "the window budget must reject an over-limit request");

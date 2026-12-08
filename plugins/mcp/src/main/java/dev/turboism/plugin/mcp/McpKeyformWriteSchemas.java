@@ -128,8 +128,16 @@ final class McpKeyformWriteSchemas {
     }
 
     static Map<String, Object> manageDefinition() {
-        var coordinates = nonEmptyBoundedArray(
-                object(Map.of("parameterGuid", text(4096), "value", Map.of("type", "number"))), 64);
+        var coordItem = new LinkedHashMap<String, Object>();
+        coordItem.put("parameterGuid", text(4096));
+        coordItem.put("parameterId", text(4096));
+        coordItem.put("value", Map.of("type", "number"));
+        var coordItemSchema = new LinkedHashMap<>(object(coordItem));
+        coordItemSchema.put("required", List.of("value"));
+        var coordList = nonEmptyBoundedArray(Collections.unmodifiableMap(coordItemSchema), 64);
+        var coordMap = Map.of("type", "object", "additionalProperties", Map.of("type", "number"));
+        var coordinates = Map.of("oneOf", List.of(coordList, coordMap));
+
         var point = object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")));
         var pointOverride = object(Map.of(
                 "index",
@@ -145,6 +153,30 @@ final class McpKeyformWriteSchemas {
                 Map.of("type", "number"),
                 "dy",
                 Map.of("type", "number")));
+        var mirrorProps = new LinkedHashMap<String, Object>();
+        mirrorProps.put("coordinates", coordinates);
+        mirrorProps.put("axisX", Map.of("type", "number"));
+        var mirrorSchema = new LinkedHashMap<>(object(mirrorProps));
+        mirrorSchema.put("required", List.of("coordinates"));
+
+        var volumeAxisProps = new LinkedHashMap<String, Object>();
+        volumeAxisProps.put("parameterId", text(4096));
+        volumeAxisProps.put("parameterGuid", text(4096));
+        volumeAxisProps.put("component", Map.of("enum", List.of("YAW", "PITCH", "ROLL")));
+        volumeAxisProps.put("degreesPerUnit", Map.of("type", "number"));
+        var volumeAxisSchema = new LinkedHashMap<>(object(volumeAxisProps));
+        volumeAxisSchema.put("required", List.of("component", "degreesPerUnit"));
+
+        var profileProps = new LinkedHashMap<String, Object>();
+        profileProps.put("centerX", Map.of("type", "number"));
+        profileProps.put("centerY", Map.of("type", "number"));
+        profileProps.put("radiusX", Map.of("type", "number", "exclusiveMinimum", 0));
+        profileProps.put("radiusY", Map.of("type", "number", "exclusiveMinimum", 0));
+        profileProps.put("depth", Map.of("type", "number", "minimum", 0));
+        profileProps.put("cameraDistance", Map.of("type", "number", "exclusiveMinimum", 0));
+        var profileSchema = new LinkedHashMap<>(object(profileProps));
+        profileSchema.put("required", List.of());
+
         var opProps = new LinkedHashMap<String, Object>();
         opProps.put(
                 "action",
@@ -156,7 +188,8 @@ final class McpKeyformWriteSchemas {
                                 "delete_points",
                                 "adjust_warp",
                                 "adjust_mesh",
-                                "adjust_rotation")));
+                                "adjust_rotation",
+                                "project_head_volume")));
         opProps.put("objectKind", Map.of("enum", List.of("art_mesh", "warp_deformer", "rotation_deformer")));
         opProps.put("objectId", text(4096));
         opProps.put("parameterId", text(4096));
@@ -166,6 +199,11 @@ final class McpKeyformWriteSchemas {
         opProps.put("value", Map.of("type", "number"));
         opProps.put("unbind", Map.of("type", "boolean"));
         opProps.put("coordinates", coordinates);
+        opProps.put("fromDefault", Map.of("type", "boolean"));
+        opProps.put("transform", McpGeometryTransforms.schema());
+        opProps.put("mirrorXFrom", Collections.unmodifiableMap(mirrorSchema));
+        opProps.put("axes", nonEmptyBoundedArray(Collections.unmodifiableMap(volumeAxisSchema), 3));
+        opProps.put("profile", Collections.unmodifiableMap(profileSchema));
         opProps.put("controlPoints", nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS));
         opProps.put("controlPointOverrides", nonEmptyBoundedArray(pointOverride, McpKeyformWritePlan.MAX_POINTS));
         opProps.put("controlPointDeltas", nonEmptyBoundedArray(pointDelta, McpKeyformWritePlan.MAX_POINTS));
@@ -190,7 +228,10 @@ final class McpKeyformWriteSchemas {
         opProps.put("form", Collections.unmodifiableMap(rotSchema));
         var opSchema = new LinkedHashMap<>(object(opProps));
         opSchema.put("required", List.of("action", "objectKind", "objectId"));
-        var input = object(Map.of("operations", nonEmptyBoundedArray(Collections.unmodifiableMap(opSchema), 64)));
+        var input = object(Map.of(
+                "operations",
+                nonEmptyBoundedArray(
+                        Collections.unmodifiableMap(opSchema), McpKeyformWriteDomain.MAX_MANAGE_OPERATIONS)));
         var okOutput =
                 object(Map.of("ok", Map.of("const", true), "appliedCount", Map.of("type", "integer", "minimum", 0)));
         var errOutput = object(Map.of("ok", Map.of("const", false), "error", text(128), "message", text(1024)));
@@ -198,9 +239,9 @@ final class McpKeyformWriteSchemas {
                 "name",
                 McpKeyformWriteDomain.MANAGE,
                 "title",
-                "Create, adjust, or delete single or multiple keyforms",
+                "Batch create, sculpt, transform, mirror, or project keyforms",
                 "description",
-                "Batch create, adjust (with full or partial control-point/vertex deltas and overrides), or delete single or multiple keyforms on ArtMeshes, WarpDeformers, and RotationDeformers in one Undo transaction without requiring pre-issued snapshots.",
+                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_rotation, and project_head_volume. Coordinates accept either {paramId: value} maps or [{parameterId|parameterGuid, value}] arrays (omitted axes default to parameter default). adjust_warp/adjust_mesh accept transform (units: 'local' or 'relative', translate, scale, rotateDeg, shear, taper, bend), mirrorXFrom, or explicit points/deltas/overrides; use transform.units='relative' on child WarpDeformers (which live in [0..1] parent-normalized space) so dx/dy scale by the target bounding box. adjust_mesh also supports opacity and drawOrder on both default and non-default keyforms.",
                 "inputSchema",
                 input,
                 "outputSchema",

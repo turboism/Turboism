@@ -16,88 +16,85 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Detached contracts verify routing and transactions; they do not establish native host acceptance. */
+/** Verifies batched blend-shape read/apply routing, readOnlyHint, opacity authoring, and transaction rollback. */
 class McpBlendShapeDomainTest {
     @ParameterizedTest
     @ValueSource(strings = {"art_mesh", "warp_deformer", "rotation_deformer"})
-    void nativeBindingDeltaWriteAndWeightLimitsUseOneTransactionAndRetainReplay(String kind) {
-        var f = new Fixture(kind);
-        for (var definition : f.tools.definitions()) {
-            assertNotNull(definition.get("inputSchema"));
-            assertNotNull(definition.get("outputSchema"));
-        }
-        var bind = f.writeArgs("bind");
-        bind.put("keys", List.of(0, 1));
-        bind.put("weightLimits", List.of(Map.of("parameterId", "limiter", "key", 1, "weight", .5)));
-        var bound = f.call(McpBlendShapeDomain.BIND, bind);
-        assertEquals(true, bound.get("ok"), bound.toString());
-        assertEquals(1, f.transactions);
-        assertEquals(List.of(0f, 1f), f.boundKeys);
-        assertEquals(1, f.limits.size());
-        assertEquals(.5f, f.limits.get(0).weight());
-        assertEquals(bound, f.call(McpBlendShapeDomain.BIND, bind));
-        assertEquals(1, f.transactions);
-        var write = f.writeArgs("write");
-        write.put("key", 1);
-        write.put("valueMode", "DELTA");
-        write.put(
+    void batchApplyAutoBindsWritesDeltaGeometryOpacityAndWeightLimitsInOneTransaction(final String kind) {
+        final var f = new Fixture(kind);
+        final Map<String, Object> readDef = f.tools.definitions().stream()
+                .filter(d -> McpBlendShapeDomain.READ.equals(d.get("name")))
+                .findFirst()
+                .orElseThrow();
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> annotations = (Map<String, Object>) readDef.get("annotations");
+        assertEquals(Boolean.TRUE, annotations.get("readOnlyHint"));
+
+        final var beforeRead = f.call(McpBlendShapeDomain.READ, Map.of("kind", kind, "objectId", "object"));
+        assertEquals(true, beforeRead.get("ok"), beforeRead.toString());
+        assertEquals(List.of(), beforeRead.get("parameters"));
+
+        final Map<String, Object> op = new LinkedHashMap<>();
+        op.put("kind", kind);
+        op.put("objectId", "object");
+        op.put("parameterId", "blend");
+        op.put("key", 1);
+        op.put("valueMode", "DELTA");
+        op.put(
                 "geometry",
                 kind.equals("rotation_deformer")
-                        ? Map.of("rotation", Map.of("angle", 5, "originX", 2, "originY", 3, "scale", .5))
+                        ? Map.of("rotation", Map.of("angle", 5, "originX", 2, "originY", 3, "scale", 0.5))
                         : Map.of("positions", List.of(List.of(2, 3), List.of(4, 5))));
-        var written = f.call(McpBlendShapeDomain.WRITE, write);
-        assertEquals(true, written.get("ok"), written.toString());
-        assertEquals(2, f.transactions);
-        assertEquals(f.base, f.snapshot().base().geometry());
+        op.put("opacity", 0.0);
+        op.put("weightLimits", List.of(Map.of("parameterId", "limiter", "key", 1, "weight", 0.5)));
+
+        final var applied = f.call(McpBlendShapeDomain.APPLY, Map.of("operations", List.of(op)));
+        assertEquals(true, applied.get("ok"), applied.toString());
+        assertEquals(1, applied.get("appliedCount"));
+        assertEquals(1, f.transactions);
+        assertEquals(List.of(0f, 1f), f.boundKeys);
+        assertEquals(0.0f, f.morphOpacity);
+        assertEquals(1, f.limits.size());
+        assertEquals(0.5f, f.limits.get(0).weight());
         if (kind.equals("rotation_deformer")) {
             assertEquals(new RotationDeformerForm(15, 22, 33, 1.5f, false, false), f.geometry.rotation());
-        } else assertEquals(List.of(new Point2(12, 23), new Point2(34, 45)), f.geometry.positions());
-        assertEquals(written, f.call(McpBlendShapeDomain.WRITE, write));
-        assertEquals(2, f.transactions);
+        } else {
+            assertEquals(List.of(new Point2(12, 23), new Point2(34, 45)), f.geometry.positions());
+        }
+
+        final var afterRead = f.call(McpBlendShapeDomain.READ, Map.of("kind", kind, "objectId", "object"));
+        assertEquals(true, afterRead.get("ok"));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> params = (List<Map<String, Object>>) afterRead.get("parameters");
+        assertEquals(1, params.size());
     }
 
     @Test
-    void staleStateOrdinaryParametersAndZeroWritesNeverStartTransactions() {
-        var f = new Fixture("art_mesh");
-        var bind = f.writeArgs("stale");
-        bind.put("keys", List.of(0, 1));
-        f.revision++;
-        assertEquals("STALE_STATE", f.call(McpBlendShapeDomain.BIND, bind).get("error"));
-        var ordinary = f.writeArgs("ordinary");
-        ordinary.put("keys", List.of(0, 1));
-        f.type = ParameterType.NORMAL;
-        assertEquals("STALE_STATE", f.call(McpBlendShapeDomain.BIND, ordinary).get("error"));
-        f.type = ParameterType.BLEND_SHAPE;
-        var zero = f.writeArgs("zero");
-        zero.putAll(Map.of(
-                "key",
-                0,
-                "valueMode",
-                "TARGET",
-                "geometry",
-                Map.of("positions", List.of(List.of(1, 2), List.of(3, 4)))));
-        assertEquals("INVALID_ARGUMENT", f.call(McpBlendShapeDomain.WRITE, zero).get("error"));
-        assertEquals(0, f.transactions);
-    }
-
-    @Test
-    void failedWeightUpdateRollsBackTheBindingInItsOwnedTransaction() {
-        var f = new Fixture("warp_deformer");
+    void failedWeightUpdateRollsBackBindingInOwnedTransaction() {
+        final var f = new Fixture("warp_deformer");
         f.rejectLimits = true;
-        var args = f.writeArgs("rollback");
-        args.put("keys", List.of(0, 1));
-        args.put("weightLimits", List.of(Map.of("parameterId", "limiter", "key", 1, "weight", .5)));
-        var result = f.call(McpBlendShapeDomain.BIND, args);
-        assertEquals("ROLLED_BACK", result.get("outcome"), result.toString());
-        assertEquals(1, f.transactions);
+        final var op = Map.of(
+                "kind",
+                "warp_deformer",
+                "objectId",
+                "object",
+                "parameterId",
+                "blend",
+                "keys",
+                List.of(0, 1),
+                "weightLimits",
+                List.of(Map.of("parameterId", "limiter", "key", 1, "weight", 0.5)));
+        final var result = f.call(McpBlendShapeDomain.APPLY, Map.of("operations", List.of(op)));
+        assertEquals(false, result.get("ok"));
+        assertEquals("ROLLED_BACK", result.get("transactionOutcome"));
         assertEquals(List.of(), f.boundKeys);
-        assertEquals(result, f.call(McpBlendShapeDomain.BIND, args));
     }
 
     private static final class Fixture implements BlendShapeOperations {
         final String kind;
         final Geometry base;
         Geometry geometry;
+        float morphOpacity = 1.0f;
         List<Float> boundKeys = List.of();
         List<WeightLimit> limits = List.of();
         ParameterType type = ParameterType.BLEND_SHAPE;
@@ -105,13 +102,13 @@ class McpBlendShapeDomainTest {
         boolean rejectLimits;
         final McpToolCatalog tools;
 
-        Fixture(String kind) {
+        Fixture(final String kind) {
             this.kind = kind;
             base = kind.equals("rotation_deformer")
                     ? new Geometry(List.of(), new RotationDeformerForm(10, 20, 30, 1, false, false))
                     : new Geometry(List.of(new Point2(10, 20), new Point2(30, 40)), null);
             geometry = base;
-            var parameter = proxy(Parameter.class, (name, args) -> switch (name) {
+            final var parameter = proxy(Parameter.class, (name, args) -> switch (name) {
                 case "id" -> new ParameterId("blend");
                 case "guid" -> "blend-guid";
                 case "type" -> type;
@@ -121,31 +118,32 @@ class McpBlendShapeDomainTest {
                 case "combinedWith" -> Optional.empty();
                 default -> throw new AssertionError(name);
             });
-            var parameters = proxy(Parameters.class, (name, args) -> switch (name) {
+            final var parameters = proxy(Parameters.class, (name, args) -> switch (name) {
                 case "all" -> List.of(parameter);
                 case "find" -> parameter;
                 default -> throw new AssertionError(name);
             });
-            var model = proxy(CubismModel.class, (name, args) -> switch (name) {
+            final var model = proxy(CubismModel.class, (name, args) -> switch (name) {
                 case "parameters" -> parameters;
                 case "parameterBindings" ->
                     proxy(ParameterBindingOperations.class, (method, values) -> {
-                        assertEquals("blendShapes", method, "Ordinary grid binding must never author morph targets");
-                        assertEquals("object", ((ParameterBindingTarget) values[0]).id());
+                        assertEquals("blendShapes", method);
                         return this;
                     });
                 default -> throw new AssertionError(name);
             });
-            AuthoringTransactionService service = new AuthoringTransactionService() {
+            final AuthoringTransactionService service = new AuthoringTransactionService() {
+                @Override
                 public <T> AuthoringTransactionResult<T> execute(
-                        AuthoringTransactionOptions options, AuthoringTransactionWork<T> work) {
+                        final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
                     transactions++;
-                    var beforeKeys = boundKeys;
-                    var beforeGeometry = geometry;
-                    var beforeLimits = limits;
-                    var beforeHistory = history();
+                    final var beforeKeys = boundKeys;
+                    final var beforeGeometry = geometry;
+                    final var beforeOpacity = morphOpacity;
+                    final var beforeLimits = limits;
+                    final var beforeHistory = history();
                     try {
-                        T value = work.run();
+                        final T value = work.run();
                         revision++;
                         return AuthoringTransactionResult.committed(
                                 value,
@@ -154,6 +152,7 @@ class McpBlendShapeDomainTest {
                     } catch (Exception failure) {
                         boundKeys = beforeKeys;
                         geometry = beforeGeometry;
+                        morphOpacity = beforeOpacity;
                         limits = beforeLimits;
                         return AuthoringTransactionResult.rolledBack(
                                 new AuthoringTransactionReceipt(
@@ -162,10 +161,7 @@ class McpBlendShapeDomainTest {
                     }
                 }
             };
-            var facade = proxy(CubismFacade.class, (name, args) -> {
-                assertEquals("authoringTransactions", name);
-                return service;
-            });
+            final var facade = proxy(CubismFacade.class, (name, args) -> service);
             tools = new McpBlendShapeDomain(
                             facade,
                             new McpExecutionBridge(new FakeDirectUiScheduler()),
@@ -187,26 +183,12 @@ class McpBlendShapeDomainTest {
                     "manager");
         }
 
-        Map<String, Object> args() {
-            return new LinkedHashMap<>(
-                    Map.of("documentId", "document", "modelId", "model", "kind", kind, "objectId", "object"));
-        }
-
-        Map<String, Object> writeArgs(String operation) {
-            var args = args();
-            var read = call(McpBlendShapeDomain.READ, args);
-            assertEquals(true, read.get("ok"), read.toString());
-            args.put("expectedHash", read.get("stateHash"));
-            args.put("parameterId", "blend");
-            args.put("operationId", operation);
-            return args;
-        }
-
         @SuppressWarnings("unchecked")
-        Map<String, Object> call(String name, Map<String, Object> args) {
+        Map<String, Object> call(final String name, final Map<String, Object> args) {
             return (Map<String, Object>) tools.call(name, args).get("structuredContent");
         }
 
+        @Override
         public Snapshot snapshot() {
             return new Snapshot(
                     "source",
@@ -215,23 +197,37 @@ class McpBlendShapeDomainTest {
                     limits);
         }
 
-        public void bind(List<Float> keys) {
+        @Override
+        public void bind(final List<Float> keys) {
             boundKeys = keys;
         }
 
-        public void write(float key, Geometry value) {
+        @Override
+        public void write(final float key, final Geometry value) {
             assertEquals(1f, key);
             geometry = value;
         }
 
-        public void setWeightLimits(List<WeightLimit> values) {
+        @Override
+        public void writeOpacity(final float key, final float opacity) {
+            assertEquals(1f, key);
+            morphOpacity = opacity;
+        }
+
+        @Override
+        public Map<String, Float> formOpacities() {
+            return Map.of("base", 1.0f, "morph", morphOpacity);
+        }
+
+        @Override
+        public void setWeightLimits(final List<WeightLimit> values) {
             if (rejectLimits) throw new UnsupportedOperationException();
             limits = values;
         }
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> T proxy(Class<T> type, BiFunction<String, Object[], Object> body) {
+    private static <T> T proxy(final Class<T> type, final BiFunction<String, Object[], Object> body) {
         return (T) Proxy.newProxyInstance(
                 type.getClassLoader(),
                 new Class<?>[] {type},

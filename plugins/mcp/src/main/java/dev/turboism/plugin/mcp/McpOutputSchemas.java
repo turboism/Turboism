@@ -38,7 +38,10 @@ final class McpOutputSchemas {
                         entry("stopped", booleanSchema()),
                         entry("succeeded", nonNegativeInteger()),
                         entry("failed", nonNegativeInteger()),
-                        entry("results", array(modelObjectOperationResult()))),
+                        entry("results", array(modelObjectOperationResult())),
+                        entry(
+                                "createdByTempId",
+                                linked(entry("type", "object"), entry("additionalProperties", stringSchema())))),
                 List.of("ok", "partialSuccess", "stopOnError", "stopped", "succeeded", "failed", "results")));
     }
 
@@ -251,7 +254,20 @@ final class McpOutputSchemas {
                                 entry("diagnosticId", stringSchema())),
                         List.of("parameterIds", "removed")),
                 parameterReadbackWarning("parameterId"),
-                parameterReadbackWarning("parameterIds")));
+                parameterReadbackWarning("parameterIds"),
+                object(
+                        properties(
+                                entry("groupId", stringSchema()),
+                                entry("name", stringSchema()),
+                                entry("parentGroupId", nullableString()),
+                                entry("removed", booleanSchema()),
+                                entry("parameterId", stringSchema()),
+                                entry("parameterIdA", stringSchema()),
+                                entry("parameterIdB", stringSchema()),
+                                entry("combined", booleanSchema()),
+                                entry("outcome", writeSuccessOutcome()),
+                                entry("retryable", constant(false))),
+                        List.of("outcome", "retryable"))));
     }
 
     private static Map<String, Object> parameterReadbackWarning(final String identity) {

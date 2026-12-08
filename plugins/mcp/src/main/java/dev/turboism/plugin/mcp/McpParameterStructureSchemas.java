@@ -43,7 +43,7 @@ final class McpParameterStructureSchemas {
                 "description",
                 description,
                 "inputSchema",
-                object(input),
+                read ? object(input, List.of()) : object(input),
                 "outputSchema",
                 read ? readOutput() : plan ? planOutput() : resultOutput(),
                 "annotations",

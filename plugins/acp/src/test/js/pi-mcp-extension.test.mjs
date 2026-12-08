@@ -241,6 +241,53 @@ try {
   await new Promise(resolve => httpCancelServer.close(resolve));
   rmSync(httpCancelRoot, { recursive: true, force: true });
   console.log('Pi MCP: HTTP abort forwards notifications/cancelled passed');
+
+  // HTTP 429 retries honoring Retry-After and JSON-RPC error.data propagates to caller.
+  const retryRoot = mkdtempSync(join(tmpdir(), 'turboism-pi-http-retry-'));
+  let callAttempts = 0;
+  const retryServer = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const request = JSON.parse(body);
+    if (!request.id) { res.writeHead(202); res.end(); return; }
+    if (request.method === 'initialize') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} } } }));
+      return;
+    }
+    if (request.method === 'tools/list') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { tools: [{ name: 'probe', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } }] } }));
+      return;
+    }
+    if (request.params?.arguments?.triggerError === true) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: request.id, error: { code: -32602, message: 'Invalid params', data: '$.operations[0].action is invalid' } }));
+      return;
+    }
+    if (++callAttempts === 1) {
+      res.writeHead(429, { 'Retry-After': '0.05' });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { content: [{ type: 'text', text: 'retried-ok' }] } }));
+  });
+  await new Promise(resolve => retryServer.listen(0, '127.0.0.1', resolve));
+  const retryConfig = join(retryRoot, 'config.json');
+  writeFileSync(retryConfig, JSON.stringify({ mcpServers: { test: { url: `http://127.0.0.1:${retryServer.address().port}/mcp` } } }));
+  process.env.TURBOISM_PI_MCP_CONFIG = retryConfig;
+  const retryTools = [], retryEvents = {};
+  await extension({ registerTool: tool => retryTools.push(tool), registerCommand: () => {}, on: (name, fn) => retryEvents[name] = fn });
+  const retried = await retryTools[0].execute('retry-1', {}, undefined, undefined, {});
+  assert.equal(retried.content[0].text, 'retried-ok');
+  assert.equal(callAttempts, 2);
+  await assert.rejects(() => retryTools[0].execute('err-data', { triggerError: true }, undefined, undefined, {}), /\$\.operations\[0\]\.action is invalid/);
+  retryEvents.session_shutdown?.();
+  retryServer.closeAllConnections();
+  await new Promise(resolve => retryServer.close(resolve));
+  rmSync(retryRoot, { recursive: true, force: true });
+  console.log('Pi MCP: HTTP 429 retry and JSON-RPC error.data propagation passed');
 } finally {
   httpEvents.session_shutdown?.();
   httpServer.closeAllConnections();

@@ -22,7 +22,13 @@ final class McpKeyformWriteDomain {
     static final String RESULT = "turboism.authoring.keyforms.result";
     static final String MANAGE = "turboism.authoring.keyforms.manage";
     static final int MAX_OPERATIONS = 256;
+    static final int MAX_MANAGE_OPERATIONS = 256;
     static final int MAX_TARGETS = 32;
+    private static final float COORD_EPSILON = 1e-4F;
+    private static final double DEFAULT_VOLUME_DEPTH_RATIO = 0.75;
+    private static final double DEFAULT_CAMERA_DISTANCE_RATIO = 4.5;
+    private static final double MIN_RADIUS = 1.0;
+    private static final double HALF = 0.5;
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
     private final McpAuthoringSnapshotStore snapshots;
@@ -42,68 +48,24 @@ final class McpKeyformWriteDomain {
 
     McpToolCatalog tools() {
         var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        return McpToolCatalog.of(List.of(
-                McpRegisteredTool.typed(
-                        McpKeyformWriteSchemas.definition(WRITE, false),
-                        McpOperationEffect.TRANSACTION_CONTROL,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
-                        McpVersionSupport.exact(
-                                "cubism.editor-model.objects.write",
-                                versions,
-                                List.of(
-                                        McpVersionSupport.OperationSupport.available(
-                                                "ordinary_stored_batch",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
-                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                versions,
-                                                "Own synchronous SDK authoring transaction, complete snapshot CAS and independent non-default ordinary forms only. ArtMesh positions, draw order or combined edits use their respective typed SDK batch writers. Runtime exact-host write/Undo admission remains authoritative; no real-host acceptance claim."))),
-                        execution,
-                        this::write),
-                McpRegisteredTool.typed(
-                        McpKeyformPreviewSchemas.definition(),
-                        McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
-                        McpVersionSupport.exact(
-                                "cubism.editor-model.objects.read",
-                                versions,
-                                List.of(
-                                        McpVersionSupport.OperationSupport.available(
-                                                "ordinary_stored_preview",
-                                                McpOperationEffect.READ,
-                                                false,
-                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                                versions,
-                                                "Read-only shared request/CAS preflight and bounded expected-state diff; no write/Undo admission or quality acceptance."))),
-                        execution,
-                        this::preview),
-                McpRegisteredTool.typed(
-                        McpKeyformWriteSchemas.definition(RESULT, true),
-                        McpOperationEffect.READ,
-                        McpExecutionAffinity.DIRECT,
-                        false,
-                        execution,
-                        this::result),
-                McpRegisteredTool.typed(
-                        McpKeyformWriteSchemas.manageDefinition(),
-                        McpOperationEffect.TRANSACTION_CONTROL,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
-                        McpVersionSupport.exact(
-                                "cubism.editor-model.objects.write",
-                                versions,
-                                List.of(
-                                        McpVersionSupport.OperationSupport.available(
-                                                "manage_keyforms_batch",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
-                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                versions,
-                                                "Batch create, adjust (full or partial deltas/overrides), or delete keyforms in one Undo transaction."))),
-                        execution,
-                        this::manage)));
+        return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
+                McpKeyformWriteSchemas.manageDefinition(),
+                McpOperationEffect.TRANSACTION_CONTROL,
+                McpExecutionAffinity.UI_THREAD,
+                false,
+                McpVersionSupport.exact(
+                        "cubism.editor-model.objects.write",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        "manage_keyforms_batch",
+                                        McpOperationEffect.TRANSACTION_CONTROL,
+                                        false,
+                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                        versions,
+                                        "Batch create, adjust, transform, mirror, project, or delete keyforms in one Undo transaction."))),
+                execution,
+                this::manage)));
     }
 
     private Map<String, Object> write(Map<String, Object> args) {
@@ -558,30 +520,364 @@ final class McpKeyformWriteDomain {
 
     private Map<String, Object> manage(final Map<String, Object> args) {
         try {
-            if (!(args.get("operations") instanceof List<?> rawOps) || rawOps.isEmpty() || rawOps.size() > 64) {
-                throw new IllegalArgumentException("operations must contain 1..64 items");
+            if (!(args.get("operations") instanceof List<?> rawOps)
+                    || rawOps.isEmpty()
+                    || rawOps.size() > MAX_MANAGE_OPERATIONS) {
+                throw new IllegalArgumentException("operations must contain 1.." + MAX_MANAGE_OPERATIONS + " items");
+            }
+            final List<Map<String, Object>> ops = new ArrayList<>(rawOps.size());
+            for (final Object item : rawOps) {
+                if (!(item instanceof Map<?, ?> raw)) {
+                    throw new IllegalArgumentException("Each operation must be an object");
+                }
+                @SuppressWarnings("unchecked")
+                final var op = (Map<String, Object>) raw;
+                ops.add(op);
             }
             final var current = context.get();
             final CubismModel model = current.model();
             final var transactions = cubism.authoringTransactions();
             final int[] applied = new int[1];
-            transactions.execute(AuthoringTransactionOptions.of("MCP Manage Keyforms"), () -> {
-                for (final Object item : rawOps) {
-                    if (!(item instanceof Map<?, ?> raw)) {
-                        throw new IllegalArgumentException("Each operation must be an object");
+            final RuntimeException[] innerFailure = new RuntimeException[1];
+            final var tx = transactions.execute(AuthoringTransactionOptions.of("MCP Manage Keyforms"), () -> {
+                try {
+                    int index = 0;
+                    while (index < ops.size()) {
+                        final Map<String, Object> first = ops.get(index);
+                        final String action = identity(first.get("action"), 32);
+                        final String objectKind = identity(first.get("objectKind"), 32);
+                        final String objectId = identity(first.get("objectId"), 4096);
+                        if (isBatchableAdjust(action)) {
+                            int end = index + 1;
+                            while (end < ops.size()) {
+                                final Map<String, Object> next = ops.get(end);
+                                if (!action.equals(next.get("action"))
+                                        || !objectKind.equals(next.get("objectKind"))
+                                        || !objectId.equals(next.get("objectId"))) {
+                                    break;
+                                }
+                                end++;
+                            }
+                            final List<Map<String, Object>> run = ops.subList(index, end);
+                            switch (action) {
+                                case "adjust_warp" -> executeWarpAdjustBatch(model, objectKind, objectId, run);
+                                case "adjust_mesh" -> executeMeshAdjustBatch(model, objectKind, objectId, run);
+                                case "adjust_rotation" -> executeRotationAdjustBatch(model, objectKind, objectId, run);
+                                default -> throw new IllegalArgumentException("Unsupported manage action: " + action);
+                            }
+                            applied[0] += run.size();
+                            index = end;
+                        } else {
+                            executeManageOperation(model, first);
+                            applied[0]++;
+                            index++;
+                        }
                     }
-                    @SuppressWarnings("unchecked")
-                    final var op = (Map<String, Object>) raw;
-                    executeManageOperation(model, op);
-                    applied[0]++;
+                    return Boolean.TRUE;
+                } catch (RuntimeException failure) {
+                    innerFailure[0] = failure;
+                    throw failure;
                 }
-                return null;
             });
+            if (!tx.successful()) {
+                final String code = innerFailure[0] != null
+                        ? classify(innerFailure[0])
+                        : tx.outcome().name();
+                final String message = innerFailure[0] != null && innerFailure[0].getMessage() != null
+                        ? innerFailure[0].getMessage()
+                        : "Keyform manage transaction failed: " + tx.outcome().name();
+                return envelope(Map.of("ok", false, "error", code, "message", message));
+            }
             return envelope(Map.of("ok", true, "appliedCount", applied[0]));
         } catch (RuntimeException failure) {
             final String message =
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             return envelope(Map.of("ok", false, "error", classify(failure), "message", message));
+        }
+    }
+
+    private static boolean isBatchableAdjust(final String action) {
+        return "adjust_warp".equals(action) || "adjust_mesh".equals(action) || "adjust_rotation".equals(action);
+    }
+
+    /** Executes consecutive Warp adjustments on one deformer in a single SDK batch write. */
+    private static void executeWarpAdjustBatch(
+            final CubismModel model,
+            final String objectKind,
+            final String objectId,
+            final List<Map<String, Object>> run) {
+        if (!"warp_deformer".equals(objectKind)) {
+            throw new IllegalArgumentException("adjust_warp requires objectKind=warp_deformer");
+        }
+        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
+        if (!(deformer instanceof WarpDeformer warp)) {
+            throw new IllegalArgumentException("Deformer is not a WarpDeformer: " + objectId);
+        }
+        final WarpAuthoringSnapshot snap = warp.authoringSnapshot();
+        final Map<String, List<Point2>> formPoints = new LinkedHashMap<>();
+        snap.forms().forEach(f -> formPoints.put(f.formGuid(), f.controlPoints()));
+        final String defaultGuid = defaultWarpFormGuid(snap);
+        final List<Point2> defaultPoints = formPoints.get(defaultGuid);
+        final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
+
+        for (final Map<String, Object> op : run) {
+            final Map<String, Float> coordMap = resolveWarpCoordinates(snap, op.get("coordinates"));
+            final WarpAuthoringSnapshot.Cell cell = findWarpCell(snap, coordMap);
+            final List<Point2> currentPoints = formPoints.get(cell.formGuid());
+            if (currentPoints == null) {
+                throw new NoSuchElementException("Warp form not found: " + cell.formGuid());
+            }
+            final List<Point2> nextPoints = computeWarpPoints(snap, op, defaultPoints, currentPoints, formPoints);
+            formPoints.put(cell.formGuid(), nextPoints);
+            editsByGuid.put(cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints));
+        }
+        if (!editsByGuid.isEmpty()) {
+            warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
+        }
+    }
+
+    private static List<Point2> computeWarpPoints(
+            final WarpAuthoringSnapshot snap,
+            final Map<String, Object> op,
+            final List<Point2> defaultPoints,
+            final List<Point2> currentPoints,
+            final Map<String, List<Point2>> formPoints) {
+        if (op.containsKey("controlPoints")) {
+            final List<Point2> next = parsePointList(op.get("controlPoints"));
+            if (next.size() != currentPoints.size()) {
+                throw new IllegalArgumentException("Wrong control point count");
+            }
+            return next;
+        }
+        if (op.get("mirrorXFrom") instanceof Map<?, ?> rawMirror) {
+            final Map<String, Float> srcCoords = resolveWarpCoordinates(snap, rawMirror.get("coordinates"));
+            final WarpAuthoringSnapshot.Cell srcCell = findWarpCell(snap, srcCoords);
+            final List<Point2> srcPoints = formPoints.get(srcCell.formGuid());
+            if (srcPoints == null) {
+                throw new NoSuchElementException("Mirror source Warp form not found: " + srcCell.formGuid());
+            }
+            final double axisX = rawMirror.get("axisX") instanceof Number n
+                    ? n.doubleValue()
+                    : McpGeometryTransforms.centerX(defaultPoints != null ? defaultPoints : srcPoints);
+            return McpGeometryTransforms.mirrorWarpX(srcPoints, snap.rows(), snap.columns(), axisX);
+        }
+        final boolean fromDefault = !Boolean.FALSE.equals(op.get("fromDefault"));
+        List<Point2> working = fromDefault && defaultPoints != null ? defaultPoints : currentPoints;
+        boolean modified = false;
+        if (op.get("transform") instanceof Map<?, ?> rawTransform) {
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> transform = (Map<String, Object>) rawTransform;
+            working = McpGeometryTransforms.apply(working, transform);
+            modified = true;
+        }
+        if (op.containsKey("controlPointOverrides") || op.containsKey("controlPointDeltas")) {
+            final List<Point2> base = modified || Boolean.TRUE.equals(op.get("fromDefault")) ? working : currentPoints;
+            working = McpKeyformWritePlan.applyPartialPoints(
+                    base, op.get("controlPointOverrides"), op.get("controlPointDeltas"));
+            modified = true;
+        }
+        if (!modified) {
+            throw new IllegalArgumentException(
+                    "adjust_warp requires controlPoints, transform, mirrorXFrom, controlPointOverrides, or controlPointDeltas");
+        }
+        return working;
+    }
+
+    /** Executes consecutive ArtMesh adjustments on one drawable in a single SDK batch write. */
+    private static void executeMeshAdjustBatch(
+            final CubismModel model,
+            final String objectKind,
+            final String objectId,
+            final List<Map<String, Object>> run) {
+        if (!"art_mesh".equals(objectKind)) {
+            throw new IllegalArgumentException("adjust_mesh requires objectKind=art_mesh");
+        }
+        final Drawable drawable = model.drawables().find(new ArtMeshId(objectId));
+        final ArtMeshAuthoringSnapshot snap = drawable.authoringSnapshot();
+        final Map<String, List<Point2>> formPoints = new LinkedHashMap<>();
+        snap.forms().forEach(f -> formPoints.put(f.formGuid(), f.positions()));
+        final String defaultGuid = defaultMeshFormGuid(snap);
+        final List<Point2> defaultPoints = formPoints.get(defaultGuid);
+
+        final Map<String, ArtMeshKeyformValues> valuesByGuid = new LinkedHashMap<>();
+        boolean anyOpacity = false;
+        Optional<Integer> defaultDrawOrder = Optional.empty();
+        Optional<Float> defaultOpacity = Optional.empty();
+        for (final Map<String, Object> op : run) {
+            final Map<String, Float> coordMap = resolveMeshCoordinates(snap, op.get("coordinates"));
+            final ArtMeshAuthoringSnapshot.Cell cell = findMeshCell(snap, coordMap);
+            final List<Point2> currentPoints = formPoints.get(cell.formGuid());
+            if (currentPoints == null) {
+                throw new NoSuchElementException("ArtMesh form not found: " + cell.formGuid());
+            }
+            Optional<List<Point2>> nextPos =
+                    computeOptionalMeshPoints(snap, op, defaultPoints, currentPoints, formPoints);
+            final Optional<Integer> nextOrder = op.containsKey("drawOrder")
+                    ? Optional.of(((Number) op.get("drawOrder")).intValue())
+                    : Optional.empty();
+            final Optional<Float> nextOpacity =
+                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
+            if (nextPos.isEmpty() && nextOrder.isEmpty() && nextOpacity.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "adjust_mesh requires positions/deltas/overrides/transform/mirrorXFrom, drawOrder, or opacity");
+            }
+            if (cell.formGuid().equals(defaultGuid)) {
+                if (nextPos.isPresent()) {
+                    throw new UnsupportedOperationException(
+                            "Default keyform vertex positions cannot be edited via adjust_mesh; edit non-default keyforms or use authoring.meshes.replace_geometry");
+                }
+                if (nextOrder.isPresent()) defaultDrawOrder = nextOrder;
+                if (nextOpacity.isPresent()) defaultOpacity = nextOpacity;
+                continue;
+            }
+            nextPos.ifPresent(points -> formPoints.put(cell.formGuid(), points));
+            if (nextOpacity.isPresent()) anyOpacity = true;
+            final ArtMeshKeyformValues prev = valuesByGuid.get(cell.formGuid());
+            if (prev == null) {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new ArtMeshKeyformValues(cell.coordinates(), cell.formGuid(), nextPos, nextOrder, nextOpacity));
+            } else {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new ArtMeshKeyformValues(
+                                cell.coordinates(),
+                                cell.formGuid(),
+                                nextPos.isPresent() ? nextPos : prev.positions(),
+                                nextOrder.isPresent() ? nextOrder : prev.drawOrder(),
+                                nextOpacity.isPresent() ? nextOpacity : prev.opacity()));
+            }
+        }
+        if (!valuesByGuid.isEmpty()) {
+            final List<ArtMeshKeyformValues> allValues = List.copyOf(valuesByGuid.values());
+            if (anyOpacity) {
+                drawable.setOrdinaryKeyformValues(snap, allValues);
+            } else {
+                final List<ArtMeshKeyformPositions> posBatch = new ArrayList<>();
+                final List<ArtMeshKeyformDrawOrder> orderBatch = new ArrayList<>();
+                for (ArtMeshKeyformValues v : allValues) {
+                    v.positions()
+                            .ifPresent(
+                                    p -> posBatch.add(new ArtMeshKeyformPositions(v.coordinates(), v.formGuid(), p)));
+                    v.drawOrder()
+                            .ifPresent(
+                                    o -> orderBatch.add(new ArtMeshKeyformDrawOrder(v.coordinates(), v.formGuid(), o)));
+                }
+                if (!posBatch.isEmpty() && !orderBatch.isEmpty()) {
+                    drawable.setOrdinaryKeyforms(snap, posBatch, orderBatch);
+                } else if (!posBatch.isEmpty()) {
+                    drawable.setOrdinaryKeyformPositions(snap, posBatch);
+                } else if (!orderBatch.isEmpty()) {
+                    drawable.setOrdinaryKeyformDrawOrders(snap, orderBatch);
+                }
+            }
+        }
+        if (defaultDrawOrder.isPresent() || defaultOpacity.isPresent()) {
+            applyDefaultMeshScalarProperties(model, drawable, snap, defaultDrawOrder, defaultOpacity);
+        }
+    }
+
+    /** Applies opacity and draw-order writes to the default keyform while bound parameters rest at default. */
+    private static void applyDefaultMeshScalarProperties(
+            final CubismModel model,
+            final Drawable drawable,
+            final ArtMeshAuthoringSnapshot snap,
+            final Optional<Integer> drawOrder,
+            final Optional<Float> opacity) {
+        final Map<Parameter, Float> displaced = new LinkedHashMap<>();
+        for (ArtMeshAuthoringSnapshot.Axis axis : snap.axes()) {
+            final Parameter param = model.parameters().find(axis.parameterId());
+            final float current = param.getValue();
+            if (Math.abs(current - axis.defaultValue()) > COORD_EPSILON) {
+                displaced.put(param, current);
+                param.setValue(axis.defaultValue());
+            }
+        }
+        try {
+            opacity.ifPresent(drawable::setOpacity);
+            drawOrder.ifPresent(drawable::setDrawOrder);
+        } finally {
+            for (Map.Entry<Parameter, Float> entry : displaced.entrySet()) {
+                entry.getKey().setValue(entry.getValue());
+            }
+        }
+    }
+
+    private static Optional<List<Point2>> computeOptionalMeshPoints(
+            final ArtMeshAuthoringSnapshot snap,
+            final Map<String, Object> op,
+            final List<Point2> defaultPoints,
+            final List<Point2> currentPoints,
+            final Map<String, List<Point2>> formPoints) {
+        if (op.containsKey("positions")) {
+            final List<Point2> pts = parsePointList(op.get("positions"));
+            if (pts.size() != currentPoints.size()) {
+                throw new IllegalArgumentException("Wrong vertex count");
+            }
+            return Optional.of(pts);
+        }
+        if (op.get("mirrorXFrom") instanceof Map<?, ?> rawMirror) {
+            final Map<String, Float> srcCoords = resolveMeshCoordinates(snap, rawMirror.get("coordinates"));
+            final ArtMeshAuthoringSnapshot.Cell srcCell = findMeshCell(snap, srcCoords);
+            final List<Point2> srcPoints = formPoints.get(srcCell.formGuid());
+            if (srcPoints == null) {
+                throw new NoSuchElementException("Mirror source ArtMesh form not found: " + srcCell.formGuid());
+            }
+            final double axisX = rawMirror.get("axisX") instanceof Number n
+                    ? n.doubleValue()
+                    : McpGeometryTransforms.centerX(defaultPoints != null ? defaultPoints : srcPoints);
+            return Optional.of(McpGeometryTransforms.mirrorPointsX(srcPoints, axisX));
+        }
+        final boolean fromDefault = !Boolean.FALSE.equals(op.get("fromDefault"));
+        List<Point2> working = fromDefault && defaultPoints != null ? defaultPoints : currentPoints;
+        boolean modified = false;
+        if (op.get("transform") instanceof Map<?, ?> rawTransform) {
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> transform = (Map<String, Object>) rawTransform;
+            working = McpGeometryTransforms.apply(working, transform);
+            modified = true;
+        }
+        if (op.containsKey("positionOverrides") || op.containsKey("positionDeltas")) {
+            final List<Point2> base = modified || Boolean.TRUE.equals(op.get("fromDefault")) ? working : currentPoints;
+            working =
+                    McpKeyformWritePlan.applyPartialPoints(base, op.get("positionOverrides"), op.get("positionDeltas"));
+            modified = true;
+        }
+        return modified ? Optional.of(working) : Optional.empty();
+    }
+
+    /** Executes consecutive Rotation adjustments on one deformer in a single SDK batch write. */
+    private static void executeRotationAdjustBatch(
+            final CubismModel model,
+            final String objectKind,
+            final String objectId,
+            final List<Map<String, Object>> run) {
+        if (!"rotation_deformer".equals(objectKind)) {
+            throw new IllegalArgumentException("adjust_rotation requires objectKind=rotation_deformer");
+        }
+        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
+        if (!(deformer instanceof RotationDeformer rotation)) {
+            throw new IllegalArgumentException("Deformer is not a RotationDeformer: " + objectId);
+        }
+        final RotationAuthoringSnapshot snap = rotation.authoringSnapshot();
+        final Map<String, RotationDeformerForm> currentByGuid = new LinkedHashMap<>();
+        snap.forms().forEach(f -> currentByGuid.put(f.formGuid(), f.value()));
+        final Map<String, RotationKeyformForm> editsByGuid = new LinkedHashMap<>();
+
+        for (final Map<String, Object> op : run) {
+            final Map<String, Float> coordMap = resolveRotationCoordinates(snap, op.get("coordinates"));
+            final RotationAuthoringSnapshot.Cell cell = findRotationCell(snap, coordMap);
+            final RotationDeformerForm existingForm = currentByGuid.get(cell.formGuid());
+            if (existingForm == null) {
+                throw new NoSuchElementException("Rotation form not found: " + cell.formGuid());
+            }
+            final RotationDeformerForm updated =
+                    McpKeyformWritePlan.applyPartialRotationForm(existingForm, op.get("form"));
+            currentByGuid.put(cell.formGuid(), updated);
+            editsByGuid.put(cell.formGuid(), new RotationKeyformForm(cell.coordinates(), cell.formGuid(), updated));
+        }
+        if (!editsByGuid.isEmpty()) {
+            rotation.setOrdinaryKeyformForms(snap, List.copyOf(editsByGuid.values()));
         }
     }
 
@@ -626,109 +922,238 @@ final class McpKeyformWriteDomain {
                     }
                 }
             }
-            case "adjust_warp" -> {
-                if (!"warp_deformer".equals(objectKind)) {
-                    throw new IllegalArgumentException("adjust_warp requires objectKind=warp_deformer");
-                }
-                final Deformer deformer = model.deformers().find(new DeformerId(objectId));
-                if (!(deformer instanceof WarpDeformer warp)) {
-                    throw new IllegalArgumentException("Deformer is not a WarpDeformer: " + objectId);
-                }
-                final WarpAuthoringSnapshot snap = warp.authoringSnapshot();
-                final var coordMap = parseCoordMap(op.get("coordinates"));
-                final var cell = findWarpCell(snap, coordMap);
-                final var form = snap.forms().stream()
-                        .filter(f -> f.formGuid().equals(cell.formGuid()))
-                        .findFirst()
-                        .orElseThrow(() -> new NoSuchElementException("Warp form not found: " + cell.formGuid()));
-                final List<Point2> nextPoints;
-                if (op.containsKey("controlPoints")) {
-                    nextPoints = parsePointList(op.get("controlPoints"));
-                    if (nextPoints.size() != form.controlPoints().size()) {
-                        throw new IllegalArgumentException("Wrong control point count");
-                    }
-                } else {
-                    nextPoints = McpKeyformWritePlan.applyPartialPoints(
-                            form.controlPoints(), op.get("controlPointOverrides"), op.get("controlPointDeltas"));
-                }
-                warp.setOrdinaryKeyformPositions(
-                        snap, List.of(new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints)));
-            }
-            case "adjust_mesh" -> {
-                if (!"art_mesh".equals(objectKind)) {
-                    throw new IllegalArgumentException("adjust_mesh requires objectKind=art_mesh");
-                }
-                final Drawable drawable = model.drawables().find(new ArtMeshId(objectId));
-                final ArtMeshAuthoringSnapshot snap = drawable.authoringSnapshot();
-                final var coordMap = parseCoordMap(op.get("coordinates"));
-                final var cell = findMeshCell(snap, coordMap);
-                final var form = snap.forms().stream()
-                        .filter(f -> f.formGuid().equals(cell.formGuid()))
-                        .findFirst()
-                        .orElseThrow(() -> new NoSuchElementException("ArtMesh form not found: " + cell.formGuid()));
-                Optional<List<Point2>> nextPos = Optional.empty();
-                if (op.containsKey("positions")) {
-                    final List<Point2> pts = parsePointList(op.get("positions"));
-                    if (pts.size() != form.positions().size()) {
-                        throw new IllegalArgumentException("Wrong vertex count");
-                    }
-                    nextPos = Optional.of(pts);
-                } else if (op.containsKey("positionOverrides") || op.containsKey("positionDeltas")) {
-                    nextPos = Optional.of(McpKeyformWritePlan.applyPartialPoints(
-                            form.positions(), op.get("positionOverrides"), op.get("positionDeltas")));
-                }
-                final Optional<Integer> nextOrder = op.containsKey("drawOrder")
-                        ? Optional.of(((Number) op.get("drawOrder")).intValue())
-                        : Optional.empty();
-                final Optional<Float> nextOpacity =
-                        op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
-                if (nextPos.isEmpty() && nextOrder.isEmpty() && nextOpacity.isEmpty()) {
-                    throw new IllegalArgumentException(
-                            "adjust_mesh requires positions/deltas/overrides, drawOrder, or opacity");
-                }
-                if (nextOpacity.isPresent()) {
-                    drawable.setOrdinaryKeyformValues(
-                            snap,
-                            List.of(new ArtMeshKeyformValues(
-                                    cell.coordinates(), cell.formGuid(), nextPos, nextOrder, nextOpacity)));
-                } else if (nextPos.isPresent() && nextOrder.isPresent()) {
-                    drawable.setOrdinaryKeyforms(
-                            snap,
-                            List.of(new ArtMeshKeyformPositions(cell.coordinates(), cell.formGuid(), nextPos.get())),
-                            List.of(new ArtMeshKeyformDrawOrder(cell.coordinates(), cell.formGuid(), nextOrder.get())));
-                } else if (nextPos.isPresent()) {
-                    drawable.setOrdinaryKeyformPositions(
-                            snap,
-                            List.of(new ArtMeshKeyformPositions(cell.coordinates(), cell.formGuid(), nextPos.get())));
-                } else {
-                    drawable.setOrdinaryKeyformDrawOrders(
-                            snap,
-                            List.of(new ArtMeshKeyformDrawOrder(cell.coordinates(), cell.formGuid(), nextOrder.get())));
-                }
-            }
-            case "adjust_rotation" -> {
-                if (!"rotation_deformer".equals(objectKind)) {
-                    throw new IllegalArgumentException("adjust_rotation requires objectKind=rotation_deformer");
-                }
-                final Deformer deformer = model.deformers().find(new DeformerId(objectId));
-                if (!(deformer instanceof RotationDeformer rotation)) {
-                    throw new IllegalArgumentException("Deformer is not a RotationDeformer: " + objectId);
-                }
-                final RotationAuthoringSnapshot snap = rotation.authoringSnapshot();
-                final var coordMap = parseCoordMap(op.get("coordinates"));
-                final var cell = findRotationCell(snap, coordMap);
-                final var existingForm = snap.forms().stream()
-                        .filter(f -> f.formGuid().equals(cell.formGuid()))
-                        .findFirst()
-                        .orElseThrow(() -> new NoSuchElementException("Rotation form not found: " + cell.formGuid()))
-                        .value();
-                final RotationDeformerForm updated =
-                        McpKeyformWritePlan.applyPartialRotationForm(existingForm, op.get("form"));
-                rotation.setOrdinaryKeyformForms(
-                        snap, List.of(new RotationKeyformForm(cell.coordinates(), cell.formGuid(), updated)));
-            }
+            case "project_head_volume" -> executeProjectHeadVolume(model, objectKind, objectId, op);
             default -> throw new IllegalArgumentException("Unsupported manage action: " + action);
         }
+    }
+
+    /** Projects all non-default Warp keyforms using a 3D ellipsoidal volume model in one batch write. */
+    private static void executeProjectHeadVolume(
+            final CubismModel model, final String objectKind, final String objectId, final Map<String, Object> op) {
+        if (!"warp_deformer".equals(objectKind)) {
+            throw new IllegalArgumentException("project_head_volume requires objectKind=warp_deformer");
+        }
+        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
+        if (!(deformer instanceof WarpDeformer warp)) {
+            throw new IllegalArgumentException("Deformer is not a WarpDeformer: " + objectId);
+        }
+        final WarpAuthoringSnapshot snap = warp.authoringSnapshot();
+        if (!(op.get("axes") instanceof List<?> rawAxes) || rawAxes.isEmpty()) {
+            throw new IllegalArgumentException("project_head_volume requires non-empty axes");
+        }
+        final List<McpWarpHeadVolumePlan.Axis> axes = new ArrayList<>(rawAxes.size());
+        for (Object item : rawAxes) {
+            if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Axis must be an object");
+            final String guid = resolveWarpAxisGuid(snap, m.get("parameterGuid"), m.get("parameterId"));
+            final McpWarpHeadVolumePlan.Component comp =
+                    McpWarpHeadVolumePlan.Component.valueOf(identity(m.get("component"), 16));
+            final double degPerUnit = finiteFloat(m.get("degreesPerUnit"));
+            axes.add(new McpWarpHeadVolumePlan.Axis(guid, comp, degPerUnit));
+        }
+        final McpWarpHeadVolumePlan.Profile profile = resolveVolumeProfile(snap, op.get("profile"));
+        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid = new LinkedHashMap<>();
+        for (McpWarpHeadVolumePlan.Axis axis : axes) {
+            if (axisByGuid.putIfAbsent(axis.parameterGuid(), axis) != null) {
+                throw new IllegalArgumentException("Duplicate axis in project_head_volume: " + axis.parameterGuid());
+            }
+        }
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
+        final String defaultGuid = defaultWarpFormGuid(snap);
+        final List<Point2> defaultPoints = snap.forms().stream()
+                .filter(f -> f.formGuid().equals(defaultGuid))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
+                .controlPoints();
+        final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
+        for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.formGuid().equals(defaultGuid)) continue;
+            double yaw = 0.0;
+            double pitch = 0.0;
+            double roll = 0.0;
+            boolean nonDefaultUnlisted = false;
+            for (WarpAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
+                final McpWarpHeadVolumePlan.Axis mapped = axisByGuid.get(coord.parameterGuid());
+                final float defVal = defaults.getOrDefault(coord.parameterGuid(), 0.0F);
+                if (mapped == null) {
+                    if (Math.abs(coord.value() - defVal) > COORD_EPSILON) {
+                        nonDefaultUnlisted = true;
+                        break;
+                    }
+                    continue;
+                }
+                final double degrees = (coord.value() - defVal) * mapped.degreesPerParameterUnit();
+                final double maxDeg = mapped.component() == McpWarpHeadVolumePlan.Component.ROLL ? 180.0 : 85.0;
+                if (!Double.isFinite(degrees) || Math.abs(degrees) > maxDeg) {
+                    throw new IllegalArgumentException("Projected angle out of bounds: " + degrees);
+                }
+                switch (mapped.component()) {
+                    case YAW -> yaw = degrees;
+                    case PITCH -> pitch = degrees;
+                    case ROLL -> roll = degrees;
+                }
+            }
+            if (nonDefaultUnlisted || (yaw == 0.0 && pitch == 0.0 && roll == 0.0)) continue;
+            final List<Point2> projected = new ArrayList<>(defaultPoints.size());
+            for (Point2 p : defaultPoints) {
+                projected.add(McpWarpHeadVolumePlan.project(p.x(), p.y(), profile, yaw, pitch, roll));
+            }
+            editsByGuid.put(
+                    cell.formGuid(),
+                    new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), List.copyOf(projected)));
+        }
+        if (!editsByGuid.isEmpty()) {
+            warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
+        }
+    }
+
+    private static McpWarpHeadVolumePlan.Profile resolveVolumeProfile(
+            final WarpAuthoringSnapshot snap, final Object rawProfile) {
+        final String defaultGuid = defaultWarpFormGuid(snap);
+        final List<Point2> defaultPoints = snap.forms().stream()
+                .filter(f -> f.formGuid().equals(defaultGuid))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
+                .controlPoints();
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (Point2 p : defaultPoints) {
+            if (p.x() < minX) minX = p.x();
+            if (p.y() < minY) minY = p.y();
+            if (p.x() > maxX) maxX = p.x();
+            if (p.y() > maxY) maxY = p.y();
+        }
+        final double defCx = (minX + maxX) * HALF;
+        final double defCy = (minY + maxY) * HALF;
+        final double defRx = Math.max(MIN_RADIUS, (maxX - minX) * HALF);
+        final double defRy = Math.max(MIN_RADIUS, (maxY - minY) * HALF);
+        final double defDepth = defRx * DEFAULT_VOLUME_DEPTH_RATIO;
+        final double defCam = Math.max(defRx, defRy) * DEFAULT_CAMERA_DISTANCE_RATIO;
+
+        if (!(rawProfile instanceof Map<?, ?> m)) {
+            return new McpWarpHeadVolumePlan.Profile(defCx, defCy, defRx, defRy, defDepth, defCam);
+        }
+        final double cx = optionalDouble(m, "centerX", defCx);
+        final double cy = optionalDouble(m, "centerY", defCy);
+        final double rx = optionalDouble(m, "radiusX", defRx);
+        final double ry = optionalDouble(m, "radiusY", defRy);
+        final double depth = optionalDouble(m, "depth", rx * DEFAULT_VOLUME_DEPTH_RATIO);
+        final double cam = optionalDouble(m, "cameraDistance", Math.max(rx, ry) * DEFAULT_CAMERA_DISTANCE_RATIO);
+        return new McpWarpHeadVolumePlan.Profile(cx, cy, rx, ry, depth, cam);
+    }
+
+    private static double optionalDouble(final Map<?, ?> map, final String key, final double fallback) {
+        if (!map.containsKey(key) || map.get(key) == null) return fallback;
+        if (!(map.get(key) instanceof Number n) || !Double.isFinite(n.doubleValue())) {
+            throw new IllegalArgumentException(key + " must be a finite number");
+        }
+        return n.doubleValue();
+    }
+
+    private static String resolveWarpAxisGuid(
+            final WarpAuthoringSnapshot snap, final Object rawGuid, final Object rawId) {
+        if (rawGuid instanceof String g && !g.isBlank()) return g;
+        if (rawId instanceof String id && !id.isBlank()) {
+            return snap.axes().stream()
+                    .filter(a -> a.parameterId().value().equals(id))
+                    .findFirst()
+                    .map(WarpAuthoringSnapshot.Axis::parameterGuid)
+                    .orElseThrow(() -> new NoSuchElementException("Parameter not bound on WarpDeformer: " + id));
+        }
+        throw new IllegalArgumentException("Axis requires parameterId or parameterGuid");
+    }
+
+    private static String defaultWarpFormGuid(final WarpAuthoringSnapshot snap) {
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
+        for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.coordinates().stream()
+                    .allMatch(c -> Math.abs(c.value() - defaults.get(c.parameterGuid())) <= COORD_EPSILON)) {
+                return cell.formGuid();
+            }
+        }
+        return snap.forms().isEmpty() ? null : snap.forms().get(0).formGuid();
+    }
+
+    private static String defaultMeshFormGuid(final ArtMeshAuthoringSnapshot snap) {
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
+        for (ArtMeshAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.coordinates().stream()
+                    .allMatch(c -> Math.abs(c.value() - defaults.get(c.parameterGuid())) <= COORD_EPSILON)) {
+                return cell.formGuid();
+            }
+        }
+        return snap.forms().isEmpty() ? null : snap.forms().get(0).formGuid();
+    }
+
+    /** Resolves list or map coordinates (by parameterId or parameterGuid), defaulting omitted axes. */
+    private static Map<String, Float> resolveWarpCoordinates(final WarpAuthoringSnapshot snap, final Object raw) {
+        final Map<String, String> idToGuid = new LinkedHashMap<>();
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        for (WarpAuthoringSnapshot.Axis axis : snap.axes()) {
+            idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
+            idToGuid.putIfAbsent(axis.parameterId().value(), axis.parameterGuid());
+            defaults.put(axis.parameterGuid(), axis.defaultValue());
+        }
+        return resolveCoordinates(raw, idToGuid, defaults);
+    }
+
+    private static Map<String, Float> resolveMeshCoordinates(final ArtMeshAuthoringSnapshot snap, final Object raw) {
+        final Map<String, String> idToGuid = new LinkedHashMap<>();
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        for (ArtMeshAuthoringSnapshot.Axis axis : snap.axes()) {
+            idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
+            idToGuid.putIfAbsent(axis.parameterId().value(), axis.parameterGuid());
+            defaults.put(axis.parameterGuid(), axis.defaultValue());
+        }
+        return resolveCoordinates(raw, idToGuid, defaults);
+    }
+
+    private static Map<String, Float> resolveRotationCoordinates(
+            final RotationAuthoringSnapshot snap, final Object raw) {
+        final Map<String, String> idToGuid = new LinkedHashMap<>();
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        for (RotationAuthoringSnapshot.Axis axis : snap.axes()) {
+            idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
+            idToGuid.putIfAbsent(axis.parameterId().value(), axis.parameterGuid());
+            defaults.put(axis.parameterGuid(), axis.defaultValue());
+        }
+        return resolveCoordinates(raw, idToGuid, defaults);
+    }
+
+    private static Map<String, Float> resolveCoordinates(
+            final Object raw, final Map<String, String> idToGuid, final Map<String, Float> defaults) {
+        final Map<String, Float> resolved = new LinkedHashMap<>(defaults);
+        if (raw instanceof Map<?, ?> map) {
+            if (map.isEmpty()) throw new IllegalArgumentException("coordinates must be non-empty");
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                final String key = identity(entry.getKey(), 4096);
+                final String guid = idToGuid.get(key);
+                if (guid == null) {
+                    throw new NoSuchElementException("Parameter is not bound on object: " + key);
+                }
+                resolved.put(guid, finiteFloat(entry.getValue()));
+            }
+            return resolved;
+        }
+        if (raw instanceof List<?> list && !list.isEmpty()) {
+            for (Object item : list) {
+                if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Invalid coordinate");
+                final Object rawGuid = m.get("parameterGuid");
+                final Object rawId = m.get("parameterId");
+                final String key = rawGuid instanceof String g && !g.isBlank() ? g : identity(rawId, 4096);
+                final String guid = idToGuid.get(key);
+                if (guid == null) {
+                    throw new NoSuchElementException("Parameter is not bound on object: " + key);
+                }
+                resolved.put(guid, finiteFloat(m.get("value")));
+            }
+            return resolved;
+        }
+        throw new IllegalArgumentException("coordinates must be a non-empty list or {parameterId: value} map");
     }
 
     private static ParameterBindingTarget bindingTarget(final String kind, final String id) {
@@ -769,18 +1194,6 @@ final class McpKeyformWriteDomain {
         final float v = n.floatValue();
         if (!Float.isFinite(v)) throw new IllegalArgumentException("Expected finite number");
         return v;
-    }
-
-    private static Map<String, Float> parseCoordMap(final Object raw) {
-        if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            throw new IllegalArgumentException("coordinates must be non-empty");
-        }
-        final var map = new LinkedHashMap<String, Float>();
-        for (final Object item : list) {
-            if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Invalid coordinate");
-            map.put(identity(m.get("parameterGuid"), 4096), finiteFloat(m.get("value")));
-        }
-        return map;
     }
 
     private static List<Point2> parsePointList(final Object raw) {
@@ -838,7 +1251,7 @@ final class McpKeyformWriteDomain {
         if (cell.size() != target.size()) return false;
         for (final var entry : target.entrySet()) {
             final Float actual = cell.get(entry.getKey());
-            if (actual == null || Math.abs(actual - entry.getValue()) > 1e-4F) {
+            if (actual == null || Math.abs(actual - entry.getValue()) > COORD_EPSILON) {
                 return false;
             }
         }

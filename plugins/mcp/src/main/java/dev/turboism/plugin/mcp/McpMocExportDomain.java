@@ -103,14 +103,7 @@ final class McpMocExportDomain implements AutoCloseable {
                         McpExecutionAffinity.DIRECT,
                         false,
                         execution,
-                        this::result),
-                McpRegisteredTool.typed(
-                        McpMocExportSchemas.definition(CANCEL),
-                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        McpExecutionAffinity.DIRECT,
-                        false,
-                        execution,
-                        this::cancel)));
+                        this::result)));
     }
 
     private Map<String, Object> plan(Map<String, Object> args) {

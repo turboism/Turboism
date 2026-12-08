@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.6,)"
+turboismApi: "[0.70.7,)"
 requiresCubism: true
 interface: swing
 ---
@@ -36,7 +36,7 @@ interface: swing
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.70.6,)`。
+- **SDK API 范围：** `[0.70.7,)`。
 - **Cubism：** Turboism 当前仅接受经过审查的精确 Editor 构件 `5.0.00` 至 `5.3.04`。面向宿主的资源在其公开 SDK 能力不可用时会以关闭状态失败；它绝不会伪造空的成功结果。
 - **传输：** 使用协议 `2025-11-25` 的 MCP Streamable HTTP，并为受支持的较早协议版本进行兼容性协商。
 - **接口模式：** `swing`，提供本地 MCP 连接信息窗口。
@@ -46,6 +46,7 @@ interface: swing
 **Cubism Editor 版本支持（自动生成）：** 全部审核版本（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05，共 21 个精确版本）.
 完整功能（审核版本）：5.3.00–5.3.05。
 - 部件剪贴蒙版 ID 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- 部件不透明度写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 外部编辑会话 API（edit()） 不适用于 5.0.00–5.1.01（[Cubism 5.1.00 新增外部应用联动（WebSocket API）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP 编辑器命令执行 不适用于 5.0.00–5.0.06
 - MCP 编辑器命令清单 不适用于 5.0.00–5.0.06
@@ -351,7 +352,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.1
 
-- 将最低 Turboism API 提升到 [0.70.6,)，与插件实际使用的 SDK 成员一致。
+- 将最低 Turboism API 提升到 [0.70.7,)，与插件实际使用的 SDK 成员一致。
 
 ### 0.1.0
 

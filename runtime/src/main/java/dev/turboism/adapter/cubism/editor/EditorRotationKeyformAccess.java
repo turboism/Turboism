@@ -179,13 +179,16 @@ final class EditorRotationKeyformAccess {
     }
 
     private static Map<String, Object> forms(VerifiedMemberResolver resolver, Object source) {
+        Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
         Object raw = resolver.invoke("cubism.editor-model.rotation-source.keyforms", source);
         if (!(raw instanceof List<?> list)) throw stale();
         var result = new HashMap<String, Object>();
         for (Object form : list) {
-            Object value = resolver.invoke(
-                    "cubism.editor-model.form-guid.value",
-                    resolver.invoke("cubism.editor-history.semantic.form.guid", form));
+            Object nativeGuid = resolver.invoke("cubism.editor-history.semantic.form.guid", form);
+            Object gridRows =
+                    resolver.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, nativeGuid);
+            if (!(gridRows instanceof List<?> rows) || rows.isEmpty()) continue;
+            Object value = resolver.invoke("cubism.editor-model.form-guid.value", nativeGuid);
             if (!(value instanceof String guid) || result.putIfAbsent(guid, form) != null) throw stale();
         }
         return result;
