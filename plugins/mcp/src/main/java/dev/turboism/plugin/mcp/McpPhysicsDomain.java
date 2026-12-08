@@ -132,6 +132,19 @@ final class McpPhysicsDomain {
     private static final String TYPE_X = "X";
     private static final String TYPE_Y = "Y";
     private static final String TYPE_ANGLE = "ANGLE";
+    private static final String PRESET_KEY_PREFIX = "##";
+    private static final Map<String, String> LEGACY_PARAMETER_IDS = Map.ofEntries(
+            Map.entry("PARAM_ANGLE_X", "ParamAngleX"),
+            Map.entry("PARAM_ANGLE_Y", "ParamAngleY"),
+            Map.entry("PARAM_ANGLE_Z", "ParamAngleZ"),
+            Map.entry("PARAM_BODY_ANGLE_X", "ParamBodyAngleX"),
+            Map.entry("PARAM_BODY_ANGLE_Y", "ParamBodyAngleY"),
+            Map.entry("PARAM_BODY_ANGLE_Z", "ParamBodyAngleZ"),
+            Map.entry("PARAM_BREATH", "ParamBreath"),
+            Map.entry("PARAM_EYE_BALL_X", "ParamEyeBallX"),
+            Map.entry("PARAM_EYE_BALL_Y", "ParamEyeBallY"),
+            Map.entry("PARAM_EYE_L_OPEN", "ParamEyeLOpen"),
+            Map.entry("PARAM_EYE_R_OPEN", "ParamEyeROpen"));
 
     private final CubismFacade cubism;
     private final UserFileAccessService userFiles;
@@ -275,7 +288,9 @@ final class McpPhysicsDomain {
                 default -> {
                     if (args.containsKey(ARG_GROUPS)) {
                         final PresetLookup presets = new PresetLookup(simulator);
-                        for (PhysicsSettings.GroupSpec group : parseGroups(args.get(ARG_GROUPS), presets)) {
+                        final Set<String> modelParameters = modelParameterIds(model);
+                        for (PhysicsSettings.GroupSpec group :
+                                parseGroups(args.get(ARG_GROUPS), presets, modelParameters)) {
                             nextById.put(group.id(), group);
                             affected.add(group.id());
                         }
@@ -288,18 +303,19 @@ final class McpPhysicsDomain {
             final PhysicsSettings.DocumentSpec document = new PhysicsSettings.DocumentSpec(
                     gravityX, gravityY, windX, windY, settingFps, List.copyOf(nextById.values()));
             model.replacePhysicsSettings(document);
-            final Map<String, Object> output = projectSettings(model.physicsSettings(), active.binding());
+            OutputAdjustmentResult adjustment = null;
             if (flag(args, ARG_AUTO_BOOST_OUTPUT) && BOOSTABLE_MODES.contains(mode)) {
-                final OutputAdjustmentResult adjustment = simulator.adjustOutputScale(new OutputAdjustmentRequest(
+                adjustment = simulator.adjustOutputScale(new OutputAdjustmentRequest(
                         OutputAdjustmentAction.BOOST,
                         List.copyOf(affected),
                         true,
                         BOOST_TARGET_PERCENT,
                         BOOST_MAX_SCALE,
                         null));
-                if (adjustment.available()) {
-                    output.put(OUT_OUTPUT_ADJUSTMENTS, adjustedOutputs(adjustment.outputs()));
-                }
+            }
+            final Map<String, Object> output = projectSettings(model.physicsSettings(), active.binding());
+            if (adjustment != null && adjustment.available()) {
+                output.put(OUT_OUTPUT_ADJUSTMENTS, adjustedOutputs(adjustment.outputs()));
             }
             return envelope(output);
         } catch (RuntimeException failure) {
@@ -496,7 +512,36 @@ final class McpPhysicsDomain {
                 source.normalizationAngleMax(),
                 source.inputs(),
                 source.outputs(),
-                source.vertices());
+                sanitizeExistingVertices(source.vertices()));
+    }
+
+    /** Repairs legacy zero-length segments on untouched existing groups so upserts stay safe. */
+    private static List<PhysicsSettings.PendulumVertex> sanitizeExistingVertices(
+            final List<PhysicsSettings.PendulumVertex> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return defaultVertices();
+        }
+        final List<PhysicsSettings.PendulumVertex> out = new ArrayList<>(raw.size());
+        final PhysicsSettings.PendulumVertex root = raw.get(0);
+        out.add(new PhysicsSettings.PendulumVertex(
+                DEFAULT_ZERO, DEFAULT_ZERO, root.mobility(), root.delay(), root.acceleration(), DEFAULT_ZERO));
+        float previousRawX = root.x();
+        float previousRawY = root.y();
+        float cumulativeY = DEFAULT_ZERO;
+        for (int index = 1; index < raw.size(); index++) {
+            final PhysicsSettings.PendulumVertex vertex = raw.get(index);
+            float length = vertex.length();
+            if (length <= MIN_SEGMENT_LENGTH) {
+                final float derived = (float) Math.hypot(vertex.x() - previousRawX, vertex.y() - previousRawY);
+                length = derived > MIN_SEGMENT_LENGTH ? derived : DEFAULT_RADIUS;
+            }
+            cumulativeY += length;
+            out.add(new PhysicsSettings.PendulumVertex(
+                    DEFAULT_ZERO, cumulativeY, vertex.mobility(), vertex.delay(), vertex.acceleration(), length));
+            previousRawX = vertex.x();
+            previousRawY = vertex.y();
+        }
+        return List.copyOf(out);
     }
 
     static Map<String, Object> projectSettings(final PhysicsSettings settings, final Map<String, Object> state) {
@@ -601,7 +646,8 @@ final class McpPhysicsDomain {
                 .toList();
     }
 
-    static List<PhysicsSettings.GroupSpec> parseGroups(final Object raw, final PresetLookup presets) {
+    static List<PhysicsSettings.GroupSpec> parseGroups(
+            final Object raw, final PresetLookup presets, final Set<String> modelParameters) {
         if (!(raw instanceof List<?> list) || list.size() > MAX_GROUPS) {
             throw new IllegalArgumentException("groups must be a list of at most " + MAX_GROUPS + " physics groups");
         }
@@ -619,7 +665,7 @@ final class McpPhysicsDomain {
                     parseNormalization(map.get(ARG_NORMALIZATION), presetNormalization(inputPreset, pendulumPreset));
             final List<PhysicsSettings.InputBinding> inputs = map.containsKey(ARG_INPUTS)
                     ? parseInputs(map.get(ARG_INPUTS))
-                    : inputPreset == null ? List.of() : fromPresetInputs(inputPreset.inputs());
+                    : inputPreset == null ? List.of() : fromPresetInputs(inputPreset.inputs(), modelParameters);
             final List<PhysicsSettings.OutputBinding> outputs = parseOutputs(map.get(ARG_OUTPUTS));
             final List<PhysicsSettings.PendulumVertex> vertices = map.containsKey(ARG_VERTICES)
                     ? parseVertices(map.get(ARG_VERTICES), null)
@@ -766,20 +812,52 @@ final class McpPhysicsDomain {
                         DEFAULT_RADIUS));
     }
 
+    /**
+     * Converts pendulum preset vertices into a complete group chain with a fixed root anchor.
+     *
+     * <p>Cubism pendulum presets store moving segments starting at index 1; prepending the fixed
+     * root anchor keeps 1-based output vertex indices aligned with the live group.</p>
+     */
     static List<PhysicsSettings.PendulumVertex> fromPresetVertices(final List<PendulumPresetVertex> vertices) {
-        final List<PhysicsSettings.PendulumVertex> out = new ArrayList<>(vertices.size());
-        for (PendulumPresetVertex vertex : vertices) {
+        if (vertices == null || vertices.isEmpty()) {
+            return defaultVertices();
+        }
+        final PendulumPresetVertex first = vertices.get(0);
+        final boolean hasRoot = first.index() == 0 && first.length() <= MIN_SEGMENT_LENGTH;
+        final List<PhysicsSettings.PendulumVertex> out = new ArrayList<>(vertices.size() + (hasRoot ? 0 : 1));
+        float previousY = DEFAULT_ZERO;
+        if (!hasRoot) {
             out.add(new PhysicsSettings.PendulumVertex(
-                    vertex.x(), vertex.y(), vertex.mobility(), vertex.delay(), vertex.acceleration(), vertex.length()));
+                    DEFAULT_ZERO, DEFAULT_ZERO, ROOT_MOBILITY, ROOT_DELAY, DEFAULT_ACCELERATION, DEFAULT_ZERO));
+        }
+        for (int index = 0; index < vertices.size(); index++) {
+            final PendulumPresetVertex vertex = vertices.get(index);
+            if (hasRoot && index == 0) {
+                out.add(new PhysicsSettings.PendulumVertex(
+                        DEFAULT_ZERO,
+                        DEFAULT_ZERO,
+                        vertex.mobility(),
+                        vertex.delay(),
+                        vertex.acceleration(),
+                        DEFAULT_ZERO));
+                continue;
+            }
+            final float length = vertex.length() > MIN_SEGMENT_LENGTH ? vertex.length() : DEFAULT_RADIUS;
+            final float y = vertex.y() > previousY ? vertex.y() : previousY + length;
+            out.add(new PhysicsSettings.PendulumVertex(
+                    vertex.x(), y, vertex.mobility(), vertex.delay(), vertex.acceleration(), length));
+            previousY = y;
         }
         return List.copyOf(out);
     }
 
-    static List<PhysicsSettings.InputBinding> fromPresetInputs(final List<InputPresetEntry> inputs) {
+    /** Resolves input preset bindings and maps legacy Cubism 2 parameter IDs to Cubism 3+ IDs. */
+    static List<PhysicsSettings.InputBinding> fromPresetInputs(
+            final List<InputPresetEntry> inputs, final Set<String> modelParameters) {
         final List<PhysicsSettings.InputBinding> out = new ArrayList<>(inputs.size());
         for (InputPresetEntry input : inputs) {
             out.add(new PhysicsSettings.InputBinding(
-                    new ParameterId(input.parameterId()),
+                    new ParameterId(resolvePresetParameterId(input.parameterId(), modelParameters)),
                     parseType(input.type()),
                     input.weight(),
                     input.reverse(),
@@ -788,6 +866,26 @@ final class McpPhysicsDomain {
                     DEFAULT_ZERO));
         }
         return List.copyOf(out);
+    }
+
+    private static String resolvePresetParameterId(final String rawId, final Set<String> modelParameters) {
+        if (modelParameters == null || modelParameters.isEmpty() || modelParameters.contains(rawId)) {
+            return rawId;
+        }
+        final String modern = LEGACY_PARAMETER_IDS.get(rawId);
+        return modern != null && modelParameters.contains(modern) ? modern : rawId;
+    }
+
+    private static Set<String> modelParameterIds(final CubismModel model) {
+        try {
+            final Set<String> ids = new LinkedHashSet<>();
+            for (var parameter : model.parameters().all()) {
+                ids.add(parameter.id().value());
+            }
+            return Set.copyOf(ids);
+        } catch (UnsupportedOperationException unavailable) {
+            return Set.of();
+        }
     }
 
     static List<InputPresetEntry> toPresetInputs(final List<PhysicsSettings.InputBinding> inputs) {
@@ -1153,11 +1251,22 @@ final class McpPhysicsDomain {
             return catalog;
         }
 
-        private static boolean matches(final PresetEntry preset, final String wanted) {
+        static boolean matchesPreset(final PresetEntry preset, final String wanted) {
+            final String normalizedWanted = stripPresetKeyPrefix(wanted);
             return preset.key().toLowerCase(Locale.ROOT).equals(wanted)
+                    || stripPresetKeyPrefix(preset.key().toLowerCase(Locale.ROOT))
+                            .equals(normalizedWanted)
                     || preset.name().toLowerCase(Locale.ROOT).equals(wanted)
                     || preset.displayName().toLowerCase(Locale.ROOT).equals(wanted)
                     || preset.aliasName().toLowerCase(Locale.ROOT).equals(wanted);
+        }
+
+        private static boolean matches(final PresetEntry preset, final String wanted) {
+            return matchesPreset(preset, wanted);
+        }
+
+        private static String stripPresetKeyPrefix(final String text) {
+            return text.startsWith(PRESET_KEY_PREFIX) ? text.substring(PRESET_KEY_PREFIX.length()) : text;
         }
     }
 

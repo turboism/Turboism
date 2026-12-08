@@ -47,16 +47,29 @@ public final class NativePhysicsEditorBridge {
      * @param panel the freshly constructed host panel instance
      */
     public static void afterConstructed(final Object panel) {
+        final Object bindingPreview = panel;
+        if (bindingPreview == null) return;
+        final boolean isPreviewPanel = bindingPreview
+                .getClass()
+                .getName()
+                .replace('.', '/')
+                .equals(PhysicsEditorConstructorTransformer.PREVIEW_OWNER);
+        if (isPreviewPanel) {
+            try {
+                dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.registerPreviewPanel(bindingPreview);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                        "physics-editor", "Physics simulator preview registration failed safely", failure);
+            }
+        }
         final Binding binding = INSTALLED.get();
-        if (binding == null || panel == null) return;
+        if (binding == null) return;
         try {
-            if (panel.getClass()
-                    .getName()
-                    .replace('.', '/')
-                    .equals(PhysicsEditorConstructorTransformer.PREVIEW_OWNER)) {
-                binding.coordinator().onPreviewConstructed(panel);
+            if (isPreviewPanel) {
+                binding.coordinator().onPreviewConstructed(bindingPreview);
             } else {
-                binding.coordinator().onPanelConstructed(panel, binding.profile());
+                binding.coordinator().onPanelConstructed(bindingPreview, binding.profile());
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

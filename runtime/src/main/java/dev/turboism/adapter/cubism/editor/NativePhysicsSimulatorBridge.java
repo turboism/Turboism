@@ -56,7 +56,7 @@ public final class NativePhysicsSimulatorBridge {
     static final String SET_ENABLE = "setEnable";
     static final String GET_ENABLE = "getEnable";
     static final String GET_GUID = "getGuid";
-    static final String GUID_VALUE = "getValue";
+    static final String GUID_VALUE = "getUuidString";
     static final String GET_GRAVITY = "getGravity";
     static final String GET_WIND = "getWind";
     static final String GET_SETTING_FPS = "getSettingFPS";
@@ -128,6 +128,11 @@ public final class NativePhysicsSimulatorBridge {
     /** Reports whether a host class loader is connected; every operation fails closed without one. */
     public static boolean isConnected() {
         return hostLoader.get() != null;
+    }
+
+    /** Registers a constructed Physics Simulator preview panel for live window discovery. */
+    public static void registerPreviewPanel(final Object previewPanel) {
+        NativePhysicsWindowController.registerPreviewPanel(previewPanel);
     }
 
     /** Lists Cubism's built-in and user-defined physics presets. */

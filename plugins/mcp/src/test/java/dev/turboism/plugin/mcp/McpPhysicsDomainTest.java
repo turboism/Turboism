@@ -383,7 +383,27 @@ final class McpPhysicsDomainTest {
         final CreatePresetRequest updateRequest = (CreatePresetRequest) state.captured.get("updatePreset");
         assertEquals(true, updateRequest.overwrite());
         assertEquals(PresetKind.PHYSICS_MODEL, updateRequest.kind());
+        assertEquals(1, updateRequest.vertices().get(0).index());
+        assertEquals(11.0, number(updateRequest.vertices().get(0).length()), 1e-6);
+        assertEquals(2, updateRequest.vertices().get(1).index());
         assertEquals(12.0, number(updateRequest.vertices().get(1).length()), 1e-6);
+
+        final Map<String, Object> oneStage = call(
+                fixture.tools(),
+                McpPhysicsSimulatorTools.PRESETS,
+                Map.of(
+                        "action",
+                        "create",
+                        "kind",
+                        "physics_model",
+                        "name",
+                        "Short Hair",
+                        "vertices",
+                        List.of(Map.of("index", 1, "length", 10))));
+        assertEquals(true, oneStage.get("ok"), oneStage.toString());
+        final CreatePresetRequest oneStageRequest = (CreatePresetRequest) state.captured.get("createPreset");
+        assertEquals(1, oneStageRequest.vertices().size());
+        assertEquals(10.0, number(oneStageRequest.vertices().get(0).length()), 1e-6);
 
         final Map<String, Object> renamed = call(
                 fixture.tools(),
@@ -673,14 +693,17 @@ final class McpPhysicsDomainTest {
                         "action",
                         "cursor_tracking_write",
                         "bindings",
-                        List.of(Map.of("parameterId", "ParamAngleY", "axis", "y", "weight", 0.75))));
+                        List.of(
+                                Map.of("parameterId", "ParamAngleY", "axis", "y", "weight", 0.75),
+                                Map.of("parameterId", "ParamAngleX", "axis", "X", "weight", 1.0))));
         assertEquals(true, trackingWrite.get("ok"), trackingWrite.toString());
         @SuppressWarnings("unchecked")
         final List<CursorTrackingBinding> replaced =
                 (List<CursorTrackingBinding>) state.captured.get("replaceCursorTrackingSettings");
-        assertEquals(1, replaced.size());
+        assertEquals(2, replaced.size());
         assertEquals(CursorAxis.Y, replaced.get(0).axis());
         assertEquals(0.75, number(replaced.get(0).weight()), 1e-6);
+        assertEquals(CursorAxis.X, replaced.get(1).axis());
 
         final Map<String, Object> playlists =
                 call(fixture.tools(), McpPhysicsSimulatorTools.WINDOW, Map.of("action", "playlists_read"));
@@ -710,6 +733,47 @@ final class McpPhysicsDomainTest {
         assertEquals("p1", mutation.targetId());
         assertEquals("Renamed", mutation.newName());
         assertEquals(2, mutation.itemIndex());
+    }
+
+    @Test
+    void prependsRootAnchorForMovingOnlyPendulumPresetsAndMapsLegacyInputs() {
+        final List<PhysicsSettings.PendulumVertex> chain = McpPhysicsDomain.fromPresetVertices(List.of(
+                new PendulumPresetVertex(1, 0.0F, 10.0F, 0.95F, 0.9F, 1.0F, 10.0F),
+                new PendulumPresetVertex(2, 0.0F, 20.0F, 0.92F, 0.9F, 1.0F, 10.0F),
+                new PendulumPresetVertex(3, 0.0F, 28.0F, 0.9F, 0.9F, 0.85F, 8.0F)));
+        assertEquals(4, chain.size());
+        assertEquals(0.0, number(chain.get(0).length()), 1e-6);
+        assertEquals(10.0, number(chain.get(1).length()), 1e-6);
+        assertEquals(10.0, number(chain.get(2).length()), 1e-6);
+        assertEquals(8.0, number(chain.get(3).length()), 1e-6);
+        assertEquals(28.0, number(chain.get(3).y()), 1e-6);
+
+        final List<PhysicsSettings.InputBinding> mapped = McpPhysicsDomain.fromPresetInputs(
+                List.of(new InputPresetEntry("PARAM_BODY_ANGLE_X", "X", 60.0F, false)),
+                java.util.Set.of("ParamAngleX", "ParamBodyAngleX"));
+        assertEquals("ParamBodyAngleX", mapped.get(0).parameterId().value());
+
+        final FakeSimulatorState legacyState = emptyState();
+        legacyState.groups.add(group(
+                "LegacyBroken",
+                "LegacyBroken",
+                true,
+                List.of(),
+                List.of(
+                        new PhysicsSettings.PendulumVertex(0, 0, 0, 0, 1, 0),
+                        new PhysicsSettings.PendulumVertex(0, 0, 0.9F, 0.9F, 1, 0))));
+        final Fixture legacyFixture = fixture(legacyState);
+        final Map<String, Object> upserted = call(
+                legacyFixture.tools(),
+                McpPhysicsDomain.APPLY,
+                Map.of(
+                        "mode",
+                        "upsert",
+                        "groups",
+                        List.of(groupArgs(
+                                "Fresh", "Fresh", List.of(), List.of(), List.of(Map.of(), Map.of("length", 8))))));
+        assertEquals(true, upserted.get("ok"), upserted.toString());
+        assertTrue(movingLength(legacyFixture.state(), "LegacyBroken") > 0.0);
     }
 
     @Test

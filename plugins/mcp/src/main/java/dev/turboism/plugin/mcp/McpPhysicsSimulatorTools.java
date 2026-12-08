@@ -175,8 +175,19 @@ final class McpPhysicsSimulatorTools {
     private static final String AXIS_X_REVERSED = "x_reversed";
     private static final String AXIS_Y_REVERSED = "y_reversed";
     private static final String AXIS_NONE = "none";
-    private static final List<String> CURSOR_AXES =
-            List.of(AXIS_X, AXIS_Y, AXIS_X_REVERSED, AXIS_Y_REVERSED, AXIS_NONE);
+    private static final List<String> CURSOR_AXES = List.of(
+            AXIS_X,
+            AXIS_Y,
+            AXIS_X_REVERSED,
+            AXIS_Y_REVERSED,
+            AXIS_NONE,
+            AXIS_X.toUpperCase(Locale.ROOT),
+            AXIS_Y.toUpperCase(Locale.ROOT),
+            AXIS_X_REVERSED.toUpperCase(Locale.ROOT),
+            AXIS_Y_REVERSED.toUpperCase(Locale.ROOT),
+            AXIS_NONE.toUpperCase(Locale.ROOT));
+    private static final int MIN_PRESET_VERTICES = 1;
+    private static final float MIN_PRESET_SEGMENT_LENGTH = 1.0E-4F;
 
     private static final String TAB_PHYSICS = "physics";
     private static final String TAB_PLAYLIST = "playlist";
@@ -387,7 +398,7 @@ final class McpPhysicsSimulatorTools {
                 ? McpPhysicsDomain.toPresetInputs(McpPhysicsDomain.parseInputs(args.get(McpPhysicsDomain.ARG_INPUTS)))
                 : List.of();
         final List<PendulumPresetVertex> vertices = kind == PresetKind.PHYSICS_MODEL
-                ? toPresetVertices(McpPhysicsDomain.parseVertices(args.get(McpPhysicsDomain.ARG_VERTICES), null))
+                ? parsePresetVertices(args.get(McpPhysicsDomain.ARG_VERTICES))
                 : List.of();
         final CreatePresetRequest request = new CreatePresetRequest(
                 kind,
@@ -603,9 +614,7 @@ final class McpPhysicsSimulatorTools {
                 case ACTION_READ_STATE ->
                     envelope(
                             windowPayload(action, execution.ui(() -> simulator().windowState())));
-                case ACTION_OPEN ->
-                    envelope(
-                            windowPayload(action, execution.ui(() -> simulator().openWindow())));
+                case ACTION_OPEN -> envelope(windowPayload(action, simulator().openWindow()));
                 case ACTION_CLOSE ->
                     envelope(linked(
                             entry("ok", true),
@@ -919,18 +928,54 @@ final class McpPhysicsSimulatorTools {
                 .toList();
     }
 
-    private static List<PendulumPresetVertex> toPresetVertices(final List<PhysicsSettings.PendulumVertex> vertices) {
-        final List<PendulumPresetVertex> out = new ArrayList<>(vertices.size());
-        for (int index = 0; index < vertices.size(); index++) {
-            final PhysicsSettings.PendulumVertex vertex = vertices.get(index);
+    /**
+     * Parses moving pendulum segments for a preset definition.
+     *
+     * <p>Cubism stores only moving segments (index 1 and higher) inside pendulum presets, so every
+     * authored item must resolve to a positive segment length without zeroing the first entry.</p>
+     */
+    static List<PendulumPresetVertex> parsePresetVertices(final Object raw) {
+        if (!(raw instanceof List<?> list)
+                || list.size() < MIN_PRESET_VERTICES
+                || list.size() > McpPhysicsDomain.MAX_VERTICES) {
+            throw new IllegalArgumentException("vertices must contain " + MIN_PRESET_VERTICES + ".."
+                    + McpPhysicsDomain.MAX_VERTICES + " moving pendulum segments");
+        }
+        final List<PendulumPresetVertex> out = new ArrayList<>(list.size());
+        float previousRawX = McpPhysicsDomain.DEFAULT_ZERO;
+        float previousRawY = McpPhysicsDomain.DEFAULT_ZERO;
+        float previousY = McpPhysicsDomain.DEFAULT_ZERO;
+        for (int position = 0; position < list.size(); position++) {
+            final Map<String, Object> map = McpPhysicsDomain.mapOf(list.get(position), "vertex");
+            final Integer explicitIndex =
+                    McpPhysicsDomain.optionalInt(map, "index", MIN_PRESET_VERTICES, McpPhysicsDomain.MAX_VERTICES);
+            final int segmentIndex = explicitIndex == null ? position + 1 : explicitIndex;
+            final float rawX = McpPhysicsDomain.optionalFloat(map, "x", McpPhysicsDomain.DEFAULT_ZERO);
+            final boolean hasY = map.containsKey("y") && map.get("y") != null;
+            final float rawY = hasY ? McpPhysicsDomain.optionalFloat(map, "y", previousRawY) : previousRawY;
+            float length = McpPhysicsDomain.optionalFloat(
+                    map, "length", McpPhysicsDomain.optionalFloat(map, "radius", McpPhysicsDomain.DEFAULT_ZERO));
+            if (length <= MIN_PRESET_SEGMENT_LENGTH) {
+                final float derived = (float) Math.hypot(rawX - previousRawX, rawY - previousRawY);
+                if (derived > MIN_PRESET_SEGMENT_LENGTH) {
+                    length = derived;
+                } else {
+                    throw new IllegalArgumentException("Preset pendulum segment " + segmentIndex
+                            + " requires length > 0; set length, radius, or non-zero (x, y) deltas.");
+                }
+            }
+            final float y = hasY ? rawY : previousY + length;
             out.add(new PendulumPresetVertex(
-                    index,
-                    vertex.x(),
-                    vertex.y(),
-                    vertex.mobility(),
-                    vertex.delay(),
-                    vertex.acceleration(),
-                    vertex.length()));
+                    segmentIndex,
+                    rawX,
+                    y,
+                    McpPhysicsDomain.optionalFloat(map, "mobility", McpPhysicsDomain.DEFAULT_MOBILITY),
+                    McpPhysicsDomain.optionalFloat(map, "delay", McpPhysicsDomain.DEFAULT_DELAY),
+                    McpPhysicsDomain.optionalFloat(map, "acceleration", McpPhysicsDomain.DEFAULT_ACCELERATION),
+                    length));
+            previousRawX = rawX;
+            previousRawY = rawY;
+            previousY = y;
         }
         return List.copyOf(out);
     }
@@ -961,10 +1006,7 @@ final class McpPhysicsSimulatorTools {
             candidates.addAll(catalog.pendulumPresets());
         }
         for (PresetEntry preset : candidates) {
-            if (preset.key().toLowerCase(Locale.ROOT).equals(wanted)
-                    || preset.name().toLowerCase(Locale.ROOT).equals(wanted)
-                    || preset.displayName().toLowerCase(Locale.ROOT).equals(wanted)
-                    || preset.aliasName().toLowerCase(Locale.ROOT).equals(wanted)) {
+            if (McpPhysicsDomain.PresetLookup.matchesPreset(preset, wanted)) {
                 return preset;
             }
         }
@@ -1108,7 +1150,7 @@ final class McpPhysicsSimulatorTools {
                                 boundedArray(McpPhysicsDomain.inputBindingSchema(), McpPhysicsDomain.MAX_BINDINGS)),
                         entry(
                                 McpPhysicsDomain.ARG_VERTICES,
-                                array(McpPhysicsDomain.vertexSchema(), 2, McpPhysicsDomain.MAX_VERTICES)),
+                                array(presetVertexSchema(), MIN_PRESET_VERTICES, McpPhysicsDomain.MAX_VERTICES)),
                         entry(McpPhysicsDomain.ARG_GROUP_ID, text(McpPhysicsDomain.MAX_ID_LENGTH)),
                         entry(ARG_GROUP_NAME, text(McpPhysicsDomain.MAX_ID_LENGTH)),
                         entry(McpPhysicsDomain.ARG_INPUT_PRESET, text(McpPhysicsDomain.MAX_ID_LENGTH)),
@@ -1189,6 +1231,20 @@ final class McpPhysicsSimulatorTools {
                         entry(ARG_ITEM_ID, text(McpPhysicsDomain.MAX_ID_LENGTH)),
                         entry(ARG_ITEM_INDEX, integer(MIN_ITEM_INDEX, MAX_ITEM_INDEX))),
                 List.of(ARG_ACTION));
+    }
+
+    private static Map<String, Object> presetVertexSchema() {
+        return object(
+                properties(
+                        entry("index", integer(MIN_PRESET_VERTICES, McpPhysicsDomain.MAX_VERTICES)),
+                        entry("x", numberSchema()),
+                        entry("y", numberSchema()),
+                        entry("mobility", numberSchema()),
+                        entry("delay", numberSchema()),
+                        entry("acceleration", numberSchema()),
+                        entry("length", Map.of("type", "number", "minimum", 0)),
+                        entry("radius", Map.of("type", "number", "minimum", 0))),
+                List.of());
     }
 
     private static Map<String, Object> cursorBindingSchema() {

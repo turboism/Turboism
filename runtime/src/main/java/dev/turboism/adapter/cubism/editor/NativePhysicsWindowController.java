@@ -20,6 +20,8 @@ import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
+import java.awt.event.WindowEvent;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import javax.swing.JDialog;
 import javax.swing.JMenuItem;
 import javax.swing.SwingUtilities;
@@ -48,13 +51,19 @@ final class NativePhysicsWindowController {
     private static final String VIEWER_CLASS = "com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Main";
     private static final String VIEWER_MAIN_PANEL_CLASS = VIEWER_CLASS + "$MainPanel";
     private static final String VIEWER_MAIN_PANEL_OWNER_FIELD = "this$0";
+    private static final String PREVIEW_PANEL_OWNER_FIELD = "this$0";
+    private static final String VIEWER_PANEL_MAIN_GETTER = "a";
+    private static final String VIEWER_DIALOG_WRAPPER_GETTER = "b";
+    private static final String DIALOG_WINDOW_WRAPPER_GETTER = "h";
+    private static final String WINDOW_SWING_GETTER = "getJWindow";
+    private static final String COMPONENT_SWING_GETTER = "getJComponent";
     private static final String VIEWER_PANEL_GETTER = "c";
     private static final String VIEWER_PANEL_MODEL_DRAW_GETTER = "d";
     private static final String VIEWER_PANEL_TABS_GETTER = "m";
     private static final String VIEWER_PANEL_PHYSICS_GETTER = "l";
     private static final String VIEWER_STATE_GETTER = "a";
     private static final String VIEWER_MENU_BAR_GETTER = "e";
-    private static final String VIEWER_FPS_COMBO_GETTER = "x";
+    private static final String VIEWER_FPS_COMBO_FIELD = "x";
     private static final String VIEWER_MOTION_MANAGER_GETTER = "x";
     private static final String VIEWER_PREVIEW_MODE_FIELD = "w";
     private static final String VIEWER_PREVIEW_ZOOM_FIELD = "z";
@@ -178,11 +187,14 @@ final class NativePhysicsWindowController {
     private static final int FADE_INDEX_EASE = 2;
     private static final int DEFAULT_FADE_DURATION_MILLIS = 1000;
     private static final int DEFAULT_INTERVAL_MILLIS = 0;
+    private static final long OPEN_WAIT_TIMEOUT_MILLIS = 5000L;
+    private static final long OPEN_POLL_INTERVAL_MILLIS = 50L;
 
     private static final String OPERATION_CURSOR = "Read physics cursor tracking";
     private static final String OPERATION_REPLACE_CURSOR = "Replace physics cursor tracking";
     private static final String OPERATION_RESET_PARAMETERS = "Reset model parameters";
     private static final String OPERATION_WINDOW_STATE = "Read physics simulator window";
+    private static final String OPERATION_OPEN_WINDOW = "Open physics simulator window";
     private static final String OPERATION_CLOSE_WINDOW = "Close physics simulator window";
     private static final String OPERATION_CONFIGURE_WINDOW = "Configure physics simulator window";
     private static final String OPERATION_PLAYLISTS = "Read physics playlists";
@@ -193,7 +205,24 @@ final class NativePhysicsWindowController {
     private static final String ERR_PLAYLIST_MISSING = "The requested playlist or scene group does not exist.";
     private static final String ERR_UNSUPPORTED_ACTION = "The host does not expose this physics window action.";
 
+    private static final CopyOnWriteArrayList<RegisteredViewer> REGISTERED_VIEWERS = new CopyOnWriteArrayList<>();
+
     private NativePhysicsWindowController() {}
+
+    /** Tracks a freshly constructed simulator preview panel so the live dialog is discoverable. */
+    static void registerPreviewPanel(final Object previewPanel) {
+        if (previewPanel == null) {
+            return;
+        }
+        final Object viewerPanel = readFieldOrNull(previewPanel, PREVIEW_PANEL_OWNER_FIELD);
+        final Object viewer =
+                viewerPanel == null ? null : ReflectAccess.tryInvokeZeroArg(viewerPanel, VIEWER_PANEL_MAIN_GETTER);
+        if (viewer == null || !VIEWER_CLASS.equals(viewer.getClass().getName())) {
+            return;
+        }
+        REGISTERED_VIEWERS.removeIf(entry -> entry.isCleared() || entry.viewer.get() == viewer);
+        REGISTERED_VIEWERS.add(new RegisteredViewer(new WeakReference<>(previewPanel), new WeakReference<>(viewer)));
+    }
 
     /** Reads the cursor-tracking parameter bindings stored on the active model. */
     static List<PhysicsSimulatorService.CursorTrackingBinding> cursorTrackingSettings() {
@@ -275,7 +304,7 @@ final class NativePhysicsWindowController {
         if (window == null || fps == null) {
             return;
         }
-        final Object combo = invoke(window.viewer(), VIEWER_FPS_COMBO_GETTER);
+        final Object combo = readFieldOrNull(window.viewer(), VIEWER_FPS_COMBO_FIELD);
         if (combo == null) {
             return;
         }
@@ -314,8 +343,34 @@ final class NativePhysicsWindowController {
         return EditorHostThread.dispatch(OPERATION_WINDOW_STATE, () -> snapshot(ViewerWindow.find()));
     }
 
-    /** Requests the Physics Simulator window and reports the state observed at return time. */
+    /** Requests the Physics Simulator window and waits briefly off-EDT for it to show. */
     static PhysicsSimulatorService.SimulatorWindowState openWindow() {
+        if (SwingUtilities.isEventDispatchThread()) {
+            return openOnEdt();
+        }
+        final PhysicsSimulatorService.SimulatorWindowState immediate =
+                EditorHostThread.dispatch(OPERATION_OPEN_WINDOW, NativePhysicsWindowController::openOnEdt);
+        if (immediate.open()) {
+            return immediate;
+        }
+        final long deadline = System.currentTimeMillis() + OPEN_WAIT_TIMEOUT_MILLIS;
+        while (System.currentTimeMillis() < deadline) {
+            final PhysicsSimulatorService.SimulatorWindowState state =
+                    EditorHostThread.dispatch(OPERATION_WINDOW_STATE, () -> snapshot(ViewerWindow.find()));
+            if (state.open()) {
+                return state;
+            }
+            try {
+                Thread.sleep(OPEN_POLL_INTERVAL_MILLIS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return EditorHostThread.dispatch(OPERATION_WINDOW_STATE, () -> snapshot(ViewerWindow.find()));
+    }
+
+    private static PhysicsSimulatorService.SimulatorWindowState openOnEdt() {
         final ViewerWindow existing = ViewerWindow.find();
         if (existing != null) {
             existing.focus();
@@ -325,7 +380,8 @@ final class NativePhysicsWindowController {
         final Class<?> controllerClass = type(context.loader(), APP_CONTROLLER_CLASS);
         final Object controller =
                 NativePhysicsSimulatorBridge.getStaticField(controllerClass, APP_CONTROLLER_SINGLETON_FIELD);
-        SwingUtilities.invokeLater(() -> invoke(controller, OPEN_SIMULATOR, context.app()));
+        final Object app = context.app();
+        SwingUtilities.invokeLater(() -> invoke(controller, OPEN_SIMULATOR, app));
         return snapshot(ViewerWindow.find());
     }
 
@@ -1080,10 +1136,53 @@ final class NativePhysicsWindowController {
         }
     }
 
-    /** Open Physics Simulator window discovered from the Editor window list. */
+    /** Weakly tracked preview panel and owning {@code ViewerUI_Main} controller. */
+    private record RegisteredViewer(WeakReference<Object> previewPanel, WeakReference<Object> viewer) {
+
+        boolean isCleared() {
+            return previewPanel.get() == null || viewer.get() == null;
+        }
+
+        Window resolveWindow() {
+            final Object panel = previewPanel.get();
+            if (panel != null) {
+                final Object component = ReflectAccess.tryInvokeZeroArg(panel, COMPONENT_SWING_GETTER);
+                if (component instanceof Component swingComponent && swingComponent.isShowing()) {
+                    final Window ancestor = SwingUtilities.getWindowAncestor(swingComponent);
+                    if (ancestor != null && ancestor.isShowing()) {
+                        return ancestor;
+                    }
+                }
+            }
+            final Object owner = viewer.get();
+            if (owner == null) {
+                return null;
+            }
+            final Object dialogWrapper = ReflectAccess.tryInvokeZeroArg(owner, VIEWER_DIALOG_WRAPPER_GETTER);
+            final Object cWindow = dialogWrapper == null
+                    ? null
+                    : ReflectAccess.tryInvokeZeroArg(dialogWrapper, DIALOG_WINDOW_WRAPPER_GETTER);
+            final Object swingWindow =
+                    cWindow == null ? null : ReflectAccess.tryInvokeZeroArg(cWindow, WINDOW_SWING_GETTER);
+            return swingWindow instanceof Window window && window.isShowing() ? window : null;
+        }
+    }
+
+    /** Open Physics Simulator window discovered from the preview registry or Editor window list. */
     record ViewerWindow(Window window, Object viewer) {
 
         static ViewerWindow find() {
+            for (final RegisteredViewer entry : REGISTERED_VIEWERS) {
+                if (entry.isCleared()) {
+                    REGISTERED_VIEWERS.remove(entry);
+                    continue;
+                }
+                final Object viewer = entry.viewer().get();
+                final Window window = entry.resolveWindow();
+                if (viewer != null && window != null) {
+                    return new ViewerWindow(window, viewer);
+                }
+            }
             for (final Window candidate : Window.getWindows()) {
                 if (!candidate.isShowing()) {
                     continue;
@@ -1101,10 +1200,13 @@ final class NativePhysicsWindowController {
         }
 
         void close() {
-            window.setVisible(false);
-            window.dispose();
-            if (window instanceof JDialog dialog) {
-                dialog.dispose();
+            window.dispatchEvent(new WindowEvent(window, WindowEvent.WINDOW_CLOSING));
+            if (window.isShowing()) {
+                window.setVisible(false);
+                window.dispose();
+                if (window instanceof JDialog dialog) {
+                    dialog.dispose();
+                }
             }
         }
 

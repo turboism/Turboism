@@ -379,7 +379,7 @@ final class NativePhysicsPresetStore {
             List<Object> pendulumGroup,
             List<Object> factoryInputs,
             List<Object> factoryPendulums,
-            Map<String, String> aliases) {
+            Map<String, FactoryMeta> aliases) {
 
         static Catalog open(final ClassLoader loader) {
             final Object store = storeInstance(loader);
@@ -392,8 +392,8 @@ final class NativePhysicsPresetStore {
             return new Catalog(
                     loader,
                     store,
-                    objects(invoke(live, GET_INPUT_GROUP)),
-                    objects(invoke(live, GET_PHYSICS_MODEL_GROUP)),
+                    mutableObjects(invoke(live, GET_INPUT_GROUP)),
+                    mutableObjects(invoke(live, GET_PHYSICS_MODEL_GROUP)),
                     factory == null ? List.of() : objects(invoke(factory, GET_INPUT_GROUP)),
                     factory == null ? List.of() : objects(invoke(factory, GET_PHYSICS_MODEL_GROUP)),
                     readFactoryAliases(loader));
@@ -535,6 +535,15 @@ final class NativePhysicsPresetStore {
             };
         }
 
+        private static List<Object> mutableObjects(final Object value) {
+            if (!(value instanceof List<?> list)) {
+                throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+            }
+            @SuppressWarnings("unchecked")
+            final List<Object> live = (List<Object>) list;
+            return live;
+        }
+
         private static List<Object> objects(final Object value) {
             return new ArrayList<>(asList(value));
         }
@@ -552,8 +561,8 @@ final class NativePhysicsPresetStore {
             return store;
         }
 
-        private static Map<String, String> readFactoryAliases(final ClassLoader loader) {
-            final Map<String, String> aliases = new LinkedHashMap<>();
+        private static Map<String, FactoryMeta> readFactoryAliases(final ClassLoader loader) {
+            final Map<String, FactoryMeta> aliases = new LinkedHashMap<>();
             try (var stream = loader.getResourceAsStream(FACTORY_PRESET_RESOURCE)) {
                 if (stream == null) {
                     return aliases;
@@ -562,8 +571,17 @@ final class NativePhysicsPresetStore {
                 for (final String element : presetElements(text)) {
                     final String rawName = attribute(element, NAME_ATTRIBUTE);
                     final String alias = attribute(element, ALIAS_ATTRIBUTE);
-                    if (!rawName.isEmpty() && !alias.isEmpty()) {
-                        aliases.put(rawName, alias);
+                    if (rawName.isEmpty()) {
+                        continue;
+                    }
+                    final String plainKey =
+                            rawName.startsWith(BUILT_IN_PREFIX) ? rawName.substring(BUILT_IN_PREFIX.length()) : rawName;
+                    final String localizedName = PresetView.localized(loader, plainKey);
+                    final FactoryMeta meta = new FactoryMeta(rawName, plainKey, localizedName, alias);
+                    aliases.putIfAbsent(rawName, meta);
+                    aliases.putIfAbsent(plainKey, meta);
+                    if (!localizedName.isBlank()) {
+                        aliases.putIfAbsent(localizedName, meta);
                     }
                 }
             } catch (IOException | RuntimeException ignored) {
@@ -600,10 +618,14 @@ final class NativePhysicsPresetStore {
         }
     }
 
+    /** Factory metadata connecting a Cubism message key, localized title, and Japanese alias. */
+    record FactoryMeta(String rawKey, String plainKey, String localizedName, String aliasName) {}
+
     /** One preset of the merged catalog with its resolved labels. */
     record PresetView(
             Object raw,
             String key,
+            String plainKey,
             String rawName,
             String displayName,
             String aliasName,
@@ -616,16 +638,23 @@ final class NativePhysicsPresetStore {
                 final Object raw,
                 final PhysicsSimulatorService.PresetKind kind,
                 final List<Object> factoryGroup,
-                final Map<String, String> aliases) {
+                final Map<String, FactoryMeta> aliases) {
             final String rawName = rawNameOf(raw);
-            final boolean builtIn = factoryGroup.stream().anyMatch(candidate -> rawName.equals(rawNameOf(candidate)));
-            final String key =
-                    rawName.startsWith(BUILT_IN_PREFIX) ? rawName.substring(BUILT_IN_PREFIX.length()) : rawName;
-            final String displayName = builtIn ? localized(loader, key) : rawName;
-            final String aliasName = aliases.getOrDefault(rawName, "");
+            final FactoryMeta meta = aliases.get(rawName);
+            final boolean builtIn =
+                    meta != null || factoryGroup.stream().anyMatch(candidate -> rawName.equals(rawNameOf(candidate)));
+            final String plainKey = meta != null
+                    ? meta.plainKey()
+                    : rawName.startsWith(BUILT_IN_PREFIX) ? rawName.substring(BUILT_IN_PREFIX.length()) : rawName;
+            final String key = meta != null ? meta.rawKey() : rawName;
+            final String displayName = meta != null && !meta.localizedName().isBlank()
+                    ? meta.localizedName()
+                    : builtIn ? localized(loader, plainKey) : rawName;
+            final String aliasName = meta != null ? meta.aliasName() : "";
             return new PresetView(
                     raw,
                     key,
+                    plainKey,
                     rawName,
                     displayName.isBlank() ? rawName : displayName,
                     aliasName,
@@ -639,7 +668,7 @@ final class NativePhysicsPresetStore {
             return name instanceof String text ? text : "";
         }
 
-        private static String localized(final ClassLoader loader, final String key) {
+        static String localized(final ClassLoader loader, final String key) {
             try {
                 final Class<?> bundleClass = type(loader, MESSAGE_BUNDLE_CLASS);
                 final Object bundle =
@@ -653,6 +682,7 @@ final class NativePhysicsPresetStore {
 
         boolean matches(final String needle) {
             return key.toLowerCase(Locale.ROOT).equals(needle)
+                    || plainKey.toLowerCase(Locale.ROOT).equals(needle)
                     || rawName.toLowerCase(Locale.ROOT).equals(needle)
                     || displayName.toLowerCase(Locale.ROOT).equals(needle)
                     || aliasName.toLowerCase(Locale.ROOT).equals(needle);
