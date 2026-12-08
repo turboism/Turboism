@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -12,14 +13,33 @@ final class McpGeometryTransforms {
     private static final double HALF = 0.5;
     private static final double ONE = 1.0;
     private static final double MIN_SPAN = 1e-6;
+    private static final double MAX_PERSPECTIVE = 0.75;
+    private static final double MIN_TAPER_SCALE = 0.05;
+    private static final double MAX_TAPER_SCALE = 4.0;
+    private static final double MIN_SCULPT_COORD = -0.5;
+    private static final double MAX_SCULPT_COORD = 1.5;
+    private static final double MAX_SCULPT_RADIUS = 4.0;
+    private static final int MAX_SCULPT_BRUSHES = 32;
     private static final String UNITS_LOCAL = "local";
     private static final String UNITS_RELATIVE = "relative";
-    private static final Set<String> ALLOWED_TRANSFORM_KEYS =
-            Set.of("units", "translate", "scale", "rotateDeg", "shear", "taper", "bend", "pivotX", "pivotY");
+    private static final Set<String> ALLOWED_TRANSFORM_KEYS = Set.of(
+            "units",
+            "perspective",
+            "translate",
+            "scale",
+            "rotateDeg",
+            "shear",
+            "taper",
+            "bend",
+            "sculpt",
+            "pivotX",
+            "pivotY");
+
+    private record SculptBrush(double u, double v, double radiusX, double radiusY, double dx, double dy) {}
 
     private McpGeometryTransforms() {}
 
-    /** Applies translate, scale, rotate, shear, taper, and quadratic bend to a point list. */
+    /** Applies perspective, taper, bend, sculpt brushes, scale, shear, rotate, and translate. */
     static List<Point2> apply(final List<Point2> basePoints, final Map<String, Object> spec) {
         if (basePoints.isEmpty()) {
             return List.of();
@@ -49,6 +69,13 @@ final class McpGeometryTransforms {
         final boolean relative = parseRelativeUnits(spec);
         final double defaultPivotX = resolvePivot(spec, "pivotX", minX, width, centerX, relative);
         final double defaultPivotY = resolvePivot(spec, "pivotY", minY, height, centerY, relative);
+
+        double perspX = 0.0;
+        double perspY = 0.0;
+        if (spec.get("perspective") instanceof Map<?, ?> ps) {
+            perspX = boundedDouble(ps, "x", 0.0, -MAX_PERSPECTIVE, MAX_PERSPECTIVE, "perspective.x");
+            perspY = boundedDouble(ps, "y", 0.0, -MAX_PERSPECTIVE, MAX_PERSPECTIVE, "perspective.y");
+        }
 
         double dx = 0.0;
         double dy = 0.0;
@@ -88,10 +115,10 @@ final class McpGeometryTransforms {
         double taperLeft = ONE;
         double taperRight = ONE;
         if (spec.get("taper") instanceof Map<?, ?> tp) {
-            taperTop = optionalDouble(tp, "top", ONE);
-            taperBottom = optionalDouble(tp, "bottom", ONE);
-            taperLeft = optionalDouble(tp, "left", ONE);
-            taperRight = optionalDouble(tp, "right", ONE);
+            taperTop = parseTaperScale(tp, "top");
+            taperBottom = parseTaperScale(tp, "bottom");
+            taperLeft = parseTaperScale(tp, "left");
+            taperRight = parseTaperScale(tp, "right");
         }
 
         double archY = 0.0;
@@ -101,15 +128,25 @@ final class McpGeometryTransforms {
             bendX = optionalDouble(b, "bendX", 0.0) * (relative ? width : ONE);
         }
 
+        final List<SculptBrush> brushes = parseSculptBrushes(spec.get("sculpt"), width, height, relative);
+
         final List<Point2> out = new ArrayList<>(basePoints.size());
         for (Point2 p : basePoints) {
             double x = p.x();
             double y = p.y();
 
-            // Normalized [-1, 1] coordinates within the base bounding box drive taper and bend.
+            // Base normalized [-1, 1] and [0, 1] coordinates prevent cross-axis feedback loops.
             final double u = (x - centerX) / halfW;
             final double v = (y - centerY) / halfH;
+            final double u01 = (x - minX) / width;
+            final double v01 = (y - minY) / height;
 
+            if (perspX != 0.0) {
+                x += (perspX * HALF * (ONE - u * u)) * halfW;
+            }
+            if (perspY != 0.0) {
+                y += (perspY * HALF * (ONE - v * v)) * halfH;
+            }
             if (taperTop != ONE || taperBottom != ONE) {
                 final double tV = (v + ONE) * HALF;
                 final double factorX = taperBottom + (taperTop - taperBottom) * tV;
@@ -125,6 +162,16 @@ final class McpGeometryTransforms {
             }
             if (bendX != 0.0) {
                 x += bendX * (ONE - v * v);
+            }
+            for (SculptBrush brush : brushes) {
+                final double du = (u01 - brush.u()) / brush.radiusX();
+                final double dv = (v01 - brush.v()) / brush.radiusY();
+                final double dist = Math.hypot(du, dv);
+                if (dist < ONE) {
+                    final double weight = HALF * (ONE + Math.cos(Math.PI * dist));
+                    x += brush.dx() * weight;
+                    y += brush.dy() * weight;
+                }
             }
             if (sx != ONE || sy != ONE) {
                 x = scalePx + (x - scalePx) * sx;
@@ -192,9 +239,59 @@ final class McpGeometryTransforms {
     /** Returns the JSON schema object describing a {@code transform} specification. */
     static Map<String, Object> schema() {
         final Map<String, Object> num = Map.of("type", "number");
+        final Map<String, Object> perspNum =
+                Map.of("type", "number", "minimum", -MAX_PERSPECTIVE, "maximum", MAX_PERSPECTIVE);
+        final Map<String, Object> taperNum =
+                Map.of("type", "number", "minimum", MIN_TAPER_SCALE, "maximum", MAX_TAPER_SCALE);
+        final Map<String, Object> sculptCoord =
+                Map.of("type", "number", "minimum", MIN_SCULPT_COORD, "maximum", MAX_SCULPT_COORD);
+        final Map<String, Object> sculptRadius =
+                Map.of("type", "number", "exclusiveMinimum", 0, "maximum", MAX_SCULPT_RADIUS);
+
+        final Map<String, Object> perspectiveObj = withDescription(
+                McpSchemas.object(
+                        McpSchemas.properties(McpSchemas.entry("x", perspNum), McpSchemas.entry("y", perspNum)),
+                        List.of()),
+                "Fold-free 2.5D perspective foreshortening in [-0.75, 0.75]. Positive x shifts midline +X and compresses +X far half while widening -X near half (use +0.25..+0.45 for AngleX=+30). Negative y shifts midline -Y (up in Y-down) and compresses top forehead while expanding lower jaw (use -0.20..-0.35 for AngleY=+30).");
+        final Map<String, Object> taperObj = withDescription(
+                McpSchemas.object(
+                        McpSchemas.properties(
+                                McpSchemas.entry("top", taperNum),
+                                McpSchemas.entry("bottom", taperNum),
+                                McpSchemas.entry("left", taperNum),
+                                McpSchemas.entry("right", taperNum)),
+                        List.of()),
+                "Positive scale multipliers centered at 1.0 (never deltas around 0; 1.0 = unchanged, 0.85 = shrink 15%, 1.15 = expand 15%). top/bottom scale X width; left/right scale Y height.");
+        final Map<String, Object> sculptItem = withDescription(
+                McpSchemas.object(
+                        McpSchemas.properties(
+                                McpSchemas.entry("u", sculptCoord),
+                                McpSchemas.entry("v", sculptCoord),
+                                McpSchemas.entry("radius", sculptRadius),
+                                McpSchemas.entry("radiusX", sculptRadius),
+                                McpSchemas.entry("radiusY", sculptRadius),
+                                McpSchemas.entry("dx", num),
+                                McpSchemas.entry("dy", num)),
+                        List.of("u", "v")),
+                "Smooth raised-cosine local brush in normalized [0..1] bbox coordinates (u: 0=left..1=right; v: 0=top..1=bottom). Weight is 1 at (u,v) and 0 outside radius. Use for cheek S-curves, U/V chin shaping, pinned-bottom neck tracking (v=0, radiusY=0.95 keeps bottom row v=1 locked), and pinned-top back hair.");
+        final Map<String, Object> sculptArray = new LinkedHashMap<>();
+        sculptArray.put("type", "array");
+        sculptArray.put("maxItems", MAX_SCULPT_BRUSHES);
+        sculptArray.put("items", sculptItem);
+        sculptArray.put(
+                "description",
+                "Up to 32 smooth local sculpt brushes (dx/dy scale by target bbox width/height when units='relative').");
+
+        final Map<String, Object> unitsSchema =
+                new LinkedHashMap<>(McpSchemas.enumSchema(List.of(UNITS_LOCAL, UNITS_RELATIVE)));
+        unitsSchema.put(
+                "description",
+                "'relative' scales translate/bend/sculpt dx/dy by target bbox width/height and interprets pivotX/Y in [0..1]; 'local' uses raw stored coordinates.");
+
         return McpSchemas.object(
                 McpSchemas.properties(
-                        McpSchemas.entry("units", McpSchemas.enumSchema(List.of(UNITS_LOCAL, UNITS_RELATIVE))),
+                        McpSchemas.entry("units", Map.copyOf(unitsSchema)),
+                        McpSchemas.entry("perspective", perspectiveObj),
                         McpSchemas.entry(
                                 "translate",
                                 McpSchemas.object(
@@ -219,24 +316,83 @@ final class McpGeometryTransforms {
                                                 McpSchemas.entry("pivotX", num),
                                                 McpSchemas.entry("pivotY", num)),
                                         List.of())),
-                        McpSchemas.entry(
-                                "taper",
-                                McpSchemas.object(
-                                        McpSchemas.properties(
-                                                McpSchemas.entry("top", num),
-                                                McpSchemas.entry("bottom", num),
-                                                McpSchemas.entry("left", num),
-                                                McpSchemas.entry("right", num)),
-                                        List.of())),
+                        McpSchemas.entry("taper", taperObj),
                         McpSchemas.entry(
                                 "bend",
                                 McpSchemas.object(
                                         McpSchemas.properties(
                                                 McpSchemas.entry("archY", num), McpSchemas.entry("bendX", num)),
                                         List.of())),
+                        McpSchemas.entry("sculpt", Map.copyOf(sculptArray)),
                         McpSchemas.entry("pivotX", num),
                         McpSchemas.entry("pivotY", num)),
                 List.of());
+    }
+
+    private static Map<String, Object> withDescription(final Map<String, Object> base, final String description) {
+        final Map<String, Object> copy = new LinkedHashMap<>(base);
+        copy.put("description", description);
+        return Map.copyOf(copy);
+    }
+
+    private static double parseTaperScale(final Map<?, ?> map, final String key) {
+        final double val = optionalDouble(map, key, ONE);
+        if (val < MIN_TAPER_SCALE || val > MAX_TAPER_SCALE) {
+            throw new IllegalArgumentException(
+                    "taper." + key + " is a positive scale multiplier centered at 1.0 (range [" + MIN_TAPER_SCALE + ", "
+                            + MAX_TAPER_SCALE + "], e.g. 0.85 shrinks 15%); got " + val);
+        }
+        return val;
+    }
+
+    private static List<SculptBrush> parseSculptBrushes(
+            final Object raw, final double width, final double height, final boolean relative) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("transform.sculpt must be an array");
+        }
+        if (list.size() > MAX_SCULPT_BRUSHES) {
+            throw new IllegalArgumentException("transform.sculpt exceeds max brushes (" + MAX_SCULPT_BRUSHES + ")");
+        }
+        final List<SculptBrush> brushes = new ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            if (!(list.get(i) instanceof Map<?, ?> item)) {
+                throw new IllegalArgumentException("transform.sculpt[" + i + "] must be an object");
+            }
+            final double u = boundedDouble(item, "u", Double.NaN, MIN_SCULPT_COORD, MAX_SCULPT_COORD, "sculpt.u");
+            final double v = boundedDouble(item, "v", Double.NaN, MIN_SCULPT_COORD, MAX_SCULPT_COORD, "sculpt.v");
+            final double sharedR = optionalDouble(item, "radius", Double.NaN);
+            final double rx = optionalDouble(item, "radiusX", sharedR);
+            final double ry = optionalDouble(item, "radiusY", sharedR);
+            if (!Double.isFinite(rx) || rx <= 0.0 || rx > MAX_SCULPT_RADIUS) {
+                throw new IllegalArgumentException(
+                        "sculpt[" + i + "] requires positive radius or radiusX <= " + MAX_SCULPT_RADIUS);
+            }
+            if (!Double.isFinite(ry) || ry <= 0.0 || ry > MAX_SCULPT_RADIUS) {
+                throw new IllegalArgumentException(
+                        "sculpt[" + i + "] requires positive radius or radiusY <= " + MAX_SCULPT_RADIUS);
+            }
+            final double bdx = optionalDouble(item, "dx", 0.0) * (relative ? width : ONE);
+            final double bdy = optionalDouble(item, "dy", 0.0) * (relative ? height : ONE);
+            brushes.add(new SculptBrush(u, v, rx, ry, bdx, bdy));
+        }
+        return brushes;
+    }
+
+    private static double boundedDouble(
+            final Map<?, ?> map,
+            final String key,
+            final double fallback,
+            final double min,
+            final double max,
+            final String label) {
+        final double val = optionalDouble(map, key, fallback);
+        if (!Double.isFinite(val) || val < min || val > max) {
+            throw new IllegalArgumentException(label + " must be in [" + min + ", " + max + "]; got " + val);
+        }
+        return val;
     }
 
     private static boolean parseRelativeUnits(final Map<String, Object> spec) {

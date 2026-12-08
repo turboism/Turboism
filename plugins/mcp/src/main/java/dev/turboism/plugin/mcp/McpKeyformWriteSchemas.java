@@ -174,6 +174,17 @@ final class McpKeyformWriteSchemas {
         profileProps.put("radiusY", Map.of("type", "number", "exclusiveMinimum", 0));
         profileProps.put("depth", Map.of("type", "number", "minimum", 0));
         profileProps.put("cameraDistance", Map.of("type", "number", "exclusiveMinimum", 0));
+        profileProps.put(
+                "anchorBottom",
+                Map.of(
+                        "type",
+                        "number",
+                        "minimum",
+                        0,
+                        "maximum",
+                        1,
+                        "description",
+                        "Bottom-edge anchoring factor in [0..1] (e.g. 0.7..0.9 keeps the lower head/neck junction steady while the face and cranium rotate in 3D)."));
         var profileSchema = new LinkedHashMap<>(object(profileProps));
         profileSchema.put("required", List.of());
 
@@ -199,7 +210,13 @@ final class McpKeyformWriteSchemas {
         opProps.put("value", Map.of("type", "number"));
         opProps.put("unbind", Map.of("type", "boolean"));
         opProps.put("coordinates", coordinates);
-        opProps.put("fromDefault", Map.of("type", "boolean"));
+        opProps.put(
+                "fromDefault",
+                Map.of(
+                        "type",
+                        "boolean",
+                        "description",
+                        "Default true: starts from the default keyform and replaces prior edits. Set false to stack transform or deltas onto the current keyform."));
         opProps.put("transform", McpGeometryTransforms.schema());
         opProps.put("mirrorXFrom", Collections.unmodifiableMap(mirrorSchema));
         opProps.put("axes", nonEmptyBoundedArray(Collections.unmodifiableMap(volumeAxisSchema), 3));
@@ -241,7 +258,7 @@ final class McpKeyformWriteSchemas {
                 "title",
                 "Batch create, sculpt, transform, mirror, or project keyforms",
                 "description",
-                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_rotation, and project_head_volume. Coordinates accept either {paramId: value} maps or [{parameterId|parameterGuid, value}] arrays (omitted axes default to parameter default). adjust_warp/adjust_mesh accept transform (units: 'local' or 'relative', translate, scale, rotateDeg, shear, taper, bend), mirrorXFrom, or explicit points/deltas/overrides; use transform.units='relative' on child WarpDeformers (which live in [0..1] parent-normalized space) so dx/dy scale by the target bounding box. adjust_mesh also supports opacity and drawOrder on both default and non-default keyforms.",
+                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_rotation, and project_head_volume. Coordinates accept either {paramId: value} maps or [{parameterId|parameterGuid, value}] arrays (omitted axes default to parameter default). adjust_warp/adjust_mesh accept transform (units: 'local'|'relative', perspective:{x,y}, sculpt:[{u,v,radius,dx,dy}], taper:{top,bottom,left,right} as 1.0-centered multipliers, translate, scale, rotateDeg, shear, bend), mirrorXFrom, or explicit points/deltas/overrides. Default fromDefault=true replaces from default keyform (set fromDefault=false to stack incrementally). Use units='relative' on WARP_NORMALIZED child deformers. project_head_volume auto-fits a fold-safe 3D dome and accepts profile.anchorBottom (0..1) to keep the neck junction steady. adjust_mesh supports opacity and drawOrder on default and non-default keyforms.",
                 "inputSchema",
                 input,
                 "outputSchema",

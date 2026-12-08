@@ -119,7 +119,7 @@ final class McpJsonSchema {
             }
         }
         if (value instanceof Number number && !withinBounds(number, resolved)) {
-            return path + " value " + number + " violates numeric bounds";
+            return path + " value " + number + " violates numeric bounds" + describeNumericBounds(resolved);
         }
         if (value instanceof List<?> values) {
             if (!integerConstraint(values.size(), resolved.get("minItems"), true)) {
@@ -401,6 +401,16 @@ final class McpJsonSchema {
         if (!inclusive(number, schema.get("maximum"), false)) return false;
         if (!exclusive(number, schema.get("exclusiveMinimum"), true)) return false;
         return exclusive(number, schema.get("exclusiveMaximum"), false);
+    }
+
+    /** Formats declared numeric range bounds for diagnostic schema validation errors. */
+    private static String describeNumericBounds(final Map<String, Object> schema) {
+        final List<String> parts = new ArrayList<>();
+        if (schema.get("minimum") instanceof Number n) parts.add("minimum=" + n);
+        if (schema.get("exclusiveMinimum") instanceof Number n) parts.add("exclusiveMinimum=" + n);
+        if (schema.get("maximum") instanceof Number n) parts.add("maximum=" + n);
+        if (schema.get("exclusiveMaximum") instanceof Number n) parts.add("exclusiveMaximum=" + n);
+        return parts.isEmpty() ? "" : " (" + String.join(", ", parts) + ")";
     }
 
     /** Compares against an inclusive bound; {@code minimum} selects the rejected side. */

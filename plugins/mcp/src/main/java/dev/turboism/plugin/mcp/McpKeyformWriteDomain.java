@@ -25,10 +25,13 @@ final class McpKeyformWriteDomain {
     static final int MAX_MANAGE_OPERATIONS = 256;
     static final int MAX_TARGETS = 32;
     private static final float COORD_EPSILON = 1e-4F;
-    private static final double DEFAULT_VOLUME_DEPTH_RATIO = 0.75;
+    private static final double DEFAULT_VOLUME_RADIUS_MARGIN = 1.25;
+    private static final double DEFAULT_VOLUME_DEPTH_RATIO = 0.55;
     private static final double DEFAULT_CAMERA_DISTANCE_RATIO = 4.5;
-    private static final double MIN_RADIUS = 1.0;
+    private static final double MIN_RADIUS = 1e-4;
     private static final double HALF = 0.5;
+    private static final double MIN_ANCHOR_BOTTOM = 0.0;
+    private static final double MAX_ANCHOR_BOTTOM = 1.0;
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
     private final McpAuthoringSnapshotStore snapshots;
@@ -951,6 +954,7 @@ final class McpKeyformWriteDomain {
             axes.add(new McpWarpHeadVolumePlan.Axis(guid, comp, degPerUnit));
         }
         final McpWarpHeadVolumePlan.Profile profile = resolveVolumeProfile(snap, op.get("profile"));
+        final double anchorBottom = resolveAnchorBottom(op.get("profile"));
         final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid = new LinkedHashMap<>();
         for (McpWarpHeadVolumePlan.Axis axis : axes) {
             if (axisByGuid.putIfAbsent(axis.parameterGuid(), axis) != null) {
@@ -965,6 +969,13 @@ final class McpKeyformWriteDomain {
                 .findFirst()
                 .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
                 .controlPoints();
+        double minY = Double.POSITIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (Point2 p : defaultPoints) {
+            if (p.y() < minY) minY = p.y();
+            if (p.y() > maxY) maxY = p.y();
+        }
+        final double spanY = Math.max(MIN_RADIUS, maxY - minY);
         final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
         for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
             if (cell.formGuid().equals(defaultGuid)) continue;
@@ -996,7 +1007,15 @@ final class McpKeyformWriteDomain {
             if (nonDefaultUnlisted || (yaw == 0.0 && pitch == 0.0 && roll == 0.0)) continue;
             final List<Point2> projected = new ArrayList<>(defaultPoints.size());
             for (Point2 p : defaultPoints) {
-                projected.add(McpWarpHeadVolumePlan.project(p.x(), p.y(), profile, yaw, pitch, roll));
+                final Point2 raw = McpWarpHeadVolumePlan.project(p.x(), p.y(), profile, yaw, pitch, roll);
+                if (anchorBottom > 0.0) {
+                    final double v01 = Math.max(0.0, Math.min(1.0, (p.y() - minY) / spanY));
+                    final double weight = 1.0 - anchorBottom * v01 * v01;
+                    projected.add(new Point2((float) (p.x() + (raw.x() - p.x()) * weight), (float)
+                            (p.y() + (raw.y() - p.y()) * weight)));
+                } else {
+                    projected.add(raw);
+                }
             }
             editsByGuid.put(
                     cell.formGuid(),
@@ -1027,9 +1046,12 @@ final class McpKeyformWriteDomain {
         }
         final double defCx = (minX + maxX) * HALF;
         final double defCy = (minY + maxY) * HALF;
-        final double defRx = Math.max(MIN_RADIUS, (maxX - minX) * HALF);
-        final double defRy = Math.max(MIN_RADIUS, (maxY - minY) * HALF);
-        final double defDepth = defRx * DEFAULT_VOLUME_DEPTH_RATIO;
+        final double halfW = Math.max(MIN_RADIUS, (maxX - minX) * HALF);
+        final double halfH = Math.max(MIN_RADIUS, (maxY - minY) * HALF);
+        // Expand auto-fit radii beyond grid edges so outer columns avoid the r=1 vertical slope cliff.
+        final double defRx = halfW * DEFAULT_VOLUME_RADIUS_MARGIN;
+        final double defRy = halfH * DEFAULT_VOLUME_RADIUS_MARGIN;
+        final double defDepth = halfW * DEFAULT_VOLUME_DEPTH_RATIO;
         final double defCam = Math.max(defRx, defRy) * DEFAULT_CAMERA_DISTANCE_RATIO;
 
         if (!(rawProfile instanceof Map<?, ?> m)) {
@@ -1039,9 +1061,22 @@ final class McpKeyformWriteDomain {
         final double cy = optionalDouble(m, "centerY", defCy);
         final double rx = optionalDouble(m, "radiusX", defRx);
         final double ry = optionalDouble(m, "radiusY", defRy);
-        final double depth = optionalDouble(m, "depth", rx * DEFAULT_VOLUME_DEPTH_RATIO);
+        final double depth =
+                optionalDouble(m, "depth", (rx / DEFAULT_VOLUME_RADIUS_MARGIN) * DEFAULT_VOLUME_DEPTH_RATIO);
         final double cam = optionalDouble(m, "cameraDistance", Math.max(rx, ry) * DEFAULT_CAMERA_DISTANCE_RATIO);
         return new McpWarpHeadVolumePlan.Profile(cx, cy, rx, ry, depth, cam);
+    }
+
+    private static double resolveAnchorBottom(final Object rawProfile) {
+        if (!(rawProfile instanceof Map<?, ?> m)) {
+            return MIN_ANCHOR_BOTTOM;
+        }
+        final double val = optionalDouble(m, "anchorBottom", MIN_ANCHOR_BOTTOM);
+        if (val < MIN_ANCHOR_BOTTOM || val > MAX_ANCHOR_BOTTOM) {
+            throw new IllegalArgumentException(
+                    "profile.anchorBottom must be in [" + MIN_ANCHOR_BOTTOM + ", " + MAX_ANCHOR_BOTTOM + "]");
+        }
+        return val;
     }
 
     private static double optionalDouble(final Map<?, ?> map, final String key, final double fallback) {
