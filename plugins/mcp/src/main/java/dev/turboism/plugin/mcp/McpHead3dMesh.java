@@ -52,16 +52,16 @@ final class McpHead3dMesh {
     private static final int EAR_V = 12;
     private static final float CROWN_Y = -1.08F;
     private static final float EYE_Y = 0.02F;
-    private static final float MOUTH_Y = 0.52F;
+    private static final float MOUTH_Y = 0.56F;
     private static final float NECK_TOP_Y = 0.48F;
     private static final float NECK_BASE_Y = 1.52F;
-    private static final float PIVOT_Y = 0.54F;
-    private static final float PIVOT_Z = -0.10F;
-    private static final float NECK_SKIN_TOP_Y = 0.54F;
+    private static final float PIVOT_Y = 0.65F;
+    private static final float PIVOT_Z = -0.18F;
+    private static final float NECK_SKIN_TOP_Y = 0.56F;
     private static final float NECK_SKIN_BOTTOM_Y = 1.45F;
     private static final float CUSTOM_NECK_ASPECT_THRESHOLD = 1.35F;
-    private static final double FRONT_FACE_DEPTH = 0.56;
-    private static final double BACK_SKULL_DEPTH = 0.90;
+    private static final double FRONT_FACE_DEPTH = 0.78;
+    private static final double BACK_SKULL_DEPTH = 0.98;
 
     private static final Map<String, McpHead3dMesh> PRESET_CACHE = buildPresetCache();
 
@@ -124,6 +124,13 @@ final class McpHead3dMesh {
 
     String sourceLabel() {
         return sourceLabel;
+    }
+
+    /** Returns true when this mesh is one of the built-in stylized anime presets. */
+    boolean isBuiltInPreset() {
+        return PRESET_STANDARD.equals(sourceLabel)
+                || PRESET_CHIBI.equals(sourceLabel)
+                || PRESET_SHARP.equals(sourceLabel);
     }
 
     int vertexCount() {

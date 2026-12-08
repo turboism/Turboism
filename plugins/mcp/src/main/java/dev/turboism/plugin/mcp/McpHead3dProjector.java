@@ -11,7 +11,8 @@ import java.util.Set;
 
 /**
  * Projects 2D Live2D deformer control cages through an aligned 3D anime head-and-neck reference
- * mesh using occluding silhouette contours and anatomical depth layers.
+ * mesh using studio-calibrated occluding cheek S-contours, fold-free frontal feature perspective,
+ * and layered depth parallax.
  */
 final class McpHead3dProjector {
 
@@ -39,26 +40,78 @@ final class McpHead3dProjector {
             LAYER_HEAD_ROTATION);
 
     static final double DEFAULT_CAMERA_DISTANCE = 6.0;
-    static final double DEFAULT_YAW_DEG = 20.0;
-    static final double DEFAULT_PITCH_DEG = 16.0;
+    static final double DEFAULT_YAW_DEG = 34.0;
+    static final double DEFAULT_PITCH_DEG = 26.0;
     static final double DEFAULT_ROLL_DEG = 14.0;
-    private static final double FACE_MASK_MIN_Z = -0.05;
 
     private static final int CONTOUR_SLICES = 96;
+    private static final int GUIDE_SAMPLES = 40;
+    private static final int FEATURE_GUIDE_SAMPLES = 24;
+    private static final double FACE_MASK_MIN_Z = -0.05;
     private static final double MIN_HALF_SPAN = 0.08;
-    private static final double DEFAULT_NECK_BELOW_CHIN_RATIO = 0.60;
-    private static final double FEATURES_PARALLAX_BOOST = 0.08;
-    private static final double NOSE_Z_OFFSET = 0.24;
-    private static final double EAR_Z_DEPTH = -0.10;
-    private static final double EAR_FAR_TUCK_SCALE = 0.65;
-    private static final double HAIR_FRONT_Z_OFFSET = 0.16;
-    private static final double HAIR_SIDE_Z_DEPTH = 0.38;
-    private static final double HAIR_BACK_CROWN_Z = -0.05;
-    private static final double HAIR_BACK_LOWER_Z = -0.58;
-    private static final double HAIR_BACK_PITCH_DAMP = 0.30;
-    private static final double NECK_Z_DEPTH = -0.12;
-    private static final double ROTATION_YAW_ROCK_RATIO = 0.14;
+    private static final double DEFAULT_NECK_BELOW_CHIN_RATIO = 0.55;
     private static final double MAX_ANGLE_DEG = 60.0;
+    private static final double MOUTH_CANONICAL_Y = 0.56;
+
+    // Studio anime 9-axis kinematic constants calibrated against commercial Live2D rigs.
+    private static final double MIDLINE_YAW_GAIN = 0.44;
+    private static final double MIDLINE_CHIN_TAPER = 0.10;
+    private static final double MIDLINE_CROWN_TAPER = 0.18;
+    private static final double CORNER_UP_X_PULL = 0.12;
+    private static final double CORNER_DOWN_X_PUSH = 0.12;
+    private static final double FAR_EDGE_UPPER_SHIFT = 0.06;
+    private static final double FAR_EDGE_LOWER_EXTRA = 0.14;
+    private static final double NEAR_EDGE_SHIFT = 0.03;
+    private static final double NEAR_JAW_TAPER = 0.05;
+    private static final double CHIN_UP_WIDTH_GAIN = 0.07;
+    private static final double CHIN_DOWN_V_TAPER = 0.10;
+
+    private static final double FEATURE_CENTER_COMPRESS = 0.27;
+    private static final double FEATURE_MOUTH_COMPRESS_RELIEF = 0.04;
+    private static final double FEATURE_PERSP_SLOPE = 0.21;
+    private static final double FEATURE_MIN_SLOPE = 0.30;
+    private static final double FEATURE_ARCH_GAIN = 0.045;
+    private static final double NOSE_EXTRA_YAW_GAIN = 0.17;
+    private static final double NOSE_PITCH_UP_GAIN = 0.39;
+    private static final double NOSE_PITCH_DOWN_GAIN = 0.37;
+
+    private static final double EAR_FAR_CENTER_SHIFT = 0.22;
+    private static final double EAR_FAR_RIM_TUCK = 0.14;
+    private static final double EAR_NEAR_FOLLOW = 0.10;
+    private static final double EAR_PITCH_UP_GAIN = 0.18;
+    private static final double EAR_PITCH_DOWN_GAIN = 0.24;
+
+    private static final double HAIR_FRONT_CROWN_YAW = 0.16;
+    private static final double HAIR_FRONT_NEAR_WRAP = 0.44;
+    private static final double HAIR_FRONT_FAR_ANCHOR = 0.16;
+    private static final double HAIR_FRONT_UP_CROWN_DROP = 0.08;
+    private static final double HAIR_FRONT_UP_TIP_LIFT = 0.30;
+    private static final double HAIR_FRONT_DOWN_CROWN_DROP = 0.22;
+    private static final double HAIR_FRONT_DOWN_TIP_EXTRA = 0.14;
+    private static final double HAIR_SIDE_TEMPLE_YAW = 0.04;
+    private static final double HAIR_SIDE_INNER_YAW = 0.30;
+    private static final double HAIR_SIDE_FAR_YAW = 0.22;
+    private static final double HAIR_SIDE_UP_CROWN_DROP = 0.08;
+    private static final double HAIR_SIDE_UP_TIP_LIFT = 0.24;
+    private static final double HAIR_SIDE_DOWN_DROP = 0.28;
+    private static final double HAIR_SIDE_GRAVITY_DAMP = 0.65;
+
+    private static final double HAIR_BACK_CROWN_YAW = 0.08;
+    private static final double HAIR_BACK_LOWER_YAW = -0.88;
+    private static final double HAIR_BACK_FAR_TUCK = 0.42;
+    private static final double HAIR_BACK_UP_CROWN_DROP = 0.18;
+    private static final double HAIR_BACK_UP_LOWER_DROP = 0.42;
+    private static final double HAIR_BACK_DOWN_CROWN_DROP = 0.14;
+    private static final double HAIR_BACK_DOWN_LOWER_LIFT = -0.38;
+    private static final double HAIR_BACK_DOWN_NARROW = 0.07;
+
+    private static final double NECK_PURE_YAW_LEAN = 0.06;
+    private static final double NECK_UP_STRETCH = 0.16;
+    private static final double NECK_UP_DIAGONAL_LEAN = 0.14;
+    private static final double NECK_UP_WIDTH_SUPPORT = 0.08;
+
+    private static final double CORNER_ROTATION_UP_DEG = 3.6;
+    private static final double CORNER_ROTATION_DOWN_DEG = 4.2;
 
     /** Canvas-space anatomical alignment anchoring a canonical 3D head mesh onto a 2D character. */
     record Landmarks(
@@ -137,8 +190,18 @@ final class McpHead3dProjector {
         }
     }
 
+    /** Projected canvas-space guide polylines matching the exact solver silhouette and feature lines. */
+    record GuideCurves(
+            List<Point2> leftSilhouette,
+            List<Point2> rightSilhouette,
+            List<Point2> midline,
+            List<Point2> eyeLine,
+            List<Point2> mouthLine) {}
+
     private final McpHead3dMesh mesh;
     private final Landmarks landmarks;
+    private final double faceR;
+    private final double faceH;
     private final double scaleX;
     private final double scaleY;
     private final double neckCanonicalBottomY;
@@ -147,8 +210,10 @@ final class McpHead3dProjector {
     McpHead3dProjector(final McpHead3dMesh mesh, final Landmarks landmarks) {
         this.mesh = mesh;
         this.landmarks = landmarks;
-        this.scaleX = landmarks.faceHalfWidth() / Math.max(0.2, mesh.faceHalfWidth());
-        this.scaleY = (landmarks.chinY() - landmarks.eyeY()) / Math.max(0.2, mesh.chinY() - mesh.eyeY());
+        this.faceR = Math.max(0.2, mesh.faceHalfWidth());
+        this.faceH = Math.max(0.2, mesh.chinY() - mesh.eyeY());
+        this.scaleX = landmarks.faceHalfWidth() / faceR;
+        this.scaleY = (landmarks.chinY() - landmarks.eyeY()) / faceH;
         this.neckCanonicalBottomY = toCanonicalY(landmarks.neckBaseY());
         this.restContour = extractContour(mesh, 0.0, 0.0, 0.0, landmarks.cameraDistance());
     }
@@ -186,23 +251,14 @@ final class McpHead3dProjector {
             final double rollDeg,
             final double strength) {
         final String layer = validateLayer(rawLayer);
-        if (!Double.isFinite(yawDeg)
-                || !Double.isFinite(pitchDeg)
-                || !Double.isFinite(rollDeg)
-                || Math.abs(yawDeg) > MAX_ANGLE_DEG
-                || Math.abs(pitchDeg) > MAX_ANGLE_DEG
-                || Math.abs(rollDeg) > MAX_ANGLE_DEG) {
-            throw new IllegalArgumentException(
-                    "3D head pose angles must be within [-" + MAX_ANGLE_DEG + ", " + MAX_ANGLE_DEG + "]");
-        }
-        if (!Double.isFinite(strength) || strength < 0.0 || strength > 2.0) {
-            throw new IllegalArgumentException("strength must be in [0, 2]");
-        }
-        if (Math.abs(yawDeg) < 1e-6 && Math.abs(pitchDeg) < 1e-6 && Math.abs(rollDeg) < 1e-6 || strength == 0.0) {
+        validatePose(yawDeg, pitchDeg, rollDeg, strength);
+        if ((Math.abs(yawDeg) < 1e-6 && Math.abs(pitchDeg) < 1e-6 && Math.abs(rollDeg) < 1e-6) || strength == 0.0) {
             return restCanvasPoints;
         }
         final double cam = landmarks.cameraDistance();
-        final ContourProfile rotContour = extractContour(mesh, yawDeg, pitchDeg, rollDeg, cam);
+        final ContourProfile rotContour = mesh.isBuiltInPreset()
+                ? buildStudioContour(yawDeg, pitchDeg)
+                : extractContour(mesh, yawDeg, pitchDeg, 0.0, cam);
         final float[] tmp = new float[3];
         final List<Point2> out = new ArrayList<>(restCanvasPoints.size());
 
@@ -212,32 +268,25 @@ final class McpHead3dProjector {
             final double[] projected =
                     switch (layer) {
                         case LAYER_FACE, LAYER_HEAD_MACRO ->
-                            projectFaceContourPoint(mx0, my0, rotContour, yawDeg, pitchDeg, rollDeg, cam, 0.0, tmp);
-                        case LAYER_FEATURES ->
-                            projectFaceContourPoint(
-                                    mx0, my0, rotContour, yawDeg, pitchDeg, rollDeg, cam, FEATURES_PARALLAX_BOOST, tmp);
-                        case LAYER_NOSE ->
-                            projectSurfacePoint(
-                                    mx0,
-                                    my0,
-                                    mesh.sampleFrontDepth(mx0, my0) + NOSE_Z_OFFSET,
-                                    rotContour,
-                                    yawDeg,
-                                    pitchDeg,
-                                    rollDeg,
-                                    cam,
-                                    true,
-                                    tmp);
-                        case LAYER_EARS -> projectEarPoint(mx0, my0, yawDeg, pitchDeg, rollDeg, cam, tmp);
-                        case LAYER_HAIR_FRONT ->
-                            projectHairFrontPoint(mx0, my0, rotContour, yawDeg, pitchDeg, rollDeg, cam, tmp);
-                        case LAYER_HAIR_SIDE -> projectHairSidePoint(mx0, my0, yawDeg, pitchDeg, rollDeg, cam, tmp);
-                        case LAYER_HAIR_BACK -> projectHairBackPoint(mx0, my0, yawDeg, pitchDeg, rollDeg, cam, tmp);
-                        case LAYER_NECK -> projectNeckPoint(mx0, my0, yawDeg, pitchDeg, rollDeg, cam, tmp);
+                            projectFacePoint(mx0, my0, rotContour, yawDeg, pitchDeg, cam, tmp);
+                        case LAYER_FEATURES -> projectFeaturesPoint(mx0, my0, yawDeg, pitchDeg);
+                        case LAYER_NOSE -> projectNosePoint(mx0, my0, yawDeg, pitchDeg);
+                        case LAYER_EARS -> projectEarPoint(mx0, my0, yawDeg, pitchDeg);
+                        case LAYER_HAIR_FRONT -> projectHairFrontPoint(mx0, my0, yawDeg, pitchDeg);
+                        case LAYER_HAIR_SIDE -> projectHairSidePoint(mx0, my0, yawDeg, pitchDeg);
+                        case LAYER_HAIR_BACK -> projectHairBackPoint(mx0, my0, yawDeg, pitchDeg);
+                        case LAYER_NECK -> projectNeckPoint(mx0, my0, yawDeg, pitchDeg);
                         default -> new double[] {mx0, my0};
                     };
-            final double targetCanvasX = toCanvasX(projected[0]);
-            final double targetCanvasY = toCanvasY(projected[1]);
+            double px = projected[0];
+            double py = projected[1];
+            if (Math.abs(rollDeg) > 1e-6 && !LAYER_NECK.equals(layer)) {
+                final double[] rolled = applyRoll(px, py, rollDeg);
+                px = rolled[0];
+                py = rolled[1];
+            }
+            final double targetCanvasX = toCanvasX(px);
+            final double targetCanvasY = toCanvasY(py);
             final double finalX = p.x() + (targetCanvasX - p.x()) * strength;
             final double finalY = p.y() + (targetCanvasY - p.y()) * strength;
             if (!Double.isFinite(finalX) || !Double.isFinite(finalY)) {
@@ -248,45 +297,65 @@ final class McpHead3dProjector {
         return List.copyOf(out);
     }
 
-    /** Computes a subtle natural head rock angle for a RotationDeformer bound to Head XY. */
-    static float rotationAngleForPose(final double yawDeg, final double strength) {
-        return (float) (yawDeg * ROTATION_YAW_ROCK_RATIO * strength);
+    /**
+     * Computes the spherical cross-axis corner tilt angle for a head RotationDeformer bound to
+     * Head XY (plus optional direct Z roll). Cardinal axes stay level while diagonal corners tilt
+     * naturally ({@code -3.6 deg} on right+up, {@code +4.2 deg} on right+down).
+     */
+    static float rotationAngleForPose(
+            final double yawDeg, final double pitchDeg, final double rollDeg, final double strength) {
+        final double yn = yawDeg / DEFAULT_YAW_DEG;
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double cornerGain = pn >= 0.0 ? CORNER_ROTATION_UP_DEG : CORNER_ROTATION_DOWN_DEG;
+        final double crossTilt = -yn * pn * cornerGain;
+        return (float) ((crossTilt + rollDeg) * strength);
+    }
+
+    /** Computes canvas-space anatomical guide polylines synchronized with {@link #projectCanvasPoints}. */
+    GuideCurves guideCurves(final double yawDeg, final double pitchDeg, final double rollDeg) {
+        final double cam = landmarks.cameraDistance();
+        final ContourProfile rot = mesh.isBuiltInPreset()
+                ? buildStudioContour(yawDeg, pitchDeg)
+                : extractContour(mesh, yawDeg, pitchDeg, 0.0, cam);
+        final float[] tmp = new float[3];
+        final List<Point2> left = new ArrayList<>(GUIDE_SAMPLES + 1);
+        final List<Point2> right = new ArrayList<>(GUIDE_SAMPLES + 1);
+        final List<Point2> mid = new ArrayList<>(GUIDE_SAMPLES + 1);
+        final double spanY = mesh.chinY() - mesh.crownY();
+
+        for (int k = 0; k <= GUIDE_SAMPLES; k++) {
+            final double my = mesh.crownY() + ((double) k / GUIDE_SAMPLES) * spanY;
+            final double l = rot.sampleLeft(my);
+            final double m = rot.sampleMid(my);
+            final double r = rot.sampleRight(my);
+            final double pyFace = mesh.isBuiltInPreset()
+                    ? studioFacePitchY(my, r, yawDeg, pitchDeg)
+                    : meshSurfacePitchY(r, my, yawDeg, pitchDeg, cam, tmp);
+            final double pyMid = studioFeaturesPitchY(my, 0.0, yawDeg, pitchDeg);
+            left.add(toRolledCanvasPoint(l, pyFace, rollDeg));
+            right.add(toRolledCanvasPoint(r, pyFace, rollDeg));
+            mid.add(toRolledCanvasPoint(m, pyMid, rollDeg));
+        }
+
+        final List<Point2> eyeLine = buildFeatureGuide(mesh.eyeY(), yawDeg, pitchDeg, rollDeg);
+        final List<Point2> mouthLine = buildFeatureGuide(MOUTH_CANONICAL_Y, yawDeg, pitchDeg, rollDeg);
+        return new GuideCurves(
+                List.copyOf(left), List.copyOf(right), List.copyOf(mid), List.copyOf(eyeLine), List.copyOf(mouthLine));
     }
 
     /** Computes key projected 3D landmark diagnostics in canvas coordinates for visual/numeric QA. */
     Map<String, Object> poseMetrics(final double yawDeg, final double pitchDeg, final double rollDeg) {
         final double cam = landmarks.cameraDistance();
-        final ContourProfile rot = extractContour(mesh, yawDeg, pitchDeg, rollDeg, cam);
-        final float[] tmp = new float[3];
-        McpHead3dMesh.projectPoint(
-                0.0,
-                mesh.chinY(),
-                mesh.sampleFrontDepth(0.0, mesh.chinY()),
-                mesh.pivotY(),
-                mesh.pivotZ(),
-                yawDeg,
-                pitchDeg,
-                rollDeg,
-                cam,
-                tmp,
-                0);
-        final double chinX = toCanvasX(tmp[0]);
-        final double chinY = toCanvasY(tmp[1]);
+        final ContourProfile rot = mesh.isBuiltInPreset()
+                ? buildStudioContour(yawDeg, pitchDeg)
+                : extractContour(mesh, yawDeg, pitchDeg, 0.0, cam);
 
-        McpHead3dMesh.projectPoint(
-                0.0,
-                0.26,
-                mesh.sampleFrontDepth(0.0, 0.26) + NOSE_Z_OFFSET * 0.5,
-                mesh.pivotY(),
-                mesh.pivotZ(),
-                yawDeg,
-                pitchDeg,
-                rollDeg,
-                cam,
-                tmp,
-                0);
-        final double noseX = toCanvasX(tmp[0]);
-        final double noseY = toCanvasY(tmp[1]);
+        final double chinCanX = rot.sampleMid(mesh.chinY());
+        final double chinCanY = studioFacePitchY(mesh.chinY(), 0.0, yawDeg, pitchDeg);
+        final Point2 chinPt = toRolledCanvasPoint(chinCanX, chinCanY, rollDeg);
+
+        final double[] noseCan = projectNosePoint(0.0, 0.26, yawDeg, pitchDeg);
+        final Point2 nosePt = toRolledCanvasPoint(noseCan[0], noseCan[1], rollDeg);
 
         final double eyeRefY = mesh.eyeY();
         final double leftEdgeX = toCanvasX(rot.sampleLeft(eyeRefY));
@@ -300,8 +369,8 @@ final class McpHead3dProjector {
         out.put("yawDeg", yawDeg);
         out.put("pitchDeg", pitchDeg);
         out.put("rollDeg", rollDeg);
-        out.put("chinCanvas", Map.of("x", round2(chinX), "y", round2(chinY)));
-        out.put("noseCanvas", Map.of("x", round2(noseX), "y", round2(noseY)));
+        out.put("chinCanvas", Map.of("x", round2(chinPt.x()), "y", round2(chinPt.y())));
+        out.put("noseCanvas", Map.of("x", round2(nosePt.x()), "y", round2(nosePt.y())));
         out.put("eyeLevelLeftEdgeX", round2(leftEdgeX));
         out.put("eyeLevelMidlineX", round2(midEyeX));
         out.put("eyeLevelRightEdgeX", round2(rightEdgeX));
@@ -309,195 +378,339 @@ final class McpHead3dProjector {
         return Map.copyOf(out);
     }
 
+    private List<Point2> buildFeatureGuide(
+            final double featY, final double yawDeg, final double pitchDeg, final double rollDeg) {
+        final double hw = Math.max(0.25, 0.46 * (restContour.sampleRight(featY) - restContour.sampleLeft(featY)));
+        final List<Point2> pts = new ArrayList<>(FEATURE_GUIDE_SAMPLES + 1);
+        for (int k = 0; k <= FEATURE_GUIDE_SAMPLES; k++) {
+            final double mx = -hw + 2.0 * hw * ((double) k / FEATURE_GUIDE_SAMPLES);
+            final double[] p = projectFeaturesPoint(mx, featY, yawDeg, pitchDeg);
+            pts.add(toRolledCanvasPoint(p[0], p[1], rollDeg));
+        }
+        return pts;
+    }
+
+    private Point2 toRolledCanvasPoint(final double mx, final double my, final double rollDeg) {
+        if (Math.abs(rollDeg) <= 1e-6) {
+            return new Point2((float) toCanvasX(mx), (float) toCanvasY(my));
+        }
+        final double[] r = applyRoll(mx, my, rollDeg);
+        return new Point2((float) toCanvasX(r[0]), (float) toCanvasY(r[1]));
+    }
+
+    private double[] applyRoll(final double mx, final double my, final double rollDeg) {
+        final double rad = Math.toRadians(rollDeg);
+        final double c = Math.cos(rad);
+        final double s = Math.sin(rad);
+        final double dy = my - mesh.pivotY();
+        return new double[] {c * mx - s * dy, mesh.pivotY() + s * mx + c * dy};
+    }
+
     /**
-     * Maps front-view face/feature coordinates onto the rotated 3D occluding silhouette and curved
-     * facial midline so the cheek contour follows the true 3D horizon without ever folding.
+     * Synthesizes a smooth anime occluding silhouette with the temple-indent -> cheekbone-apple ->
+     * jaw-taper S-curve and shifted chin meridian, modulated by the active anime preset archetype.
      */
-    private double[] projectFaceContourPoint(
+    private ContourProfile buildStudioContour(final double yawDeg, final double pitchDeg) {
+        final double yn = yawDeg / DEFAULT_YAW_DEG;
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double ay = Math.abs(yn);
+        final double cornerX = 1.0 - CORNER_UP_X_PULL * Math.max(0.0, pn) + CORNER_DOWN_X_PUSH * Math.max(0.0, -pn);
+
+        final double templeScale;
+        final double cheekScale;
+        final double jawScale;
+        if (McpHead3dMesh.PRESET_CHIBI.equals(mesh.sourceLabel())) {
+            templeScale = -0.07;
+            cheekScale = 0.115;
+            jawScale = -0.06;
+        } else if (McpHead3dMesh.PRESET_SHARP.equals(mesh.sourceLabel())) {
+            templeScale = -0.13;
+            cheekScale = 0.06;
+            jawScale = -0.13;
+        } else {
+            templeScale = -0.11;
+            cheekScale = 0.085;
+            jawScale = -0.10;
+        }
+
+        final double minY = mesh.crownY();
+        final double maxY = mesh.chinY();
+        final double spanY = Math.max(1e-5, maxY - minY);
+        final double[] leftX = new double[CONTOUR_SLICES];
+        final double[] rightX = new double[CONTOUR_SLICES];
+        final double[] midX = new double[CONTOUR_SLICES];
+
+        for (int s = 0; s < CONTOUR_SLICES; s++) {
+            final double my = minY + ((double) s / (CONTOUR_SLICES - 1)) * spanY;
+            final double bw = Math.max(MIN_HALF_SPAN, 0.5 * (restContour.sampleRight(my) - restContour.sampleLeft(my)));
+
+            final double chinFrac = McpHead3dMesh.smoothstep(mesh.eyeY(), mesh.chinY(), my);
+            final double crownFrac = McpHead3dMesh.smoothstep(mesh.eyeY(), mesh.crownY(), my);
+            final double midGain = MIDLINE_YAW_GAIN - MIDLINE_CHIN_TAPER * chinFrac - MIDLINE_CROWN_TAPER * crownFrac;
+            double m = yn * midGain * cornerX * faceR;
+
+            final double lowerFaceW = McpHead3dMesh.smoothstep(-0.35, 0.25, my);
+            final double farBaseShift = (FAR_EDGE_UPPER_SHIFT + FAR_EDGE_LOWER_EXTRA * lowerFaceW) * ay;
+            final double templeIndent = templeScale * ay * gauss(my, mesh.eyeY() + 0.02, 0.22);
+            final double cheekApple = cheekScale * ay * gauss(my, mesh.eyeY() + 0.44, 0.22);
+            final double jawTaper = jawScale * ay * McpHead3dMesh.smoothstep(0.50, mesh.chinY(), my);
+            final double widthFactor = 0.45 + 0.55 * (bw / faceR);
+            double farEdge = bw + (farBaseShift + templeIndent + cheekApple + jawTaper) * widthFactor;
+            double nearEdge = bw
+                    + (NEAR_EDGE_SHIFT * ay - NEAR_JAW_TAPER * ay * McpHead3dMesh.smoothstep(0.55, mesh.chinY(), my));
+
+            final double uvChin = (CHIN_UP_WIDTH_GAIN * Math.max(0.0, pn) - CHIN_DOWN_V_TAPER * Math.max(0.0, -pn))
+                    * McpHead3dMesh.smoothstep(0.45, mesh.chinY(), my);
+            farEdge = Math.max(MIN_HALF_SPAN, farEdge + uvChin);
+            nearEdge = Math.max(MIN_HALF_SPAN, nearEdge + uvChin);
+
+            final double l = yn >= 0.0 ? -nearEdge : -farEdge;
+            final double r = yn >= 0.0 ? farEdge : nearEdge;
+            m = Math.max(l + MIN_HALF_SPAN, Math.min(r - MIN_HALF_SPAN, m));
+            leftX[s] = l;
+            rightX[s] = r;
+            midX[s] = m;
+        }
+        smooth3(leftX);
+        smooth3(rightX);
+        smooth3(midX);
+        return new ContourProfile(minY, maxY, leftX, rightX, midX);
+    }
+
+    /**
+     * Maps face skin control points onto the 3D occluding silhouette and shifted chin meridian
+     * while preserving exterior warp-cage offsets rigidly beyond the silhouette boundary.
+     */
+    private double[] projectFacePoint(
             final double mx0,
             final double my0,
             final ContourProfile rotContour,
             final double yawDeg,
             final double pitchDeg,
-            final double rollDeg,
             final double cam,
-            final double forwardBoost,
             final float[] tmp) {
-        final double z0 = mesh.sampleFrontDepth(mx0, my0) + forwardBoost;
-        McpHead3dMesh.projectPoint(mx0, my0, z0, mesh.pivotY(), mesh.pivotZ(), yawDeg, pitchDeg, rollDeg, cam, tmp, 0);
-        final double pySurf = tmp[1];
+        final double py = mesh.isBuiltInPreset()
+                ? studioFacePitchY(my0, mx0, yawDeg, pitchDeg)
+                : meshSurfacePitchY(mx0, my0, yawDeg, pitchDeg, cam, tmp);
 
         final double bL = restContour.sampleLeft(my0);
         final double bM = restContour.sampleMid(my0);
         final double bR = restContour.sampleRight(my0);
-        final double rL = rotContour.sampleLeft(pySurf);
-        final double rM = rotContour.sampleMid(pySurf);
-        final double rR = rotContour.sampleRight(pySurf);
-
-        final double bRightSpan = Math.max(MIN_HALF_SPAN, bR - bM);
-        final double bLeftSpan = Math.max(MIN_HALF_SPAN, bM - bL);
-        final double rRightSpan = Math.max(MIN_HALF_SPAN, rR - rM);
-        final double rLeftSpan = Math.max(MIN_HALF_SPAN, rM - rL);
+        final double rL = rotContour.sampleLeft(my0);
+        final double rM = rotContour.sampleMid(my0);
+        final double rR = rotContour.sampleRight(my0);
 
         final double px;
         if (mx0 >= bM) {
-            final double s = (mx0 - bM) / bRightSpan;
-            if (s <= 1.0) {
-                // Blend 3D surface parallax on interior features while anchoring s=1 cleanly on the 3D occluding
-                // contour.
-                final double contourX = rM + rRightSpan * s;
-                final double boostShift = forwardBoost > 0.0 ? (tmp[0] - contourX) * 0.35 * (1.0 - s * s) : 0.0;
-                px = Math.min(rR, Math.max(rM, contourX + boostShift));
-            } else {
-                // Preserve exterior warp-cage offset rigidly beyond the silhouette to avoid corner blowup near the chin
-                // tip.
-                px = rR + (mx0 - bR);
-            }
+            final double bSpan = Math.max(MIN_HALF_SPAN, bR - bM);
+            final double s = (mx0 - bM) / bSpan;
+            px = s <= 1.0 ? rM + (rR - rM) * s : rR + (mx0 - bR);
         } else {
-            final double s = (bM - mx0) / bLeftSpan;
-            if (s <= 1.0) {
-                final double contourX = rM - rLeftSpan * s;
-                final double boostShift = forwardBoost > 0.0 ? (tmp[0] - contourX) * 0.35 * (1.0 - s * s) : 0.0;
-                px = Math.max(rL, Math.min(rM, contourX + boostShift));
-            } else {
-                px = rL + (mx0 - bL);
-            }
-        }
-        return new double[] {px, pySurf};
-    }
-
-    private double[] projectSurfacePoint(
-            final double mx0,
-            final double my0,
-            final double z0,
-            final ContourProfile rotContour,
-            final double yawDeg,
-            final double pitchDeg,
-            final double rollDeg,
-            final double cam,
-            final boolean clampInsideContour,
-            final float[] tmp) {
-        McpHead3dMesh.projectPoint(mx0, my0, z0, mesh.pivotY(), mesh.pivotZ(), yawDeg, pitchDeg, rollDeg, cam, tmp, 0);
-        double px = tmp[0];
-        final double py = tmp[1];
-        if (clampInsideContour) {
-            final double margin = 0.08;
-            final double minX = rotContour.sampleLeft(py) + margin;
-            final double maxX = rotContour.sampleRight(py) - margin;
-            if (minX < maxX) {
-                px = Math.max(minX, Math.min(maxX, px));
-            }
+            final double bSpan = Math.max(MIN_HALF_SPAN, bM - bL);
+            final double s = (bM - mx0) / bSpan;
+            px = s <= 1.0 ? rM - (rM - rL) * s : rL + (mx0 - bL);
         }
         return new double[] {px, py};
     }
 
-    private double[] projectEarPoint(
-            final double mx0,
-            final double my0,
-            final double yawDeg,
-            final double pitchDeg,
-            final double rollDeg,
-            final double cam,
-            final float[] tmp) {
-        McpHead3dMesh.projectPoint(
-                mx0, my0, EAR_Z_DEPTH, mesh.pivotY(), mesh.pivotZ(), yawDeg, pitchDeg, rollDeg, cam, tmp, 0);
-        double px = tmp[0];
-        final double py = tmp[1];
-        // Tuck the far-side ear smoothly behind the rotated cheek silhouette.
-        if (mx0 * yawDeg > 0.0) {
-            final double yawRatio = Math.min(1.0, Math.abs(yawDeg) / 30.0);
-            final double factor = 1.0 - (1.0 - EAR_FAR_TUCK_SCALE) * yawRatio;
-            px *= factor;
+    /**
+     * Applies C1-smooth, analytically fold-free frontal perspective to eyes, brows, and mouth so
+     * the near eye stays compact (~0.85x) while sweeping across the face to expose near cheek skin,
+     * and the far eye foreshortens cleanly (~0.58x) without ever folding.
+     */
+    private double[] projectFeaturesPoint(
+            final double mx0, final double my0, final double yawDeg, final double pitchDeg) {
+        final double yn = yawDeg / DEFAULT_YAW_DEG;
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double cornerX = 1.0 - 0.11 * Math.max(0.0, pn) + 0.14 * Math.max(0.0, -pn);
+        final double ye = Math.max(-1.35, Math.min(1.35, yn * cornerX));
+        final double aye = Math.abs(ye);
+
+        final double mouthW = McpHead3dMesh.smoothstep(mesh.eyeY(), MOUTH_CANONICAL_Y, my0);
+        final double c0 = 1.0 - (FEATURE_CENTER_COMPRESS - FEATURE_MOUTH_COMPRESS_RELIEF * mouthW) * Math.min(1.2, aye);
+        final double c1 = FEATURE_PERSP_SLOPE * ye;
+        final double shift0 = (MIDLINE_YAW_GAIN - 0.02 * mouthW) * ye;
+
+        final double u = mx0 / faceR;
+        final double ux;
+        if (Math.abs(u) <= 1.0) {
+            ux = shift0 + c0 * u - 0.5 * c1 * u * u;
+        } else if (u > 1.0) {
+            final double slope = Math.max(FEATURE_MIN_SLOPE, c0 - c1);
+            ux = (shift0 + c0 - 0.5 * c1) + slope * (u - 1.0);
+        } else {
+            final double slope = Math.max(FEATURE_MIN_SLOPE, c0 + c1);
+            ux = (shift0 - c0 - 0.5 * c1) + slope * (u + 1.0);
         }
-        return new double[] {px, py};
+        final double py = studioFeaturesPitchY(my0, mx0, yawDeg, pitchDeg);
+        return new double[] {ux * faceR, py};
     }
 
-    private double[] projectHairFrontPoint(
-            final double mx0,
-            final double my0,
-            final ContourProfile rotContour,
-            final double yawDeg,
-            final double pitchDeg,
-            final double rollDeg,
-            final double cam,
-            final float[] tmp) {
-        final double[] base =
-                projectFaceContourPoint(mx0, my0, rotContour, yawDeg, pitchDeg, rollDeg, cam, HAIR_FRONT_Z_OFFSET, tmp);
-        // Damp vertical motion smoothly for long side bangs hanging below chin level.
-        if (my0 > mesh.chinY()) {
-            final double below = my0 - mesh.chinY();
-            final double damp = 1.0 / (1.0 + 0.65 * below);
-            return new double[] {mx0 + (base[0] - mx0) * damp, my0 + (base[1] - my0) * damp};
-        }
-        return base;
+    private double[] projectNosePoint(final double mx0, final double my0, final double yawDeg, final double pitchDeg) {
+        final double[] base = projectFeaturesPoint(mx0, my0, yawDeg, pitchDeg);
+        final double yn = yawDeg / DEFAULT_YAW_DEG;
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double cornerX = 1.0 - 0.10 * Math.max(0.0, pn) + 0.08 * Math.max(0.0, -pn);
+        final double px = base[0] + yn * cornerX * NOSE_EXTRA_YAW_GAIN * faceR;
+        final double dy = (pn >= 0.0 ? -NOSE_PITCH_UP_GAIN * pn : NOSE_PITCH_DOWN_GAIN * (-pn)) * faceH;
+        final double u = Math.max(-1.0, Math.min(1.0, mx0 / faceR));
+        final double arch = -0.02 * pn * (1.0 - u * u) * faceH;
+        return new double[] {px, my0 + dy + arch};
     }
 
-    private double[] projectHairSidePoint(
-            final double mx0,
-            final double my0,
-            final double yawDeg,
-            final double pitchDeg,
-            final double rollDeg,
-            final double cam,
-            final float[] tmp) {
-        McpHead3dMesh.projectPoint(
-                mx0, my0, HAIR_SIDE_Z_DEPTH, mesh.pivotY(), mesh.pivotZ(), yawDeg, pitchDeg, rollDeg, cam, tmp, 0);
-        final double below = Math.max(0.0, my0 - mesh.chinY());
-        final double damp = 1.0 / (1.0 + 0.75 * below);
-        return new double[] {mx0 + (tmp[0] - mx0) * damp, my0 + (tmp[1] - my0) * damp};
-    }
-
-    private double[] projectHairBackPoint(
-            final double mx0,
-            final double my0,
-            final double yawDeg,
-            final double pitchDeg,
-            final double rollDeg,
-            final double cam,
-            final float[] tmp) {
-        // Crown stays close to skull center so looking down never balloons back hair upward.
-        final double lowerWeight = McpHead3dMesh.smoothstep(-0.35, 0.55, my0);
-        final double z = HAIR_BACK_CROWN_Z * (1.0 - lowerWeight) + HAIR_BACK_LOWER_Z * lowerWeight;
-        McpHead3dMesh.projectPoint(mx0, my0, z, mesh.pivotY(), mesh.pivotZ(), yawDeg, pitchDeg, rollDeg, cam, tmp, 0);
-
-        final double belowShoulder = Math.max(0.0, my0 - neckCanonicalBottomY);
-        final double gravityDamp = 1.0 / (1.0 + 0.35 * belowShoulder);
-        final double dx = (tmp[0] - mx0) * gravityDamp;
-        double dy = (tmp[1] - my0) * (1.0 - lowerWeight * (1.0 - HAIR_BACK_PITCH_DAMP)) * gravityDamp;
-        // Never lift the crown above the rotated cranium when pitching downward.
-        if (pitchDeg < 0.0 && my0 < 0.0 && dy < 0.0) {
-            dy *= 0.20;
+    private double[] projectEarPoint(final double mx0, final double my0, final double yawDeg, final double pitchDeg) {
+        final double yn = yawDeg / DEFAULT_YAW_DEG;
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double ay = Math.abs(yn);
+        final double sy = Math.signum(yn);
+        final double dx;
+        if (mx0 * sy > 0.0) {
+            // Far ear tucks behind the cheek silhouette with stronger outer-rim compression.
+            final double rimW = McpHead3dMesh.smoothstep(0.65 * faceR, 1.15 * faceR, Math.abs(mx0));
+            dx = -sy * (EAR_FAR_CENTER_SHIFT + EAR_FAR_RIM_TUCK * rimW) * ay * faceR;
+        } else {
+            // Near ear follows gently along the sweeping near jawline.
+            dx = sy * EAR_NEAR_FOLLOW * ay * faceR;
         }
+        final double dy = (pn >= 0.0 ? -EAR_PITCH_UP_GAIN * pn : EAR_PITCH_DOWN_GAIN * (-pn)) * faceH;
         return new double[] {mx0 + dx, my0 + dy};
     }
 
-    private double[] projectNeckPoint(
+    private double[] projectHairFrontPoint(
+            final double mx0, final double my0, final double yawDeg, final double pitchDeg) {
+        final double yn = yawDeg / DEFAULT_YAW_DEG;
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double cornerX = 1.0 - 0.15 * Math.max(0.0, pn) + 0.18 * Math.max(0.0, -pn);
+        final double ye = yn * cornerX;
+        final double sy = Math.signum(ye);
+        final double ay = Math.abs(ye);
+
+        // Keep crown roots sealed to the skull while bang tips sweep cleanly across the forehead.
+        final double tipW = McpHead3dMesh.smoothstep(mesh.crownY() + 0.10, mesh.eyeY() + 0.15, my0);
+        final double sideT = McpHead3dMesh.smoothstep(-faceR, faceR, mx0 * (sy == 0.0 ? 1.0 : sy));
+        final double tipYaw = HAIR_FRONT_NEAR_WRAP * (1.0 - sideT) + HAIR_FRONT_FAR_ANCHOR * sideT;
+        final double yawGain = HAIR_FRONT_CROWN_YAW * (1.0 - tipW) + tipYaw * tipW;
+        final double rawDx = sy * yawGain * ay * faceR;
+
+        final double rawDy;
+        if (pn >= 0.0) {
+            rawDy = (HAIR_FRONT_UP_CROWN_DROP * (1.0 - tipW) - HAIR_FRONT_UP_TIP_LIFT * tipW) * pn * faceH;
+        } else {
+            rawDy = (HAIR_FRONT_DOWN_CROWN_DROP + HAIR_FRONT_DOWN_TIP_EXTRA * tipW) * (-pn) * faceH;
+        }
+        final double u = Math.max(-1.2, Math.min(1.2, mx0 / faceR));
+        final double arch = -0.03 * pn * (1.0 - Math.min(1.0, u * u)) * faceH;
+
+        final double belowChin = Math.max(0.0, my0 - mesh.chinY());
+        final double damp = 1.0 / (1.0 + 0.65 * belowChin);
+        return new double[] {mx0 + rawDx * damp, my0 + (rawDy + arch) * damp};
+    }
+
+    private double[] projectHairSidePoint(
+            final double mx0, final double my0, final double yawDeg, final double pitchDeg) {
+        final double yn = yawDeg / DEFAULT_YAW_DEG;
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double cornerX = 1.0 - 0.12 * Math.max(0.0, pn) + 0.15 * Math.max(0.0, -pn);
+        final double ye = yn * cornerX;
+        final double sy = Math.signum(ye);
+        final double ay = Math.abs(ye);
+
+        // Anchor outer near-temple hair so the scalp never peeks through while inner locks frame the cheek.
+        final double signedU = (mx0 * (sy == 0.0 ? 1.0 : sy)) / faceR;
+        final double nearOuterT = McpHead3dMesh.smoothstep(-1.15, -0.35, signedU);
+        final double farSideT = McpHead3dMesh.smoothstep(0.10, 1.05, signedU);
+        final double innerYaw = HAIR_SIDE_TEMPLE_YAW * (1.0 - nearOuterT) + HAIR_SIDE_INNER_YAW * nearOuterT;
+        final double yawGain = innerYaw * (1.0 - farSideT) + HAIR_SIDE_FAR_YAW * farSideT;
+        final double rawDx = sy * yawGain * ay * faceR;
+
+        final double tipW = McpHead3dMesh.smoothstep(mesh.crownY() + 0.15, mesh.chinY(), my0);
+        final double rawDy = pn >= 0.0
+                ? (HAIR_SIDE_UP_CROWN_DROP * (1.0 - tipW) - HAIR_SIDE_UP_TIP_LIFT * tipW) * pn * faceH
+                : HAIR_SIDE_DOWN_DROP * (-pn) * faceH;
+        final double belowChin = Math.max(0.0, my0 - mesh.chinY());
+        final double damp = 1.0 / (1.0 + HAIR_SIDE_GRAVITY_DAMP * belowChin);
+        return new double[] {mx0 + rawDx * damp, my0 + rawDy * damp};
+    }
+
+    private double[] projectHairBackPoint(
+            final double mx0, final double my0, final double yawDeg, final double pitchDeg) {
+        final double yn = yawDeg / DEFAULT_YAW_DEG;
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double sy = Math.signum(yn);
+
+        // Keep upper skull cap sealed behind bangs and temples while lower hair swings in broad parallax.
+        final double lowerW = McpHead3dMesh.smoothstep(mesh.eyeY() + 0.15, mesh.chinY() + 1.25, my0);
+        final double farSideW = McpHead3dMesh.smoothstep(-faceR, faceR, mx0 * (sy == 0.0 ? 1.0 : sy));
+        final double yawGain =
+                HAIR_BACK_CROWN_YAW * (1.0 - lowerW) + (HAIR_BACK_LOWER_YAW - HAIR_BACK_FAR_TUCK * farSideW) * lowerW;
+        double dx = yn * yawGain * faceR;
+
+        double dy;
+        if (pn >= 0.0) {
+            dy = (HAIR_BACK_UP_CROWN_DROP * (1.0 - lowerW) + HAIR_BACK_UP_LOWER_DROP * lowerW) * pn * faceH;
+        } else {
+            // Looking down lowers the skull crown gently while the hanging lower mass lifts and narrows.
+            dy = (HAIR_BACK_DOWN_CROWN_DROP * (1.0 - lowerW) + HAIR_BACK_DOWN_LOWER_LIFT * lowerW) * (-pn) * faceH;
+            dx -= mx0 * HAIR_BACK_DOWN_NARROW * lowerW * (-pn);
+        }
+        final double belowShoulder = Math.max(0.0, my0 - neckCanonicalBottomY - 2.0);
+        final double gravityDamp = 1.0 / (1.0 + 0.12 * belowShoulder);
+        return new double[] {mx0 + dx * gravityDamp, my0 + dy * gravityDamp};
+    }
+
+    private double[] projectNeckPoint(final double mx0, final double my0, final double yawDeg, final double pitchDeg) {
+        // Collar base at neckCanonicalBottomY stays 100% pinned; upper neck stretches cleanly under raised chin.
+        final double upperW = 1.0 - McpHead3dMesh.smoothstep(mesh.chinY() - 0.15, neckCanonicalBottomY, my0);
+        if (upperW <= 0.0) {
+            return new double[] {mx0, my0};
+        }
+        final double yn = yawDeg / DEFAULT_YAW_DEG;
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double up = Math.max(0.0, pn);
+        final double dx = (yn * NECK_PURE_YAW_LEAN + yn * up * NECK_UP_DIAGONAL_LEAN) * upperW * faceR
+                + mx0 * NECK_UP_WIDTH_SUPPORT * up * upperW;
+        final double dy = -NECK_UP_STRETCH * up * upperW * faceH;
+        return new double[] {mx0 + dx, my0 + dy};
+    }
+
+    private double studioFacePitchY(final double my0, final double mx0, final double yawDeg, final double pitchDeg) {
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double u = Math.max(-1.2, Math.min(1.2, mx0 / faceR));
+        final double arch = -0.40 * FEATURE_ARCH_GAIN * pn * (1.0 - Math.min(1.0, u * u)) * faceH;
+        final double dy;
+        if (pn >= 0.0) {
+            // Looking UP compresses face height to ~0.83x: forehead drops down while jaw/chin lift up.
+            final double tTop = McpHead3dMesh.smoothstep(mesh.eyeY(), mesh.crownY(), my0);
+            dy = (0.14 * tTop - 0.16 * (1.0 - tTop)) * pn * faceH;
+        } else {
+            final double tBot = McpHead3dMesh.smoothstep(mesh.crownY(), mesh.chinY(), my0);
+            dy = (0.22 - 0.04 * tBot) * (-pn) * faceH;
+        }
+        return my0 + dy + arch;
+    }
+
+    private double studioFeaturesPitchY(
+            final double my0, final double mx0, final double yawDeg, final double pitchDeg) {
+        final double yn = yawDeg / DEFAULT_YAW_DEG;
+        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
+        final double u = Math.max(-1.2, Math.min(1.2, mx0 / faceR));
+        final double arch = -FEATURE_ARCH_GAIN * pn * (1.0 - Math.min(1.0, u * u)) * faceH;
+        final double mouthW = McpHead3dMesh.smoothstep(mesh.eyeY(), MOUTH_CANONICAL_Y, my0);
+        final double dy = pn >= 0.0 ? -(0.22 + 0.10 * mouthW) * pn * faceH : (0.30 - 0.03 * mouthW) * (-pn) * faceH;
+        final double cornerY = pn < 0.0 ? 0.07 * Math.abs(yn) * (-pn) * faceH : -0.02 * Math.abs(yn) * pn * faceH;
+        return my0 + dy + cornerY + arch;
+    }
+
+    private double meshSurfacePitchY(
             final double mx0,
             final double my0,
             final double yawDeg,
             final double pitchDeg,
-            final double rollDeg,
             final double cam,
             final float[] tmp) {
-        // Upper neck rotates with the exact head-neck joint; collarbone base stays 100% pinned.
-        final double upperNeckY = mesh.pivotY();
-        final double w = 1.0 - McpHead3dMesh.smoothstep(upperNeckY, neckCanonicalBottomY, my0);
-        if (w <= 0.0) {
-            return new double[] {mx0, my0};
-        }
-        McpHead3dMesh.projectPoint(
-                mx0,
-                my0,
-                NECK_Z_DEPTH,
-                mesh.pivotY(),
-                mesh.pivotZ(),
-                yawDeg * w,
-                pitchDeg * w,
-                rollDeg * w,
-                cam,
-                tmp,
-                0);
-        return new double[] {tmp[0], tmp[1]};
+        final double z0 = mesh.sampleFrontDepth(mx0, my0);
+        McpHead3dMesh.projectPoint(mx0, my0, z0, mesh.pivotY(), mesh.pivotZ(), yawDeg, pitchDeg, 0.0, cam, tmp, 0);
+        return tmp[1];
     }
 
     /** Extracts smooth left/right occluding silhouette edges and facial midline from a rotated 3D mesh. */
@@ -541,7 +754,6 @@ final class McpHead3dProjector {
                     || mesh.region(ic) != McpHead3dMesh.REGION_HEAD) {
                 continue;
             }
-            // Exclude back-of-cranium occiput triangles so the face-mask silhouette ends cleanly at the jaw/ear plane.
             if (mesh.vz(ia) < FACE_MASK_MIN_Z || mesh.vz(ib) < FACE_MASK_MIN_Z || mesh.vz(ic) < FACE_MASK_MIN_Z) {
                 continue;
             }
@@ -550,14 +762,10 @@ final class McpHead3dProjector {
             sampleEdge(proj, ic, ia, minY, spanY, leftX, rightX);
         }
 
-        // Fill midline from explicit midline polyline when present, or frontmost near-center vertices for custom
-        // meshes.
         final int[] midline = mesh.midlineIndices();
         if (midline.length >= 2) {
             for (int k = 0; k + 1 < midline.length; k++) {
-                final int a = midline[k];
-                final int b = midline[k + 1];
-                sampleMidlineSegment(proj, a, b, minY, spanY, midX, midBestZ);
+                sampleMidlineSegment(proj, midline[k], midline[k + 1], minY, spanY, midX, midBestZ);
             }
         } else {
             for (int i = 0; i < n; i++) {
@@ -580,7 +788,6 @@ final class McpHead3dProjector {
             if (!Double.isFinite(midX[s])) {
                 midX[s] = 0.5 * (leftX[s] + rightX[s]);
             }
-            // Keep midline strictly inside the silhouette bounds with safe span.
             final double margin = Math.min(0.05, (rightX[s] - leftX[s]) * 0.15);
             midX[s] = Math.max(leftX[s] + margin, Math.min(rightX[s] - margin, midX[s]));
         }
@@ -679,6 +886,27 @@ final class McpHead3dProjector {
 
     private static int clampSlice(final int s) {
         return Math.max(0, Math.min(CONTOUR_SLICES - 1, s));
+    }
+
+    private static double gauss(final double x, final double mu, final double sigma) {
+        final double d = (x - mu) / sigma;
+        return Math.exp(-0.5 * d * d);
+    }
+
+    private static void validatePose(
+            final double yawDeg, final double pitchDeg, final double rollDeg, final double strength) {
+        if (!Double.isFinite(yawDeg)
+                || !Double.isFinite(pitchDeg)
+                || !Double.isFinite(rollDeg)
+                || Math.abs(yawDeg) > MAX_ANGLE_DEG
+                || Math.abs(pitchDeg) > MAX_ANGLE_DEG
+                || Math.abs(rollDeg) > MAX_ANGLE_DEG) {
+            throw new IllegalArgumentException(
+                    "3D head pose angles must be within [-" + MAX_ANGLE_DEG + ", " + MAX_ANGLE_DEG + "]");
+        }
+        if (!Double.isFinite(strength) || strength < 0.0 || strength > 2.0) {
+            throw new IllegalArgumentException("strength must be in [0, 2]");
+        }
     }
 
     static String validateLayer(final String rawLayer) {

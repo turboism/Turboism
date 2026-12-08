@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.sdk.cubism.model.Point2;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -252,16 +253,16 @@ final class McpHead3dRenderer {
         }
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        // Draw crisp anatomical 3D reference guide curves (silhouette, midline, eyes, mouth, neck collar).
+        // Draw crisp anatomical 3D reference guide curves synchronized with project_head_3d.
         final float strokeW = Math.max(1.2F, (float) (scale * 10.0));
         g.setStroke(new BasicStroke(strokeW, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
 
-        final McpHead3dProjector.ContourProfile contour =
-                McpHead3dProjector.extractContour(mesh, yaw, pitch, roll, cam);
-        drawSilhouette(g, projector, contour, scale, offsetX, offsetY);
-        drawPolyline(g, projector, proj, mesh.midlineIndices(), scale, offsetX, offsetY, MIDLINE_COLOR);
-        drawPolyline(g, projector, proj, mesh.eyeLineIndices(), scale, offsetX, offsetY, EYELINE_COLOR);
-        drawPolyline(g, projector, proj, mesh.mouthLineIndices(), scale, offsetX, offsetY, MOUTHLINE_COLOR);
+        final McpHead3dProjector.GuideCurves guides = projector.guideCurves(yaw, pitch, roll);
+        drawCanvasPolyline(g, guides.leftSilhouette(), scale, offsetX, offsetY, SILHOUETTE_COLOR);
+        drawCanvasPolyline(g, guides.rightSilhouette(), scale, offsetX, offsetY, SILHOUETTE_COLOR);
+        drawCanvasPolyline(g, guides.midline(), scale, offsetX, offsetY, MIDLINE_COLOR);
+        drawCanvasPolyline(g, guides.eyeLine(), scale, offsetX, offsetY, EYELINE_COLOR);
+        drawCanvasPolyline(g, guides.mouthLine(), scale, offsetX, offsetY, MOUTHLINE_COLOR);
 
         // Collar anchor line showing pinned neck base.
         final int collarY = (int) Math.round(offsetY + projector.landmarks().neckBaseY() * scale);
@@ -271,48 +272,23 @@ final class McpHead3dRenderer {
         g.drawLine(collarCx - collarHalfW, collarY, collarCx + collarHalfW, collarY);
     }
 
-    private static void drawSilhouette(
+    private static void drawCanvasPolyline(
             final Graphics2D g,
-            final McpHead3dProjector projector,
-            final McpHead3dProjector.ContourProfile contour,
-            final double scale,
-            final double offsetX,
-            final double offsetY) {
-        final int n = contour.leftX.length;
-        final int[] lx = new int[n];
-        final int[] rx = new int[n];
-        final int[] ys = new int[n];
-        final double span = Math.max(1e-5, contour.maxY - contour.minY);
-        for (int i = 0; i < n; i++) {
-            final double my = contour.minY + ((double) i / (n - 1)) * span;
-            ys[i] = (int) Math.round(offsetY + projector.toCanvasY(my) * scale);
-            lx[i] = (int) Math.round(offsetX + projector.toCanvasX(contour.leftX[i]) * scale);
-            rx[i] = (int) Math.round(offsetX + projector.toCanvasX(contour.rightX[i]) * scale);
-        }
-        g.setColor(SILHOUETTE_COLOR);
-        g.drawPolyline(lx, ys, n);
-        g.drawPolyline(rx, ys, n);
-    }
-
-    private static void drawPolyline(
-            final Graphics2D g,
-            final McpHead3dProjector projector,
-            final float[] proj,
-            final int[] indices,
+            final List<Point2> points,
             final double scale,
             final double offsetX,
             final double offsetY,
             final Color color) {
-        if (indices.length < 2) return;
-        final int[] xs = new int[indices.length];
-        final int[] ys = new int[indices.length];
-        for (int i = 0; i < indices.length; i++) {
-            final int idx = indices[i];
-            xs[i] = (int) Math.round(offsetX + projector.toCanvasX(proj[idx * 3]) * scale);
-            ys[i] = (int) Math.round(offsetY + projector.toCanvasY(proj[idx * 3 + 1]) * scale);
+        if (points.size() < 2) return;
+        final int n = points.size();
+        final int[] xs = new int[n];
+        final int[] ys = new int[n];
+        for (int i = 0; i < n; i++) {
+            xs[i] = (int) Math.round(offsetX + points.get(i).x() * scale);
+            ys[i] = (int) Math.round(offsetY + points.get(i).y() * scale);
         }
         g.setColor(color);
-        g.drawPolyline(xs, ys, indices.length);
+        g.drawPolyline(xs, ys, n);
     }
 
     private static String stringOrDefault(final Map<?, ?> map, final String key, final String fallback) {
