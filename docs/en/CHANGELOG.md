@@ -25,6 +25,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.7] - 2026-12-08
+
+### Added
+
+- Exposed Cubism native Model Template management and application in the SDK, runtime, and MCP plugin.
+- Added 3D anime head 9-axis reference solver, `pose_grid` visual overlay, 2.5D sculpt transforms, nested warp compensation, and wave physics calibration to MCP.
+
+### Changed
+
+- Streamlined the MCP and ACP modeling surfaces and expanded SDK physics/blend-shape APIs for `0.70.7`.
+
+### Fixed
+
+- Fixed Windows installer aborts (`BundledPluginIds contains an invalid plugin id`) caused by NSIS's 1024-byte string limit by passing bundled and disabled plugin ID lists through temporary files.
+- Fixed Windows UAC split-token owner mismatches when initializing or verifying private state, receipt, and cache paths under an `Administrators`-owned installation root.
+
 ## [0.70.6] - 2026-12-08
 
 ### Added
