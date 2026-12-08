@@ -64,12 +64,14 @@ final class McpHead3dProjector {
     private static final double NEAR_EDGE_SHIFT = 0.03;
     private static final double NEAR_JAW_TAPER = 0.05;
     private static final double CHIN_UP_WIDTH_GAIN = 0.07;
-    private static final double CHIN_DOWN_V_TAPER = 0.10;
+    private static final double CHIN_DOWN_V_TAPER = 0.09;
+    private static final double JAW_CENTER_FOLLOW = 0.72;
 
-    private static final double FEATURE_CENTER_COMPRESS = 0.27;
+    private static final double FEATURE_CENTER_COMPRESS = 0.25;
     private static final double FEATURE_MOUTH_COMPRESS_RELIEF = 0.04;
-    private static final double FEATURE_PERSP_SLOPE = 0.21;
-    private static final double FEATURE_MIN_SLOPE = 0.30;
+    private static final double FEATURE_PERSP_SLOPE = 0.20;
+    private static final double FEATURE_MIN_SLOPE = 0.42;
+    private static final double FEATURE_EXTERIOR_MIN_SLOPE = 0.58;
     private static final double FEATURE_ARCH_GAIN = 0.045;
     private static final double NOSE_EXTRA_YAW_GAIN = 0.17;
     private static final double NOSE_PITCH_UP_GAIN = 0.39;
@@ -78,32 +80,35 @@ final class McpHead3dProjector {
     private static final double EAR_FAR_CENTER_SHIFT = 0.22;
     private static final double EAR_FAR_RIM_TUCK = 0.14;
     private static final double EAR_NEAR_FOLLOW = 0.10;
+    private static final double EAR_MIDLINE_BLEND_HALF = 0.55;
     private static final double EAR_PITCH_UP_GAIN = 0.18;
     private static final double EAR_PITCH_DOWN_GAIN = 0.24;
 
-    private static final double HAIR_FRONT_CROWN_YAW = 0.16;
-    private static final double HAIR_FRONT_NEAR_WRAP = 0.44;
-    private static final double HAIR_FRONT_FAR_ANCHOR = 0.16;
-    private static final double HAIR_FRONT_UP_CROWN_DROP = 0.08;
-    private static final double HAIR_FRONT_UP_TIP_LIFT = 0.30;
-    private static final double HAIR_FRONT_DOWN_CROWN_DROP = 0.22;
-    private static final double HAIR_FRONT_DOWN_TIP_EXTRA = 0.14;
-    private static final double HAIR_SIDE_TEMPLE_YAW = 0.04;
-    private static final double HAIR_SIDE_INNER_YAW = 0.30;
-    private static final double HAIR_SIDE_FAR_YAW = 0.22;
-    private static final double HAIR_SIDE_UP_CROWN_DROP = 0.08;
-    private static final double HAIR_SIDE_UP_TIP_LIFT = 0.24;
-    private static final double HAIR_SIDE_DOWN_DROP = 0.28;
-    private static final double HAIR_SIDE_GRAVITY_DAMP = 0.65;
+    private static final double HAIR_DOME_CORNER_UP_PULL = 0.30;
+    private static final double HAIR_DOME_CORNER_DOWN_PUSH = 0.34;
+    private static final double HAIR_DOME_CROWN_NEAR_YAW = 0.26;
+    private static final double HAIR_DOME_CROWN_FAR_YAW = 0.18;
+    private static final double HAIR_DOME_TIP_NEAR_YAW = 0.48;
+    private static final double HAIR_DOME_TIP_FAR_YAW = 0.24;
+    private static final double HAIR_DOME_SIDE_SCALE = 0.94;
+    private static final double HAIR_DOME_UP_CROWN_DROP = 0.09;
+    private static final double HAIR_DOME_UP_TIP_LIFT = 0.32;
+    private static final double HAIR_DOME_DOWN_CROWN_DROP = 0.22;
+    private static final double HAIR_DOME_DOWN_TIP_DROP = 0.40;
+    private static final double HAIR_DOME_ARCH_GAIN = 0.04;
+    private static final double HAIR_FRONT_GRAVITY_DAMP = 0.60;
+    private static final double HAIR_SIDE_GRAVITY_DAMP = 0.45;
 
-    private static final double HAIR_BACK_CROWN_YAW = 0.08;
-    private static final double HAIR_BACK_LOWER_YAW = -0.88;
-    private static final double HAIR_BACK_FAR_TUCK = 0.42;
-    private static final double HAIR_BACK_UP_CROWN_DROP = 0.18;
-    private static final double HAIR_BACK_UP_LOWER_DROP = 0.42;
-    private static final double HAIR_BACK_DOWN_CROWN_DROP = 0.14;
-    private static final double HAIR_BACK_DOWN_LOWER_LIFT = -0.38;
-    private static final double HAIR_BACK_DOWN_NARROW = 0.07;
+    private static final double HAIR_BACK_CROWN_NEAR_YAW = -0.18;
+    private static final double HAIR_BACK_CROWN_FAR_YAW = -0.22;
+    private static final double HAIR_BACK_LOWER_NEAR_YAW = -0.56;
+    private static final double HAIR_BACK_LOWER_FAR_YAW = -0.92;
+    private static final double HAIR_BACK_UP_CROWN_DROP = 0.26;
+    private static final double HAIR_BACK_UP_LOWER_DROP = 0.44;
+    private static final double HAIR_BACK_DOWN_CROWN_DROP = 0.18;
+    private static final double HAIR_BACK_DOWN_CORNER_CROWN_EXTRA = 0.10;
+    private static final double HAIR_BACK_DOWN_LOWER_LIFT = -0.52;
+    private static final double HAIR_BACK_DOWN_NARROW = 0.06;
 
     private static final double NECK_PURE_YAW_LEAN = 0.06;
     private static final double NECK_UP_STRETCH = 0.16;
@@ -464,8 +469,11 @@ final class McpHead3dProjector {
             farEdge = Math.max(MIN_HALF_SPAN, farEdge + uvChin);
             nearEdge = Math.max(MIN_HALF_SPAN, nearEdge + uvChin);
 
-            final double l = yn >= 0.0 ? -nearEdge : -farEdge;
-            final double r = yn >= 0.0 ? farEdge : nearEdge;
+            // Converge the lower jawline envelope smoothly around the shifted chin meridian so the
+            // chin point never snaps backward or flattens into a horizontal ledge on diagonal tilts.
+            final double jawCenter = m * JAW_CENTER_FOLLOW * McpHead3dMesh.smoothstep(0.55, mesh.chinY(), my);
+            final double l = jawCenter + (yn >= 0.0 ? -nearEdge : -farEdge);
+            final double r = jawCenter + (yn >= 0.0 ? farEdge : nearEdge);
             m = Math.max(l + MIN_HALF_SPAN, Math.min(r - MIN_HALF_SPAN, m));
             leftX[s] = l;
             rightX[s] = r;
@@ -536,10 +544,10 @@ final class McpHead3dProjector {
         if (Math.abs(u) <= 1.0) {
             ux = shift0 + c0 * u - 0.5 * c1 * u * u;
         } else if (u > 1.0) {
-            final double slope = Math.max(FEATURE_MIN_SLOPE, c0 - c1);
+            final double slope = Math.max(FEATURE_EXTERIOR_MIN_SLOPE, Math.max(FEATURE_MIN_SLOPE, c0 - c1));
             ux = (shift0 + c0 - 0.5 * c1) + slope * (u - 1.0);
         } else {
-            final double slope = Math.max(FEATURE_MIN_SLOPE, c0 + c1);
+            final double slope = Math.max(FEATURE_EXTERIOR_MIN_SLOPE, Math.max(FEATURE_MIN_SLOPE, c0 + c1));
             ux = (shift0 - c0 - 0.5 * c1) + slope * (u + 1.0);
         }
         final double py = studioFeaturesPitchY(my0, mx0, yawDeg, pitchDeg);
@@ -563,73 +571,69 @@ final class McpHead3dProjector {
         final double pn = pitchDeg / DEFAULT_PITCH_DEG;
         final double ay = Math.abs(yn);
         final double sy = Math.signum(yn);
-        final double dx;
-        if (mx0 * sy > 0.0) {
-            // Far ear tucks behind the cheek silhouette with stronger outer-rim compression.
-            final double rimW = McpHead3dMesh.smoothstep(0.65 * faceR, 1.15 * faceR, Math.abs(mx0));
-            dx = -sy * (EAR_FAR_CENTER_SHIFT + EAR_FAR_RIM_TUCK * rimW) * ay * faceR;
-        } else {
-            // Near ear follows gently along the sweeping near jawline.
-            dx = sy * EAR_NEAR_FOLLOW * ay * faceR;
-        }
+        // Smoothly interpolate across the midline so high-res shared ear warps stay fold-free.
+        final double signedX = mx0 * (sy == 0.0 ? 1.0 : sy);
+        final double farW =
+                McpHead3dMesh.smoothstep(-EAR_MIDLINE_BLEND_HALF * faceR, EAR_MIDLINE_BLEND_HALF * faceR, signedX);
+        final double rimW = McpHead3dMesh.smoothstep(0.65 * faceR, 1.15 * faceR, Math.abs(mx0));
+        final double nearDx = EAR_NEAR_FOLLOW * ay * faceR;
+        final double farDx = -(EAR_FAR_CENTER_SHIFT + EAR_FAR_RIM_TUCK * rimW) * ay * faceR;
+        final double dx = sy * (nearDx * (1.0 - farW) + farDx * farW);
         final double dy = (pn >= 0.0 ? -EAR_PITCH_UP_GAIN * pn : EAR_PITCH_DOWN_GAIN * (-pn)) * faceH;
         return new double[] {mx0 + dx, my0 + dy};
     }
 
     private double[] projectHairFrontPoint(
             final double mx0, final double my0, final double yawDeg, final double pitchDeg) {
-        final double yn = yawDeg / DEFAULT_YAW_DEG;
-        final double pn = pitchDeg / DEFAULT_PITCH_DEG;
-        final double cornerX = 1.0 - 0.15 * Math.max(0.0, pn) + 0.18 * Math.max(0.0, -pn);
-        final double ye = yn * cornerX;
-        final double sy = Math.signum(ye);
-        final double ay = Math.abs(ye);
-
-        // Keep crown roots sealed to the skull while bang tips sweep cleanly across the forehead.
-        final double tipW = McpHead3dMesh.smoothstep(mesh.crownY() + 0.10, mesh.eyeY() + 0.15, my0);
-        final double sideT = McpHead3dMesh.smoothstep(-faceR, faceR, mx0 * (sy == 0.0 ? 1.0 : sy));
-        final double tipYaw = HAIR_FRONT_NEAR_WRAP * (1.0 - sideT) + HAIR_FRONT_FAR_ANCHOR * sideT;
-        final double yawGain = HAIR_FRONT_CROWN_YAW * (1.0 - tipW) + tipYaw * tipW;
-        final double rawDx = sy * yawGain * ay * faceR;
-
-        final double rawDy;
-        if (pn >= 0.0) {
-            rawDy = (HAIR_FRONT_UP_CROWN_DROP * (1.0 - tipW) - HAIR_FRONT_UP_TIP_LIFT * tipW) * pn * faceH;
-        } else {
-            rawDy = (HAIR_FRONT_DOWN_CROWN_DROP + HAIR_FRONT_DOWN_TIP_EXTRA * tipW) * (-pn) * faceH;
-        }
-        final double u = Math.max(-1.2, Math.min(1.2, mx0 / faceR));
-        final double arch = -0.03 * pn * (1.0 - Math.min(1.0, u * u)) * faceH;
-
-        final double belowChin = Math.max(0.0, my0 - mesh.chinY());
-        final double damp = 1.0 / (1.0 + 0.65 * belowChin);
-        return new double[] {mx0 + rawDx * damp, my0 + (rawDy + arch) * damp};
+        return projectHairDomePoint(mx0, my0, yawDeg, pitchDeg, false);
     }
 
     private double[] projectHairSidePoint(
             final double mx0, final double my0, final double yawDeg, final double pitchDeg) {
+        return projectHairDomePoint(mx0, my0, yawDeg, pitchDeg, true);
+    }
+
+    /**
+     * Projects front bangs and cheek-framing side hair as one cohesive 3D spherical hair dome so
+     * bangs and side locks wrap tightly around the face without splitting into detached curtains.
+     */
+    private double[] projectHairDomePoint(
+            final double mx0, final double my0, final double yawDeg, final double pitchDeg, final boolean sideStrand) {
         final double yn = yawDeg / DEFAULT_YAW_DEG;
         final double pn = pitchDeg / DEFAULT_PITCH_DEG;
-        final double cornerX = 1.0 - 0.12 * Math.max(0.0, pn) + 0.15 * Math.max(0.0, -pn);
+        final double cornerX =
+                1.0 - HAIR_DOME_CORNER_UP_PULL * Math.max(0.0, pn) + HAIR_DOME_CORNER_DOWN_PUSH * Math.max(0.0, -pn);
         final double ye = yn * cornerX;
         final double sy = Math.signum(ye);
         final double ay = Math.abs(ye);
-
-        // Anchor outer near-temple hair so the scalp never peeks through while inner locks frame the cheek.
         final double signedU = (mx0 * (sy == 0.0 ? 1.0 : sy)) / faceR;
-        final double nearOuterT = McpHead3dMesh.smoothstep(-1.15, -0.35, signedU);
-        final double farSideT = McpHead3dMesh.smoothstep(0.10, 1.05, signedU);
-        final double innerYaw = HAIR_SIDE_TEMPLE_YAW * (1.0 - nearOuterT) + HAIR_SIDE_INNER_YAW * nearOuterT;
-        final double yawGain = innerYaw * (1.0 - farSideT) + HAIR_SIDE_FAR_YAW * farSideT;
+
+        final double tipW = McpHead3dMesh.smoothstep(mesh.crownY() + 0.05, mesh.eyeY() + 0.25, my0);
+        final double sideT = McpHead3dMesh.smoothstep(-1.05, 1.05, signedU);
+        // Anchor outer temple silhouette beyond -0.75 R so side hair seals the temple while cheek locks sweep.
+        final double outerBackDamp = McpHead3dMesh.smoothstep(-1.35, -0.75, signedU);
+        final double crownYaw = (HAIR_DOME_CROWN_NEAR_YAW * (1.0 - sideT) + HAIR_DOME_CROWN_FAR_YAW * sideT)
+                * (0.25 + 0.75 * outerBackDamp);
+        double tipYaw = (HAIR_DOME_TIP_NEAR_YAW * (1.0 - sideT) + HAIR_DOME_TIP_FAR_YAW * sideT)
+                * (0.20 + 0.80 * outerBackDamp);
+        if (sideStrand) {
+            tipYaw *= HAIR_DOME_SIDE_SCALE;
+        }
+        final double yawGain = crownYaw * (1.0 - tipW) + tipYaw * tipW;
         final double rawDx = sy * yawGain * ay * faceR;
 
-        final double tipW = McpHead3dMesh.smoothstep(mesh.crownY() + 0.15, mesh.chinY(), my0);
-        final double rawDy = pn >= 0.0
-                ? (HAIR_SIDE_UP_CROWN_DROP * (1.0 - tipW) - HAIR_SIDE_UP_TIP_LIFT * tipW) * pn * faceH
-                : HAIR_SIDE_DOWN_DROP * (-pn) * faceH;
+        final double rawDy;
+        if (pn >= 0.0) {
+            rawDy = (HAIR_DOME_UP_CROWN_DROP * (1.0 - tipW) - HAIR_DOME_UP_TIP_LIFT * tipW) * pn * faceH;
+        } else {
+            rawDy = (HAIR_DOME_DOWN_CROWN_DROP * (1.0 - tipW) + HAIR_DOME_DOWN_TIP_DROP * tipW) * (-pn) * faceH;
+        }
+        final double u = Math.max(-1.2, Math.min(1.2, mx0 / faceR));
+        final double arch = -HAIR_DOME_ARCH_GAIN * pn * (1.0 - Math.min(1.0, u * u)) * faceH;
+
         final double belowChin = Math.max(0.0, my0 - mesh.chinY());
-        final double damp = 1.0 / (1.0 + HAIR_SIDE_GRAVITY_DAMP * belowChin);
-        return new double[] {mx0 + rawDx * damp, my0 + rawDy * damp};
+        final double damp = 1.0 / (1.0 + (sideStrand ? HAIR_SIDE_GRAVITY_DAMP : HAIR_FRONT_GRAVITY_DAMP) * belowChin);
+        return new double[] {mx0 + rawDx * damp, my0 + (rawDy + arch) * damp};
     }
 
     private double[] projectHairBackPoint(
@@ -637,24 +641,25 @@ final class McpHead3dProjector {
         final double yn = yawDeg / DEFAULT_YAW_DEG;
         final double pn = pitchDeg / DEFAULT_PITCH_DEG;
         final double sy = Math.signum(yn);
+        final double signedU = (mx0 * (sy == 0.0 ? 1.0 : sy)) / faceR;
 
-        // Keep upper skull cap sealed behind bangs and temples while lower hair swings in broad parallax.
-        final double lowerW = McpHead3dMesh.smoothstep(mesh.eyeY() + 0.15, mesh.chinY() + 1.25, my0);
-        final double farSideW = McpHead3dMesh.smoothstep(-faceR, faceR, mx0 * (sy == 0.0 ? 1.0 : sy));
-        final double yawGain =
-                HAIR_BACK_CROWN_YAW * (1.0 - lowerW) + (HAIR_BACK_LOWER_YAW - HAIR_BACK_FAR_TUCK * farSideW) * lowerW;
-        double dx = yn * yawGain * faceR;
+        // Sweep back hair and ribbons cohesively from crown to hem without shearing ribbons off the hair mass.
+        final double lowerW = McpHead3dMesh.smoothstep(mesh.crownY() + 0.25, mesh.chinY() + 1.80, my0);
+        final double farSideW = McpHead3dMesh.smoothstep(-1.0, 1.0, signedU);
+        final double crownYaw = HAIR_BACK_CROWN_NEAR_YAW * (1.0 - farSideW) + HAIR_BACK_CROWN_FAR_YAW * farSideW;
+        final double lowerYaw = HAIR_BACK_LOWER_NEAR_YAW * (1.0 - farSideW) + HAIR_BACK_LOWER_FAR_YAW * farSideW;
+        double dx = yn * (crownYaw * (1.0 - lowerW) + lowerYaw * lowerW) * faceR;
 
-        double dy;
+        final double dy;
         if (pn >= 0.0) {
             dy = (HAIR_BACK_UP_CROWN_DROP * (1.0 - lowerW) + HAIR_BACK_UP_LOWER_DROP * lowerW) * pn * faceH;
         } else {
-            // Looking down lowers the skull crown gently while the hanging lower mass lifts and narrows.
-            dy = (HAIR_BACK_DOWN_CROWN_DROP * (1.0 - lowerW) + HAIR_BACK_DOWN_LOWER_LIFT * lowerW) * (-pn) * faceH;
+            final double crownDrop = HAIR_BACK_DOWN_CROWN_DROP + HAIR_BACK_DOWN_CORNER_CROWN_EXTRA * Math.abs(yn);
+            dy = (crownDrop * (1.0 - lowerW) + HAIR_BACK_DOWN_LOWER_LIFT * lowerW) * (-pn) * faceH;
             dx -= mx0 * HAIR_BACK_DOWN_NARROW * lowerW * (-pn);
         }
         final double belowShoulder = Math.max(0.0, my0 - neckCanonicalBottomY - 2.0);
-        final double gravityDamp = 1.0 / (1.0 + 0.12 * belowShoulder);
+        final double gravityDamp = 1.0 / (1.0 + 0.10 * belowShoulder);
         return new double[] {mx0 + dx * gravityDamp, my0 + dy * gravityDamp};
     }
 

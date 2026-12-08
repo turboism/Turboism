@@ -200,10 +200,34 @@ final class McpKeyformWriteSchemas {
                                 "adjust_warp",
                                 "adjust_mesh",
                                 "adjust_rotation",
+                                "subdivide_warp",
                                 "project_head_volume",
                                 "project_head_3d")));
         opProps.put("objectKind", Map.of("enum", List.of("art_mesh", "warp_deformer", "rotation_deformer")));
         opProps.put("objectId", text(4096));
+        opProps.put(
+                "rows",
+                Map.of(
+                        "type",
+                        "integer",
+                        "minimum",
+                        1,
+                        "maximum",
+                        64,
+                        "description",
+                        "Target conversion row divisions for subdivide_warp (recommended 16..24 for studio head/face/hair warps)."));
+        opProps.put(
+                "columns",
+                Map.of(
+                        "type",
+                        "integer",
+                        "minimum",
+                        1,
+                        "maximum",
+                        64,
+                        "description",
+                        "Target conversion column divisions for subdivide_warp (recommended 16..24 for studio head/face/hair warps)."));
+        opProps.put("quadTransform", Map.of("type", "boolean"));
         opProps.put("parameterId", text(4096));
         opProps.put("values", nonEmptyBoundedArray(Map.of("type", "number"), 65));
         opProps.put("pointId", text(4096));
@@ -288,7 +312,7 @@ final class McpKeyformWriteSchemas {
                 "title",
                 "Batch create, sculpt, transform, mirror, or project keyforms",
                 "description",
-                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_rotation, project_head_volume, and project_head_3d. PREFERRED for 9-axis head rigging: project_head_3d aligns a 3D anime head-and-neck reference mesh ('anime_standard', 'anime_chibi', 'anime_sharp', or custom referenceId from head3d.load) onto canvas landmarks ({centerX, faceHalfWidth, eyeY, chinY, neckBaseY?}) and computes occluding-silhouette + depth-layered 9-axis keyforms per anatomical layer (face, features, nose, ears, hair_front, hair_side, hair_back, neck, head_rotation) in exact canvas coordinates—handling WARP_NORMALIZED child deformers automatically and auto-mapping ParamAngleX/Y/Z when axes is omitted. Use strength=0 on any parent Head_Warp to neutralize double-transforms. Coordinates accept {paramId: value} maps or [{parameterId|parameterGuid, value}] lists. adjust_warp/adjust_mesh accept transform (units: 'local'|'relative', perspective:{x,y}, sculpt:[{u,v,radius,dx,dy}], taper:{top,bottom,left,right} as 1.0-centered multipliers, translate, scale, rotateDeg, shear, bend), mirrorXFrom, or explicit points/deltas/overrides.",
+                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_rotation, subdivide_warp, project_head_volume, and project_head_3d. Use subdivide_warp (rows/columns 12..24, quadTransform: true) to losslessly upsample coarse 3x3/4x4 WarpDeformers (preserving all stored keyforms and BlendShape morphs) before high-precision 3D curves. PREFERRED for 9-axis head rigging: project_head_3d aligns a 3D anime head-and-neck reference mesh ('anime_standard', 'anime_chibi', 'anime_sharp', or custom referenceId from head3d.load) onto canvas landmarks ({centerX, faceHalfWidth, eyeY, chinY, neckBaseY?}) and computes occluding-silhouette + depth-layered 9-axis keyforms per anatomical layer (face, features, nose, ears, hair_front, hair_side, hair_back, neck, head_rotation) in exact canvas coordinates—compensating active ancestor WarpDeformers automatically and auto-mapping ParamAngleX/Y/Z when axes is omitted. Use strength=0 on any unused parent Head_Warp. Coordinates accept {paramId: value} maps or [{parameterId|parameterGuid, value}] lists. adjust_warp/adjust_mesh accept transform (units: 'local'|'relative', perspective:{x,y}, sculpt:[{u,v,radius,dx,dy}], wave:{axis,anchor,stage,amplitude,flare?}, taper:{top,bottom,left,right} as 1.0-centered multipliers, translate, scale, rotateDeg, shear, bend), mirrorXFrom, or explicit points/deltas/overrides.",
                 "inputSchema",
                 input,
                 "outputSchema",

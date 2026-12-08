@@ -146,7 +146,7 @@ class McpModelTemplateDomainTest {
                             "operationId", "op-import-1",
                             "purpose", "Import template",
                             "mode", "READ",
-                            "extensions", List.of("cmo3"))));
+                            "allowedExtensions", List.of("cmo3"))));
             return (String) granted.get("grantId");
         });
         assertNotNull(grantId);
