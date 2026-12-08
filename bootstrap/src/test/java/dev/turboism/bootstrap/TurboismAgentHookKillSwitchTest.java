@@ -52,13 +52,12 @@ final class TurboismAgentHookKillSwitchTest {
     void disabledContributorNeverReachesInstall() throws Exception {
         // installPhaseHook refuses before admitted() and routes the skip through
         // the same capability-withdrawal path as an installation failure.
-        final var installPhaseHook =
-                TurboismAgent.class.getDeclaredMethod("installPhaseHook", HookContributor.class, HookEnvironment.class);
-        installPhaseHook.setAccessible(true);
+        final HookInstallPipeline pipeline = HookInstallPipeline.create(
+                HookRegistry::new, message -> {}, message -> {}, WeaveRetransform.instrumentation());
         for (final HookContributor contributor : manifestContributors()) {
             final HookEnvironment environment = environment(policy(false, Set.of(contributor.policyId())));
             assertFalse(
-                    (Boolean) installPhaseHook.invoke(null, contributor, environment),
+                    pipeline.installPhaseHook(contributor, environment),
                     contributor.id() + " must not install while disabled");
         }
     }

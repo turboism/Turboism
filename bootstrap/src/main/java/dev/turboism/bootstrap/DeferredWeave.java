@@ -1,0 +1,90 @@
+package dev.turboism.bootstrap;
+
+import java.lang.instrument.Instrumentation;
+import java.util.List;
+
+/**
+ * One bound weave that a hook phase schedules instead of running inline.
+ *
+ * <p>A phase decides batch eligibility, weave order and post-weave callbacks, and none of those
+ * decisions reads the verified install protocol. The phase therefore schedules this contract:
+ * {@link #of(VerifiedInstall) adapts} a verified handle, and a test supplies its own implementation
+ * to run the schedule without a real {@link Instrumentation}.</p>
+ */
+interface DeferredWeave {
+
+    /**
+     * @return the instrumentation gateway this weave retransforms through, may be {@code null} when
+     *     the handle carries none
+     */
+    Instrumentation instrumentation();
+
+    /**
+     * Prepares reviewed targets, publishes the bridge, and registers transformers without
+     * retransforming yet, so one phase can combine retransformations into one safepoint.
+     *
+     * @return distinct target classes the phase must retransform
+     * @throws Exception when preparation or registration fails
+     */
+    List<Class<?>> prepareAndRegister() throws Exception;
+
+    /**
+     * Proves the weave after the retransformation that covered it.
+     *
+     * @throws Exception when the weave proof or a post-weave effect fails
+     */
+    void finishAfterRetransform() throws Exception;
+
+    /**
+     * Runs the whole weave on the calling thread.
+     *
+     * @throws Exception when registration, retransformation or the proof fails
+     */
+    void weave() throws Exception;
+
+    /** Closes and resets this weave, so a failed batched retransform can replay it alone. */
+    void resetAfterBatchRollback();
+
+    /**
+     * Adapts a verified install handle to the phase scheduling contract.
+     *
+     * @param hook a bound handle that has not woven yet
+     * @return the scheduling view of that handle
+     */
+    static DeferredWeave of(final VerifiedInstall<?> hook) {
+        return new VerifiedWeave(hook);
+    }
+
+    /**
+     * Verified install handle behind the scheduling contract.
+     *
+     * @param hook the bound handle this weave schedules
+     */
+    record VerifiedWeave(VerifiedInstall<?> hook) implements DeferredWeave {
+
+        @Override
+        public Instrumentation instrumentation() {
+            return hook.context().instrumentation();
+        }
+
+        @Override
+        public List<Class<?>> prepareAndRegister() throws Exception {
+            return hook.prepareAndRegister();
+        }
+
+        @Override
+        public void finishAfterRetransform() throws Exception {
+            hook.finishAfterRetransform();
+        }
+
+        @Override
+        public void weave() throws Exception {
+            hook.weave();
+        }
+
+        @Override
+        public void resetAfterBatchRollback() {
+            hook.resetAfterBatchRollback();
+        }
+    }
+}
