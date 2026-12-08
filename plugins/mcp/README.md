@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.11` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 80 tools · 15 resources · 2 templates · 8 prompts |
+| Public catalog | 83 tools · 15 resources · 2 templates · 8 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -207,6 +207,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.inspect_result` | Read the retained bounded file observation without waiting for I/O. |
 | `turboism.capabilities.read` | Reads operation effects, version support, transaction eligibility, and SDK coverage. |
 | `turboism.editor_commands.execute` | Executes discoverable direct and typed non-file Editor commands. |
+| `turboism.physics.presets` | Lists, edits, applies, and resets physics presets, and imports or exports preset XML. |
+| `turboism.physics.simulate` | Simulates physics sweeps, calibrates output scale, and exchanges `.physics3.json`. |
+| `turboism.physics.window` | Controls the Physics Simulator window, cursor tracking, playlists, and scene groups. |
 
 The complete batch is checked against its input schema before the first write. A malformed later entry rejects the request without applying earlier entries. Valid-shaped batches can still partially succeed when a runtime operation fails; completed results are preserved and `stopOnError` controls subsequent execution. A native atomic sub-operation does not make the whole MCP batch a transaction.
 
@@ -303,7 +306,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 80 typed tool workflows. |
+| `mcp.tools` | Publishes 83 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -377,6 +380,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.11
 
 - Raise the API floor to 0.70.6, switch auto-mesh to native topology write, fix topology sync, support single-sided parameter axes and partial keyform writes, and add 503 grace waiting.
+- Expose pendulum segment length, output scale and weight, preset-first physics authoring, output-scale calibration, `.physics3.json` exchange, cursor tracking, playlists, and live Physics Simulator window control.
 
 ### 0.68.10
 
@@ -549,7 +553,7 @@ Start returns immediately with a job; poll assets.images.result through QUEUED/P
 
 One global job holds the I/O/worker/host slot until actual completion. Max 128 operation IDs, no replay-enabling eviction; exact requests replay, conflicts reject. Pending reads are not cancelled; their lease closes only at actual read completion. Explicit assets.images.cancel prevents native admission, including the final transaction boundary; after hostAdmitted it records intent while retaining the actual commit/rollback/unknown result. Agent Abort/disconnect/server shutdown do not prove host cancellation. Session close blocks pre-admission work and removes result access; a missing result means unknown model outcome. Successful writeResult carries the actual rawImageId/textureInput, native receipt and full metadata hashes; fileEvidence is SHA-256/byte count/dimensions of exactly the immutable authorized content. Neither geometry/pixels nor disk stability are covered by metadata hashes; geometry has separate full CAS. Post-commit readback failure is APPLIED_WITH_READBACK_WARNING; a lost native response is OUTCOME_UNKNOWN, never a blind retry. Jobs retain no PNG bytes in result storage, cannot join transaction.execute, and do not prove GPU rendering, real-host Undo/Redo, save/reopen or complete PSD import.
 
-The production catalog now spans multiple tools/list pages (50 per page). Follow nextCursor; Pi discovery tests include 80 tools and execute the second-page result/cancel tools.
+The production catalog now spans multiple tools/list pages (50 per page). Follow nextCursor; Pi discovery tests include 83 tools and execute the second-page result/cancel tools.
 
 ## Complete rectangle atlas jobs
 

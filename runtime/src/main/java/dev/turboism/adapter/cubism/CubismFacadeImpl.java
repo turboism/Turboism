@@ -55,6 +55,30 @@ public final class CubismFacadeImpl implements CubismFacade {
     private static final String TEMPLATE_DELETE = "templates.delete";
     private static final String TEMPLATE_PREVIEW = "templates.preview";
     private static final String TEMPLATE_APPLY = "templates.apply";
+    private static final String PHYSICS_PRESET_LIST = "physics.presets.list";
+    private static final String PHYSICS_PRESET_CREATE = "physics.presets.create";
+    private static final String PHYSICS_PRESET_UPDATE = "physics.presets.update";
+    private static final String PHYSICS_PRESET_RENAME = "physics.presets.rename";
+    private static final String PHYSICS_PRESET_DELETE = "physics.presets.delete";
+    private static final String PHYSICS_PRESET_IMPORT = "physics.presets.import";
+    private static final String PHYSICS_PRESET_EXPORT = "physics.presets.export";
+    private static final String PHYSICS_PRESET_RESET = "physics.presets.reset";
+    private static final String PHYSICS_PRESET_APPLY = "physics.presets.apply";
+    private static final String PHYSICS_SIMULATE = "physics.simulate";
+    private static final String PHYSICS_OUTPUT_SCALE = "physics.output-scale";
+    private static final String PHYSICS_JSON_IMPORT = "physics.json.import";
+    private static final String PHYSICS_JSON_EXPORT = "physics.json.export";
+    private static final String PHYSICS_RESET_FPS = "physics.reset-fps";
+    private static final String PHYSICS_CURSOR_READ = "physics.cursor.read";
+    private static final String PHYSICS_CURSOR_WRITE = "physics.cursor.write";
+    private static final String PHYSICS_RESET_PARAMETERS = "physics.parameters.reset";
+    private static final String PHYSICS_CLEAN_PARAMETERS = "physics.parameters.clean";
+    private static final String PHYSICS_WINDOW_STATE = "physics.window.state";
+    private static final String PHYSICS_WINDOW_OPEN = "physics.window.open";
+    private static final String PHYSICS_WINDOW_CLOSE = "physics.window.close";
+    private static final String PHYSICS_WINDOW_CONFIGURE = "physics.window.configure";
+    private static final String PHYSICS_PLAYLIST_READ = "physics.playlists.read";
+    private static final String PHYSICS_PLAYLIST_WRITE = "physics.playlists.write";
 
     @Override
     public dev.turboism.sdk.cubism.skinning.SkinningService skinning() {
@@ -135,6 +159,199 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireModelWrite(TEMPLATE_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(TEMPLATE_APPLY);
                 return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.apply(request);
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.physics.PhysicsSimulatorService physicsSimulator() {
+        requireActiveScope();
+        final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService unavailable =
+                dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.unavailable();
+        return new dev.turboism.sdk.cubism.physics.PhysicsSimulatorService() {
+            @Override
+            public PresetCatalog listPresets() {
+                requireModelRead(PHYSICS_PRESET_LIST);
+                if (!source.isHostPresent()) return unavailable.listPresets();
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.listPresets();
+            }
+
+            @Override
+            public PresetEntry createPreset(final CreatePresetRequest request) {
+                requirePhysicsWrite(PHYSICS_PRESET_CREATE);
+                if (!source.isHostPresent()) return unavailable.createPreset(request);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.createPreset(request);
+            }
+
+            @Override
+            public PresetEntry updatePreset(final CreatePresetRequest request) {
+                requirePhysicsWrite(PHYSICS_PRESET_UPDATE);
+                if (!source.isHostPresent()) return unavailable.updatePreset(request);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.updatePreset(request);
+            }
+
+            @Override
+            public PresetEntry renamePreset(
+                    final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind kind,
+                    final String currentName,
+                    final String newName) {
+                requirePhysicsWrite(PHYSICS_PRESET_RENAME);
+                if (!source.isHostPresent()) return unavailable.renamePreset(kind, currentName, newName);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.renamePreset(
+                        kind, currentName, newName);
+            }
+
+            @Override
+            public boolean deletePreset(
+                    final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind kind, final String name) {
+                requirePhysicsWrite(PHYSICS_PRESET_DELETE);
+                if (!source.isHostPresent()) return unavailable.deletePreset(kind, name);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.deletePreset(kind, name);
+            }
+
+            @Override
+            public PresetCatalog importPresetsXml(final byte[] xmlBytes) {
+                requirePhysicsWrite(PHYSICS_PRESET_IMPORT);
+                if (!source.isHostPresent()) return unavailable.importPresetsXml(xmlBytes);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.importPresetsXml(xmlBytes);
+            }
+
+            @Override
+            public byte[] exportPresetsXml() {
+                requireModelRead(PHYSICS_PRESET_EXPORT);
+                if (!source.isHostPresent()) return unavailable.exportPresetsXml();
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.exportPresetsXml();
+            }
+
+            @Override
+            public PresetCatalog resetPresets(
+                    final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind kind) {
+                requirePhysicsWrite(PHYSICS_PRESET_RESET);
+                if (!source.isHostPresent()) return unavailable.resetPresets(kind);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.resetPresets(kind);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.PhysicsSettings applyPreset(final ApplyPresetRequest request) {
+                requirePhysicsWrite(PHYSICS_PRESET_APPLY);
+                if (!source.isHostPresent()) return unavailable.applyPreset(request);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.applyPreset(request);
+            }
+
+            @Override
+            public SimulationResult simulate(final SimulationRequest request) {
+                requirePhysicsWrite(PHYSICS_SIMULATE);
+                if (!source.isHostPresent()) return unavailable.simulate(request);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.simulate(request);
+            }
+
+            @Override
+            public OutputAdjustmentResult adjustOutputScale(final OutputAdjustmentRequest request) {
+                requirePhysicsWrite(PHYSICS_OUTPUT_SCALE);
+                if (!source.isHostPresent()) return unavailable.adjustOutputScale(request);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.adjustOutputScale(request);
+            }
+
+            @Override
+            public PhysicsJsonImportResult importPhysicsJson(final byte[] jsonBytes) {
+                requirePhysicsWrite(PHYSICS_JSON_IMPORT);
+                if (!source.isHostPresent()) return unavailable.importPhysicsJson(jsonBytes);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.importPhysicsJson(jsonBytes);
+            }
+
+            @Override
+            public PhysicsJsonExportResult exportPhysicsJson(final boolean includeFps) {
+                requireModelRead(PHYSICS_JSON_EXPORT);
+                if (!source.isHostPresent()) return unavailable.exportPhysicsJson(includeFps);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.exportPhysicsJson(includeFps);
+            }
+
+            @Override
+            public int resetCalculationFps() {
+                requirePhysicsWrite(PHYSICS_RESET_FPS);
+                if (!source.isHostPresent()) return unavailable.resetCalculationFps();
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.resetCalculationFps();
+            }
+
+            @Override
+            public List<CursorTrackingBinding> cursorTrackingSettings() {
+                requireModelRead(PHYSICS_CURSOR_READ);
+                if (!source.isHostPresent()) return unavailable.cursorTrackingSettings();
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.cursorTrackingSettings();
+            }
+
+            @Override
+            public List<CursorTrackingBinding> replaceCursorTrackingSettings(
+                    final List<CursorTrackingBinding> bindings) {
+                requirePhysicsWrite(PHYSICS_CURSOR_WRITE);
+                if (!source.isHostPresent()) return unavailable.replaceCursorTrackingSettings(bindings);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.replaceCursorTrackingSettings(
+                        bindings);
+            }
+
+            @Override
+            public void resetParametersToDefault() {
+                requirePhysicsWrite(PHYSICS_RESET_PARAMETERS);
+                if (!source.isHostPresent()) {
+                    unavailable.resetParametersToDefault();
+                    return;
+                }
+                dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.resetParametersToDefault();
+            }
+
+            @Override
+            public int cleanInvalidParameters() {
+                requirePhysicsWrite(PHYSICS_CLEAN_PARAMETERS);
+                if (!source.isHostPresent()) return unavailable.cleanInvalidParameters();
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.cleanInvalidParameters();
+            }
+
+            @Override
+            public SimulatorWindowState windowState() {
+                requireModelRead(PHYSICS_WINDOW_STATE);
+                if (!source.isHostPresent()) return unavailable.windowState();
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.windowState();
+            }
+
+            @Override
+            public SimulatorWindowState openWindow() {
+                requirePhysicsWrite(PHYSICS_WINDOW_OPEN);
+                if (!source.isHostPresent()) return unavailable.openWindow();
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.openWindow();
+            }
+
+            @Override
+            public boolean closeWindow() {
+                requirePhysicsWrite(PHYSICS_WINDOW_CLOSE);
+                if (!source.isHostPresent()) return unavailable.closeWindow();
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.closeWindow();
+            }
+
+            @Override
+            public SimulatorWindowState configureWindow(final WindowControlRequest request) {
+                requirePhysicsWrite(PHYSICS_WINDOW_CONFIGURE);
+                if (!source.isHostPresent()) return unavailable.configureWindow(request);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.configureWindow(request);
+            }
+
+            @Override
+            public PlaylistCatalog playlists() {
+                requireModelRead(PHYSICS_PLAYLIST_READ);
+                if (!source.isHostPresent()) return unavailable.playlists();
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.playlists();
+            }
+
+            @Override
+            public PlaylistCatalog managePlaylists(final PlaylistMutationRequest request) {
+                requirePhysicsWrite(PHYSICS_PLAYLIST_WRITE);
+                if (!source.isHostPresent()) return unavailable.managePlaylists(request);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.managePlaylists(request);
+            }
+
+            /** Requires the model read and write grants plus the authoring permission. */
+            private void requirePhysicsWrite(final String operation) {
+                requireModelRead(operation);
+                requireModelWrite(operation);
             }
         };
     }

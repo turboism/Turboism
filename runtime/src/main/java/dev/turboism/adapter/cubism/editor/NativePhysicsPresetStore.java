@@ -1,0 +1,761 @@
+package dev.turboism.adapter.cubism.editor;
+
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.ADD_SOURCE;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.APPEND_SOURCE_INDEX;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_SOURCES;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.SETUP;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.UPDATE_MODEL_INSTANCES;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.asList;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.getField;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.groupIdOf;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.invoke;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.newInstance;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.readBoolean;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.readFloat;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.readInt;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.type;
+
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Owns Cubism's physics preset catalog for {@link NativePhysicsSimulatorBridge}.
+ *
+ * <p>The catalog is the app-global {@code physicsPreset.c} singleton. Every mutation persists the
+ * merged store through {@code al.d()}, which writes the user preset XML without opening a dialog.
+ * Built-in presets come from the factory resource and are never overwritten.</p>
+ */
+final class NativePhysicsPresetStore {
+
+    private static final String APP_CONTROLLER_CLASS = "com.live2d.cubism.appCtrlImpl.al";
+    private static final String APP_CONTROLLER_SINGLETON_FIELD = "a";
+    private static final String APP_CONTROLLER_STORE_GETTER = "a";
+    private static final String APP_CONTROLLER_INITIALIZE = "b";
+    private static final String APP_CONTROLLER_PERSIST = "d";
+    private static final String STORE_FACTORY_FIELD = "d";
+    private static final String STORE_LIVE_GETTER = "a";
+    private static final String STORE_RESET_INPUT = "b";
+    private static final String STORE_RESET_PHYSICS_MODEL = "c";
+    private static final String STORE_MERGE_FILE = "b";
+    private static final String STORE_WRITE_FILE = "c";
+
+    private static final String PRESET_CLASS = "com.live2d.cubism.appCtrlImpl.ui.physicsPreset.CPhysicsPreset";
+    private static final String PRESET_INPUT_CLASS = PRESET_CLASS + "$e";
+    private static final String PRESET_PENDULUM_CLASS = PRESET_CLASS + "$g";
+    private static final String PRESET_INPUT_ITEM_CLASS = PRESET_CLASS + "$d";
+    private static final String PRESET_PENDULUM_ITEM_CLASS = PRESET_CLASS + "$f";
+    private static final String PRESET_NORMALIZATION_CLASS = PRESET_CLASS + "$h";
+    private static final String PRESET_INPUT_APPLIER_CLASS = "com.live2d.cubism.appCtrlImpl.ui.physicsPreset.b";
+    private static final String PRESET_PENDULUM_APPLIER_CLASS = "com.live2d.cubism.appCtrlImpl.ui.physicsPreset.d";
+
+    private static final String GET_INPUT_GROUP = "getInputGroup";
+    private static final String GET_PHYSICS_MODEL_GROUP = "getPhysicsModelGroup";
+    private static final String IS_NOT_EMPTY = "isNotEmpty";
+    private static final String GET_ITEMS = "b";
+    private static final String GET_NAME = "a";
+    private static final String SET_NAME = "a";
+    private static final String GET_POSITION_NORMALIZATION = "d";
+    private static final String GET_ANGLE_NORMALIZATION = "e";
+    private static final String ITEM_SOURCE = "c";
+    private static final String ITEM_WEIGHT = "d";
+    private static final String ITEM_TYPE = "e";
+    private static final String ITEM_REFLECT = "f";
+    private static final String NORMALIZATION_MIN = "c";
+    private static final String NORMALIZATION_DEFAULT = "d";
+    private static final String NORMALIZATION_MAX = "e";
+    private static final String VERTEX_INDEX = "c";
+    private static final String VERTEX_X = "d";
+    private static final String VERTEX_Y = "e";
+    private static final String VERTEX_MOBILITY = "f";
+    private static final String VERTEX_DELAY = "g";
+    private static final String VERTEX_ACCELERATION = "h";
+    private static final String VERTEX_LENGTH = "i";
+
+    private static final String SET_INPUT_SETTING_FROM_PRESET = "setInputSettingFromPreset";
+    private static final String SET_VERTEX_SETTING_FROM_PRESET = "setVertexSettingFromPreset";
+    private static final String UPDATE_PHYSICS_SETTINGS = "updatePhysicsSettings";
+    private static final String GET_VERTICES = "getVertices";
+    private static final String SET_ENABLE = "setEnable";
+    private static final String SET_NAME_GROUP = "setName";
+
+    private static final String MESSAGE_BUNDLE_CLASS = "b.c";
+    private static final String MESSAGE_BUNDLE_INSTANCE_FIELD = "a";
+    private static final String MESSAGE_BUNDLE_LOOKUP = "a";
+
+    private static final String FACTORY_PRESET_RESOURCE = "res/values/physics/default_physics_preset40.xml";
+    private static final String BUILT_IN_PREFIX = "##";
+    private static final String TEMP_FILE_PREFIX = "turboism-physics-preset-";
+    private static final String XML_SUFFIX = ".xml";
+    private static final String PRESET_ELEMENT = "preset";
+    private static final Pattern ATTRIBUTE_PATTERN = Pattern.compile("([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*\"([^\"]*)\"");
+    private static final String ALIAS_ATTRIBUTE = "tr_name";
+    private static final String NAME_ATTRIBUTE = "name";
+
+    private static final int MAX_PRESET_XML_BYTES = 4 * 1024 * 1024;
+    private static final int INPUT_TYPE_X = 0;
+    private static final int INPUT_TYPE_Y = 1;
+    private static final int INPUT_TYPE_ANGLE = 2;
+    private static final String TYPE_X = "X";
+    private static final String TYPE_Y = "Y";
+    private static final String TYPE_ANGLE = "ANGLE";
+
+    private static final String OPERATION_LIST_PRESETS = "List physics presets";
+    private static final String OPERATION_APPLY_PRESET = "Apply physics preset";
+    private static final String ERR_EMPTY_XML = "Physics preset XML payload is empty or oversized.";
+    private static final String ERR_BUILT_IN_READ_ONLY = "Built-in physics presets cannot be modified.";
+    private static final String ERR_PRESET_EXISTS = "A physics preset with this name already exists.";
+    private static final String ERR_PRESET_MISSING = "The requested physics preset does not exist.";
+    private static final String ERR_GROUP_MISSING = "The requested physics group does not exist.";
+
+    private NativePhysicsPresetStore() {}
+
+    /** Lists every built-in and user-defined preset of both categories. */
+    static PhysicsSimulatorService.PresetCatalog listPresets() {
+        final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
+        try {
+            final Catalog catalog = Catalog.open(loader);
+            return new PhysicsSimulatorService.PresetCatalog(
+                    true,
+                    catalog.views(PhysicsSimulatorService.PresetKind.INPUT).stream()
+                            .map(PresetView::entry)
+                            .toList(),
+                    catalog.views(PhysicsSimulatorService.PresetKind.PHYSICS_MODEL).stream()
+                            .map(PresetView::entry)
+                            .toList());
+        } catch (RuntimeException | LinkageError failure) {
+            return new PhysicsSimulatorService.PresetCatalog(false, List.of(), List.of());
+        }
+    }
+
+    /** Creates one user-defined preset and persists the merged store. */
+    static PhysicsSimulatorService.PresetEntry createPreset(final PhysicsSimulatorService.CreatePresetRequest request) {
+        Objects.requireNonNull(request, "request");
+        EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
+        final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
+        final Catalog catalog = Catalog.open(loader);
+        if (catalog.find(request.kind(), request.name()) != null) {
+            throw new IllegalArgumentException(ERR_PRESET_EXISTS);
+        }
+        return catalog.addNew(request);
+    }
+
+    /** Overwrites one user-defined preset and persists the merged store. */
+    static PhysicsSimulatorService.PresetEntry updatePreset(final PhysicsSimulatorService.CreatePresetRequest request) {
+        Objects.requireNonNull(request, "request");
+        EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
+        final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
+        final Catalog catalog = Catalog.open(loader);
+        final PresetView existing = catalog.find(request.kind(), request.name());
+        if (existing == null) {
+            throw new IllegalArgumentException(ERR_PRESET_MISSING);
+        }
+        if (existing.builtIn()) {
+            throw new IllegalArgumentException(ERR_BUILT_IN_READ_ONLY);
+        }
+        return catalog.replace(existing, request);
+    }
+
+    /** Renames one user-defined preset and persists the merged store. */
+    static PhysicsSimulatorService.PresetEntry renamePreset(
+            final PhysicsSimulatorService.PresetKind kind, final String currentName, final String newName) {
+        Objects.requireNonNull(kind, "kind");
+        if (newName == null || newName.isBlank()) {
+            throw new IllegalArgumentException(ERR_PRESET_MISSING);
+        }
+        EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
+        final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
+        final Catalog catalog = Catalog.open(loader);
+        final PresetView existing = catalog.find(kind, currentName);
+        if (existing == null) {
+            throw new IllegalArgumentException(ERR_PRESET_MISSING);
+        }
+        if (existing.builtIn()) {
+            throw new IllegalArgumentException(ERR_BUILT_IN_READ_ONLY);
+        }
+        invoke(existing.raw(), SET_NAME, newName.strip());
+        catalog.persist();
+        return PresetView.describe(loader, existing.raw(), kind, catalog.factory(kind), catalog.aliases())
+                .entry();
+    }
+
+    /** Deletes one user-defined preset and persists the merged store. */
+    static boolean deletePreset(final PhysicsSimulatorService.PresetKind kind, final String name) {
+        Objects.requireNonNull(kind, "kind");
+        EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
+        final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
+        final Catalog catalog = Catalog.open(loader);
+        final PresetView existing = catalog.find(kind, name);
+        if (existing == null) {
+            return false;
+        }
+        if (existing.builtIn()) {
+            throw new IllegalArgumentException(ERR_BUILT_IN_READ_ONLY);
+        }
+        catalog.group(kind).removeIf(candidate -> candidate == existing.raw());
+        catalog.persist();
+        return true;
+    }
+
+    /** Imports a preset XML payload into the merged store and persists it. */
+    static PhysicsSimulatorService.PresetCatalog importPresetsXml(final byte[] xmlBytes) {
+        if (xmlBytes == null || xmlBytes.length == 0 || xmlBytes.length > MAX_PRESET_XML_BYTES) {
+            throw new IllegalArgumentException(ERR_EMPTY_XML);
+        }
+        EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
+        final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
+        Path tempFile = null;
+        try {
+            tempFile = Files.createTempFile(TEMP_FILE_PREFIX, XML_SUFFIX);
+            Files.write(tempFile, xmlBytes);
+            final Catalog catalog = Catalog.open(loader);
+            invoke(catalog.store(), STORE_MERGE_FILE, tempFile.toFile());
+            catalog.persist();
+            return listPresets();
+        } catch (IOException failure) {
+            throw new IllegalStateException(ERR_PRESET_MISSING, failure);
+        } finally {
+            deleteQuietly(tempFile);
+        }
+    }
+
+    /** Exports the merged preset store as Cubism preset XML bytes. */
+    static byte[] exportPresetsXml() {
+        EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
+        final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
+        Path tempFile = null;
+        try {
+            tempFile = Files.createTempFile(TEMP_FILE_PREFIX, XML_SUFFIX);
+            final Catalog catalog = Catalog.open(loader);
+            final File target = tempFile.toFile();
+            invoke(catalog.store(), STORE_WRITE_FILE, target);
+            return Files.readAllBytes(tempFile);
+        } catch (IOException failure) {
+            throw new IllegalStateException(ERR_PRESET_MISSING, failure);
+        } finally {
+            deleteQuietly(tempFile);
+        }
+    }
+
+    /** Resets one preset category to the factory defaults and persists the merged store. */
+    static PhysicsSimulatorService.PresetCatalog resetPresets(final PhysicsSimulatorService.PresetKind kind) {
+        Objects.requireNonNull(kind, "kind");
+        EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
+        final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
+        final Catalog catalog = Catalog.open(loader);
+        invoke(
+                catalog.store(),
+                kind == PhysicsSimulatorService.PresetKind.INPUT ? STORE_RESET_INPUT : STORE_RESET_PHYSICS_MODEL);
+        catalog.persist();
+        return listPresets();
+    }
+
+    /** Applies named presets to a physics group and refreshes the live model instances. */
+    static PhysicsSettings applyPreset(final PhysicsSimulatorService.ApplyPresetRequest request) {
+        Objects.requireNonNull(request, "request");
+        return EditorHostThread.dispatch(OPERATION_APPLY_PRESET, () -> {
+            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            final Catalog catalog = Catalog.open(context.loader());
+            final Object settingsSet = context.settingsSet();
+            if (settingsSet == null) {
+                throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+            }
+            Object nativeGroup = findGroup(settingsSet, request.groupId());
+            if (nativeGroup == null) {
+                if (!request.createIfMissing()) {
+                    throw new IllegalArgumentException(ERR_GROUP_MISSING);
+                }
+                nativeGroup = createGroup(context, request);
+            }
+            applyInputPreset(context, catalog, nativeGroup, request.inputPresetName());
+            applyPendulumPreset(context, catalog, nativeGroup, request.pendulumPresetName());
+            invoke(settingsSet, SETUP, context.source());
+            invoke(context.source(), UPDATE_MODEL_INSTANCES);
+            return NativePhysicsSimulatorBridge.projectPhysicsSettings(context);
+        });
+    }
+
+    private static Object createGroup(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final PhysicsSimulatorService.ApplyPresetRequest request) {
+        final Class<?> settingIdClass = type(context.loader(), NativePhysicsSimulatorBridge.PHYSICS_SETTING_ID_CLASS);
+        final Class<?> sourceClass = type(context.loader(), NativePhysicsSimulatorBridge.PHYSICS_SETTINGS_SOURCE_CLASS);
+        final Object settingId = newInstance(settingIdClass, new Class<?>[] {String.class}, request.groupId());
+        final Object nativeGroup = newInstance(sourceClass, new Class<?>[] {settingIdClass}, settingId);
+        invoke(nativeGroup, SET_NAME_GROUP, request.groupName());
+        invoke(nativeGroup, SET_ENABLE, Boolean.TRUE);
+        invoke(context.settingsSet(), ADD_SOURCE, nativeGroup, Integer.valueOf(APPEND_SOURCE_INDEX));
+        return nativeGroup;
+    }
+
+    private static Object findGroup(final Object settingsSet, final String groupId) {
+        for (final Object rawSource : asList(invoke(settingsSet, GET_SOURCES))) {
+            if (rawSource != null && groupId.equals(groupIdOf(rawSource))) {
+                return rawSource;
+            }
+        }
+        return null;
+    }
+
+    private static void applyInputPreset(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final Catalog catalog,
+            final Object nativeGroup,
+            final String presetName) {
+        if (presetName == null || presetName.isBlank()) {
+            return;
+        }
+        final PresetView view = catalog.find(PhysicsSimulatorService.PresetKind.INPUT, presetName);
+        if (view == null) {
+            throw new IllegalArgumentException(ERR_PRESET_MISSING);
+        }
+        final Class<?> applierClass = type(context.loader(), PRESET_INPUT_APPLIER_CLASS);
+        final Object applier = newInstance(
+                applierClass,
+                new Class<?>[] {
+                    type(context.loader(), PRESET_INPUT_CLASS),
+                    type(context.loader(), NativePhysicsSimulatorBridge.PARAMETER_SET_CLASS),
+                    boolean.class
+                },
+                view.raw(),
+                context.parameterSet(),
+                Boolean.FALSE);
+        invoke(nativeGroup, SET_INPUT_SETTING_FROM_PRESET, applier);
+    }
+
+    private static void applyPendulumPreset(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final Catalog catalog,
+            final Object nativeGroup,
+            final String presetName) {
+        if (presetName == null || presetName.isBlank()) {
+            return;
+        }
+        final PresetView view = catalog.find(PhysicsSimulatorService.PresetKind.PHYSICS_MODEL, presetName);
+        if (view == null) {
+            throw new IllegalArgumentException(ERR_PRESET_MISSING);
+        }
+        final Object vertices = invoke(nativeGroup, GET_VERTICES);
+        final Class<?> applierClass = type(context.loader(), PRESET_PENDULUM_APPLIER_CLASS);
+        final Object applier = newInstance(
+                applierClass,
+                new Class<?>[] {type(context.loader(), PRESET_PENDULUM_CLASS), vertices.getClass(), boolean.class},
+                view.raw(),
+                vertices,
+                Boolean.FALSE);
+        invoke(nativeGroup, SET_VERTEX_SETTING_FROM_PRESET, applier);
+        invoke(nativeGroup, UPDATE_PHYSICS_SETTINGS);
+    }
+
+    private static void deleteQuietly(final Path tempFile) {
+        if (tempFile == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException ignored) {
+            // Temp preset cleanup is best-effort; the store already holds the merged state.
+        }
+    }
+
+    /** Live preset store plus the factory snapshot that marks built-in entries. */
+    record Catalog(
+            ClassLoader loader,
+            Object store,
+            List<Object> inputGroup,
+            List<Object> pendulumGroup,
+            List<Object> factoryInputs,
+            List<Object> factoryPendulums,
+            Map<String, FactoryMeta> aliases) {
+
+        static Catalog open(final ClassLoader loader) {
+            final Object store = storeInstance(loader);
+            Object live = invoke(store, STORE_LIVE_GETTER);
+            if (!Boolean.TRUE.equals(invoke(live, IS_NOT_EMPTY))) {
+                invoke(controllerInstance(loader), APP_CONTROLLER_INITIALIZE);
+                live = invoke(store, STORE_LIVE_GETTER);
+            }
+            final Object factory = getField(store, STORE_FACTORY_FIELD);
+            return new Catalog(
+                    loader,
+                    store,
+                    mutableObjects(invoke(live, GET_INPUT_GROUP)),
+                    mutableObjects(invoke(live, GET_PHYSICS_MODEL_GROUP)),
+                    factory == null ? List.of() : objects(invoke(factory, GET_INPUT_GROUP)),
+                    factory == null ? List.of() : objects(invoke(factory, GET_PHYSICS_MODEL_GROUP)),
+                    readFactoryAliases(loader));
+        }
+
+        List<Object> group(final PhysicsSimulatorService.PresetKind kind) {
+            return kind == PhysicsSimulatorService.PresetKind.INPUT ? inputGroup : pendulumGroup;
+        }
+
+        List<PresetView> views(final PhysicsSimulatorService.PresetKind kind) {
+            final List<Object> raw = group(kind);
+            final List<Object> factory = factory(kind);
+            final List<PresetView> views = new ArrayList<>(raw.size());
+            for (final Object preset : raw) {
+                views.add(PresetView.describe(loader, preset, kind, factory, aliases));
+            }
+            return views;
+        }
+
+        PresetView find(final PhysicsSimulatorService.PresetKind kind, final String name) {
+            if (name == null || name.isBlank()) {
+                return null;
+            }
+            final String needle = name.strip().toLowerCase(Locale.ROOT);
+            for (final PresetView view : views(kind)) {
+                if (view.matches(needle)) {
+                    return view;
+                }
+            }
+            return null;
+        }
+
+        PhysicsSimulatorService.PresetEntry addNew(final PhysicsSimulatorService.CreatePresetRequest request) {
+            final Object preset = buildPreset(request);
+            group(request.kind()).add(preset);
+            persist();
+            return PresetView.describe(loader, preset, request.kind(), factory(request.kind()), aliases)
+                    .entry();
+        }
+
+        PhysicsSimulatorService.PresetEntry replace(
+                final PresetView existing, final PhysicsSimulatorService.CreatePresetRequest request) {
+            final Object replacement = buildPreset(new PhysicsSimulatorService.CreatePresetRequest(
+                    request.kind(),
+                    existing.rawName(),
+                    request.overwrite(),
+                    request.positionNormalization(),
+                    request.angleNormalization(),
+                    request.inputs(),
+                    request.vertices()));
+            final List<Object> raw = group(request.kind());
+            final int index = raw.indexOf(existing.raw());
+            if (index < 0) {
+                throw new IllegalArgumentException(ERR_PRESET_MISSING);
+            }
+            raw.set(index, replacement);
+            persist();
+            return PresetView.describe(loader, replacement, request.kind(), factory(request.kind()), aliases)
+                    .entry();
+        }
+
+        void persist() {
+            invoke(controllerInstance(loader), APP_CONTROLLER_PERSIST);
+        }
+
+        List<Object> factory(final PhysicsSimulatorService.PresetKind kind) {
+            return kind == PhysicsSimulatorService.PresetKind.INPUT ? factoryInputs : factoryPendulums;
+        }
+
+        private Object buildPreset(final PhysicsSimulatorService.CreatePresetRequest request) {
+            return request.kind() == PhysicsSimulatorService.PresetKind.INPUT
+                    ? buildInputPreset(request)
+                    : buildPendulumPreset(request);
+        }
+
+        private Object buildInputPreset(final PhysicsSimulatorService.CreatePresetRequest request) {
+            final List<Object> items = new ArrayList<>();
+            for (final PhysicsSimulatorService.InputPresetEntry entry : request.inputs()) {
+                items.add(newInstance(
+                        type(loader, PRESET_INPUT_ITEM_CLASS),
+                        new Class<?>[] {String.class, float.class, int.class, boolean.class},
+                        entry.parameterId(),
+                        Float.valueOf(entry.weight()),
+                        Integer.valueOf(inputTypeCode(entry.type())),
+                        Boolean.valueOf(entry.reverse())));
+            }
+            return newInstance(
+                    type(loader, PRESET_INPUT_CLASS),
+                    new Class<?>[] {
+                        String.class,
+                        ArrayList.class,
+                        type(loader, PRESET_NORMALIZATION_CLASS),
+                        type(loader, PRESET_NORMALIZATION_CLASS)
+                    },
+                    request.name().strip(),
+                    items,
+                    buildNormalization(request.positionNormalization()),
+                    buildNormalization(request.angleNormalization()));
+        }
+
+        private Object buildPendulumPreset(final PhysicsSimulatorService.CreatePresetRequest request) {
+            final List<Object> items = new ArrayList<>();
+            for (final PhysicsSimulatorService.PendulumPresetVertex vertex : request.vertices()) {
+                items.add(newInstance(
+                        type(loader, PRESET_PENDULUM_ITEM_CLASS),
+                        new Class<?>[] {
+                            int.class, float.class, float.class, float.class, float.class, float.class, float.class
+                        },
+                        Integer.valueOf(vertex.index()),
+                        Float.valueOf(vertex.x()),
+                        Float.valueOf(vertex.y()),
+                        Float.valueOf(vertex.mobility()),
+                        Float.valueOf(vertex.delay()),
+                        Float.valueOf(vertex.acceleration()),
+                        Float.valueOf(vertex.length())));
+            }
+            return newInstance(
+                    type(loader, PRESET_PENDULUM_CLASS),
+                    new Class<?>[] {String.class, ArrayList.class},
+                    request.name().strip(),
+                    items);
+        }
+
+        private Object buildNormalization(final PhysicsSimulatorService.NormalizationRange range) {
+            return newInstance(
+                    type(loader, PRESET_NORMALIZATION_CLASS),
+                    new Class<?>[] {float.class, float.class, float.class},
+                    Float.valueOf(range.min()),
+                    Float.valueOf(range.defaultValue()),
+                    Float.valueOf(range.max()));
+        }
+
+        private static int inputTypeCode(final String type) {
+            final String normalized = type.strip().toUpperCase(Locale.ROOT);
+            return switch (normalized) {
+                case TYPE_Y -> INPUT_TYPE_Y;
+                case TYPE_ANGLE -> INPUT_TYPE_ANGLE;
+                default -> INPUT_TYPE_X;
+            };
+        }
+
+        private static List<Object> mutableObjects(final Object value) {
+            if (!(value instanceof List<?> list)) {
+                throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+            }
+            @SuppressWarnings("unchecked")
+            final List<Object> live = (List<Object>) list;
+            return live;
+        }
+
+        private static List<Object> objects(final Object value) {
+            return new ArrayList<>(asList(value));
+        }
+
+        private static Object controllerInstance(final ClassLoader loader) {
+            return NativePhysicsSimulatorBridge.getStaticField(
+                    type(loader, APP_CONTROLLER_CLASS), APP_CONTROLLER_SINGLETON_FIELD);
+        }
+
+        private static Object storeInstance(final ClassLoader loader) {
+            final Object store = invoke(controllerInstance(loader), APP_CONTROLLER_STORE_GETTER);
+            if (store == null) {
+                throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+            }
+            return store;
+        }
+
+        private static Map<String, FactoryMeta> readFactoryAliases(final ClassLoader loader) {
+            final Map<String, FactoryMeta> aliases = new LinkedHashMap<>();
+            try (var stream = loader.getResourceAsStream(FACTORY_PRESET_RESOURCE)) {
+                if (stream == null) {
+                    return aliases;
+                }
+                final String text = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+                for (final String element : presetElements(text)) {
+                    final String rawName = attribute(element, NAME_ATTRIBUTE);
+                    final String alias = attribute(element, ALIAS_ATTRIBUTE);
+                    if (rawName.isEmpty()) {
+                        continue;
+                    }
+                    final String plainKey =
+                            rawName.startsWith(BUILT_IN_PREFIX) ? rawName.substring(BUILT_IN_PREFIX.length()) : rawName;
+                    final String localizedName = PresetView.localized(loader, plainKey);
+                    final FactoryMeta meta = new FactoryMeta(rawName, plainKey, localizedName, alias);
+                    aliases.putIfAbsent(rawName, meta);
+                    aliases.putIfAbsent(plainKey, meta);
+                    if (!localizedName.isBlank()) {
+                        aliases.putIfAbsent(localizedName, meta);
+                    }
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // An unreadable factory resource degrades to key-only preset labels.
+            }
+            return aliases;
+        }
+
+        private static List<String> presetElements(final String text) {
+            final List<String> elements = new ArrayList<>();
+            int cursor = 0;
+            while (true) {
+                final int start = text.indexOf("<" + PRESET_ELEMENT, cursor);
+                if (start < 0) {
+                    return elements;
+                }
+                final int end = text.indexOf('>', start);
+                if (end < 0) {
+                    return elements;
+                }
+                elements.add(text.substring(start, end));
+                cursor = end + 1;
+            }
+        }
+
+        private static String attribute(final String element, final String name) {
+            final Matcher matcher = ATTRIBUTE_PATTERN.matcher(element);
+            while (matcher.find()) {
+                if (name.equals(matcher.group(1))) {
+                    return matcher.group(2);
+                }
+            }
+            return "";
+        }
+    }
+
+    /** Factory metadata connecting a Cubism message key, localized title, and Japanese alias. */
+    record FactoryMeta(String rawKey, String plainKey, String localizedName, String aliasName) {}
+
+    /** One preset of the merged catalog with its resolved labels. */
+    record PresetView(
+            Object raw,
+            String key,
+            String plainKey,
+            String rawName,
+            String displayName,
+            String aliasName,
+            PhysicsSimulatorService.PresetKind kind,
+            boolean builtIn,
+            List<?> items) {
+
+        static PresetView describe(
+                final ClassLoader loader,
+                final Object raw,
+                final PhysicsSimulatorService.PresetKind kind,
+                final List<Object> factoryGroup,
+                final Map<String, FactoryMeta> aliases) {
+            final String rawName = rawNameOf(raw);
+            final FactoryMeta meta = aliases.get(rawName);
+            final boolean builtIn =
+                    meta != null || factoryGroup.stream().anyMatch(candidate -> rawName.equals(rawNameOf(candidate)));
+            final String plainKey = meta != null
+                    ? meta.plainKey()
+                    : rawName.startsWith(BUILT_IN_PREFIX) ? rawName.substring(BUILT_IN_PREFIX.length()) : rawName;
+            final String key = meta != null ? meta.rawKey() : rawName;
+            final String displayName = meta != null && !meta.localizedName().isBlank()
+                    ? meta.localizedName()
+                    : builtIn ? localized(loader, plainKey) : rawName;
+            final String aliasName = meta != null ? meta.aliasName() : "";
+            return new PresetView(
+                    raw,
+                    key,
+                    plainKey,
+                    rawName,
+                    displayName.isBlank() ? rawName : displayName,
+                    aliasName,
+                    kind,
+                    builtIn,
+                    asList(invoke(raw, GET_ITEMS)));
+        }
+
+        static String rawNameOf(final Object preset) {
+            final Object name = preset == null ? null : invoke(preset, GET_NAME);
+            return name instanceof String text ? text : "";
+        }
+
+        static String localized(final ClassLoader loader, final String key) {
+            try {
+                final Class<?> bundleClass = type(loader, MESSAGE_BUNDLE_CLASS);
+                final Object bundle =
+                        NativePhysicsSimulatorBridge.getStaticField(bundleClass, MESSAGE_BUNDLE_INSTANCE_FIELD);
+                final Object text = invoke(bundle, MESSAGE_BUNDLE_LOOKUP, key, new String[0]);
+                return text instanceof String resolved && !resolved.isBlank() ? resolved : key;
+            } catch (RuntimeException | LinkageError failure) {
+                return key;
+            }
+        }
+
+        boolean matches(final String needle) {
+            return key.toLowerCase(Locale.ROOT).equals(needle)
+                    || plainKey.toLowerCase(Locale.ROOT).equals(needle)
+                    || rawName.toLowerCase(Locale.ROOT).equals(needle)
+                    || displayName.toLowerCase(Locale.ROOT).equals(needle)
+                    || aliasName.toLowerCase(Locale.ROOT).equals(needle);
+        }
+
+        PhysicsSimulatorService.PresetEntry entry() {
+            return new PhysicsSimulatorService.PresetEntry(
+                    key,
+                    rawName,
+                    displayName,
+                    aliasName,
+                    kind,
+                    builtIn,
+                    normalization(GET_POSITION_NORMALIZATION),
+                    normalization(GET_ANGLE_NORMALIZATION),
+                    inputs(),
+                    vertices());
+        }
+
+        private PhysicsSimulatorService.NormalizationRange normalization(final String getter) {
+            if (kind != PhysicsSimulatorService.PresetKind.INPUT) {
+                return null;
+            }
+            final Object range = invoke(raw, getter);
+            if (range == null) {
+                return null;
+            }
+            return new PhysicsSimulatorService.NormalizationRange(
+                    readFloat(invoke(range, NORMALIZATION_MIN), 0.0F),
+                    readFloat(invoke(range, NORMALIZATION_DEFAULT), 0.0F),
+                    readFloat(invoke(range, NORMALIZATION_MAX), 0.0F));
+        }
+
+        private List<PhysicsSimulatorService.InputPresetEntry> inputs() {
+            final List<PhysicsSimulatorService.InputPresetEntry> entries = new ArrayList<>();
+            if (kind != PhysicsSimulatorService.PresetKind.INPUT) {
+                return entries;
+            }
+            for (final Object item : items) {
+                final Object source = invoke(item, ITEM_SOURCE);
+                entries.add(new PhysicsSimulatorService.InputPresetEntry(
+                        source instanceof String text ? text : "",
+                        typeName(readInt(invoke(item, ITEM_TYPE), INPUT_TYPE_X)),
+                        readFloat(invoke(item, ITEM_WEIGHT), 0.0F),
+                        readBoolean(invoke(item, ITEM_REFLECT), false)));
+            }
+            return entries;
+        }
+
+        private List<PhysicsSimulatorService.PendulumPresetVertex> vertices() {
+            final List<PhysicsSimulatorService.PendulumPresetVertex> entries = new ArrayList<>();
+            if (kind != PhysicsSimulatorService.PresetKind.PHYSICS_MODEL) {
+                return entries;
+            }
+            for (final Object item : items) {
+                entries.add(new PhysicsSimulatorService.PendulumPresetVertex(
+                        readInt(invoke(item, VERTEX_INDEX), 0),
+                        readFloat(invoke(item, VERTEX_X), 0.0F),
+                        readFloat(invoke(item, VERTEX_Y), 0.0F),
+                        readFloat(invoke(item, VERTEX_MOBILITY), 0.0F),
+                        readFloat(invoke(item, VERTEX_DELAY), 0.0F),
+                        readFloat(invoke(item, VERTEX_ACCELERATION), 0.0F),
+                        Math.max(0.0F, readFloat(invoke(item, VERTEX_LENGTH), 0.0F))));
+            }
+            return entries;
+        }
+
+        private static String typeName(final int code) {
+            return switch (code) {
+                case INPUT_TYPE_Y -> TYPE_Y;
+                case INPUT_TYPE_ANGLE -> TYPE_ANGLE;
+                default -> TYPE_X;
+            };
+        }
+    }
+}

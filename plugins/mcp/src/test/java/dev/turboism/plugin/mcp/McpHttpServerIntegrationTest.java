@@ -219,7 +219,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(57, toolDefinitions.size());
+            assertEquals(60, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -242,7 +242,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(57, toolDefinitions.size());
+            assertEquals(60, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.APPLY,
                     object(toolDefinitions.get(0)).get("name"));
@@ -267,6 +267,9 @@ final class McpHttpServerIntegrationTest {
                     McpValidationDomain.CHECK,
                     McpPhysicsDomain.READ,
                     McpPhysicsDomain.APPLY,
+                    McpPhysicsSimulatorTools.PRESETS,
+                    McpPhysicsSimulatorTools.SIMULATE,
+                    McpPhysicsSimulatorTools.WINDOW,
                     McpSpatialSummaryDomain.READ,
                     McpMaskDomain.READ,
                     McpMaskDomain.WRITE,
@@ -1125,6 +1128,9 @@ final class McpHttpServerIntegrationTest {
                     McpKeyformWriteDomain.MANAGE,
                     McpBlendShapeDomain.APPLY,
                     McpPhysicsDomain.APPLY,
+                    McpPhysicsSimulatorTools.PRESETS,
+                    McpPhysicsSimulatorTools.SIMULATE,
+                    McpPhysicsSimulatorTools.WINDOW,
                     McpPoseGridDomain.SCAN,
                     McpMaskDomain.WRITE,
                     McpSourcePropertiesDomain.WRITE,

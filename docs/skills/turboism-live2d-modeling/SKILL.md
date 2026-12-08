@@ -111,22 +111,32 @@ Whenever no user reference is supplied, when you encounter an unfamiliar art sty
 
 ### 5.1 Studio 120 FPS Physics Simulation & Multi-Stage BlendShape Waves
 For secondary-motion parameters — including **front/side/back hair** (3-stage horizontal + vertical waves), **jelly eyes** (iris/highlight/eyelash blink rebound), **chest vertical & horizontal jiggle**, **skirt/ribbon/sleeve waves**, and **accessories** — follow the studio pattern:
-1. Create `type: "blend_shape"` output parameters (`range: [-30, 30], default: 0`) via `turboism.parameters.apply` (e.g., `ParamHairFront/2/3`, `ParamHairBack/2/3`, `ParamHairBackY/2/3`, `ParamEyeJellyPhyXL/YL/XR/YR`, `ParamBreastV/2/3`, `ParamBreastH`, `ParamSkirtXPhy/2/3`).
-2. Author smooth 3-stage wave targets in one batch via `turboism.authoring.blend_shapes.apply` using `transform: { wave: { axis: "x"|"y"|"squash", anchor: "top"|"bottom"|"center", stage: 1|2|3, amplitude, flare? } }`:
+1. **Preset-first policy (mandatory)**: call `turboism.physics.presets({action: "list"})` before authoring raw pendulum values. Prefer a Cubism built-in or saved preset: an `inputPreset` such as Head, Body, or Chest, and a `pendulumPreset` such as 2-stage Hair, 3-stage Hair, Light Cloth, Heavy Cloth, Small Chest, or Large Chest. Create a custom preset (`turboism.physics.presets`) only when the character design explicitly demands it.
+2. **Multi-stage hair physics (mandatory)**: drive front hair, side hair, back hair, long tails, and ahoge with chained **2-stage or 3-stage** pendulums, for example the 2-stage and 3-stage hair presets `##CUB3-1532` and `##CUB3-1533`. Map progressive outputs to BlendShape stages through `vertexIndex: 1, 2, 3` -> `ParamHairFront/2/3`, `ParamHairSide/2/3`, `ParamHairBack/2/3`, and `ParamHairBackY/2/3`. Never ship single-stage rigid hair.
+3. Create `type: "blend_shape"` output parameters (`range: [-30, 30], default: 0`) via `turboism.parameters.apply` (e.g., `ParamHairFront/2/3`, `ParamHairBack/2/3`, `ParamHairBackY/2/3`, `ParamEyeJellyPhyXL/YL/XR/YR`, `ParamBreastV/2/3`, `ParamBreastH`, `ParamSkirtXPhy/2/3`).
+4. Author smooth 3-stage wave targets in one batch via `turboism.authoring.blend_shapes.apply` using `transform: { wave: { axis: "x"|"y"|"squash", anchor: "top"|"bottom"|"center", stage: 1|2|3, amplitude, flare? } }`:
    - Stage 1 (`stage: 1`): primary root-pinned pendulum swing with subtle arc lift.
    - Stage 2 (`stage: 2`): delayed mid-shaft S-wave follow-through.
    - Stage 3 (`stage: 3`): trailing tip whip (upper 35% pinned).
    - Vertical float/bounce (`axis: "y"`, `flare: 0.12..0.22`) for `HairBackY` and `BreastV`; volume-preserving `axis: "squash"` (`anchor: "center"`) for jelly eyes and soft-body bounce.
-3. Configure `settingFps: 120` multi-node pendulums via `turboism.physics.apply` (`mode: "upsert"`):
-   - **Hair & Skirts (`4-node`, `y: 0/10/20/28`, `mobility: 0.87..0.94`, `delay: 0.90..0.93`, `accel: 1.0/1.0/0.8`)**: 3 outputs mapped to `vertexIndex: 1, 2, 3` (`angleScale: 29..54`).
-   - **Jelly Eyes (`3-node`, `y: 0/10/18`, `mobility: 0.95/0.94`, `delay: 0.80`, `accel: 1.5`)**: driven by `ParamEyeLOpen`/`ParamEyeROpen` (`reverse: true`) -> outputs `vertexIndex: 1, 2` (`angleScale: 10..14`).
-   - **Chest (`4-node` V + `2-node` H, `mobility: 0.95`, `delay: 0.80`, `accel: 1.5`)**: driven by `ParamBodyAngleX/Z` + `ParamBreath` (`angleScale: 30..40`).
+5. **Pendulum segment length (mandatory)**: set a positive **`length`** (`> 0`) on every moving node (`index >= 1`). Never pass `radius: 0` or `length: 0`. The tool derives a length only from non-zero `(x, y)` deltas.
+6. **Output weight and boosted scale (mandatory)**: set output `weight` (influence percent) to `100` for primary physics channels. Never leave output `scale` at the raw `1.0`. Set `autoBoostOutput: true` on `turboism.physics.apply`, or run `turboism.physics.simulate({action: "boost_output"})` (Cubism Increase Output / `导出调整(提升)`). Verify that peak `maxOutputPercent` reaches about 80–100%; run `reduce_output` when it exceeds 115%.
+7. Configure `settingFps: 120` multi-node pendulums via `turboism.physics.apply` (`mode: "upsert"`):
+   - **Hair & Skirts (`4-node`, `y: 0/10/20/28`, `mobility: 0.87..0.94`, `delay: 0.90..0.93`, `accel: 1.0/1.0/0.8`)**: 3 outputs mapped to `vertexIndex: 1, 2, 3` (`scale: 29..54`).
+   - **Jelly Eyes (`3-node`, `y: 0/10/18`, `mobility: 0.95/0.94`, `delay: 0.80`, `accel: 1.5`)**: driven by `ParamEyeLOpen`/`ParamEyeROpen` (`reverse: true`) -> outputs `vertexIndex: 1, 2` (`scale: 10..14`).
+   - **Chest (`4-node` V + `2-node` H, `mobility: 0.95`, `delay: 0.80`, `accel: 1.5`)**: driven by `ParamBodyAngleX/Z` + `ParamBreath` (`scale: 30..40`).
 
 ### 5.2 Blend Shape Parameters for Additive Layering
 Whenever a parameter uses **additive superposition** on top of base rigging — especially **physics parameters** (hair sway, jelly eyes, cloth sway, thigh jiggle) and **show/hide visibility toggles** (expressions, accessories, props, outfit swaps) — **use Blend Shape parameters** instead of ordinary Cartesian parameter bindings (requires Target SDK `5.0+`):
 - Define them with `type: "blend_shape"` via `turboism.parameters.apply`, and author their deformations or opacity toggles via `turboism.authoring.blend_shapes.read` and batched `turboism.authoring.blend_shapes.apply` (supporting `TARGET`, `DELTA`, `transform`, `opacity`, and `weightLimits` with automatic binding).
 - Blend Shape parameters coexist safely with ordinary keyforms on the same deformer or ArtMesh without Cartesian keyform explosion, allowing physics and visibility toggles to layer cleanly over Head XYZ / Body XYZ without corrupting corner interpolation.
 - Reserve ordinary multi-axis parameter bindings (`turboism.authoring.keyforms.manage` `create_points`) for tightly coupled primary rigs (`ParamAngleX/Y`, `ParamBodyAngleX/Y`) that require explicit corner sculpting.
+
+### 5.3 Preset, Simulation & Simulator Tooling
+- `turboism.physics.presets`: list, get, create, update, rename, delete, apply, reset input or pendulum presets, and import or export preset XML through a session file grant.
+- `turboism.physics.simulate`: run sweeps, calibrate output scale (`boost_output`, `reduce_output`, `fit_output`, `reset_output_scale`, `reset_max_output`), and export or import `.physics3.json` inline or through a session file grant.
+- `turboism.physics.window`: read, open, close, and configure the live simulator window; toggle preview flags; drive playback; read or write cursor tracking; and manage playlists and scene groups.
+- Call `turboism.physics.read` with `includeCursorTracking`, `includeWindowState`, `includePresets`, or `includePlaylists` when the workflow needs that state in one read.
 
 ---
 

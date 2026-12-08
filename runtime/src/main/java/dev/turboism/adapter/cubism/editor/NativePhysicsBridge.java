@@ -63,6 +63,11 @@ final class NativePhysicsBridge {
     private static final float DEFAULT_ACCELERATION = 1.0F;
     private static final float DEFAULT_RADIUS = 10.0F;
     private static final float MIN_RADIUS = 0.0F;
+    private static final float MIN_SEGMENT_LENGTH = 1.0E-4F;
+    private static final float ROOT_COORD = 0.0F;
+    private static final float ROOT_MOBILITY = 0.0F;
+    private static final float ROOT_DELAY = 0.0F;
+    private static final float ROOT_ACCELERATION = 1.0F;
     private static final int DEFAULT_OUTPUT_VERTEX_INDEX = 1;
 
     private NativePhysicsBridge() {}
@@ -254,7 +259,9 @@ final class NativePhysicsBridge {
 
                 @SuppressWarnings("unchecked")
                 final List<Object> nativeVertices = (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
-                for (final PhysicsSettings.PendulumVertex vertex : group.vertices()) {
+                final List<PhysicsSettings.PendulumVertex> normalizedVertices =
+                        normalizePendulumVertices(group.vertices());
+                for (final PhysicsSettings.PendulumVertex vertex : normalizedVertices) {
                     final Object item = newInstance(vertexClass, new Class<?>[0]);
                     invoke(item, "setPosition", newVector(vectorClass, vertex.x(), vertex.y()));
                     invokeTyped(item, "setMobility", new Class<?>[] {float.class}, vertex.mobility());
@@ -265,7 +272,8 @@ final class NativePhysicsBridge {
                 }
                 invokeTyped(nativeGroup, "setVertices", new Class<?>[] {arrayListClass}, nativeVertices);
 
-                invoke(nativeGroup, "setupPhysicsSettings");
+                // Syncs native pendulum positions from segment lengths without appending an extra default vertex.
+                invoke(nativeGroup, "updatePhysicsSettings");
                 invokeTyped(settingsSet, "add", new Class<?>[] {sourceClass, int.class}, nativeGroup, index++);
             }
             invoke(settingsSet, "setup", modelSource);
@@ -273,6 +281,59 @@ final class NativePhysicsBridge {
             modelGuard.requireCurrent(identity, model);
             return null;
         });
+    }
+
+    /**
+     * Normalizes pendulum vertices so vertex zero anchors at the origin and every moving segment
+     * carries a positive length matching Cubism's {@code adjustSimulator()} geometry.
+     */
+    static List<PhysicsSettings.PendulumVertex> normalizePendulumVertices(
+            final List<PhysicsSettings.PendulumVertex> rawVertices) {
+        if (rawVertices == null || rawVertices.isEmpty()) {
+            return List.of(
+                    new PhysicsSettings.PendulumVertex(
+                            ROOT_COORD, ROOT_COORD, ROOT_MOBILITY, ROOT_DELAY, ROOT_ACCELERATION, MIN_RADIUS),
+                    new PhysicsSettings.PendulumVertex(
+                            ROOT_COORD,
+                            DEFAULT_RADIUS,
+                            DEFAULT_MOBILITY,
+                            DEFAULT_DELAY,
+                            DEFAULT_ACCELERATION,
+                            DEFAULT_RADIUS));
+        }
+        final List<PhysicsSettings.PendulumVertex> normalized = new ArrayList<>(rawVertices.size());
+        final PhysicsSettings.PendulumVertex root = rawVertices.get(0);
+        normalized.add(new PhysicsSettings.PendulumVertex(
+                ROOT_COORD, ROOT_COORD, root.mobility(), root.delay(), root.acceleration(), MIN_RADIUS));
+        float prevRawX = root.x();
+        float prevRawY = root.y();
+        float cumulativeY = ROOT_COORD;
+        for (int i = 1; i < rawVertices.size(); i++) {
+            final PhysicsSettings.PendulumVertex current = rawVertices.get(i);
+            float segmentLength = current.radius();
+            if (segmentLength <= MIN_SEGMENT_LENGTH) {
+                final float dx = current.x() - prevRawX;
+                final float dy = current.y() - prevRawY;
+                final float derived = (float) Math.hypot(dx, dy);
+                if (derived > MIN_SEGMENT_LENGTH) {
+                    segmentLength = derived;
+                } else {
+                    throw new IllegalArgumentException(
+                            "Pendulum segment " + i + " requires a positive length (radius > 0).");
+                }
+            }
+            cumulativeY += segmentLength;
+            normalized.add(new PhysicsSettings.PendulumVertex(
+                    ROOT_COORD,
+                    cumulativeY,
+                    current.mobility(),
+                    current.delay(),
+                    current.acceleration(),
+                    segmentLength));
+            prevRawX = current.x();
+            prevRawY = current.y();
+        }
+        return List.copyOf(normalized);
     }
 
     private static Map<String, Object> nativeParameterGuidsById(
