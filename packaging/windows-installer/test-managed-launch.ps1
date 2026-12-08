@@ -1440,6 +1440,100 @@ public static class SyntheticCubismProbe {
     Assert-ManagedLaunch ($legacyManaged -match '(?m)^rem TURBOISM MANAGED BEGIN\r?$' -and $legacyManaged -notmatch 'old\\turboism-agent') "recognized legacy BAT integration upgrades to current form"
     Restore-CubismBatIntegrations -Records $legacyRecords
 
+    # Auto-discovery support-list gating, integration sync, and launcher UI preferences.
+    $autoSyncHome = Join-Path $temp "auto-sync-home"
+    New-Item -ItemType Directory -Path $autoSyncHome -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $turboismHome "turboism-agent.jar") -Destination (Join-Path $autoSyncHome "turboism-agent.jar") -Force
+    $autoStatePath = Join-Path $autoSyncHome "cubism-installations.json"
+
+    $defaultPrefs = Read-CubismLauncherPreferences -TurboismHome $autoSyncHome
+    Assert-ManagedLaunch ($defaultPrefs.Valid -and -not $defaultPrefs.Exists -and $defaultPrefs.RememberSelection -and -not $defaultPrefs.SkipUi) "missing launcher preferences default to remember-on and skip-UI-off"
+
+    Write-CubismLauncherPreferences -TurboismHome $autoSyncHome -SelectedRoot $root53 -RememberSelection $true -SkipUi $true -Variant "normal"
+    $savedPrefs = Read-CubismLauncherPreferences -TurboismHome $autoSyncHome
+    Assert-ManagedLaunch ($savedPrefs.Valid -and $savedPrefs.Exists -and $savedPrefs.RememberSelection -and $savedPrefs.SkipUi -and $savedPrefs.SelectedRoot -eq (ConvertTo-CubismCanonicalRoot $root53)) "launcher preferences round-trip remembered root and skip-UI flag"
+
+    Write-CubismLauncherPreferences -TurboismHome $autoSyncHome -SelectedRoot $root53 -RememberSelection $false -SkipUi $true
+    $unrememberedPrefs = Read-CubismLauncherPreferences -TurboismHome $autoSyncHome
+    Assert-ManagedLaunch ($unrememberedPrefs.Valid -and -not $unrememberedPrefs.RememberSelection -and -not $unrememberedPrefs.SkipUi -and [string]::IsNullOrWhiteSpace($unrememberedPrefs.SelectedRoot)) "disabling remember-selection clears remembered root and disables skip-UI"
+
+    [System.IO.File]::WriteAllText((Get-CubismLauncherPreferencesPath -TurboismHome $autoSyncHome), "{broken", (New-Object System.Text.UTF8Encoding($false)))
+    $corruptPrefs = Read-CubismLauncherPreferences -TurboismHome $autoSyncHome
+    Assert-ManagedLaunch ($corruptPrefs.Exists -and -not $corruptPrefs.Valid) "corrupt launcher preferences report invalid without throwing"
+
+    $seedCandidate = New-CubismInstallationCandidate -Root $root52 -Source "managed" -TurboismHome $autoSyncHome
+    $seedCandidate.Selected = $true
+    $seedBatRecords = @(Invoke-CubismBatIntegration -TurboismHome $autoSyncHome -Candidates @($seedCandidate))
+    Write-CubismInstallationState -StatePath $autoStatePath -Candidates @($seedCandidate) -BatIntegrations $seedBatRecords
+    try {
+        # Writable Cubism root integrates BAT in-process without triggering UAC elevation.
+        $writableElevCapture = @{ Calls = 0 }
+        $syncResult = Sync-CubismDiscoveredInstallations `
+            -TurboismHome $autoSyncHome `
+            -StatePath $autoStatePath `
+            -DiscoveryRootsResolver { param($saved) @($root52, $root53, $unsupported) } `
+            -BatIntegrator {
+                param($syncHome, $ownerHwnd, $added)
+                $writableElevCapture.Calls++
+                return 0
+            }
+        Assert-ManagedLaunch (@($syncResult.AddedCandidates).Count -eq 1 -and $syncResult.AddedCandidates[0].CanonicalRoot -eq (ConvertTo-CubismCanonicalRoot $root53)) "auto-discovery admits only supported new Cubism versions and ignores unsupported ones"
+        $syncedState = Read-CubismInstallationState -StatePath $autoStatePath
+        $syncedRoots = @($syncedState.Installations | ForEach-Object { $_.Root })
+        Assert-ManagedLaunch ($syncedRoots -contains (ConvertTo-CubismCanonicalRoot $root53) -and $syncedRoots -notcontains (ConvertTo-CubismCanonicalRoot $unsupported)) "auto-discovery writes only supported versions to cubism-installations.json"
+        Assert-ManagedLaunch ($syncResult.BatSyncAttempted -and -not $syncResult.BatSyncElevated -and $writableElevCapture.Calls -eq 0 -and $syncResult.BatSyncExitCode -eq 0) "writable Cubism root integrates BAT directly without UAC elevation"
+        $syncedBatPaths = @($syncedState.BatIntegrations | ForEach-Object { [System.IO.Path]::GetFullPath($_.Path) })
+        Assert-ManagedLaunch ($syncedBatPaths -contains [System.IO.Path]::GetFullPath((Join-Path $root53 "CubismEditor5.bat"))) "in-process BAT sync records the newly integrated official BAT"
+
+        # Protected Cubism root (not writable by normal user) triggers elevated BAT integration.
+        $protectedElevCapture = @{ Calls = 0; Roots = @() }
+        $protectedSync = Sync-CubismDiscoveredInstallations `
+            -TurboismHome $autoSyncHome `
+            -StatePath $autoStatePath `
+            -DiscoveryRootsResolver { param($saved) @($root52, $root53, $batRoot, $unsupported) } `
+            -BatWritableChecker { param($paths) $false } `
+            -BatIntegrator {
+                param($syncHome, $ownerHwnd, $added)
+                $protectedElevCapture.Calls++
+                $protectedElevCapture.Roots = @($added | ForEach-Object { $_.CanonicalRoot })
+                return 0
+            }
+        Assert-ManagedLaunch ($protectedSync.BatSyncAttempted -and $protectedSync.BatSyncElevated -and $protectedElevCapture.Calls -eq 1 -and $protectedElevCapture.Roots -contains (ConvertTo-CubismCanonicalRoot $batRoot)) "non-writable Cubism root triggers elevated BAT integration"
+
+        $secondBatCapture = @{ Calls = 0 }
+        $secondSync = Sync-CubismDiscoveredInstallations `
+            -TurboismHome $autoSyncHome `
+            -StatePath $autoStatePath `
+            -DiscoveryRootsResolver { param($saved) @($root52, $root53, $batRoot, $unsupported) } `
+            -BatIntegrator { param($syncHome, $ownerHwnd, $added) $secondBatCapture.Calls++; return 0 }
+        Assert-ManagedLaunch (@($secondSync.AddedCandidates).Count -eq 0 -and -not $secondSync.BatSyncAttempted -and $secondBatCapture.Calls -eq 0) "repeat auto-discovery is a no-op when no new supported Cubism exists"
+    }
+    finally {
+        $cleanupAutoState = Read-CubismInstallationState -StatePath $autoStatePath
+        if ($cleanupAutoState.Valid -and $cleanupAutoState.BatIntegrations.Count -gt 0) {
+            Restore-CubismBatIntegrations -Records $cleanupAutoState.BatIntegrations -TurboismHome $autoSyncHome
+        }
+        else {
+            Restore-CubismBatIntegrations -Records $seedBatRecords
+        }
+    }
+
+    # Direct launch honors remembered selection with SkipUi even when multiple versions are selected.
+    Write-CubismLauncherPreferences -TurboismHome $autoSyncHome -SelectedRoot $root53 -RememberSelection $true -SkipUi $true
+    $directProbeArgs = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Home "{1}" -ProbeOnly -NoGui' -f (Join-Path $scriptDir "launch-cubism-turboism.ps1"), $autoSyncHome
+    $directProbeInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $directProbeInfo.FileName = $currentPowerShell
+    $directProbeInfo.Arguments = $directProbeArgs
+    $directProbeInfo.UseShellExecute = $false
+    $directProbeInfo.RedirectStandardOutput = $true
+    $directProbeInfo.RedirectStandardError = $true
+    $directProbeProc = New-Object System.Diagnostics.Process
+    $directProbeProc.StartInfo = $directProbeInfo
+    [void]$directProbeProc.Start()
+    $directProbeOutput = $directProbeProc.StandardOutput.ReadToEnd() + $directProbeProc.StandardError.ReadToEnd()
+    $directProbeProc.WaitForExit()
+    Assert-ManagedLaunch ($directProbeProc.ExitCode -eq 0 -and $directProbeOutput -match [regex]::Escape((ConvertTo-CubismCanonicalRoot $root53))) "launcher direct-launch selects remembered Cubism version without prompting"
+
     # Expected native child failures above are asserted explicitly; do not let
     # their retained process status fail the completed PowerShell test script.
     $global:LASTEXITCODE = 0

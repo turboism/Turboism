@@ -9,6 +9,10 @@ param(
     [ValidateSet("normal", "d3d")]
     [string]$Variant = "normal",
     [switch]$ProbeOnly,
+    [switch]$Gui,
+    [switch]$NoGui,
+    [switch]$ShowLauncher,
+    [switch]$SkipAutoDiscovery,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$CubismArguments = @()
 )
@@ -43,6 +47,17 @@ $messages = @{
         PrepareFailed = "Update startup preparation failed (exit {0}); no Cubism process was started. If an older Turboism install left a retained update helper behind, that helper predates the launch-lease protocol and is not migrated automatically: reinstall from the full package."
         StatePermissionDenied = "Access denied to Turboism state path: {0}. This usually happens when Turboism was installed with administrator privileges so the state folder is owned by Administrators. Run these commands once in an Administrator Command Prompt, then launch normally without administrator privileges:`r`n  {1}`r`n  {2}"
         Probe = "Managed launch probe passed."
+        LauncherTitle = "Turboism - Launch Cubism"
+        SelectVersionLabel = "Cubism version:"
+        RememberSelection = "Remember this selection"
+        SkipUiNextTime = "Skip this window and launch directly next time"
+        ShowUiHint = "Tip: Hold Shift while launching to show this window again."
+        LaunchButton = "Launch"
+        ConfigureButton = "Settings..."
+        CancelButton = "Cancel"
+        AutoDiscoveredNotice = "Detected {0} new supported Cubism installation(s)."
+        BatSyncCanceledNotice = "BAT integration for new Cubism versions was skipped (elevation canceled)."
+        LaunchCanceled = "Launch canceled."
     }
     zh = @{
         HomeMissing = "Turboism home 不存在：{0}"
@@ -65,6 +80,17 @@ $messages = @{
         PrepareFailed = "启动前更新准备失败（退出码 {0}），本次没有启动任何 Cubism 进程。若安装目录中残留旧版 Turboism 的更新 helper，它不支持启动租约协议，当前不做自动迁移：请用完整安装包重新安装。"
         StatePermissionDenied = "无权访问 Turboism 状态路径：{0}。这通常是因为安装时使用了管理员权限，导致 state 目录所有者变为 Administrators。请以管理员身份打开命令提示符执行以下两条命令，之后即可用普通权限正常启动（并恢复拖入文件）：`r`n  {1}`r`n  {2}"
         Probe = "托管启动探针通过。"
+        LauncherTitle = "Turboism - 启动 Cubism"
+        SelectVersionLabel = "选择 Cubism 版本："
+        RememberSelection = "记住此选择"
+        SkipUiNextTime = "下次跳过此窗口直接启动"
+        ShowUiHint = "提示：下次按住 Shift 启动可重新打开此窗口。"
+        LaunchButton = "启动"
+        ConfigureButton = "设置..."
+        CancelButton = "取消"
+        AutoDiscoveredNotice = "已自动发现并接入 {0} 个受支持的新 Cubism 版本。"
+        BatSyncCanceledNotice = "已跳过新版本的原生 BAT 接入（提权已取消）。"
+        LaunchCanceled = "已取消启动。"
     }
     ja = @{
         HomeMissing = "Turboism home が存在しません：{0}"
@@ -87,6 +113,50 @@ $messages = @{
         PrepareFailed = "起動前の更新準備に失敗しました（終了コード {0}）。Cubism プロセスは起動していません。旧バージョンの Turboism が更新ヘルパーを残している場合、そのヘルパーは起動リース契約に対応しておらず、自動移行は行いません。完全なパッケージで再インストールしてください。"
         StatePermissionDenied = "Turboism の状態パスにアクセスできません：{0}。管理者権限でインストールしたため、state フォルダの所有者が Administrators になっている可能性があります。管理者権限のコマンド プロンプトで次の 2 つのコマンドを実行した後、通常権限で起動してください：`r`n  {1}`r`n  {2}"
         Probe = "管理起動プローブに成功しました。"
+        LauncherTitle = "Turboism - Cubism を起動"
+        SelectVersionLabel = "Cubism バージョン："
+        RememberSelection = "この選択を記憶する"
+        SkipUiNextTime = "次回はこのウィンドウを表示せず直接起動する"
+        ShowUiHint = "ヒント：Shift キーを押しながら起動すると再度このウィンドウを開けます。"
+        LaunchButton = "起動"
+        ConfigureButton = "設定..."
+        CancelButton = "キャンセル"
+        AutoDiscoveredNotice = "対応する新しい Cubism を {0} 件検出し、登録しました。"
+        BatSyncCanceledNotice = "新しい Cubism の公式 BAT 連携はスキップされました（権限昇格がキャンセルされました）。"
+        LaunchCanceled = "起動をキャンセルしました。"
+    }
+    ko = @{
+        HomeMissing = "Turboism 홈이 존재하지 않습니다: {0}"
+        AgentMissing = "Turboism 에이전트가 없습니다: {0}"
+        StateMissing = "선택된 관리형 Cubism 설치가 없습니다. 먼저 configure_turboism.ps1을 실행하거나 -CubismRoot를 지정하세요."
+        StatePath = "읽은 상태 파일: {0} (TURBOISM_HOME 또는 시작 스크립트 폴더로 결정됨)"
+        StateInvalid = "관리형 Cubism 상태가 잘못되었습니다: {0}. configure_turboism.ps1을 다시 실행하세요."
+        RootInvalid = "선택한 Cubism 루트가 잘못되었거나 지원되지 않습니다: {0}"
+        Multiple = "여러 Cubism 설치가 선택되어 있습니다. 하나를 선택하거나 -CubismRoot를 지정하세요."
+        Choice = "Cubism 설치를 선택하세요 (1-{0})"
+        ChoiceInvalid = "유효하지 않은 선택입니다."
+        D3DMissing = "선택한 Cubism 설치에 공식 D3D BAT가 없습니다: {0}"
+        ProjectMissing = "프로젝트 또는 파일이 존재하지 않습니다: {0}"
+        Ready = "관리형 Cubism 시작: {0} ({1})"
+        Jvm = "Cubism JVM: {0}"
+        GraalFallback = "GraalVM을 찾을 수 없어 Cubism 내장 Java로 시작합니다. https://www.graalvm.org/downloads/에서 GraalVM을 설치한 뒤 Turboism 설정에서 다시 선택하세요."
+        ErrorTitle = "Turboism 시작 오류"
+        ActiveCubismRunning = "다른 Cubism 프로세스가 이 Turboism 설치를 사용 중입니다. 모든 Cubism 창을 닫은 뒤 다시 시도하세요."
+        PrepareBusy = "다른 Cubism 인스턴스 또는 직전 시작이 아직 활성 상태라 시작 전 업데이트를 실행할 수 없습니다 (종료 코드 {0}). 모든 Cubism 창을 닫고 잠시 후 다시 시도하세요."
+        PrepareFailed = "시작 전 업데이트 준비에 실패했습니다 (종료 코드 {0}). Cubism 프로세스를 시작하지 않았습니다."
+        StatePermissionDenied = "Turboism 상태 경로에 접근할 수 없습니다: {0}. 관리자 권한으로 설치해 폴더 소유자가 Administrators로 설정되었을 수 있습니다. 관리자 명령 프롬프트에서 다음 두 명령을 실행한 뒤 일반 권한으로 다시 시작하세요:`r`n  {1}`r`n  {2}"
+        Probe = "관리형 시작 프로브를 통과했습니다."
+        LauncherTitle = "Turboism - Cubism 시작"
+        SelectVersionLabel = "Cubism 버전:"
+        RememberSelection = "이 선택 기억하기"
+        SkipUiNextTime = "다음부터 이 창을 건너뛰고 바로 시작"
+        ShowUiHint = "팁: Shift 키를 누른 채 시작하면 이 창을 다시 열 수 있습니다."
+        LaunchButton = "시작"
+        ConfigureButton = "설정..."
+        CancelButton = "취소"
+        AutoDiscoveredNotice = "지원되는 새 Cubism 설치 {0}개를 자동으로 감지했습니다."
+        BatSyncCanceledNotice = "새 Cubism의 공식 BAT 연동이 건너뛰어졌습니다 (권한 상승 취소됨)."
+        LaunchCanceled = "시작이 취소되었습니다."
     }
 }
 if (-not $messages.ContainsKey($uiLang)) { $uiLang = "en" }
@@ -94,7 +164,7 @@ $M = $messages[$uiLang]
 
 function Show-TurboismLauncherError {
     param([string]$Title, [string]$Message)
-    if ($ProbeOnly) { return }
+    if ($ProbeOnly -or $NoGui) { return }
     if (-not [string]::IsNullOrWhiteSpace($env:CI) -or -not [string]::IsNullOrWhiteSpace($env:TURBOISM_NONINTERACTIVE)) { return }
     try {
         if (-not [Environment]::UserInteractive) { return }
@@ -150,7 +220,212 @@ function Write-TurboismLauncherBanner {
     Write-Host ""
 }
 
+$script:LauncherDialogWidth = 540
+$script:LauncherDialogHeight = 250
+$script:LauncherCancelExitCode = 0
+$script:ElevationCanceledExitCode = 5
+$script:AutoDiscoveryResult = $null
+
+function Test-TurboismInteractiveSession {
+    if ($ProbeOnly) { return $false }
+    if (-not [string]::IsNullOrWhiteSpace($env:CI) -or -not [string]::IsNullOrWhiteSpace($env:TURBOISM_NONINTERACTIVE)) { return $false }
+    try { return [Environment]::UserInteractive }
+    catch { return $false }
+}
+
+function Test-TurboismGuiAvailable {
+    if ($NoGui -or -not (Test-TurboismInteractiveSession)) { return $false }
+    if (-not $Gui) {
+        try {
+            if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { return $false }
+        }
+        catch { return $false }
+    }
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+        Add-Type -AssemblyName System.Drawing -ErrorAction Stop
+        return $true
+    }
+    catch { return $false }
+}
+
+function Test-TurboismShiftKeyHeld {
+    try {
+        return (([System.Windows.Forms.Control]::ModifierKeys -band [System.Windows.Forms.Keys]::Shift) -ne 0)
+    }
+    catch { return $false }
+}
+
+function Show-TurboismLauncherDialog {
+    param(
+        [object[]]$Candidates,
+        [object]$Preferences,
+        [object]$SyncResult = $null
+    )
+    # Presents a minimal WinForms version selector with remember and skip-UI controls.
+    [System.Windows.Forms.Application]::EnableVisualStyles()
+    $form = New-Object System.Windows.Forms.Form
+    $formIcon = $null
+    try {
+        $form.Text = $M.LauncherTitle
+        $form.ClientSize = New-Object System.Drawing.Size($script:LauncherDialogWidth, $script:LauncherDialogHeight)
+        $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
+        $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+        $form.MaximizeBox = $false
+        $form.MinimizeBox = $true
+
+        $iconPath = Join-Path $turboismHome "turboism.ico"
+        if (Test-CubismNormalFile $iconPath) {
+            try {
+                $iconStream = [System.IO.File]::Open($iconPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+                try {
+                    $loadedIcon = New-Object System.Drawing.Icon($iconStream)
+                    try { $formIcon = $loadedIcon.Clone(); $form.Icon = $formIcon }
+                    finally { $loadedIcon.Dispose() }
+                }
+                finally { $iconStream.Dispose() }
+            }
+            catch { }
+        }
+
+        $versionLabel = New-Object System.Windows.Forms.Label
+        $versionLabel.Text = $M.SelectVersionLabel
+        $versionLabel.Location = New-Object System.Drawing.Point(16, 18)
+        $versionLabel.AutoSize = $true
+        $form.Controls.Add($versionLabel)
+
+        $combo = New-Object System.Windows.Forms.ComboBox
+        $combo.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
+        $combo.Location = New-Object System.Drawing.Point(16, 42)
+        $combo.Size = New-Object System.Drawing.Size(($script:LauncherDialogWidth - 32), 28)
+        foreach ($candidate in $Candidates) {
+            [void]$combo.Items.Add(("Cubism {0}  ({1})" -f $candidate.Version, $candidate.CanonicalRoot))
+        }
+        $initialIndex = 0
+        $remembered = Resolve-CubismRememberedCandidate -Candidates $Candidates -Preferences $Preferences
+        if ($null -ne $remembered) {
+            for ($i = 0; $i -lt $Candidates.Count; $i++) {
+                if ($Candidates[$i].Key -eq $remembered.Key) { $initialIndex = $i; break }
+            }
+        }
+        if ($combo.Items.Count -gt 0) { $combo.SelectedIndex = $initialIndex }
+        $form.Controls.Add($combo)
+
+        $rememberCheck = New-Object System.Windows.Forms.CheckBox
+        $rememberCheck.Text = $M.RememberSelection
+        $rememberCheck.Location = New-Object System.Drawing.Point(16, 82)
+        $rememberCheck.AutoSize = $true
+        $rememberCheck.Checked = if ($null -ne $Preferences -and $Preferences.Valid) { [bool]$Preferences.RememberSelection } else { $true }
+        $form.Controls.Add($rememberCheck)
+
+        $skipCheck = New-Object System.Windows.Forms.CheckBox
+        $skipCheck.Text = $M.SkipUiNextTime
+        $skipCheck.Location = New-Object System.Drawing.Point(16, 108)
+        $skipCheck.AutoSize = $true
+        $skipCheck.Checked = if ($null -ne $Preferences -and $Preferences.Valid -and $rememberCheck.Checked) { [bool]$Preferences.SkipUi } else { $false }
+        $skipCheck.Enabled = $rememberCheck.Checked
+        $form.Controls.Add($skipCheck)
+
+        $rememberCheck.Add_CheckedChanged({
+            if (-not $rememberCheck.Checked) {
+                $skipCheck.Checked = $false
+                $skipCheck.Enabled = $false
+            }
+            else {
+                $skipCheck.Enabled = $true
+            }
+        })
+
+        $hintLabel = New-Object System.Windows.Forms.Label
+        $hintLabel.Text = $M.ShowUiHint
+        $hintLabel.Location = New-Object System.Drawing.Point(16, 136)
+        $hintLabel.Size = New-Object System.Drawing.Size(($script:LauncherDialogWidth - 32), 20)
+        $hintLabel.ForeColor = [System.Drawing.SystemColors]::GrayText
+        $form.Controls.Add($hintLabel)
+
+        $noticeText = ""
+        if ($null -ne $SyncResult -and @($SyncResult.AddedCandidates).Count -gt 0) {
+            $noticeText = $M.AutoDiscoveredNotice -f @($SyncResult.AddedCandidates).Count
+            if ($SyncResult.BatSyncAttempted -and $SyncResult.BatSyncExitCode -eq $script:ElevationCanceledExitCode) {
+                $noticeText += " " + $M.BatSyncCanceledNotice
+            }
+        }
+        if (-not [string]::IsNullOrWhiteSpace($noticeText)) {
+            $noticeLabel = New-Object System.Windows.Forms.Label
+            $noticeLabel.Text = $noticeText
+            $noticeLabel.Location = New-Object System.Drawing.Point(16, 160)
+            $noticeLabel.Size = New-Object System.Drawing.Size(($script:LauncherDialogWidth - 32), 34)
+            $noticeLabel.ForeColor = [System.Drawing.Color]::DarkGreen
+            $form.Controls.Add($noticeLabel)
+        }
+
+        $buttonY = $script:LauncherDialogHeight - 44
+        $configuratorPath = Join-Path $turboismHome $script:CubismConfiguratorScriptName
+        if (-not (Test-CubismNormalFile $configuratorPath)) {
+            $configuratorPath = Join-Path $scriptDir $script:CubismConfiguratorScriptName
+        }
+        if (Test-CubismNormalFile $configuratorPath) {
+            $configButton = New-Object System.Windows.Forms.Button
+            $configButton.Text = $M.ConfigureButton
+            $configButton.Location = New-Object System.Drawing.Point(16, $buttonY)
+            $configButton.Size = New-Object System.Drawing.Size(104, 28)
+            $configButton.Add_Click({
+                $powershell = Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe"
+                if (-not (Test-Path -LiteralPath $powershell -PathType Leaf)) { $powershell = (Get-Process -Id $PID).Path }
+                $quotedConfig = '"' + $configuratorPath.Replace('"', '\"') + '"'
+                $quotedHome = '"' + $turboismHome.Replace('"', '\"') + '"'
+                Start-Process -FilePath $powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $quotedConfig -Home $quotedHome" | Out-Null
+            })
+            $form.Controls.Add($configButton)
+        }
+
+        $cancelButton = New-Object System.Windows.Forms.Button
+        $cancelButton.Text = $M.CancelButton
+        $cancelButton.Location = New-Object System.Drawing.Point(($script:LauncherDialogWidth - 108), $buttonY)
+        $cancelButton.Size = New-Object System.Drawing.Size(92, 28)
+        $cancelButton.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+        $form.Controls.Add($cancelButton)
+
+        $launchButton = New-Object System.Windows.Forms.Button
+        $launchButton.Text = $M.LaunchButton
+        $launchButton.Location = New-Object System.Drawing.Point(($script:LauncherDialogWidth - 208), $buttonY)
+        $launchButton.Size = New-Object System.Drawing.Size(92, 28)
+        $launchButton.DialogResult = [System.Windows.Forms.DialogResult]::OK
+        $form.Controls.Add($launchButton)
+
+        $form.AcceptButton = $launchButton
+        $form.CancelButton = $cancelButton
+
+        $dialogResult = $form.ShowDialog()
+        if ($dialogResult -ne [System.Windows.Forms.DialogResult]::OK -or $combo.SelectedIndex -lt 0) {
+            return $null
+        }
+        return [pscustomobject]@{
+            Candidate = $Candidates[$combo.SelectedIndex]
+            RememberSelection = [bool]$rememberCheck.Checked
+            SkipUi = [bool]$skipCheck.Checked
+        }
+    }
+    finally {
+        $form.Dispose()
+        if ($null -ne $formIcon) { $formIcon.Dispose() }
+    }
+}
+
 Write-TurboismLauncherBanner
+
+if (-not $SkipAutoDiscovery -and (Test-TurboismInteractiveSession)) {
+    try {
+        $script:AutoDiscoveryResult = Sync-CubismDiscoveredInstallations -TurboismHome $turboismHome -StatePath $statePath
+        if ($null -ne $script:AutoDiscoveryResult -and @($script:AutoDiscoveryResult.AddedCandidates).Count -gt 0) {
+            Write-Host ($M.AutoDiscoveredNotice -f @($script:AutoDiscoveryResult.AddedCandidates).Count)
+            if ($script:AutoDiscoveryResult.BatSyncAttempted -and $script:AutoDiscoveryResult.BatSyncExitCode -eq $script:ElevationCanceledExitCode) {
+                Write-Warning $M.BatSyncCanceledNotice
+            }
+        }
+    }
+    catch { }
+}
 
 function Resolve-SelectedCandidate {
     if (-not [string]::IsNullOrWhiteSpace($CubismRoot)) {
@@ -173,6 +448,35 @@ function Resolve-SelectedCandidate {
         }
         $selected += $candidate
     }
+
+    $ordered = @($selected | Sort-Object -Descending @{Expression={ if ($_.Version) { [version]$_.Version } else { [version]"0.0.0" } }}, @{Expression={ $_.CanonicalRoot.ToUpperInvariant() }})
+    $preferences = Read-CubismLauncherPreferences -TurboismHome $turboismHome
+    $remembered = Resolve-CubismRememberedCandidate -Candidates $ordered -Preferences $preferences
+
+    $guiAvailable = Test-TurboismGuiAvailable
+    $forceShowUi = [bool]$ShowLauncher -or ($guiAvailable -and (Test-TurboismShiftKeyHeld))
+    if ($null -ne $remembered -and $preferences.SkipUi -and -not $forceShowUi) {
+        return $remembered
+    }
+
+    if ($guiAvailable) {
+        $dialogOutcome = Show-TurboismLauncherDialog -Candidates $ordered -Preferences $preferences -SyncResult $script:AutoDiscoveryResult
+        if ($null -eq $dialogOutcome) {
+            Write-Host $M.LaunchCanceled
+            return $null
+        }
+        try {
+            Write-CubismLauncherPreferences `
+                -TurboismHome $turboismHome `
+                -SelectedRoot $dialogOutcome.Candidate.CanonicalRoot `
+                -RememberSelection $dialogOutcome.RememberSelection `
+                -SkipUi $dialogOutcome.SkipUi `
+                -Variant $Variant
+        }
+        catch { }
+        return $dialogOutcome.Candidate
+    }
+
     if ($selected.Count -eq 1) { return $selected[0] }
 
     Write-Host $M.Multiple
@@ -188,6 +492,7 @@ function Resolve-SelectedCandidate {
 }
 
 $cubism = Resolve-SelectedCandidate
+if ($null -eq $cubism) { exit $script:LauncherCancelExitCode }
 if ($Variant -eq "d3d") {
     if ([string]::IsNullOrWhiteSpace($cubism.D3DBat)) { throw ($M.D3DMissing -f $cubism.CanonicalRoot) }
     $officialBat = $cubism.D3DBat

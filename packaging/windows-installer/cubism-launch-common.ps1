@@ -24,6 +24,15 @@ $script:CubismArtifactProbeTimeoutMilliseconds = 20000
 $script:CubismMaxScanResults = 256
 $script:CubismMaxScanEntries = 4096
 $script:CubismMaxScanDrives = 26
+$script:CubismLauncherPreferencesFileName = "launcher-preferences.json"
+$script:CubismLauncherPreferencesFormat = "turboism.cubism.launcher-preferences"
+$script:CubismLauncherPreferencesSchemaVersion = 1
+$script:CubismLauncherPreferencesMaxBytes = 16384
+$script:CubismLauncherSupportedVariants = @("normal", "d3d")
+$script:CubismConfiguratorScriptName = "configure_turboism.ps1"
+$script:CubismBatSyncTimeoutMilliseconds = 120000
+$script:CubismRejectedCacheRelativePath = "state\runtime\discovery-rejected-cache.json"
+$script:CubismRejectedCacheMaxBytes = 32768
 $script:UnversionedOptimizationDefaultsVersion = 0
 $script:V1OptimizationDefaultsVersion = 1
 $script:CurrentOptimizationDefaultsVersion = 2
@@ -3826,4 +3835,505 @@ function Clear-TurboismFrameworkUpdateState {
     }
     $updateDir = Join-Path $runtimeDir $script:TurboismUpdateStateDirectoryName
     Remove-TurboismDirectoryTreeSafely -Path $updateDir
+}
+
+function Get-CubismLauncherPreferencesPath {
+    param([Parameter(Mandatory = $true)][string]$TurboismHome)
+    return Join-Path $TurboismHome $script:CubismLauncherPreferencesFileName
+}
+
+function Read-CubismLauncherPreferences {
+    param([Parameter(Mandatory = $true)][string]$TurboismHome)
+    # Loads persisted launcher UI preferences; invalid files degrade to safe defaults.
+    $result = [pscustomobject]@{
+        Exists = $false
+        Valid = $true
+        RememberSelection = $true
+        SkipUi = $false
+        SelectedRoot = ""
+        Variant = "normal"
+        Error = ""
+    }
+    $prefPath = Get-CubismLauncherPreferencesPath -TurboismHome $TurboismHome
+    try { $item = Get-Item -LiteralPath $prefPath -Force -ErrorAction Stop }
+    catch [System.Management.Automation.ItemNotFoundException] { return $result }
+    catch {
+        $result.Exists = $true; $result.Valid = $false; $result.Error = $_.Exception.Message; return $result
+    }
+    $result.Exists = $true
+    try {
+        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { throw "preferences file is a reparse point" }
+        if ($item.PSIsContainer -or -not [System.IO.File]::Exists($prefPath)) { throw "preferences file is not regular" }
+        if ([int64]$item.Length -gt $script:CubismLauncherPreferencesMaxBytes) { throw "preferences file exceeds size limit" }
+        $bytes = [System.IO.File]::ReadAllBytes($prefPath)
+        if ($bytes.Length -gt $script:CubismLauncherPreferencesMaxBytes) { throw "preferences file exceeds size limit" }
+        $doc = [System.Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json -ErrorAction Stop
+        if ($null -eq $doc -or $doc -isnot [pscustomobject]) { throw "preferences JSON is empty" }
+        $keys = @($doc.PSObject.Properties.Name)
+        $required = @("format", "schemaVersion", "rememberSelection", "skipUi", "selectedRoot")
+        $allowed = @($required + "variant")
+        if (@($required | Where-Object { $keys -notcontains $_ }).Count -gt 0 -or
+            @($keys | Where-Object { $allowed -notcontains $_ }).Count -gt 0) {
+            throw "unknown or missing preferences fields"
+        }
+        if ($doc.format -ne $script:CubismLauncherPreferencesFormat) { throw "unsupported preferences format" }
+        if (($doc.schemaVersion -isnot [int]) -and ($doc.schemaVersion -isnot [long])) { throw "unsupported preferences schema" }
+        if ([int64]$doc.schemaVersion -ne $script:CubismLauncherPreferencesSchemaVersion) { throw "unsupported preferences schema" }
+        if ($doc.rememberSelection -isnot [bool] -or $doc.skipUi -isnot [bool] -or $doc.selectedRoot -isnot [string]) {
+            throw "invalid preferences value types"
+        }
+        if ($doc.selectedRoot.Length -gt $script:CubismMaxStateFieldLength) { throw "selectedRoot exceeds length limit" }
+        $selectedRoot = ""
+        if (-not [string]::IsNullOrWhiteSpace($doc.selectedRoot)) {
+            $canonical = ConvertTo-CubismCanonicalRoot $doc.selectedRoot
+            if ($null -eq $canonical) { throw "selectedRoot is invalid" }
+            $selectedRoot = $canonical
+        }
+        $variant = "normal"
+        if ($keys -contains "variant") {
+            if ($doc.variant -isnot [string] -or $script:CubismLauncherSupportedVariants -notcontains $doc.variant) {
+                throw "invalid launcher variant"
+            }
+            $variant = [string]$doc.variant
+        }
+        $remember = [bool]$doc.rememberSelection
+        $skipUi = if ($remember -and -not [string]::IsNullOrWhiteSpace($selectedRoot)) { [bool]$doc.skipUi } else { $false }
+        $result.RememberSelection = $remember
+        $result.SkipUi = $skipUi
+        $result.SelectedRoot = if ($remember) { $selectedRoot } else { "" }
+        $result.Variant = $variant
+        return $result
+    }
+    catch {
+        $result.Valid = $false
+        $result.Error = $_.Exception.Message
+        return $result
+    }
+}
+
+function Write-CubismLauncherPreferences {
+    param(
+        [Parameter(Mandatory = $true)][string]$TurboismHome,
+        [string]$SelectedRoot = "",
+        [bool]$RememberSelection = $true,
+        [bool]$SkipUi = $false,
+        [string]$Variant = "normal"
+    )
+    # Persists launcher UI preferences atomically beside cubism-installations.json.
+    if (-not (Test-CubismNormalDirectory $TurboismHome)) {
+        throw "Turboism home does not exist: $TurboismHome"
+    }
+    if ($script:CubismLauncherSupportedVariants -notcontains $Variant) {
+        throw "invalid launcher variant: $Variant"
+    }
+    $canonicalRoot = ""
+    if ($RememberSelection -and -not [string]::IsNullOrWhiteSpace($SelectedRoot)) {
+        $canonicalRoot = ConvertTo-CubismCanonicalRoot $SelectedRoot
+        if ($null -eq $canonicalRoot -or $canonicalRoot.Length -gt $script:CubismMaxStateFieldLength) {
+            throw "invalid selectedRoot"
+        }
+    }
+    $effectiveSkipUi = [bool]($RememberSelection -and $SkipUi -and -not [string]::IsNullOrWhiteSpace($canonicalRoot))
+    $doc = [ordered]@{
+        format = $script:CubismLauncherPreferencesFormat
+        schemaVersion = $script:CubismLauncherPreferencesSchemaVersion
+        rememberSelection = [bool]$RememberSelection
+        skipUi = $effectiveSkipUi
+        selectedRoot = $canonicalRoot
+        variant = $Variant
+    }
+    $text = $doc | ConvertTo-Json -Depth 4 -Compress
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    if ($encoding.GetByteCount($text) -gt $script:CubismLauncherPreferencesMaxBytes) {
+        throw "preferences JSON exceeds $($script:CubismLauncherPreferencesMaxBytes) bytes"
+    }
+    $prefPath = Get-CubismLauncherPreferencesPath -TurboismHome $TurboismHome
+    $temporary = "$prefPath.$PID.$([guid]::NewGuid().ToString('N')).tmp"
+    try {
+        [System.IO.File]::WriteAllText($temporary, $text, $encoding)
+        if (Test-Path -LiteralPath $prefPath -PathType Leaf) {
+            $target = Get-Item -LiteralPath $prefPath -Force -ErrorAction Stop
+            if (($target.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw "preferences file is a reparse point"
+            }
+            Invoke-CubismAtomicFileReplace -Source $temporary -Destination $prefPath
+        }
+        else {
+            [System.IO.File]::Move($temporary, $prefPath)
+        }
+    }
+    finally {
+        if (Test-Path -LiteralPath $temporary -PathType Leaf) {
+            Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Resolve-CubismRememberedCandidate {
+    param(
+        [object[]]$Candidates = @(),
+        [object]$Preferences = $null
+    )
+    if ($null -eq $Preferences -or -not $Preferences.Valid -or -not $Preferences.RememberSelection) { return $null }
+    if ([string]::IsNullOrWhiteSpace($Preferences.SelectedRoot)) { return $null }
+    $targetKey = Get-CubismRootKey $Preferences.SelectedRoot
+    if ($null -eq $targetKey) { return $null }
+    foreach ($candidate in @($Candidates)) {
+        if ($null -ne $candidate -and $candidate.Key -eq $targetKey) { return $candidate }
+    }
+    return $null
+}
+
+function Test-CubismBatPathsWritable {
+    param([string[]]$Paths = @())
+    # Probes write access on target BAT files and directories to avoid unnecessary UAC prompts.
+    foreach ($batPath in @($Paths)) {
+        if ([string]::IsNullOrWhiteSpace($batPath)) { continue }
+        $parentDir = Split-Path -Parent $batPath
+        if (-not (Test-CubismNormalDirectory $parentDir) -or -not (Test-CubismNormalFile $batPath)) {
+            return $false
+        }
+        $probeFile = Join-Path $parentDir (".turboism-access-probe.$PID." + [guid]::NewGuid().ToString("N") + ".tmp")
+        $batStream = $null
+        try {
+            $batStream = [System.IO.File]::Open($batPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::Read)
+            $batStream.Dispose()
+            $batStream = $null
+            [System.IO.File]::WriteAllBytes($probeFile, [byte[]]@())
+            [System.IO.File]::Delete($probeFile)
+        }
+        catch {
+            return $false
+        }
+        finally {
+            if ($null -ne $batStream) { $batStream.Dispose() }
+            if (Test-Path -LiteralPath $probeFile -PathType Leaf) {
+                Remove-Item -LiteralPath $probeFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    return $true
+}
+
+function Read-CubismRejectedDiscoveryCache {
+    param([Parameter(Mandatory = $true)][string]$TurboismHome)
+    # Caches rejected discovery stamps under state/runtime to avoid re-spawning JVM probes on every launch.
+    $entries = @{}
+    $cachePath = Join-Path $TurboismHome $script:CubismRejectedCacheRelativePath
+    if (-not (Test-CubismNormalFile $cachePath)) { return $entries }
+    try {
+        $item = Get-Item -LiteralPath $cachePath -Force -ErrorAction Stop
+        if ([int64]$item.Length -gt $script:CubismRejectedCacheMaxBytes) { return $entries }
+        $doc = [System.IO.File]::ReadAllText($cachePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
+        if ($null -eq $doc -or $null -eq $doc.entries) { return $entries }
+        foreach ($entry in @($doc.entries)) {
+            if ($null -ne $entry -and $entry.key -is [string] -and $entry.agentStamp -is [string] -and
+                $entry.appStamp -is [string] -and $entry.javaStamp -is [string]) {
+                $entries[$entry.key] = $entry
+            }
+        }
+    }
+    catch { }
+    return $entries
+}
+
+function Write-CubismRejectedDiscoveryCache {
+    param(
+        [Parameter(Mandatory = $true)][string]$TurboismHome,
+        [hashtable]$Entries
+    )
+    $cachePath = Join-Path $TurboismHome $script:CubismRejectedCacheRelativePath
+    $parentDir = Split-Path -Parent $cachePath
+    try {
+        if (-not (Test-Path -LiteralPath $parentDir -PathType Container)) {
+            New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
+        }
+        if (-not (Test-CubismNormalDirectory $parentDir)) { return }
+        $list = @($Entries.Values | Select-Object -First $script:CubismMaxRoots | ForEach-Object {
+            [ordered]@{
+                key = [string]$_.key
+                agentStamp = [string]$_.agentStamp
+                appStamp = [string]$_.appStamp
+                javaStamp = [string]$_.javaStamp
+            }
+        })
+        $text = ([ordered]@{ schemaVersion = 1; entries = $list }) | ConvertTo-Json -Depth 4 -Compress
+        $encoding = New-Object System.Text.UTF8Encoding($false)
+        if ($encoding.GetByteCount($text) -gt $script:CubismRejectedCacheMaxBytes) { return }
+        $temporary = "$cachePath.$PID.$([guid]::NewGuid().ToString('N')).tmp"
+        try {
+            [System.IO.File]::WriteAllText($temporary, $text, $encoding)
+            if (Test-Path -LiteralPath $cachePath -PathType Leaf) {
+                Invoke-CubismAtomicFileReplace -Source $temporary -Destination $cachePath
+            }
+            else {
+                [System.IO.File]::Move($temporary, $cachePath)
+            }
+        }
+        finally {
+            if (Test-Path -LiteralPath $temporary -PathType Leaf) {
+                Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    catch { }
+}
+
+function Sync-CubismDiscoveredInstallations {
+    param(
+        [Parameter(Mandatory = $true)][string]$TurboismHome,
+        [Parameter(Mandatory = $true)][string]$StatePath,
+        [object]$State = $null,
+        [long]$OwnerHwnd = 0,
+        [scriptblock]$DiscoveryRootsResolver = $null,
+        [scriptblock]$BatWritableChecker = $null,
+        [scriptblock]$BatIntegrator = $null,
+        [scriptblock]$ShortcutSyncer = $null
+    )
+    # Discovers newly installed supported Cubism roots and syncs active integrations.
+    if ($null -eq $State) { $State = Read-CubismInstallationState -StatePath $StatePath }
+    $result = [pscustomobject]@{
+        State = $State
+        AddedCandidates = @()
+        BatSyncAttempted = $false
+        BatSyncElevated = $false
+        BatSyncExitCode = 0
+        ShortcutSynced = $false
+        SyncError = ""
+    }
+    if ($State.Exists -and -not $State.Valid) { return $result }
+
+    $knownKeys = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    $savedRoots = New-Object System.Collections.Generic.List[string]
+    foreach ($entry in @($State.Installations)) {
+        $key = Get-CubismRootKey $entry.Root
+        if ($null -ne $key -and $knownKeys.Add($key)) { [void]$savedRoots.Add($entry.Root) }
+    }
+
+    $discoveredRoots = if ($null -ne $DiscoveryRootsResolver) {
+        @(& $DiscoveryRootsResolver @($savedRoots))
+    } else {
+        @(Get-CubismDiscoveryRoots -SavedRoots @($savedRoots))
+    }
+
+    $agentPath = Join-Path $TurboismHome "turboism-agent.jar"
+    $agentStamp = ""
+    if (Test-CubismNormalFile $agentPath) {
+        try { $agentStamp = Get-CubismFileStamp $agentPath } catch { $agentStamp = "" }
+    }
+    $rejectedCache = Read-CubismRejectedDiscoveryCache -TurboismHome $TurboismHome
+    $rejectedCacheDirty = $false
+
+    $newSupported = [System.Collections.Generic.List[object]]::new()
+    $seenNewKeys = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($root in $discoveredRoots) {
+        if ([string]::IsNullOrWhiteSpace($root)) { continue }
+        $key = Get-CubismRootKey $root
+        if ($null -eq $key -or $knownKeys.Contains($key) -or -not $seenNewKeys.Add($key)) { continue }
+        $canonicalRoot = ConvertTo-CubismCanonicalRoot $root
+        $appStamp = ""
+        $javaStamp = ""
+        if (-not [string]::IsNullOrWhiteSpace($canonicalRoot) -and -not [string]::IsNullOrWhiteSpace($agentStamp) -and $null -eq $script:CubismArtifactVersionResolver) {
+            $appJar = Join-Path $canonicalRoot "app\lib\Live2D_Cubism.jar"
+            $javaExe = Join-Path $canonicalRoot "app\jre\bin\java.exe"
+            if ((Test-CubismNormalFile $appJar) -and (Test-CubismNormalFile $javaExe)) {
+                try {
+                    $appStamp = Get-CubismFileStamp $appJar
+                    $javaStamp = Get-CubismFileStamp $javaExe
+                    if ($rejectedCache.ContainsKey($key)) {
+                        $cached = $rejectedCache[$key]
+                        if ($cached.agentStamp -ceq $agentStamp -and $cached.appStamp -ceq $appStamp -and $cached.javaStamp -ceq $javaStamp) {
+                            continue
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+        $candidate = New-CubismInstallationCandidate -Root $root -Source "discovery" -TurboismHome $TurboismHome
+        if ($candidate.Selectable -and -not [string]::IsNullOrWhiteSpace($candidate.Version)) {
+            $candidate.Selected = $true
+            [void]$newSupported.Add($candidate)
+            if ($rejectedCache.ContainsKey($key)) {
+                $rejectedCache.Remove($key)
+                $rejectedCacheDirty = $true
+            }
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($agentStamp) -and -not [string]::IsNullOrWhiteSpace($appStamp) -and -not [string]::IsNullOrWhiteSpace($javaStamp) -and $null -eq $script:CubismArtifactVersionResolver) {
+            $rejectedCache[$key] = [pscustomobject]@{
+                key = $key; agentStamp = $agentStamp; appStamp = $appStamp; javaStamp = $javaStamp
+            }
+            $rejectedCacheDirty = $true
+        }
+    }
+
+    if ($rejectedCacheDirty) {
+        Write-CubismRejectedDiscoveryCache -TurboismHome $TurboismHome -Entries $rejectedCache
+    }
+
+    if ($newSupported.Count -eq 0) { return $result }
+
+    $mergedCandidates = [System.Collections.Generic.List[object]]::new()
+    foreach ($entry in @($State.Installations)) {
+        [void]$mergedCandidates.Add([pscustomobject]@{
+            CanonicalRoot = $entry.Root
+            Version = [string]$entry.Version
+            Selected = [bool]$entry.Selected
+        })
+    }
+    foreach ($added in $newSupported) {
+        [void]$mergedCandidates.Add($added)
+    }
+
+    try {
+        Write-CubismInstallationState `
+            -StatePath $StatePath `
+            -Candidates @($mergedCandidates) `
+            -ManagedShortcuts @($State.ManagedShortcuts) `
+            -ManagedShortcutHashes @($State.ManagedShortcutHashes) `
+            -ShortcutTakeovers @($State.ShortcutTakeovers) `
+            -BatIntegrations @($State.BatIntegrations) `
+            -LaunchMode $State.LaunchMode
+    }
+    catch {
+        $result.SyncError = $_.Exception.Message
+        return $result
+    }
+
+    $result.AddedCandidates = @($newSupported)
+    $refreshed = Read-CubismInstallationState -StatePath $StatePath
+    if ($refreshed.Valid) { $result.State = $refreshed }
+
+    $hasShortcutIntegration = ($State.ManagedShortcuts.Count -gt 0 -or $State.ShortcutTakeovers.Count -gt 0)
+    if ($hasShortcutIntegration) {
+        try {
+            if ($null -ne $ShortcutSyncer) {
+                & $ShortcutSyncer $TurboismHome $StatePath $result.State @($newSupported)
+            }
+            else {
+                $evaluated = [System.Collections.Generic.List[object]]::new()
+                foreach ($entry in @($result.State.Installations)) {
+                    $c = New-CubismInstallationCandidate -Root $entry.Root -Source "managed" -TurboismHome $TurboismHome
+                    $c.Selected = [bool]$entry.Selected
+                    [void]$evaluated.Add($c)
+                }
+                [void](Invoke-CubismLaunchConfiguration `
+                    -TurboismHome $TurboismHome `
+                    -StatePath $StatePath `
+                    -Candidates @($evaluated) `
+                    -LaunchMode $result.State.LaunchMode `
+                    -ExistingState $result.State)
+            }
+            $result.ShortcutSynced = $true
+        }
+        catch {
+            $result.SyncError = $_.Exception.Message
+        }
+    }
+
+    $hasBatIntegration = ($State.BatIntegrations.Count -gt 0)
+    if ($hasBatIntegration) {
+        $integratedPaths = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($record in @($State.BatIntegrations)) {
+            if (-not [string]::IsNullOrWhiteSpace($record.Path)) {
+                [void]$integratedPaths.Add([System.IO.Path]::GetFullPath($record.Path))
+            }
+        }
+        $pendingBatPaths = [System.Collections.Generic.List[string]]::new()
+        foreach ($added in $newSupported) {
+            foreach ($batPath in @($added.OfficialBat, $added.D3DBat)) {
+                if (-not [string]::IsNullOrWhiteSpace($batPath) -and -not $integratedPaths.Contains([System.IO.Path]::GetFullPath($batPath))) {
+                    [void]$pendingBatPaths.Add($batPath)
+                }
+            }
+        }
+        if ($pendingBatPaths.Count -gt 0) {
+            $result.BatSyncAttempted = $true
+            $canWriteDirectly = if ($null -ne $BatWritableChecker) {
+                [bool](& $BatWritableChecker @($pendingBatPaths))
+            } else {
+                Test-CubismBatPathsWritable -Paths @($pendingBatPaths)
+            }
+            if ($canWriteDirectly) {
+                try {
+                    $adoptedBackupPaths = [System.Collections.Generic.List[string]]::new()
+                    $batIssues = [System.Collections.Generic.List[object]]::new()
+                    $newBatRecords = @(Invoke-CubismBatIntegration `
+                        -TurboismHome $TurboismHome `
+                        -Candidates @($newSupported) `
+                        -ExistingRecords @($result.State.BatIntegrations) `
+                        -AdoptedBackupPaths $adoptedBackupPaths `
+                        -Issues $batIssues)
+                    $combinedRecords = [System.Collections.Generic.List[object]]::new()
+                    $recordedKeys = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+                    foreach ($rec in @($result.State.BatIntegrations)) {
+                        if ($null -ne $rec -and -not [string]::IsNullOrWhiteSpace($rec.Path) -and $recordedKeys.Add([System.IO.Path]::GetFullPath($rec.Path))) {
+                            [void]$combinedRecords.Add($rec)
+                        }
+                    }
+                    foreach ($rec in $newBatRecords) {
+                        if ($null -ne $rec -and -not [string]::IsNullOrWhiteSpace($rec.Path) -and $recordedKeys.Add([System.IO.Path]::GetFullPath($rec.Path))) {
+                            [void]$combinedRecords.Add($rec)
+                        }
+                    }
+                    $stateEntriesForWrite = @($result.State.Installations | ForEach-Object {
+                        [pscustomobject]@{ CanonicalRoot = $_.Root; Version = [string]$_.Version; Selected = [bool]$_.Selected }
+                    })
+                    Write-CubismInstallationState `
+                        -StatePath $StatePath `
+                        -Candidates $stateEntriesForWrite `
+                        -ManagedShortcuts @($result.State.ManagedShortcuts) `
+                        -ManagedShortcutHashes @($result.State.ManagedShortcutHashes) `
+                        -ShortcutTakeovers @($result.State.ShortcutTakeovers) `
+                        -BatIntegrations @($combinedRecords) `
+                        -LaunchMode $result.State.LaunchMode
+                    $result.BatSyncExitCode = if ($batIssues.Count -gt 0) { 6 } else { 0 }
+                }
+                catch {
+                    $result.BatSyncExitCode = 1
+                    if ([string]::IsNullOrWhiteSpace($result.SyncError)) { $result.SyncError = $_.Exception.Message }
+                }
+            }
+            else {
+                $result.BatSyncElevated = $true
+                try {
+                    if ($null -ne $BatIntegrator) {
+                        $result.BatSyncExitCode = [int](& $BatIntegrator $TurboismHome $OwnerHwnd @($newSupported))
+                    }
+                    else {
+                        $configuratorPath = Join-Path $TurboismHome $script:CubismConfiguratorScriptName
+                        if (-not (Test-CubismNormalFile $configuratorPath)) {
+                            $configuratorPath = Join-Path $script:CubismScriptRoot $script:CubismConfiguratorScriptName
+                        }
+                        if (Test-CubismNormalFile $configuratorPath) {
+                            $powershell = Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe"
+                            if (-not (Test-Path -LiteralPath $powershell -PathType Leaf)) { $powershell = (Get-Process -Id $PID).Path }
+                            $quotedScript = '"' + $configuratorPath.Replace('"', '\"') + '"'
+                            $quotedHome = '"' + $TurboismHome.Replace('"', '\"') + '"'
+                            $arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File $quotedScript -Home $quotedHome -IntegrateBat"
+                            if ($OwnerHwnd -ne 0) { $arguments += " -OwnerHwnd $OwnerHwnd" }
+                            $process = Start-Process -FilePath $powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru
+                            try {
+                                if ($process.WaitForExit($script:CubismBatSyncTimeoutMilliseconds)) {
+                                    $result.BatSyncExitCode = [int]$process.ExitCode
+                                }
+                                else {
+                                    $result.BatSyncExitCode = 7
+                                }
+                            }
+                            finally { $process.Dispose() }
+                        }
+                    }
+                }
+                catch {
+                    $result.BatSyncExitCode = 1
+                    if ([string]::IsNullOrWhiteSpace($result.SyncError)) { $result.SyncError = $_.Exception.Message }
+                }
+            }
+        }
+    }
+
+    $finalState = Read-CubismInstallationState -StatePath $StatePath
+    if ($finalState.Valid) { $result.State = $finalState }
+    return $result
 }

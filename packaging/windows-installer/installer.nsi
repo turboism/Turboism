@@ -1380,7 +1380,7 @@ Section "-StartMenuAndRegistry" SecStartMenuReg
     CreateDirectory "$SMPROGRAMS\Turboism"
     CreateShortCut "$SMPROGRAMS\Turboism\$(StartMenuConfigName).lnk" "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\configure_turboism.ps1$\"" "$INSTDIR\turboism.ico" 0
     CreateShortCut "$SMPROGRAMS\Turboism\$(StartMenuUninstallName).lnk" "$INSTDIR\uninstall.exe" "" "$INSTDIR\turboism.ico" 0
-    CreateShortCut "$SMPROGRAMS\Turboism\$(StartMenuLaunchName).lnk" "$INSTDIR\launch-cubism-turboism.bat" "" "$INSTDIR\turboism.ico" 0 SW_SHOWNORMAL "" "$INSTDIR"
+    CreateShortCut "$SMPROGRAMS\Turboism\$(StartMenuLaunchName).lnk" "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" "-WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\launch-cubism-turboism.ps1$\" -Gui" "$INSTDIR\turboism.ico" 0 SW_SHOWMINIMIZED "" "$INSTDIR"
   ${Else}
     Delete "$SMPROGRAMS\Turboism\$(StartMenuConfigName).lnk"
     Delete "$SMPROGRAMS\Turboism\$(StartMenuUninstallName).lnk"
@@ -1389,7 +1389,7 @@ Section "-StartMenuAndRegistry" SecStartMenuReg
   ${EndIf}
   Delete "$DESKTOP\Turboism_Launch_Cubism.lnk"
   ${If} $createDesktopShortcut == 1
-    CreateShortCut "$DESKTOP\Turboism_Launch_Cubism.lnk" "$INSTDIR\launch-cubism-turboism.bat" "" "$INSTDIR\turboism.ico" 0 SW_SHOWNORMAL "" "$INSTDIR"
+    CreateShortCut "$DESKTOP\Turboism_Launch_Cubism.lnk" "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" "-WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\launch-cubism-turboism.ps1$\" -Gui" "$INSTDIR\turboism.ico" 0 SW_SHOWMINIMIZED "" "$INSTDIR"
   ${EndIf}
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Turboism" "DisplayName" "Turboism"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Turboism" "DisplayVersion" "${VER}"
@@ -1442,6 +1442,7 @@ Section "Uninstall"
   Delete "$INSTDIR\turboism-agent.jar"
   Delete "$INSTDIR\launch-cubism-turboism.bat"
   Delete "$INSTDIR\launch-cubism-turboism.ps1"
+  Delete "$INSTDIR\launcher-preferences.json"
   Delete "$INSTDIR\cubism-launch-common.ps1"
   Delete "$INSTDIR\configure_turboism.ps1"
   Delete "$INSTDIR\bootstrap-receipt.ps1"
