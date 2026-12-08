@@ -126,6 +126,23 @@ class WarpDeformEditAccelerationTest {
             }
         }
 
+        // Model-scale [-1, 1] cell where cross-products |k1|, |k2| are below 1e-5 must not collapse to degenerate
+        // edges.
+        final double sx0 = 0.0, sy0 = 0.0, sx1 = 0.02, sy1 = 0.0002;
+        final double sx2 = 0.0001, sy2 = 0.02, sx3 = 0.0204, sy3 = 0.0203;
+        final double tu = 0.45, tv = 0.6;
+        final double spx = (1 - tu) * (1 - tv) * sx0 + tu * (1 - tv) * sx1 + (1 - tu) * tv * sx2 + tu * tv * sx3;
+        final double spy = (1 - tu) * (1 - tv) * sy0 + tu * (1 - tv) * sy1 + (1 - tu) * tv * sy2 + tu * tv * sy3;
+        assertTrue(WarpDeformMath.solveBilinearQuad(sx0, sy0, sx1, sy1, sx2, sy2, sx3, sy3, spx, spy, uv));
+        assertEquals((float) tu, uv[0], 1e-4f);
+        assertEquals((float) tv, uv[1], 1e-4f);
+
+        // Near-edge point within Cubism's 1e-6f cell AABB tolerance must not be rejected before inversion.
+        final float[] edgeGrid = {0.0f, 0.0f, 0.02f, 0.0f, 0.0f, 0.02f, 0.02f, 0.02f};
+        assertNotNull(WarpDeformMath.get01ExQuad(edgeGrid, 1, 1, -1.0e-8f, 0.01f, 0.0f, 0.0f, false, uv));
+        assertEquals(0.0f, uv[0], 1e-4f);
+        assertEquals(0.5f, uv[1], 1e-4f);
+
         // Flat Bezier patch corners evaluate linearly across [10..110, 20..120].
         final float ax = 10, ay = 20, bx = 110, by = 120;
         final float dx = (bx - ax) / 3f, dy = (by - ay) / 3f;
@@ -2879,6 +2896,29 @@ class WarpDeformEditAccelerationTest {
         final float[] origLocal = invokeCanvasToLocal(origLoader, 2, 2, true, quadPts, canvasIn, 3);
         final float[] rewLocal = invokeCanvasToLocal(rewLoader, 2, 2, true, quadPts, canvasIn, 3);
         assertArrayEquals(origLocal, rewLocal, 1e-4f);
+
+        // Model-scale 0.02-wide deformed grid matching Live2D [-1, 1] canvas space (|k1|, |k2| < 1e-5).
+        final float[] smallGrid = {
+            0.0f, 0.0f, 0.0201f, 0.0002f, 0.0400f, -0.0001f, -0.0002f, 0.0201f, 0.0204f, 0.0203f, 0.0402f, 0.0200f,
+            0.0001f, 0.0400f, 0.0199f, 0.0402f, 0.0405f, 0.0403f
+        };
+        final float[][] smallQueries = {{0.009f, 0.012f}, {0.031f, 0.028f}, {0.0204f, 0.0203f}};
+        for (final float[] pt : smallQueries) {
+            final float[] oSmall = invokeGet01ExQuad(origLoader, 2, 2, smallGrid, pt[0], pt[1], null);
+            final float[] rSmall = invokeGet01ExQuad(rewLoader, 2, 2, smallGrid, pt[0], pt[1], null);
+            assertNotNull(oSmall);
+            assertNotNull(rSmall);
+            assertArrayEquals(oSmall, rSmall, 1e-4f);
+            assertArrayEquals(
+                    invokeInverseQuad(origLoader, 2, 2, smallGrid, pt[0], pt[1]),
+                    invokeInverseQuad(rewLoader, 2, 2, smallGrid, pt[0], pt[1]),
+                    1e-4f);
+        }
+        final float[] smallCanvasIn = {0.009f, 0.012f, 0.031f, 0.028f, 0.0204f, 0.0203f};
+        assertArrayEquals(
+                invokeCanvasToLocal(origLoader, 2, 2, true, smallGrid, smallCanvasIn, 3),
+                invokeCanvasToLocal(rewLoader, 2, 2, true, smallGrid, smallCanvasIn, 3),
+                1e-4f);
     }
 
     private static void verifyBezierPointsParity(final ClassLoader origLoader, final ClassLoader rewLoader)
