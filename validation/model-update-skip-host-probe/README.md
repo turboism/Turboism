@@ -769,8 +769,8 @@ Both features transform `shader/A.a(GL,String,Z)I`: the elision removes the
 `invokeinterface GL.glGetError()I` call, while the uniform ERROR role wraps
 that call to observe its result. Retransformation replays the registered
 transformer chain on the *original* class bytes in registration order, so the
-manifest pins `GlGetErrorElisionHookContributor` before
-`UniformLocationCacheHookContributor` (a `HookManifestTest`-pinned order):
+manifest pins the `@verified-gl-error-elision` entry before the
+`@verified-uniform-location` entry (a `HookManifestTest`-pinned order):
 
 - **Elision runs upstream.** Its transform always sees official bytes and its
   restore baseline is the official SHA-256.
