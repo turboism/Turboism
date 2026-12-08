@@ -25,6 +25,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.6] - 2026-12-08
+
+### Added
+
+- ACP allows changing model, thinking level, and permissions while an agent turn is in progress.
+
+### Changed
+
+- MCP auto-mesh now uses native ArtMesh topology write, supports single-sided parameter axes and partial keyform writes, adds 503 grace waiting, and raises its SDK API floor to `[0.70.6,)`.
+
+### Fixed
+
+- Self-update startup preparation now reaps expired dead `LAUNCHING` leases after proving no live Cubism JVM uses the installation, and the Windows launcher displays an interactive error dialog when launch fails.
+- Warp deformer bilinear quad inversion now matches Cubism's exact-zero and `1e-6f` tolerances.
+
 ## [0.70.5] - 2026-12-07
 
 ### Added

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "version": "0.70.6",
+  "locales": {
+    "en": "### Added\n\n- ACP allows changing model, thinking level, and permissions while an agent turn is in progress.\n\n### Changed\n\n- MCP auto-mesh now uses native ArtMesh topology write, supports single-sided parameter axes and partial keyform writes, adds 503 grace waiting, and raises its SDK API floor to `[0.70.6,)`.\n\n### Fixed\n\n- Self-update startup preparation now reaps expired dead `LAUNCHING` leases after proving no live Cubism JVM uses the installation, and the Windows launcher displays an interactive error dialog when launch fails.\n- Warp deformer bilinear quad inversion now matches Cubism's exact-zero and `1e-6f` tolerances.",
+    "zh": "### 新增\n\n- ACP 支持在 Agent 运行过程中动态切换模型、思考等级与权限模式。\n\n### 变更\n\n- MCP 自动网格改用原生 ArtMesh 拓扑写入，修复拓扑同步，支持单侧参数轴与部分关键帧写入、503 缓冲等待，并将 SDK API 下限提升至 `[0.70.6,)`。\n\n### 修复\n\n- 自更新启动准备在确认无存活 Cubism JVM 占用安装目录后会自动回收超过保护窗口的残留 `LAUNCHING` 租约，且 Windows 启动器在启动失败时会弹出错误提示框。\n- 修复弯曲变形器双线性四边形求逆容差，与 Cubism 原生精确零值及 `1e-6f` 容差保持一致。",
+    "ja": "### 追加\n\n- ACP でエージェント実行中でもモデル、思考レベル、権限設定を変更できるようになりました。\n\n### 変更\n\n- MCP のオートメッシュでネイティブ ArtMesh トポロジ書き込みを使用するようにし、トポロジ同期修正、片側パラメータ軸・部分キーフォーム書き込み、503 猶予待機を追加し、SDK API 下限を `[0.70.6,)` に引き上げました。\n\n### 修正\n\n- 自己更新の起動準備で、稼働中の Cubism JVM がないことを確認した後に保護期間を超過した残留 `LAUNCHING` リースを自動回収するようになり、Windows ランチャーの起動失敗時にエラーダイアログを表示します。\n- ワープデフォーマの双線形四角形逆変換の許容誤差を Cubism の厳密ゼロおよび `1e-6f` に合わせました。",
+    "ko": "### 추가\n\n- ACP에서 에이전트 작업 중에도 모델, 사고 수준 및 권한 설정을 변경할 수 있습니다.\n\n### 변경\n\n- MCP 자동 메시가 네이티브 ArtMesh 토폴로지 쓰기를 사용하도록 변경하고 토폴로지 동기화 수정, 단측 파라미터 축 및 부분 키폼 쓰기, 503 유예 대기를 추가했으며 SDK API 하한을 `[0.70.6,)`로 상향했습니다.\n\n### 수정\n\n- 자가 업데이트 시작 준비 시 실행 중인 Cubism JVM이 없음을 확인한 후 보호 기간이 지난 잔류 `LAUNCHING` 임대를 자동 회수하며, Windows 런처 시작 실패 시 오류 대화 상자를 표시합니다.\n- 워프 디포머 쌍선형 사각형 역변환 허용 오차를 Cubism의 정확한 0 및 `1e-6f` 기준으로 맞췄습니다."
+  }
+}
