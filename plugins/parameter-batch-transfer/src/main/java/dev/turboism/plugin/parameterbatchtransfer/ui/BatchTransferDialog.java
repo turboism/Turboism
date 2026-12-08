@@ -9,6 +9,7 @@ import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Frame;
 import java.awt.GridBagConstraints;
@@ -29,6 +30,7 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSeparator;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
@@ -43,14 +45,16 @@ import javax.swing.SwingUtilities;
  */
 public final class BatchTransferDialog extends JDialog {
 
-    private static final int DIALOG_WIDTH = 720;
+    private static final int DIALOG_WIDTH = 760;
     private static final int SCROLL_MAX_HEIGHT = 420;
     private static final int SCROLL_MIN_HEIGHT = 180;
     private static final int ROW_HEIGHT = 32;
-    private static final int HEADER_VERTICAL_GAP = 4;
+    private static final int HEADER_VERTICAL_GAP = 6;
+    private static final int COLUMN_HORIZONTAL_GAP = 8;
+    private static final int LEGEND_HORIZONTAL_GAP = 4;
+    private static final int INVERT_COLUMN_WIDTH = 96;
     private static final double SOURCE_COLUMN_WEIGHT = 0.46;
-    private static final double TARGET_COLUMN_WEIGHT = 0.40;
-    private static final double INVERT_COLUMN_WEIGHT = 0.14;
+    private static final double TARGET_COLUMN_WEIGHT = 0.54;
     private static final String KEY_AUTO_REPLACE_SIMILAR = "dialog.autoReplaceSimilar";
     private static final String KEY_SIMILAR_CHANGE_TITLE = "dialog.similarChange.title";
     private static final String KEY_SIMILAR_CHANGE_HEADER = "dialog.similarChange.header";
@@ -100,42 +104,57 @@ public final class BatchTransferDialog extends JDialog {
     }
 
     private JPanel buildHeader() {
-        final JPanel header = new JPanel(new GridBagLayout());
-        final GridBagConstraints constraints = new GridBagConstraints();
-        constraints.gridy = 0;
-        constraints.fill = GridBagConstraints.HORIZONTAL;
-        constraints.insets = new Insets(0, 2, 4, 6);
-        constraints.weightx = SOURCE_COLUMN_WEIGHT;
-        constraints.gridx = 0;
-        header.add(centeredLabel(localization.text("dialog.sourceColumn")), constraints);
-        constraints.weightx = TARGET_COLUMN_WEIGHT;
-        constraints.gridx = 1;
-        header.add(centeredLabel(localization.text("dialog.targetColumn")), constraints);
-        constraints.weightx = INVERT_COLUMN_WEIGHT;
-        constraints.gridx = 2;
-        final JCheckBox invertAll = new JCheckBox(localization.text("dialog.invertAll"));
-        invertAll.setOpaque(false);
-        invertAll.setToolTipText(localization.text("dialog.invertColumn"));
-        invertAll.setHorizontalAlignment(SwingConstants.CENTER);
-        invertAll.addActionListener(event -> {
-            final boolean selected = invertAll.isSelected();
-            invertChecks.forEach(check -> check.setSelected(selected));
-        });
-        header.add(invertAll, constraints);
-
-        final JPanel legend = new JPanel();
+        final JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEFT, LEGEND_HORIZONTAL_GAP, 0));
+        legend.setOpaque(false);
         legend.add(markerLabel("M", Font.BOLD));
         legend.add(new JLabel(localization.text("dialog.legend.morph")));
         legend.add(markerLabel("C", Font.BOLD));
         legend.add(new JLabel(localization.text("dialog.legend.combined")));
 
-        final JPanel optionsBar = new JPanel(new BorderLayout());
+        final JPanel optionsBar = new JPanel(new BorderLayout(COLUMN_HORIZONTAL_GAP, 0));
         optionsBar.add(legend, BorderLayout.WEST);
         optionsBar.add(autoReplaceSimilar, BorderLayout.EAST);
 
+        final JPanel header = new JPanel(new GridBagLayout());
+        final GridBagConstraints constraints = new GridBagConstraints();
+        constraints.gridy = 0;
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+        constraints.insets = new Insets(2, 0, 2, COLUMN_HORIZONTAL_GAP);
+
+        final JLabel sourceLabel = centeredLabel(localization.text("dialog.sourceColumn"));
+        sourceLabel.setPreferredSize(new Dimension(0, sourceLabel.getPreferredSize().height));
+        constraints.gridx = 0;
+        constraints.weightx = SOURCE_COLUMN_WEIGHT;
+        header.add(sourceLabel, constraints);
+
+        final JLabel targetLabel = centeredLabel(localization.text("dialog.targetColumn"));
+        targetLabel.setPreferredSize(new Dimension(0, targetLabel.getPreferredSize().height));
+        constraints.gridx = 1;
+        constraints.weightx = TARGET_COLUMN_WEIGHT;
+        header.add(targetLabel, constraints);
+
+        final JCheckBox invertAll = new JCheckBox(localization.text("dialog.invertAll"));
+        invertAll.setOpaque(false);
+        invertAll.setToolTipText(localization.text("dialog.invertColumn"));
+        invertAll.setHorizontalAlignment(SwingConstants.CENTER);
+        final Dimension invertColumnSize = new Dimension(INVERT_COLUMN_WIDTH, invertAll.getPreferredSize().height);
+        invertAll.setPreferredSize(invertColumnSize);
+        invertAll.setMinimumSize(invertColumnSize);
+        invertAll.addActionListener(event -> {
+            final boolean selected = invertAll.isSelected();
+            invertChecks.forEach(check -> check.setSelected(selected));
+        });
+        constraints.gridx = 2;
+        constraints.weightx = 0.0;
+        constraints.fill = GridBagConstraints.NONE;
+        constraints.anchor = GridBagConstraints.CENTER;
+        constraints.insets = new Insets(2, 0, 2, 0);
+        header.add(invertAll, constraints);
+
         final JPanel north = new JPanel(new BorderLayout(0, HEADER_VERTICAL_GAP));
-        north.add(header, BorderLayout.NORTH);
-        north.add(optionsBar, BorderLayout.SOUTH);
+        north.add(optionsBar, BorderLayout.NORTH);
+        north.add(new JSeparator(), BorderLayout.CENTER);
+        north.add(header, BorderLayout.SOUTH);
         return north;
     }
 
@@ -159,16 +178,24 @@ public final class BatchTransferDialog extends JDialog {
         for (final BoundParameterSnapshot source : session.bound()) {
             final int rowIndex = targetCombos.size();
             final JComboBox<BoundParameterSnapshot> combo = targetCombo(source);
+            combo.setPreferredSize(new Dimension(0, combo.getPreferredSize().height));
             targetCombos.add(combo);
             combo.addActionListener(event -> onTargetChanged(rowIndex));
             final JCheckBox invert = new JCheckBox();
             invert.setHorizontalAlignment(SwingConstants.CENTER);
+            final Dimension invertColumnSize = new Dimension(INVERT_COLUMN_WIDTH, invert.getPreferredSize().height);
+            invert.setPreferredSize(invertColumnSize);
+            invert.setMinimumSize(invertColumnSize);
             invertChecks.add(invert);
-            components.add(new RowComponents(sourceView(source), combo, invert));
+            final JComponent sourceComponent = sourceView(source);
+            sourceComponent.setPreferredSize(new Dimension(0, sourceComponent.getPreferredSize().height));
+            components.add(new RowComponents(sourceComponent, combo, invert));
         }
         final JPanel rows = layoutRows(components);
         refreshTargetCombos();
-        final JScrollPane scroll = new JScrollPane(rows);
+        final JPanel rowsContainer = new JPanel(new BorderLayout());
+        rowsContainer.add(rows, BorderLayout.NORTH);
+        final JScrollPane scroll = new JScrollPane(rowsContainer);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setPreferredSize(new Dimension(
                 DIALOG_WIDTH,
@@ -182,18 +209,24 @@ public final class BatchTransferDialog extends JDialog {
         final JPanel rows = new JPanel(new GridBagLayout());
         final GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridy = 0;
-        constraints.fill = GridBagConstraints.HORIZONTAL;
-        constraints.insets = new Insets(2, 0, 2, 0);
-        constraints.weightx = 1.0;
         for (final RowComponents row : components) {
             constraints.gridx = 0;
-            constraints.weightx = 0.46;
+            constraints.weightx = SOURCE_COLUMN_WEIGHT;
+            constraints.fill = GridBagConstraints.HORIZONTAL;
+            constraints.anchor = GridBagConstraints.WEST;
+            constraints.insets = new Insets(2, 0, 2, COLUMN_HORIZONTAL_GAP);
             rows.add(row.source(), constraints);
             constraints.gridx = 1;
-            constraints.weightx = 0.40;
+            constraints.weightx = TARGET_COLUMN_WEIGHT;
+            constraints.fill = GridBagConstraints.HORIZONTAL;
+            constraints.anchor = GridBagConstraints.WEST;
+            constraints.insets = new Insets(2, 0, 2, COLUMN_HORIZONTAL_GAP);
             rows.add(row.target(), constraints);
             constraints.gridx = 2;
-            constraints.weightx = 0.14;
+            constraints.weightx = 0.0;
+            constraints.fill = GridBagConstraints.NONE;
+            constraints.anchor = GridBagConstraints.CENTER;
+            constraints.insets = new Insets(2, 0, 2, 0);
             rows.add(row.invert(), constraints);
             constraints.gridy++;
         }

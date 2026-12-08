@@ -545,6 +545,29 @@ class ParameterBatchTransferServiceTest {
         assertTrue(resetToSelf.isEmpty());
     }
 
+    @Test
+    void similarChangesDoesNotCrossWireDuplicateNameParametersWithMismatchedIndices() {
+        final ParameterBatchTransferService.Session session = new ParameterBatchTransferService.Session(
+                List.of(
+                        bound("ParamBodyAnglePhyX", "Body Physics X", "M"),
+                        bound("ParamBodyAnglePhyX2", "Body Physics X", "M")),
+                List.of(
+                        candidate("ParamBodyAnglePhyX", "Body Physics X", true, false),
+                        candidate("ParamBodyAnglePhyX2", "Body Physics X", true, false),
+                        candidate("ParamBodyAnglePhyY", "Body Physics Y", true, false),
+                        candidate("ParamBodyAnglePhyY2", "Body Physics Y", true, false)));
+
+        final List<ParameterBatchTransferService.SimilarChange> aligned = service.findSimilarChanges(
+                session, List.of(new ParameterId("ParamBodyAnglePhyY"), new ParameterId("ParamBodyAnglePhyX2")), 0);
+        assertEquals(1, aligned.size());
+        assertEquals(
+                new ParameterId("ParamBodyAnglePhyY2"), aligned.get(0).target().parameterId());
+
+        final List<ParameterBatchTransferService.SimilarChange> crossed = service.findSimilarChanges(
+                session, List.of(new ParameterId("ParamBodyAnglePhyY2"), new ParameterId("ParamBodyAnglePhyX2")), 0);
+        assertTrue(crossed.isEmpty());
+    }
+
     private static final class FakeModel extends dev.turboism.test.fake.FakeModel {
         final FakeDrawable drawable = new FakeDrawable("mesh-1");
         final FakeBatch batch = new FakeBatch();

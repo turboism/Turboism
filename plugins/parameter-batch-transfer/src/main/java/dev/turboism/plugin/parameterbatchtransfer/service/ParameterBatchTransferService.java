@@ -169,7 +169,14 @@ public final class ParameterBatchTransferService {
             final StringDiff nameDiff,
             final StringDiff idDiff,
             final Set<ParameterId> reserved) {
-        final List<BoundParameterSnapshot> available = targetCandidates(session, source).stream()
+        final Set<ParameterId> boundElsewhere = session.bound().stream()
+                .map(BoundParameterSnapshot::parameterId)
+                .filter(id -> !id.equals(source.parameterId()))
+                .collect(Collectors.toSet());
+        // Preserve model parameter order instead of alphabetical label order for deterministic pairing.
+        final List<BoundParameterSnapshot> available = session.candidates().stream()
+                .filter(candidate -> source.morph() == candidate.morph())
+                .filter(candidate -> !boundElsewhere.contains(candidate.parameterId()))
                 .filter(candidate -> !candidate.parameterId().equals(source.parameterId()))
                 .filter(candidate -> !reserved.contains(candidate.parameterId()))
                 .toList();
@@ -192,13 +199,6 @@ public final class ParameterBatchTransferService {
                 }
             }
         }
-        if (expectedName != null) {
-            for (final BoundParameterSnapshot candidate : available) {
-                if (expectedName.equals(candidate.name())) {
-                    return candidate;
-                }
-            }
-        }
         if (expectedId != null) {
             for (final BoundParameterSnapshot candidate : available) {
                 if (expectedId.equals(candidate.parameterId().value())) {
@@ -206,7 +206,37 @@ public final class ParameterBatchTransferService {
                 }
             }
         }
+        if (expectedName != null) {
+            final long totalSameName = session.candidates().stream()
+                    .filter(candidate -> source.morph() == candidate.morph())
+                    .filter(candidate -> expectedName.equals(candidate.name()))
+                    .count();
+            if (totalSameName > 1
+                    && hasMismatchedTrailingIndex(source.parameterId().value(), expectedId)) {
+                return null;
+            }
+            for (final BoundParameterSnapshot candidate : available) {
+                if (expectedName.equals(candidate.name())) {
+                    return candidate;
+                }
+            }
+        }
         return null;
+    }
+
+    private static boolean hasMismatchedTrailingIndex(final String sourceId, final String expectedId) {
+        if (expectedId == null) {
+            return false;
+        }
+        return !trailingDigits(sourceId).equals(trailingDigits(expectedId));
+    }
+
+    private static String trailingDigits(final String value) {
+        int index = value.length();
+        while (index > 0 && Character.isDigit(value.charAt(index - 1))) {
+            index--;
+        }
+        return value.substring(index);
     }
 
     /** Minimal common-prefix/suffix replacement rule inferred from one source/target string pair. */
@@ -268,11 +298,8 @@ public final class ParameterBatchTransferService {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(rows, "rows");
-        final List<BatchTransferRow> activeRows = rows.stream()
-                .filter(row -> row.invert() || !row.snapshot().parameterId().equals(row.target()))
-                .toList();
-        final Set<ParameterId> destinations = new java.util.HashSet<>();
-        if (activeRows.stream().map(BatchTransferRow::target).anyMatch(id -> !destinations.add(id))) {
+        final List<BatchTransferRow> activeRows = activeRows(rows);
+        if (!hasUniqueDestinations(activeRows)) {
             final IllegalStateException failure =
                     new IllegalStateException("Non-no-op destination parameters must be unique.");
             activeRows.forEach(row -> logApplyFailed(row, failure));
@@ -282,54 +309,85 @@ public final class ParameterBatchTransferService {
         int applied = 0;
         int failed = 0;
         for (final BatchTransferRow row : activeRows) {
-            try {
-                if (row.snapshot().family() == ParameterBindingFamily.BLEND_SHAPE) {
-                    morphTransfer(model, owner, row);
-                } else {
-                    transferKeyform(model, owner, row);
-                }
+            if (applyRow(model, owner, row)) {
                 applied++;
-            } catch (RuntimeException failure) {
-                logApplyFailed(row, failure);
+            } else {
                 failed++;
             }
         }
         return BatchTransferOutcome.of(applied, failed);
     }
 
+    /** Returns only rows that change target parameter or request inversion. */
+    public List<BatchTransferRow> activeRows(final List<BatchTransferRow> rows) {
+        Objects.requireNonNull(rows, "rows");
+        return rows.stream()
+                .filter(row -> row.invert() || !row.snapshot().parameterId().equals(row.target()))
+                .toList();
+    }
+
+    /** Returns true when every active row targets a distinct destination parameter. */
+    public boolean hasUniqueDestinations(final List<BatchTransferRow> activeRows) {
+        Objects.requireNonNull(activeRows, "activeRows");
+        final Set<ParameterId> destinations = new java.util.HashSet<>();
+        return activeRows.stream().map(BatchTransferRow::target).allMatch(destinations::add);
+    }
+
+    /** Applies one active row and logs failures without throwing. */
+    public boolean applyRow(final CubismModel model, final ParameterBindingTarget owner, final BatchTransferRow row) {
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(row, "row");
+        try {
+            if (row.snapshot().family() == ParameterBindingFamily.BLEND_SHAPE) {
+                morphTransfer(model, owner, row);
+            } else {
+                transferKeyform(model, owner, row);
+            }
+            return true;
+        } catch (RuntimeException failure) {
+            logApplyFailed(row, failure);
+            return false;
+        }
+    }
+
+    /** Logs a fail-closed duplicate-destination rejection for every active row. */
+    public void logDuplicateDestinations(final List<BatchTransferRow> activeRows) {
+        final IllegalStateException failure =
+                new IllegalStateException("Non-no-op destination parameters must be unique.");
+        activeRows.forEach(row -> logApplyFailed(row, failure));
+    }
+
     /**
      * Transfers one KEYFORM_GRID row through the runtime's atomic clamped operation.
-     * The source values are read only for the {@code PBT_APPLY} diagnostic; all mutation,
-     * inversion, clamping, duplicate rejection, and undo handling remain in the runtime.
+     * Diagnostic logging reuses the cached binding points to avoid rescanning the model.
      */
     private void transferKeyform(
             final CubismModel model, final ParameterBindingTarget owner, final BatchTransferRow row) {
         final ParameterId from = row.snapshot().parameterId();
         final ParameterId to = row.target();
         final Parameter targetParameter = model.parameters().find(to);
-        final float minimum = targetParameter.getMinimumValue();
-        final float maximum = targetParameter.getMaximumValue();
-        final List<ParameterBinding> bindings = model.parameters().find(from).getParameterBindings().stream()
-                .filter(binding -> binding.target().equals(owner))
-                .filter(binding -> binding.family() == ParameterBindingFamily.KEYFORM_GRID)
-                .toList();
-        final List<ParameterBindingPoint> points =
-                bindings.isEmpty() ? List.of() : bindings.get(0).points();
-        final ArrayList<Float> before = new ArrayList<>(points.size());
-        final ArrayList<Float> after = new ArrayList<>(points.size());
-        final ArrayList<Float> clampedFrom = new ArrayList<>();
-        for (ParameterBindingPoint point : points) {
-            // + 0.0F normalizes -0.0F back to +0.0F (negating 0 stays 0).
-            final boolean selfInversion = from.equals(to);
-            final float requested = selfInversion
-                    ? minimum + maximum - point.value() + 0.0F
-                    : row.invert() ? -point.value() + 0.0F : point.value();
-            final float mapped = selfInversion ? requested : clamp(requested, minimum, maximum);
-            before.add(point.value());
-            after.add(mapped);
-            if (Float.compare(mapped, requested) != 0) clampedFrom.add(requested);
+        if (logger != null) {
+            final float minimum = targetParameter.getMinimumValue();
+            final float maximum = targetParameter.getMaximumValue();
+            final ParameterBinding cachedBinding = row.snapshot().binding();
+            final List<ParameterBindingPoint> points = cachedBinding != null ? cachedBinding.points() : List.of();
+            final ArrayList<Float> before = new ArrayList<>(points.size());
+            final ArrayList<Float> after = new ArrayList<>(points.size());
+            final ArrayList<Float> clampedFrom = new ArrayList<>();
+            for (ParameterBindingPoint point : points) {
+                // + 0.0F normalizes -0.0F back to +0.0F (negating 0 stays 0).
+                final boolean selfInversion = from.equals(to);
+                final float requested = selfInversion
+                        ? minimum + maximum - point.value() + 0.0F
+                        : row.invert() ? -point.value() + 0.0F : point.value();
+                final float mapped = selfInversion ? requested : clamp(requested, minimum, maximum);
+                before.add(point.value());
+                after.add(mapped);
+                if (Float.compare(mapped, requested) != 0) clampedFrom.add(requested);
+            }
+            logApply(row, minimum, maximum, before, after, clampedFrom);
         }
-        logApply(row, minimum, maximum, before, after, clampedFrom);
         model.parameterBindingBatch()
                 .transferClamped(new ParameterBindingTransferPlan(from, to, List.of(owner), row.invert()));
     }

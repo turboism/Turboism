@@ -410,7 +410,6 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
                 .admit((edit, transactionLabel) -> {
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
                                 refresh(app, targets);
                                 if (traceMorphTransfer) {
                                     traceMorphTransferSnapshot(morphOrdersUnchecked(targets));

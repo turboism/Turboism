@@ -10,6 +10,10 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -43,6 +47,7 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
     public static final String CONTEXT_MENU_PART_ID = "parameter.batchTransfer.part";
 
     public static final String CONTEXT_MENU_WORKSPACE_ID = "parameter.batchTransfer.workspace";
+    private static final String TRANSACTION_LABEL = "Batch Transfer Parameters";
 
     static final Set<ContextMenuRegistry.ObjectKind> OBJECT_KINDS = Set.of(
             ContextMenuRegistry.ObjectKind.ART_MESH,
@@ -182,23 +187,71 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
             if (rows == null) {
                 return; // cancelled
             }
-            final BatchTransferOutcome outcome = service.apply(prepared.model, prepared.owner, rows);
-            switch (outcome.status()) {
-                case APPLIED ->
-                    notify(
-                            "parameter.batchTransfer.status.applied",
-                            "INFO",
-                            localization.format("status.applied", outcome.applied()));
-                case PARTIAL ->
-                    notify(
-                            "parameter.batchTransfer.status.partial",
-                            "WARNING",
-                            localization.format("status.partial", outcome.applied(), outcome.failed()));
-                case NO_CHANGES ->
-                    notify("parameter.batchTransfer.status.noChanges", "INFO", localization.text("status.noChanges"));
-                default -> {}
-            }
+            // Yield one EDT turn so the disposed modal dialog repaints off-screen before the write runs.
+            dispatchToUiThread(() -> applyInSingleTransaction(prepared, rows));
         });
+    }
+
+    /**
+     * Executes all active rows inside one ambient authoring transaction so Cubism coalesces
+     * model-instance rebuilds, palette/canvas refreshes, and Undo into a single commit.
+     */
+    private void applyInSingleTransaction(final Prepared prepared, final List<BatchTransferRow> rows) {
+        final List<BatchTransferRow> activeRows = service.activeRows(rows);
+        if (activeRows.isEmpty()) {
+            notifyOutcome(BatchTransferOutcome.of(0, 0));
+            return;
+        }
+        if (!service.hasUniqueDestinations(activeRows)) {
+            service.logDuplicateDestinations(activeRows);
+            notifyOutcome(BatchTransferOutcome.of(0, activeRows.size()));
+            return;
+        }
+        final AuthoringTransactionService transactions = authoringTransactionsOrNull();
+        if (transactions == null) {
+            notifyOutcome(service.apply(prepared.model, prepared.owner, rows));
+            return;
+        }
+        final AuthoringTransactionResult<BatchTransferOutcome> txResult = transactions.execute(
+                AuthoringTransactionOptions.of(TRANSACTION_LABEL),
+                () -> service.apply(prepared.model, prepared.owner, rows));
+        if (txResult.outcome() == AuthoringTransactionOutcome.UNAVAILABLE) {
+            notifyOutcome(service.apply(prepared.model, prepared.owner, rows));
+            return;
+        }
+        if (txResult.successful() && txResult.value().isPresent()) {
+            notifyOutcome(txResult.value().orElseThrow());
+            return;
+        }
+        logger.warn("PBT_TX_FAILED outcome=" + txResult.outcome()
+                + txResult.diagnosticId().map(id -> " diagnostic=" + id).orElse(""));
+        notifyOutcome(BatchTransferOutcome.of(0, activeRows.size()));
+    }
+
+    private AuthoringTransactionService authoringTransactionsOrNull() {
+        try {
+            return context.cubism().authoringTransactions();
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private void notifyOutcome(final BatchTransferOutcome outcome) {
+        switch (outcome.status()) {
+            case APPLIED ->
+                notify(
+                        "parameter.batchTransfer.status.applied",
+                        "INFO",
+                        localization.format("status.applied", outcome.applied()));
+            case PARTIAL ->
+                notify(
+                        "parameter.batchTransfer.status.partial",
+                        "WARNING",
+                        localization.format("status.partial", outcome.applied(), outcome.failed()));
+            case NO_CHANGES ->
+                notify("parameter.batchTransfer.status.noChanges", "INFO", localization.text("status.noChanges"));
+            default -> {}
+        }
     }
 
     private void dispatchToUiThread(final Runnable work) {
