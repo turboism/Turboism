@@ -8,7 +8,8 @@ import java.util.*;
 /** Schemas for direct batched object appearance and source-property reads and writes. */
 final class McpSourcePropertiesSchemas {
     private static final int MAX_TARGETS = 64;
-    private static final List<String> KINDS = List.of("art_mesh", "warp_deformer", "rotation_deformer");
+    private static final List<String> KINDS =
+            List.of("art_mesh", "warp_deformer", "rotation_deformer", "part", "parameter_group", "parameter");
     private static final List<String> COLOR_COMPOSITIONS =
             Arrays.stream(ColorComposition.values()).map(Enum::name).toList();
 
@@ -43,7 +44,9 @@ final class McpSourcePropertiesSchemas {
                 entry("title", "Read object properties"),
                 entry(
                         "description",
-                        "Reads visibility, lock, culling, opacity, drawOrder, invertedMask, blendMode, multiplyColor, and screenColor for one or up to 64 ArtMeshes or Deformers."),
+                        "Reads visibility, lock, culling, opacity, drawOrder, invertedMask, blendMode, multiplyColor, "
+                                + "screenColor, native labelColor, and optional palette labelTextColor for one or up to "
+                                + "64 ArtMeshes, Deformers, Parts, ParameterGroups, or Parameters."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
@@ -73,7 +76,11 @@ final class McpSourcePropertiesSchemas {
                         entry("invertedMask", booleanSchema()),
                         entry("colorComposition", enumSchema(COLOR_COMPOSITIONS)),
                         entry("multiplyColor", colorSchema),
-                        entry("screenColor", colorSchema)),
+                        entry("screenColor", colorSchema),
+                        entry(McpLabelStyleSupport.FIELD_LABEL_COLOR, McpLabelStyleSupport.labelColorInputSchema()),
+                        entry(
+                                McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
+                                McpLabelStyleSupport.labelTextColorInputSchema())),
                 List.of());
         final Map<String, Object> target = object(
                 properties(entry("kind", enumSchema(KINDS)), entry("objectId", id()), entry("properties", propsPatch)),
@@ -102,7 +109,9 @@ final class McpSourcePropertiesSchemas {
                 entry("title", "Batch write object properties"),
                 entry(
                         "description",
-                        "Updates visibility, lock, culling, opacity, drawOrder, invertedMask, colorComposition, multiplyColor, or screenColor on up to 64 ArtMeshes or Deformers in one Undo transaction without requiring pre-issued snapshots."),
+                        "Updates visibility, lock, culling, opacity, drawOrder, invertedMask, colorComposition, "
+                                + "multiplyColor, screenColor, native labelColor (ParameterGroup, Part, Deformer, ArtMesh), "
+                                + "or optional palette labelTextColor on up to 64 objects in one batch."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(

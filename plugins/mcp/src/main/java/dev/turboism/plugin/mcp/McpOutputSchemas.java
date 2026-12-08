@@ -265,6 +265,12 @@ final class McpOutputSchemas {
                                 entry("parameterIdA", stringSchema()),
                                 entry("parameterIdB", stringSchema()),
                                 entry("combined", booleanSchema()),
+                                entry(
+                                        McpLabelStyleSupport.FIELD_LABEL_COLOR,
+                                        nullableObject(McpLabelStyleSupport.labelColorOutputSchema())),
+                                entry(
+                                        McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
+                                        nullableObject(McpLabelStyleSupport.labelTextColorOutputSchema())),
                                 entry("outcome", writeSuccessOutcome()),
                                 entry("retryable", constant(false))),
                         List.of("outcome", "retryable"))));

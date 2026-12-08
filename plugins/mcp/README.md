@@ -135,7 +135,7 @@ url = "http://127.0.0.1:43123/mcp"
 | Tool | Purpose |
 |---|---|
 | `turboism.model_objects.apply` | Applies ordered create, rename, reparent, and delete operations. |
-| `turboism.parameters.apply` | Applies typed parameter value and definition operations. |
+| `turboism.parameters.apply` | Applies typed parameter value, definition, native group `labelColor`, and optional `labelTextColor` operations. |
 | `turboism.parameters.structure.read` | Read bounded parameter folder mixed order, definitions and explicit Combined metadata. |
 | `turboism.parameters.structure.plan` | Preview sequential folder/parameter organization edits, created references and exact deletion effects. |
 | `turboism.parameters.structure.apply` | Conditionally apply a session plan inside one owned native authoring transaction. |
@@ -194,8 +194,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.masks.read` | Read a bounded ArtMesh mask dependency snapshot with source GUIDs. |
 | `turboism.authoring.masks.write` | Conditionally replace nonempty mask lists/inversion in one SDK transaction. |
 | `turboism.authoring.masks.result` | Query retained session-local mask operation results without waiting for UI. |
-| `turboism.authoring.properties.read` | Read own source visibility/lock and ArtMesh culling against an authoring snapshot. |
-| `turboism.authoring.properties.write` | Apply explicit source Boolean patches under full stored-state CAS and one SDK transaction. |
+| `turboism.authoring.properties.read` | Read source visibility, lock, culling, colors, native `labelColor`, and optional `labelTextColor` for ArtMeshes, Deformers, Parts, ParameterGroups, and Parameters. |
+| `turboism.authoring.properties.write` | Batch-update source properties, native `labelColor`, and optional palette `labelTextColor` for up to 64 ArtMeshes, Deformers, Parts, ParameterGroups, or Parameters. |
 | `turboism.authoring.properties.result` | Read retained source property results without entering the UI queue. |
 | `turboism.files.request_grant` | Request a user-chosen session file grant asynchronously. |
 | `turboism.files.grant_status` | Poll authorization without waiting for the native chooser. |
@@ -319,6 +319,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | `cubism.editor-history.read` | Reads native Undo history. |
 | `cubism.editor-history.move` | Moves native Undo history with generation and revision guards. |
 | `cubism.editor-commands.execute` | Executes the bounded supported Editor-command surface. |
+| `ui.appearance.modify` | Applies optional palette label text color overrides for ArtMeshes, Deformers, Parts, ParameterGroups, and Parameters. |
 
 ## Permissions
 
@@ -336,6 +337,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | `turboism.mcp.connection.publish` | `application` | Publishes the active token-gated loopback endpoint to permission-approved automation plugins through the process-local runtime exchange. |
 | `turboism.action.register` | `application` | Registers the local MCP Connection window action. |
 | `turboism.ui.menu.contribute` | `application` | Adds **MCP Connection** to the Turboism menu. |
+| `turboism.ui.appearance.modify` | `application` | Applies optional palette label text color overrides through the Cubism UI palette API. |
 
 The diagnostic expansion adds no `host.unsafe`, performance, file-read, config, event, or UI-mutation permission.
 
@@ -381,6 +383,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 - Raise the API floor to 0.70.6, switch auto-mesh to native topology write, fix topology sync, support single-sided parameter axes and partial keyform writes, and add 503 grace waiting.
 - Expose pendulum segment length, output scale and weight, preset-first physics authoring, output-scale calibration, `.physics3.json` exchange, cursor tracking, playlists, and live Physics Simulator window control.
+- Expose native `labelColor` and optional palette `labelTextColor` styling for ParameterGroups, Parameters, Parts, Deformers, and ArtMeshes.
 
 ### 0.68.10
 

@@ -6,8 +6,21 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ParameterGroupId;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.transaction.*;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.appearance.NativeLabelColor;
+import dev.turboism.sdk.ui.appearance.NativeLabelColorState;
+import dev.turboism.sdk.ui.appearance.PaletteEntry;
+import dev.turboism.sdk.ui.appearance.PaletteEntryState;
+import dev.turboism.sdk.ui.appearance.UiColor;
+import dev.turboism.sdk.ui.appearance.model.DeformerAppearance;
+import dev.turboism.sdk.ui.appearance.model.DrawableAppearance;
+import dev.turboism.sdk.ui.appearance.model.ParameterAppearance;
+import dev.turboism.sdk.ui.appearance.model.ParameterGroupAppearance;
+import dev.turboism.sdk.ui.appearance.model.PartAppearance;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.lang.reflect.Proxy;
 import java.util.LinkedHashMap;
@@ -115,7 +128,88 @@ final class McpSourcePropertiesDomainTest {
         assertEquals("STALE_STATE", out.get("error"));
     }
 
+    @Test
+    void readsAndWritesNativeLabelColorsAndOptionalTextColorsAcrossPalettes() {
+        var f = new Fixture();
+        var write = f.write(Map.of(
+                "targets",
+                List.of(
+                        Map.of(
+                                "kind",
+                                "parameter_group",
+                                "objectId",
+                                "group1",
+                                "properties",
+                                Map.of("labelColor", "purple", "labelTextColor", "#FFE082")),
+                        Map.of(
+                                "kind",
+                                "part",
+                                "objectId",
+                                "part1",
+                                "properties",
+                                Map.of("labelColor", "#2E7D32", "labelTextColor", "yellow")),
+                        Map.of(
+                                "kind",
+                                "warp_deformer",
+                                "objectId",
+                                "warp",
+                                "properties",
+                                Map.of("labelColor", Map.of("type", "preset", "preset", "blue"))),
+                        Map.of(
+                                "kind",
+                                "parameter",
+                                "objectId",
+                                "param1",
+                                "properties",
+                                Map.of("labelTextColor", "orange")))));
+        assertEquals(true, write.get("ok"), write.toString());
+        assertEquals(4, write.get("appliedCount"));
+        assertEquals(1, f.transactions);
+
+        var groupRead = f.read("parameter_group", "group1");
+        assertEquals(true, groupRead.get("ok"), groupRead.toString());
+        var groupProps = (Map<?, ?>) groupRead.get("properties");
+        var groupBg = (Map<?, ?>) groupProps.get("labelColor");
+        var groupText = (Map<?, ?>) groupProps.get("labelTextColor");
+        assertEquals("preset", groupBg.get("type"));
+        assertEquals("purple", groupBg.get("preset"));
+        assertEquals(true, groupText.get("overridden"));
+        assertEquals("#FFE082", groupText.get("hex"));
+
+        var paramRead = f.read("parameter", "param1");
+        assertEquals(true, paramRead.get("ok"), paramRead.toString());
+        var paramProps = (Map<?, ?>) paramRead.get("properties");
+        assertEquals("Obj", paramProps.get("name"));
+        var paramText = (Map<?, ?>) paramProps.get("labelTextColor");
+        assertEquals(true, paramText.get("overridden"));
+        assertEquals("#FF9800", paramText.get("hex"));
+
+        // Pure text-color update skips native Undo transaction and closes the prior registration.
+        var textOnly = f.write(Map.of(
+                "targets",
+                List.of(Map.of(
+                        "kind",
+                        "parameter_group",
+                        "objectId",
+                        "group1",
+                        "properties",
+                        Map.of("labelTextColor", "none")))));
+        assertEquals(true, textOnly.get("ok"), textOnly.toString());
+        assertEquals("NOT_REQUIRED", textOnly.get("transactionOutcome"));
+        assertEquals(1, f.transactions);
+        assertEquals(1, f.entities.get("group1").closedTextRegistrations);
+        assertFalse(f.entities.get("group1").textColor.isPresent());
+
+        // Individual parameters reject native labelColor.
+        var badParam = f.write(Map.of(
+                "targets",
+                List.of(Map.of("kind", "parameter", "objectId", "param1", "properties", Map.of("labelColor", "red")))));
+        assertEquals(false, badParam.get("ok"), badParam.toString());
+        assertEquals("INVALID_ARGUMENT", badParam.get("error"));
+    }
+
     private static final class Entity {
+        String name = "Obj";
         boolean visible = true;
         boolean locked = false;
         boolean culling = false;
@@ -126,9 +220,13 @@ final class McpSourcePropertiesDomainTest {
         ColorComposition colorComposition = ColorComposition.NORMAL;
         Color multiplyColor = new Color(1.0F, 1.0F, 1.0F, 1.0F);
         Color screenColor = new Color(0.0F, 0.0F, 0.0F, 1.0F);
+        NativeLabelColor labelColor = new NativeLabelColor.Default();
+        Optional<UiColor> textColor = Optional.empty();
+        int closedTextRegistrations = 0;
 
         Entity copy() {
             var e = new Entity();
+            e.name = name;
             e.visible = visible;
             e.locked = locked;
             e.culling = culling;
@@ -139,6 +237,9 @@ final class McpSourcePropertiesDomainTest {
             e.colorComposition = colorComposition;
             e.multiplyColor = multiplyColor;
             e.screenColor = screenColor;
+            e.labelColor = labelColor;
+            e.textColor = textColor;
+            e.closedTextRegistrations = closedTextRegistrations;
             return e;
         }
     }
@@ -161,6 +262,21 @@ final class McpSourcePropertiesDomainTest {
                     return id.equals("warp")
                             ? (Object) handle(id, WarpDeformer.class)
                             : handle(id, RotationDeformer.class);
+                });
+            case "parts" ->
+                proxy(Parts.class, (m, v) -> {
+                    if (!m.equals("find")) throw new AssertionError(m);
+                    return handle(((PartId) v[0]).value(), Part.class);
+                });
+            case "parameterGroups" ->
+                proxy(ParameterGroups.class, (m, v) -> {
+                    if (!m.equals("find")) throw new AssertionError(m);
+                    return handle(((ParameterGroupId) v[0]).value(), ParameterGroup.class);
+                });
+            case "parameters" ->
+                proxy(Parameters.class, (m, v) -> {
+                    if (!m.equals("find")) throw new AssertionError(m);
+                    return handle(((ParameterId) v[0]).value(), Parameter.class);
                 });
             default -> throw new AssertionError("Unexpected model call: " + name);
         });
@@ -205,6 +321,145 @@ final class McpSourcePropertiesDomainTest {
             entities.put("mesh", new Entity());
             entities.put("warp", new Entity());
             entities.put("rotation", new Entity());
+            entities.put("part1", new Entity());
+            entities.put("group1", new Entity());
+            entities.put("param1", new Entity());
+        }
+
+        private PaletteEntry paletteEntry(final String id) {
+            return new PaletteEntry() {
+                @Override
+                public Registration overrideFontSize(final float points) {
+                    return () -> {};
+                }
+
+                @Override
+                public Registration overrideBold(final boolean bold) {
+                    return () -> {};
+                }
+
+                @Override
+                public Registration overrideItalic(final boolean italic) {
+                    return () -> {};
+                }
+
+                @Override
+                public Registration overrideTextColor(final UiColor color) {
+                    entities.get(id).textColor = Optional.of(color);
+                    return () -> {
+                        final var e = entities.get(id);
+                        e.closedTextRegistrations++;
+                        e.textColor = Optional.empty();
+                    };
+                }
+
+                @Override
+                public Registration overrideBackgroundColor(final UiColor color) {
+                    return () -> {};
+                }
+
+                @Override
+                public PaletteEntryState resolved() {
+                    return new PaletteEntryState(
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            entities.get(id).textColor,
+                            Optional.empty());
+                }
+
+                @Override
+                public Optional<PaletteEntryState> actual() {
+                    return Optional.of(resolved());
+                }
+            };
+        }
+
+        private Object appearance(final String id, final Class<?> type) {
+            final Optional<PaletteEntry> entry = Optional.of(paletteEntry(id));
+            if (type == Drawable.class) {
+                return new DrawableAppearance() {
+                    @Override
+                    public Optional<PaletteEntry> partPaletteEntry() {
+                        return entry;
+                    }
+
+                    @Override
+                    public Optional<PaletteEntry> deformerPaletteEntry() {
+                        return entry;
+                    }
+
+                    @Override
+                    public Optional<NativeLabelColorState> nativeLabelColor() {
+                        return Optional.of(new NativeLabelColorState(entities.get(id).labelColor, Optional.empty()));
+                    }
+
+                    @Override
+                    public void setNativeLabelColor(final NativeLabelColor color) {
+                        entities.get(id).labelColor = color;
+                    }
+                };
+            }
+            if (type == WarpDeformer.class || type == RotationDeformer.class) {
+                return new DeformerAppearance() {
+                    @Override
+                    public Optional<PaletteEntry> partPaletteEntry() {
+                        return entry;
+                    }
+
+                    @Override
+                    public Optional<PaletteEntry> deformerPaletteEntry() {
+                        return entry;
+                    }
+
+                    @Override
+                    public Optional<NativeLabelColorState> nativeLabelColor() {
+                        return Optional.of(new NativeLabelColorState(entities.get(id).labelColor, Optional.empty()));
+                    }
+
+                    @Override
+                    public void setNativeLabelColor(final NativeLabelColor color) {
+                        entities.get(id).labelColor = color;
+                    }
+                };
+            }
+            if (type == Part.class) {
+                return new PartAppearance() {
+                    @Override
+                    public Optional<PaletteEntry> partPaletteEntry() {
+                        return entry;
+                    }
+
+                    @Override
+                    public Optional<NativeLabelColorState> nativeLabelColor() {
+                        return Optional.of(new NativeLabelColorState(entities.get(id).labelColor, Optional.empty()));
+                    }
+
+                    @Override
+                    public void setNativeLabelColor(final NativeLabelColor color) {
+                        entities.get(id).labelColor = color;
+                    }
+                };
+            }
+            if (type == ParameterGroup.class) {
+                return new ParameterGroupAppearance() {
+                    @Override
+                    public Optional<PaletteEntry> parameterPaletteEntry() {
+                        return entry;
+                    }
+
+                    @Override
+                    public Optional<NativeLabelColorState> nativeLabelColor() {
+                        return Optional.of(new NativeLabelColorState(entities.get(id).labelColor, Optional.empty()));
+                    }
+
+                    @Override
+                    public void setNativeLabelColor(final NativeLabelColor color) {
+                        entities.get(id).labelColor = color;
+                    }
+                };
+            }
+            return (ParameterAppearance) () -> entry;
         }
 
         <T> T handle(String id, Class<T> type) {
@@ -212,6 +467,9 @@ final class McpSourcePropertiesDomainTest {
             return proxy(type, (name, a) -> {
                 var e = entities.get(id);
                 return switch (name) {
+                    case "name" ->
+                        type == ParameterGroup.class || type == Parameter.class ? Optional.of(e.name) : e.name;
+                    case "ui" -> appearance(id, type);
                     case "visible" -> e.visible;
                     case "locked" -> e.locked;
                     case "culling" -> e.culling;

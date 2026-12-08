@@ -24,6 +24,8 @@ import dev.turboism.sdk.cubism.model.ParameterGroup;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.ui.appearance.NativeLabelColor;
+import dev.turboism.sdk.ui.appearance.UiColor;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,10 +45,17 @@ final class McpParameterDomain {
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
+    private final McpLabelStyleSupport labelStyles;
 
     McpParameterDomain(final CubismFacade cubism, final McpExecutionBridge execution) {
+        this(cubism, execution, new McpLabelStyleSupport());
+    }
+
+    McpParameterDomain(
+            final CubismFacade cubism, final McpExecutionBridge execution, final McpLabelStyleSupport labelStyles) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.execution = Objects.requireNonNull(execution, "execution");
+        this.labelStyles = Objects.requireNonNull(labelStyles, "labelStyles");
     }
 
     McpToolCatalog toolCatalog() {
@@ -312,15 +321,126 @@ final class McpParameterDomain {
                         identity -> identity);
             }
             case "create_group" -> {
-                only(operation, "operation", "name");
+                only(
+                        operation,
+                        "operation",
+                        "name",
+                        McpLabelStyleSupport.FIELD_LABEL_COLOR,
+                        McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR);
                 final String groupName = requireText(operation.get("name"), "name", 256);
+                final boolean hasLabelColor = operation.containsKey(McpLabelStyleSupport.FIELD_LABEL_COLOR);
+                final boolean hasLabelTextColor = operation.containsKey(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR);
+                final NativeLabelColor parsedLabelColor = hasLabelColor
+                        ? McpLabelStyleSupport.parseNativeLabelColor(
+                                operation.get(McpLabelStyleSupport.FIELD_LABEL_COLOR))
+                        : null;
+                final Optional<UiColor> parsedTextColor = hasLabelTextColor
+                        ? McpLabelStyleSupport.parseOptionalTextColor(
+                                operation.get(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR))
+                        : Optional.empty();
                 final ParameterGroup created = model.parameterGroups().addGroup(groupName);
-                yield linked(
+                if (hasLabelColor) {
+                    created.ui().setNativeLabelColor(parsedLabelColor);
+                }
+                if (hasLabelTextColor) {
+                    labelStyles.applyTextColor(
+                            McpLabelStyleSupport.PALETTE_PARAMETER_GROUP,
+                            created.id().value(),
+                            created.ui().parameterPaletteEntry(),
+                            parsedTextColor);
+                }
+                final LinkedHashMap<String, Object> receipt = linked(
                         entry("groupId", created.id().value()),
                         entry("name", created.name().orElse(groupName)),
                         entry(
                                 "parentGroupId",
-                                created.parentId().map(ParameterGroupId::value).orElse(null)),
+                                created.parentId().map(ParameterGroupId::value).orElse(null)));
+                if (hasLabelColor) {
+                    receipt.put(
+                            McpLabelStyleSupport.FIELD_LABEL_COLOR,
+                            McpLabelStyleSupport.safeReadNativeLabelColor(
+                                    () -> created.ui().nativeLabelColor()));
+                }
+                if (hasLabelTextColor) {
+                    receipt.put(
+                            McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
+                            McpLabelStyleSupport.safeReadTextColor(
+                                    () -> created.ui().parameterPaletteEntry()));
+                }
+                receipt.put("outcome", "APPLIED");
+                receipt.put("retryable", false);
+                yield receipt;
+            }
+            case "set_group_label_color" -> {
+                only(
+                        operation,
+                        "operation",
+                        "groupId",
+                        McpLabelStyleSupport.FIELD_LABEL_COLOR,
+                        McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR);
+                final boolean hasLabelColor = operation.containsKey(McpLabelStyleSupport.FIELD_LABEL_COLOR);
+                final boolean hasLabelTextColor = operation.containsKey(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR);
+                if (!hasLabelColor && !hasLabelTextColor) {
+                    throw new InputException("set_group_label_color requires labelColor or labelTextColor");
+                }
+                final ParameterGroupId groupId =
+                        new ParameterGroupId(requireText(operation.get("groupId"), "groupId", 256));
+                final NativeLabelColor parsedLabelColor = hasLabelColor
+                        ? McpLabelStyleSupport.parseNativeLabelColor(
+                                operation.get(McpLabelStyleSupport.FIELD_LABEL_COLOR))
+                        : null;
+                final Optional<UiColor> parsedTextColor = hasLabelTextColor
+                        ? McpLabelStyleSupport.parseOptionalTextColor(
+                                operation.get(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR))
+                        : Optional.empty();
+                final ParameterGroup group = model.parameterGroups().find(groupId);
+                if (hasLabelColor) {
+                    group.ui().setNativeLabelColor(parsedLabelColor);
+                }
+                if (hasLabelTextColor) {
+                    labelStyles.applyTextColor(
+                            McpLabelStyleSupport.PALETTE_PARAMETER_GROUP,
+                            groupId.value(),
+                            group.ui().parameterPaletteEntry(),
+                            parsedTextColor);
+                }
+                final LinkedHashMap<String, Object> receipt = linked(entry("groupId", groupId.value()));
+                if (hasLabelColor) {
+                    receipt.put(
+                            McpLabelStyleSupport.FIELD_LABEL_COLOR,
+                            McpLabelStyleSupport.safeReadNativeLabelColor(
+                                    () -> group.ui().nativeLabelColor()));
+                }
+                if (hasLabelTextColor) {
+                    receipt.put(
+                            McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
+                            McpLabelStyleSupport.safeReadTextColor(
+                                    () -> group.ui().parameterPaletteEntry()));
+                }
+                receipt.put("outcome", "APPLIED");
+                receipt.put("retryable", false);
+                yield receipt;
+            }
+            case "set_parameter_label_text_color" -> {
+                only(operation, "operation", "parameterId", McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR);
+                if (!operation.containsKey(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR)) {
+                    throw new InputException("set_parameter_label_text_color requires labelTextColor");
+                }
+                final ParameterId paramId = parameterId(operation);
+                final Optional<UiColor> parsedTextColor = McpLabelStyleSupport.parseOptionalTextColor(
+                        operation.get(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR));
+                final Parameter parameter = model.parameters().find(paramId);
+                labelStyles.applyTextColor(
+                        McpLabelStyleSupport.PALETTE_PARAMETER,
+                        paramId.value(),
+                        parameter.ui().parameterPaletteEntry(),
+                        parsedTextColor);
+                yield linked(
+                        entry("parameterId", paramId.value()),
+                        entry(
+                                McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
+                                McpLabelStyleSupport.safeReadTextColor(
+                                        () -> parameter.ui().parameterPaletteEntry())),
                         entry("outcome", "APPLIED"),
                         entry("retryable", false));
             }
@@ -961,7 +1081,36 @@ final class McpParameterDomain {
                         "remove_many",
                         properties(entry("parameterIds", arraySchema(stringSchema(), 1))),
                         List.of("parameterIds")),
-                parameterOperation("create_group", properties(entry("name", stringSchema())), List.of("name")),
+                parameterOperation(
+                        "create_group",
+                        properties(
+                                entry("name", stringSchema()),
+                                entry(
+                                        McpLabelStyleSupport.FIELD_LABEL_COLOR,
+                                        McpLabelStyleSupport.labelColorInputSchema()),
+                                entry(
+                                        McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
+                                        McpLabelStyleSupport.labelTextColorInputSchema())),
+                        List.of("name")),
+                parameterOperation(
+                        "set_group_label_color",
+                        properties(
+                                entry("groupId", stringSchema()),
+                                entry(
+                                        McpLabelStyleSupport.FIELD_LABEL_COLOR,
+                                        McpLabelStyleSupport.labelColorInputSchema()),
+                                entry(
+                                        McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
+                                        McpLabelStyleSupport.labelTextColorInputSchema())),
+                        List.of("groupId")),
+                parameterOperation(
+                        "set_parameter_label_text_color",
+                        properties(
+                                entry("parameterId", stringSchema()),
+                                entry(
+                                        McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
+                                        McpLabelStyleSupport.labelTextColorInputSchema())),
+                        List.of("parameterId", McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR)),
                 parameterOperation(
                         "rename_group",
                         properties(entry("groupId", stringSchema()), entry("name", stringSchema())),
