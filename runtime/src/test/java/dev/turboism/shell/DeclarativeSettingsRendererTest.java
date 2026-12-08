@@ -68,12 +68,8 @@ class DeclarativeSettingsRendererTest {
             SwingUtilities.invokeAndWait(() -> {
                 try {
                     final Object expected = javax.swing.UIManager.get("TabbedPaneUI");
-                    final Method ensure = CoreWindows.class.getDeclaredMethod("ensureSwingUis");
-                    ensure.setAccessible(true);
-                    ensure.invoke(null);
+                    ShellWindowHost.ensureSwingUis();
                     assertEquals(expected, javax.swing.UIManager.get("TabbedPaneUI"));
-                } catch (ReflectiveOperationException failure) {
-                    throw new AssertionError(failure);
                 } finally {
                     javax.swing.UIManager.getDefaults().remove("TabbedPaneUI");
                 }
@@ -85,41 +81,40 @@ class DeclarativeSettingsRendererTest {
 
     @Test
     void existingTabIsReusedAndMissingTabIsCreatedInStableOrder() throws Exception {
-        final CoreWindows windows = new CoreWindows(
-                localization(),
-                settings(),
-                () -> List.of(
-                        tab(
+        final TestSettingsWindows windows = new TestSettingsWindows(localization(),
+        settings(),
+        () -> List.of(
+                tab(
+                        "performance",
+                        "Performance",
+                        contribution(
+                                "later",
                                 "performance",
                                 "Performance",
-                                contribution(
-                                        "later",
-                                        "performance",
-                                        "Performance",
-                                        OptionalInt.of(200),
-                                        OptionalInt.empty())),
-                        tab(
+                                OptionalInt.of(200),
+                                OptionalInt.empty())),
+                tab(
+                        "custom",
+                        "A very long localized settings title",
+                        contribution(
+                                "custom",
                                 "custom",
                                 "A very long localized settings title",
-                                contribution(
-                                        "custom",
-                                        "custom",
-                                        "A very long localized settings title",
-                                        OptionalInt.of(150),
-                                        OptionalInt.empty()))),
-                plugins(),
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
-        final Map<String, CoreWindows.BuiltinTab> builtins = new LinkedHashMap<>();
-        builtins.put("runtime", new CoreWindows.BuiltinTab("Runtime", 100, new JPanel()));
-        builtins.put("performance", new CoreWindows.BuiltinTab("Performance", 200, new JPanel()));
-        builtins.put("startup", new CoreWindows.BuiltinTab("Startup", 300, new JPanel()));
-        builtins.put("maintenance", new CoreWindows.BuiltinTab("Maintenance", 400, new JPanel()));
+                                OptionalInt.of(150),
+                                OptionalInt.empty()))),
+        plugins(),
+        RuntimeLogReader.unavailable(),
+        dev.turboism.internal.core.KeybindingService.unavailable());
+        final Map<String, SettingsWindows.BuiltinTab> builtins = new LinkedHashMap<>();
+        builtins.put("runtime", new SettingsWindows.BuiltinTab("Runtime", 100, new JPanel()));
+        builtins.put("performance", new SettingsWindows.BuiltinTab("Performance", 200, new JPanel()));
+        builtins.put("startup", new SettingsWindows.BuiltinTab("Startup", 300, new JPanel()));
+        builtins.put("maintenance", new SettingsWindows.BuiltinTab("Maintenance", 400, new JPanel()));
 
-        final Method render = CoreWindows.class.getDeclaredMethod("renderSettings", JDialog.class, Map.class);
+        final Method render = TestSettingsWindows.class.getDeclaredMethod("renderSettings", JDialog.class, Map.class);
         render.setAccessible(true);
-        final CoreWindows.RenderedSettings rendered =
-                (CoreWindows.RenderedSettings) render.invoke(windows, null, builtins);
+        final SettingsWindows.RenderedSettings rendered =
+                (SettingsWindows.RenderedSettings) render.invoke(windows, null, builtins);
 
         assertEquals(5, rendered.tabs().getTabCount());
         assertEquals(
@@ -176,25 +171,24 @@ class DeclarativeSettingsRendererTest {
         };
         final SettingsContribution pathContribution = CubismJvmSettingsContribution.createPath(localization(), service);
         final SettingsContribution jvmContribution = CubismJvmSettingsContribution.create(localization(), service);
-        final CoreWindows windows = new CoreWindows(
-                localization(),
-                settings(),
-                () -> List.of(new SettingsSnapshot.Tab(
-                        "performance",
-                        "Performance",
-                        OptionalInt.of(200),
-                        List.of(
-                                new SettingsSnapshot.Entry("turboism.core", jvmContribution),
-                                new SettingsSnapshot.Entry("turboism.core", pathContribution)))),
-                plugins(),
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
-        final Map<String, CoreWindows.BuiltinTab> builtins = new LinkedHashMap<>();
-        builtins.put("performance", new CoreWindows.BuiltinTab("Performance", 200, new JPanel(new GridBagLayout())));
-        final Method render = CoreWindows.class.getDeclaredMethod("renderSettings", JDialog.class, Map.class);
+        final TestSettingsWindows windows = new TestSettingsWindows(localization(),
+        settings(),
+        () -> List.of(new SettingsSnapshot.Tab(
+                "performance",
+                "Performance",
+                OptionalInt.of(200),
+                List.of(
+                        new SettingsSnapshot.Entry("turboism.core", jvmContribution),
+                        new SettingsSnapshot.Entry("turboism.core", pathContribution)))),
+        plugins(),
+        RuntimeLogReader.unavailable(),
+        dev.turboism.internal.core.KeybindingService.unavailable());
+        final Map<String, SettingsWindows.BuiltinTab> builtins = new LinkedHashMap<>();
+        builtins.put("performance", new SettingsWindows.BuiltinTab("Performance", 200, new JPanel(new GridBagLayout())));
+        final Method render = TestSettingsWindows.class.getDeclaredMethod("renderSettings", JDialog.class, Map.class);
         render.setAccessible(true);
-        final CoreWindows.RenderedSettings rendered =
-                (CoreWindows.RenderedSettings) render.invoke(windows, null, builtins);
+        final SettingsWindows.RenderedSettings rendered =
+                (SettingsWindows.RenderedSettings) render.invoke(windows, null, builtins);
         final JPanel performance = formInTab(rendered.tabs(), 0);
         final JTextField field = java.util.Arrays.stream(performance.getComponents())
                 .filter(JTextField.class::isInstance)
@@ -248,29 +242,28 @@ class DeclarativeSettingsRendererTest {
                 return value;
             }
         };
-        final CoreWindows windows = new CoreWindows(
-                localization(),
-                settings(),
-                () -> List.of(new SettingsSnapshot.Tab(
-                        "performance",
-                        "Performance",
-                        OptionalInt.of(200),
-                        List.of(
-                                new SettingsSnapshot.Entry(
-                                        "turboism.core",
-                                        CubismJvmSettingsContribution.createMemoryProfile(localization(), service)),
-                                new SettingsSnapshot.Entry(
-                                        "turboism.core",
-                                        CubismJvmSettingsContribution.createMemoryProfileNote(localization()))))),
-                plugins(),
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
-        final Map<String, CoreWindows.BuiltinTab> builtins = new LinkedHashMap<>();
-        builtins.put("performance", new CoreWindows.BuiltinTab("Performance", 200, new JPanel(new GridBagLayout())));
-        final Method render = CoreWindows.class.getDeclaredMethod("renderSettings", JDialog.class, Map.class);
+        final TestSettingsWindows windows = new TestSettingsWindows(localization(),
+        settings(),
+        () -> List.of(new SettingsSnapshot.Tab(
+                "performance",
+                "Performance",
+                OptionalInt.of(200),
+                List.of(
+                        new SettingsSnapshot.Entry(
+                                "turboism.core",
+                                CubismJvmSettingsContribution.createMemoryProfile(localization(), service)),
+                        new SettingsSnapshot.Entry(
+                                "turboism.core",
+                                CubismJvmSettingsContribution.createMemoryProfileNote(localization()))))),
+        plugins(),
+        RuntimeLogReader.unavailable(),
+        dev.turboism.internal.core.KeybindingService.unavailable());
+        final Map<String, SettingsWindows.BuiltinTab> builtins = new LinkedHashMap<>();
+        builtins.put("performance", new SettingsWindows.BuiltinTab("Performance", 200, new JPanel(new GridBagLayout())));
+        final Method render = TestSettingsWindows.class.getDeclaredMethod("renderSettings", JDialog.class, Map.class);
         render.setAccessible(true);
-        final CoreWindows.RenderedSettings rendered =
-                (CoreWindows.RenderedSettings) render.invoke(windows, null, builtins);
+        final SettingsWindows.RenderedSettings rendered =
+                (SettingsWindows.RenderedSettings) render.invoke(windows, null, builtins);
         final JPanel performance = formInTab(rendered.tabs(), 0);
         final JComboBox<?> combo = java.util.Arrays.stream(performance.getComponents())
                 .filter(JComboBox.class::isInstance)
@@ -304,20 +297,19 @@ class DeclarativeSettingsRendererTest {
 
     @Test
     void customGraalVmPathUsesAVisibleHomeDirectoryPlaceholder() throws Exception {
-        final CoreWindows windows = new CoreWindows(
-                localization(),
-                settings(),
-                List::of,
-                plugins(),
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
+        final TestSettingsWindows windows = new TestSettingsWindows(localization(),
+        settings(),
+        List::of,
+        plugins(),
+        RuntimeLogReader.unavailable(),
+        dev.turboism.internal.core.KeybindingService.unavailable());
         final JPanel panel = new JPanel(new GridBagLayout());
         final SettingsControl.Text control = new SettingsControl.Text(
                 CubismJvmSettingsContribution.PATH_CONTRIBUTION_ID,
                 "Custom GraalVM path",
                 36,
                 SettingsBinding.of(() -> "", ignored -> {}));
-        final Method render = CoreWindows.class.getDeclaredMethod(
+        final Method render = TestSettingsWindows.class.getDeclaredMethod(
                 "renderControl", JDialog.class, JPanel.class, int.class, SettingsControl.class);
         render.setAccessible(true);
 
@@ -335,13 +327,12 @@ class DeclarativeSettingsRendererTest {
 
     @Test
     void filePathSupportsBrowseCancelManualInputAndDeferredSave() throws Exception {
-        final CoreWindows windows = new CoreWindows(
-                localization(),
-                settings(),
-                List::of,
-                plugins(),
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
+        final TestSettingsWindows windows = new TestSettingsWindows(localization(),
+        settings(),
+        List::of,
+        plugins(),
+        RuntimeLogReader.unavailable(),
+        dev.turboism.internal.core.KeybindingService.unavailable());
         final JPanel panel = new JPanel(new GridBagLayout());
         final java.util.concurrent.atomic.AtomicReference<String> stored =
                 new java.util.concurrent.atomic.AtomicReference<>("");
@@ -369,17 +360,16 @@ class DeclarativeSettingsRendererTest {
 
     @Test
     void noteRendersAsDisabledCaptionWithNothingToSave() throws Exception {
-        final CoreWindows windows = new CoreWindows(
-                localization(),
-                settings(),
-                List::of,
-                plugins(),
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
+        final TestSettingsWindows windows = new TestSettingsWindows(localization(),
+        settings(),
+        List::of,
+        plugins(),
+        RuntimeLogReader.unavailable(),
+        dev.turboism.internal.core.KeybindingService.unavailable());
         final JPanel panel = new JPanel(new GridBagLayout());
         final SettingsControl.Note control = new SettingsControl.Note(
                 "performance-restart-note", "All performance adjustments take effect after restarting the editor");
-        final Method render = CoreWindows.class.getDeclaredMethod(
+        final Method render = TestSettingsWindows.class.getDeclaredMethod(
                 "renderControl", JDialog.class, JPanel.class, int.class, SettingsControl.class);
         render.setAccessible(true);
 
@@ -401,17 +391,16 @@ class DeclarativeSettingsRendererTest {
 
     @Test
     void recommendationNoteCarriesTheRecommendedProfileTooltip() throws Exception {
-        final CoreWindows windows = new CoreWindows(
-                localization(),
-                settings(),
-                List::of,
-                plugins(),
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
+        final TestSettingsWindows windows = new TestSettingsWindows(localization(),
+        settings(),
+        List::of,
+        plugins(),
+        RuntimeLogReader.unavailable(),
+        dev.turboism.internal.core.KeybindingService.unavailable());
         final JPanel panel = new JPanel(new GridBagLayout());
         final SettingsControl.Note control =
                 new SettingsControl.Note("performance-recommendation", "Recommended profile");
-        final Method render = CoreWindows.class.getDeclaredMethod(
+        final Method render = TestSettingsWindows.class.getDeclaredMethod(
                 "renderControl", JDialog.class, JPanel.class, int.class, SettingsControl.class);
         render.setAccessible(true);
 
@@ -454,14 +443,13 @@ class DeclarativeSettingsRendererTest {
                                                     "model-toggle",
                                                     "Model update",
                                                     SettingsBinding.of(() -> false, ignored -> {}))))));
-            try (CoreWindows windows = new CoreWindows(
-                    localization(),
-                    settings(),
-                    () -> List.of(tab),
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable())) {
-                final CoreWindows.RenderedSettings rendered = render(windows);
+            try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+            settings(),
+            () -> List.of(tab),
+            plugins(),
+            RuntimeLogReader.unavailable(),
+            dev.turboism.internal.core.KeybindingService.unavailable())) {
+                final SettingsWindows.RenderedSettings rendered = render(windows);
                 final JScrollPane scroll = (JScrollPane) rendered.tabs().getComponentAt(0);
                 final JPanel form = (JPanel) scroll.getViewport().getView();
                 final JPanel section = findCollapsibleSection(form);
@@ -527,14 +515,13 @@ class DeclarativeSettingsRendererTest {
                                             performanceTab,
                                             OptionalInt.of(116),
                                             new SettingsControl.Note("jvm-note", caption)))));
-            try (CoreWindows windows = new CoreWindows(
-                    localization(),
-                    settings(),
-                    () -> List.of(tab),
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable())) {
-                final CoreWindows.RenderedSettings rendered = render(windows);
+            try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+            settings(),
+            () -> List.of(tab),
+            plugins(),
+            RuntimeLogReader.unavailable(),
+            dev.turboism.internal.core.KeybindingService.unavailable())) {
+                final SettingsWindows.RenderedSettings rendered = render(windows);
                 final JTabbedPane tabs = rendered.tabs();
                 tabs.setSize(780, 560);
                 layoutTree(tabs);
@@ -585,14 +572,13 @@ class DeclarativeSettingsRendererTest {
     void tallSettingsRemainReachableByWheelAndScrollBarAtLargeFonts() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             for (float size : new float[] {12f, 18f, 24f}) {
-                try (CoreWindows windows = new CoreWindows(
-                        localization(),
-                        settings(),
-                        () -> List.of(manySettings()),
-                        plugins(),
-                        RuntimeLogReader.unavailable(),
-                        dev.turboism.internal.core.KeybindingService.unavailable())) {
-                    CoreWindows.RenderedSettings rendered = render(windows);
+                try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+                settings(),
+                () -> List.of(manySettings()),
+                plugins(),
+                RuntimeLogReader.unavailable(),
+                dev.turboism.internal.core.KeybindingService.unavailable())) {
+                    SettingsWindows.RenderedSettings rendered = render(windows);
                     JTabbedPane tabs = rendered.tabs();
                     tabs.setSize(620, 280);
                     JScrollPane scroll = assertInstanceOf(JScrollPane.class, tabs.getComponentAt(0));
@@ -636,14 +622,13 @@ class DeclarativeSettingsRendererTest {
     @Test
     void focusedSettingIsRevealedAndNarrowWindowDoesNotLoseLongLabels() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            try (CoreWindows windows = new CoreWindows(
-                    localization(),
-                    settings(),
-                    () -> List.of(manySettings()),
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable())) {
-                CoreWindows.RenderedSettings rendered = render(windows);
+            try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+            settings(),
+            () -> List.of(manySettings()),
+            plugins(),
+            RuntimeLogReader.unavailable(),
+            dev.turboism.internal.core.KeybindingService.unavailable())) {
+                SettingsWindows.RenderedSettings rendered = render(windows);
                 rendered.tabs().setSize(280, 240);
                 JScrollPane scroll =
                         assertInstanceOf(JScrollPane.class, rendered.tabs().getComponentAt(0));
@@ -676,13 +661,12 @@ class DeclarativeSettingsRendererTest {
     @Test
     void pluginSettingsFitLongControlsInSingleAndMultipleTabs() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            try (CoreWindows windows = new CoreWindows(
-                    localization(),
-                    settings(),
-                    List::of,
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable())) {
+            try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+            settings(),
+            List::of,
+            plugins(),
+            RuntimeLogReader.unavailable(),
+            dev.turboism.internal.core.KeybindingService.unavailable())) {
                 final String longLabel =
                         "A long localized caption with <literal> & symbols that must stay readable at narrow widths ";
                 final String path = "/very/long/directory/".repeat(12);
@@ -795,15 +779,14 @@ class DeclarativeSettingsRendererTest {
                                 "turboism.core",
                                 OptimizationSettingsContribution.create(
                                         localization(), service, OptimizationCatalog.INCREMENTAL_UPDATE)));
-                try (CoreWindows windows = new CoreWindows(
-                        localization(),
-                        settings(),
-                        () -> List.of(
-                                new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
-                        plugins(),
-                        RuntimeLogReader.unavailable(),
-                        dev.turboism.internal.core.KeybindingService.unavailable())) {
-                    CoreWindows.RenderedSettings rendered = render(windows);
+                try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+                settings(),
+                () -> List.of(
+                        new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
+                plugins(),
+                RuntimeLogReader.unavailable(),
+                dev.turboism.internal.core.KeybindingService.unavailable())) {
+                    SettingsWindows.RenderedSettings rendered = render(windows);
                     JScrollPane scroll =
                             assertInstanceOf(JScrollPane.class, rendered.tabs().getComponentAt(0));
                     List<JCheckBox> boxes = checkboxes(scroll);
@@ -831,20 +814,19 @@ class DeclarativeSettingsRendererTest {
                 "true".equals(System.getenv("TURBOISM_TEST_SETTINGS_DISPLAY")),
                 "opt-in virtual-display test; not Cubism host evidence");
         assertFalse(java.awt.GraphicsEnvironment.isHeadless());
-        final CoreWindows windows = new CoreWindows(
-                localization(),
-                settings(),
-                () -> List.of(manySettings()),
-                plugins(),
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
+        final TestSettingsWindows windows = new TestSettingsWindows(localization(),
+        settings(),
+        () -> List.of(manySettings()),
+        plugins(),
+        RuntimeLogReader.unavailable(),
+        dev.turboism.internal.core.KeybindingService.unavailable());
         final JDialog[] dialog = {null};
         final JScrollPane[] page = {null};
         final JCheckBox[] last = {null};
         try {
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    Method create = CoreWindows.class.getDeclaredMethod("createSettingsDialog");
+                    Method create = TestSettingsWindows.class.getDeclaredMethod("createSettingsDialog");
                     create.setAccessible(true);
                     dialog[0] = (JDialog) create.invoke(windows);
                     dialog[0].setSize(620, 340);
@@ -1043,15 +1025,14 @@ class DeclarativeSettingsRendererTest {
                                                 SettingsBinding.of(() -> true, ignored -> {}))))));
         SwingUtilities.invokeAndWait(() -> {
             final AtomicInteger guideOpens = new AtomicInteger();
-            try (CoreWindows windows = new CoreWindows(
-                    localization(),
-                    runtimeSettings,
-                    () -> List.of(contributedStartup),
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable(),
-                    guideOpens::incrementAndGet)) {
-                final CoreWindows.RenderedSettings rendered = windows.createSettingsContent(null);
+            try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+            runtimeSettings,
+            () -> List.of(contributedStartup),
+            plugins(),
+            RuntimeLogReader.unavailable(),
+            dev.turboism.internal.core.KeybindingService.unavailable(),
+            guideOpens::incrementAndGet)) {
+                final SettingsWindows.RenderedSettings rendered = windows.createSettingsContent(null);
                 final JTabbedPane tabs = rendered.tabs();
                 tabs.setSize(780, 560);
                 layoutTree(tabs);
@@ -1064,7 +1045,7 @@ class DeclarativeSettingsRendererTest {
                 assertTrue(maintenanceIndex >= 0);
 
                 final JButton guideButton =
-                        findButtonByText(tabs.getComponentAt(maintenanceIndex), CoreWindows.NEW_USER_GUIDE_LABEL_KEY);
+                        findButtonByText(tabs.getComponentAt(maintenanceIndex), SettingsWindows.NEW_USER_GUIDE_LABEL_KEY);
                 assertNotNull(guideButton);
                 guideButton.doClick();
                 assertEquals(1, guideOpens.get());
@@ -1152,14 +1133,13 @@ class DeclarativeSettingsRendererTest {
                 entry -> entry.contribution().index().orElse(Integer.MAX_VALUE)));
 
         SwingUtilities.invokeAndWait(() -> {
-            try (CoreWindows windows = new CoreWindows(
-                    localization(),
-                    settings(),
-                    () -> List.of(new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable())) {
-                final CoreWindows.RenderedSettings rendered = render(windows);
+            try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+            settings(),
+            () -> List.of(new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
+            plugins(),
+            RuntimeLogReader.unavailable(),
+            dev.turboism.internal.core.KeybindingService.unavailable())) {
+                final SettingsWindows.RenderedSettings rendered = render(windows);
                 final JScrollPane scroll =
                         assertInstanceOf(JScrollPane.class, rendered.tabs().getComponentAt(0));
                 final JComboBox<?> combo = findComboBox(scroll);
@@ -1254,7 +1234,7 @@ class DeclarativeSettingsRendererTest {
                 assertEquals(OptimizationPreset.BALANCED, OptimizationPreset.detect(stored));
 
                 // 6. Reopening reflects persisted BALANCED state; switching to OFF and saving persists all false.
-                final CoreWindows.RenderedSettings reopened = render(windows);
+                final SettingsWindows.RenderedSettings reopened = render(windows);
                 final JScrollPane reopenedScroll =
                         assertInstanceOf(JScrollPane.class, reopened.tabs().getComponentAt(0));
                 final JComboBox<?> reopenedCombo = findComboBox(reopenedScroll);
@@ -1288,7 +1268,7 @@ class DeclarativeSettingsRendererTest {
                 OptimizationCatalog.uiRowByContributionId("assets-model-io").orElseThrow();
         final URI expectedUri = OptimizationCatalog.EXTENDED_INTERPOLATION_SIBLING_REFERENCE_URI;
         final AtomicReference<URI> openedUri = new AtomicReference<>();
-        CoreWindows.setTestSettingsLinkObserver(openedUri::set);
+        SettingsControlRenderer.setTestSettingsLinkObserver(openedUri::set);
         try (OptimizationSettingsFileService service = new OptimizationSettingsFileService(home)) {
             // Seed a hand-edited mixed bundle state inside editing-model-update.
             service.setEnabled(OptimizationCatalog.MODEL_UPDATE_SKIP.key(), true);
@@ -1308,15 +1288,14 @@ class DeclarativeSettingsRendererTest {
                     entry -> entry.contribution().index().orElse(Integer.MAX_VALUE)));
 
             SwingUtilities.invokeAndWait(() -> {
-                try (CoreWindows windows = new CoreWindows(
-                        localization(),
-                        settings(),
-                        () -> List.of(
-                                new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
-                        plugins(),
-                        RuntimeLogReader.unavailable(),
-                        dev.turboism.internal.core.KeybindingService.unavailable())) {
-                    final CoreWindows.RenderedSettings rendered = render(windows);
+                try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+                settings(),
+                () -> List.of(
+                        new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
+                plugins(),
+                RuntimeLogReader.unavailable(),
+                dev.turboism.internal.core.KeybindingService.unavailable())) {
+                    final SettingsWindows.RenderedSettings rendered = render(windows);
                     final JScrollPane scroll =
                             assertInstanceOf(JScrollPane.class, rendered.tabs().getComponentAt(0));
                     final JPanel form = (JPanel) scroll.getViewport().getView();
@@ -1411,7 +1390,7 @@ class DeclarativeSettingsRendererTest {
                 assertFalse(nativeReloaded.choice(optimization).enabled());
             }
         } finally {
-            CoreWindows.clearTestSettingsLinkObserver();
+            SettingsControlRenderer.clearTestSettingsLinkObserver();
         }
     }
 
@@ -1510,14 +1489,13 @@ class DeclarativeSettingsRendererTest {
                         "turboism.core", CubismJvmSettingsContribution.createMemoryProfileNote(localization())));
 
         SwingUtilities.invokeAndWait(() -> {
-            try (CoreWindows windows = new CoreWindows(
-                    localization(),
-                    settings(),
-                    () -> List.of(new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable())) {
-                final CoreWindows.RenderedSettings rendered = render(windows);
+            try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+            settings(),
+            () -> List.of(new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
+            plugins(),
+            RuntimeLogReader.unavailable(),
+            dev.turboism.internal.core.KeybindingService.unavailable())) {
+                final SettingsWindows.RenderedSettings rendered = render(windows);
                 final JTabbedPane tabs = rendered.tabs();
                 tabs.setSize(780, 560);
                 layoutTree(tabs);
@@ -1641,14 +1619,13 @@ class DeclarativeSettingsRendererTest {
                 entry -> entry.contribution().index().orElse(Integer.MAX_VALUE)));
 
         SwingUtilities.invokeAndWait(() -> {
-            try (CoreWindows windows = new CoreWindows(
-                    localization(),
-                    settings(),
-                    () -> List.of(new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable())) {
-                final CoreWindows.RenderedSettings rendered = render(windows);
+            try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+            settings(),
+            () -> List.of(new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
+            plugins(),
+            RuntimeLogReader.unavailable(),
+            dev.turboism.internal.core.KeybindingService.unavailable())) {
+                final SettingsWindows.RenderedSettings rendered = render(windows);
                 final JScrollPane scroll =
                         assertInstanceOf(JScrollPane.class, rendered.tabs().getComponentAt(0));
                 final List<JPanel> sections = findCollapsibleSections(scroll);
@@ -1726,15 +1703,14 @@ class DeclarativeSettingsRendererTest {
                         OptimizationSettingsContribution.create(
                                 localization(), sameGroupService, OptimizationCatalog.UPLOAD_ELISION)));
         SwingUtilities.invokeAndWait(() -> {
-            try (CoreWindows windows = new CoreWindows(
-                    localization(),
-                    settings(),
-                    () -> List.of(new SettingsSnapshot.Tab(
-                            "performance", "Performance", OptionalInt.of(200), sameGroupEntries)),
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable())) {
-                final CoreWindows.RenderedSettings rendered = render(windows);
+            try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+            settings(),
+            () -> List.of(new SettingsSnapshot.Tab(
+                    "performance", "Performance", OptionalInt.of(200), sameGroupEntries)),
+            plugins(),
+            RuntimeLogReader.unavailable(),
+            dev.turboism.internal.core.KeybindingService.unavailable())) {
+                final SettingsWindows.RenderedSettings rendered = render(windows);
                 final JScrollPane scroll =
                         assertInstanceOf(JScrollPane.class, rendered.tabs().getComponentAt(0));
                 final JPanel section = findCollapsibleSection(scroll);
@@ -1779,14 +1755,13 @@ class DeclarativeSettingsRendererTest {
         entries.sort(java.util.Comparator.comparingInt(
                 entry -> entry.contribution().index().orElse(Integer.MAX_VALUE)));
         SwingUtilities.invokeAndWait(() -> {
-            try (CoreWindows windows = new CoreWindows(
-                    localization(),
-                    settings(),
-                    () -> List.of(new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable())) {
-                final CoreWindows.RenderedSettings rendered = render(windows);
+            try (TestSettingsWindows windows = new TestSettingsWindows(localization(),
+            settings(),
+            () -> List.of(new SettingsSnapshot.Tab("performance", "Performance", OptionalInt.of(200), entries)),
+            plugins(),
+            RuntimeLogReader.unavailable(),
+            dev.turboism.internal.core.KeybindingService.unavailable())) {
+                final SettingsWindows.RenderedSettings rendered = render(windows);
                 final JScrollPane scroll =
                         assertInstanceOf(JScrollPane.class, rendered.tabs().getComponentAt(0));
                 assertNull(
@@ -1894,13 +1869,56 @@ class DeclarativeSettingsRendererTest {
         return assertInstanceOf(JPanel.class, view.getComponent(0));
     }
 
-    private static CoreWindows.RenderedSettings render(CoreWindows windows) {
-        try {
-            Method method = CoreWindows.class.getDeclaredMethod("renderSettings", JDialog.class, Map.class);
-            method.setAccessible(true);
-            return (CoreWindows.RenderedSettings) method.invoke(windows, null, Map.of());
-        } catch (ReflectiveOperationException failure) {
-            throw new AssertionError(failure);
+    private static SettingsWindows.RenderedSettings render(TestSettingsWindows windows) {
+        return windows.renderSettings(null, Map.of());
+    }
+
+    private static final class TestSettingsWindows implements AutoCloseable {
+        private final ShellWindowHost host = new ShellWindowHost();
+        private final SettingsWindows delegate;
+
+        private TestSettingsWindows(
+                final PluginLocalization i18n,
+                final RuntimeSettingsService settings,
+                final dev.turboism.sdk.ui.settings.SettingsContributionSource contributions,
+                final CorePluginManagement plugins,
+                final RuntimeLogReader ignoredLogs,
+                final dev.turboism.internal.core.KeybindingService keybindings) {
+            this(i18n, settings, contributions, plugins, ignoredLogs, keybindings, () -> {});
+        }
+
+        private TestSettingsWindows(
+                final PluginLocalization i18n,
+                final RuntimeSettingsService settings,
+                final dev.turboism.sdk.ui.settings.SettingsContributionSource contributions,
+                final CorePluginManagement plugins,
+                final RuntimeLogReader ignoredLogs,
+                final dev.turboism.internal.core.KeybindingService keybindings,
+                final Runnable openGuide) {
+            this.delegate = new SettingsWindows(host, i18n, settings, contributions, plugins, keybindings, openGuide);
+        }
+
+        SettingsWindows.RenderedSettings renderSettings(
+                final JDialog owner, final Map<String, SettingsWindows.BuiltinTab> builtins) {
+            return delegate.renderSettings(owner, builtins);
+        }
+
+        SettingsWindows.RenderedSettings createSettingsContent(final JDialog owner) {
+            return delegate.createSettingsContent(owner);
+        }
+
+        JDialog createSettingsDialog() {
+            return delegate.createSettingsDialog();
+        }
+
+        java.util.function.BooleanSupplier renderControl(
+                final JDialog owner, final JPanel panel, final int row, final SettingsControl control) {
+            return delegate.controlRenderer().render(owner, panel, row, control);
+        }
+
+        @Override
+        public void close() {
+            host.close();
         }
     }
 

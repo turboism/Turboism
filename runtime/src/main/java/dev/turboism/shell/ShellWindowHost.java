@@ -1,0 +1,365 @@
+package dev.turboism.shell;
+
+import dev.turboism.core.net.HttpLinks;
+import java.awt.Component;
+import java.awt.Desktop;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.io.IOException;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.JDialog;
+import javax.swing.JPanel;
+import javax.swing.UIDefaults;
+import javax.swing.UIManager;
+
+/**
+ * Coordinates lifecycle, theming fallbacks, and teardown for runtime-owned shell windows.
+ *
+ * <p>Plugins never receive Swing objects through this host.</p>
+ */
+final class ShellWindowHost implements AutoCloseable {
+
+    private static final int FORM_OUTER_PADDING = 16;
+    private static final int FORM_CELL_INSET = 6;
+    private static final int FORM_COLUMN_COUNT = 2;
+    private static final String EDITOR_PANE_UI_KEY = "EditorPaneUI";
+    private static final String BASIC_EDITOR_PANE_UI = "javax.swing.plaf.basic.BasicEditorPaneUI";
+    private static final String PANEL_UI_KEY = "PanelUI";
+    private static final String BASIC_PANEL_UI = "javax.swing.plaf.basic.BasicPanelUI";
+    private static final String BUTTON_UI_KEY = "ButtonUI";
+    private static final String BASIC_BUTTON_UI = "javax.swing.plaf.basic.BasicButtonUI";
+    private static final String LABEL_UI_KEY = "LabelUI";
+    private static final String BASIC_LABEL_UI = "javax.swing.plaf.basic.BasicLabelUI";
+    private static final String TABBED_PANE_UI_KEY = "TabbedPaneUI";
+    private static final String BASIC_TABBED_PANE_UI = "javax.swing.plaf.basic.BasicTabbedPaneUI";
+    private static final String SCROLL_PANE_UI_KEY = "ScrollPaneUI";
+    private static final String BASIC_SCROLL_PANE_UI = "javax.swing.plaf.basic.BasicScrollPaneUI";
+
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private final Object hookLock = new Object();
+    private final List<Runnable> syncCloseHooks = new ArrayList<>();
+    private final List<Runnable> edtCloseHooks = new ArrayList<>();
+
+    /** Reports whether teardown has started. */
+    boolean isClosed() {
+        return closed.get();
+    }
+
+    /**
+     * Registers cleanup that runs synchronously on the calling thread during teardown.
+     *
+     * <p>Use this for timers and executors that must stop even when the EDT is blocked.</p>
+     */
+    void onCloseSync(final Runnable hook) {
+        Objects.requireNonNull(hook, "hook");
+        final boolean runNow;
+        synchronized (hookLock) {
+            runNow = closed.get();
+            if (!runNow) {
+                syncCloseHooks.add(hook);
+            }
+        }
+        if (runNow) {
+            hook.run();
+        }
+    }
+
+    /** Registers cleanup that runs on the Swing EDT during teardown. */
+    void onCloseEdt(final Runnable hook) {
+        Objects.requireNonNull(hook, "hook");
+        final boolean runNow;
+        synchronized (hookLock) {
+            runNow = closed.get();
+            if (!runNow) {
+                edtCloseHooks.add(hook);
+            }
+        }
+        if (runNow) {
+            CoreDialogs.onEdt(hook);
+        }
+    }
+
+    /** Allocates a managed dialog slot whose dialog disposes automatically on teardown. */
+    DialogSlot dialogSlot() {
+        final DialogSlot slot = new DialogSlot();
+        onCloseEdt(slot::disposeNow);
+        return slot;
+    }
+
+    /** Allocates a managed window slot for a custom shell window wrapper. */
+    <T> WindowSlot<T> windowSlot(final Consumer<T> disposeAction) {
+        Objects.requireNonNull(disposeAction, "disposeAction");
+        final WindowSlot<T> slot = new WindowSlot<>(disposeAction);
+        onCloseEdt(slot::disposeNow);
+        return slot;
+    }
+
+    @Override
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        final List<Runnable> syncHooks;
+        final List<Runnable> edtHooks;
+        synchronized (hookLock) {
+            syncHooks = List.copyOf(syncCloseHooks);
+            edtHooks = List.copyOf(edtCloseHooks);
+            syncCloseHooks.clear();
+            edtCloseHooks.clear();
+        }
+        for (Runnable hook : syncHooks) {
+            hook.run();
+        }
+        if (!edtHooks.isEmpty()) {
+            CoreDialogs.onEdt(() -> {
+                for (Runnable hook : edtHooks) {
+                    hook.run();
+                }
+            });
+        }
+    }
+
+    /**
+     * Registers JDK Basic UI fallbacks when the host look-and-feel omits component UI classes.
+     *
+     * <p>Checks {@code get()} before writing so an active look-and-feel stays untouched.</p>
+     */
+    static void ensureSwingUis() {
+        final UIDefaults defaults = UIManager.getDefaults();
+        putFallbackUi(defaults, EDITOR_PANE_UI_KEY, BASIC_EDITOR_PANE_UI);
+        putFallbackUi(defaults, PANEL_UI_KEY, BASIC_PANEL_UI);
+        putFallbackUi(defaults, BUTTON_UI_KEY, BASIC_BUTTON_UI);
+        putFallbackUi(defaults, LABEL_UI_KEY, BASIC_LABEL_UI);
+        putFallbackUi(defaults, TABBED_PANE_UI_KEY, BASIC_TABBED_PANE_UI);
+        putFallbackUi(defaults, SCROLL_PANE_UI_KEY, BASIC_SCROLL_PANE_UI);
+    }
+
+    private static void putFallbackUi(final UIDefaults defaults, final String key, final String fallbackClass) {
+        if (defaults.get(key) == null) {
+            defaults.put(key, fallbackClass);
+        }
+    }
+
+    /** Validates whether a URI string is an allowed HTTP or HTTPS link. */
+    static boolean httpLinkAllowed(final String value) {
+        return HttpLinks.isAllowed(value);
+    }
+
+    /** Opens an allowed HTTP or HTTPS link in the system browser. */
+    static boolean openHttpLink(final String value) {
+        try {
+            if (!httpLinkAllowed(value)
+                    || !Desktop.isDesktopSupported()
+                    || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                return false;
+            }
+            Desktop.getDesktop().browse(URI.create(value));
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            return false;
+        }
+    }
+
+    /** Creates a padded two-column GridBag form container. */
+    static JPanel createFormPanel() {
+        final JPanel panel = new JPanel(new GridBagLayout());
+        panel.setBorder(BorderFactory.createEmptyBorder(
+                FORM_OUTER_PADDING, FORM_OUTER_PADDING, FORM_OUTER_PADDING, FORM_OUTER_PADDING));
+        return panel;
+    }
+
+    /** Computes the next unused GridBag row index in a form panel. */
+    static int nextFormRow(final JPanel panel) {
+        if (!(panel.getLayout() instanceof GridBagLayout layout)) {
+            return panel.getComponentCount();
+        }
+        int row = 0;
+        for (Component component : panel.getComponents()) {
+            row = Math.max(row, layout.getConstraints(component).gridy + 1);
+        }
+        return row;
+    }
+
+    /** Adds a full-width section panel to a two-column form. */
+    static void addFormSection(final JPanel panel, final int row, final JPanel section) {
+        final GridBagConstraints constraints = new GridBagConstraints();
+        constraints.gridy = row;
+        constraints.gridx = 0;
+        constraints.gridwidth = FORM_COLUMN_COUNT;
+        constraints.weightx = 1;
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+        constraints.anchor = GridBagConstraints.WEST;
+        constraints.insets = new Insets(FORM_CELL_INSET, FORM_CELL_INSET, FORM_CELL_INSET, FORM_CELL_INSET);
+        panel.add(section, constraints);
+    }
+
+    /** Adds a label-and-control pair to a two-column form row. */
+    static void addFormRow(final JPanel panel, final int row, final Component left, final Component right) {
+        final GridBagConstraints constraints = new GridBagConstraints();
+        constraints.gridy = row;
+        constraints.insets = new Insets(FORM_CELL_INSET, FORM_CELL_INSET, FORM_CELL_INSET, FORM_CELL_INSET);
+        constraints.anchor = GridBagConstraints.WEST;
+        constraints.gridx = 0;
+        constraints.weightx = 0;
+        panel.add(left, constraints);
+        constraints.gridx = 1;
+        constraints.weightx = 1;
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+        panel.add(right, constraints);
+    }
+
+    /** Appends vertical glue so form rows stay pinned to the top of scrollable panes. */
+    static void finishForm(final JPanel panel) {
+        if (!(panel.getLayout() instanceof GridBagLayout layout)) {
+            return;
+        }
+        int row = 0;
+        for (Component component : panel.getComponents()) {
+            row = Math.max(row, layout.getConstraints(component).gridy + 1);
+        }
+        final GridBagConstraints filler = new GridBagConstraints();
+        filler.gridx = 0;
+        filler.gridy = row;
+        filler.gridwidth = FORM_COLUMN_COUNT;
+        filler.weightx = 1;
+        filler.weighty = 1;
+        filler.fill = GridBagConstraints.BOTH;
+        filler.anchor = GridBagConstraints.NORTHWEST;
+        panel.add(Box.createGlue(), filler);
+    }
+
+    /** Manages one Swing dialog with create, reuse, replace, focus, and teardown semantics. */
+    final class DialogSlot {
+        private JDialog dialog;
+
+        /** Returns the active dialog instance, or {@code null} when absent. */
+        JDialog current() {
+            return dialog;
+        }
+
+        /** Creates the dialog once on the EDT, then shows and focuses it on every call. */
+        void openOrFocus(final Supplier<JDialog> factory) {
+            openOrFocus(factory, null);
+        }
+
+        /** Creates the dialog once on the EDT, runs {@code beforeShow}, and focuses it. */
+        void openOrFocus(final Supplier<JDialog> factory, final Runnable beforeShow) {
+            Objects.requireNonNull(factory, "factory");
+            CoreDialogs.onEdt(() -> {
+                if (closed.get()) {
+                    return;
+                }
+                if (dialog == null) {
+                    dialog = factory.get();
+                }
+                if (beforeShow != null) {
+                    beforeShow.run();
+                }
+                CoreDialogs.show(dialog);
+            });
+        }
+
+        /** Disposes any previous dialog on the EDT, creates a fresh one, and shows it. */
+        void replaceAndShow(final Supplier<JDialog> factory) {
+            Objects.requireNonNull(factory, "factory");
+            CoreDialogs.onEdt(() -> {
+                if (closed.get()) {
+                    return;
+                }
+                replaceNow(factory.get());
+            });
+        }
+
+        /** Replaces the active dialog on the current EDT turn and shows it. */
+        void replaceNow(final JDialog replacement) {
+            if (closed.get()) {
+                if (replacement != null) {
+                    replacement.dispose();
+                }
+                return;
+            }
+            if (dialog != null) {
+                dialog.dispose();
+            }
+            dialog = replacement;
+            CoreDialogs.show(dialog);
+        }
+
+        /** Disposes and clears the active dialog on the EDT. */
+        void disposeNow() {
+            final JDialog current = dialog;
+            dialog = null;
+            if (current != null) {
+                current.dispose();
+            }
+        }
+    }
+
+    /** Manages one custom shell window wrapper with reuse, replace, and teardown semantics. */
+    final class WindowSlot<T> {
+        private final Consumer<T> disposeAction;
+        private T window;
+
+        private WindowSlot(final Consumer<T> disposeAction) {
+            this.disposeAction = disposeAction;
+        }
+
+        /** Returns the active window instance, or {@code null} before creation or after teardown. */
+        T current() {
+            return window;
+        }
+
+        /** Creates the window once on the EDT and shows it. */
+        void openOrFocus(final Supplier<T> factory, final Consumer<T> showAction) {
+            Objects.requireNonNull(factory, "factory");
+            Objects.requireNonNull(showAction, "showAction");
+            CoreDialogs.onEdt(() -> {
+                if (closed.get()) {
+                    return;
+                }
+                if (window == null) {
+                    window = factory.get();
+                }
+                if (window != null) {
+                    showAction.accept(window);
+                }
+            });
+        }
+
+        /** Disposes any previous window on the EDT, creates a fresh one, and shows it. */
+        void replaceAndShow(final Supplier<T> factory, final Consumer<T> showAction) {
+            Objects.requireNonNull(factory, "factory");
+            Objects.requireNonNull(showAction, "showAction");
+            CoreDialogs.onEdt(() -> {
+                if (closed.get()) {
+                    return;
+                }
+                if (window != null) {
+                    disposeAction.accept(window);
+                }
+                window = factory.get();
+                if (window != null) {
+                    showAction.accept(window);
+                }
+            });
+        }
+
+        /** Disposes and clears the active window on the EDT. */
+        void disposeNow() {
+            final T current = window;
+            window = null;
+            if (current != null) {
+                disposeAction.accept(current);
+            }
+        }
+    }
+}

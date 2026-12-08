@@ -287,11 +287,11 @@ class CoreShellTest {
         context.useInlineUiScheduler();
 
         plugin.start(context);
-        final CoreWindows windows = plugin.coreWindows();
-        assertNull(windows.guideWindowForTesting(), "the guide waits for the startup delay");
+        final InfoWindows info = plugin.infoWindows();
+        assertNull(info.guideWindowForTesting(), "the guide waits for the startup delay");
         context.stepDelayedUiWork();
         SwingUtilities.invokeAndWait(() -> {});
-        final GuideWindow guideWindow = windows.guideWindowForTesting();
+        final GuideWindow guideWindow = info.guideWindowForTesting();
         assertNotNull(guideWindow, "the pending startup guide must open");
         assertTrue(guideWindow.isShowing());
         assertEquals(0, marks[0], "opening the guide records nothing");
@@ -305,7 +305,7 @@ class CoreShellTest {
         secondContext.useInlineUiScheduler();
         second.start(secondContext);
         assertFalse(secondContext.hasDelayedUiWork(), "a recorded dismissal schedules no guide");
-        assertNull(second.coreWindows().guideWindowForTesting(), "a recorded dismissal never opens again");
+        assertNull(second.infoWindows().guideWindowForTesting(), "a recorded dismissal never opens again");
         second.close();
         plugin.close();
     }
@@ -336,10 +336,10 @@ class CoreShellTest {
         final RecordingPluginContext firstContext = new RecordingPluginContext();
         firstContext.useInlineUiScheduler();
         first.start(firstContext);
-        assertNull(first.coreWindows().updateNotesWindowForTesting(), "notes wait for the startup delay");
+        assertNull(first.updateWindows().updateNotesWindowForTesting(), "notes wait for the startup delay");
         firstContext.stepDelayedUiWork();
         SwingUtilities.invokeAndWait(() -> {});
-        final UpdateNotesWindow firstWindow = first.coreWindows().updateNotesWindowForTesting();
+        final UpdateNotesWindow firstWindow = first.updateWindows().updateNotesWindowForTesting();
         assertNotNull(firstWindow, "pending release notes must open");
         assertTrue(firstWindow.isShowing());
         assertTrue(marked.isEmpty(), "opening release notes records no acknowledgment");
@@ -352,7 +352,7 @@ class CoreShellTest {
         second.start(secondContext);
         secondContext.stepDelayedUiWork();
         SwingUtilities.invokeAndWait(() -> {});
-        final UpdateNotesWindow secondWindow = second.coreWindows().updateNotesWindowForTesting();
+        final UpdateNotesWindow secondWindow = second.updateWindows().updateNotesWindowForTesting();
         assertNotNull(secondWindow);
         SwingUtilities.invokeAndWait(secondWindow::close);
         assertEquals(List.of("0.70.3"), marked);
@@ -362,7 +362,7 @@ class CoreShellTest {
         thirdContext.useInlineUiScheduler();
         third.start(thirdContext);
         assertFalse(thirdContext.hasDelayedUiWork(), "acknowledged release notes schedule no startup popup");
-        assertNull(third.coreWindows().updateNotesWindowForTesting());
+        assertNull(third.updateWindows().updateNotesWindowForTesting());
         third.close();
         second.close();
     }
@@ -397,19 +397,18 @@ class CoreShellTest {
         context.useInlineUiScheduler();
 
         plugin.start(context);
-        final CoreWindows windows = plugin.coreWindows();
-        assertNotNull(windows, "start must create the core windows");
-        assertFalse(windows.released(), "the core windows are open until the shell closes");
+        assertNotNull(plugin.windowHost(), "start must create the shell window host");
+        assertFalse(plugin.windowsReleased(), "the core windows are open until the shell closes");
 
         context.actions().execute("turboism.core.logs.open");
         SwingUtilities.invokeAndWait(() -> {});
-        assertTrue(windows.refreshTimerRunning(), "the opened logs window schedules the one-second refresh");
+        assertTrue(plugin.infoWindows().refreshTimerRunning(), "the opened logs window schedules the one-second refresh");
 
         plugin.close();
 
-        assertFalse(windows.refreshTimerRunning(), "CoreShell.close must stop the log refresh timer");
+        assertFalse(plugin.infoWindows().refreshTimerRunning(), "CoreShell.close must stop the log refresh timer");
         assertTrue(
-                windows.released(),
+                plugin.windowsReleased(),
                 "CoreShell.close must release the core windows and shut the plugin-details executor");
         SwingUtilities.invokeAndWait(() -> {});
     }
@@ -441,14 +440,12 @@ class CoreShellTest {
                 runtime.loadAll();
                 final CoreShell shell = admitted.get();
                 assertNotNull(shell, "the runtime must admit the shell");
-                final CoreWindows windows = shell.coreWindows();
-                assertNotNull(windows, "the admitted shell must create its core windows");
-                assertFalse(windows.released(), "the core windows are open while the runtime runs");
+                assertNotNull(shell.windowHost(), "the admitted shell must create its shell window host");
+                assertFalse(shell.windowsReleased(), "the core windows are open while the runtime runs");
             } finally {
                 runtime.close();
             }
-            assertTrue(
-                    admitted.get().coreWindows().released(), "the runtime close path must release the shell windows");
+            assertTrue(admitted.get().windowsReleased(), "the runtime close path must release the shell windows");
         } finally {
             host.close();
             scheduler.shutdown();
@@ -783,7 +780,7 @@ class CoreShellTest {
         final RecordingPluginContext context = new RecordingPluginContext();
         context.useInlineUiScheduler();
         final List<String> opened = new ArrayList<>();
-        dev.turboism.shell.CoreWindows.setTestUpdatesWindowObserver(() -> opened.add("updates"));
+        dev.turboism.shell.UpdateWindows.setTestUpdatesWindowObserver(() -> opened.add("updates"));
         try {
             plugin.start(context);
             updates.publish(new CoreUpdateService.Snapshot(
@@ -798,7 +795,7 @@ class CoreShellTest {
             hint.notification.onClick().orElseThrow().run();
             assertTrue(hint.closed, "opening the window must retire the hint");
         } finally {
-            dev.turboism.shell.CoreWindows.clearTestUpdatesWindowObserver();
+            dev.turboism.shell.UpdateWindows.clearTestUpdatesWindowObserver();
         }
 
         assertEquals(List.of("updates"), opened, "the hint must open the update window");
@@ -901,7 +898,7 @@ class CoreShellTest {
     }
 
     /**
-     * Releases everything this test's context owns. {@link CoreWindows#close()} dispatches
+     * Releases everything this test's context owns. {@link ShellWindowHost#close()} dispatches
      * dialog disposal to the EDT, so the drain below must complete before the test returns:
      * a leaked non-modal settings window can otherwise be picked up as the active window by
      * a later dialog test in the same JVM.
@@ -1386,7 +1383,7 @@ class CoreShellTest {
                         case "main-toolbar.logs-menu.label" -> "Logs";
                         case "main-toolbar.keybindings-menu.label" -> "Keybindings";
                         case "main-toolbar.about-menu.label" -> "About";
-                        case CoreWindows.NEW_USER_GUIDE_LABEL_KEY -> "New User Guide";
+                        case SettingsWindows.NEW_USER_GUIDE_LABEL_KEY -> "New User Guide";
                         default -> key;
                     };
                 }
@@ -1407,7 +1404,7 @@ class CoreShellTest {
                             || key.equals("main-toolbar.logs-menu.label")
                             || key.equals("main-toolbar.keybindings-menu.label")
                             || key.equals("main-toolbar.about-menu.label")
-                            || key.equals(CoreWindows.NEW_USER_GUIDE_LABEL_KEY);
+                            || key.equals(SettingsWindows.NEW_USER_GUIDE_LABEL_KEY);
                 }
             };
         }

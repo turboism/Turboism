@@ -28,14 +28,14 @@ final class GuideWindow {
                             "guide.page.about.dependencies",
                             "guide.page.about.update"),
                     List.of(
-                            new Link("guide.link.website", CoreWindows.ABOUT_HOMEPAGE),
-                            new Link("guide.link.download", CoreWindows.UPDATE_DOWNLOAD_PAGE),
+                            new Link("guide.link.website", InfoWindows.ABOUT_HOMEPAGE),
+                            new Link("guide.link.download", UpdateWindows.UPDATE_DOWNLOAD_PAGE),
                             new Link("guide.link.docs", DOCUMENTATION_URL))),
             new Page(
                     "guide.page.plugins.title",
                     "guide.page.plugins.intro",
                     List.of("guide.page.plugins.install", "guide.page.plugins.manage", "guide.page.plugins.market"),
-                    List.of(new Link("guide.link.market", CoreWindows.PLUGIN_MARKET_PAGE))),
+                    List.of(new Link("guide.link.market", PluginManagementWindows.PLUGIN_MARKET_PAGE))),
             new Page(
                     "guide.page.support.title",
                     "guide.page.support.intro",

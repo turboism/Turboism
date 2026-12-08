@@ -1,0 +1,778 @@
+package dev.turboism.shell;
+
+import dev.turboism.internal.TurboismEndpoints;
+import dev.turboism.internal.core.CorePluginManagement;
+import dev.turboism.internal.core.CoreUpdateService;
+import dev.turboism.pluginmanagement.PluginAutoUpdateControl;
+import dev.turboism.pluginmanagement.PluginMarketService;
+import dev.turboism.pluginmanagement.RuntimePluginManagementService;
+import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.settings.SettingsContributionSource;
+import dev.turboism.ui.settings.SettingsContributionStore;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JEditorPane;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.ListSelectionModel;
+import javax.swing.RowFilter;
+import javax.swing.SwingUtilities;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.event.HyperlinkEvent;
+import javax.swing.table.AbstractTableModel;
+import javax.swing.table.TableRowSorter;
+
+/** Owns the plugins, plugin details, plugin market, and plugin settings windows. */
+final class PluginManagementWindows {
+
+    /** Fixed first-party online Plugin Directory page. */
+    static final String PLUGIN_MARKET_PAGE = TurboismEndpoints.PLUGIN_MARKET_URL;
+
+    private static final int PLUGINS_DIALOG_WIDTH = 900;
+    private static final int PLUGINS_DIALOG_HEIGHT = 560;
+    private static final int DETAILS_DIALOG_WIDTH = 760;
+    private static final int DETAILS_DIALOG_HEIGHT = 620;
+    private static final int LAYOUT_GAP = 8;
+    private static final int BUTTON_GAP = 6;
+    private static final int BORDER_SMALL = 4;
+    private static final int BORDER_MEDIUM = 8;
+    private static final int FILTER_COLUMNS = 20;
+    private static final int DOUBLE_CLICK_COUNT = 2;
+    private static final int VERSION_GROUP_SIZE = 5;
+    private static final String DETAILS_THREAD_NAME = "turboism-plugin-details";
+    private static final String DETAILS_ACTION_KEY = "plugin-details";
+    private static final String REGEX_CASE_INSENSITIVE_PREFIX = "(?i)";
+    private static final String HTML_CONTENT_TYPE = "text/html";
+    private static final String COMMON_TURBOISM_KEY = "common.turboism";
+    private static final String COMMON_REFRESH_KEY = "common.refresh";
+    private static final String COMMON_CLOSE_KEY = "common.close";
+    private static final String COMMON_NONE_KEY = "common.none";
+    private static final String COMMON_YES_KEY = "common.yes";
+    private static final String COMMON_NO_KEY = "common.no";
+    private static final String WINDOW_PLUGINS_TITLE_KEY = "window.plugins.title";
+    private static final String WINDOW_PLUGIN_DETAILS_TITLE_KEY = "window.plugin-details.title";
+    private static final String PLUGINS_COUNT_KEY = "plugins.count";
+    private static final String PLUGINS_DETAILS_HINT_KEY = "plugins.details.hint";
+    private static final String PLUGINS_RESTART_HINT_KEY = "plugins.restart-hint";
+    private static final String PLUGINS_FILTER_KEY = "plugins.filter";
+    private static final String PLUGINS_FILTER_TOOLTIP_KEY = "plugins.filter.tooltip";
+    private static final String PLUGINS_UPDATES_CHECK_KEY = "plugins.updates.check";
+    private static final String PLUGINS_MARKET_OPEN_KEY = "plugins.market.open";
+    private static final String PLUGINS_INSTALL_KEY = "plugins.install";
+    private static final String PLUGINS_ENABLE_KEY = "plugins.enable";
+    private static final String PLUGINS_DISABLE_KEY = "plugins.disable";
+    private static final String PLUGINS_UNINSTALL_KEY = "plugins.uninstall";
+    private static final String PLUGINS_UNINSTALL_CONFIRM_KEY = "plugins.uninstall.confirm";
+    private static final String PLUGINS_DETAILS_KEY = "plugins.details";
+    private static final String PLUGINS_DETAILS_LOADING_KEY = "plugins.details.loading";
+    private static final String PLUGINS_DETAILS_LOAD_FAILED_KEY = "plugins.details.load-failed";
+    private static final String PLUGINS_DETAILS_README_UNAVAILABLE_KEY = "plugins.details.readme-unavailable";
+    private static final String PLUGINS_DETAILS_METADATA_KEY = "plugins.details.metadata";
+    private static final String PLUGINS_DETAILS_README_KEY = "plugins.details.readme";
+    private static final String PLUGINS_DETAILS_OPEN_WEBSITE_KEY = "plugins.details.open-website";
+    private static final String PLUGINS_DETAILS_OPEN_FAILED_KEY = "plugins.details.open-failed";
+    private static final String PLUGINS_DETAILS_UNDECLARED_KEY = "plugins.details.undeclared";
+    private static final String PLUGINS_CATEGORY_PREFIX = "plugin.category.";
+    private static final String MARKET_HOT_RELOAD_SUPPORTED_KEY = "market.hot-reload.supported";
+    private static final String MARKET_HOT_RELOAD_RESTART_KEY = "market.hot-reload.restart-required";
+    private static final String PLUGINS_AUTO_UPDATES_KEY = "settings.plugins.automatic-updates";
+    private static final String PLUGINS_UPDATES_UNAVAILABLE_KEY = "plugins.updates.unavailable";
+    private static final String PLUGINS_UPDATES_CHECKING_KEY = "plugins.updates.checking";
+    private static final String PLUGINS_UPDATES_READY_KEY = "plugins.updates.hint.ready";
+    private static final String PLUGINS_UPDATES_UP_TO_DATE_KEY = "plugins.updates.up-to-date";
+    private static final String PLUGINS_OPERATION_FAILED_KEY = "plugins.operation-failed";
+
+    private static volatile Consumer<String> testUpdateUrlObserver;
+
+    private final ShellWindowHost windowHost;
+    private final PluginLocalization i18n;
+    private final CorePluginManagement plugins;
+    private final ShellWindowHost.DialogSlot pluginsSlot;
+    private final ShellWindowHost.DialogSlot pluginDetailsSlot;
+    private final PluginSettingsWindow pluginSettingsWindow;
+    private final PluginMarketWindow pluginMarketWindow;
+    private final ExecutorService pluginDetailsExecutor =
+            RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(DETAILS_THREAD_NAME));
+    private PluginTableModel pluginTableModel;
+    private JTable pluginTable;
+    private TableRowSorter<PluginTableModel> pluginSorter;
+    private JLabel pluginStatus;
+    private long pluginDetailsRequest;
+    private long pluginRefreshRequest;
+
+    PluginManagementWindows(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final PluginSettingsWindow.ControlRenderer controlRenderer) {
+        this.windowHost = Objects.requireNonNull(windowHost, "windowHost");
+        this.i18n = Objects.requireNonNull(i18n, "i18n");
+        this.plugins = Objects.requireNonNull(plugins, "plugins");
+        Objects.requireNonNull(settingsContributions, "settingsContributions");
+        Objects.requireNonNull(controlRenderer, "controlRenderer");
+        this.pluginsSlot = windowHost.dialogSlot();
+        this.pluginDetailsSlot = windowHost.dialogSlot();
+        this.pluginSettingsWindow = new PluginSettingsWindow(
+                i18n,
+                settingsContributions instanceof SettingsContributionStore store ? store : null,
+                plugins,
+                controlRenderer);
+        final PluginMarketService marketService =
+                plugins instanceof RuntimePluginManagementService rpms ? rpms.marketService() : null;
+        this.pluginMarketWindow = marketService != null
+                ? new PluginMarketWindow(i18n, marketService, plugins, Locale.getDefault(Locale.Category.DISPLAY))
+                : null;
+        windowHost.onCloseSync(pluginDetailsExecutor::shutdownNow);
+        windowHost.onCloseEdt(() -> {
+            pluginSettingsWindow.close();
+            if (pluginMarketWindow != null) {
+                pluginMarketWindow.close();
+            }
+        });
+    }
+
+    /** Opens or focuses the plugin management dialog and refreshes installed plugins off the EDT. */
+    void showPlugins() {
+        pluginsSlot.openOrFocus(this::createPluginsDialog, this::refreshPlugins);
+    }
+
+    /** Opens the in-app plugin market window, or falls back to the official web directory. */
+    void showPluginMarket() {
+        if (pluginMarketWindow != null) {
+            pluginMarketWindow.show();
+        } else {
+            openPluginMarketPage();
+        }
+    }
+
+    /** Opens the plugin settings window, optionally pre-selecting a plugin. */
+    void showPluginSettings(final Optional<String> initialPluginId) {
+        pluginSettingsWindow.show(initialPluginId);
+    }
+
+    /** Reports whether the background plugin-details executor has been shut down. */
+    boolean executorShutdown() {
+        return pluginDetailsExecutor.isShutdown();
+    }
+
+    /** Registers a test observer to intercept official market and download URL activations. */
+    static void setTestUpdateUrlObserver(final Consumer<String> observer) {
+        testUpdateUrlObserver = Objects.requireNonNull(observer, "observer");
+    }
+
+    /** Clears the test observer for official market and download URL activations. */
+    static void clearTestUpdateUrlObserver() {
+        testUpdateUrlObserver = null;
+    }
+
+    boolean openPluginMarketPage() {
+        return openOfficialLink(PLUGIN_MARKET_PAGE);
+    }
+
+    private static boolean openOfficialLink(final String value) {
+        if (!UpdateWindows.UPDATE_DOWNLOAD_PAGE.equals(value) && !PLUGIN_MARKET_PAGE.equals(value)) {
+            return false;
+        }
+        final Consumer<String> observer = testUpdateUrlObserver;
+        if (observer != null) {
+            try {
+                observer.accept(value);
+                return true;
+            } catch (RuntimeException failure) {
+                return false;
+            }
+        }
+        return ShellWindowHost.openHttpLink(value);
+    }
+
+    static boolean pluginDetailsDoubleClick(final MouseEvent event) {
+        return event != null
+                && event.getClickCount() == DOUBLE_CLICK_COUNT
+                && SwingUtilities.isLeftMouseButton(event);
+    }
+
+    JDialog createPluginsDialog() {
+        final JDialog dialog =
+                CoreDialogs.create(text(WINDOW_PLUGINS_TITLE_KEY), PLUGINS_DIALOG_WIDTH, PLUGINS_DIALOG_HEIGHT);
+        dialog.setLayout(new BorderLayout(LAYOUT_GAP, LAYOUT_GAP));
+        pluginTableModel = new PluginTableModel(i18n);
+        final JLabel pluginCount = new JLabel(" ");
+        pluginCount.setBorder(BorderFactory.createEmptyBorder(BORDER_MEDIUM, BORDER_MEDIUM, 0, BORDER_MEDIUM));
+        pluginTableModel.addTableModelListener(ignored ->
+                pluginCount.setText(i18n.format(PLUGINS_COUNT_KEY, pluginTableModel.installedPluginCount())));
+        final JPanel header = new JPanel(new BorderLayout(LAYOUT_GAP, 0));
+        header.setBorder(BorderFactory.createEmptyBorder(BORDER_SMALL, 0, 0, BORDER_MEDIUM));
+        // Keep the filter field and auto-update toggle in the header so wide footer actions never hide them.
+        final JPanel headerRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
+        header.add(pluginCount, BorderLayout.WEST);
+        header.add(headerRight, BorderLayout.EAST);
+        dialog.add(header, BorderLayout.NORTH);
+        pluginTable = new JTable(pluginTableModel);
+        pluginTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        pluginSorter = new TableRowSorter<>(pluginTableModel);
+        pluginTable.setRowSorter(pluginSorter);
+        pluginTable.setToolTipText(text(PLUGINS_DETAILS_HINT_KEY));
+        pluginTable.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(final MouseEvent event) {
+                if (pluginDetailsDoubleClick(event)) {
+                    final int row = pluginTable.rowAtPoint(event.getPoint());
+                    if (row >= 0) {
+                        pluginTable.setRowSelectionInterval(row, row);
+                        showSelectedPluginDetails();
+                    }
+                }
+            }
+        });
+        pluginTable
+                .getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), DETAILS_ACTION_KEY);
+        pluginTable.getActionMap().put(DETAILS_ACTION_KEY, new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent event) {
+                showSelectedPluginDetails();
+            }
+        });
+        pluginStatus = new JLabel(text(PLUGINS_RESTART_HINT_KEY));
+
+        final JTextField filter = new JTextField(FILTER_COLUMNS);
+        filter.setToolTipText(text(PLUGINS_FILTER_TOOLTIP_KEY));
+        filter.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(final DocumentEvent event) {
+                filter();
+            }
+
+            @Override
+            public void removeUpdate(final DocumentEvent event) {
+                filter();
+            }
+
+            @Override
+            public void changedUpdate(final DocumentEvent event) {
+                filter();
+            }
+
+            private void filter() {
+                final String value = filter.getText().trim();
+                pluginSorter.setRowFilter(
+                        value.isEmpty() ? null : RowFilter.regexFilter(REGEX_CASE_INSENSITIVE_PREFIX + Pattern.quote(value)));
+            }
+        });
+
+        final JCheckBox autoUpdate = createPluginAutoUpdateCheckBox();
+        final JButton checkUpdates = new JButton(text(PLUGINS_UPDATES_CHECK_KEY));
+        checkUpdates.setName(PLUGINS_UPDATES_CHECK_KEY);
+        checkUpdates.addActionListener(ignored -> checkPluginUpdatesFromDialog());
+        final JButton openMarket = new JButton(text(PLUGINS_MARKET_OPEN_KEY));
+        openMarket.setName(PLUGINS_MARKET_OPEN_KEY);
+        openMarket.addActionListener(ignored -> showPluginMarket());
+        final JButton install = new JButton(text(PLUGINS_INSTALL_KEY));
+        install.addActionListener(
+                ignored -> plugins.requestInstall(result -> CoreDialogs.onEdt(() -> operationCompleted(result))));
+        final JButton enable = new JButton(text(PLUGINS_ENABLE_KEY));
+        enable.addActionListener(ignored -> setSelectedEnabled(true));
+        final JButton disable = new JButton(text(PLUGINS_DISABLE_KEY));
+        disable.addActionListener(ignored -> setSelectedEnabled(false));
+        final JButton uninstall = new JButton(text(PLUGINS_UNINSTALL_KEY));
+        uninstall.addActionListener(ignored -> uninstallSelected());
+        final JButton details = new JButton(text(PLUGINS_DETAILS_KEY));
+        details.addActionListener(ignored -> showSelectedPluginDetails());
+        final JButton refresh = new JButton(text(COMMON_REFRESH_KEY));
+        refresh.addActionListener(ignored -> refreshPlugins());
+
+        final JPanel filtering = new JPanel(new FlowLayout(FlowLayout.LEFT, BUTTON_GAP, 0));
+        filtering.add(new JLabel(text(PLUGINS_FILTER_KEY)));
+        filtering.add(filter);
+        filtering.add(autoUpdate);
+        headerRight.add(filtering);
+        // Split acquisition and per-selection actions onto separate right-aligned rows to prevent label clipping.
+        final JPanel acquire = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
+        acquire.add(checkUpdates);
+        acquire.add(openMarket);
+        acquire.add(install);
+        final JPanel selection = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
+        selection.add(enable);
+        selection.add(disable);
+        selection.add(uninstall);
+        selection.add(details);
+        selection.add(refresh);
+        final JPanel actions = new JPanel(new BorderLayout(0, BUTTON_GAP));
+        actions.add(acquire, BorderLayout.NORTH);
+        actions.add(selection, BorderLayout.SOUTH);
+
+        final JPanel bottom = new JPanel(new BorderLayout(LAYOUT_GAP, BUTTON_GAP));
+        bottom.setBorder(BorderFactory.createEmptyBorder(BORDER_SMALL, BORDER_MEDIUM, BORDER_MEDIUM, BORDER_MEDIUM));
+        bottom.add(pluginStatus, BorderLayout.NORTH);
+        bottom.add(actions, BorderLayout.SOUTH);
+        dialog.add(new JScrollPane(pluginTable), BorderLayout.CENTER);
+        dialog.add(bottom, BorderLayout.SOUTH);
+        return dialog;
+    }
+
+    JCheckBox createPluginAutoUpdateCheckBox() {
+        final PluginAutoUpdateControl control = pluginAutoUpdate();
+        final JCheckBox checkBox =
+                new JCheckBox(text(PLUGINS_AUTO_UPDATES_KEY), control.automaticPluginUpdatesEnabled());
+        checkBox.setName(CoreUpdateSettingsContribution.PLUGIN_UPDATES_CONTRIBUTION_ID);
+        checkBox.setEnabled(control.autoUpdateAvailable());
+        checkBox.addActionListener(ignored -> {
+            final boolean selected = checkBox.isSelected();
+            final CoreUpdateService.PreferenceSaveResult saved = control.saveAutomaticPluginUpdatesEnabled(selected);
+            if (!saved.saved()) {
+                checkBox.setSelected(!selected);
+                CoreDialogs.message(pluginsSlot.current(), text(COMMON_TURBOISM_KEY), saved.message());
+            }
+        });
+        return checkBox;
+    }
+
+    JDialog createPluginDetailsDialog(final CorePluginManagement.PluginDetails details) {
+        ShellWindowHost.ensureSwingUis();
+        final CorePluginManagement.PluginInfo plugin = details.plugin();
+        final JDialog dialog = CoreDialogs.create(
+                i18n.format(WINDOW_PLUGIN_DETAILS_TITLE_KEY, plugin.name()),
+                DETAILS_DIALOG_WIDTH,
+                DETAILS_DIALOG_HEIGHT);
+        dialog.setLayout(new BorderLayout(LAYOUT_GAP, LAYOUT_GAP));
+
+        final JPanel metadata = ShellWindowHost.createFormPanel();
+        int row = 0;
+        row = detail(metadata, row, "plugins.details.name", plugin.name());
+        row = detail(metadata, row, "plugins.details.id", plugin.id());
+        row = detail(metadata, row, "plugins.details.version", plugin.version());
+        row = detail(metadata, row, "plugins.details.description", plugin.description());
+        row = detail(metadata, row, "plugins.details.state", plugin.effectiveState());
+        row = detail(metadata, row, "plugins.details.desired", plugin.desiredState());
+        row = detail(
+                metadata,
+                row,
+                "plugins.details.pending",
+                plugin.pendingOperation().orElse(text(COMMON_NONE_KEY)));
+        row = detail(metadata, row, "plugins.details.category", text(PLUGINS_CATEGORY_PREFIX + plugin.category()));
+        row = detail(
+                metadata,
+                row,
+                "plugins.details.hot-reload",
+                details.hotReload() ? text(MARKET_HOT_RELOAD_SUPPORTED_KEY) : text(MARKET_HOT_RELOAD_RESTART_KEY));
+        row = detail(metadata, row, "plugins.details.tags", valueOrNone(String.join(", ", plugin.tags())));
+        row = detail(metadata, row, "plugins.details.api", valueOrNone(details.turboismApi()));
+        row = detail(metadata, row, "plugins.details.authors", valueOrNone(formatAuthors(details.authors())));
+        row = detail(metadata, row, "plugins.details.license", valueOrNone(details.license()));
+        row = detail(metadata, row, "plugins.details.website", details.website().orElse(text(COMMON_NONE_KEY)));
+        row = detail(
+                metadata, row, "plugins.details.dependencies", valueOrNone(formatDependencies(details.dependencies())));
+        row = detail(
+                metadata, row, "plugins.details.permissions", valueOrNone(formatPermissions(details.permissions())));
+        row = detail(
+                metadata, row, "plugins.details.capabilities", valueOrNone(String.join(", ", details.capabilities())));
+        row = detail(
+                metadata,
+                row,
+                "plugins.details.requires-cubism",
+                details.requiresCubism() ? text(COMMON_YES_KEY) : text(COMMON_NO_KEY));
+        if (details.requiresCubism()) {
+            final Optional<CorePluginManagement.CubismCompatibility> compatibility = details.cubismCompatibility();
+            row = detail(
+                    metadata,
+                    row,
+                    "plugins.details.cubism-supported",
+                    compatibility
+                            .map(value -> formatVersions(value.supportedVersions()))
+                            .orElse(text(PLUGINS_DETAILS_UNDECLARED_KEY)));
+            row = detail(
+                    metadata,
+                    row,
+                    "plugins.details.cubism-full",
+                    compatibility
+                            .flatMap(CorePluginManagement.CubismCompatibility::fullFeatureVersions)
+                            .map(this::formatVersions)
+                            .orElse(text(PLUGINS_DETAILS_UNDECLARED_KEY)));
+            row = detail(
+                    metadata,
+                    row,
+                    "plugins.details.cubism-partial",
+                    compatibility
+                            .flatMap(value -> value.fullFeatureVersions()
+                                    .map(full -> value.supportedVersions().stream()
+                                            .filter(version -> !full.contains(version))
+                                            .toList()))
+                            .map(this::formatVersions)
+                            .orElse(text(PLUGINS_DETAILS_UNDECLARED_KEY)));
+        }
+        row = detail(metadata, row, "plugins.details.ui", details.ui());
+        row = detail(
+                metadata, row, "plugins.details.entrypoints", valueOrNone(String.join("\n", details.entrypoints())));
+        row = detail(metadata, row, "plugins.details.resources", valueOrNone(String.join("\n", details.resources())));
+        row = detail(metadata, row, "plugins.details.i18n-base", valueOrNone(details.i18nBaseName()));
+        row = detail(metadata, row, "plugins.details.locales", valueOrNone(String.join(", ", details.locales())));
+        row = detail(
+                metadata,
+                row,
+                "plugins.details.event-exports",
+                valueOrNone(formatEventExports(details.eventExports())));
+        detail(metadata, row, "plugins.details.event-imports", valueOrNone(formatEventImports(details.eventImports())));
+
+        final JEditorPane readme = new JEditorPane(
+                HTML_CONTENT_TYPE,
+                details.readme()
+                        .map(PluginReadmeRenderer::render)
+                        .orElseGet(
+                                () -> PluginReadmeRenderer.render(text(PLUGINS_DETAILS_README_UNAVAILABLE_KEY))));
+        readme.setEditable(false);
+        readme.setCaretPosition(0);
+        readme.addHyperlinkListener(event -> {
+            if (event.getEventType() == HyperlinkEvent.EventType.ACTIVATED && event.getURL() != null) {
+                openExternal(event.getURL().toString());
+            }
+        });
+
+        final JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab(text(PLUGINS_DETAILS_METADATA_KEY), new JScrollPane(metadata));
+        tabs.addTab(text(PLUGINS_DETAILS_README_KEY), new JScrollPane(readme));
+
+        final JButton website = new JButton(text(PLUGINS_DETAILS_OPEN_WEBSITE_KEY));
+        website.setEnabled(details.website().isPresent());
+        website.addActionListener(ignored -> details.website().ifPresent(this::openExternal));
+        final JButton close = new JButton(text(COMMON_CLOSE_KEY));
+        close.addActionListener(ignored -> dialog.setVisible(false));
+        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
+        buttons.add(website);
+        buttons.add(close);
+
+        dialog.add(tabs, BorderLayout.CENTER);
+        dialog.add(buttons, BorderLayout.SOUTH);
+        return dialog;
+    }
+
+    private void showSelectedPluginDetails() {
+        final CorePluginManagement.PluginInfo plugin = selectedPlugin();
+        if (plugin == null || windowHost.isClosed()) {
+            return;
+        }
+        final long request = ++pluginDetailsRequest;
+        pluginStatus.setText(text(PLUGINS_DETAILS_LOADING_KEY));
+        try {
+            pluginDetailsExecutor.execute(() -> {
+                final CorePluginManagement.PluginDetails details;
+                try {
+                    details = plugins.details(plugin.id())
+                            .orElseGet(() -> CorePluginManagement.PluginDetails.summary(plugin));
+                } catch (RuntimeException failure) {
+                    CoreDialogs.onEdt(() -> pluginDetailsFailed(request));
+                    return;
+                }
+                CoreDialogs.onEdt(() -> showPluginDetails(request, details));
+            });
+        } catch (RejectedExecutionException closedExecutor) {
+            pluginDetailsFailed(request);
+        }
+    }
+
+    private void showPluginDetails(final long request, final CorePluginManagement.PluginDetails details) {
+        if (windowHost.isClosed() || request != pluginDetailsRequest) {
+            return;
+        }
+        pluginStatus.setText(text(PLUGINS_RESTART_HINT_KEY));
+        pluginDetailsSlot.replaceNow(createPluginDetailsDialog(details));
+    }
+
+    private void pluginDetailsFailed(final long request) {
+        if (!windowHost.isClosed() && request == pluginDetailsRequest) {
+            pluginStatus.setText(text(PLUGINS_DETAILS_LOAD_FAILED_KEY));
+        }
+    }
+
+    private int detail(final JPanel panel, final int row, final String labelKey, final String value) {
+        final JLabel content = new JLabel("<html>" + ShellHtml.escape(value).replace("\n", "<br>") + "</html>");
+        ShellWindowHost.addFormRow(panel, row, new JLabel(text(labelKey)), content);
+        return row + 1;
+    }
+
+    private String formatVersions(final List<String> versions) {
+        if (versions.isEmpty()) {
+            return text(COMMON_NONE_KEY);
+        }
+        final List<String> lines = new ArrayList<>();
+        for (int start = 0; start < versions.size(); start += VERSION_GROUP_SIZE) {
+            lines.add(String.join(
+                    ", ", versions.subList(start, Math.min(start + VERSION_GROUP_SIZE, versions.size()))));
+        }
+        return String.join("\n", lines);
+    }
+
+    private String valueOrNone(final String value) {
+        return value == null || value.isBlank() ? text(COMMON_NONE_KEY) : value;
+    }
+
+    private static String formatAuthors(final List<CorePluginManagement.Author> authors) {
+        return authors.stream()
+                .map(author -> author.email()
+                        .map(email -> author.name() + " <" + email + ">")
+                        .orElse(author.name()))
+                .collect(Collectors.joining(", "));
+    }
+
+    private static String formatDependencies(final List<CorePluginManagement.Dependency> dependencies) {
+        return dependencies.stream()
+                .map(dependency -> {
+                    final StringBuilder value = new StringBuilder(dependency.id());
+                    if (!dependency.version().isBlank()) {
+                        value.append(' ').append(dependency.version());
+                    }
+                    if (!dependency.type().isBlank()) {
+                        value.append(" [").append(dependency.type()).append(']');
+                    }
+                    dependency
+                            .reason()
+                            .filter(reason -> !reason.isBlank())
+                            .ifPresent(reason -> value.append(" — ").append(reason));
+                    return value.toString();
+                })
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static String formatPermissions(final List<CorePluginManagement.Permission> permissions) {
+        return permissions.stream()
+                .map(permission -> {
+                    final StringBuilder value = new StringBuilder(permission.id());
+                    if (!permission.scope().isBlank()) {
+                        value.append(" [").append(permission.scope()).append(']');
+                    }
+                    permission
+                            .reason()
+                            .filter(reason -> !reason.isBlank())
+                            .ifPresent(reason -> value.append(" — ").append(reason));
+                    return value.toString();
+                })
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static String formatEventExports(final List<CorePluginManagement.EventExport> exports) {
+        return exports.stream()
+                .map(exported -> exported.id() + " " + exported.contractVersion() + " [" + exported.eventType() + "]")
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static String formatEventImports(final List<CorePluginManagement.EventImport> imports) {
+        return imports.stream()
+                .map(imported -> imported.providerId() + ":" + imported.eventId()
+                        + " " + imported.contractVersion() + " [" + imported.eventType() + "]"
+                        + (imported.required() ? " required" : " optional"))
+                .collect(Collectors.joining("\n"));
+    }
+
+    private void openExternal(final String value) {
+        if (!ShellWindowHost.openHttpLink(value)) {
+            CoreDialogs.message(
+                    pluginDetailsSlot.current(), text(COMMON_TURBOISM_KEY), text(PLUGINS_DETAILS_OPEN_FAILED_KEY));
+        }
+    }
+
+    private PluginAutoUpdateControl pluginAutoUpdate() {
+        return plugins instanceof PluginAutoUpdateControl control ? control : PluginAutoUpdateControl.unavailable();
+    }
+
+    private void checkPluginUpdatesFromDialog() {
+        final PluginAutoUpdateControl control = pluginAutoUpdate();
+        if (!control.autoUpdateAvailable()) {
+            if (pluginStatus != null) {
+                pluginStatus.setText(text(PLUGINS_UPDATES_UNAVAILABLE_KEY));
+            }
+            return;
+        }
+        if (pluginStatus != null) {
+            pluginStatus.setText(text(PLUGINS_UPDATES_CHECKING_KEY));
+        }
+        control.checkForPluginUpdates()
+                .whenComplete((snapshot, failure) -> CoreDialogs.onEdt(() -> {
+                    if (windowHost.isClosed()) {
+                        return;
+                    }
+                    if (pluginStatus != null) {
+                        if (failure != null || snapshot == null) {
+                            pluginStatus.setText(text(PLUGINS_UPDATES_UNAVAILABLE_KEY));
+                        } else {
+                            pluginStatus.setText(
+                                    switch (snapshot.status()) {
+                                        case UPDATES_STAGED -> text(PLUGINS_UPDATES_READY_KEY);
+                                        case UP_TO_DATE -> text(PLUGINS_UPDATES_UP_TO_DATE_KEY);
+                                        default -> text(PLUGINS_UPDATES_UNAVAILABLE_KEY);
+                                    });
+                        }
+                    }
+                    refreshPlugins();
+                }));
+    }
+
+    private void setSelectedEnabled(final boolean enabled) {
+        final CorePluginManagement.PluginInfo plugin = selectedPlugin();
+        if (plugin == null || plugin.core()) {
+            return;
+        }
+        operationCompleted(plugins.setEnabled(plugin.id(), enabled));
+    }
+
+    private void uninstallSelected() {
+        final CorePluginManagement.PluginInfo plugin = selectedPlugin();
+        if (plugin == null || plugin.core()) {
+            return;
+        }
+        if (CoreDialogs.confirm(
+                pluginsSlot.current(),
+                text(PLUGINS_UNINSTALL_KEY),
+                i18n.format(PLUGINS_UNINSTALL_CONFIRM_KEY, plugin.name()))) {
+            operationCompleted(plugins.uninstall(plugin.id()));
+        }
+    }
+
+    private CorePluginManagement.PluginInfo selectedPlugin() {
+        final int row = pluginTable.getSelectedRow();
+        return row < 0 ? null : pluginTableModel.plugin(pluginTable.convertRowIndexToModel(row));
+    }
+
+    private void operationCompleted(final CorePluginManagement.OperationResult result) {
+        pluginStatus.setText(result.message());
+        refreshPlugins();
+    }
+
+    private void refreshPlugins() {
+        // Discover plugins off the EDT because enumerating JAR manifests blocks the UI thread.
+        final long request = ++pluginRefreshRequest;
+        try {
+            pluginDetailsExecutor.execute(() -> {
+                final List<CorePluginManagement.PluginInfo> installed;
+                try {
+                    installed = plugins.plugins();
+                } catch (RuntimeException failure) {
+                    CoreDialogs.onEdt(() -> pluginRefreshFailed(request));
+                    return;
+                }
+                CoreDialogs.onEdt(() -> {
+                    if (windowHost.isClosed() || request != pluginRefreshRequest || pluginTableModel == null) {
+                        return;
+                    }
+                    pluginTableModel.setPlugins(installed);
+                });
+            });
+        } catch (RejectedExecutionException rejected) {
+            // Window teardown already shut down the executor.
+        }
+    }
+
+    private void pluginRefreshFailed(final long request) {
+        if (!windowHost.isClosed() && request == pluginRefreshRequest && pluginStatus != null) {
+            pluginStatus.setText(text(PLUGINS_OPERATION_FAILED_KEY));
+        }
+    }
+
+    private String text(final String key) {
+        return i18n.text(key);
+    }
+
+    static final class PluginTableModel extends AbstractTableModel {
+
+        private static final int COLUMN_NAME = 0;
+        private static final int COLUMN_ID = 1;
+        private static final int COLUMN_AUTHOR = 2;
+        private static final int COLUMN_VERSION = 3;
+        private static final int COLUMN_STATE = 4;
+        private static final int COLUMN_DESIRED = 5;
+        private static final int COLUMN_PENDING = 6;
+        private static final int COLUMN_CATEGORY = 7;
+
+        private final PluginLocalization i18n;
+        private List<CorePluginManagement.PluginInfo> rows = List.of();
+        private final String[] columns;
+
+        PluginTableModel(final PluginLocalization i18n) {
+            this.i18n = i18n;
+            columns = new String[] {
+                i18n.text("plugins.column.name"),
+                i18n.text("plugins.column.id"),
+                i18n.text("plugins.column.author"),
+                i18n.text("plugins.column.version"),
+                i18n.text("plugins.column.state"),
+                i18n.text("plugins.column.desired"),
+                i18n.text("plugins.column.pending"),
+                i18n.text("plugins.column.category"),
+                i18n.text("plugins.column.tags")
+            };
+        }
+
+        void setPlugins(final List<CorePluginManagement.PluginInfo> values) {
+            rows = List.copyOf(values);
+            fireTableDataChanged();
+        }
+
+        long installedPluginCount() {
+            return rows.stream().filter(plugin -> !plugin.core()).count();
+        }
+
+        CorePluginManagement.PluginInfo plugin(final int row) {
+            return rows.get(row);
+        }
+
+        @Override
+        public int getRowCount() {
+            return rows.size();
+        }
+
+        @Override
+        public int getColumnCount() {
+            return columns.length;
+        }
+
+        @Override
+        public String getColumnName(final int column) {
+            return columns[column];
+        }
+
+        @Override
+        public Object getValueAt(final int row, final int column) {
+            final CorePluginManagement.PluginInfo plugin = rows.get(row);
+            return switch (column) {
+                case COLUMN_NAME -> plugin.name() + (plugin.core() ? " (" + i18n.text("plugins.core") + ")" : "");
+                case COLUMN_ID -> plugin.id();
+                case COLUMN_AUTHOR ->
+                    plugin.authors().stream()
+                            .map(CorePluginManagement.Author::name)
+                            .collect(Collectors.joining(", "));
+                case COLUMN_VERSION -> plugin.version();
+                case COLUMN_STATE -> plugin.effectiveState();
+                case COLUMN_DESIRED -> plugin.desiredState();
+                case COLUMN_PENDING -> plugin.pendingOperation().orElse("");
+                case COLUMN_CATEGORY -> i18n.text(PLUGINS_CATEGORY_PREFIX + plugin.category());
+                default -> String.join(", ", plugin.tags());
+            };
+        }
+    }
+}

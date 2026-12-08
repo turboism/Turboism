@@ -70,18 +70,19 @@ class CoreWindowsTest {
                 return new RuntimeSettingsService.DockCleanupResult("done");
             }
         };
-        final CoreWindows windows = new CoreWindows(
-                I18N,
-                service,
-                java.util.List::of,
-                plugins(),
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
-        try {
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final SettingsWindows windows = new SettingsWindows(
+                    host,
+                    I18N,
+                    service,
+                    java.util.List::of,
+                    plugins(),
+                    dev.turboism.internal.core.KeybindingService.unavailable(),
+                    () -> {});
             final JCheckBox checkbox = windows.createUseTextIconCheckBox(saved[0]);
             assertFalse(checkbox.isSelected());
             checkbox.setSelected(true);
-            saved[0] = service.save(CoreWindows.settingsFromControls(
+            saved[0] = service.save(SettingsWindows.settingsFromControls(
                     saved[0].safeMode(),
                     saved[0].logLevel(),
                     saved[0].maxLogStorageMiB(),
@@ -96,7 +97,7 @@ class CoreWindowsTest {
             final JCheckBox reopened = windows.createUseTextIconCheckBox(saved[0]);
             assertTrue(reopened.isSelected());
             reopened.setSelected(false);
-            saved[0] = service.save(CoreWindows.settingsFromControls(
+            saved[0] = service.save(SettingsWindows.settingsFromControls(
                     saved[0].safeMode(),
                     saved[0].logLevel(),
                     saved[0].maxLogStorageMiB(),
@@ -107,8 +108,6 @@ class CoreWindowsTest {
                     saved[0].locale(),
                     reopened.isSelected()));
             assertEquals(initial, saved[0]);
-        } finally {
-            windows.close();
         }
     }
 
@@ -116,10 +115,10 @@ class CoreWindowsTest {
     void settingsOkClosesOnlyAfterASuccessfulSave() {
         final int[] closes = {0};
 
-        CoreWindows.saveAndClose(() -> false, () -> closes[0]++);
+        SettingsWindows.saveAndClose(() -> false, () -> closes[0]++);
         assertEquals(0, closes[0]);
 
-        CoreWindows.saveAndClose(() -> true, () -> closes[0]++);
+        SettingsWindows.saveAndClose(() -> true, () -> closes[0]++);
         assertEquals(1, closes[0]);
     }
 
@@ -339,36 +338,14 @@ class CoreWindowsTest {
                 return OperationResult.rejected("unavailable");
             }
         };
-        final CoreWindows windows = new CoreWindows(
-                I18N,
-                new RuntimeSettingsService() {
-                    @Override
-                    public RuntimeSettings read() {
-                        return new RuntimeSettings(true, "DEBUG", 256, true, false, true, true, "ja", true);
-                    }
-
-                    @Override
-                    public RuntimeSettings save(final RuntimeSettings value) {
-                        return value;
-                    }
-
-                    @Override
-                    public RuntimeSettingsService.DockCleanupResult cleanEmptyDocks() {
-                        return new RuntimeSettingsService.DockCleanupResult("done");
-                    }
-                },
-                java.util.List::of,
-                plugins,
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
-        try {
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, I18N, java.util.List::of, plugins, (owner, panel, row, control) -> () -> true);
             windows.showPlugins();
             assertTrue(catalogCalled.await(5, java.util.concurrent.TimeUnit.SECONDS));
             assertFalse(
                     catalogThread.get().getName().contains("AWT-EventQueue"),
                     "plugins() enumerates plugin JARs and must not run on the EDT");
-        } finally {
-            windows.close();
         }
     }
 
@@ -376,14 +353,9 @@ class CoreWindowsTest {
     void pluginManagementActionRowsBothAlignToTheRight() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
         javax.swing.SwingUtilities.invokeAndWait(() -> {
-            final CoreWindows windows = new CoreWindows(
-                    I18N,
-                    RuntimeSettingsService.unavailable(),
-                    java.util.List::of,
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable());
-            try {
+            try (ShellWindowHost host = new ShellWindowHost()) {
+                final PluginManagementWindows windows = new PluginManagementWindows(
+                        host, I18N, java.util.List::of, plugins(), (owner, panel, row, control) -> () -> true);
                 final javax.swing.JDialog dialog = windows.createPluginsDialog();
                 try {
                     final java.awt.Component checkUpdates = findByName(dialog, "plugins.updates.check");
@@ -396,8 +368,6 @@ class CoreWindowsTest {
                 } finally {
                     dialog.dispose();
                 }
-            } finally {
-                windows.close();
             }
         });
     }
@@ -416,7 +386,7 @@ class CoreWindowsTest {
     @Test
     void pluginDetailsOpenOnlyForALeftButtonDoubleClick() {
         final javax.swing.JButton source = new javax.swing.JButton();
-        assertTrue(CoreWindows.pluginDetailsDoubleClick(new java.awt.event.MouseEvent(
+        assertTrue(PluginManagementWindows.pluginDetailsDoubleClick(new java.awt.event.MouseEvent(
                 source,
                 java.awt.event.MouseEvent.MOUSE_CLICKED,
                 0L,
@@ -426,7 +396,7 @@ class CoreWindowsTest {
                 2,
                 false,
                 java.awt.event.MouseEvent.BUTTON1)));
-        assertFalse(CoreWindows.pluginDetailsDoubleClick(new java.awt.event.MouseEvent(
+        assertFalse(PluginManagementWindows.pluginDetailsDoubleClick(new java.awt.event.MouseEvent(
                 source,
                 java.awt.event.MouseEvent.MOUSE_CLICKED,
                 0L,
@@ -440,7 +410,7 @@ class CoreWindowsTest {
 
     @Test
     void aboutHtmlShowsIdentityVersionTaglineAndProjectLinks() {
-        final String html = CoreWindows.aboutHtml(I18N, "0.43.3");
+        final String html = InfoWindows.aboutHtml(I18N, "0.43.3");
         assertTrue(html.contains("0.43.3"));
         assertTrue(html.contains("href=\"https://www.turboism.dev\">Turboism</a>"));
         assertTrue(html.contains("For you, a bouquet"));
@@ -464,69 +434,50 @@ class CoreWindowsTest {
 
     @Test
     void aboutLinksOnlyAdmitHttpAndHttpsUris() {
-        assertTrue(CoreWindows.httpLinkAllowed(CoreWindows.ABOUT_HOMEPAGE));
-        assertTrue(CoreWindows.httpLinkAllowed(CoreWindows.UPDATE_DOWNLOAD_PAGE));
-        assertTrue(CoreWindows.httpLinkAllowed(CoreWindows.ABOUT_LICENSE));
-        assertTrue(CoreWindows.httpLinkAllowed(CoreWindows.ABOUT_THANKS));
-        assertTrue(CoreWindows.httpLinkAllowed(CoreWindows.ABOUT_EULA));
-        assertFalse(CoreWindows.httpLinkAllowed("file:///tmp/turboism"));
-        assertFalse(CoreWindows.httpLinkAllowed("javascript:alert(1)"));
-        assertFalse(CoreWindows.httpLinkAllowed("not a uri"));
+        assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_HOMEPAGE));
+        assertTrue(ShellWindowHost.httpLinkAllowed(UpdateWindows.UPDATE_DOWNLOAD_PAGE));
+        assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_LICENSE));
+        assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_THANKS));
+        assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_EULA));
+        assertFalse(ShellWindowHost.httpLinkAllowed("file:///tmp/turboism"));
+        assertFalse(ShellWindowHost.httpLinkAllowed("javascript:alert(1)"));
+        assertFalse(ShellWindowHost.httpLinkAllowed("not a uri"));
     }
 
     @Test
     void frameworkVersion_readsPackagedResource() {
-        final String version = CoreWindows.frameworkVersion();
+        final String version = InfoWindows.frameworkVersion();
         assertTrue(version.matches("\\d+\\.\\d+\\.\\d+(?:-[A-Za-z0-9.-]+)?"), "framework version: " + version);
-        assertTrue(CoreWindows.frameworkDisplayVersion().startsWith(version));
+        assertTrue(InfoWindows.frameworkDisplayVersion().startsWith(version));
         assertEquals(System.getProperty("turboism.expectedFrameworkVersion"), version);
     }
 
     @Test
     void pluginMarketLinkUsesOfficialUrlAndAutoUpdateCheckBoxPersistsToggle() {
-        assertEquals("https://turboism.dev/plugins", CoreWindows.PLUGIN_MARKET_PAGE);
-        assertTrue(CoreWindows.httpLinkAllowed(CoreWindows.PLUGIN_MARKET_PAGE));
+        assertEquals("https://turboism.dev/plugins", PluginManagementWindows.PLUGIN_MARKET_PAGE);
+        assertTrue(ShellWindowHost.httpLinkAllowed(PluginManagementWindows.PLUGIN_MARKET_PAGE));
         final java.util.List<String> observed = new java.util.ArrayList<>();
         final boolean[] saved = {true};
         final CorePluginManagement management = new CorePluginManagementWithAutoUpdate(saved);
-        final CoreWindows windows = new CoreWindows(
-                I18N,
-                new RuntimeSettingsService() {
-                    @Override
-                    public RuntimeSettings read() {
-                        return new RuntimeSettings(false, "INFO", 100, false, false, false, false, "system", false);
-                    }
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, I18N, java.util.List::of, management, (owner, panel, row, control) -> () -> true);
+            PluginManagementWindows.setTestUpdateUrlObserver(observed::add);
+            try {
+                assertTrue(windows.openPluginMarketPage());
+                assertEquals(java.util.List.of("https://turboism.dev/plugins"), observed);
 
-                    @Override
-                    public RuntimeSettings save(final RuntimeSettings value) {
-                        return value;
-                    }
-
-                    @Override
-                    public DockCleanupResult cleanEmptyDocks() {
-                        return new DockCleanupResult("done");
-                    }
-                },
-                java.util.List::of,
-                management,
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
-        CoreWindows.setTestUpdateUrlObserver(observed::add);
-        try {
-            assertTrue(windows.openPluginMarketPage());
-            assertEquals(java.util.List.of("https://turboism.dev/plugins"), observed);
-
-            final JCheckBox checkBox = windows.createPluginAutoUpdateCheckBox();
-            assertTrue(checkBox.isSelected());
-            assertTrue(checkBox.isEnabled());
-            checkBox.setSelected(false);
-            for (final java.awt.event.ActionListener listener : checkBox.getActionListeners()) {
-                listener.actionPerformed(new java.awt.event.ActionEvent(checkBox, 0, "toggle"));
+                final JCheckBox checkBox = windows.createPluginAutoUpdateCheckBox();
+                assertTrue(checkBox.isSelected());
+                assertTrue(checkBox.isEnabled());
+                checkBox.setSelected(false);
+                for (final java.awt.event.ActionListener listener : checkBox.getActionListeners()) {
+                    listener.actionPerformed(new java.awt.event.ActionEvent(checkBox, 0, "toggle"));
+                }
+                assertFalse(saved[0]);
+            } finally {
+                PluginManagementWindows.clearTestUpdateUrlObserver();
             }
-            assertFalse(saved[0]);
-        } finally {
-            CoreWindows.clearTestUpdateUrlObserver();
-            windows.close();
         }
     }
 
@@ -539,18 +490,15 @@ class CoreWindowsTest {
     @Test
     void closeStopsTheLogRefreshTimerWhileTheHostEventQueueIsBusy() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "showing the log window requires a display");
-        final CoreWindows windows = new CoreWindows(
-                I18N,
-                RuntimeSettingsService.unavailable(),
-                java.util.List::of,
-                plugins(),
-                RuntimeLogReader.unavailable(),
-                dev.turboism.internal.core.KeybindingService.unavailable());
+        final ShellWindowHost host = new ShellWindowHost();
+        final InfoWindows info = new InfoWindows(host, I18N, RuntimeLogReader.unavailable());
+        final PluginManagementWindows pluginWindows = new PluginManagementWindows(
+                host, I18N, java.util.List::of, plugins(), (owner, panel, row, control) -> () -> true);
         final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
         try {
-            javax.swing.SwingUtilities.invokeAndWait(windows::showLogs);
+            javax.swing.SwingUtilities.invokeAndWait(info::showLogs);
             javax.swing.SwingUtilities.invokeAndWait(() -> {});
-            assertTrue(windows.refreshTimerRunning(), "showing the logs window schedules the one-second refresh");
+            assertTrue(info.refreshTimerRunning(), "showing the logs window schedules the one-second refresh");
 
             final java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
             javax.swing.SwingUtilities.invokeLater(() -> {
@@ -563,15 +511,76 @@ class CoreWindowsTest {
             });
             assertTrue(held.await(10, java.util.concurrent.TimeUnit.SECONDS), "the host event queue stayed idle");
 
-            windows.close();
+            host.close();
 
             assertFalse(
-                    windows.refreshTimerRunning(),
+                    info.refreshTimerRunning(),
                     "close must stop the log refresh timer without waiting for the queued disposal");
-            assertTrue(windows.released(), "close must release the window set on the calling thread");
+            assertTrue(
+                    host.isClosed() && pluginWindows.executorShutdown(),
+                    "close must release the window host and shut down executors on the calling thread");
         } finally {
             release.countDown();
-            windows.close();
+            host.close();
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+        }
+    }
+
+    @Test
+    void shellWindowHostReusesReplacesAndDisposesManagedDialogs() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "managed dialogs require a display");
+        final ShellWindowHost host = new ShellWindowHost();
+        final ShellWindowHost.DialogSlot reusable = host.dialogSlot();
+        final ShellWindowHost.DialogSlot replaceable = host.dialogSlot();
+        final int[] reusableBuilds = {0};
+        final int[] replaceableBuilds = {0};
+        try {
+            reusable.openOrFocus(() -> {
+                reusableBuilds[0]++;
+                return CoreDialogs.create("Reusable", 320, 200);
+            });
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+            final javax.swing.JDialog firstReusable = reusable.current();
+            assertTrue(firstReusable != null && firstReusable.isDisplayable());
+
+            reusable.openOrFocus(() -> {
+                reusableBuilds[0]++;
+                return CoreDialogs.create("Reusable", 320, 200);
+            });
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+            assertEquals(1, reusableBuilds[0], "reusable slot must not recreate its dialog");
+            assertEquals(firstReusable, reusable.current());
+
+            replaceable.replaceAndShow(() -> {
+                replaceableBuilds[0]++;
+                return CoreDialogs.create("Replaceable-1", 320, 200);
+            });
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+            final javax.swing.JDialog firstReplaceable = replaceable.current();
+
+            replaceable.replaceAndShow(() -> {
+                replaceableBuilds[0]++;
+                return CoreDialogs.create("Replaceable-2", 320, 200);
+            });
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+            assertEquals(2, replaceableBuilds[0], "replaceable slot must build a fresh dialog on reopen");
+            assertFalse(firstReplaceable.isDisplayable(), "replaced dialog must be disposed");
+
+            host.close();
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+            assertTrue(host.isClosed());
+            assertFalse(firstReusable.isDisplayable(), "teardown must dispose reusable dialog");
+            assertEquals(null, reusable.current());
+            assertEquals(null, replaceable.current());
+
+            reusable.openOrFocus(() -> {
+                reusableBuilds[0]++;
+                return CoreDialogs.create("After-Close", 320, 200);
+            });
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+            assertEquals(1, reusableBuilds[0], "closed host must ignore subsequent open requests");
+        } finally {
+            host.close();
             javax.swing.SwingUtilities.invokeAndWait(() -> {});
         }
     }
@@ -580,27 +589,23 @@ class CoreWindowsTest {
     void detailsShowExactSupportedFullAndPartialVersionsWithoutInventingMissingDeclarations() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
         javax.swing.SwingUtilities.invokeAndWait(() -> {
-            final CoreWindows windows = new CoreWindows(
-                    I18N,
-                    RuntimeSettingsService.unavailable(),
-                    java.util.List::of,
-                    plugins(),
-                    RuntimeLogReader.unavailable(),
-                    dev.turboism.internal.core.KeybindingService.unavailable());
-            final CorePluginManagement.PluginInfo plugin = new CorePluginManagement.PluginInfo(
-                    "toy",
-                    "Toy",
-                    "1.0.0",
-                    "Toy",
-                    "ENABLED",
-                    "ENABLED",
-                    false,
-                    Optional.empty(),
-                    "development",
-                    java.util.List.of());
-            final CorePluginManagement.CubismCompatibility compatibility = new CorePluginManagement.CubismCompatibility(
-                    java.util.List.of("5.0.00", "5.2.00"), Optional.of(java.util.List.of("5.2.00")));
-            try {
+            try (ShellWindowHost host = new ShellWindowHost()) {
+                final PluginManagementWindows windows = new PluginManagementWindows(
+                        host, I18N, java.util.List::of, plugins(), (owner, panel, row, control) -> () -> true);
+                final CorePluginManagement.PluginInfo plugin = new CorePluginManagement.PluginInfo(
+                        "toy",
+                        "Toy",
+                        "1.0.0",
+                        "Toy",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "development",
+                        java.util.List.of());
+                final CorePluginManagement.CubismCompatibility compatibility =
+                        new CorePluginManagement.CubismCompatibility(
+                                java.util.List.of("5.0.00", "5.2.00"), Optional.of(java.util.List.of("5.2.00")));
                 for (boolean declared : new boolean[] {true, false}) {
                     final CorePluginManagement.PluginDetails details = new CorePluginManagement.PluginDetails(
                             plugin,
@@ -639,8 +644,6 @@ class CoreWindowsTest {
                         dialog.dispose();
                     }
                 }
-            } finally {
-                windows.close();
             }
         });
     }
