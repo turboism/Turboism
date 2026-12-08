@@ -49,6 +49,12 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     private static final String SKINNING_INSPECT = "skinning.inspect";
     private static final String SKINNING_APPLY = "skinning.apply";
+    private static final String TEMPLATE_LIST = "templates.list";
+    private static final String TEMPLATE_CREATE = "templates.create";
+    private static final String TEMPLATE_IMPORT = "templates.import";
+    private static final String TEMPLATE_DELETE = "templates.delete";
+    private static final String TEMPLATE_PREVIEW = "templates.preview";
+    private static final String TEMPLATE_APPLY = "templates.apply";
 
     @Override
     public dev.turboism.sdk.cubism.skinning.SkinningService skinning() {
@@ -71,6 +77,64 @@ public final class CubismFacadeImpl implements CubismFacade {
                 permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
                 return dev.turboism.adapter.cubism.editor.NativeSkinningBridge.apply(artMeshId, chain);
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.template.ModelTemplateService templates() {
+        requireActiveScope();
+        return new dev.turboism.sdk.cubism.template.ModelTemplateService() {
+            @Override
+            public TemplateCatalog list() {
+                requireModelRead(TEMPLATE_LIST);
+                if (!source.isHostPresent()) {
+                    return dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable()
+                            .list();
+                }
+                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.list();
+            }
+
+            @Override
+            public TemplateEntry create(final CreateRequest request) {
+                requireModelRead(TEMPLATE_CREATE);
+                requireModelWrite(TEMPLATE_CREATE);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(TEMPLATE_CREATE);
+                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.create(request);
+            }
+
+            @Override
+            public TemplateEntry importTemplate(final ImportRequest request) {
+                requireModelRead(TEMPLATE_IMPORT);
+                requireModelWrite(TEMPLATE_IMPORT);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(TEMPLATE_IMPORT);
+                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.importTemplate(request);
+            }
+
+            @Override
+            public boolean delete(final String templateId) {
+                requireModelRead(TEMPLATE_DELETE);
+                requireModelWrite(TEMPLATE_DELETE);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(TEMPLATE_DELETE);
+                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.delete(templateId);
+            }
+
+            @Override
+            public TemplatePreview preview(final PreviewRequest request) {
+                requireModelRead(TEMPLATE_PREVIEW);
+                if (!source.isHostPresent()) {
+                    return dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable()
+                            .preview(request);
+                }
+                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.preview(request);
+            }
+
+            @Override
+            public ApplyResult apply(final ApplyRequest request) {
+                requireModelRead(TEMPLATE_APPLY);
+                requireModelWrite(TEMPLATE_APPLY);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(TEMPLATE_APPLY);
+                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.apply(request);
             }
         };
     }

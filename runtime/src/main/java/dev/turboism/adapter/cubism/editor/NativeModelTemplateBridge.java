@@ -1,0 +1,896 @@
+package dev.turboism.adapter.cubism.editor;
+
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.sdk.cubism.template.ModelTemplateService;
+import dev.turboism.sdk.json.Json;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import javax.swing.SwingUtilities;
+
+/**
+ * Bridges {@link ModelTemplateService} to Cubism's native Model Template library and
+ * non-interactive template application engine.
+ */
+public final class NativeModelTemplateBridge {
+    private static final String APP = "com.live2d.cubism.CEAppCtrl";
+    private static final String MAIN_MODE = "com.live2d.cubism.doc.modeling.CModelingEditMode_Main";
+    private static final String MODEL_VIEW = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
+    private static final String FUNCTION1 = "kotlin.jvm.functions.Function1";
+    private static final String COMPANION = "Companion";
+    private static final String INSTANCE_GETTER = "c";
+    private static final String CURRENT_VIEW = "getCurrentViewContext";
+    private static final String CURRENT_MODE = "getCurrentEditMode";
+    private static final String GET_DOC = "getDoc";
+    private static final String GET_MODEL = "getModel";
+    private static final String GET_SOURCE = "getSource";
+    private static final String COMPLETE_PACK = "getCompletePack";
+    private static final String ALL_MESHES = "getAllArtMeshes";
+    private static final String ALL_DEFORMERS = "getAllDeformers";
+    private static final String ALL_PARAMETERS = "getAllParameters";
+    private static final String GET_ID = "getId";
+    private static final String ID_STRING = "getIdString";
+    private static final String GET_GUID = "getGuid";
+    private static final String SET_NAME = "setName";
+    private static final String SAVE_MODEL = "saveModel";
+    private static final String GET_TEXTURE_MANAGER = "getTextureManager";
+    private static final String CHANGE_TO_MODEL_IMAGE = "changeModelTextureInput_toModelImage";
+    private static final String RENDERED_IMAGE_DEFAULT = "getRenderedImage$default";
+    private static final String WRITE_PNG = "writeImageAsPng";
+    private static final String IS_EDITING = "isEditing";
+    private static final String BEGIN_EDIT = "beginEdit";
+    private static final String END_EDIT = "endEdit";
+    private static final String UNDO = "undo";
+    private static final String SETUP = "setup";
+    private static final String VERIFY_DEFAULT = "verify$default";
+    private static final String REFRESH_INSTANCES = "updateModelInstances";
+    private static final String PART_PALETTE = "updatePartPalette";
+    private static final String DEFORMER_PALETTE = "updateDeformerPalette";
+    private static final String UPDATE_PARAMETER = "updateParameter";
+    private static final String UPDATE_INSPECTOR = "updateInspector";
+    private static final String REPAINT_CANVAS = "repaintCanvas";
+
+    private static final String LOCAL_PREFIX = "local:";
+    private static final String OFFICIAL_PREFIX = "official:";
+    private static final String CMO3_SUFFIX = ".cmo3";
+    private static final String JSON_SUFFIX = ".json";
+    private static final String THUMBNAIL_FILE = "thumbnail.png";
+    private static final String TEMPLATE_MODEL_LABEL = "template model";
+    private static final String UNDO_LABEL = "Turboism Apply Template";
+    private static final String TEMP_IMPORT_PREFIX = "turboism-template-import-";
+    private static final int MAX_NAME_LENGTH = 120;
+    private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
+    private static final int RENDER_DEFAULT_MASK = 31;
+    private static final int VERIFY_DEFAULT_MASK = 2;
+    private static final Pattern INVALID_NAME_CHARS = Pattern.compile("[\\\\/:*?\"<>|\\p{Cntrl}]");
+
+    private static final String KEY_FORMAT_VERSION = "FormatVersion";
+    private static final String KEY_MODEL_VERSION = "ModelVersion";
+    private static final String KEY_NAME = "Name";
+    private static final String KEY_BASE_MODEL = "BaseModel";
+    private static final String KEY_THUMBNAIL = "Thumbnail";
+    private static final String KEY_DESCRIPTION = "Description";
+    private static final String KEY_AUTHOR = "Author";
+    private static final String KEY_ATTACHMENTS = "AttachmentFiles";
+
+    private static final String UNAVAILABLE = "Native Model Template service is unavailable";
+    private static final String WRONG_THREAD = "Model Template operations require the Editor UI thread";
+    private static final String BUSY = "An Editor edit already owns the Undo group";
+    private static final String INVALID_NAME =
+            "Template name must be nonblank and contain only safe filename characters";
+    private static final String TEMPLATE_EXISTS = "A local template with this name already exists";
+    private static final String TEMPLATE_NOT_FOUND = "The requested model template does not exist";
+    private static final String OFFICIAL_READONLY = "Official model templates cannot be deleted";
+    private static final String INVALID_CMO3 = "The provided .cmo3 payload is empty, oversized, or invalid";
+    private static final String INVALID_MAPPING = "Template ArtMesh mapping references an unknown ArtMesh ID";
+    private static final String HOST_FAILURE = "Native Model Template invocation failed";
+
+    private static volatile WeakReference<ClassLoader> hostLoader = new WeakReference<>(null);
+
+    private NativeModelTemplateBridge() {}
+
+    /** Connects the verified host class loader so native template classes can be resolved. */
+    public static void connect(final ClassLoader loader) {
+        hostLoader = new WeakReference<>(Objects.requireNonNull(loader));
+    }
+
+    /** Lists local and official templates from Cubism's managed template directories. */
+    public static ModelTemplateService.TemplateCatalog list() {
+        final ClassLoader loader = hostLoader.get();
+        if (loader == null) {
+            return ModelTemplateService.unavailable().list();
+        }
+        try {
+            final NativeModelTemplateResolver.ResolvedDirectories dirs =
+                    NativeModelTemplateResolver.resolveDirectories(loader);
+            final Path localRoot = toPath(invoke(dirs.localDirMethod(), dirs.singleton()));
+            final Path officialRoot = dirs.officialDirMethod() == null
+                    ? null
+                    : toPath(invoke(dirs.officialDirMethod(), dirs.singleton()));
+            return new ModelTemplateService.TemplateCatalog(true, scanLibraries(localRoot, officialRoot));
+        } catch (ReflectiveOperationException | LinkageError | UnsupportedOperationException failure) {
+            return ModelTemplateService.unavailable().list();
+        }
+    }
+
+    /** Exports the active modeling document into Cubism's local template library without dialogs. */
+    public static ModelTemplateService.TemplateEntry create(final ModelTemplateService.CreateRequest request) {
+        requireUi();
+        Objects.requireNonNull(request, "request");
+        final String safeName = validateTemplateName(request.name());
+        try {
+            final HostContext ctx = hostContext();
+            if (Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
+                throw new IllegalStateException(BUSY);
+            }
+            final Path localRoot = ensureDirectory(toPath(invoke(
+                    ctx.api().directories().localDirMethod(),
+                    ctx.api().directories().singleton())));
+            final Path templateDir = resolveChildDirectory(localRoot, safeName);
+            if (Files.exists(templateDir)) {
+                if (!request.overwrite()) {
+                    throw new IllegalArgumentException(TEMPLATE_EXISTS);
+                }
+                deleteDirectoryRecursively(templateDir);
+            }
+            Files.createDirectories(templateDir);
+            final Path modelFile = templateDir.resolve(safeName + CMO3_SUFFIX);
+            final Method saveModel = ctx.source().getClass().getMethod(SAVE_MODEL, File.class, boolean.class);
+            invoke(saveModel, ctx.source(), modelFile.toFile(), false);
+            if (!Files.isRegularFile(modelFile)) {
+                throw new IllegalStateException(HOST_FAILURE);
+            }
+            final boolean hasThumbnail = writeRenderedThumbnail(ctx.source(), templateDir.resolve(THUMBNAIL_FILE));
+            writeMetadataJson(
+                    templateDir.resolve(safeName + JSON_SUFFIX),
+                    safeName,
+                    safeName + CMO3_SUFFIX,
+                    hasThumbnail ? THUMBNAIL_FILE : "",
+                    request.description(),
+                    request.author());
+            return new ModelTemplateService.TemplateEntry(
+                    LOCAL_PREFIX + safeName,
+                    safeName,
+                    ModelTemplateService.Scope.LOCAL,
+                    request.author(),
+                    request.description(),
+                    hasThumbnail,
+                    0);
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        } catch (IOException failure) {
+            throw new IllegalStateException(HOST_FAILURE, failure);
+        }
+    }
+
+    /** Validates and imports a {@code .cmo3} payload into Cubism's local template library. */
+    public static ModelTemplateService.TemplateEntry importTemplate(final ModelTemplateService.ImportRequest request) {
+        requireUi();
+        Objects.requireNonNull(request, "request");
+        final String safeName = validateTemplateName(request.name());
+        final byte[] cmo3Bytes = request.cmo3Bytes();
+        if (cmo3Bytes.length == 0 || cmo3Bytes.length > MAX_IMPORT_BYTES) {
+            throw new IllegalArgumentException(INVALID_CMO3);
+        }
+        final ClassLoader loader = hostLoader.get();
+        if (loader == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        Path tempFile = null;
+        try {
+            final NativeModelTemplateResolver.ResolvedTemplateApi api = NativeModelTemplateResolver.resolve(loader);
+            tempFile = Files.createTempFile(TEMP_IMPORT_PREFIX, CMO3_SUFFIX);
+            Files.write(tempFile, cmo3Bytes);
+            final Object loadedTemplate =
+                    invoke(api.templateModelFactory(), api.templateModelCompanion(), tempFile.toFile());
+            final Object loadedSource = invoke(api.templateModelSourceGetter(), loadedTemplate);
+            if (loadedSource == null) {
+                throw new IllegalArgumentException(INVALID_CMO3);
+            }
+            final Path localRoot = ensureDirectory(toPath(
+                    invoke(api.directories().localDirMethod(), api.directories().singleton())));
+            final Path templateDir = resolveChildDirectory(localRoot, safeName);
+            if (Files.exists(templateDir)) {
+                if (!request.overwrite()) {
+                    throw new IllegalArgumentException(TEMPLATE_EXISTS);
+                }
+                deleteDirectoryRecursively(templateDir);
+            }
+            Files.createDirectories(templateDir);
+            final Path targetModelFile = templateDir.resolve(safeName + CMO3_SUFFIX);
+            Files.copy(tempFile, targetModelFile, StandardCopyOption.REPLACE_EXISTING);
+            final byte[] providedThumb = request.thumbnailPngBytes();
+            final boolean hasThumbnail;
+            if (providedThumb != null && providedThumb.length > 0) {
+                Files.write(templateDir.resolve(THUMBNAIL_FILE), providedThumb);
+                hasThumbnail = true;
+            } else {
+                hasThumbnail = writeRenderedThumbnail(loadedSource, templateDir.resolve(THUMBNAIL_FILE));
+            }
+            writeMetadataJson(
+                    templateDir.resolve(safeName + JSON_SUFFIX),
+                    safeName,
+                    safeName + CMO3_SUFFIX,
+                    hasThumbnail ? THUMBNAIL_FILE : "",
+                    request.description(),
+                    request.author());
+            return new ModelTemplateService.TemplateEntry(
+                    LOCAL_PREFIX + safeName,
+                    safeName,
+                    ModelTemplateService.Scope.LOCAL,
+                    request.author(),
+                    request.description(),
+                    hasThumbnail,
+                    0);
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        } catch (IOException failure) {
+            throw new IllegalStateException(HOST_FAILURE, failure);
+        } finally {
+            if (tempFile != null) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException ignored) {
+                    // Temp file cleanup is best-effort.
+                }
+            }
+        }
+    }
+
+    /** Deletes a local template directory; rejects official templates and unsafe identifiers. */
+    public static boolean delete(final String templateId) {
+        if (templateId == null || templateId.isBlank()) {
+            throw new IllegalArgumentException(INVALID_NAME);
+        }
+        if (templateId.startsWith(OFFICIAL_PREFIX)) {
+            throw new IllegalArgumentException(OFFICIAL_READONLY);
+        }
+        final String rawName =
+                templateId.startsWith(LOCAL_PREFIX) ? templateId.substring(LOCAL_PREFIX.length()) : templateId;
+        final String safeName = validateTemplateName(rawName);
+        final ClassLoader loader = hostLoader.get();
+        if (loader == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        try {
+            final NativeModelTemplateResolver.ResolvedDirectories dirs =
+                    NativeModelTemplateResolver.resolveDirectories(loader);
+            final Path localRoot = toPath(invoke(dirs.localDirMethod(), dirs.singleton()));
+            if (localRoot == null || !Files.isDirectory(localRoot)) {
+                return false;
+            }
+            return deleteLocalTemplate(localRoot, safeName);
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        } catch (IOException failure) {
+            throw new IllegalStateException(HOST_FAILURE, failure);
+        }
+    }
+
+    /** Loads a template and computes native ArtMesh auto-pairings without mutating the active model. */
+    public static ModelTemplateService.TemplatePreview preview(final ModelTemplateService.PreviewRequest request) {
+        requireUi();
+        Objects.requireNonNull(request, "request");
+        try {
+            final HostContext ctx = hostContext();
+            final ResolvedTemplateFile templateFile =
+                    resolveTemplateFile(ctx.api().directories(), request.templateId());
+            final TemplateSessionHandle session =
+                    openSession(ctx, templateFile.modelFile(), request.targetArtMeshIds());
+            final List<ModelTemplateService.ArtMeshMapping> autoMappings = readMappings(session);
+            return new ModelTemplateService.TemplatePreview(
+                    true,
+                    templateFile.canonicalId(),
+                    ids(list(session.templateSource(), ALL_MESHES)),
+                    ids(session.selectedTargetMeshes()),
+                    autoMappings,
+                    ids(list(session.templateSource(), ALL_DEFORMERS)),
+                    ids(list(session.templateSource(), ALL_PARAMETERS)));
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        }
+    }
+
+    /** Applies a model template to the active modeling document inside one standalone Undo group. */
+    public static ModelTemplateService.ApplyResult apply(final ModelTemplateService.ApplyRequest request) {
+        requireUi();
+        Objects.requireNonNull(request, "request");
+        try {
+            final HostContext ctx = hostContext();
+            if (Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
+                throw new IllegalStateException(BUSY);
+            }
+            final ResolvedTemplateFile templateFile =
+                    resolveTemplateFile(ctx.api().directories(), request.templateId());
+            ensureModelImageTextureMode(ctx.source());
+            final TemplateSessionHandle session =
+                    openSession(ctx, templateFile.modelFile(), request.targetArtMeshIds());
+            applyExplicitMappings(session, request.artMeshMappings(), request.replaceAutoMappings());
+            final List<ModelTemplateService.ArtMeshMapping> appliedMappings = readMappings(session);
+
+            runApplyEngine(ctx.api(), session.session());
+
+            final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
+            final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
+
+            final Object mergeConfig = NativeModelTemplateResolver.buildMergeConfig(
+                    ctx.api(), request.idMergeMode().name());
+            final List<?> pairedTargetGuids = (List<?>) invoke(ctx.api().pairGetTargets(), session.pairManager());
+            final Method begin = ctx.mode().getClass().getMethod(BEGIN_EDIT, String.class);
+            final Method end = ctx.mode().getClass().getMethod(END_EDIT, boolean.class, type(ctx.loader(), FUNCTION1));
+            final Object undo = invoke(begin, ctx.mode(), UNDO_LABEL);
+            boolean closed = false;
+            try {
+                final Object merged = invoke(
+                        ctx.api().mergeWrapperApply(), session.mergeWrapper(), undo, pairedTargetGuids, mergeConfig);
+                final Object refreshedSource = merged == null ? ctx.source() : merged;
+                invoke(end, ctx.mode(), false, null);
+                closed = true;
+                refreshAfterMerge(ctx, refreshedSource);
+
+                final List<String> deformersAfter = ids(list(refreshedSource, ALL_DEFORMERS));
+                final List<String> parametersAfter = ids(list(refreshedSource, ALL_PARAMETERS));
+                final List<String> addedDeformers = deformersAfter.stream()
+                        .filter(id -> !deformersBefore.contains(id))
+                        .toList();
+                final List<String> addedParameters = parametersAfter.stream()
+                        .filter(id -> !parametersBefore.contains(id))
+                        .toList();
+                return new ModelTemplateService.ApplyResult(
+                        templateFile.canonicalId(),
+                        request.idMergeMode(),
+                        appliedMappings,
+                        addedDeformers,
+                        addedParameters,
+                        deformersAfter.size(),
+                        parametersAfter.size());
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                if (!closed) {
+                    try {
+                        call(undo, UNDO);
+                        invoke(end, ctx.mode(), true, null);
+                        refreshAfterMerge(ctx, ctx.source());
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError recovery) {
+                        failure.addSuppressed(recovery);
+                    }
+                }
+                throw new IllegalStateException(HOST_FAILURE, failure);
+            }
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        }
+    }
+
+    /** Scans local and official template roots into detached metadata entries. */
+    static List<ModelTemplateService.TemplateEntry> scanLibraries(final Path localRoot, final Path officialRoot) {
+        final ArrayList<ModelTemplateService.TemplateEntry> entries = new ArrayList<>();
+        scanScope(localRoot, ModelTemplateService.Scope.LOCAL, entries);
+        scanScope(officialRoot, ModelTemplateService.Scope.OFFICIAL, entries);
+        entries.sort(Comparator.comparing(ModelTemplateService.TemplateEntry::scope)
+                .thenComparing(ModelTemplateService.TemplateEntry::name, String.CASE_INSENSITIVE_ORDER));
+        return List.copyOf(entries);
+    }
+
+    /** Deletes a validated local template folder under {@code localRoot}. */
+    static boolean deleteLocalTemplate(final Path localRoot, final String safeName) throws IOException {
+        final Path dir = resolveChildDirectory(localRoot, safeName);
+        if (!Files.exists(dir)) {
+            return false;
+        }
+        deleteDirectoryRecursively(dir);
+        return true;
+    }
+
+    /** Validates that a template name is safe for use as a single subdirectory and filename stem. */
+    static String validateTemplateName(final String name) {
+        if (name == null) {
+            throw new IllegalArgumentException(INVALID_NAME);
+        }
+        final String trimmed = name.trim();
+        if (trimmed.isEmpty()
+                || trimmed.length() > MAX_NAME_LENGTH
+                || ".".equals(trimmed)
+                || "..".equals(trimmed)
+                || trimmed.contains("..")
+                || INVALID_NAME_CHARS.matcher(trimmed).find()) {
+            throw new IllegalArgumentException(INVALID_NAME);
+        }
+        return trimmed;
+    }
+
+    /** Writes Cubism's {@code chooser.a} compatible template metadata JSON file. */
+    static void writeMetadataJson(
+            final Path target,
+            final String name,
+            final String baseModelFileName,
+            final String thumbnailFileName,
+            final String description,
+            final String author)
+            throws IOException {
+        final LinkedHashMap<String, Object> doc = new LinkedHashMap<>();
+        doc.put(KEY_FORMAT_VERSION, 0);
+        doc.put(KEY_MODEL_VERSION, 0);
+        doc.put(KEY_NAME, name);
+        doc.put(KEY_BASE_MODEL, baseModelFileName);
+        doc.put(KEY_THUMBNAIL, thumbnailFileName == null ? "" : thumbnailFileName);
+        doc.put(KEY_DESCRIPTION, description == null ? "" : description);
+        doc.put(KEY_AUTHOR, author == null ? "" : author);
+        doc.put(KEY_ATTACHMENTS, List.of());
+        Files.writeString(target, Json.stringify(doc), StandardCharsets.UTF_8);
+    }
+
+    private static void scanScope(
+            final Path root,
+            final ModelTemplateService.Scope scope,
+            final List<ModelTemplateService.TemplateEntry> out) {
+        if (root == null || !Files.isDirectory(root)) {
+            return;
+        }
+        final String prefix = scope == ModelTemplateService.Scope.LOCAL ? LOCAL_PREFIX : OFFICIAL_PREFIX;
+        try (Stream<Path> children = Files.list(root)) {
+            for (Path child : children.filter(Files::isDirectory).toList()) {
+                final DiscoveredTemplate discovered = inspectTemplateDirectory(child);
+                if (discovered == null) {
+                    continue;
+                }
+                final String dirName = child.getFileName().toString();
+                out.add(new ModelTemplateService.TemplateEntry(
+                        prefix + dirName,
+                        discovered.name(),
+                        scope,
+                        discovered.author(),
+                        discovered.description(),
+                        discovered.hasThumbnail(),
+                        discovered.attachmentCount()));
+            }
+        } catch (IOException ignored) {
+            // Unreadable template directory degrades to empty scope list.
+        }
+    }
+
+    private static DiscoveredTemplate inspectTemplateDirectory(final Path dir) {
+        try (Stream<Path> files = Files.list(dir)) {
+            final List<Path> regularFiles = files.filter(Files::isRegularFile).toList();
+            for (Path file : regularFiles) {
+                final String fileName = file.getFileName().toString();
+                if (!fileName.toLowerCase().endsWith(JSON_SUFFIX)) {
+                    continue;
+                }
+                final Map<String, ?> parsed = parseJsonObject(file);
+                if (parsed == null) {
+                    continue;
+                }
+                final String baseModel = stringField(parsed, KEY_BASE_MODEL);
+                if (baseModel.isBlank()) {
+                    continue;
+                }
+                final Path modelPath = dir.resolve(baseModel).normalize();
+                if (!modelPath.startsWith(dir) || !Files.isRegularFile(modelPath)) {
+                    continue;
+                }
+                final String displayName = stringField(parsed, KEY_NAME);
+                final String thumb = stringField(parsed, KEY_THUMBNAIL);
+                final boolean hasThumb = !thumb.isBlank()
+                        && dir.resolve(thumb).normalize().startsWith(dir)
+                        && Files.isRegularFile(dir.resolve(thumb).normalize());
+                final Object attachments = parsed.get(KEY_ATTACHMENTS);
+                final int attachmentCount = attachments instanceof List<?> list ? list.size() : 0;
+                return new DiscoveredTemplate(
+                        displayName.isBlank() ? dir.getFileName().toString() : displayName,
+                        stringField(parsed, KEY_AUTHOR),
+                        stringField(parsed, KEY_DESCRIPTION),
+                        modelPath,
+                        hasThumb,
+                        attachmentCount);
+            }
+            for (Path file : regularFiles) {
+                if (file.getFileName().toString().toLowerCase().endsWith(CMO3_SUFFIX)) {
+                    final String dirName = dir.getFileName().toString();
+                    return new DiscoveredTemplate(
+                            dirName, "", "", file, Files.isRegularFile(dir.resolve(THUMBNAIL_FILE)), 0);
+                }
+            }
+        } catch (IOException ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    private static Map<String, ?> parseJsonObject(final Path file) {
+        try {
+            return Json.parseObject(Files.readString(file, StandardCharsets.UTF_8));
+        } catch (IOException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static String stringField(final Map<String, ?> map, final String key) {
+        final Object value = map.get(key);
+        return value instanceof String text ? text : "";
+    }
+
+    private static ResolvedTemplateFile resolveTemplateFile(
+            final NativeModelTemplateResolver.ResolvedDirectories dirs, final String templateId)
+            throws ReflectiveOperationException {
+        if (templateId == null || templateId.isBlank()) {
+            throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
+        }
+        final ModelTemplateService.Scope scope;
+        final String dirName;
+        if (templateId.startsWith(OFFICIAL_PREFIX)) {
+            scope = ModelTemplateService.Scope.OFFICIAL;
+            dirName = validateTemplateName(templateId.substring(OFFICIAL_PREFIX.length()));
+        } else if (templateId.startsWith(LOCAL_PREFIX)) {
+            scope = ModelTemplateService.Scope.LOCAL;
+            dirName = validateTemplateName(templateId.substring(LOCAL_PREFIX.length()));
+        } else {
+            scope = ModelTemplateService.Scope.LOCAL;
+            dirName = validateTemplateName(templateId);
+        }
+        final Path root = scope == ModelTemplateService.Scope.LOCAL
+                ? toPath(invoke(dirs.localDirMethod(), dirs.singleton()))
+                : (dirs.officialDirMethod() == null
+                        ? null
+                        : toPath(invoke(dirs.officialDirMethod(), dirs.singleton())));
+        if (root == null || !Files.isDirectory(root)) {
+            throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
+        }
+        final Path dir = resolveChildDirectory(root, dirName);
+        if (!Files.isDirectory(dir)) {
+            throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
+        }
+        final DiscoveredTemplate discovered = inspectTemplateDirectory(dir);
+        if (discovered == null) {
+            throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
+        }
+        final String canonicalId =
+                (scope == ModelTemplateService.Scope.LOCAL ? LOCAL_PREFIX : OFFICIAL_PREFIX) + dirName;
+        return new ResolvedTemplateFile(canonicalId, discovered.modelPath().toFile());
+    }
+
+    private static TemplateSessionHandle openSession(
+            final HostContext ctx, final File templateCmo3File, final List<String> requestedTargetArtMeshIds)
+            throws ReflectiveOperationException {
+        final List<?> allTargetMeshes = list(ctx.source(), ALL_MESHES);
+        final List<Object> selectedMeshes = selectTargetMeshes(allTargetMeshes, requestedTargetArtMeshIds);
+        final ArrayList<Object> selectedGuids = new ArrayList<>(selectedMeshes.size());
+        for (Object mesh : selectedMeshes) {
+            selectedGuids.add(call(mesh, GET_GUID));
+        }
+        final Object mergeWrapper =
+                invoke(ctx.api().mergeWrapperFactory(), ctx.api().mergeWrapperCompanion(), ctx.source(), selectedGuids);
+        final Object completePack = call(ctx.app(), COMPLETE_PACK);
+        final Object session = ctx.api().sessionCtor().newInstance(mergeWrapper, completePack, ctx.document());
+        final Object templateModel =
+                invoke(ctx.api().templateModelFactory(), ctx.api().templateModelCompanion(), templateCmo3File);
+        final Object templateSource = invoke(ctx.api().templateModelSourceGetter(), templateModel);
+        invoke(ctx.api().sessionSetTemplate(), session, templateModel);
+        invoke(templateSource.getClass().getMethod(SET_NAME, String.class), templateSource, TEMPLATE_MODEL_LABEL);
+        invoke(ctx.api().sessionSetFile(), session, templateCmo3File);
+        invoke(ctx.api().sessionInitPairing(), session);
+        final Object pairManager = invoke(ctx.api().sessionGetPairManager(), session);
+        return new TemplateSessionHandle(mergeWrapper, session, pairManager, templateSource, selectedMeshes, ctx.api());
+    }
+
+    private static void applyExplicitMappings(
+            final TemplateSessionHandle session,
+            final List<ModelTemplateService.ArtMeshMapping> mappings,
+            final boolean replaceAutoMappings)
+            throws ReflectiveOperationException {
+        if (replaceAutoMappings) {
+            invoke(session.api().pairClear(), session.pairManager());
+        }
+        if (mappings == null || mappings.isEmpty()) {
+            return;
+        }
+        final Map<String, Object> templateGuidsById = guidById(list(session.templateSource(), ALL_MESHES));
+        final Map<String, Object> targetGuidsById = guidById(session.selectedTargetMeshes());
+        for (ModelTemplateService.ArtMeshMapping mapping : mappings) {
+            final Object templateGuid = templateGuidsById.get(mapping.templateArtMeshId());
+            final Object targetGuid = targetGuidsById.get(mapping.targetArtMeshId());
+            if (templateGuid == null || targetGuid == null) {
+                throw new IllegalArgumentException(INVALID_MAPPING);
+            }
+            invoke(session.api().pairAdd(), session.pairManager(), targetGuid, templateGuid);
+        }
+    }
+
+    private static List<ModelTemplateService.ArtMeshMapping> readMappings(final TemplateSessionHandle session)
+            throws ReflectiveOperationException {
+        final Map<Object, String> templateIdsByGuid = idByGuid(list(session.templateSource(), ALL_MESHES));
+        final Map<Object, String> targetIdsByGuid = idByGuid(session.selectedTargetMeshes());
+        final Map<?, ?> raw = session.api().pairGetMap() != null
+                ? (Map<?, ?>) invoke(session.api().pairGetMap(), session.pairManager())
+                : (Map<?, ?>) session.api().pairMapField().get(session.pairManager());
+        final ArrayList<ModelTemplateService.ArtMeshMapping> result = new ArrayList<>();
+        for (Map.Entry<?, ?> entry : raw.entrySet()) {
+            final String targetId = targetIdsByGuid.get(entry.getKey());
+            final String templateId = templateIdsByGuid.get(entry.getValue());
+            if (targetId != null && templateId != null) {
+                result.add(new ModelTemplateService.ArtMeshMapping(templateId, targetId));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static void runApplyEngine(final NativeModelTemplateResolver.ResolvedTemplateApi api, final Object session)
+            throws ReflectiveOperationException {
+        final Method applyMethod = api.applyEngineMethod();
+        if (applyMethod.getParameterCount() == 1) {
+            invoke(applyMethod, api.applyEngineSingleton(), session);
+            return;
+        }
+        final Object unit = api.unitType().getField("INSTANCE").get(null);
+        final Object noopCallback = Proxy.newProxyInstance(
+                api.function0Type().getClassLoader(),
+                new Class<?>[] {api.function0Type()},
+                (proxy, method, args) -> unit);
+        invoke(applyMethod, api.applyEngineSingleton(), session, noopCallback);
+    }
+
+    private static void ensureModelImageTextureMode(final Object source) throws ReflectiveOperationException {
+        final Object textureManager = call(source, GET_TEXTURE_MANAGER);
+        if (textureManager != null) {
+            final Method method = ReflectAccess.findMethod(textureManager.getClass(), CHANGE_TO_MODEL_IMAGE);
+            if (method != null) {
+                invoke(method, textureManager);
+            }
+        }
+    }
+
+    private static void refreshAfterMerge(final HostContext ctx, final Object source)
+            throws ReflectiveOperationException {
+        final Method setup = ReflectAccess.findMethod(source.getClass(), SETUP);
+        if (setup != null) {
+            invoke(setup, source);
+        }
+        for (Method method : source.getClass().getMethods()) {
+            if (VERIFY_DEFAULT.equals(method.getName()) && method.getParameterCount() == 5) {
+                invoke(method, null, source, true, null, VERIFY_DEFAULT_MASK, null);
+                break;
+            }
+        }
+        call(source, REFRESH_INSTANCES);
+        final Object pack = call(ctx.app(), COMPLETE_PACK);
+        invokeIfPresent(pack, PART_PALETTE, new Class<?>[] {boolean.class}, false);
+        invokeIfPresent(pack, DEFORMER_PALETTE, new Class<?>[] {boolean.class}, false);
+        invokeIfPresent(pack, UPDATE_PARAMETER, new Class<?>[] {boolean.class}, true);
+        invokeIfPresent(pack, UPDATE_INSPECTOR, new Class<?>[] {int.class}, 0);
+        invokeIfPresent(pack, REPAINT_CANVAS, new Class<?>[] {boolean.class}, false);
+    }
+
+    private static boolean writeRenderedThumbnail(final Object modelSource, final Path targetPng) {
+        try {
+            Method renderDefault = null;
+            for (Method method : modelSource.getClass().getMethods()) {
+                if (RENDERED_IMAGE_DEFAULT.equals(method.getName()) && method.getParameterCount() == 8) {
+                    renderDefault = method;
+                    break;
+                }
+            }
+            if (renderDefault == null) {
+                return false;
+            }
+            final Object writableImage =
+                    invoke(renderDefault, null, modelSource, 0, 0, null, null, null, RENDER_DEFAULT_MASK, null);
+            if (writableImage == null) {
+                return false;
+            }
+            final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            final Method writePng = writableImage.getClass().getMethod(WRITE_PNG, OutputStream.class);
+            invoke(writePng, writableImage, buffer);
+            final byte[] bytes = buffer.toByteArray();
+            if (bytes.length == 0) {
+                return false;
+            }
+            Files.write(targetPng, bytes);
+            return true;
+        } catch (ReflectiveOperationException | IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static List<Object> selectTargetMeshes(final List<?> allMeshes, final List<String> requestedIds)
+            throws ReflectiveOperationException {
+        if (requestedIds == null || requestedIds.isEmpty()) {
+            return new ArrayList<>(allMeshes);
+        }
+        final Map<String, Object> byId = new LinkedHashMap<>();
+        for (Object mesh : allMeshes) {
+            byId.put(id(mesh), mesh);
+        }
+        final ArrayList<Object> selected = new ArrayList<>(requestedIds.size());
+        for (String targetId : requestedIds) {
+            final Object mesh = byId.get(targetId);
+            if (mesh == null) {
+                throw new IllegalArgumentException(INVALID_MAPPING);
+            }
+            selected.add(mesh);
+        }
+        return selected;
+    }
+
+    private static Map<String, Object> guidById(final List<?> drawables) throws ReflectiveOperationException {
+        final LinkedHashMap<String, Object> map = new LinkedHashMap<>();
+        for (Object drawable : drawables) {
+            map.put(id(drawable), call(drawable, GET_GUID));
+        }
+        return map;
+    }
+
+    private static Map<Object, String> idByGuid(final List<?> drawables) throws ReflectiveOperationException {
+        final LinkedHashMap<Object, String> map = new LinkedHashMap<>();
+        for (Object drawable : drawables) {
+            map.put(call(drawable, GET_GUID), id(drawable));
+        }
+        return map;
+    }
+
+    private static HostContext hostContext() throws ReflectiveOperationException {
+        final ClassLoader loader = hostLoader.get();
+        if (loader == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final NativeModelTemplateResolver.ResolvedTemplateApi api = NativeModelTemplateResolver.resolve(loader);
+        final Class<?> appType = type(loader, APP);
+        final Object companion = appType.getField(COMPANION).get(null);
+        final Object app = call(companion, INSTANCE_GETTER);
+        if (app == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Object view = call(app, CURRENT_VIEW);
+        if (view == null || !type(loader, MODEL_VIEW).isInstance(view)) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Object mode = call(app, CURRENT_MODE);
+        if (mode == null || !type(loader, MAIN_MODE).isInstance(mode)) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Object document = call(view, GET_DOC);
+        final Object model = call(view, GET_MODEL);
+        final Object source = call(model, GET_SOURCE);
+        return new HostContext(loader, api, app, document, mode, model, source);
+    }
+
+    private static Path ensureDirectory(final Path dir) throws IOException {
+        if (dir == null) {
+            throw new IllegalStateException(UNAVAILABLE);
+        }
+        Files.createDirectories(dir);
+        return dir;
+    }
+
+    private static Path resolveChildDirectory(final Path root, final String safeName) {
+        final Path normalizedRoot = root.toAbsolutePath().normalize();
+        final Path child = normalizedRoot.resolve(safeName).normalize();
+        if (!child.startsWith(normalizedRoot) || child.equals(normalizedRoot)) {
+            throw new IllegalArgumentException(INVALID_NAME);
+        }
+        return child;
+    }
+
+    private static void deleteDirectoryRecursively(final Path dir) throws IOException {
+        try (Stream<Path> walk = Files.walk(dir)) {
+            final List<Path> paths = walk.sorted(Comparator.reverseOrder()).toList();
+            for (Path path : paths) {
+                Files.deleteIfExists(path);
+            }
+        }
+    }
+
+    private static Path toPath(final Object value) {
+        return value instanceof File file ? file.toPath() : null;
+    }
+
+    private static void invokeIfPresent(
+            final Object receiver, final String methodName, final Class<?>[] paramTypes, final Object... args)
+            throws ReflectiveOperationException {
+        if (receiver == null) {
+            return;
+        }
+        try {
+            final Method method = receiver.getClass().getMethod(methodName, paramTypes);
+            invoke(method, receiver, args);
+        } catch (NoSuchMethodException ignored) {
+            // Optional UI refresh hooks vary across Cubism minor versions.
+        }
+    }
+
+    private static Class<?> type(final ClassLoader loader, final String name) throws ClassNotFoundException {
+        return Class.forName(name, false, loader);
+    }
+
+    private static Object call(final Object receiver, final String name) throws ReflectiveOperationException {
+        if (receiver == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Method method = ReflectAccess.findMethod(receiver.getClass(), name);
+        if (method == null) {
+            throw new NoSuchMethodException(name);
+        }
+        return invoke(method, receiver);
+    }
+
+    private static Object invoke(final Method method, final Object receiver, final Object... arguments)
+            throws ReflectiveOperationException {
+        try {
+            return method.invoke(receiver, arguments);
+        } catch (InvocationTargetException failure) {
+            if (failure.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (failure.getCause() instanceof Error error) {
+                throw error;
+            }
+            throw failure;
+        }
+    }
+
+    private static List<?> list(final Object receiver, final String name) throws ReflectiveOperationException {
+        return (List<?>) call(receiver, name);
+    }
+
+    private static String id(final Object value) throws ReflectiveOperationException {
+        return (String) call(call(value, GET_ID), ID_STRING);
+    }
+
+    private static List<String> ids(final List<?> values) throws ReflectiveOperationException {
+        final ArrayList<String> result = new ArrayList<>(values.size());
+        for (Object value : values) {
+            result.add(id(value));
+        }
+        return List.copyOf(result);
+    }
+
+    private static void requireUi() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            throw new IllegalStateException(WRONG_THREAD);
+        }
+    }
+
+    private record DiscoveredTemplate(
+            String name,
+            String author,
+            String description,
+            Path modelPath,
+            boolean hasThumbnail,
+            int attachmentCount) {}
+
+    private record ResolvedTemplateFile(String canonicalId, File modelFile) {}
+
+    private record HostContext(
+            ClassLoader loader,
+            NativeModelTemplateResolver.ResolvedTemplateApi api,
+            Object app,
+            Object document,
+            Object mode,
+            Object model,
+            Object source) {}
+
+    private record TemplateSessionHandle(
+            Object mergeWrapper,
+            Object session,
+            Object pairManager,
+            Object templateSource,
+            List<Object> selectedTargetMeshes,
+            NativeModelTemplateResolver.ResolvedTemplateApi api) {}
+}
