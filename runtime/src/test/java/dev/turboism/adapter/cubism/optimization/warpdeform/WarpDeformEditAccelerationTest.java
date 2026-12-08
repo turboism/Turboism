@@ -22,6 +22,7 @@ import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUpload
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationBridge;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTarget;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTransformer;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -33,6 +34,9 @@ import java.beans.PropertyChangeListenerProxy;
 import java.io.File;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -174,6 +178,601 @@ class WarpDeformEditAccelerationTest {
         cache.clear();
         assertNull(cache.get(a));
         assertNull(cache.get(b));
+    }
+
+    @Test
+    void editSubtreeBridgeSlotInterfaceAndKillSwitchWorkWithoutHost() throws Throwable {
+        final String prevSubtree = System.getProperty(EditSubtreeBridge.ENABLE_PROPERTY);
+        final String prevUmbrella = System.getProperty(WarpDeformEditBridge.ENABLE_PROPERTY);
+        System.clearProperty(EditSubtreeBridge.ENABLE_PROPERTY);
+        System.clearProperty(WarpDeformEditBridge.ENABLE_PROPERTY);
+        final String paramGuid = "PARAM_ANGLE_X";
+        final Object paramSrc = new Object();
+        final Object binding = new Object();
+        final Object gridSource = new Object();
+        final Object paramSet = new Object();
+        final Object keyformAtZero = "KF_0";
+        final Object keyformAtOne = "KF_1";
+        final List<Float> keys = List.of(-1.0f, 0.0f, 1.0f);
+        final List<Object> keyforms = List.of("KF_NEG1", keyformAtZero, keyformAtOne);
+        final float[] currentParam = {0.0f};
+        final EditSubtreeCompiledAccessors.KeyformOps stubOps = new EditSubtreeCompiledAccessors.KeyformOps() {
+            @Override
+            public List<?> gridGetKeyformBindings(final Object grid) {
+                return grid == gridSource ? List.of(binding) : null;
+            }
+
+            @Override
+            public List<?> gridGetKeyformsOnGrid(final Object grid) {
+                return grid == gridSource ? keyforms : null;
+            }
+
+            @Override
+            public Object bindingGetParameterGuid(final Object b) {
+                return b == binding ? paramGuid : null;
+            }
+
+            @Override
+            public Object bindingGetParameter(final Object b) {
+                return b == binding ? paramSrc : null;
+            }
+
+            @Override
+            public List<?> bindingGetKeys(final Object b) {
+                return b == binding ? keys : null;
+            }
+
+            @Override
+            public boolean paramSourceIsRepeat(final Object ps) {
+                return false;
+            }
+
+            @Override
+            public float paramSourceGetRangeMin(final Object ps) {
+                return -1.0f;
+            }
+
+            @Override
+            public float paramSourceGetRangeMax(final Object ps) {
+                return 1.0f;
+            }
+
+            @Override
+            public float paramSourceGetSnapEpsilon(final Object ps) {
+                return 0.01f;
+            }
+
+            @Override
+            public Object paramSetGet(final Object set, final Object guid) {
+                return set == paramSet && paramGuid.equals(guid) ? currentParam : null;
+            }
+
+            @Override
+            public float paramGetValue(final Object param) {
+                return ((float[]) param)[0];
+            }
+        };
+
+        try (EditSubtreeBridge bridge = new EditSubtreeBridge(null, null, stubOps, null)) {
+            bridge.install();
+            final MethodHandle rotScratch =
+                    (MethodHandle) System.getProperties().get(EditSubtreeBridge.ROT_SCRATCH_PROPERTY);
+            final MethodHandle indicesInRange =
+                    (MethodHandle) System.getProperties().get(EditSubtreeBridge.KEYFORM_INDICES_IN_RANGE_PROPERTY);
+            final MethodHandle findKeyform =
+                    (MethodHandle) System.getProperties().get(EditSubtreeBridge.KEYFORM_FIND_PROPERTY);
+            final Object unhandled = System.getProperties().get(EditSubtreeBridge.KEYFORM_UNHANDLED_PROPERTY);
+            assertNotNull(rotScratch);
+            assertNotNull(indicesInRange);
+            assertNotNull(findKeyform);
+            assertNotNull(unhandled);
+
+            final float[] scratch = (float[]) rotScratch.invokeExact(0);
+            assertNotNull(scratch);
+            assertEquals(2, scratch.length);
+            assertEquals(List.of(0, 1, 2), (List<?>) indicesInRange.invokeExact(binding));
+            assertSame(keyformAtZero, (Object) findKeyform.invokeExact(gridSource, paramSet, 0));
+            currentParam[0] = 0.995f;
+            assertSame(keyformAtOne, (Object) findKeyform.invokeExact(gridSource, paramSet, 0));
+            assertEquals(1L, bridge.snapshot().get("rotScratchReused"));
+            assertEquals(1L, bridge.snapshot().get("keyIndicesInRangeFastCalls"));
+            assertEquals(2L, bridge.snapshot().get("findKeyformFastCalls"));
+
+            EditSubtreeBridge.setConfiguredDefault(false);
+            assertFalse(EditSubtreeBridge.enabledByPreference());
+            assertTrue(EditOverlayBridge.enabledByPreference());
+            assertTrue(BezierGridBridge.enabledByPreference());
+            assertNull((float[]) rotScratch.invokeExact(0));
+            assertNull((List<?>) indicesInRange.invokeExact(binding));
+            assertSame(unhandled, (Object) findKeyform.invokeExact(gridSource, paramSet, 0));
+        } finally {
+            EditSubtreeBridge.setConfiguredDefault(true);
+            restoreProperty(EditSubtreeBridge.ENABLE_PROPERTY, prevSubtree);
+            restoreProperty(WarpDeformEditBridge.ENABLE_PROPERTY, prevUmbrella);
+        }
+        assertNull(System.getProperties().get(EditSubtreeBridge.ROT_SCRATCH_PROPERTY));
+        assertNull(System.getProperties().get(EditSubtreeBridge.KEYFORM_FIND_PROPERTY));
+    }
+
+    @Test
+    void editOverlayBridgeSlotInterfaceAndKillSwitchWorkWithoutHost() throws Throwable {
+        final String prevOverlay = System.getProperty(EditOverlayBridge.ENABLE_PROPERTY);
+        final String prevUmbrella = System.getProperty(WarpDeformEditBridge.ENABLE_PROPERTY);
+        System.clearProperty(EditOverlayBridge.ENABLE_PROPERTY);
+        System.clearProperty(WarpDeformEditBridge.ENABLE_PROPERTY);
+
+        final class StubPointRenderer {
+            float[] positions = {1.0f, 2.0f, 3.0f, 4.0f};
+            float[] colors = {1.0f, 0.0f, 0.0f, 1.0f};
+
+            float[] getPositions() {
+                return positions;
+            }
+
+            float[] getColors() {
+                return colors;
+            }
+        }
+        final class StubDraw {
+            final Object eWarpGridLineNormal = new Object();
+        }
+        final boolean[] entityEnabled = {true};
+        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        final MethodHandle getPositions = lookup.findVirtual(
+                        StubPointRenderer.class, "getPositions", MethodType.methodType(float[].class))
+                .asType(MethodType.methodType(float[].class, Object.class));
+        final MethodHandle getColors = lookup.findVirtual(
+                        StubPointRenderer.class, "getColors", MethodType.methodType(float[].class))
+                .asType(MethodType.methodType(float[].class, Object.class));
+        final MethodHandle setEnabled = MethodHandles.insertArguments(
+                lookup.findStatic(
+                        WarpDeformEditAccelerationTest.class,
+                        "recordEntityEnabled",
+                        MethodType.methodType(void.class, boolean[].class, Object.class, boolean.class)),
+                0,
+                entityEnabled);
+        final HostHandles.HostField lineNormalField = HostHandles.field(StubDraw.class, "eWarpGridLineNormal");
+        final EditOverlayBridge.DrawHandles drawHandles = new EditOverlayBridge.DrawHandles(
+                Object.class,
+                Object.class,
+                new Object(),
+                new Object(),
+                null,
+                setEnabled,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                getPositions,
+                getColors,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                lineNormalField,
+                null,
+                null);
+        final EditSubtreeCompiledAccessors.OverlayOps unusedOverlayOps =
+                new EditSubtreeCompiledAccessors.OverlayOps() {
+                    @Override
+                    public Object entityGetTransform(final Object entity) {
+                        return null;
+                    }
+
+                    @Override
+                    public Object transformGetPosition(final Object transform) {
+                        return null;
+                    }
+
+                    @Override
+                    public void vec3SetZ(final Object vec3, final float z) {}
+
+                    @Override
+                    public Object simpleMeshEntityGetContainer(final Object entity) {
+                        return null;
+                    }
+
+                    @Override
+                    public Object simpleMeshEntityGetRenderer(final Object entity) {
+                        return null;
+                    }
+
+                    @Override
+                    public Object meshContainerGetMesh(final Object container) {
+                        return null;
+                    }
+
+                    @Override
+                    public Object rendererGetMaterial(final Object renderer) {
+                        return null;
+                    }
+
+                    @Override
+                    public Object simpleLinesEntityGetRenderer(final Object entity) {
+                        return null;
+                    }
+
+                    @Override
+                    public void rendererSetSortingLayer(final Object renderer, final Object layer) {}
+
+                    @Override
+                    public int lineRendererGetStep(final Object renderer) {
+                        return 0;
+                    }
+
+                    @Override
+                    public void lineRendererSetStep(final Object renderer, final int step) {}
+
+                    @Override
+                    public float[] lineRendererGetPositions(final Object renderer) {
+                        return null;
+                    }
+
+                    @Override
+                    public void lineRendererSetPositions(final Object renderer, final float[] positions) {}
+
+                    @Override
+                    public int[] lineRendererGetIndices(final Object renderer) {
+                        return null;
+                    }
+
+                    @Override
+                    public void lineRendererSetIndices(final Object renderer, final int[] indices) {}
+
+                    @Override
+                    public void lineRendererUpdateMeshData(final Object renderer) {}
+
+                    @Override
+                    public Object lineRendererGetPositionsBuffer(final Object renderer) {
+                        return null;
+                    }
+
+                    @Override
+                    public float[] meshGetPositions(final Object mesh) {
+                        return null;
+                    }
+
+                    @Override
+                    public int[] meshGetIndices(final Object mesh) {
+                        return null;
+                    }
+
+                    @Override
+                    public Object meshGetPositionsBuffer(final Object mesh) {
+                        return null;
+                    }
+
+                    @Override
+                    public Object meshGetIndicesBuffer(final Object mesh) {
+                        return null;
+                    }
+
+                    @Override
+                    public void floatBufferUpload(final Object buffer) {}
+
+                    @Override
+                    public void intBufferUpload(final Object buffer) {}
+
+                    @Override
+                    public float colorGetRed(final Object color) {
+                        return 0.0f;
+                    }
+
+                    @Override
+                    public float colorGetGreen(final Object color) {
+                        return 0.0f;
+                    }
+
+                    @Override
+                    public float colorGetBlue(final Object color) {
+                        return 0.0f;
+                    }
+
+                    @Override
+                    public float colorGetAlpha(final Object color) {
+                        return 0.0f;
+                    }
+                };
+
+        try (EditOverlayBridge bridge = new EditOverlayBridge(drawHandles, unusedOverlayOps, null)) {
+            bridge.install();
+            final MethodHandle uploadSlot = (MethodHandle)
+                    System.getProperties().get(EditOverlayBridge.DRAW_SELECTED_POINT_UPLOAD_PROPERTY);
+            final MethodHandle majorLinesSlot =
+                    (MethodHandle) System.getProperties().get(EditOverlayBridge.DRAW_MAJOR_LINES_PROPERTY);
+            assertNotNull(uploadSlot);
+            assertNotNull(majorLinesSlot);
+
+            final Object bufferWrapper = new Object();
+            final StubPointRenderer renderer = new StubPointRenderer();
+            assertTrue((boolean) uploadSlot.invokeExact(bufferWrapper, (Object) renderer, true));
+            assertFalse((boolean) uploadSlot.invokeExact(bufferWrapper, (Object) renderer, true));
+            renderer.positions[0] = 9.0f;
+            assertTrue((boolean) uploadSlot.invokeExact(bufferWrapper, (Object) renderer, true));
+            assertEquals(1L, bridge.snapshot().get("selectedUploadElided"));
+
+            final StubDraw draw = new StubDraw();
+            final float[] gridPos = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f};
+            assertTrue((boolean) majorLinesSlot.invokeExact((Object) draw, gridPos, 1, 1, new Object(), true));
+            assertFalse(entityEnabled[0]);
+            assertEquals(1L, bridge.snapshot().get("majorLinesCalls"));
+
+            EditOverlayBridge.setConfiguredDefault(false);
+            assertFalse(EditOverlayBridge.enabledByPreference());
+            assertTrue(EditSubtreeBridge.enabledByPreference());
+            assertTrue(BezierGridBridge.enabledByPreference());
+            assertTrue((boolean) uploadSlot.invokeExact(bufferWrapper, (Object) renderer, true));
+            assertFalse((boolean) majorLinesSlot.invokeExact((Object) draw, gridPos, 1, 1, new Object(), true));
+        } finally {
+            EditOverlayBridge.setConfiguredDefault(true);
+            restoreProperty(EditOverlayBridge.ENABLE_PROPERTY, prevOverlay);
+            restoreProperty(WarpDeformEditBridge.ENABLE_PROPERTY, prevUmbrella);
+        }
+        assertNull(System.getProperties().get(EditOverlayBridge.DRAW_SELECTED_POINT_UPLOAD_PROPERTY));
+        assertNull(System.getProperties().get(EditOverlayBridge.DRAW_MAJOR_LINES_PROPERTY));
+    }
+
+    @Test
+    void bezierGridBridgeSlotInterfaceAndKillSwitchWorkWithoutHost() throws Throwable {
+        final String prevBezier = System.getProperty(BezierGridBridge.ENABLE_PROPERTY);
+        final String prevUmbrella = System.getProperty(WarpDeformEditBridge.ENABLE_PROPERTY);
+        System.clearProperty(BezierGridBridge.ENABLE_PROPERTY);
+        System.clearProperty(WarpDeformEditBridge.ENABLE_PROPERTY);
+
+        final class StubRect {
+            final float x, y, w, h;
+
+            StubRect(final float x, final float y, final float w, final float h) {
+                this.x = x;
+                this.y = y;
+                this.w = w;
+                this.h = h;
+            }
+
+            float getX() {
+                return x;
+            }
+
+            float getY() {
+                return y;
+            }
+
+            float getWidth() {
+                return w;
+            }
+
+            float getHeight() {
+                return h;
+            }
+
+            boolean contains(final float px, final float py) {
+                return px >= x && px < x + w && py >= y && py < y + h;
+            }
+        }
+        final class StubVec2 {
+            float x, y;
+
+            StubVec2() {}
+
+            StubVec2(final float x, final float y) {
+                this.x = x;
+                this.y = y;
+            }
+
+            float getX() {
+                return x;
+            }
+
+            float getY() {
+                return y;
+            }
+
+            void setX(final float x) {
+                this.x = x;
+            }
+
+            void setY(final float y) {
+                this.y = y;
+            }
+        }
+        final class StubSimpleGrid {
+            final int col = 1;
+            final int row = 1;
+            final float[] points = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f};
+            final StubRect bounds = new StubRect(0.0f, 0.0f, 1.0f, 1.0f);
+
+            int getCol() {
+                return col;
+            }
+
+            int getRow() {
+                return row;
+            }
+
+            float[] getPoints() {
+                return points;
+            }
+
+            Object getBoundsRect() {
+                return bounds;
+            }
+        }
+        final class StubRectGrid {
+            final StubRect rect = new StubRect(10.0f, 20.0f, 100.0f, 200.0f);
+
+            Object getRect() {
+                return rect;
+            }
+        }
+        final class StubTransform {
+            final StubRectGrid src = new StubRectGrid();
+            final StubSimpleGrid dst = new StubSimpleGrid();
+
+            Object getSrcGrid() {
+                return src;
+            }
+
+            Object getDstGrid() {
+                return dst;
+            }
+        }
+
+        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
+        final MethodType intUnary = MethodType.methodType(int.class, Object.class);
+        final MethodType floatUnary = MethodType.methodType(float.class, Object.class);
+        final MethodType floatArrUnary = MethodType.methodType(float[].class, Object.class);
+        final BezierGridBridge.Handles handles = new BezierGridBridge.Handles(
+                Object.class,
+                Object.class,
+                StubSimpleGrid.class,
+                StubRectGrid.class,
+                5,
+                8,
+                128,
+                null,
+                null,
+                null,
+                MethodHandles.constant(boolean.class, false),
+                null,
+                null,
+                null,
+                null,
+                null,
+                lookup.findVirtual(StubSimpleGrid.class, "getCol", MethodType.methodType(int.class))
+                        .asType(intUnary),
+                lookup.findVirtual(StubSimpleGrid.class, "getRow", MethodType.methodType(int.class))
+                        .asType(intUnary),
+                lookup.findVirtual(StubSimpleGrid.class, "getPoints", MethodType.methodType(float[].class))
+                        .asType(floatArrUnary),
+                lookup.findVirtual(StubSimpleGrid.class, "getBoundsRect", MethodType.methodType(Object.class))
+                        .asType(objUnary),
+                lookup.findVirtual(StubTransform.class, "getSrcGrid", MethodType.methodType(Object.class))
+                        .asType(objUnary),
+                lookup.findVirtual(StubTransform.class, "getDstGrid", MethodType.methodType(Object.class))
+                        .asType(objUnary),
+                null,
+                lookup.findVirtual(StubRectGrid.class, "getRect", MethodType.methodType(Object.class))
+                        .asType(objUnary),
+                lookup.findVirtual(StubRect.class, "getX", MethodType.methodType(float.class))
+                        .asType(floatUnary),
+                lookup.findVirtual(StubRect.class, "getY", MethodType.methodType(float.class))
+                        .asType(floatUnary),
+                lookup.findVirtual(StubRect.class, "getWidth", MethodType.methodType(float.class))
+                        .asType(floatUnary),
+                lookup.findVirtual(StubRect.class, "getHeight", MethodType.methodType(float.class))
+                        .asType(floatUnary),
+                lookup.findVirtual(StubRect.class, "contains", MethodType.methodType(boolean.class, float.class, float.class))
+                        .asType(MethodType.methodType(boolean.class, Object.class, float.class, float.class)),
+                MethodHandles.insertArguments(
+                                lookup.findConstructor(
+                                        StubVec2.class,
+                                        MethodType.methodType(void.class, WarpDeformEditAccelerationTest.class)),
+                                0,
+                                this)
+                        .asType(MethodType.methodType(Object.class)),
+                lookup.findVirtual(StubVec2.class, "getX", MethodType.methodType(float.class))
+                        .asType(floatUnary),
+                lookup.findVirtual(StubVec2.class, "getY", MethodType.methodType(float.class))
+                        .asType(floatUnary),
+                lookup.findVirtual(StubVec2.class, "setX", MethodType.methodType(void.class, float.class))
+                        .asType(MethodType.methodType(void.class, Object.class, float.class)),
+                lookup.findVirtual(StubVec2.class, "setY", MethodType.methodType(void.class, float.class))
+                        .asType(MethodType.methodType(void.class, Object.class, float.class)),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+
+        try (BezierGridBridge bridge = new BezierGridBridge(handles, null)) {
+            bridge.install();
+            final MethodHandle get01Slot =
+                    (MethodHandle) System.getProperties().get(BezierGridBridge.GET01_EX_QUAD_PROPERTY);
+            final MethodHandle inverseSlot =
+                    (MethodHandle) System.getProperties().get(BezierGridBridge.INVERSE_QUAD_PROPERTY);
+            assertNotNull(get01Slot);
+            assertNotNull(inverseSlot);
+
+            final StubSimpleGrid simpleGrid = new StubSimpleGrid();
+            final float[] dst = new float[2];
+            assertSame(dst, (Object) get01Slot.invokeExact((Object) simpleGrid, 0.25f, 0.75f, (Object) null, dst));
+            assertEquals(0.25f, dst[0], 1e-5f);
+            assertEquals(0.75f, dst[1], 1e-5f);
+
+            final StubTransform transform = new StubTransform();
+            final StubVec2 out = new StubVec2();
+            assertSame(
+                    out,
+                    (Object) inverseSlot.invokeExact((Object) transform, (Object) new StubVec2(0.25f, 0.75f), (Object) out));
+            assertEquals(35.0f, out.x, 1e-4f);
+            assertEquals(170.0f, out.y, 1e-4f);
+            assertEquals(1L, bridge.snapshot().get("get01ExQuadCalls"));
+            assertEquals(1L, bridge.snapshot().get("inverseQuadCalls"));
+
+            BezierGridBridge.setConfiguredDefault(false);
+            assertFalse(BezierGridBridge.enabledByPreference());
+            assertTrue(EditSubtreeBridge.enabledByPreference());
+            assertTrue(EditOverlayBridge.enabledByPreference());
+            assertEquals(
+                    Boolean.FALSE,
+                    (Object) get01Slot.invokeExact((Object) simpleGrid, 0.25f, 0.75f, (Object) null, dst));
+            assertNull((Object) inverseSlot.invokeExact((Object) transform, (Object) new StubVec2(0.25f, 0.75f), (Object) out));
+        } finally {
+            BezierGridBridge.setConfiguredDefault(true);
+            restoreProperty(BezierGridBridge.ENABLE_PROPERTY, prevBezier);
+            restoreProperty(WarpDeformEditBridge.ENABLE_PROPERTY, prevUmbrella);
+        }
+        assertNull(System.getProperties().get(BezierGridBridge.GET01_EX_QUAD_PROPERTY));
+        assertNull(System.getProperties().get(BezierGridBridge.INVERSE_QUAD_PROPERTY));
+    }
+
+    private static void recordEntityEnabled(final boolean[] target, final Object entity, final boolean enabled) {
+        target[0] = enabled;
+    }
+
+    private static void restoreProperty(final String key, final String previousValue) {
+        if (previousValue == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, previousValue);
+        }
     }
 
     @Test
@@ -3247,7 +3846,7 @@ class WarpDeformEditAccelerationTest {
                 Class.forName("com.live2d.cubism.view.context.actionManager.b", false, loader));
         assertNotNull(softMethod);
         if (invokeSoftBridge) {
-            final Object softHandle = System.getProperties().get(WarpDeformEditBridge.DRAW_SOFT_SELECTION_PROPERTY);
+            final Object softHandle = System.getProperties().get(EditOverlayBridge.DRAW_SOFT_SELECTION_PROPERTY);
             if (softHandle instanceof java.lang.invoke.MethodHandle mh) {
                 weightEntity.getClass().getMethod("setEnabled", boolean.class).invoke(weightEntity, true);
                 try {
@@ -4462,7 +5061,7 @@ class WarpDeformEditAccelerationTest {
         final String keyformDiag = " hasKeyformOps="
                 + bridge.hasKeyformOps()
                 + " findSlot="
-                + (System.getProperties().get(WarpDeformEditBridge.KEYFORM_FIND_PROPERTY) != null)
+                + (System.getProperties().get(EditSubtreeBridge.KEYFORM_FIND_PROPERTY) != null)
                 + " activeSlot="
                 + System.getProperties().get(WarpDeformEditBridge.ACTIVE_PROPERTY);
         assertTrue(
