@@ -261,6 +261,9 @@ final class EditorObjectWriteAccess {
                         resolver.invoke("cubism.editor-model.warp-form.positions", form), "Editor Warp control points")
                 .clone();
         final float[] positions = flattenArray(grid.controlPoints());
+        final boolean resizing = grid.rows() != originalRows || grid.columns() != originalColumns;
+        final List<WarpFormResize> formResizes = buildWarpFormResizes(
+                value.source(), form, originalRows, originalColumns, originalPositions, grid, positions, resizing);
         if (authoringCoordinator != null
                 && resolver.authorizesFeature(
                         "adapter.editor-model.readwrite",
@@ -275,7 +278,7 @@ final class EditorObjectWriteAccess {
                         "cubism.editor-model.warp-source.set-quad-transform",
                         value.source(),
                         Boolean.valueOf(grid.quadTransform()));
-                resolver.invoke("cubism.editor-model.warp-form.set-positions", form, positions.clone());
+                applyWarpFormResizes(value.source(), formResizes, true);
             };
             final Runnable restore = () -> {
                 resolver.invoke(
@@ -286,17 +289,17 @@ final class EditorObjectWriteAccess {
                         "cubism.editor-model.warp-source.set-quad-transform",
                         value.source(),
                         Boolean.valueOf(originalQuad));
-                resolver.invoke("cubism.editor-model.warp-form.set-positions", form, originalPositions.clone());
+                applyWarpFormResizes(value.source(), formResizes, false);
             };
             writeWarpGrid(
                     modelSource,
                     value.source(),
                     apply,
                     () -> matchesWarpGrid(
-                            value.source(), form, grid.rows(), grid.columns(), grid.quadTransform(), positions),
+                            value.source(), grid.rows(), grid.columns(), grid.quadTransform(), formResizes, true),
                     restore,
                     () -> matchesWarpGrid(
-                            value.source(), form, originalRows, originalColumns, originalQuad, originalPositions));
+                            value.source(), originalRows, originalColumns, originalQuad, formResizes, false));
             return;
         }
         write(Kind.WARP, modelSource, value.source(), "Replace Warp grid", () -> {
@@ -309,7 +312,7 @@ final class EditorObjectWriteAccess {
                         "cubism.editor-model.warp-source.set-quad-transform",
                         value.source(),
                         Boolean.valueOf(grid.quadTransform()));
-                resolver.invoke("cubism.editor-model.warp-form.set-positions", form, positions.clone());
+                applyWarpFormResizes(value.source(), formResizes, true);
             } catch (RuntimeException failure) {
                 compensate(
                         "Warp grid",
@@ -327,53 +330,160 @@ final class EditorObjectWriteAccess {
                                     "cubism.editor-model.warp-source.set-quad-transform",
                                     value.source(),
                                     Boolean.valueOf(originalQuad));
-                            resolver.invoke(
-                                    "cubism.editor-model.warp-form.set-positions", form, originalPositions.clone());
+                            applyWarpFormResizes(value.source(), formResizes, false);
                         },
-                        () -> originalRows
-                                        == integer(
-                                                resolver.invoke("cubism.editor-model.warp-source.row", value.source()),
-                                                "Editor Warp row count")
-                                && originalColumns
-                                        == integer(
-                                                resolver.invoke("cubism.editor-model.warp-source.col", value.source()),
-                                                "Editor Warp column count")
-                                && originalQuad
-                                        == flag(
-                                                resolver.invoke(
-                                                        "cubism.editor-model.warp-source.quad-transform",
-                                                        value.source()),
-                                                "Editor Warp quad-transform flag")
-                                && java.util.Arrays.equals(
-                                        originalPositions,
-                                        floats(
-                                                resolver.invoke("cubism.editor-model.warp-form.positions", form),
-                                                "Editor Warp control points")));
+                        () -> matchesWarpGrid(
+                                value.source(), originalRows, originalColumns, originalQuad, formResizes, false));
             }
         });
     }
 
+    private record WarpFormResize(Object form, float[] originalPositions, float[] nextPositions) {}
+
+    /**
+     * Collects every stored Warp keyform (ordinary and BlendShape morphs) plus the live form so
+     * changing grid divisions resamples all stored forms atomically without array-length corruption.
+     */
+    private List<WarpFormResize> buildWarpFormResizes(
+            final Object source,
+            final Object activeForm,
+            final int oldRows,
+            final int oldCols,
+            final float[] activeOriginal,
+            final WarpGrid nextGrid,
+            final float[] activeNext,
+            final boolean resizing) {
+        if (!resizing) {
+            return List.of(new WarpFormResize(activeForm, activeOriginal, activeNext));
+        }
+        final List<Object> storedForms = readStoredWarpForms(source);
+        final int expectedOldLength = (oldRows + 1) * (oldCols + 1) * 2;
+        final List<WarpFormResize> resizes = new ArrayList<>(storedForms.size() + 1);
+        boolean activeIncluded = false;
+        for (Object stored : storedForms) {
+            final float[] oldPos = floats(
+                            resolver.invoke("cubism.editor-model.warp-form.positions", stored), "Warp stored positions")
+                    .clone();
+            if (oldPos.length != expectedOldLength) {
+                throw new IllegalStateException("Stored Warp keyform length does not match source grid dimensions");
+            }
+            final boolean useCallerNext = stored == activeForm || storedForms.size() == 1;
+            final float[] nextPos = useCallerNext
+                    ? activeNext
+                    : resampleWarpPositions(oldPos, oldRows, oldCols, nextGrid.rows(), nextGrid.columns());
+            resizes.add(new WarpFormResize(stored, oldPos, nextPos));
+            if (stored == activeForm) {
+                activeIncluded = true;
+            }
+        }
+        if (!activeIncluded) {
+            resizes.add(new WarpFormResize(activeForm, activeOriginal, activeNext));
+        }
+        return List.copyOf(resizes);
+    }
+
+    private List<Object> readStoredWarpForms(final Object source) {
+        try {
+            final Object raw = resolver.invoke("cubism.editor-model.warp-source.keyforms", source);
+            if (!(raw instanceof List<?> list) || list.isEmpty()) {
+                return List.of();
+            }
+            final List<Object> unique = new ArrayList<>(list.size());
+            for (Object candidate : list) {
+                if (candidate == null) continue;
+                boolean seen = false;
+                for (Object existing : unique) {
+                    if (existing == candidate) {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (!seen) {
+                    unique.add(candidate);
+                }
+            }
+            return unique;
+        } catch (RuntimeException unavailableInMinimalFixture) {
+            return List.of();
+        }
+    }
+
+    private void applyWarpFormResizes(final Object source, final List<WarpFormResize> resizes, final boolean useNext) {
+        for (WarpFormResize entry : resizes) {
+            final float[] target = useNext ? entry.nextPositions() : entry.originalPositions();
+            resolver.invoke("cubism.editor-model.warp-form.set-positions", entry.form(), target.clone());
+            try {
+                resolver.invoke("cubism.editor-model.form.set-updated", entry.form());
+            } catch (RuntimeException ignored) {
+                // Optional refresh selector in minimal fixtures.
+            }
+        }
+        try {
+            resolver.invoke("cubism.editor-model.deformer-source.set-updated-flag", source);
+        } catch (RuntimeException ignored) {
+            // Optional refresh selector in minimal fixtures.
+        }
+    }
+
+    /** Bilinearly resamples row-major Warp control coordinates from one grid resolution to another. */
+    static float[] resampleWarpPositions(
+            final float[] oldPositions, final int oldRows, final int oldCols, final int newRows, final int newCols) {
+        final int oldStride = oldCols + 1;
+        final int newStride = newCols + 1;
+        final float[] out = new float[(newRows + 1) * newStride * 2];
+        for (int r = 0; r <= newRows; r++) {
+            final double v = (double) r * oldRows / newRows;
+            final int r0 = Math.min(oldRows - 1, Math.max(0, (int) Math.floor(v)));
+            final double tv = v - r0;
+            for (int c = 0; c <= newCols; c++) {
+                final double u = (double) c * oldCols / newCols;
+                final int c0 = Math.min(oldCols - 1, Math.max(0, (int) Math.floor(u)));
+                final double tu = u - c0;
+                final int i00 = (r0 * oldStride + c0) * 2;
+                final int i10 = (r0 * oldStride + c0 + 1) * 2;
+                final int i01 = ((r0 + 1) * oldStride + c0) * 2;
+                final int i11 = ((r0 + 1) * oldStride + c0 + 1) * 2;
+                final double x0 = oldPositions[i00] * (1.0 - tu) + oldPositions[i10] * tu;
+                final double y0 = oldPositions[i00 + 1] * (1.0 - tu) + oldPositions[i10 + 1] * tu;
+                final double x1 = oldPositions[i01] * (1.0 - tu) + oldPositions[i11] * tu;
+                final double y1 = oldPositions[i01 + 1] * (1.0 - tu) + oldPositions[i11 + 1] * tu;
+                final int dst = (r * newStride + c) * 2;
+                out[dst] = (float) (x0 * (1.0 - tv) + x1 * tv);
+                out[dst + 1] = (float) (y0 * (1.0 - tv) + y1 * tv);
+            }
+        }
+        return out;
+    }
+
     private boolean matchesWarpGrid(
             final Object source,
-            final Object form,
             final int rows,
             final int columns,
             final boolean quad,
-            final float[] positions) {
-        return rows == integer(resolver.invoke("cubism.editor-model.warp-source.row", source), "Editor Warp row count")
-                && columns
-                        == integer(
+            final List<WarpFormResize> resizes,
+            final boolean useNext) {
+        if (rows != integer(resolver.invoke("cubism.editor-model.warp-source.row", source), "Editor Warp row count")
+                || columns
+                        != integer(
                                 resolver.invoke("cubism.editor-model.warp-source.col", source),
                                 "Editor Warp column count")
-                && quad
-                        == flag(
+                || quad
+                        != flag(
                                 resolver.invoke("cubism.editor-model.warp-source.quad-transform", source),
-                                "Editor Warp quad-transform flag")
-                && java.util.Arrays.equals(
-                        positions,
-                        floats(
-                                resolver.invoke("cubism.editor-model.warp-form.positions", form),
-                                "Editor Warp control points"));
+                                "Editor Warp quad-transform flag")) {
+            return false;
+        }
+        for (WarpFormResize entry : resizes) {
+            final float[] expected = useNext ? entry.nextPositions() : entry.originalPositions();
+            if (!java.util.Arrays.equals(
+                    expected,
+                    floats(
+                            resolver.invoke("cubism.editor-model.warp-form.positions", entry.form()),
+                            "Editor Warp control points"))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void writeWarpGrid(

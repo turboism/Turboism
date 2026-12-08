@@ -278,6 +278,31 @@ final class McpKeyformWriteDomainTest {
         assertEquals(0.0F, f.paramXValue, 1e-4F, "Probed parameter value must be restored");
     }
 
+    @Test
+    void subdivideWarpResamplesGridToTargetResolution() {
+        var f = new Fixture();
+        var out = f.manage(List.of(Map.of(
+                "action",
+                "subdivide_warp",
+                "objectKind",
+                "warp_deformer",
+                "objectId",
+                "warp",
+                "rows",
+                4,
+                "columns",
+                4,
+                "quadTransform",
+                true)));
+        assertEquals(true, out.get("ok"), out.toString());
+        assertNotNull(f.replacedGrid);
+        assertEquals(4, f.replacedGrid.rows());
+        assertEquals(4, f.replacedGrid.columns());
+        assertTrue(f.replacedGrid.quadTransform());
+        assertEquals(25, f.replacedGrid.controlPoints().size());
+        assertEquals(new Point2(1.0F, 1.0F), f.replacedGrid.controlPoints().get(12));
+    }
+
     private static final class Fixture {
         ArtMeshAuthoringSnapshot mesh = mesh();
         WarpAuthoringSnapshot warp = warp();
@@ -287,6 +312,7 @@ final class McpKeyformWriteDomainTest {
         String lastMeshMethod;
         boolean parentWarpActive;
         float paramXValue;
+        WarpGrid replacedGrid;
 
         final Parameter paramX = proxy(Parameter.class, (m, a) -> switch (m) {
             case "id" -> new ParameterId("ParamX");
@@ -372,6 +398,15 @@ final class McpKeyformWriteDomainTest {
                 };
             }
             if (method.equals("parentPartId")) return Optional.empty();
+            if (method.equals("grid") && kind.equals("warp")) {
+                return replacedGrid != null
+                        ? replacedGrid
+                        : new WarpGrid(warp.rows(), warp.columns(), warp.quadTransform(), defaultWarpPoints());
+            }
+            if (method.equals("replaceGrid") && kind.equals("warp")) {
+                replacedGrid = (WarpGrid) args[0];
+                return null;
+            }
             if (method.equals("parentDeformerId")) {
                 return kind.equals("warp") && parentWarpActive
                         ? Optional.of(new DeformerId("parent-warp"))

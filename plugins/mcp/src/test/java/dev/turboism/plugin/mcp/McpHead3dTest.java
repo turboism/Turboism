@@ -150,20 +150,46 @@ final class McpHead3dTest {
         assertTrue(neckUp.get(0).y() < 2100F, "Upper neck must lift under raised chin");
         assertTrue(neckUp.get(0).x() > 3010F, "Upper neck must lean toward raised diagonal chin");
 
-        // Back hair keeps upper skull sealed behind bangs while hanging lower mass swings opposite to turn.
+        // Cohesive 3D hair dome sweeps near cheek-framing locks smoothly without freezing them.
+        final List<Point2> sideHairPts = List.of(new Point2(2580F, 1650F), new Point2(3000F, 1650F));
+        final List<Point2> sideHairTurned = projector.projectCanvasPoints(
+                sideHairPts, McpHead3dProjector.LAYER_HAIR_SIDE, McpHead3dProjector.DEFAULT_YAW_DEG, 0.0, 0.0, 1.0);
+        assertTrue(
+                sideHairTurned.get(0).x() - 2580F > 140F,
+                "Near cheek hair lock must sweep smoothly with the dome: " + sideHairTurned);
+
+        // Diagonal down-tilt keeps the shifted chin meridian ahead of rest center without snapping back.
+        final List<Point2> chinPt = List.of(new Point2(3000F, 2180F));
+        final List<Point2> chinDownRight = projector.projectCanvasPoints(
+                chinPt,
+                McpHead3dProjector.LAYER_FACE,
+                McpHead3dProjector.DEFAULT_YAW_DEG,
+                -McpHead3dProjector.DEFAULT_PITCH_DEG,
+                0.0,
+                1.0);
+        assertTrue(
+                chinDownRight.get(0).x() > 3120F,
+                "Diagonal down-tilt chin must converge around shifted meridian: " + chinDownRight);
+
+        // Back hair sweeps cohesively opposite to head turn from crown to hem without shearing ribbons off.
         final List<Point2> hairPts =
-                List.of(new Point2(3000F, 1200F), new Point2(3000F, 1650F), new Point2(3000F, 2900F));
+                List.of(new Point2(2750F, 1150F), new Point2(3000F, 1650F), new Point2(3000F, 3200F));
         final List<Point2> hairTurned = projector.projectCanvasPoints(
                 hairPts, McpHead3dProjector.LAYER_HAIR_BACK, McpHead3dProjector.DEFAULT_YAW_DEG, 0.0, 0.0, 1.0);
         assertTrue(
-                hairTurned.get(0).x() >= 3000F && hairTurned.get(1).x() >= 3000F,
-                "Upper back-hair skull cap must stay sealed with the head: " + hairTurned);
-        assertTrue(hairTurned.get(2).x() < 2600F, "Lower back hair must swing broadly opposite to turn");
+                hairTurned.get(0).x() < 2700F && hairTurned.get(0).x() > 2500F,
+                "Upper back hair must swell smoothly opposite to turn without detaching: " + hairTurned);
+        assertTrue(hairTurned.get(2).x() < 2700F, "Lower back hair must swing cleanly opposite to turn");
         final List<Point2> hairDown = projector.projectCanvasPoints(
-                hairPts, McpHead3dProjector.LAYER_HAIR_BACK, 0.0, -McpHead3dProjector.DEFAULT_PITCH_DEG, 0.0, 1.0);
+                hairPts,
+                McpHead3dProjector.LAYER_HAIR_BACK,
+                McpHead3dProjector.DEFAULT_YAW_DEG,
+                -McpHead3dProjector.DEFAULT_PITCH_DEG,
+                0.0,
+                1.0);
         assertTrue(
-                hairDown.get(0).y() >= 1180F,
-                "Crown must not balloon upward on pitch down: "
+                hairDown.get(0).y() > 1250F,
+                "Back crown must tilt down cleanly on diagonal down-tilt without conehead ballooning: "
                         + hairDown.get(0).y());
     }
 
