@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.hook.ModelFileHooks;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
@@ -81,6 +82,18 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
     static final int ROW_PREVIEW_HEIGHT = 64;
     /** Left inset of a single-row card's name and timestamp, keeping them off the thumbnail. */
     static final int ROW_TEXT_INSET = 16;
+
+    /** Extension identifying Cubism animation project files. */
+    private static final String ANIMATION_PROJECT_EXTENSION = ".can3";
+
+    /** Relative icon size inside a grid preview cell so native file icons balance model thumbnails. */
+    private static final double ANIMATION_ICON_GRID_RATIO = 0.65d;
+
+    /** Logical native icon size inside a single-row card's thumbnail cell. */
+    private static final int ROW_ANIMATION_ICON_SIZE = 48;
+
+    /** Height reserved for the card action row so cards without a delete control stay aligned. */
+    private static final int CARD_ACTION_BAR_HEIGHT = 30;
 
     /** Breathing room above the board title, so the header never touches the overlay edge. */
     private static final int HEADER_TOP_INSET = 10;
@@ -246,6 +259,20 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
     @Override
     public void afterCloseModel(final ProjectFileOperationResult result) {
         dispatchRefresh();
+    }
+
+    /** Refreshes the board after document-level lifecycle changes, including animation projects. */
+    @SubscribeEvent
+    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
+        if (!enabled || !(event instanceof ProjectDocumentLifecycleEvent.After after) || !after.succeeded()) {
+            return;
+        }
+        if (after.operation() == ProjectDocumentLifecycleEvent.Operation.OPEN
+                || after.operation() == ProjectDocumentLifecycleEvent.Operation.CREATE
+                || after.operation() == ProjectDocumentLifecycleEvent.Operation.SAVE
+                || after.operation() == ProjectDocumentLifecycleEvent.Operation.CLOSE) {
+            dispatchRefresh();
+        }
     }
 
     /** Receives committed thumbnails from the official recent-preview plugin. */
@@ -417,24 +444,40 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
     }
 
     private PanelView gridCardFor(final RecentFileSummary file) {
-        final byte[] png = previews.get(file.id().value());
+        final boolean animation = isAnimationProject(file);
         final int imageSize = layout.imageSize();
-        final PanelView preview = png == null
-                ? PanelView.centered(
-                        PanelView.column(PanelView.textCentered(
-                                localization.text("board.noPreview", "No preview"), true, layout.textScale())),
-                        imageSize,
-                        imageSize)
-                : PanelView.centered(
-                        PanelView.scaledImage(png, file.displayName(), imageSize, imageSize), imageSize, imageSize);
+        final PanelView preview;
+        if (animation) {
+            final int iconSize = Math.max(1, (int) Math.round(imageSize * ANIMATION_ICON_GRID_RATIO));
+            preview = PanelView.centered(
+                    PanelView.hostImage(
+                            PanelView.HostImageKind.ANIMATION_PROJECT_ICON,
+                            file.displayName(),
+                            localization.text("board.noPreview", "No preview"),
+                            iconSize,
+                            iconSize),
+                    imageSize,
+                    imageSize);
+        } else {
+            final byte[] png = previews.get(file.id().value());
+            preview = png == null
+                    ? PanelView.centered(
+                            PanelView.column(PanelView.textCentered(
+                                    localization.text("board.noPreview", "No preview"), true, layout.textScale())),
+                            imageSize,
+                            imageSize)
+                    : PanelView.centered(
+                            PanelView.scaledImage(png, file.displayName(), imageSize, imageSize), imageSize, imageSize);
+        }
         final String modified = file.lastModified().map(MODIFIED_FORMAT::format).orElse("");
-        return PanelView.card(
+        final PanelView topBar = animation
+                ? PanelView.centered(PanelView.text(""), 0, CARD_ACTION_BAR_HEIGHT)
+                : PanelView.spaceBetween(PanelView.text(""), deleteControl(file));
+        return PanelView.flatCard(
                 file.id().value(),
                 OPEN_ACTION_ID,
                 PanelView.column(
-                        // The trash sits in its own top row so the name and timestamp stay centered
-                        // under the preview exactly as before.
-                        PanelView.spaceBetween(PanelView.text(""), deleteControl(file)),
+                        topBar,
                         preview,
                         PanelView.textCentered(file.displayName(), false, layout.textScale()),
                         PanelView.textCentered(modified, true, layout.textScale())));
@@ -446,17 +489,31 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
      * screen shows more projects than a grid of tall cards.
      */
     private PanelView rowCardFor(final RecentFileSummary file) {
-        final byte[] png = previews.get(file.id().value());
-        final PanelView preview = png == null
-                ? PanelView.centered(
-                        PanelView.column(PanelView.textCentered(
-                                localization.text("board.noPreview", "No preview"), true, layout.textScale())),
-                        ROW_PREVIEW_WIDTH,
-                        ROW_PREVIEW_HEIGHT)
-                : PanelView.centered(
-                        PanelView.scaledImage(png, file.displayName(), ROW_PREVIEW_WIDTH, ROW_PREVIEW_HEIGHT),
-                        ROW_PREVIEW_WIDTH,
-                        ROW_PREVIEW_HEIGHT);
+        final boolean animation = isAnimationProject(file);
+        final PanelView preview;
+        if (animation) {
+            preview = PanelView.centered(
+                    PanelView.hostImage(
+                            PanelView.HostImageKind.ANIMATION_PROJECT_ICON,
+                            file.displayName(),
+                            localization.text("board.noPreview", "No preview"),
+                            ROW_ANIMATION_ICON_SIZE,
+                            ROW_ANIMATION_ICON_SIZE),
+                    ROW_PREVIEW_WIDTH,
+                    ROW_PREVIEW_HEIGHT);
+        } else {
+            final byte[] png = previews.get(file.id().value());
+            preview = png == null
+                    ? PanelView.centered(
+                            PanelView.column(PanelView.textCentered(
+                                    localization.text("board.noPreview", "No preview"), true, layout.textScale())),
+                            ROW_PREVIEW_WIDTH,
+                            ROW_PREVIEW_HEIGHT)
+                    : PanelView.centered(
+                            PanelView.scaledImage(png, file.displayName(), ROW_PREVIEW_WIDTH, ROW_PREVIEW_HEIGHT),
+                            ROW_PREVIEW_WIDTH,
+                            ROW_PREVIEW_HEIGHT);
+        }
         final String modified = file.lastModified().map(MODIFIED_FORMAT::format).orElse("");
         // A flat row plus a separator reads as one list; a bordered card plus a separator would
         // draw two competing edges between neighbours.
@@ -476,7 +533,20 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
                                         ROW_TEXT_INSET,
                                         0,
                                         0)),
-                        deleteControl(file)));
+                        animation ? PanelView.text("") : deleteControl(file)));
+    }
+
+    /** Identifies Cubism animation projects ({@code .can3}) by display name or path. */
+    static boolean isAnimationProject(final RecentFileSummary file) {
+        if (file == null) {
+            return false;
+        }
+        if (file.displayName().toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION)) {
+            return true;
+        }
+        return file.path()
+                .map(path -> path.toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION))
+                .orElse(false);
     }
 
     /**

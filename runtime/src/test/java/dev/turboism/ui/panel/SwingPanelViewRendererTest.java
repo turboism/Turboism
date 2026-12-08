@@ -1331,6 +1331,32 @@ class SwingPanelViewRendererTest {
         });
     }
 
+    @Test
+    void rendersHostImageWithResolvedImageAndFallsBackToTextWhenUnavailable() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            final java.awt.image.BufferedImage icon =
+                    new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            final PanelView.HostImage view = PanelView.hostImage(
+                    PanelView.HostImageKind.ANIMATION_PROJECT_ICON, "scene.can3", "No preview", 48, 48);
+
+            final JComponent resolved = SwingPanelViewRenderer.render(
+                    view,
+                    (action, event) -> {},
+                    java.util.Locale.ENGLISH,
+                    (ref, disabled) -> Optional.empty(),
+                    kind -> Optional.of(icon));
+            final JLabel imageLabel = assertInstanceOf(JLabel.class, resolved);
+            assertEquals("panel-image", imageLabel.getName());
+            assertEquals(48, imageLabel.getPreferredSize().width);
+            assertEquals(48, imageLabel.getPreferredSize().height);
+
+            final JComponent fallback = SwingPanelViewRenderer.render(view, (action, event) -> {});
+            final JLabel fallbackLabel = assertInstanceOf(JLabel.class, fallback);
+            assertEquals("panel-host-image-fallback", fallbackLabel.getName());
+            assertTrue(fallbackLabel.getText().contains("No preview"));
+        });
+    }
+
     private static JLabel findLabel(final Component component, final String text) {
         if (component instanceof JLabel label
                 && label.getText() != null

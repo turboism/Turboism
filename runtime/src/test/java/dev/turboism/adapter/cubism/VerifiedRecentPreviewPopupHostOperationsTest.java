@@ -99,6 +99,35 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
     }
 
     @Test
+    void doesNotShowPopupForAnimationProjectItems() throws Exception {
+        final Path animation = Files.createTempFile("recent-preview-animation", ".can3");
+        final JMenu menu = recentMenu(animation);
+        final AtomicBoolean rendered = new AtomicBoolean(false);
+        PanelHost.setRoot(RecentPreviewHostFixture.panelChain(menu));
+        ProjectHost.setRoot(null);
+
+        final VerifiedRecentPreviewPopupHostOperations popup = new VerifiedRecentPreviewPopupHostOperations(
+                panelResolver("5.3.02", getClass().getClassLoader()));
+        final Registration registration = popup.contribute(summary -> {
+            rendered.set(true);
+            return Optional.of(new RecentPreviewContent(summary.id(), PanelView.text(summary.displayName())));
+        });
+        try {
+            final JMenuItem item = (JMenuItem) menu.getMenuComponents()[0];
+            SwingUtilities.invokeAndWait(() -> MenuSelectionManager.defaultManager()
+                    .setSelectedPath(new MenuElement[] {menu, menu.getPopupMenu(), item}));
+            SwingUtilities.invokeAndWait(() -> {});
+            assertFalse(rendered.get(), "animation projects must not invoke the hover popup renderer");
+            assertNull(popup.activePopupForTest(), "animation projects must not open a floating popup");
+        } finally {
+            registration.close();
+            SwingUtilities.invokeAndWait(
+                    () -> MenuSelectionManager.defaultManager().clearSelectedPath());
+            Files.deleteIfExists(animation);
+        }
+    }
+
+    @Test
     void renderLocaleIsResolvedLazilyFromTheSuppliedSource() throws Exception {
         final java.util.concurrent.atomic.AtomicInteger resolutions = new java.util.concurrent.atomic.AtomicInteger();
         final Path recent = Files.createTempFile("recent-preview-locale", ".cmo3");

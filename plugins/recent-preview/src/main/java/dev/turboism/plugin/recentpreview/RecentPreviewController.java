@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureService;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureTargetUnavailableException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -29,6 +30,7 @@ import java.util.function.Consumer;
 public final class RecentPreviewController {
 
     static final int THUMBNAIL_SIZE = 300;
+    private static final String ANIMATION_PROJECT_EXTENSION = ".can3";
 
     private final RecentFileService recentFiles;
     private final ScreenshotCaptureService screenshots;
@@ -206,6 +208,9 @@ public final class RecentPreviewController {
         if (file == null) {
             return CompletableFuture.completedStage(PreviewCacheWriteResult.RECENT_FILE_UNAVAILABLE);
         }
+        if (isAnimationProject(file)) {
+            return CompletableFuture.completedStage(PreviewCacheWriteResult.DISABLED);
+        }
         final Optional<Instant> modified = file.lastModified();
         if (dedupe
                 && modified.isPresent()
@@ -332,5 +337,18 @@ public final class RecentPreviewController {
             if (candidate.id().equals(id)) return candidate;
         }
         return null;
+    }
+
+    /** Identifies Cubism animation projects ({@code .can3}), which do not use captured preview popups. */
+    static boolean isAnimationProject(final RecentFileSummary summary) {
+        if (summary == null) {
+            return false;
+        }
+        if (summary.displayName().toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION)) {
+            return true;
+        }
+        return summary.path()
+                .map(path -> path.toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION))
+                .orElse(false);
     }
 }

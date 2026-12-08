@@ -50,7 +50,7 @@ final class RecentPreviewPoller {
             for (RecentFileSummary file : files) live.add(file.id());
             lastEmittedAt.keySet().retainAll(live);
         }
-        if (current.lastModified().isEmpty()) {
+        if (current.lastModified().isEmpty() || RecentPreviewController.isAnimationProject(current)) {
             return Optional.empty();
         }
         final long now = clock.nowMillis();
