@@ -3986,12 +3986,13 @@ function Resolve-CubismRememberedCandidate {
 
 function Test-CubismBatPathsWritable {
     param([string[]]$Paths = @())
-    # Probes write access on target BAT files and directories to avoid unnecessary UAC prompts.
+    # Probes write access on existing target BAT files and directories to avoid unnecessary UAC prompts.
     foreach ($batPath in @($Paths)) {
         if ([string]::IsNullOrWhiteSpace($batPath)) { continue }
         $parentDir = Split-Path -Parent $batPath
+        if (-not (Test-Path -LiteralPath $batPath)) { continue }
         if (-not (Test-CubismNormalDirectory $parentDir) -or -not (Test-CubismNormalFile $batPath)) {
-            return $false
+            continue
         }
         $probeFile = Join-Path $parentDir (".turboism-access-probe.$PID." + [guid]::NewGuid().ToString("N") + ".tmp")
         $batStream = $null
