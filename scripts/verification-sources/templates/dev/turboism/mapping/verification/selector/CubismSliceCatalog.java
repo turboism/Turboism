@@ -2806,6 +2806,136 @@ public final class CubismSliceCatalog {
         C_INTEGRATION_EXTERNAL_APP_5_3_05
     };
 
+    private static final Candidate C_PROTECTED_EXPORT_5_1_00 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.1.00-protected-export.json:cubismVersion}",
+        "cubism-5.1.00-protected-export.json",
+        "${record:cubism-5.1.00-protected-export.json:verificationId}",
+        "${record:cubism-5.1.00-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.1.00-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_1_01 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.1.01-protected-export.json:cubismVersion}",
+        "cubism-5.1.01-protected-export.json",
+        "${record:cubism-5.1.01-protected-export.json:verificationId}",
+        "${record:cubism-5.1.01-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.1.01-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_1_02 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.1.02-protected-export.json:cubismVersion}",
+        "cubism-5.1.02-protected-export.json",
+        "${record:cubism-5.1.02-protected-export.json:verificationId}",
+        "${record:cubism-5.1.02-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.1.02-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_1_03 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.1.03-protected-export.json:cubismVersion}",
+        "cubism-5.1.03-protected-export.json",
+        "${record:cubism-5.1.03-protected-export.json:verificationId}",
+        "${record:cubism-5.1.03-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.1.03-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_2_00 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.2.00-protected-export.json:cubismVersion}",
+        "cubism-5.2.00-protected-export.json",
+        "${record:cubism-5.2.00-protected-export.json:verificationId}",
+        "${record:cubism-5.2.00-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.2.00-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_2_01 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.2.01-protected-export.json:cubismVersion}",
+        "cubism-5.2.01-protected-export.json",
+        "${record:cubism-5.2.01-protected-export.json:verificationId}",
+        "${record:cubism-5.2.01-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.2.01-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_2_02 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.2.02-protected-export.json:cubismVersion}",
+        "cubism-5.2.02-protected-export.json",
+        "${record:cubism-5.2.02-protected-export.json:verificationId}",
+        "${record:cubism-5.2.02-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.2.02-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_2_03 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.2.03-protected-export.json:cubismVersion}",
+        "cubism-5.2.03-protected-export.json",
+        "${record:cubism-5.2.03-protected-export.json:verificationId}",
+        "${record:cubism-5.2.03-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.2.03-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_3_00 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.3.00-protected-export.json:cubismVersion}",
+        "cubism-5.3.00-protected-export.json",
+        "${record:cubism-5.3.00-protected-export.json:verificationId}",
+        "${record:cubism-5.3.00-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.3.00-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_3_01 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.3.01-protected-export.json:cubismVersion}",
+        "cubism-5.3.01-protected-export.json",
+        "${record:cubism-5.3.01-protected-export.json:verificationId}",
+        "${record:cubism-5.3.01-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.3.01-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_3_02 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.3.02-protected-export.json:cubismVersion}",
+        "cubism-5.3.02-protected-export.json",
+        "${record:cubism-5.3.02-protected-export.json:verificationId}",
+        "${record:cubism-5.3.02-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.3.02-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_3_03 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.3.03-protected-export.json:cubismVersion}",
+        "cubism-5.3.03-protected-export.json",
+        "${record:cubism-5.3.03-protected-export.json:verificationId}",
+        "${record:cubism-5.3.03-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.3.03-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_3_04 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.3.04-protected-export.json:cubismVersion}",
+        "cubism-5.3.04-protected-export.json",
+        "${record:cubism-5.3.04-protected-export.json:verificationId}",
+        "${record:cubism-5.3.04-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.3.04-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_3_05 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.3.05-protected-export.json:cubismVersion}",
+        "cubism-5.3.05-protected-export.json",
+        "${record:cubism-5.3.05-protected-export.json:verificationId}",
+        "${record:cubism-5.3.05-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.3.05-protected-export.json:profileId}"
+    );
+
+    private static final Candidate[] CANDIDATES_PROTECTED_EXPORT = {
+        C_PROTECTED_EXPORT_5_1_00,
+        C_PROTECTED_EXPORT_5_1_01,
+        C_PROTECTED_EXPORT_5_1_02,
+        C_PROTECTED_EXPORT_5_1_03,
+        C_PROTECTED_EXPORT_5_2_00,
+        C_PROTECTED_EXPORT_5_2_01,
+        C_PROTECTED_EXPORT_5_2_02,
+        C_PROTECTED_EXPORT_5_2_03,
+        C_PROTECTED_EXPORT_5_3_00,
+        C_PROTECTED_EXPORT_5_3_01,
+        C_PROTECTED_EXPORT_5_3_02,
+        C_PROTECTED_EXPORT_5_3_03,
+        C_PROTECTED_EXPORT_5_3_04,
+        C_PROTECTED_EXPORT_5_3_05
+    };
+
     private static final Map<String, Candidate[]> BY_SLICE = buildIndex();
 
     private CubismSliceCatalog() {
@@ -2821,6 +2951,7 @@ public final class CubismSliceCatalog {
         index.put("integration-external-app", CANDIDATES_INTEGRATION_EXTERNAL_APP);
         index.put("performance-render-scene", CANDIDATES_PERFORMANCE_RENDER_SCENE);
         index.put("project-workspace", CANDIDATES_PROJECT_WORKSPACE);
+        index.put("protected-export", CANDIDATES_PROTECTED_EXPORT);
         index.put("ui-bounding-box-overlay", CANDIDATES_UI_BOUNDING_BOX_OVERLAY);
         index.put("ui-control-appearance", CANDIDATES_UI_CONTROL_APPEARANCE);
         index.put("ui-embedded-panel", CANDIDATES_UI_EMBEDDED_PANEL);
@@ -2863,7 +2994,7 @@ public final class CubismSliceCatalog {
         return switch (sliceId) {
                 case "editor-file-commands", "integration-external-app", "ui-bounding-box-overlay", "ui-control-appearance", "ui-embedded-panel", "ui-main-toolbar", "ui-status-bar", "ui-top-menu" -> "chrome";
                 case "core-model-read" -> "core";
-                case "clipmask", "editor-model", "project-workspace", "workspace-control" -> "document";
+                case "clipmask", "editor-model", "project-workspace", "protected-export", "workspace-control" -> "document";
                 case "autobackup" -> "lifecycle";
                 case "performance-render-scene" -> "performance";
             default -> sliceId;

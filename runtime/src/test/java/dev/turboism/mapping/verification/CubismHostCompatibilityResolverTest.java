@@ -858,6 +858,9 @@ class CubismHostCompatibilityResolverTest {
         assertEquals(
                 Optional.of(CubismSliceCatalog.HookContractKind.DECLARED_GENERATION),
                 CubismSliceCatalog.hookContract("protected-export"));
+        assertTrue(CubismSliceCatalog.slices().contains("protected-export"));
+        assertFalse(CubismSliceCatalog.candidates("protected-export").isEmpty());
+        assertEquals("document", CubismSliceCatalog.groupOf("protected-export"));
     }
 
     private CubismHostCompatibilityResolver.CandidateOutcome outcome(final String sliceId, final String version)

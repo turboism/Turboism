@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.sdk.cubism.core.MocConsistency;
 import dev.turboism.sdk.cubism.core.MocData;
 import dev.turboism.sdk.cubism.core.MocLoader;
 import dev.turboism.sdk.cubism.core.OwnedCanvasInfo;
@@ -157,6 +158,28 @@ public final class ProtectedExportStaging {
         }
     }
 
+    /** Post-export hardening verification metadata supplied when artifact hardening ran. */
+    record HardeningValidation(
+            Map<String, String> parameterIdRemap,
+            boolean allowSurvivingDeformers,
+            Set<String> expectedDeformerIds,
+            Map<String, List<Moc3ArtMeshMerger.MergedSlice>> mergeProvenance,
+            boolean verifyGeometricWatermark,
+            boolean verifyTextureWatermark,
+            String expectedWatermarkTagHex,
+            int expectedWatermarkFlags) {
+
+        static final HardeningValidation NONE =
+                new HardeningValidation(Map.of(), false, Set.of(), Map.of(), false, false, "", 0);
+
+        HardeningValidation {
+            parameterIdRemap = parameterIdRemap == null ? Map.of() : Map.copyOf(parameterIdRemap);
+            expectedDeformerIds = expectedDeformerIds == null ? Set.of() : Set.copyOf(expectedDeformerIds);
+            mergeProvenance = mergeProvenance == null ? Map.of() : Map.copyOf(mergeProvenance);
+            expectedWatermarkTagHex = expectedWatermarkTagHex == null ? "" : expectedWatermarkTagHex;
+        }
+    }
+
     /** Per-element absolute tolerance for evaluated-geometry comparison. */
     private static final float BEHAVIOR_TOLERANCE = 1e-3f;
 
@@ -223,6 +246,32 @@ public final class ProtectedExportStaging {
             final List<PhysicsSettingExpectation> expectedPhysicsSettings,
             final List<String> expectedPhysicsSet,
             final BehaviorSnapshot behavior) {
+        return validate(
+                stagedPick,
+                reportedPaths,
+                expectedDrawableIds,
+                expectedParameters,
+                expectedPartIds,
+                expectedGlueIds,
+                expectedPhysicsSettings,
+                expectedPhysicsSet,
+                behavior,
+                HardeningValidation.NONE);
+    }
+
+    /** Validates staged output with optional post-export hardening and watermark verification metadata. */
+    Validation validate(
+            final File stagedPick,
+            final List<String> reportedPaths,
+            final Set<String> expectedDrawableIds,
+            final Map<String, ParameterExpectation> expectedParameters,
+            final Set<String> expectedPartIds,
+            final Set<String> expectedGlueIds,
+            final List<PhysicsSettingExpectation> expectedPhysicsSettings,
+            final List<String> expectedPhysicsSet,
+            final BehaviorSnapshot behavior,
+            final HardeningValidation hardening) {
+        final HardeningValidation checks = hardening == null ? HardeningValidation.NONE : hardening;
         if (stagedPick == null || reportedPaths == null || reportedPaths.isEmpty()) {
             return Validation.rejected("protected-export.staging-empty");
         }
@@ -254,12 +303,19 @@ public final class ProtectedExportStaging {
         }
 
         boolean sawMoc = false;
+        boolean verifiedTextureWatermark = false;
         for (Path path : staged) {
             final String name = path.getFileName().toString();
             if (name.endsWith(".moc3")) {
                 sawMoc = true;
                 final MocFailure failure = validateMoc(
-                        path, expectedDrawableIds, expectedParameters, expectedPartIds, expectedGlueIds, behavior);
+                        path,
+                        expectedDrawableIds,
+                        expectedParameters,
+                        expectedPartIds,
+                        expectedGlueIds,
+                        behavior,
+                        checks);
                 if (failure != null) {
                     return Validation.rejected(failure.key(), failure.detail());
                 }
@@ -272,14 +328,31 @@ public final class ProtectedExportStaging {
                 // behavior: when a physics3.json was staged, its setting IDs
                 // must be exactly the planned tokens and every serialized value
                 // must reproduce the census — parameter references included.
-                final MocFailure physics = validatePhysics3(path, expectedPhysicsSettings, expectedPhysicsSet);
+                final MocFailure physics =
+                        validatePhysics3(path, expectedPhysicsSettings, expectedPhysicsSet, checks.parameterIdRemap());
                 if (physics != null) {
                     return Validation.rejected(physics.key(), physics.detail());
+                }
+            } else if (checks.verifyTextureWatermark()
+                    && name.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
+                try {
+                    final ProtectedExportWatermark.ExtractionResult extracted =
+                            ProtectedExportWatermark.extractFromPng(path);
+                    if (extracted.detected()
+                            && extracted.flags() == checks.expectedWatermarkFlags()
+                            && extracted.tagHex().equalsIgnoreCase(checks.expectedWatermarkTagHex())) {
+                        verifiedTextureWatermark = true;
+                    }
+                } catch (IOException failure) {
+                    return Validation.rejected("protected-export.watermark-texture-unreadable", failure.getMessage());
                 }
             }
         }
         if (!sawMoc) {
             return Validation.rejected("protected-export.moc3-missing");
+        }
+        if (checks.verifyTextureWatermark() && !verifiedTextureWatermark) {
+            return Validation.rejected("protected-export.watermark-texture-unverified");
         }
         return Validation.ok(new ArrayList<>(staged));
     }
@@ -297,7 +370,8 @@ public final class ProtectedExportStaging {
             final Map<String, ParameterExpectation> expectedParameters,
             final Set<String> expectedPartIds,
             final Set<String> expectedGlueIds,
-            final BehaviorSnapshot behavior) {
+            final BehaviorSnapshot behavior,
+            final HardeningValidation hardening) {
         if (mocLoader == null) {
             return new MocFailure("protected-export.moc3-loader-absent", null);
         }
@@ -306,6 +380,9 @@ public final class ProtectedExportStaging {
             try (OwnedMoc moc = mocLoader.load(MocData.copyOf(bytes))) {
                 if (moc == null) {
                     return new MocFailure("protected-export.moc3-null", null);
+                }
+                if (moc.consistency() != MocConsistency.CONSISTENT) {
+                    return new MocFailure("protected-export.moc3-inconsistent", "consistency=" + moc.consistency());
                 }
                 try (var model = moc.instantiateModel()) {
                     if (model == null) {
@@ -331,7 +408,7 @@ public final class ProtectedExportStaging {
                     if (contract != null) {
                         return contract;
                     }
-                    final MocFailure behaviorDrift = validateBehavior(model, behavior);
+                    final MocFailure behaviorDrift = validateBehavior(model, behavior, hardening);
                     if (behaviorDrift != null) {
                         return behaviorDrift;
                     }
@@ -342,21 +419,43 @@ public final class ProtectedExportStaging {
                         return new MocFailure(
                                 "protected-export.moc3-part-ids", setDiffDetail(partIds, expectedPartIds));
                     }
-                    if (!model.deformers().isEmpty()) {
+                    if (!hardening.allowSurvivingDeformers()) {
+                        if (!model.deformers().isEmpty()) {
+                            final Set<String> deformerIds = model.deformers().stream()
+                                    .map(d -> d.id())
+                                    .collect(Collectors.toCollection(LinkedHashSet::new));
+                            return new MocFailure(
+                                    "protected-export.moc3-deformers-remain", "remaining=" + bounded(deformerIds));
+                        }
+                    } else if (!model.deformers().isEmpty()) {
                         final Set<String> deformerIds = model.deformers().stream()
                                 .map(d -> d.id())
                                 .collect(Collectors.toCollection(LinkedHashSet::new));
-                        return new MocFailure(
-                                "protected-export.moc3-deformers-remain", "remaining=" + bounded(deformerIds));
+                        if (!hardening.expectedDeformerIds().containsAll(deformerIds)) {
+                            return new MocFailure(
+                                    "protected-export.moc3-deformer-ids",
+                                    "unexpected=" + bounded(diff(deformerIds, hardening.expectedDeformerIds())));
+                        }
                     }
-                    // Glue is pass-through: the staged artifact must carry every
-                    // censused Glue under its unchanged ID — no drops, no extras.
                     final Set<String> glueIds = model.glues().stream()
                             .map(g -> g.id())
                             .collect(Collectors.toCollection(LinkedHashSet::new));
                     if (!glueIds.equals(expectedGlueIds)) {
                         return new MocFailure(
                                 "protected-export.moc3-glue-ids", setDiffDetail(glueIds, expectedGlueIds));
+                    }
+                    if (hardening.verifyGeometricWatermark()) {
+                        final ProtectedExportWatermark.ExtractionResult extracted =
+                                ProtectedExportWatermark.extractFromMoc3(bytes);
+                        if (!extracted.detected()
+                                || extracted.flags() != hardening.expectedWatermarkFlags()
+                                || !extracted.tagHex().equalsIgnoreCase(hardening.expectedWatermarkTagHex())) {
+                            return new MocFailure(
+                                    "protected-export.watermark-moc3-unverified",
+                                    "reason=" + extracted.failureReason()
+                                            + " covered=" + extracted.coveredBits()
+                                            + " tag=" + extracted.tagHex());
+                        }
                     }
                     return null;
                 }
@@ -454,13 +553,16 @@ public final class ProtectedExportStaging {
      * up as positional drift. Fail-closed: no writable parameter seam or zero
      * comparable drawables is a rejection, not a skip.
      */
-    private MocFailure validateBehavior(final OwnedModel model, final BehaviorSnapshot snapshot) {
+    private MocFailure validateBehavior(
+            final OwnedModel model, final BehaviorSnapshot snapshot, final HardeningValidation hardening) {
         if (snapshot == null) {
             return null;
         }
         if (parameterWriter == null) {
             return new MocFailure("protected-export.moc3-behavior-oracle-absent", null);
         }
+        final Map<String, String> paramRemap = hardening.parameterIdRemap();
+        final Map<String, List<Moc3ArtMeshMerger.MergedSlice>> mergeProvenance = hardening.mergeProvenance();
         // Baseline: reset every parameter to its (contract-verified) default.
         final Map<String, Float> defaults = new java.util.LinkedHashMap<>();
         for (var parameter : model.parameters()) {
@@ -472,26 +574,27 @@ public final class ProtectedExportStaging {
             }
             model.update();
             final int[] compared = {0};
-            MocFailure failure = compareFrame("baseline", snapshot.baseline(), model, compared);
+            MocFailure failure = compareFrame("baseline", snapshot.baseline(), model, mergeProvenance, compared);
             if (failure != null) {
                 return failure;
             }
             for (int index = 0; index < snapshot.samples().size(); index++) {
                 final BehaviorSample sample = snapshot.samples().get(index);
-                if (!defaults.containsKey(sample.parameterId())) {
-                    return new MocFailure(
-                            "protected-export.moc3-behavior-parameter-absent", "id=" + sample.parameterId());
+                final String stagedParamId = paramRemap.getOrDefault(sample.parameterId(), sample.parameterId());
+                if (!defaults.containsKey(stagedParamId)) {
+                    return new MocFailure("protected-export.moc3-behavior-parameter-absent", "id=" + stagedParamId);
                 }
-                parameterWriter.writeParameterValue(model, sample.parameterId(), sample.value());
+                parameterWriter.writeParameterValue(model, stagedParamId, sample.value());
                 model.update();
                 failure = compareFrame(
-                        "sample=" + index + " param=" + sample.parameterId() + " value=" + sample.value(),
+                        "sample=" + index + " param=" + stagedParamId + " value=" + sample.value(),
                         snapshot.frames().get(index),
                         model,
+                        mergeProvenance,
                         compared);
                 // Isolate the next sample — and never leave a sampled value
                 // behind on the failure path either.
-                parameterWriter.writeParameterValue(model, sample.parameterId(), defaults.get(sample.parameterId()));
+                parameterWriter.writeParameterValue(model, stagedParamId, defaults.get(stagedParamId));
                 if (failure != null) {
                     return failure;
                 }
@@ -523,18 +626,41 @@ public final class ProtectedExportStaging {
 
     /**
      * Compares one captured frame against the model's freshly re-projected
-     * drawable positions. Drawables absent from the output were legitimately
-     * dropped by the exporter and are skipped; {@code compared} accumulates the
-     * number of drawables actually compared across all frames.
+     * drawable positions, splitting merged drawables back into their exact
+     * pre-merge source slices when {@code mergeProvenance} is non-empty.
      */
     private MocFailure compareFrame(
-            final String label, final Map<String, float[]> expected, final OwnedModel model, final int[] compared) {
+            final String label,
+            final Map<String, float[]> expected,
+            final OwnedModel model,
+            final Map<String, List<Moc3ArtMeshMerger.MergedSlice>> mergeProvenance,
+            final int[] compared) {
         if (expected == null || expected.isEmpty()) {
             return null;
         }
         final Map<String, List<Float>> positions = new java.util.LinkedHashMap<>();
-        for (var drawable : model.drawables()) {
-            positions.put(drawable.id(), drawable.vertexPositions());
+        if (mergeProvenance == null || mergeProvenance.isEmpty()) {
+            for (var drawable : model.drawables()) {
+                positions.put(drawable.id(), drawable.vertexPositions());
+            }
+        } else {
+            for (var drawable : model.drawables()) {
+                final List<Float> mergedPositions = drawable.vertexPositions();
+                final List<Moc3ArtMeshMerger.MergedSlice> slices = mergeProvenance.get(drawable.id());
+                if (slices == null || slices.isEmpty()) {
+                    positions.put(drawable.id(), mergedPositions);
+                    continue;
+                }
+                for (Moc3ArtMeshMerger.MergedSlice slice : slices) {
+                    final int end = slice.vertexFloatOffset() + slice.vertexFloatCount();
+                    if (slice.vertexFloatOffset() < 0 || end > mergedPositions.size()) {
+                        return new MocFailure(
+                                "protected-export.moc3-behavior-drift",
+                                label + " drawable=" + drawable.id() + " merged-slice-out-of-bounds");
+                    }
+                    positions.put(slice.originalDrawableId(), mergedPositions.subList(slice.vertexFloatOffset(), end));
+                }
+            }
         }
         // Host-evaluated frames are captured in canvas pixels; Core drawable
         // vertex positions live in origin-centered moc model space with Y
@@ -837,7 +963,10 @@ public final class ProtectedExportStaging {
      * positional IDs with the planned name tokens.
      */
     private MocFailure validatePhysics3(
-            final Path physicsJson, final List<PhysicsSettingExpectation> expected, final List<String> expectedSet) {
+            final Path physicsJson,
+            final List<PhysicsSettingExpectation> expected,
+            final List<String> expectedSet,
+            final Map<String, String> parameterIdRemap) {
         final JsonNode root;
         try {
             root = json.readTree(Files.readAllBytes(physicsJson));
@@ -911,7 +1040,7 @@ public final class ProtectedExportStaging {
             totalInputs += parsed.inputs.size();
             totalOutputs += parsed.outputs.size();
             totalVertices += parsed.vertices.size();
-            final String detail = physicsSettingDrift(staged, parsed, expectation.idToken());
+            final String detail = physicsSettingDrift(staged, parsed, expectation.idToken(), parameterIdRemap);
             if (detail != null) {
                 return new MocFailure("protected-export.physics3-content", expectation.idToken() + " " + detail);
             }
@@ -973,7 +1102,10 @@ public final class ProtectedExportStaging {
      * {@code null} when every serialized field matches.
      */
     private static String physicsSettingDrift(
-            final JsonNode setting, final ParsedPhysics expected, final String idToken) {
+            final JsonNode setting,
+            final ParsedPhysics expected,
+            final String idToken,
+            final Map<String, String> parameterIdRemap) {
         final JsonNode normalization = setting.get("Normalization");
         if (normalization == null
                 || !windowEquals(normalization.get("Position"), expected.normPosition)
@@ -986,11 +1118,12 @@ public final class ProtectedExportStaging {
         }
         for (int i = 0; i < expected.inputs.size(); i++) {
             final ParsedInput wanted = expected.inputs.get(i);
+            final String expectedParamId = parameterIdRemap.getOrDefault(wanted.parameterId(), wanted.parameterId());
             final JsonNode actual = inputs.get(i);
             final JsonNode source = actual.get("Source");
             if (source == null
                     || !"Parameter".equals(textOf(source.get("Target")))
-                    || !wanted.parameterId().equals(textOf(source.get("Id")))
+                    || !expectedParamId.equals(textOf(source.get("Id")))
                     || !floatEquals(actual.get("Weight"), wanted.weight())
                     || !wanted.type().equals(textOf(actual.get("Type")))
                     || !Boolean.valueOf(wanted.reflect()).equals(boolOf(actual.get("Reflect")))) {
@@ -1003,11 +1136,12 @@ public final class ProtectedExportStaging {
         }
         for (int i = 0; i < expected.outputs.size(); i++) {
             final ParsedOutput wanted = expected.outputs.get(i);
+            final String expectedParamId = parameterIdRemap.getOrDefault(wanted.parameterId(), wanted.parameterId());
             final JsonNode actual = outputs.get(i);
             final JsonNode destination = actual.get("Destination");
             if (destination == null
                     || !"Parameter".equals(textOf(destination.get("Target")))
-                    || !wanted.parameterId().equals(textOf(destination.get("Id")))
+                    || !expectedParamId.equals(textOf(destination.get("Id")))
                     || !intEquals(actual.get("VertexIndex"), wanted.vertexIndex())
                     || !floatEquals(actual.get("Scale"), wanted.serializedScale())
                     || !floatEquals(actual.get("Weight"), wanted.weight())

@@ -69,9 +69,16 @@ interface: none
 
 ## 권한
 
-| 権限 | スコープ | 理由 |
+| 권한 | 범위 | 요청 이유 |
 |---|---|---|
-| `turboism.cubism.model.read` | `application` | 保護付きエクスポートのプリフライトとランタイムオーケストレーションのモデル検査のため、アクティブな Cubism モデルを読み取ります。作成中のドキュメントは書き換えません。 |
+| `turboism.cubism.model.read` | `application` | 보호된 내보내기 사전 검사 및 런타임 오케스트레이션 모델 조사를 위해 활성 Cubism 모델을 읽습니다. 원본 작성 문서는 수정하지 않습니다. |
+| `turboism.config.plugin.read` | `application` | 저장된 보호된 내보내기 강화 및 포렌식 워터마크 설정을 읽습니다. |
+| `turboism.config.plugin.write` | `application` | 사용자가 구성한 보호된 내보내기 강화 및 포렌식 워터마크 설정을 저장합니다. |
+| `turboism.ui.settings.contribute` | `application` | 플러그인 설정에 강화 토글, 디포머 모드, 허용 목록, 워터마크 설정을 표시합니다. |
+| `turboism.action.register` | `application` | 읽기 전용 오프라인 포렌식 워터마크 검사 액션을 등록합니다. |
+| `turboism.ui.file-chooser.request` | `application` | 워터마크 검사를 위한 `.moc3` 또는 `.png` 파일 선택을 요청합니다. |
+| `turboism.file.read` | `application` | 삽입된 포렌식 워터마크를 검사하기 위해 사용자가 선택한 `.moc3` 또는 `.png` 파일을 읽습니다. |
+| `turboism.ui.dialog.contribute` | `application` | 포렌식 워터마크 검사 결과 대화 상자를 표시합니다. |
 
 ## 개인정보 및 데이터
 

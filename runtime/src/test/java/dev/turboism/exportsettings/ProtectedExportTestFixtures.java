@@ -245,6 +245,10 @@ final class ProtectedExportTestFixtures {
         final ProtectedExportPlanner planner = CANONICAL_PLANNER;
 
         ProtectedExportOrchestrator orchestrator() {
+            return orchestrator(() -> ProtectedExportHardeningPolicy.BASELINE);
+        }
+
+        ProtectedExportOrchestrator orchestrator(final Supplier<ProtectedExportHardeningPolicy> policySupplier) {
             if (orchestrator == null) {
                 orchestrator = new ProtectedExportOrchestrator(
                         host,
@@ -264,7 +268,8 @@ final class ProtectedExportTestFixtures {
                         INLINE_EDT,
                         reports::add,
                         400L,
-                        400L);
+                        400L,
+                        policySupplier);
             }
             return orchestrator;
         }
@@ -383,9 +388,16 @@ final class ProtectedExportTestFixtures {
                 public List<OwnedDrawable> drawables() {
                     final List<OwnedDrawable> projected = new ArrayList<>();
                     exported.artMeshes.forEach(mesh -> {
-                        final float[] positions = evalPositions(mesh.bindings, liveValues);
+                        final List<FakeBinding> effective = new ArrayList<>(mesh.bindings);
+                        for (FakeDeformer deformer : exported.deformers) {
+                            effective.addAll(deformer.bindings);
+                        }
+                        final float[] positions = evalPositions(effective, liveValues);
                         for (int i = 0; i < positions.length; i++) {
                             positions[i] += mesh.basePositions[i];
+                            for (FakeDeformer deformer : exported.deformers) {
+                                positions[i] += deformer.constant;
+                            }
                         }
                         if (host.exportDriftsGeometry) {
                             // The exporter's serialized geometry diverges from
@@ -938,6 +950,7 @@ final class ProtectedExportTestFixtures {
         volatile boolean vanishDeformerAfterBindCensus;
         volatile boolean duplicateDeformerGuids;
         volatile boolean extendedInterpolation;
+        volatile byte[] stagedMocBytes;
         volatile boolean exportShowsDialog = true;
         volatile boolean exportWritesFiles = true;
         volatile boolean exportCompletes = true;
@@ -2016,7 +2029,7 @@ final class ProtectedExportTestFixtures {
             if (exportWritesFiles) {
                 try {
                     final Path parent = staged.toPath().getParent();
-                    Files.write(staged.toPath(), new byte[] {1, 2, 3});
+                    Files.write(staged.toPath(), stagedMocBytes != null ? stagedMocBytes : new byte[] {1, 2, 3});
                     paths.add(staged.toPath().toAbsolutePath().toString());
                     final Path modelJson = parent.resolve(staged.getName().replace(".moc3", "") + ".model3.json");
                     final StringBuilder modelRefs =

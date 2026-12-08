@@ -16,7 +16,7 @@ interface: none
 
 > **Turboism 官方插件** · **状态：预览版**
 
-在任务专有的模型副本上运行受保护的运行时模型导出，展平变形器并混淆 ArtMesh 标识。
+在任务专有的模型副本上运行受保护的运行时模型导出：展平变形器、零兼容性损失地深度混淆运行时标识与几何/图集结构、嵌入双通道不可见取证水印，并在原子发布前完成完整行为与一致性校验。
 
 | 项目 | 值 |
 |---|---|
@@ -31,9 +31,10 @@ interface: none
 ## 功能概述
 
 - 在任务专有的模型副本上运行受保护的运行时模型导出：永不写回创作文档。
-- 将 Warp 与 Rotation 变形器的状态展平到 staged 副本，并对 ArtMesh 身份做混淆，使发布产物不泄露创作标识。
-- 以确定性的参数采样捕获源模型行为，并在发布前对完整 staged 产物做校验。
-- 校验通过后原子化发布产物；任一阶段取消或被拒绝时，报告带稳定原因的诊断并恢复工作状态。
+- 将 Warp 与 Rotation 变形器的状态展平到 staged 副本（或在混合模式下对超预算变形器转为混淆），并混淆 ArtMesh、非保留 Part、仅物理输出的内部参数与 Glue 标识，同时保持外部追踪参数与 Cubism Core 完全兼容。
+- 对暂存运行时产物执行深度抗逆向加固：拍平纯文件夹 Part 层级、移除或过滤 `.cdi3.json`、安全合并连续绘制顺序兼容的 ArtMesh、以及 90° 无损旋转重排贴图图集区块。
+- 在 `.moc3` 几何坐标（空间网格 QIM）与贴图 `.png` 像素（分块蓝色通道 LSB）双通道嵌入 96 位认证不可见取证水印，并提供离线 **检测受保护导出水印** 动作。
+- 以确定性的参数采样捕获源模型行为，在发布前校验 `hasMocConsistency`、行为一致性（含合并网格溯源分片）、物理/表情引用及水印回读，通过后原子发布。
 
 ## 要求与兼容性
 
@@ -72,6 +73,13 @@ interface: none
 | 权限 | 作用域 | 申请原因 |
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | 读取活动 Cubism 模型，用于受保护导出的预检与运行时编排的模型普查；绝不写回创作文档。 |
+| `turboism.config.plugin.read` | `application` | 读取已保存的受保护导出加固与取证水印配置。 |
+| `turboism.config.plugin.write` | `application` | 持久化用户配置的受保护导出加固与取证水印选项。 |
+| `turboism.ui.settings.contribute` | `application` | 在插件设置中提供加固开关、变形器模式、保留白名单与水印配置界面。 |
+| `turboism.action.register` | `application` | 注册只读的离线取证水印检测动作。 |
+| `turboism.ui.file-chooser.request` | `application` | 提示用户选择要检测的 `.moc3` 或 `.png` 文件。 |
+| `turboism.file.read` | `application` | 读取用户所选 `.moc3` 或 `.png` 文件以检测嵌入的不可见取证水印。 |
+| `turboism.ui.dialog.contribute` | `application` | 展示离线取证水印检测结果对话框。 |
 
 ## 隐私与数据
 

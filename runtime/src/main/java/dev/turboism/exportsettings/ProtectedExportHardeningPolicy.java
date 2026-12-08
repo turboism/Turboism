@@ -1,0 +1,305 @@
+package dev.turboism.exportsettings;
+
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.persistence.config.StoredDocument;
+import dev.turboism.persistence.config.TypedConfigDocumentCodec;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Immutable hardening and forensic-watermark policy applied to a protected-export session.
+ *
+ * <p>{@link #BASELINE} preserves the pre-hardening orchestrator contract for backward-compatible
+ * callers and legacy tests. {@link #DEFAULTS} enables all zero-compatibility-loss obfuscation,
+ * safe ArtMesh merging, and dual-channel authorship watermarking.</p>
+ */
+public record ProtectedExportHardeningPolicy(
+        boolean obfuscateParts,
+        boolean flattenPartHierarchy,
+        CdiMode cdiMode,
+        boolean obfuscateInternalParameters,
+        boolean obfuscateGlueIds,
+        boolean mergeArtMeshes,
+        boolean scrambleTextureAtlas,
+        DeformerMode deformerMode,
+        int maxKeyformsPerMesh,
+        boolean watermarkEnabled,
+        String watermarkPayload,
+        String watermarkSecret,
+        Set<String> preservePartIds,
+        Set<String> preserveParameterIds) {
+
+    /** Typed-config file path relative to the plugin's config directory. */
+    public static final String CONFIG_RELATIVE_PATH = "protected-export/hardening.cfg";
+
+    /** Config key for Part ID obfuscation. */
+    public static final String KEY_OBFUSCATE_PARTS = "obfuscate-parts";
+
+    /** Config key for pure-folder Part hierarchy flattening. */
+    public static final String KEY_FLATTEN_PART_HIERARCHY = "flatten-part-hierarchy";
+
+    /** Config key for `.cdi3.json` handling mode. */
+    public static final String KEY_CDI_MODE = "cdi-mode";
+
+    /** Config key for internal physics-only Parameter ID obfuscation. */
+    public static final String KEY_OBFUSCATE_INTERNAL_PARAMETERS = "obfuscate-internal-parameters";
+
+    /** Config key for Glue ID obfuscation. */
+    public static final String KEY_OBFUSCATE_GLUE_IDS = "obfuscate-glue-ids";
+
+    /** Config key for safe draw-order-preserving ArtMesh merging. */
+    public static final String KEY_MERGE_ART_MESHES = "merge-art-meshes";
+
+    /** Config key for lossless 90-degree texture atlas island scrambling. */
+    public static final String KEY_SCRAMBLE_TEXTURE_ATLAS = "scramble-texture-atlas";
+
+    /** Config key for deformer flattening fallback mode. */
+    public static final String KEY_DEFORMER_MODE = "deformer-mode";
+
+    /** Config key for hybrid deformer flattening keyform budget per mesh. */
+    public static final String KEY_MAX_KEYFORMS_PER_MESH = "max-keyforms-per-mesh";
+
+    /** Config key for dual-channel invisible forensic watermarking. */
+    public static final String KEY_WATERMARK_ENABLED = "watermark-enabled";
+
+    /** Config key for recipient or order watermark payload text. */
+    public static final String KEY_WATERMARK_PAYLOAD = "watermark-payload";
+
+    /** Config key for creator-owned watermark secret salt. */
+    public static final String KEY_WATERMARK_SECRET = "watermark-secret";
+
+    /** Config key for comma-separated Part IDs excluded from flattening and obfuscation. */
+    public static final String KEY_PRESERVE_PART_IDS = "preserve-part-ids";
+
+    /** Config key for comma-separated Parameter IDs excluded from obfuscation. */
+    public static final String KEY_PRESERVE_PARAMETER_IDS = "preserve-parameter-ids";
+
+    /** Default per-mesh keyform ceiling used in hybrid deformer flattening mode. */
+    public static final int DEFAULT_MAX_KEYFORMS_PER_MESH = 128;
+
+    /** Minimum allowed keyform budget for hybrid deformer flattening. */
+    public static final int MIN_KEYFORMS_PER_MESH = 1;
+
+    /** Maximum allowed keyform budget for hybrid deformer flattening. */
+    public static final int MAX_KEYFORMS_PER_MESH_LIMIT = 4096;
+
+    /** Baseline policy with all post-export hardening and watermarking disabled. */
+    public static final ProtectedExportHardeningPolicy BASELINE = new ProtectedExportHardeningPolicy(
+            false,
+            false,
+            CdiMode.KEEP,
+            false,
+            false,
+            false,
+            false,
+            DeformerMode.STRICT_FLATTEN,
+            DEFAULT_MAX_KEYFORMS_PER_MESH,
+            false,
+            "",
+            "",
+            Set.of(),
+            Set.of());
+
+    /** Default production hardening policy combining deep obfuscation, ArtMesh merging, and watermarking. */
+    public static final ProtectedExportHardeningPolicy DEFAULTS = new ProtectedExportHardeningPolicy(
+            true,
+            true,
+            CdiMode.STRIP,
+            true,
+            true,
+            true,
+            true,
+            DeformerMode.STRICT_FLATTEN,
+            DEFAULT_MAX_KEYFORMS_PER_MESH,
+            true,
+            "",
+            "",
+            Set.of(),
+            Set.of());
+
+    /** Controls how `.cdi3.json` display-name metadata is handled during protected export. */
+    public enum CdiMode {
+        /** Removes `.cdi3.json` and strips the `DisplayInfo` entry from `.model3.json`. */
+        STRIP,
+        /** Keeps `.cdi3.json` only for un-obfuscated external parameters and clears parts and groups. */
+        FILTER_EXTERNAL,
+        /** Leaves `.cdi3.json` unmodified. */
+        KEEP;
+
+        /** Parses a persisted mode token and falls back to {@code fallback} when unknown. */
+        public static CdiMode parse(final String raw, final CdiMode fallback) {
+            if (raw == null || raw.isBlank()) {
+                return fallback;
+            }
+            final String normalized = raw.strip().toUpperCase(java.util.Locale.ROOT);
+            for (CdiMode candidate : values()) {
+                if (candidate.name().equals(normalized)) {
+                    return candidate;
+                }
+            }
+            return fallback;
+        }
+    }
+
+    /** Controls how deformer flattening handles complex rigs or extended interpolation. */
+    public enum DeformerMode {
+        /** Flattens every Warp and Rotation deformer and rejects if any deformer remains. */
+        STRICT_FLATTEN,
+        /** Flattens eligible deformers within budget and obfuscates every surviving deformer ID. */
+        HYBRID_OBFUSCATE;
+
+        /** Parses a persisted mode token and falls back to {@code fallback} when unknown. */
+        public static DeformerMode parse(final String raw, final DeformerMode fallback) {
+            if (raw == null || raw.isBlank()) {
+                return fallback;
+            }
+            final String normalized = raw.strip().toUpperCase(java.util.Locale.ROOT);
+            for (DeformerMode candidate : values()) {
+                if (candidate.name().equals(normalized)) {
+                    return candidate;
+                }
+            }
+            return fallback;
+        }
+    }
+
+    /** Validates and normalizes all policy fields. */
+    public ProtectedExportHardeningPolicy {
+        cdiMode = Objects.requireNonNull(cdiMode, "cdiMode");
+        deformerMode = Objects.requireNonNull(deformerMode, "deformerMode");
+        if (maxKeyformsPerMesh < MIN_KEYFORMS_PER_MESH || maxKeyformsPerMesh > MAX_KEYFORMS_PER_MESH_LIMIT) {
+            throw new IllegalArgumentException("maxKeyformsPerMesh must be in [" + MIN_KEYFORMS_PER_MESH + ", "
+                    + MAX_KEYFORMS_PER_MESH_LIMIT + "]");
+        }
+        watermarkPayload = watermarkPayload == null ? "" : watermarkPayload.strip();
+        watermarkSecret = watermarkSecret == null ? "" : watermarkSecret.strip();
+        preservePartIds = sanitizeIdSet(preservePartIds);
+        preserveParameterIds = sanitizeIdSet(preserveParameterIds);
+    }
+
+    /** Returns true when any post-export artifact hardening or watermarking step is enabled. */
+    public boolean requiresPostExportHardening() {
+        return obfuscateParts
+                || flattenPartHierarchy
+                || cdiMode != CdiMode.KEEP
+                || obfuscateInternalParameters
+                || obfuscateGlueIds
+                || mergeArtMeshes
+                || scrambleTextureAtlas
+                || deformerMode == DeformerMode.HYBRID_OBFUSCATE
+                || watermarkEnabled;
+    }
+
+    private static final long MAX_CONFIG_DOCUMENT_BYTES = 1024L * 1024L;
+
+    /**
+     * Loads the policy from the plugin's typed-config directory, falling back to {@link #DEFAULTS}
+     * when the document does not exist or cannot be read.
+     */
+    public static ProtectedExportHardeningPolicy loadFromPluginConfig(final Path pluginConfigDir) {
+        if (pluginConfigDir == null) {
+            return DEFAULTS;
+        }
+        try {
+            final Path root = pluginConfigDir.toAbsolutePath().normalize();
+            final Path target = root.resolve(CONFIG_RELATIVE_PATH).normalize();
+            if (!target.startsWith(root)
+                    || !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
+                    || Files.size(target) > MAX_CONFIG_DOCUMENT_BYTES) {
+                return DEFAULTS;
+            }
+            final String text = Files.readString(target, StandardCharsets.UTF_8);
+            final StoredDocument stored = TypedConfigDocumentCodec.decode(text);
+            return fromEncodedValues(stored.encodedValues());
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return DEFAULTS;
+        }
+    }
+
+    /** Decodes a policy from typed-config string values using {@link #DEFAULTS} for absent keys. */
+    public static ProtectedExportHardeningPolicy fromEncodedValues(final Map<String, String> values) {
+        if (values == null || values.isEmpty()) {
+            return DEFAULTS;
+        }
+        return new ProtectedExportHardeningPolicy(
+                parseBoolean(values.get(KEY_OBFUSCATE_PARTS), DEFAULTS.obfuscateParts),
+                parseBoolean(values.get(KEY_FLATTEN_PART_HIERARCHY), DEFAULTS.flattenPartHierarchy),
+                CdiMode.parse(values.get(KEY_CDI_MODE), DEFAULTS.cdiMode),
+                parseBoolean(values.get(KEY_OBFUSCATE_INTERNAL_PARAMETERS), DEFAULTS.obfuscateInternalParameters),
+                parseBoolean(values.get(KEY_OBFUSCATE_GLUE_IDS), DEFAULTS.obfuscateGlueIds),
+                parseBoolean(values.get(KEY_MERGE_ART_MESHES), DEFAULTS.mergeArtMeshes),
+                parseBoolean(values.get(KEY_SCRAMBLE_TEXTURE_ATLAS), DEFAULTS.scrambleTextureAtlas),
+                DeformerMode.parse(values.get(KEY_DEFORMER_MODE), DEFAULTS.deformerMode),
+                parseBoundedInt(
+                        values.get(KEY_MAX_KEYFORMS_PER_MESH),
+                        DEFAULTS.maxKeyformsPerMesh,
+                        MIN_KEYFORMS_PER_MESH,
+                        MAX_KEYFORMS_PER_MESH_LIMIT),
+                parseBoolean(values.get(KEY_WATERMARK_ENABLED), DEFAULTS.watermarkEnabled),
+                values.getOrDefault(KEY_WATERMARK_PAYLOAD, DEFAULTS.watermarkPayload),
+                values.getOrDefault(KEY_WATERMARK_SECRET, DEFAULTS.watermarkSecret),
+                parseCsvIds(values.get(KEY_PRESERVE_PART_IDS)),
+                parseCsvIds(values.get(KEY_PRESERVE_PARAMETER_IDS)));
+    }
+
+    /** Parses a comma- or semicolon-separated identifier allowlist into an immutable set. */
+    public static Set<String> parseCsvIds(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
+        final Set<String> parsed = new LinkedHashSet<>();
+        for (String token : raw.split("[,;\\r\\n]+")) {
+            final String trimmed = token.strip();
+            if (!trimmed.isEmpty()) {
+                parsed.add(trimmed);
+            }
+        }
+        return Set.copyOf(parsed);
+    }
+
+    private static Set<String> sanitizeIdSet(final Set<String> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return Set.of();
+        }
+        final Set<String> clean = new LinkedHashSet<>();
+        for (String entry : raw) {
+            if (entry != null && !entry.isBlank()) {
+                clean.add(entry.strip());
+            }
+        }
+        return Set.copyOf(clean);
+    }
+
+    private static boolean parseBoolean(final String raw, final boolean fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        final String trimmed = raw.strip();
+        if ("true".equalsIgnoreCase(trimmed)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(trimmed)) {
+            return false;
+        }
+        return fallback;
+    }
+
+    private static int parseBoundedInt(final String raw, final int fallback, final int min, final int max) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            final int parsed = Integer.parseInt(raw.strip());
+            return Math.max(min, Math.min(max, parsed));
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+}

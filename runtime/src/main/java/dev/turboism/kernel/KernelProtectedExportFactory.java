@@ -124,7 +124,8 @@ final class KernelProtectedExportFactory {
                                 }
                             },
                             10_000L,
-                            600_000L);
+                            600_000L,
+                            () -> loadHardeningPolicy(layout, orchestrationOwner));
             orchestrator.refusalReporter(vetoSurface);
             return orchestrator;
         } catch (Throwable failure) {
@@ -135,6 +136,16 @@ final class KernelProtectedExportFactory {
                             + failure.getClass().getName());
             return null;
         }
+    }
+
+    private static dev.turboism.exportsettings.ProtectedExportHardeningPolicy loadHardeningPolicy(
+            final TurboismHomeLayout layout, final java.util.function.Supplier<Optional<String>> orchestrationOwner) {
+        final Optional<String> owner = orchestrationOwner.get();
+        if (owner.isEmpty()) {
+            return dev.turboism.exportsettings.ProtectedExportHardeningPolicy.DEFAULTS;
+        }
+        return dev.turboism.exportsettings.ProtectedExportHardeningPolicy.loadFromPluginConfig(
+                layout.home().resolve("config").resolve(owner.orElseThrow()));
     }
 
     /**
