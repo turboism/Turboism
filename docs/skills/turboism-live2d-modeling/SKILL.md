@@ -7,10 +7,11 @@ description: Autonomous, aesthetically accurate Live2D Cubism rigging workflow v
 
 Use this skill when rigging a Live2D character model in Cubism Editor through Turboism MCP, from PSD import through studio-grade **Head XYZ** and **Body XYZ** with clean 2.5D perspective and appealing anime silhouettes.
 
-### Bundled Official Live2D References
-Consult these official Cubism 5 manual summaries (from `docs.live2d.com/en/`) whenever you need exact Live2D rules, limits, standard parameter IDs, or animation/export contracts:
+### Bundled Live2D References
+Consult these bundled references whenever you need exact Live2D rules, limits, standard parameter IDs, studio eye-blink polish workflows, or animation/export contracts:
 - [Live2D Official Modeling Reference](references/live2d-official-modeling.md): Production flow, file types, Target SDK matrix, PSD rules, ArtMeshes, Draw Order, Masks, Blend Modes, Offscreen Drawing, Deformer combinations, Standard Parameter List, Extended Interpolation, Repeat, Glue, Deform Paths, Skinning, Blend Shapes & weight limits, Cubism 5.x assisted rigging, Physics pendulum model, Texture Atlas, and SDK performance rules.
 - [Live2D Official Animation & Export Reference](references/live2d-official-animation.md): Pre-animation ID/part contracts, `.can3` scenes & tracks, Dope Sheet & Graph Editor, Unity Bezier limits, Fading, Loop editing, Eye Blinking & Audio Lip-sync, Motion-sync & Physics baking, Pose switching (`.pose3.json`), Facial Expressions (`.exp3.json`), Form Animation (video-only), User Data/Events, and embedded SDK export checklist.
+- [Eye Blink Secondary Motion & Polish Reference](references/eye-blink-secondary-motion.md): Additive Blend Shape layering for orbital skin/brow follow-through, blush compression, per-cluster lower-lash `RotationDeformer` flutter, upper-lash highlight tracking, elliptic arc preservation (or explicit mid-blink keyforms `[0.0, 0.35, 0.7, 1.0]`), concentric radial iris topology + jelly-eye rebound physics, and bilateral blink/smile QA.
 
 ---
 
@@ -181,7 +182,7 @@ Follow this exact sequence to minimize round-trips and prevent stale-snapshot re
    - **Repeat, Groups & Blend-Shape Parameters**: Use `turboism.parameters.apply` to define normal, repeat (`repeat: true`), or blend-shape (`type: "blend_shape"`) parameters, organize groups (`create_group`, `rename_group`, `delete_group`, `move_to_group`), and pair linked axes (`combine`, `uncombine`). Follow the Section 2.1 naming standard for every parameter display `name` and parameter group folder. Ordinary repeat parameters are initialized via `turboism.authoring.keyforms.manage`; Blend Shape parameters use `turboism.authoring.blend_shapes.read` and `turboism.authoring.blend_shapes.apply` (with `TARGET`, `DELTA`, `transform`, `opacity`, and `weightLimits`). Prefer Blend Shape parameters for additive physics outputs and show/hide toggles (Section 5.2).
    - **Batch Properties & Masks**: Use `turboism.authoring.properties.read` / `write` for batch opacity, drawOrder, invertedMask, blendMode, colorComposition, and multiply/screen color updates, and `turboism.authoring.masks.read` / `write` to inspect, set, or clear clipping masks (`maskIds: []`).
    - **Glue & Skinning**: Use `turboism.glues.*` for stitching adjacent ArtMesh seams, and `turboism.authoring.skinning.inspect` / `apply` for non-interactive Skinning from a RotationDeformer chain onto an ArtMesh.
-   - Whenever encountering unfamiliar Cubism concepts (Target SDK limits, Standard Parameter IDs, Skinning, Extended Interpolation, Blend Shape weight limits, Physics settings, or Animation/Export contracts), read `references/live2d-official-modeling.md` and `references/live2d-official-animation.md` first before authoring.
+   - Whenever encountering unfamiliar Cubism concepts (Target SDK limits, Standard Parameter IDs, Skinning, Extended Interpolation, Blend Shape weight limits, Physics settings, or Animation/Export contracts), read `references/live2d-official-modeling.md` and `references/live2d-official-animation.md` first before authoring. When polishing eye blinking, eyelash arcs, orbital skin follow-through, or jelly-eye rebound, consult `references/eye-blink-secondary-motion.md`.
 
 ### Phase 2: One-Call Spatial, Style & Parameter Discovery
 1. Call `turboism.authoring.spatial_summary.read({})`:
