@@ -19,7 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class DeferredGlErrorCheckHookContributorTest {
+class DeferredGlErrorCheckEntryTest {
     private static final Map<String, MethodType> SEAM = Map.of(
             UniformLocationHookBridge.BEGIN_PROPERTY, MethodType.methodType(long.class, Object.class),
             UniformLocationHookBridge.END_PROPERTY, MethodType.methodType(void.class, long.class),
@@ -93,7 +93,7 @@ class DeferredGlErrorCheckHookContributorTest {
     @Test
     void explicitOptOutIsVisibleWithoutAWarning() throws Exception {
         System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, "false");
-        new DeferredGlErrorCheckHookContributor().installAdmitted(environment()).close();
+        deferredContributor().installAdmitted(environment()).close();
         assertTrue(messages.stream()
                 .anyMatch(line -> line.contains("deferred=INACTIVE") && line.contains("reason=preference-disabled")));
         assertTrue(warnings.isEmpty());
@@ -104,7 +104,7 @@ class DeferredGlErrorCheckHookContributorTest {
     void installationFailureWarnsAndNeverClaimsActive() throws Exception {
         readySeam();
         // No host: the outer bootstrap boundary must still tolerate a failed install.
-        new DeferredGlErrorCheckHookContributor().install(environment()).close();
+        deferredContributor().install(environment()).close();
         assertTrue(warnings.stream()
                 .anyMatch(line -> line.contains("deferred=INACTIVE") && line.contains("reason=installation-failed")));
         assertFalse(messages.stream().anyMatch(line -> line.contains("deferred=ACTIVE")));
@@ -113,7 +113,7 @@ class DeferredGlErrorCheckHookContributorTest {
 
     @Test
     void absentUniformSeamRoutesToStandaloneInsteadOfFailingWithSeamUnavailable() throws Exception {
-        new DeferredGlErrorCheckHookContributor().install(environment()).close();
+        deferredContributor().install(environment()).close();
         assertTrue(warnings.stream()
                 .anyMatch(line -> line.contains("deferred=INACTIVE") && line.contains("reason=installation-failed")));
         assertFalse(warnings.stream().anyMatch(line -> line.contains("uniform-seam-unavailable")));
@@ -128,11 +128,19 @@ class DeferredGlErrorCheckHookContributorTest {
 
     private void assertInactive(String reason) throws Exception {
         warnings.clear();
-        new DeferredGlErrorCheckHookContributor().installAdmitted(environment()).close();
+        deferredContributor().installAdmitted(environment()).close();
         assertEquals(1, warnings.size());
         assertTrue(warnings.get(0).contains("deferred=INACTIVE"));
         assertTrue(warnings.get(0).contains("reason=" + reason), warnings.toString());
         assertEquals(0, instrumentationCalls.get());
+    }
+
+    /**
+     * @return the declarative entry that now carries the deferred check's seam readiness and mode
+     */
+    private static DeclarativeHookContributor deferredContributor() {
+        return DeclarativeHookContributor.of(
+                DeclarativeHooks.byKey("verified-deferred-gl-error-check").orElseThrow());
     }
 
     private HookEnvironment environment() {
