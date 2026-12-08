@@ -27,6 +27,10 @@ draw an ad-hoc glyph and do not add a second icon family.
   `META-INF/licenses/` directory. The GIF control strip in `physics-editor` is the reference
   implementation.
 
+## Self-update red line
+
+Self-update and installer recovery paths are governed as a frozen core to prevent regressions that strand installed users. Before modifying `runtime/src/main/java/dev/turboism/update/**`, `PrivateAclSupport.java`, Windows installer/receipt scripts, or `scripts/release/**`, follow the mandatory red-line rules and PR checklist in [`docs/architecture/ARCHITECTURE_GOVERNANCE.md#self-update-maintenance-red-line`](../docs/architecture/ARCHITECTURE_GOVERNANCE.md#self-update-maintenance-red-line).
+
 ## Repository hygiene policy
 
 Remote history must never contain:
