@@ -1,0 +1,934 @@
+package dev.turboism.adapter.cubism.editor;
+
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_DESTINATION;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_GRAVITY;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_GUID;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_INPUTS;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_OUTPUTS;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_SETTING_FPS;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_SOURCE;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_SOURCES;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_VERTICES;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.GET_WIND;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.SETUP;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.SET_SETTING_FPS;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.UPDATE_MODEL_INSTANCES;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.asList;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.effectiveScaleOf;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.groupIdOf;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.invoke;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.newInstance;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.readFloat;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.readInt;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.type;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.typeNameOf;
+import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.writeEffectiveScale;
+
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Drives deterministic physics evaluation sweeps and output-scale calibration for
+ * {@link NativePhysicsSimulatorBridge}.
+ *
+ * <p>Simulation runs Cubism's own {@code doc.gameData.physics.b} evaluator tick by tick, so the
+ * reported peaks are the peaks the Editor itself would record. Model pose is fully restored before
+ * the call returns; only the recorded peak trackers can survive, and only on request.</p>
+ */
+final class NativePhysicsSimulationEngine {
+
+    private static final String EVALUATOR_CLASS = "com.live2d.cubism.doc.gameData.physics.b";
+    private static final String EVALUATOR_STEP = "a";
+    private static final String JSON_LOADER_CLASS = "com.live2d.cubism.doc.gameData.importer.CPhysicsJsonLoader";
+    private static final String JSON_LOADER_IMPORT = "a";
+    private static final String JSON_LOADER_ERRORS = "a";
+    private static final String JSON_LOADER_WARNINGS = "b";
+    private static final String JSON_EXPORTER_CLASS = "com.live2d.cubism.doc.gameData.a.a";
+    private static final String JSON_EXPORTER_WRITE = "a";
+    private static final String CREATE_VERIFIED_SETTING_SET = "createVerifiedSettingSet";
+    private static final String VERIFIED_WARNINGS = "a";
+    private static final String WARNING_GROUP = "a";
+    private static final String WARNING_MESSAGE = "b";
+    private static final String VECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
+    private static final String ARRAY_LIST_CLASS = "com.live2d.type.CArrayList";
+    private static final String FUNCTION1_CLASS = "kotlin.jvm.functions.Function1";
+    private static final String UNIT_CLASS = "kotlin.Unit";
+    private static final String UNIT_INSTANCE_FIELD = "INSTANCE";
+    private static final String CONFIG_CLASS = "com.live2d.util.UUConfig";
+    private static final String CONFIG_SINGLETON_FIELD = "a";
+    private static final String CONFIG_READ = "a";
+    private static final String CONFIG_WRITE = "b";
+    private static final String PHYSICS_SETTINGS_SET_CLASS =
+            "com.live2d.cubism.doc.gameData.physics.CPhysicsSettingsSourceSet";
+    private static final String DEFAULT_FPS_FIELD = "DEFAULT_FPS";
+
+    private static final String GET_MIN_VALUE = "getMinValue";
+    private static final String GET_DEFAULT_VALUE = "getDefaultValue";
+    private static final String GET_MAX_VALUE = "getMaxValue";
+    private static final String GET_VALUE = "getValue";
+    private static final String SET_VALUE = "setValue";
+    private static final String GET_PARAMETERS = "getParameters";
+    private static final String GET_POSITION = "getPosition";
+    private static final String GET_OLD_POSITION = "getOldPosition";
+    private static final String GET_LOCAL_POSITION = "getLocalPosition";
+    private static final String GET_X = "getX";
+    private static final String GET_Y = "getY";
+    private static final String GET_PEAK_NEGATIVE = "getValueBelowMinimum";
+    private static final String GET_PEAK_POSITIVE = "getValueExceededMaximum";
+    private static final String SET_PEAK_NEGATIVE = "setValueBelowMinimum";
+    private static final String SET_PEAK_POSITIVE = "setValueExceededMaximum";
+    private static final String UPDATE_PHYSICS_SETTINGS = "updatePhysicsSettings";
+    private static final String GET_OUTPUT_TYPE = "getType";
+    private static final String GET_OUTPUT_WEIGHT = "getWeight";
+    private static final String GET_VERTEX_INDEX = "getVertexIndex";
+    private static final String SET_INPUTS = "setInputs";
+    private static final String SET_OUTPUTS = "setOutputs";
+    private static final String PARAMETER_SOURCE_GET = "get";
+
+    private static final String AUTO_UPDATE_MAX_OUTPUT_CONFIG_KEY =
+            "ViewerPhysicsUI.checkBtnAutoUpdateOutput.isSelected";
+
+    private static final int MAX_PHYSICS_JSON_BYTES = 16 * 1024 * 1024;
+    private static final String TEMP_PHYSICS_JSON_PREFIX = "turboism-physics-json-";
+    private static final String PHYSICS_JSON_SUFFIX = ".physics3.json";
+
+    private static final float MIN_SCALE = 0.001F;
+    private static final int SCALE_DECIMALS = 3;
+    private static final float RATIO_EPSILON = 1.0E-6F;
+    private static final float FIT_EPSILON = 1.0E-4F;
+    private static final float PERCENT_SCALE = 100.0F;
+    private static final float NEUTRAL_SCALE = 1.0F;
+    private static final float RESET_PEAK = 0.0F;
+    private static final float MIN_NORMALIZED_LEVEL = 0.0F;
+    private static final float MAX_NORMALIZED_LEVEL = 1.0F;
+    private static final float IMPULSE_OVERSHOOT = 0.15F;
+    private static final int MINIMUM_SWEEP_STEPS = 8;
+    private static final int EXCITATION_KEYFRAMES = 8;
+
+    private static final String OPERATION_SIMULATE = "Simulate physics";
+    private static final String OPERATION_ADJUST_SCALE = "Adjust physics output scale";
+    private static final String OPERATION_IMPORT_JSON = "Import physics JSON";
+    private static final String OPERATION_EXPORT_JSON = "Export physics JSON";
+    private static final String ERR_JSON_PAYLOAD = "Physics JSON payload is empty or oversized.";
+    private static final String WARNING_SEPARATOR = ": ";
+
+    private NativePhysicsSimulationEngine() {}
+
+    /** Sweeps deterministic input excitations and reports the peak response of every output. */
+    static PhysicsSimulatorService.SimulationResult simulate(final PhysicsSimulatorService.SimulationRequest request) {
+        Objects.requireNonNull(request, "request");
+        return EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
+            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            return runSweeps(context, request, true);
+        });
+    }
+
+    /** Applies one output-scale calibration action to the requested physics groups. */
+    static PhysicsSimulatorService.OutputAdjustmentResult adjustOutputScale(
+            final PhysicsSimulatorService.OutputAdjustmentRequest request) {
+        Objects.requireNonNull(request, "request");
+        return EditorHostThread.dispatch(OPERATION_ADJUST_SCALE, () -> {
+            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            final List<String> groupIds = resolveGroupIds(context, request.groupIds());
+            if (needsPeakMeasurement(request)) {
+                runSweeps(
+                        context,
+                        new PhysicsSimulatorService.SimulationRequest(
+                                groupIds, MINIMUM_SWEEP_STEPS, NEUTRAL_SCALE, true),
+                        false);
+            }
+            final List<PhysicsSimulatorService.AdjustedOutputScale> adjusted = new ArrayList<>();
+            final Map<String, Object> parametersByGuid = parametersByGuid(context);
+            for (final String groupId : groupIds) {
+                final Object nativeGroup = findGroup(context.settingsSet(), groupId);
+                if (nativeGroup == null) {
+                    continue;
+                }
+                applyAdjustment(context, request, nativeGroup, parametersByGuid, adjusted);
+            }
+            if (request.autoUpdateMaxOutput() != null) {
+                applyAutoUpdateMaxOutput(context, request.autoUpdateMaxOutput().booleanValue());
+            }
+            invoke(context.settingsSet(), SETUP, context.source());
+            invoke(context.source(), UPDATE_MODEL_INSTANCES);
+            return new PhysicsSimulatorService.OutputAdjustmentResult(true, request.action(), adjusted);
+        });
+    }
+
+    /** Replaces the active model physics settings from a {@code .physics3.json} payload. */
+    static PhysicsSimulatorService.PhysicsJsonImportResult importPhysicsJson(final byte[] jsonBytes) {
+        if (jsonBytes == null || jsonBytes.length == 0 || jsonBytes.length > MAX_PHYSICS_JSON_BYTES) {
+            throw new IllegalArgumentException(ERR_JSON_PAYLOAD);
+        }
+        return EditorHostThread.dispatch(OPERATION_IMPORT_JSON, () -> {
+            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            Path tempFile = null;
+            try {
+                tempFile = Files.createTempFile(TEMP_PHYSICS_JSON_PREFIX, PHYSICS_JSON_SUFFIX);
+                Files.write(tempFile, jsonBytes);
+                final Class<?> loaderClass = type(context.loader(), JSON_LOADER_CLASS);
+                final Object loader = newInstance(loaderClass, new Class<?>[0]);
+                final File source = tempFile.toFile();
+                final Object imported = invoke(loader, JSON_LOADER_IMPORT, context.source(), source, null);
+                invoke(context.settingsSet(), SETUP, context.source());
+                invoke(context.source(), UPDATE_MODEL_INSTANCES);
+                return new PhysicsSimulatorService.PhysicsJsonImportResult(
+                        true,
+                        Boolean.TRUE.equals(imported),
+                        strings(invoke(loader, JSON_LOADER_ERRORS)),
+                        warningMap(invoke(loader, JSON_LOADER_WARNINGS)),
+                        currentSettingFps(context.settingsSet()));
+            } catch (IOException failure) {
+                throw new IllegalStateException(ERR_JSON_PAYLOAD, failure);
+            } finally {
+                deleteQuietly(tempFile);
+            }
+        });
+    }
+
+    /** Exports the active model physics settings as {@code .physics3.json} text. */
+    static PhysicsSimulatorService.PhysicsJsonExportResult exportPhysicsJson(final boolean includeFps) {
+        return EditorHostThread.dispatch(OPERATION_EXPORT_JSON, () -> {
+            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            final Object verified = invoke(
+                    context.settingsSet(), CREATE_VERIFIED_SETTING_SET, context.source(), Boolean.valueOf(includeFps));
+            final Class<?> exporterClass = type(context.loader(), JSON_EXPORTER_CLASS);
+            final Object exporter = newInstance(exporterClass, new Class<?>[0]);
+            final Object json = invoke(exporter, JSON_EXPORTER_WRITE, context.source(), verified);
+            return new PhysicsSimulatorService.PhysicsJsonExportResult(
+                    true, json instanceof String text ? text : "", verifiedWarnings(verified));
+        });
+    }
+
+    /** Resets the active model physics calculation FPS to Cubism's default value. */
+    static int resetCalculationFps() {
+        return EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
+            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            final int defaultFps = defaultCalculationFps(context.loader());
+            invoke(context.settingsSet(), SET_SETTING_FPS, Integer.valueOf(defaultFps));
+            invoke(context.settingsSet(), SETUP, context.source());
+            invoke(context.source(), UPDATE_MODEL_INSTANCES);
+            NativePhysicsWindowController.refreshCalculationFps(Integer.valueOf(defaultFps));
+            return effectiveFps(context.settingsSet(), defaultFps);
+        });
+    }
+
+    /** Removes physics bindings whose parameter no longer exists on the active model. */
+    static int cleanInvalidParameters() {
+        return EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
+            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            final Object parameterSources =
+                    invoke(context.source(), NativePhysicsSimulatorBridge.PARAMETER_SOURCE_SET_GETTER);
+            if (parameterSources == null) {
+                return 0;
+            }
+            int removed = 0;
+            for (final Object nativeGroup : asList(invoke(context.settingsSet(), GET_SOURCES))) {
+                if (nativeGroup == null) {
+                    continue;
+                }
+                removed += pruneBindings(context.loader(), parameterSources, nativeGroup);
+            }
+            if (removed > 0) {
+                invoke(context.settingsSet(), SETUP, context.source());
+                invoke(context.source(), UPDATE_MODEL_INSTANCES);
+            }
+            return removed;
+        });
+    }
+
+    /**
+     * Computes the calibrated scale for one output binding.
+     *
+     * <p>Mirrors Cubism's output-scale dialog: the ratio of measured peak to parameter range drives
+     * the new scale, the value rounds up to three decimals, and the result stays inside the caller's
+     * cap. A zero-ratio output never changes scale because the ratio carries no signal.</p>
+     */
+    static ScaleAdjustment decideScale(
+            final PhysicsSimulatorService.OutputAdjustmentAction action,
+            final float peak,
+            final float parameterMaxAbs,
+            final float targetPercent,
+            final float previousScale,
+            final float maxScale) {
+        Objects.requireNonNull(action, "action");
+        if (action == PhysicsSimulatorService.OutputAdjustmentAction.RESET_SCALE) {
+            return new ScaleAdjustment(NEUTRAL_SCALE, previousScale != NEUTRAL_SCALE);
+        }
+        if (action == PhysicsSimulatorService.OutputAdjustmentAction.RESET_MAX_OUTPUT) {
+            return ScaleAdjustment.UNCHANGED;
+        }
+        if (parameterMaxAbs <= RATIO_EPSILON || peak <= RESET_PEAK) {
+            return ScaleAdjustment.UNCHANGED;
+        }
+        final float ratio = peak / parameterMaxAbs;
+        final float targetRatio = targetPercent / PERCENT_SCALE;
+        final boolean required =
+                switch (action) {
+                    case BOOST -> ratio < targetRatio;
+                    case REDUCE -> ratio > targetRatio;
+                    case FIT -> Math.abs(ratio - targetRatio) > FIT_EPSILON;
+                    default -> false;
+                };
+        if (!required) {
+            return ScaleAdjustment.UNCHANGED;
+        }
+        final float rawScale = previousScale * targetRatio / ratio;
+        final float rounded = BigDecimal.valueOf(rawScale)
+                .setScale(SCALE_DECIMALS, RoundingMode.UP)
+                .floatValue();
+        final float clamped = Math.max(MIN_SCALE, Math.min(maxScale, rounded));
+        if (clamped == previousScale) {
+            return ScaleAdjustment.UNCHANGED;
+        }
+        return new ScaleAdjustment(clamped, true);
+    }
+
+    /** Reports the calculation FPS the host will actually use for an evaluation pass. */
+    static int effectiveFps(final Object settingsSet, final int fallbackFps) {
+        final Object rawFps = invoke(settingsSet, GET_SETTING_FPS);
+        if (rawFps instanceof Integer fps && fps.intValue() > 0) {
+            return fps.intValue();
+        }
+        return fallbackFps;
+    }
+
+    private static int defaultCalculationFps(final ClassLoader loader) {
+        try {
+            final Object value = NativePhysicsSimulatorBridge.getStaticField(
+                    type(loader, PHYSICS_SETTINGS_SET_CLASS), DEFAULT_FPS_FIELD);
+            return readInt(value, NativePhysicsSimulatorBridge.DEFAULT_CALCULATION_FPS);
+        } catch (RuntimeException | LinkageError failure) {
+            return NativePhysicsSimulatorBridge.DEFAULT_CALCULATION_FPS;
+        }
+    }
+
+    private static Integer currentSettingFps(final Object settingsSet) {
+        final Object raw = invoke(settingsSet, GET_SETTING_FPS);
+        return raw instanceof Integer fps ? fps : null;
+    }
+
+    private static boolean needsPeakMeasurement(final PhysicsSimulatorService.OutputAdjustmentRequest request) {
+        if (request.action() == PhysicsSimulatorService.OutputAdjustmentAction.RESET_SCALE
+                || request.action() == PhysicsSimulatorService.OutputAdjustmentAction.RESET_MAX_OUTPUT) {
+            return false;
+        }
+        return request.simulateBeforeAdjust();
+    }
+
+    private static void applyAdjustment(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final PhysicsSimulatorService.OutputAdjustmentRequest request,
+            final Object nativeGroup,
+            final Map<String, Object> parametersByGuid,
+            final List<PhysicsSimulatorService.AdjustedOutputScale> adjusted) {
+        final String groupId = groupIdOf(nativeGroup);
+        for (final Object output : asList(invoke(nativeGroup, GET_OUTPUTS))) {
+            if (output == null) {
+                continue;
+            }
+            if (request.action() == PhysicsSimulatorService.OutputAdjustmentAction.RESET_MAX_OUTPUT) {
+                invoke(output, SET_PEAK_NEGATIVE, Float.valueOf(RESET_PEAK));
+                invoke(output, SET_PEAK_POSITIVE, Float.valueOf(RESET_PEAK));
+                adjusted.add(adjustedScale(
+                        groupId, output, effectiveScaleOf(output), effectiveScaleOf(output), 0.0F, false));
+                continue;
+            }
+            final float previousScale = effectiveScaleOf(output);
+            final float peak = Math.max(
+                    Math.abs(readFloat(invoke(output, GET_PEAK_NEGATIVE), RESET_PEAK)),
+                    Math.abs(readFloat(invoke(output, GET_PEAK_POSITIVE), RESET_PEAK)));
+            final Object parameter =
+                    parametersByGuid.get(NativePhysicsSimulatorBridge.guidValue(invoke(output, GET_DESTINATION)));
+            final float parameterMaxAbs = parameterMaxAbs(parameter);
+            final ScaleAdjustment decision = decideScale(
+                    request.action(),
+                    peak,
+                    parameterMaxAbs,
+                    request.targetPercent(),
+                    previousScale,
+                    request.maxScale());
+            final float newScale = decision.adjusted() ? decision.scale() : previousScale;
+            if (decision.adjusted()) {
+                writeEffectiveScale(output, newScale);
+            }
+            if (decision.adjusted()) {
+                clampPeaksToParameter(output, parameter);
+            }
+            adjusted.add(adjustedScale(
+                    groupId, output, previousScale, newScale, percent(peak, parameterMaxAbs), decision.adjusted()));
+        }
+    }
+
+    private static void clampPeaksToParameter(final Object output, final Object parameter) {
+        if (parameter == null) {
+            return;
+        }
+        invoke(output, SET_PEAK_NEGATIVE, Float.valueOf(readFloat(invoke(parameter, GET_MIN_VALUE), RESET_PEAK)));
+        invoke(output, SET_PEAK_POSITIVE, Float.valueOf(readFloat(invoke(parameter, GET_MAX_VALUE), RESET_PEAK)));
+    }
+
+    private static PhysicsSimulatorService.AdjustedOutputScale adjustedScale(
+            final String groupId,
+            final Object output,
+            final float previousScale,
+            final float newScale,
+            final float percent,
+            final boolean adjusted) {
+        return new PhysicsSimulatorService.AdjustedOutputScale(
+                groupId,
+                parameterValue(invoke(output, GET_DESTINATION)),
+                readInt(invoke(output, GET_VERTEX_INDEX), 0),
+                typeNameOf(invoke(output, GET_OUTPUT_TYPE)),
+                previousScale,
+                newScale,
+                percent,
+                adjusted);
+    }
+
+    static void applyAutoUpdateMaxOutput(
+            final NativePhysicsSimulatorBridge.HostContext context, final boolean selected) {
+        try {
+            final Object config = NativePhysicsSimulatorBridge.getStaticField(
+                    type(context.loader(), CONFIG_CLASS), CONFIG_SINGLETON_FIELD);
+            invoke(config, CONFIG_WRITE, AUTO_UPDATE_MAX_OUTPUT_CONFIG_KEY, Boolean.valueOf(selected));
+        } catch (RuntimeException | LinkageError ignored) {
+            // The configuration store is best-effort; the live checkbox still carries the request.
+        }
+        NativePhysicsWindowController.applyAutoUpdateMaxOutputCheckbox(selected);
+    }
+
+    private static float parameterMaxAbs(final Object parameter) {
+        if (parameter == null) {
+            return RESET_PEAK;
+        }
+        final float min = readFloat(invoke(parameter, GET_MIN_VALUE), RESET_PEAK);
+        final float max = readFloat(invoke(parameter, GET_MAX_VALUE), RESET_PEAK);
+        return Math.max(Math.abs(min), Math.abs(max));
+    }
+
+    private static float percent(final float peak, final float parameterMaxAbs) {
+        return parameterMaxAbs > RATIO_EPSILON ? (peak / parameterMaxAbs) * PERCENT_SCALE : RESET_PEAK;
+    }
+
+    private static Map<String, Object> parametersByGuid(final NativePhysicsSimulatorBridge.HostContext context) {
+        final Map<String, Object> byGuid = new LinkedHashMap<>();
+        if (context.parameterSet() == null) {
+            return byGuid;
+        }
+        for (final Object parameter : asList(invoke(context.parameterSet(), GET_PARAMETERS))) {
+            if (parameter == null) {
+                continue;
+            }
+            final String guid = NativePhysicsSimulatorBridge.guidValue(invoke(parameter, GET_GUID));
+            if (!guid.isEmpty()) {
+                byGuid.putIfAbsent(guid, parameter);
+            }
+        }
+        return byGuid;
+    }
+
+    private static Object findGroup(final Object settingsSet, final String groupId) {
+        for (final Object rawSource : asList(invoke(settingsSet, GET_SOURCES))) {
+            if (rawSource != null && groupId.equals(groupIdOf(rawSource))) {
+                return rawSource;
+            }
+        }
+        return null;
+    }
+
+    private static List<String> resolveGroupIds(
+            final NativePhysicsSimulatorBridge.HostContext context, final List<String> requested) {
+        if (requested != null && !requested.isEmpty()) {
+            return requested;
+        }
+        final List<String> enabled = new ArrayList<>();
+        for (final Object rawSource : asList(invoke(context.settingsSet(), GET_SOURCES))) {
+            if (rawSource != null) {
+                enabled.add(groupIdOf(rawSource));
+            }
+        }
+        return enabled;
+    }
+
+    private static int pruneBindings(
+            final ClassLoader loader, final Object parameterSources, final Object nativeGroup) {
+        int removed = 0;
+        final List<Object> validInputs = new ArrayList<>();
+        for (final Object input : asList(invoke(nativeGroup, GET_INPUTS))) {
+            if (input != null && exists(parameterSources, invoke(input, GET_SOURCE))) {
+                validInputs.add(input);
+            } else if (input != null) {
+                removed++;
+            }
+        }
+        final List<Object> validOutputs = new ArrayList<>();
+        for (final Object output : asList(invoke(nativeGroup, GET_OUTPUTS))) {
+            if (output != null && exists(parameterSources, invoke(output, GET_DESTINATION))) {
+                validOutputs.add(output);
+            } else if (output != null) {
+                removed++;
+            }
+        }
+        if (removed == 0) {
+            return 0;
+        }
+        invoke(nativeGroup, SET_INPUTS, newNativeList(loader, validInputs));
+        invoke(nativeGroup, SET_OUTPUTS, newNativeList(loader, validOutputs));
+        return removed;
+    }
+
+    private static boolean exists(final Object parameterSources, final Object rawGuid) {
+        if (rawGuid == null) {
+            return false;
+        }
+        try {
+            return invoke(parameterSources, PARAMETER_SOURCE_GET, rawGuid) != null;
+        } catch (RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+
+    private static Object newNativeList(final ClassLoader loader, final List<Object> values) {
+        final Object list = newInstance(type(loader, ARRAY_LIST_CLASS), new Class<?>[0]);
+        @SuppressWarnings("unchecked")
+        final List<Object> target = (List<Object>) list;
+        target.addAll(values);
+        return list;
+    }
+
+    private static PhysicsSimulatorService.SimulationResult runSweeps(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final PhysicsSimulatorService.SimulationRequest request,
+            final boolean honourApplyToLiveOutputs) {
+        final Object settingsSet = context.settingsSet();
+        if (settingsSet == null) {
+            throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+        }
+        final int fallbackFps = defaultCalculationFps(context.loader());
+        final int fps = effectiveFps(settingsSet, fallbackFps);
+        final float deltaSeconds = 1.0F / fps;
+        final List<String> groupIds = resolveGroupIds(context, request.groupIds());
+        final Object gravity = invoke(settingsSet, GET_GRAVITY);
+        final Object wind = invoke(settingsSet, GET_WIND);
+        final Object evaluator = newInstance(type(context.loader(), EVALUATOR_CLASS), new Class<?>[0]);
+        final Object noop = noopFunction(context.loader());
+        final PoseSnapshot pose = PoseSnapshot.capture(context);
+        int totalSteps = 0;
+        try {
+            for (final String groupId : groupIds) {
+                final Object nativeGroup = findGroup(settingsSet, groupId);
+                if (nativeGroup == null) {
+                    continue;
+                }
+                prepareGroup(nativeGroup);
+                totalSteps += sweepGroup(context, request, nativeGroup, evaluator, gravity, wind, deltaSeconds, noop);
+            }
+            final List<PhysicsSimulatorService.SimulatedOutputMetric> metrics = new ArrayList<>();
+            final Map<Object, float[]> restorePeaks = new LinkedHashMap<>();
+            for (final String groupId : groupIds) {
+                final Object nativeGroup = findGroup(settingsSet, groupId);
+                if (nativeGroup == null) {
+                    continue;
+                }
+                collectMetrics(context, groupId, nativeGroup, metrics, restorePeaks);
+            }
+            if (!honourApplyToLiveOutputs || !request.applyToLiveOutputs()) {
+                restorePeaks.forEach(NativePhysicsSimulationEngine::restorePeak);
+            }
+            return new PhysicsSimulatorService.SimulationResult(true, fps, totalSteps, metrics);
+        } finally {
+            pose.restore(context);
+        }
+    }
+
+    private static void prepareGroup(final Object nativeGroup) {
+        invoke(nativeGroup, UPDATE_PHYSICS_SETTINGS);
+        for (final Object output : asList(invoke(nativeGroup, GET_OUTPUTS))) {
+            if (output == null) {
+                continue;
+            }
+            invoke(output, SET_PEAK_NEGATIVE, Float.valueOf(RESET_PEAK));
+            invoke(output, SET_PEAK_POSITIVE, Float.valueOf(RESET_PEAK));
+        }
+    }
+
+    private static int sweepGroup(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final PhysicsSimulatorService.SimulationRequest request,
+            final Object nativeGroup,
+            final Object evaluator,
+            final Object gravity,
+            final Object wind,
+            final float deltaSeconds,
+            final Object noop) {
+        final GroupSweep sweep = new GroupSweep(context, evaluator, gravity, wind, deltaSeconds, noop);
+        int steps = 0;
+        for (final Object input : asList(invoke(nativeGroup, GET_INPUTS))) {
+            if (input == null) {
+                continue;
+            }
+            steps += sweep.excite(nativeGroup, request, List.of(input));
+        }
+        steps += sweep.excite(nativeGroup, request, null);
+        return steps;
+    }
+
+    private static void collectMetrics(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final String groupId,
+            final Object nativeGroup,
+            final List<PhysicsSimulatorService.SimulatedOutputMetric> metrics,
+            final Map<Object, float[]> restorePeaks) {
+        final Map<String, Object> parameters = parametersByGuid(context);
+        for (final Object output : asList(invoke(nativeGroup, GET_OUTPUTS))) {
+            if (output == null) {
+                continue;
+            }
+            final float peakNegative = readFloat(invoke(output, GET_PEAK_NEGATIVE), RESET_PEAK);
+            final float peakPositive = readFloat(invoke(output, GET_PEAK_POSITIVE), RESET_PEAK);
+            final float peak = Math.max(Math.abs(peakNegative), Math.abs(peakPositive));
+            final Object parameter =
+                    parameters.get(NativePhysicsSimulatorBridge.guidValue(invoke(output, GET_DESTINATION)));
+            final float parameterMaxAbs = parameter == null ? RESET_PEAK : parameterMaxAbs(parameter);
+            restorePeaks.putIfAbsent(output, new float[] {peakNegative, peakPositive});
+            metrics.add(new PhysicsSimulatorService.SimulatedOutputMetric(
+                    groupId,
+                    parameterValue(invoke(output, GET_DESTINATION)),
+                    readInt(invoke(output, GET_VERTEX_INDEX), 0),
+                    typeNameOf(invoke(output, GET_OUTPUT_TYPE)),
+                    readFloat(invoke(output, GET_OUTPUT_WEIGHT), 0.0F),
+                    effectiveScaleOf(output),
+                    peakNegative,
+                    peakPositive,
+                    percent(peak, parameterMaxAbs)));
+        }
+    }
+
+    private static void restorePeak(final Object output, final float[] peaks) {
+        invoke(output, SET_PEAK_NEGATIVE, Float.valueOf(peaks[0]));
+        invoke(output, SET_PEAK_POSITIVE, Float.valueOf(peaks[1]));
+    }
+
+    private static Object noopFunction(final ClassLoader loader) {
+        final Class<?> function1 = type(loader, FUNCTION1_CLASS);
+        final Object unit = NativePhysicsSimulatorBridge.getStaticField(type(loader, UNIT_CLASS), UNIT_INSTANCE_FIELD);
+        return Proxy.newProxyInstance(loader, new Class<?>[] {function1}, (proxy, method, args) -> {
+            if ("equals".equals(method.getName())) {
+                return Boolean.valueOf(proxy == args[0]);
+            }
+            if ("hashCode".equals(method.getName())) {
+                return Integer.valueOf(System.identityHashCode(proxy));
+            }
+            if ("toString".equals(method.getName())) {
+                return "turboism-physics-noop";
+            }
+            return unit;
+        });
+    }
+
+    private static List<String> verifiedWarnings(final Object verified) {
+        final List<String> warnings = new ArrayList<>();
+        if (verified == null) {
+            return warnings;
+        }
+        for (final Object warning : asList(invoke(verified, VERIFIED_WARNINGS))) {
+            if (warning == null) {
+                continue;
+            }
+            final Object group = invoke(warning, WARNING_GROUP);
+            final Object message = invoke(warning, WARNING_MESSAGE);
+            final String groupText = group instanceof String text ? text : "";
+            final String messageText = message instanceof String text ? text : "";
+            if (groupText.isBlank()) {
+                warnings.add(messageText);
+            } else {
+                warnings.add(groupText + WARNING_SEPARATOR + messageText);
+            }
+        }
+        return warnings;
+    }
+
+    private static List<String> strings(final Object value) {
+        if (!(value instanceof List<?> list)) {
+            return List.of();
+        }
+        final List<String> result = new ArrayList<>(list.size());
+        for (final Object item : list) {
+            result.add(item == null ? "" : item.toString());
+        }
+        return result;
+    }
+
+    private static Map<String, List<String>> warningMap(final Object value) {
+        if (!(value instanceof Map<?, ?> map)) {
+            return Map.of();
+        }
+        final Map<String, List<String>> result = new LinkedHashMap<>();
+        for (final Map.Entry<?, ?> entry : map.entrySet()) {
+            final String key = String.valueOf(entry.getKey());
+            result.put(key, strings(entry.getValue()));
+        }
+        return result;
+    }
+
+    private static String parameterValue(final Object rawGuid) {
+        final String value = NativePhysicsSimulatorBridge.guidValue(rawGuid);
+        return value.isEmpty() ? "<unbound>" : value;
+    }
+
+    private static void deleteQuietly(final Path tempFile) {
+        if (tempFile == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException ignored) {
+            // Temp import cleanup is best-effort; the imported document is already live.
+        }
+    }
+
+    /** Result of one pure output-scale decision. */
+    record ScaleAdjustment(float scale, boolean adjusted) {
+        static final ScaleAdjustment UNCHANGED = new ScaleAdjustment(Float.NaN, false);
+    }
+
+    /** Per-group excitation sweeps that keep the evaluator configuration constant. */
+    private static final class GroupSweep {
+        private final NativePhysicsSimulatorBridge.HostContext context;
+        private final Object evaluator;
+        private final Object gravity;
+        private final Object wind;
+        private final float deltaSeconds;
+        private final Object noop;
+
+        GroupSweep(
+                final NativePhysicsSimulatorBridge.HostContext context,
+                final Object evaluator,
+                final Object gravity,
+                final Object wind,
+                final float deltaSeconds,
+                final Object noop) {
+            this.context = context;
+            this.evaluator = evaluator;
+            this.gravity = gravity;
+            this.wind = wind;
+            this.deltaSeconds = deltaSeconds;
+            this.noop = noop;
+        }
+
+        int excite(
+                final Object nativeGroup,
+                final PhysicsSimulatorService.SimulationRequest request,
+                final List<Object> singleInput) {
+            final List<Object> inputs =
+                    singleInput == null ? new ArrayList<>(asList(invoke(nativeGroup, GET_INPUTS))) : singleInput;
+            if (inputs.isEmpty()) {
+                return 0;
+            }
+            final int steps = Math.max(MINIMUM_SWEEP_STEPS, request.stepsPerSweep());
+            final List<float[]> tracks = new ArrayList<>(inputs.size());
+            for (final Object input : inputs) {
+                tracks.add(track(context, input, request.excitationAmplitude(), steps));
+            }
+            for (int tick = 0; tick < steps; tick++) {
+                for (int index = 0; index < inputs.size(); index++) {
+                    applyLevel(context, inputs.get(index), tracks.get(index)[tick]);
+                }
+                step(nativeGroup);
+            }
+            return steps;
+        }
+
+        private void step(final Object nativeGroup) {
+            invoke(
+                    evaluator,
+                    EVALUATOR_STEP,
+                    nativeGroup,
+                    context.parameterSet(),
+                    gravity,
+                    wind,
+                    Float.valueOf(deltaSeconds),
+                    noop,
+                    Boolean.FALSE,
+                    new HashMap<Object, Object>(),
+                    null,
+                    null);
+        }
+    }
+
+    /**
+     * Builds one deterministic excitation track for a single input parameter.
+     *
+     * <p>The track ramps from the default value to the amplitude-scaled highs and lows, then sweeps
+     * the full parameter range, injects an impulse at each extreme, and settles back on the default
+     * value so the pendulum returns to rest before the next sweep.</p>
+     */
+    static float[] track(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final Object input,
+            final float amplitude,
+            final int steps) {
+        final Object parameter = findParameter(context, invoke(input, GET_SOURCE));
+        if (parameter == null) {
+            return new float[steps];
+        }
+        final Object parameterSource = invoke(parameter, GET_SOURCE);
+        final float min = readFloat(invoke(parameterSource, GET_MIN_VALUE), RESET_PEAK);
+        final float max = readFloat(invoke(parameterSource, GET_MAX_VALUE), RESET_PEAK);
+        final float defaultValue = readFloat(invoke(parameterSource, GET_DEFAULT_VALUE), min);
+        final float range = max - min;
+        final float defaultLevel = range <= 0.0F ? MIN_NORMALIZED_LEVEL : clamp((defaultValue - min) / range);
+        final float highLevel = clamp(defaultLevel + (MAX_NORMALIZED_LEVEL - defaultLevel) * amplitude);
+        final float lowLevel = clamp(defaultLevel - defaultLevel * amplitude);
+        final float[] levels = {
+            defaultLevel,
+            highLevel,
+            defaultLevel,
+            lowLevel,
+            defaultLevel,
+            MAX_NORMALIZED_LEVEL,
+            MIN_NORMALIZED_LEVEL,
+            defaultLevel
+        };
+        final float[] track = new float[steps];
+        final int segments = EXCITATION_KEYFRAMES - 1;
+        final int segmentTicks = Math.max(1, steps / segments);
+        for (int tick = 0; tick < steps; tick++) {
+            final int segment = Math.min(segments - 1, tick / segmentTicks);
+            final int withinSegment = tick - segment * segmentTicks;
+            final float from = levels[segment];
+            final float to = levels[segment + 1];
+            final float ratio = (float) withinSegment / (float) segmentTicks;
+            float level = from + (to - from) * ratio;
+            if (withinSegment == 0 && isExtreme(levels[segment])) {
+                level = clamp(level + Math.signum(to - from) * IMPULSE_OVERSHOOT);
+            }
+            track[tick] = min + clamp(level) * range;
+        }
+        return track;
+    }
+
+    private static boolean isExtreme(final float level) {
+        return level <= MIN_NORMALIZED_LEVEL || level >= MAX_NORMALIZED_LEVEL;
+    }
+
+    private static float clamp(final float level) {
+        return Math.max(MIN_NORMALIZED_LEVEL, Math.min(MAX_NORMALIZED_LEVEL, level));
+    }
+
+    private static void applyLevel(
+            final NativePhysicsSimulatorBridge.HostContext context, final Object input, final float value) {
+        final Object parameter = findParameter(context, invoke(input, GET_SOURCE));
+        if (parameter != null) {
+            invoke(parameter, SET_VALUE, Float.valueOf(value));
+        }
+    }
+
+    private static Object findParameter(final NativePhysicsSimulatorBridge.HostContext context, final Object rawGuid) {
+        if (context.parameterSet() == null || rawGuid == null) {
+            return null;
+        }
+        final String guid = NativePhysicsSimulatorBridge.guidValue(rawGuid);
+        for (final Object parameter : asList(invoke(context.parameterSet(), GET_PARAMETERS))) {
+            if (parameter != null && guid.equals(NativePhysicsSimulatorBridge.guidValue(invoke(parameter, GET_GUID)))) {
+                return parameter;
+            }
+        }
+        return null;
+    }
+
+    /** Parameter values and pendulum geometry captured before a sweep and restored afterwards. */
+    private record PoseSnapshot(
+            List<Object> parameters, List<Float> values, List<PositionSnapshot> vertices, ClassLoader loader) {
+
+        static PoseSnapshot capture(final NativePhysicsSimulatorBridge.HostContext context) {
+            final List<Object> parameters = new ArrayList<>();
+            final List<Float> values = new ArrayList<>();
+            if (context.parameterSet() != null) {
+                for (final Object parameter : asList(invoke(context.parameterSet(), GET_PARAMETERS))) {
+                    if (parameter == null) {
+                        continue;
+                    }
+                    parameters.add(parameter);
+                    values.add(Float.valueOf(readFloat(invoke(parameter, GET_VALUE), RESET_PEAK)));
+                }
+            }
+            final List<PositionSnapshot> vertices = new ArrayList<>();
+            for (final Object nativeGroup : asList(invoke(context.settingsSet(), GET_SOURCES))) {
+                if (nativeGroup == null) {
+                    continue;
+                }
+                for (final Object vertex : asList(invoke(nativeGroup, GET_VERTICES))) {
+                    if (vertex != null) {
+                        vertices.add(PositionSnapshot.capture(vertex));
+                    }
+                }
+            }
+            return new PoseSnapshot(
+                    List.copyOf(parameters), List.copyOf(values), List.copyOf(vertices), context.loader());
+        }
+
+        void restore(final NativePhysicsSimulatorBridge.HostContext context) {
+            for (int index = 0; index < parameters.size(); index++) {
+                invoke(parameters.get(index), SET_VALUE, values.get(index));
+            }
+            for (final PositionSnapshot vertex : vertices) {
+                vertex.restore(loader);
+            }
+            invoke(context.source(), UPDATE_MODEL_INSTANCES);
+        }
+    }
+
+    /** One pendulum vertex geometry captured as raw vector components. */
+    private record PositionSnapshot(Object vertex, float[] position, float[] oldPosition, float[] localPosition) {
+
+        static PositionSnapshot capture(final Object vertex) {
+            return new PositionSnapshot(
+                    vertex,
+                    captureVector(invoke(vertex, GET_POSITION)),
+                    captureVector(invoke(vertex, GET_OLD_POSITION)),
+                    captureVector(invoke(vertex, GET_LOCAL_POSITION)));
+        }
+
+        private static float[] captureVector(final Object vector) {
+            if (vector == null) {
+                return null;
+            }
+            return new float[] {
+                readFloat(invoke(vector, GET_X), RESET_PEAK), readFloat(invoke(vector, GET_Y), RESET_PEAK)
+            };
+        }
+
+        void restore(final ClassLoader loader) {
+            restoreVector(loader, "setPosition", position);
+            restoreVector(loader, "setOldPosition", oldPosition);
+            restoreVector(loader, "setLocalPosition", localPosition);
+        }
+
+        private void restoreVector(final ClassLoader loader, final String setter, final float[] components) {
+            if (components == null) {
+                return;
+            }
+            final Object vector = newInstance(
+                    type(loader, VECTOR2_CLASS),
+                    new Class<?>[] {float.class, float.class},
+                    Float.valueOf(components[0]),
+                    Float.valueOf(components[1]));
+            invoke(vertex, setter, vector);
+        }
+    }
+}
