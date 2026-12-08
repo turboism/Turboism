@@ -185,6 +185,49 @@ final class McpKeyformWriteDomainTest {
         assertEquals(-1.0F, f.warpForm("w-pos").get(0).y(), 1e-4F);
     }
 
+    @Test
+    void projectHead3dProjectsWarpCellsAndStrengthZeroResetsToDefault() {
+        var f = new Fixture();
+        var headRef = Map.of(
+                "preset",
+                McpHead3dMesh.PRESET_STANDARD,
+                "landmarks",
+                Map.of("centerX", 1.0, "faceHalfWidth", 1.0, "eyeY", 0.5, "chinY", 2.0));
+        var projected = f.manage(List.of(Map.of(
+                "action",
+                "project_head_3d",
+                "objectKind",
+                "warp_deformer",
+                "objectId",
+                "warp",
+                "layer",
+                McpHead3dProjector.LAYER_FACE,
+                "axes",
+                List.of(Map.of("parameterId", "ParamX", "component", "YAW", "degreesPerUnit", 0.85)),
+                "headReference",
+                headRef)));
+        assertEquals(true, projected.get("ok"), projected.toString());
+        assertNotEquals(f.warpForm("w-def"), f.warpForm("w-pos"));
+        assertNotEquals(f.warpForm("w-def"), f.warpForm("w-neg"));
+
+        var reset = f.manage(List.of(Map.of(
+                "action",
+                "project_head_3d",
+                "objectKind",
+                "warp_deformer",
+                "objectId",
+                "warp",
+                "layer",
+                McpHead3dProjector.LAYER_HEAD_MACRO,
+                "strength",
+                0.0,
+                "axes",
+                List.of(Map.of("parameterId", "ParamX", "component", "YAW", "degreesPerUnit", 0.85)))));
+        assertEquals(true, reset.get("ok"), reset.toString());
+        assertEquals(f.warpForm("w-def"), f.warpForm("w-pos"));
+        assertEquals(f.warpForm("w-def"), f.warpForm("w-neg"));
+    }
+
     private static final class Fixture {
         ArtMeshAuthoringSnapshot mesh = mesh();
         WarpAuthoringSnapshot warp = warp();

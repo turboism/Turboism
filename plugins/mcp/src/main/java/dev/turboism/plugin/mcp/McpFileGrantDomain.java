@@ -152,6 +152,28 @@ final class McpFileGrantDomain implements AutoCloseable {
         throw new IllegalStateException("GRANT_UNAVAILABLE");
     }
 
+    /** Consumes a grant whose authorized extensions are a non-empty subset of {@code allowedExtensions}. */
+    synchronized Lease consumeAllowedExtensions(
+            String session, String grantId, UserFileMode mode, Set<String> allowedExtensions) {
+        expire();
+        if (closed || session.isBlank()) throw new IllegalStateException("GRANT_UNAVAILABLE");
+        for (Entry entry : requests.values()) {
+            if (!entry.key.session.equals(session) || !Objects.equals(entry.grantId, grantId)) continue;
+            if (!"GRANTED".equals(entry.state) || entry.handle == null)
+                throw new IllegalStateException("GRANT_UNAVAILABLE");
+            if (entry.mode != mode) throw new IllegalArgumentException("GRANT_MODE_MISMATCH");
+            if (allowedExtensions != null
+                    && (entry.extensions.isEmpty() || !allowedExtensions.containsAll(entry.extensions))) {
+                throw new IllegalArgumentException("GRANT_EXTENSION_MISMATCH");
+            }
+            var handle = entry.handle;
+            entry.handle = null;
+            entry.state = "CONSUMED";
+            return new Lease(handle);
+        }
+        throw new IllegalStateException("GRANT_UNAVAILABLE");
+    }
+
     static final class Lease implements AutoCloseable {
         private UserFileHandle handle;
 

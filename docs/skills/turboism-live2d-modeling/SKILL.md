@@ -179,32 +179,36 @@ Use `turboism.authoring.keyforms.manage` (up to 256 operations per batch; consec
 1. Initialize `[min, default, max]` parameter grids via `action: "create_points"` inside `turboism.authoring.keyforms.manage`:
    - 9-cell XY grids (`3 × 3`) on `Head_Warp_XY`, `Face_Warp_XY`, `Features_Warp_XY`, `Nose_Warp_XY`, `Ears_Warp_XY`, `Hair_Front_XY`, `Hair_Side_XY`, `Hair_Back_XY`, `Body_Warp_XY`, `UpperBody_Warp`, `LowerBody_Warp`.
    - 3-cell Z grids on `Head_Rot_Z`, `Neck_Rot_Z`, `Body_Rot_Z`.
-2. Author keyforms in the same or follow-up `turboism.authoring.keyforms.manage` batch (omitted coordinate axes default to parameter defaults; use `transform`, `mirrorXFrom`, or `project_head_volume`):
-   - **Macro 3D Volume (`Head_Warp_XY`, `Body_Warp_XY`)** — use `action: "project_head_volume"` (auto-fits a fold-safe dome `profile` from the default grid; pass `profile: {anchorBottom: 0.5..0.85}` when the deformer extends to the neck junction so the base stays steady):
-     - `Head_Warp_XY`: pass `axes: [{parameterId: "ParamAngleX", component: "YAW", degreesPerUnit: 0.9}, {parameterId: "ParamAngleY", component: "PITCH", degreesPerUnit: 0.75}]` (positive `PITCH` shifts front features `-Y` upward in Cubism Y-down coordinates).
+2. Author keyforms in the same or follow-up `turboism.authoring.keyforms.manage` batch (omitted coordinate axes default to parameter defaults):
+   - **PREFERRED — 3D Anime Head Reference 9-Axis Solver (`project_head_3d`)**:
+     - Measure canvas landmarks from `spatial_summary.read` (`includeArtMeshes: true` on head/face/eyes/neck parts):
+       - `centerX`: horizontal face center (`face.centerX`).
+       - `faceHalfWidth`: half of the face contour width at eye level (`~0.48 * face.width`).
+       - `eyeY`: vertical center of the eyes (`eyes.centerY`).
+       - `chinY`: bottom edge of the face skin ArtMesh (`face.maxY`).
+       - `neckBaseY`: bottom edge of the neck/collar ArtMesh (`neck.maxY`).
+     - Choose a built-in 3D anime preset (`"anime_standard"`, `"anime_chibi"`, or `"anime_sharp"`) OR load a user-supplied `.glb`/`.obj` 3D head model via `turboism.files.request_grant` (`mode: "READ"`, `allowedExtensions: ["glb", "obj"]`) -> `turboism.authoring.head3d.load` (`referenceId`).
+     - **Neutralize Parent `Head_Warp_XY` First**: If a parent `Head_Warp_XY` sits above per-layer head deformers, call `project_head_3d` with `layer: "head_macro", strength: 0` on `Head_Warp_XY` so child layers never double-transform!
+     - Project every anatomical head/neck layer in ONE `keyforms.manage` batch (no need to specify `axes` when standard `ParamAngleX/Y/Z` are bound; `WARP_NORMALIZED` child coordinates convert automatically):
+       - `Face_Warp_XY` -> `layer: "face"` (3D occluding cheek S-curve + chin U/V silhouette, guaranteed fold-free)
+       - `Features_Warp_XY` (or `Eyes_Warp_XY`, `Mouth_Warp_XY`) -> `layer: "features"` (true 3D eye foreshortening + latitude arch)
+       - `Nose_Warp_XY` -> `layer: "nose"` (strongest forward profile apex)
+       - `Ears_Warp_XY` -> `layer: "ears"` (behind-jaw parallax + far-ear tuck)
+       - `Hair_Front_XY` -> `layer: "hair_front"` (spherical forehead wrap + lower side-bang damping)
+       - `Hair_Side_XY` -> `layer: "hair_side"` (cheek-framing side locks)
+       - `Hair_Back_XY` -> `layer: "hair_back"` (crown-locked to prevent pitch-down bald-egg ballooning + lower parallax swing)
+       - `Neck_Warp` (bound to BOTH `ParamAngleX` and `ParamAngleY`) -> `layer: "neck"` (upper neck skinned to exact 3D skull-neck pivot, collar `neckBaseY` 100% pinned)
+       - `Head_Rot_Z` (optional subtle rock on `ParamAngleX`) -> `layer: "head_rotation"`
+     - Stack character-specific fine polish (bangs clearance, ribbons, expression cheek tweaks) AFTER `project_head_3d` using `adjust_warp` with **`fromDefault: false`** and `transform: {units: "relative", sculpt: [...]}`.
+   - **Body Volume Projection (`Body_Warp_XY`)** — use `action: "project_head_volume"` (auto-fits a fold-safe dome `profile`; pass `profile: {anchorBottom: 0.7..0.9}` to anchor the waist/pelvis):
      - `Body_Warp_XY`: pass `axes: [{parameterId: "ParamBodyAngleX", component: "YAW", degreesPerUnit: 1.7}, {parameterId: "ParamBodyAngleY", component: "PITCH", degreesPerUnit: 1.2}]`.
-   - **Anatomical Silhouette Sculpt (`Face_Warp_XY`, `4x4` = 25 control points)** — use `action: "adjust_warp"` with `transform: {units: "relative", perspective, sculpt, taper, translate}` (default `fromDefault: true` replaces prior edits; set `fromDefault: false` to stack incrementally), and mirror `-X` cells cleanly via `mirrorXFrom`:
-     - At `ParamAngleX = +30`: Combine `perspective: {x: 0.25..0.35}` (horizontal far-side compression + midline shift) with `sculpt` brushes for the **far-cheek S-curve**: gently indent far-side eye socket (`u: 0.95, v: 0.32, radius: 0.30, dx: -0.04`), keep cheekbone fuller (`u: 0.92, v: 0.62, radius: 0.28, dx: 0.025`), and taper lower jaw smoothly toward chin (`u: 0.85, v: 0.88, radius: 0.32, dx: -0.06, dy: -0.02`).
-     - At `ParamAngleY = +30` (Up): Apply `perspective: {y: -0.20}` + `taper: {bottom: 1.06}` (positive multiplier around `1.0`) + chin `sculpt` (`u: 0.5, v: 1.0, radiusX: 0.45, radiusY: 0.30, dy: -0.05`) for a **soft U-chin**.
-     - At `ParamAngleY = -30` (Down): Apply `perspective: {y: 0.20}` + `taper: {bottom: 0.92}` + chin `sculpt` (`u: 0.5, v: 1.0, radiusX: 0.35, radiusY: 0.30, dy: 0.04`) for a **crisp V-chin**.
-     - At Diagonal Corners `(±30, ±30)`: Combine the X and Y `perspective` + `sculpt` transforms in one call so the chin apex stays smoothly on the curved facial midline.
-   - **Wrapping Features & Foreshortening (`Features_Warp_XY`, `4x4`)** — use `action: "adjust_warp"` with `units: "relative"`, `perspective`, `bend`, `translate`, and `mirrorXFrom`:
-     - Use `perspective: {x: ±0.32..±0.42}` so the far eye foreshortens naturally to `62%–75%` of the near eye's width while shifting forward, plus `perspective: {y: ∓0.20}` and `bend: {archY: ∓0.04}` for concentric latitude arching on `ParamAngleY = ±30`.
-   - **Seamless Neck-Chin Tracking (`Neck_Warp`)**:
-     - Bind `Neck_Warp` to **both `ParamAngleX` and `ParamAngleY`** (in addition to `ParamAngleZ`/`ParamBodyAngleZ`), and use a top-edge `sculpt` brush (`u: 0.5, v: 0.0, radiusX: 1.2, radiusY: 0.95`) so the neck top and chin shadow stretch upward seamlessly at `Y=+30`, tuck cleanly at `Y=-30`, and lean with `X=±30` while keeping the bottom edge (`v=1.0`) 100% pinned inside the collar.
-   - **Foreground & Background Parallax Layers (`adjust_warp` + `transform` / `mirrorXFrom`)**:
-     - `Nose_Warp_XY`: `+6.5%` to `+8.5%` forward shift on `ParamAngleX` (verify `5–8 px` clearance from far inner eye corner) + `-4%` to `-6%` (`-Y` up) on `ParamAngleY = +30`.
-     - `Hair_Front_XY`: `perspective: {x: ±0.25}` + `+4.5%` to `+6.5%` forward shift + subtle downward forehead wrap on `-30` pitch.
-     - `Hair_Side_XY`: `+2%` to `+3.5%` forward shift on upper rows via top-weighted `sculpt`, tapering gently inward near the jaw.
-     - `Ears_Warp_XY`: **`-3.5%` to `-5.5%` opposite shift** on `ParamAngleX` and `ParamAngleY`, plus far-edge `sculpt` tucking the far ear inward behind the cheek.
-     - `Hair_Back_XY`: Use lower-weighted `sculpt` (`u: 0.5, v: 0.85, radiusX: 1.2, radiusY: 0.80`) so the crown (`v=0.0`) stays locked while middle/lower back hair swings `-6%` to `-10%` opposite to the face.
-   - **Rotation Deformers (`Head_Rot_Z`, `Neck_Rot_Z`, `Body_Rot_Z`)** — use `action: "adjust_rotation"` with `form: { angle }` directly inside `turboism.authoring.keyforms.manage`.
+   - **Rotation Deformers (`Head_Rot_Z`, `Neck_Rot_Z`, `Body_Rot_Z`)** — use `action: "adjust_rotation"` with `form: { angle }` (or `project_head_3d` with `layer: "head_rotation"`).
 3. Author additive secondary-motion targets and expression/prop opacity toggles via `turboism.authoring.blend_shapes.apply`, and configure pendulums via `turboism.physics.apply`.
 4. Run `turboism.validation.check` across all modified deformers and ArtMeshes (`checks: ["geometry", "warp", "continuity"]`) and require **`local_fold == 0`** (zero self-intersecting or inverted Bezier cells) and **zero default-form drift** at `(0, 0)`.
 
 ### Phase 5: Two-Tier Pose-Grid Visual QA & Refinement Loop
 1. Render high-detail verification sheets directly via `turboism.render.pose_grid` (supports up to 24 axes, `{paramId: value}` coordinate maps, and automatic cleanup via `autoRelease: true` by default):
-   - **Grid 1 — Head XY 3×3 Matrix (9 poses)**: Full `{ -30, 0, +30 } × { -30, 0, +30 }` cross-product, **tightly cropped to the head & neck region** so cheek curves, nose clearance, and eye shapes are crisp.
+   - **Grid 1 — Head XY 3×3 Matrix with 3D Head Reference Overlay (9 poses)**: Full `{ -30, 0, +30 } × { -30, 0, +30 }` cross-product, **tightly cropped to the head & neck region**, passing `headReference: {preset: "anime_standard" | referenceId, mode: "overlay" | "side_by_side", landmarks}` so you can visually verify cheek silhouette, facial midline, eye-line, mouth-line, and neck collar directly against the 3D reference model (plus clean render without overlay for final visual polish).
    - **Grid 2 — Z Roll, Body XYZ & Expressions (9+ poses)**: Default `(0,0)`, `AngleZ ±30`, `BodyX ±10`, `BodyY ±10`, `BodyZ ±10`, blink, mouth open/smile, and toggle checks (full-body framing).
 2. **Inspect Every Pose Against Both QA Tiers** (never sign off on a single pass if defects appear):
    - **Tier 1 — Mechanical & Topological Checks**:
