@@ -45,6 +45,7 @@ class CompleteCubismModelReadApiContractTest {
                 "renameDeformers",
                 "renderPixels",
                 "replaceArtMeshClipMasks",
+                "replacePhysicsSettings",
                 "rotationDeformers",
                 "setDefaultKeyformLocked",
                 "setEditLevel",

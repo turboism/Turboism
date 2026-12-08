@@ -101,6 +101,12 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public void replacePhysicsSettings(final dev.turboism.sdk.cubism.model.PhysicsSettings.DocumentSpec document) {
+        facade.requireModelWrite("model.replacePhysicsSettings");
+        delegate.replacePhysicsSettings(document);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         facade.requireModelRead("model.autoYure");
         return delegate.autoYure();
@@ -565,6 +571,18 @@ final class PermissionCheckedModel implements CubismModel {
                     public void write(float key, Geometry geometry) {
                         facade.requireModelWrite(BLEND_WRITE_OPERATION);
                         blend.write(key, geometry);
+                    }
+
+                    @Override
+                    public void writeOpacity(float key, float opacity) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        blend.writeOpacity(key, opacity);
+                    }
+
+                    @Override
+                    public java.util.Map<String, Float> formOpacities() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.formOpacities();
                     }
 
                     @Override

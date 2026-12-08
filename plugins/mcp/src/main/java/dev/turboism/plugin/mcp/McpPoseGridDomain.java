@@ -17,13 +17,14 @@ final class McpPoseGridDomain {
     static final String CANCEL = "turboism.render.pose_grid.cancel";
     static final String RESULT = "turboism.render.pose_grid.result";
     static final int MAX_POSES = 9;
-    static final int MAX_AXES = 6;
+    static final int MAX_AXES = 24;
     static final String RELEASE = "turboism.render.pose_grid.release";
     static final int MAX_JOBS = 64;
-    static final int MAX_IMAGE_JOBS = 2;
-    static final int MAX_TOTAL_PIXELS = 1_048_576;
+    static final int MAX_IMAGE_JOBS = 4;
+    static final int MAX_TOTAL_PIXELS = 4_194_304;
     static final int MAX_METADATA_BYTES = 240 * 1024;
     static final int MAX_TIME_BUDGET_MS = 120_000;
+    private static final int DEFAULT_TIME_BUDGET_MS = 60_000;
     /** State members that prove the scan still runs in the scope it was admitted for. */
     private static final List<String> SCOPE_STATE_KEYS = List.of("documentId", "modelId", "historyGeneration");
 
@@ -31,8 +32,7 @@ final class McpPoseGridDomain {
     private final McpExecutionBridge execution;
     private final McpRenderDomain render;
     private final LongSupplier clock;
-    // Bounded, no eviction of results which could allow an old request to be replayed.
-    private final Map<Key, Job> jobs = new HashMap<>();
+    private final LinkedHashMap<Key, Job> jobs = new LinkedHashMap<>();
 
     McpPoseGridDomain(CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render) {
         this(cubism, execution, render, System::nanoTime);
@@ -71,37 +71,7 @@ final class McpPoseGridDomain {
             var cancellation = McpRequestRegistry.currentCancellation();
             return execution.ui(() -> scan(args, cancellation));
         });
-        var registrations = new ArrayList<McpRegisteredTool>();
-        registrations.add(scan);
-        for (String name : List.of(STATUS, CANCEL, RESULT, RELEASE))
-            registrations.add(McpRegisteredTool.typed(
-                    McpPoseGridSchemas.definition(name),
-                    (name.equals(CANCEL) || name.equals(RELEASE))
-                            ? McpOperationEffect.TRANSACTION_CONTROL
-                            : McpOperationEffect.READ,
-                    McpExecutionAffinity.DIRECT,
-                    false,
-                    execution,
-                    args -> query(name, args)));
-        registrations.add(McpRegisteredTool.typed(
-                McpRasterValidationSchemas.definition(),
-                McpOperationEffect.READ,
-                McpExecutionAffinity.DIRECT,
-                false,
-                McpVersionSupport.exact(
-                        "cubism.editor-model.render.read",
-                        versions,
-                        List.of(
-                                McpVersionSupport.OperationSupport.available(
-                                        "retained_raster_checks",
-                                        McpOperationEffect.READ,
-                                        false,
-                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                        versions,
-                                        "Pure checks on retained session-authorized PNGs; no host access or current-model freshness claim."))),
-                execution,
-                this::validateRaster));
-        return McpToolCatalog.of(registrations);
+        return McpToolCatalog.of(List.of(scan));
     }
 
     private Map<String, Object> scan(Map<String, Object> args, McpRequestRegistry.Cancellation cancellation) {
@@ -109,13 +79,23 @@ final class McpPoseGridDomain {
         Job job = null;
         boolean admitted = false;
         try {
-            var required =
-                    Set.of("operationId", "expectedState", "width", "height", "poses", "timeBudgetMs", "restorePolicy");
-            var allowed = new HashSet<>(required);
-            allowed.add("crop");
+            var required = Set.of("width", "height", "poses");
+            var allowed = Set.of(
+                    "operationId",
+                    "expectedState",
+                    "width",
+                    "height",
+                    "poses",
+                    "timeBudgetMs",
+                    "restorePolicy",
+                    "crop",
+                    "autoRelease");
             if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet()))
-                throw new IllegalArgumentException();
-            id = text(args.get("operationId"), 128);
+                throw new IllegalArgumentException("Unexpected or missing pose_grid arguments");
+            id = args.containsKey("operationId") && args.get("operationId") != null
+                    ? text(args.get("operationId"), 128)
+                    : UUID.randomUUID().toString();
+            final boolean autoRelease = !Boolean.FALSE.equals(args.get("autoRelease"));
             String signature = canonicalJson(args);
             var key = new Key(McpRequestRegistry.currentSessionId(), id);
             synchronized (jobs) {
@@ -128,37 +108,45 @@ final class McpPoseGridDomain {
                                     List.of());
             }
             var initial = render.context();
-            McpRenderDomain.requireExpected(args.get("expectedState"), initial.state());
-            if (!"always".equals(args.get("restorePolicy")))
-                throw new IllegalArgumentException("Restoration is mandatory");
+            if (args.containsKey("expectedState") && args.get("expectedState") != null) {
+                McpRenderDomain.requireExpected(args.get("expectedState"), initial.state());
+            }
+            final Object restorePolicy = args.get("restorePolicy");
+            if (restorePolicy != null && !"always".equals(restorePolicy))
+                throw new IllegalArgumentException("restorePolicy must be 'always'");
             int width = McpRenderDomain.dimension(args.get("width")),
                     height = McpRenderDomain.dimension(args.get("height"));
             var crop = args.containsKey("crop")
                     ? McpRenderDomain.crop(args.get("crop"), width, height)
                     : new McpRenderDomain.Crop(0, 0, width, height);
-            int timeMs = integer(args.get("timeBudgetMs"), 1, MAX_TIME_BUDGET_MS);
+            int timeMs = args.containsKey("timeBudgetMs") && args.get("timeBudgetMs") != null
+                    ? integer(args.get("timeBudgetMs"), 1, MAX_TIME_BUDGET_MS)
+                    : DEFAULT_TIME_BUDGET_MS;
             var poses = parsePoses(args.get("poses"));
             if ((long) width * height * poses.size() > MAX_TOTAL_PIXELS)
-                throw new IllegalArgumentException("Total pixel budget");
+                throw new IllegalArgumentException("Total pixel budget exceeded ("
+                        + ((long) width * height * poses.size()) + " > " + MAX_TOTAL_PIXELS + ")");
             if (Json.stringify(initial.parameters()).getBytes(StandardCharsets.UTF_8).length > 128 * 1024)
-                throw new IllegalArgumentException("Baseline parameter metadata budget");
+                throw new IllegalArgumentException("Baseline parameter metadata budget exceeded");
             var parameters = initial.model().parameters().all();
             var byId = new LinkedHashMap<String, Parameter>();
             var baseline = new LinkedHashMap<String, Float>();
             for (var parameter : parameters) {
                 String parameterId = text(parameter.id().value(), 4096);
                 if (byId.putIfAbsent(parameterId, parameter) != null)
-                    throw new UnsupportedOperationException("Ambiguous parameter IDs");
+                    throw new UnsupportedOperationException("Ambiguous parameter IDs: " + parameterId);
                 float value = parameter.getValue();
-                if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid baseline");
+                if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid baseline on " + parameterId);
                 baseline.put(parameterId, value);
             }
             var targets = new LinkedHashSet<String>();
             poses.forEach(p -> targets.addAll(p.values().keySet()));
-            if (targets.size() > MAX_AXES) throw new IllegalArgumentException("Target axis budget");
+            if (targets.size() > MAX_AXES)
+                throw new IllegalArgumentException(
+                        "Target axis budget exceeded (" + targets.size() + " > " + MAX_AXES + ")");
             for (String target : targets) {
                 var parameter = byId.get(target);
-                if (parameter == null) throw new NoSuchElementException("Unknown parameter");
+                if (parameter == null) throw new NoSuchElementException("Unknown parameter: " + target);
                 float min = parameter.getMinimumValue(), max = parameter.getMaximumValue();
                 if (!Float.isFinite(min)
                         || !Float.isFinite(max)
@@ -166,31 +154,42 @@ final class McpPoseGridDomain {
                         || baseline.get(target) < min
                         || baseline.get(target) > max)
                     throw new UnsupportedOperationException(
-                            "Baseline cannot be safely restored within native parameter range");
+                            "Baseline cannot be safely restored within native parameter range for " + target);
             }
             for (var pose : poses)
                 for (var value : pose.values().entrySet()) {
                     var parameter = byId.get(value.getKey());
-                    if (parameter == null) throw new NoSuchElementException("Unknown parameter");
+                    if (parameter == null) throw new NoSuchElementException("Unknown parameter: " + value.getKey());
                     if (value.getValue() < parameter.getMinimumValue()
                             || value.getValue() > parameter.getMaximumValue())
-                        throw new IllegalArgumentException("Parameter range exceeded");
+                        throw new IllegalArgumentException(
+                                "Parameter " + value.getKey() + " value " + value.getValue() + " outside ["
+                                        + parameter.getMinimumValue() + ", " + parameter.getMaximumValue() + "]");
                 }
             var history = cubism.history().snapshot();
             requireBinding(history);
             var transactions = cubism.authoringTransactions();
             job = new Job(id, signature, initial.state(), initial.parameters(), poses);
             if (Json.stringify(job.metadata("RUNNING", false, null, null, null)).getBytes(StandardCharsets.UTF_8).length
-                    > 128 * 1024) throw new IllegalArgumentException("Planned metadata budget");
+                    > 128 * 1024) throw new IllegalArgumentException("Planned metadata budget exceeded");
             synchronized (jobs) {
-                if (jobs.size() >= MAX_JOBS
-                        || jobs.values().stream().filter(j -> !j.imagesReleased).count() >= MAX_IMAGE_JOBS)
-                    return envelope(
-                            error(
-                                    id,
-                                    "RESULT_STORE_FULL",
-                                    "Scan retention is full; release completed images before another scan. Metadata identities are retained up to 64 operations per server"),
-                            List.of());
+                while (jobs.size() >= MAX_JOBS) {
+                    final Iterator<Map.Entry<Key, Job>> it = jobs.entrySet().iterator();
+                    boolean evicted = false;
+                    while (it.hasNext()) {
+                        if (it.next().getValue().terminal) {
+                            it.remove();
+                            evicted = true;
+                            break;
+                        }
+                    }
+                    if (!evicted) break;
+                }
+                for (Job existing : jobs.values()) {
+                    if (existing.terminal && !existing.imagesReleased) {
+                        existing.release();
+                    }
+                }
                 jobs.put(key, job);
                 admitted = true;
             }
@@ -198,7 +197,6 @@ final class McpPoseGridDomain {
             long start = clock.getAsLong();
             var result =
                     transactions.execute(AuthoringTransactionOptions.of("MCP pose grid (restore parameters)"), () -> {
-                        // Preflight again before any mutation. Reads cannot silently introduce new parameter targets.
                         McpRenderDomain.requireExpected(
                                 initial.state(), render.context().state());
                         requireHistoryScope(history, cubism.history().snapshot());
@@ -243,8 +241,6 @@ final class McpPoseGridDomain {
                             throw failure;
                         } finally {
                             running.phase = "RESTORING";
-                            // Restore only to the original scope and captured generation-bound handles. Never
-                            // write a newly-active document or same-ID replacement. Cancellation cannot skip this.
                             requireScope(initial, history);
                             RuntimeException failed = null;
                             for (String target : targets) {
@@ -287,7 +283,11 @@ final class McpPoseGridDomain {
                     result.outcome().name(),
                     receipt,
                     result.diagnosticId().orElse(null));
-            return running.result();
+            final Map<String, Object> response = running.result();
+            if (autoRelease) {
+                running.release();
+            }
+            return response;
         } catch (RuntimeException failure) {
             if (admitted) {
                 job.complete("OUTCOME_UNKNOWN", false, null, null, null);
@@ -303,7 +303,11 @@ final class McpPoseGridDomain {
                                     : failure instanceof IllegalArgumentException
                                             ? "INVALID_ARGUMENT"
                                             : "STALE_OR_UNAVAILABLE";
-            return envelope(error(id, code, "Scan preflight rejected; no parameter write was started"), List.of());
+            final String detail =
+                    failure.getMessage() == null || failure.getMessage().isBlank()
+                            ? "Scan preflight rejected; no parameter write was started"
+                            : "Scan preflight rejected: " + failure.getMessage();
+            return envelope(error(id, code, detail), List.of());
         }
     }
 
@@ -421,24 +425,38 @@ final class McpPoseGridDomain {
 
     private static List<Pose> parsePoses(Object raw) {
         if (!(raw instanceof List<?> values) || values.isEmpty() || values.size() > MAX_POSES)
-            throw new IllegalArgumentException("Pose count");
+            throw new IllegalArgumentException("poses must contain 1.." + MAX_POSES + " entries");
         var result = new ArrayList<Pose>();
         var labels = new HashSet<String>();
         for (Object value : values) {
             var pose = fields(value, "label", "values");
             String label = text(pose.get("label"), 64);
-            if (!labels.add(label)) throw new IllegalArgumentException("Duplicate pose label");
-            if (!(pose.get("values") instanceof List<?> parameters)
-                    || parameters.isEmpty()
-                    || parameters.size() > MAX_AXES) throw new IllegalArgumentException("Pose values");
+            if (!labels.add(label)) throw new IllegalArgumentException("Duplicate pose label: " + label);
             var requested = new LinkedHashMap<String, Float>();
-            for (Object parameter : parameters) {
-                var edit = fields(parameter, "parameterId", "value");
-                String id = text(edit.get("parameterId"), 4096);
-                if (!(edit.get("value") instanceof Number number) || !Float.isFinite(number.floatValue()))
-                    throw new IllegalArgumentException("Nonfinite pose value");
-                if (requested.putIfAbsent(id, number.floatValue()) != null)
-                    throw new IllegalArgumentException("Duplicate pose target");
+            final Object rawValues = pose.get("values");
+            if (rawValues instanceof Map<?, ?> map) {
+                if (map.size() > MAX_AXES) {
+                    throw new IllegalArgumentException("Pose values map must contain 0.." + MAX_AXES + " entries");
+                }
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    String id = text(entry.getKey(), 4096);
+                    if (!(entry.getValue() instanceof Number number) || !Float.isFinite(number.floatValue()))
+                        throw new IllegalArgumentException("Nonfinite pose value for " + id);
+                    requested.put(id, number.floatValue());
+                }
+            } else if (rawValues instanceof List<?> parameters) {
+                if (parameters.size() > MAX_AXES)
+                    throw new IllegalArgumentException("Pose values list must contain 0.." + MAX_AXES + " entries");
+                for (Object parameter : parameters) {
+                    var edit = fields(parameter, "parameterId", "value");
+                    String id = text(edit.get("parameterId"), 4096);
+                    if (!(edit.get("value") instanceof Number number) || !Float.isFinite(number.floatValue()))
+                        throw new IllegalArgumentException("Nonfinite pose value for " + id);
+                    if (requested.putIfAbsent(id, number.floatValue()) != null)
+                        throw new IllegalArgumentException("Duplicate pose target: " + id);
+                }
+            } else {
+                throw new IllegalArgumentException("Pose values must be a {parameterId: value} map or list");
             }
             result.add(new Pose(label, Collections.unmodifiableMap(requested)));
         }

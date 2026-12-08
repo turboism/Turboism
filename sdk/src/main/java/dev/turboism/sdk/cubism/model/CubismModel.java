@@ -97,6 +97,17 @@ public interface CubismModel {
     }
 
     /**
+     * Replaces the model's physics settings groups and global forces on the Editor thread.
+     *
+     * @param document complete physics settings document to apply
+     * @throws UnsupportedOperationException when the backend does not support physics settings editing
+     */
+    @CubismEditor(from = "5.0.00")
+    default void replacePhysicsSettings(final PhysicsSettings.DocumentSpec document) {
+        throw new UnsupportedOperationException("Cubism physics-settings editing is unavailable.");
+    }
+
+    /**
      * Returns the model's evaluated auto-Yure state.
      * @throws UnsupportedOperationException when the backend does not expose auto-Yure evaluation
      */

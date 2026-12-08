@@ -35,7 +35,7 @@ final class McpAtlasSchemas {
                     "outlineHash",
                     nullable(text(64)),
                     "outlineVertexCount",
-                    integer(0, 8192)));
+                    integer(0, McpAtlasLayout.MAX_VERTICES)));
             var constraints = object(Map.of(
                     "pageWidth",
                     integer(1, 8192),
@@ -57,7 +57,7 @@ final class McpAtlasSchemas {
                     "constraints",
                     constraints,
                     "items",
-                    array(item, 0, 512),
+                    array(item, 0, McpAtlasLayout.MAX_ITEMS),
                     "currentPlan",
                     layout(false)));
             success = object(Map.of(
@@ -91,7 +91,7 @@ final class McpAtlasSchemas {
                     "pageCount",
                     integer(1, 32),
                     "placementCount",
-                    integer(0, 512),
+                    integer(0, McpAtlasLayout.MAX_ITEMS),
                     "totalPixels",
                     integer(1, McpAtlasLayout.MAX_PIXELS),
                     "writeAdmission",
@@ -155,7 +155,7 @@ final class McpAtlasSchemas {
                                         ? "Apply complete atlas job"
                                         : cancel ? "Request atlas cancellation" : "Read atlas job result",
                 "description",
-                "Bounded complete rectangle atlas workflow. Read retains the opaque native target for five minutes in this MCP session (max16 snapshots), including full native constraints, images/outlines and history CAS; no UI selection, parameters or render changes. Rejects transient native packing invocation targets and polygon plans. Plan uses deterministic height-descending shelves, no rotation/scaling or optimality claim; returns an exact applyRequest without reserving an operation or checking write admission. Apply rechecks full scope/history/native state and complete image coverage, dimensions, margins, padding, page names/sizes and pixel budget. Limits: 512 items, 32 pages, dimensions8192, 8192 outline vertices, 240KiB projection/request, explicit maxTotalPixels<=67108864. Native apply owns standalone atlas Undo, not SDK authoring transaction/rollback; not transactionEligible, no native Undo receipt. One in-flight job and 256 retained identities; poll result. Exact operation replay never rereads/reapplies; conflicting requests reject. Cancel only prevents pre-host admission, never claims host cancellation/rollback after admission. Session close drops access, not admitted host work. Runtime exact-version/permission/target admission remains authoritative. Provider failures/rejections or lost host response conservatively return OUTCOME_UNKNOWN; failed successful-apply readback warns. Semantic layout readback does not prove ArtMesh binding, GPU pixels, Undo, save/reopen or real-host acceptance. No arbitrary paths, targets, code, polygons or append API.",
+                "Bounded complete rectangle atlas workflow. Read retains the opaque native target for five minutes in this MCP session (max 16 snapshots), including full native constraints, images/outlines and history CAS; no UI selection, parameters or render changes. Rejects transient native packing invocation targets and polygon plans. Plan uses deterministic height-descending shelves, no rotation/scaling or optimality claim; returns an exact applyRequest without reserving an operation or checking write admission. Apply rechecks full scope/history/native state and complete image coverage, dimensions, margins, padding, page names/sizes and pixel budget. Limits: 2048 items, 32 pages, dimensions 8192, 65536 outline vertices, 2MiB projection/request, explicit maxTotalPixels<=67108864. Native apply owns standalone atlas Undo, not SDK authoring transaction/rollback; not transactionEligible, no native Undo receipt. One in-flight job and 256 retained identities; poll result. Exact operation replay never rereads/reapplies; conflicting requests reject. Cancel only prevents pre-host admission, never claims host cancellation/rollback after admission. Session close drops access, not admitted host work. Runtime exact-version/permission/target admission remains authoritative. Provider failures/rejections or lost host response conservatively return OUTCOME_UNKNOWN; failed successful-apply readback warns. Semantic layout readback does not prove ArtMesh binding, GPU pixels, Undo, save/reopen or real-host acceptance. No arbitrary paths, targets, code, polygons or append API.",
                 "inputSchema",
                 object(input),
                 "outputSchema",
@@ -204,7 +204,7 @@ final class McpAtlasSchemas {
                                 "rotated",
                                 write ? Map.of("const", false) : Map.of("type", "boolean"))),
                         0,
-                        512)));
+                        McpAtlasLayout.MAX_ITEMS)));
     }
 
     private static Map<String, Object> state() {

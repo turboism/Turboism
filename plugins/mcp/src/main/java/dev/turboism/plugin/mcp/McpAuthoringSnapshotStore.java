@@ -17,9 +17,9 @@ import java.util.function.LongSupplier;
 /** Bounded session-owned immutable authoring snapshots. Tokens are identities, never CAS substitutes. */
 final class McpAuthoringSnapshotStore {
     static final long TTL_NANOS = java.time.Duration.ofMinutes(5).toNanos();
-    static final int MAX_ENTRIES = 16;
+    static final int MAX_ENTRIES = 64;
     static final int MAX_ENTRY_BYTES = 4 * 1024 * 1024;
-    static final int MAX_TOTAL_BYTES = 16 * 1024 * 1024;
+    static final int MAX_TOTAL_BYTES = 64 * 1024 * 1024;
     private final LongSupplier clock;
     private final LinkedHashMap<String, Entry> entries = new LinkedHashMap<>();
     private int bytes;

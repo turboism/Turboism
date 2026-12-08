@@ -2,123 +2,115 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import java.util.*;
 
+/** Schemas for direct batched object appearance and source-property reads and writes. */
 final class McpSourcePropertiesSchemas {
-    static Map<String, Object> definition(String name) {
-        boolean read = name.equals(McpSourcePropertiesDomain.READ),
-                result = name.equals(McpSourcePropertiesDomain.RESULT);
-        Map<String, Object> input;
-        if (read)
-            input = object(Map.of(
-                    "documentId",
-                    text(),
-                    "modelId",
-                    text(),
-                    "kind",
-                    Map.of("enum", List.of("art_mesh", "warp_deformer", "rotation_deformer")),
-                    "objectId",
-                    text(),
-                    "authoringSnapshotId",
-                    shortId()));
-        else if (result) input = object(Map.of("operationId", shortId()));
-        else {
-            var targets = new ArrayList<Map<String, Object>>();
-            for (String kind : List.of("art_mesh", "warp_deformer", "rotation_deformer"))
-                targets.add(object(Map.of(
-                        "kind",
-                        Map.of("const", kind),
-                        "objectId",
-                        text(),
-                        "snapshotId",
-                        shortId(),
+    private static final int MAX_TARGETS = 64;
+    private static final List<String> KINDS = List.of("art_mesh", "warp_deformer", "rotation_deformer");
+    private static final List<String> COLOR_COMPOSITIONS =
+            Arrays.stream(ColorComposition.values()).map(Enum::name).toList();
+
+    private McpSourcePropertiesSchemas() {}
+
+    static Map<String, Object> readDefinition() {
+        final Map<String, Object> targetRef = object(
+                properties(entry("kind", enumSchema(KINDS)), entry("objectId", id())), List.of("kind", "objectId"));
+        final Map<String, Object> input = object(
+                properties(
+                        entry("documentId", id()),
+                        entry("modelId", id()),
+                        entry("kind", enumSchema(KINDS)),
+                        entry("objectId", id()),
+                        entry("targets", nonEmptyBoundedArray(targetRef, MAX_TARGETS))),
+                List.of());
+        final Map<String, Object> output = linked(
+                entry("type", "object"),
+                entry(
                         "properties",
-                        patch(kind))));
-            input = object(Map.of(
-                    "documentId",
-                    text(),
-                    "modelId",
-                    text(),
-                    "operationId",
-                    shortId(),
-                    "targets",
-                    Map.of("type", "array", "minItems", 1, "maxItems", 8, "items", Map.of("oneOf", targets))));
-        }
-        return Map.of(
-                "name",
-                name,
-                "title",
-                read
-                        ? "Read source object properties"
-                        : result ? "Read retained source property result" : "Write explicit source object properties",
-                "description",
-                read
-                        ? "Read own source visibility/lock for ArtMesh/Warp/Rotation plus ArtMesh culling, using a same-session authoring snapshot. Full native stored state/parent/history CAS. No evaluated/effective visibility or current-form opacity/color interpretation. Issued property snapshots use shared authoring TTL and byte/count budgets; no pose/selection changes."
-                        : result
-                                ? "Read current-session process-local operation result without waiting for UI. Missing means unknown, not unchanged; results capped at 256 without eviction until server stops."
-                                : "Closed source-level properties only: visible/locked for ArtMesh/Warp/Rotation and culling for ArtMesh. Use issued property snapshotId per target, explicit nonempty Boolean patches and unique operationId. Full native stored state, parents, history and all supported own properties checked before/inside one SDK transaction and after write. Max 8 objects, 128KiB request, 256 retained operations without eviction; session/process-local results. No automatic unlocking or ancestor edits; explicit locked:false changes only that object's source flag. No Part, current/ordinary form opacity/colors/composition or arbitrary setters. No default-form writes, pose movement or selection. Own transaction cannot nest in transaction.execute. Exact native support/Undo remains authoritative. After timeout query properties.result; do not blindly replay.",
-                "inputSchema",
-                input,
-                "outputSchema",
-                read ? readOutput() : McpWriteResults.schema(),
-                "annotations",
-                Map.of(
-                        "readOnlyHint",
-                        read || result,
-                        "destructiveHint",
-                        false,
-                        "idempotentHint",
-                        true,
-                        "openWorldHint",
-                        false));
+                        properties(
+                                entry("ok", booleanSchema()),
+                                entry("error", stringSchema()),
+                                entry("message", stringSchema()),
+                                entry("state", Map.of("type", "object", "additionalProperties", true)),
+                                entry("properties", Map.of("type", "object", "additionalProperties", true)),
+                                entry("objects", Map.of("type", "array")))),
+                entry("required", List.of("ok")),
+                entry("additionalProperties", true));
+        return linked(
+                entry("name", McpSourcePropertiesDomain.READ),
+                entry("title", "Read object properties"),
+                entry(
+                        "description",
+                        "Reads visibility, lock, culling, opacity, drawOrder, invertedMask, blendMode, multiplyColor, and screenColor for one or up to 64 ArtMeshes or Deformers."),
+                entry("inputSchema", input),
+                entry("outputSchema", output),
+                entry(
+                        "annotations",
+                        Map.of(
+                                "readOnlyHint", true,
+                                "destructiveHint", false,
+                                "idempotentHint", true,
+                                "openWorldHint", false)));
     }
 
-    private static Map<String, Object> readOutput() {
-        var branches = new ArrayList<Map<String, Object>>();
-        var state = new LinkedHashMap<String, Object>();
-        for (String k : List.of("documentId", "modelId", "historyDocumentBinding", "historyManagerBinding"))
-            state.put(k, Map.of("type", "string"));
-        for (String k : List.of("historyGeneration", "historyRevision"))
-            state.put(k, Map.of("type", "integer", "minimum", 0));
-        for (String kind : List.of("art_mesh", "warp_deformer", "rotation_deformer")) {
-            var properties = new LinkedHashMap<String, Object>();
-            for (String field : fields(kind)) properties.put(field, Map.of("type", "boolean"));
-            var output = new LinkedHashMap<String, Object>();
-            output.put("ok", Map.of("const", true));
-            output.put("kind", Map.of("const", kind));
-            output.put("objectId", text());
-            output.put("sourceGuid", text());
-            output.put("snapshotId", shortId());
-            output.put("state", object(state));
-            output.put("scope", Map.of("const", "source_object"));
-            output.put("properties", object(properties));
-            branches.add(object(output));
-        }
-        branches.add(object(Map.of("ok", Map.of("const", false), "error", text())));
-        return Map.of("oneOf", branches);
-    }
-
-    private static Map<String, Object> patch(String kind) {
-        var names = fields(kind);
-        var alternatives = new ArrayList<Map<String, Object>>();
-        for (int mask = 1; mask < (1 << names.size()); mask++) {
-            var selected = new LinkedHashMap<String, Object>();
-            for (int i = 0; i < names.size(); i++)
-                if ((mask & (1 << i)) != 0) selected.put(names.get(i), Map.of("type", "boolean"));
-            alternatives.add(object(selected));
-        }
-        return Map.of("oneOf", alternatives);
-    }
-
-    private static List<String> fields(String kind) {
-        return kind.equals("art_mesh") ? List.of("visible", "locked", "culling") : List.of("visible", "locked");
-    }
-
-    private static Map<String, Object> text() {
-        return Map.of("type", "string", "minLength", 1, "maxLength", 4096);
-    }
-
-    private static Map<String, Object> shortId() {
-        return Map.of("type", "string", "minLength", 1, "maxLength", 128);
+    static Map<String, Object> writeDefinition() {
+        final Map<String, Object> colorSchema = object(
+                properties(
+                        entry("red", numberSchema()),
+                        entry("green", numberSchema()),
+                        entry("blue", numberSchema()),
+                        entry("alpha", numberSchema())),
+                List.of("red", "green", "blue", "alpha"));
+        final Map<String, Object> propsPatch = object(
+                properties(
+                        entry("visible", booleanSchema()),
+                        entry("locked", booleanSchema()),
+                        entry("culling", booleanSchema()),
+                        entry("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1)),
+                        entry("drawOrder", Map.of("type", "integer", "minimum", 0, "maximum", 1000)),
+                        entry("invertedMask", booleanSchema()),
+                        entry("colorComposition", enumSchema(COLOR_COMPOSITIONS)),
+                        entry("multiplyColor", colorSchema),
+                        entry("screenColor", colorSchema)),
+                List.of());
+        final Map<String, Object> target = object(
+                properties(entry("kind", enumSchema(KINDS)), entry("objectId", id()), entry("properties", propsPatch)),
+                List.of("kind", "objectId", "properties"));
+        final Map<String, Object> input = object(
+                properties(
+                        entry("documentId", id()),
+                        entry("modelId", id()),
+                        entry("targets", nonEmptyBoundedArray(target, MAX_TARGETS))),
+                List.of("targets"));
+        final Map<String, Object> output = linked(
+                entry("type", "object"),
+                entry(
+                        "properties",
+                        properties(
+                                entry("ok", booleanSchema()),
+                                entry("error", stringSchema()),
+                                entry("message", stringSchema()),
+                                entry("appliedCount", nonNegativeInteger()),
+                                entry("transactionOutcome", stringSchema()),
+                                entry("state", Map.of("type", "object", "additionalProperties", true)))),
+                entry("required", List.of("ok")),
+                entry("additionalProperties", true));
+        return linked(
+                entry("name", McpSourcePropertiesDomain.WRITE),
+                entry("title", "Batch write object properties"),
+                entry(
+                        "description",
+                        "Updates visibility, lock, culling, opacity, drawOrder, invertedMask, colorComposition, multiplyColor, or screenColor on up to 64 ArtMeshes or Deformers in one Undo transaction without requiring pre-issued snapshots."),
+                entry("inputSchema", input),
+                entry("outputSchema", output),
+                entry(
+                        "annotations",
+                        Map.of(
+                                "readOnlyHint", false,
+                                "destructiveHint", false,
+                                "idempotentHint", true,
+                                "openWorldHint", false)));
     }
 }

@@ -10,269 +10,443 @@ import dev.turboism.sdk.cubism.transaction.*;
 import java.util.*;
 import java.util.function.Supplier;
 
-/** Native morph targets and weight constraints share one owned Undo transaction per write. */
+/** Batched BlendShape observation and authoring (geometry, transforms, opacity, weight limits) in one Undo transaction. */
 final class McpBlendShapeDomain {
-    private static final int IMPLICIT_BASE_COUNT = 1;
+    static final String READ = "turboism.authoring.blend_shapes.read";
+    static final String APPLY = "turboism.authoring.blend_shapes.apply";
+    static final int MAX_PARAMETERS = 512;
 
-    private static final String DOCUMENT_ID = "documentId";
-    private static final String MODEL_ID = "modelId";
-    private static final String KIND = "kind";
-    private static final String OBJECT_ID = "objectId";
-    private static final String EXPECTED_HASH = "expectedHash";
-    private static final String OPERATION_ID = "operationId";
-    private static final String KEYS = "keys";
-    private static final String KEY = "key";
-    private static final String GEOMETRY = "geometry";
-    private static final String OK = "ok";
-    private static final String ERROR = "error";
-    private static final String OPERATION_ID_CONFLICT = "OPERATION_ID_CONFLICT";
-    private static final String STATE_HASH = "stateHash";
-    private static final String OUTCOME = "outcome";
-    private static final String OUTCOME_UNKNOWN = "OUTCOME_UNKNOWN";
-    private static final String TRANSACTION_OUTCOME = "transactionOutcome";
-    private static final String APPLIED = "APPLIED";
-    private static final String RECEIPT = "receipt";
-    private static final String DIAGNOSTIC_ID = "diagnosticId";
-    private static final String PARAMETERS = "parameters";
-    private static final String STATE = "state";
-    private static final String PARAMETER_GUID = "parameterGuid";
-    private static final String MINIMUM = "minimum";
-    private static final String MAXIMUM = "maximum";
-    private static final String DEFAULT_VALUE = "defaultValue";
-    private static final String REPEAT = "repeat";
-    private static final String VALUE = "value";
-    private static final String SOURCE_GUID = "sourceGuid";
-    private static final String BASE = "base";
-    private static final String FORM = "form";
-    private static final String BINDING = "binding";
-    private static final String TARGET_TYPE = "targetType";
+    private static final int MAX_READ_TARGETS = 32;
+    private static final int MAX_APPLY_OPERATIONS = 128;
+    private static final int ID_LIMIT = 4096;
+    private static final float ZERO = 0.0F;
+    private static final float KEY_EPSILON = 1e-4F;
+    private static final float MAX_OPACITY = 1.0F;
     private static final String ART_MESH = "art_mesh";
     private static final String WARP_DEFORMER = "warp_deformer";
     private static final String ROTATION_DEFORMER = "rotation_deformer";
-    private static final String NOT_FOUND = "NOT_FOUND";
-    private static final String UNAVAILABLE = "UNAVAILABLE";
-    private static final String PERMISSION_DENIED = "PERMISSION_DENIED";
-    private static final String PREFLIGHT_FAILED = "PREFLIGHT_FAILED";
+    private static final String LABEL = "MCP author blend shapes";
+    private static final String MODE_DELTA = "DELTA";
+    private static final String MODE_TARGET = "TARGET";
 
-    static final String READ = "turboism.authoring.blend_shapes.read",
-            BIND = "turboism.authoring.blend_shapes.bind",
-            WRITE = "turboism.authoring.blend_shapes.write";
-    static final int MAX_PARAMETERS = 512;
-    private static final int MAX_OPERATIONS = 128, ID_LIMIT = 4096;
-    private static final float ZERO = 0f;
-    private static final String LABEL = "MCP author blend shapes", STALE = "STALE_STATE", INVALID = "INVALID_ARGUMENT";
-    private static final String PARAMETER = "parameterId",
-            LIMITS = "weightLimits",
-            MODE = "valueMode",
-            DELTA = "DELTA",
-            TARGET = "TARGET";
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
-    private final Map<OperationKey, Operation> operations = new java.util.concurrent.ConcurrentHashMap<>();
 
     McpBlendShapeDomain(
-            CubismFacade cubism, McpExecutionBridge execution, Supplier<McpStoredAuthoringDomain.Context> context) {
-        this.cubism = Objects.requireNonNull(cubism);
-        this.execution = Objects.requireNonNull(execution);
-        this.context = Objects.requireNonNull(context);
+            final CubismFacade cubism,
+            final McpExecutionBridge execution,
+            final Supplier<McpStoredAuthoringDomain.Context> context) {
+        this.cubism = Objects.requireNonNull(cubism, "cubism");
+        this.execution = Objects.requireNonNull(execution, "execution");
+        this.context = Objects.requireNonNull(context, "context");
     }
 
     McpToolCatalog tools() {
-        var registered = new ArrayList<McpRegisteredTool>();
-        for (String name : List.of(READ, BIND, WRITE)) {
-            registered.add(McpRegisteredTool.typed(
-                    McpBlendShapeSchemas.definition(name),
-                    name.equals(READ) ? McpOperationEffect.READ : McpOperationEffect.TRANSACTION_CONTROL,
-                    McpExecutionAffinity.UI_THREAD,
-                    false,
-                    execution,
-                    args -> call(name, args)));
-        }
-        return McpToolCatalog.of(registered);
+        final List<String> versions =
+                ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        return McpToolCatalog.of(List.of(
+                McpRegisteredTool.typed(
+                        McpBlendShapeSchemas.readDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "blend_shape_read",
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Reads bound BlendShape targets, opacities, and base geometry."))),
+                        execution,
+                        this::read),
+                McpRegisteredTool.typed(
+                        McpBlendShapeSchemas.applyDefinition(),
+                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "blend_shape_operations",
+                                                McpOperationEffect.TRANSACTION_CONTROL,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Batch binds and writes BlendShape geometry, transforms, opacity, and weight limits in one Undo transaction."))),
+                        execution,
+                        this::apply)));
     }
 
-    private Map<String, Object> call(String name, Map<String, Object> args) {
-        OperationKey key = null;
-        boolean reserved = false;
+    private Map<String, Object> read(final Map<String, Object> args) {
         try {
-            boolean read = name.equals(READ), bind = name.equals(BIND);
-            var expectedFields = new HashSet<>(Set.of(DOCUMENT_ID, MODEL_ID, KIND, OBJECT_ID));
-            if (!read) {
-                expectedFields.addAll(Set.of(PARAMETER, EXPECTED_HASH, OPERATION_ID));
-                expectedFields.addAll(bind ? Set.of(KEYS) : Set.of(KEY, MODE, GEOMETRY));
+            final var current = scope(args);
+            final boolean includeUnbound = Boolean.TRUE.equals(args.get("includeUnbound"));
+            final boolean includeGeometry = !Boolean.FALSE.equals(args.get("includeGeometry"));
+            final List<ParameterBindingTarget> targets = resolveReadTargets(args);
+            final List<Parameter> blendParams = current.model().parameters().all().stream()
+                    .filter(p -> p.type() == ParameterType.BLEND_SHAPE)
+                    .toList();
+            final List<Map<String, Object>> objects = new ArrayList<>(targets.size());
+            for (ParameterBindingTarget target : targets) {
+                objects.add(observeObject(current.model(), target, blendParams, includeUnbound, includeGeometry));
             }
-            var allowed = new HashSet<>(expectedFields);
-            if (!read) allowed.add(LIMITS);
-            if (!args.keySet().containsAll(expectedFields) || !allowed.containsAll(args.keySet()))
-                throw new IllegalArgumentException(INVALID);
-            String fingerprint = digest(args);
-            if (!read) {
-                key = new OperationKey(
-                        McpRequestRegistry.currentSessionId(), McpDomainSupport.text(args.get(OPERATION_ID), ID_LIMIT));
-                var previous = operations.get(key);
-                if (previous != null)
-                    return envelope(
-                            previous.hash().equals(fingerprint)
-                                    ? previous.result()
-                                    : Map.of(OK, false, ERROR, OPERATION_ID_CONFLICT));
+            final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
+            result.put("ok", true);
+            result.put("state", current.binding());
+            if (objects.size() == 1 && !args.containsKey("targets")) {
+                final Map<String, Object> single = objects.get(0);
+                result.put("base", single.get("base"));
+                result.put("parameters", single.get("parameters"));
             }
-            var current = scope(args);
-            ParameterBindingTarget target = target(args);
-            Map<String, Object> before = observe(current, target);
-            if (read) return envelope(before);
-            if (!before.get(STATE_HASH).equals(args.get(EXPECTED_HASH))) throw new Stale();
-            var parameter = current.model()
-                    .parameters()
-                    .find(new ParameterId(McpDomainSupport.text(args.get(PARAMETER), ID_LIMIT)));
-            if (parameter.type() != ParameterType.BLEND_SHAPE
-                    || !Boolean.FALSE.equals(parameter.repeat().orElse(null))
-                    || parameter.getDefaultValue() != ZERO
-                    || Boolean.TRUE.equals(parameter.combined().orElse(null))
-                    || parameter.combinedWith().isPresent()) throw new UnsupportedOperationException();
-            var blend = current.model().parameterBindings(parameter.id()).blendShapes(target);
-            var snapshot = blend.snapshot();
-            var keys = bind ? McpBlendShapeValues.keys(args.get(KEYS)) : List.<Float>of();
-            float keyValue = bind ? ZERO : McpBlendShapeValues.number(args.get(KEY));
-            Geometry geometry = null;
-            if (bind) {
-                if (Collections.frequency(keys, ZERO) != IMPLICIT_BASE_COUNT
-                        || new HashSet<>(keys).size() != keys.size()
-                        || keys.stream()
-                                .anyMatch(k -> k < parameter.getMinimumValue() || k > parameter.getMaximumValue())
-                        || snapshot.keys().stream()
-                                .anyMatch(k -> k.parameterGuid().equals(parameter.guid())))
-                    throw new IllegalArgumentException(INVALID);
-            } else {
-                if (keyValue == ZERO || !Set.of(TARGET, DELTA).contains(args.get(MODE)))
-                    throw new IllegalArgumentException(INVALID);
-                if (snapshot.keys().stream()
-                        .noneMatch(k -> k.parameterGuid().equals(parameter.guid()) && k.value() == keyValue))
-                    throw new NoSuchElementException();
-                geometry = McpBlendShapeValues.geometry(
-                        args.get(GEOMETRY), snapshot.base().geometry(), DELTA.equals(args.get(MODE)));
-            }
-            var limits = args.containsKey(LIMITS) ? McpBlendShapeValues.limits(args.get(LIMITS)) : null;
-            if (operations.size() >= MAX_OPERATIONS) throw new UnsupportedOperationException();
-            var pending = Map.<String, Object>of(OK, false, OPERATION_ID, key.id(), OUTCOME, OUTCOME_UNKNOWN);
-            operations.put(key, new Operation(fingerprint, pending));
-            reserved = true;
-            Geometry desired = geometry;
-            var tx = cubism.authoringTransactions().execute(AuthoringTransactionOptions.of(LABEL), () -> {
-                var live = scope(args);
-                if (!before.get(STATE_HASH).equals(observe(live, target).get(STATE_HASH))) throw new Stale();
-                if (bind) blend.bind(keys);
-                else blend.write(keyValue, desired);
-                if (limits != null) blend.setWeightLimits(limits);
-                return observe(scope(args), target);
-            });
-            var result = new LinkedHashMap<String, Object>();
-            result.put(OK, tx.successful());
-            result.put(OPERATION_ID, key.id());
-            result.put(TRANSACTION_OUTCOME, tx.outcome().name());
-            result.put(
-                    OUTCOME,
-                    tx.outcome() == AuthoringTransactionOutcome.COMMITTED
-                            ? APPLIED
-                            : tx.outcome().name());
-            result.put(RECEIPT, tx.receipt().map(McpWriteResults::receipt).orElse(null));
-            result.put(DIAGNOSTIC_ID, tx.diagnosticId().orElse(null));
-            if (tx.successful()) {
-                var after = observe(scope(args), target);
-                result.put(STATE_HASH, after.get(STATE_HASH));
-                result.put(PARAMETERS, after.get(PARAMETERS));
-                result.put(STATE, after.get(STATE));
-            }
-            operations.put(key, new Operation(fingerprint, Collections.unmodifiableMap(result)));
+            result.put("objects", List.copyOf(objects));
             return envelope(result);
         } catch (RuntimeException failure) {
-            var result = Map.<String, Object>of(OK, false, ERROR, reserved ? OUTCOME_UNKNOWN : code(failure));
-            if (reserved) operations.put(key, new Operation(operations.get(key).hash(), result));
-            return envelope(result);
+            return failureEnvelope(failure);
         }
     }
 
-    private Map<String, Object> observe(McpStoredAuthoringDomain.Context current, ParameterBindingTarget target) {
-        var parameters = current.model().parameters().all();
-        if (parameters.size() > MAX_PARAMETERS) throw new UnsupportedOperationException();
-        var rows = new ArrayList<Map<String, Object>>();
-        var ids = new HashSet<String>();
-        var guids = new HashSet<String>();
-        for (Parameter p : parameters) {
-            if (!ids.add(p.id().value()) || !guids.add(p.guid())) throw new UnsupportedOperationException();
-            if (p.type() != ParameterType.BLEND_SHAPE) continue;
-            Snapshot snapshot = current.model()
-                    .parameterBindings(p.id())
-                    .blendShapes(target)
-                    .snapshot();
-            var row = new LinkedHashMap<String, Object>();
-            row.put(PARAMETER, p.id().value());
-            row.put(PARAMETER_GUID, p.guid());
-            row.put(MINIMUM, p.getMinimumValue());
-            row.put(MAXIMUM, p.getMaximumValue());
-            row.put(DEFAULT_VALUE, p.getDefaultValue());
-            row.put(REPEAT, p.repeat().orElse(null));
-            row.put(VALUE, p.getValue());
-            row.put(SOURCE_GUID, snapshot.sourceGuid());
-            row.put(BASE, McpBlendShapeValues.form(snapshot.base()));
-            row.put(
-                    KEYS,
-                    snapshot.keys().stream()
-                            .filter(k -> k.parameterGuid().equals(p.guid()))
-                            .map(k -> Map.of(KEY, k.value(), FORM, McpBlendShapeValues.form(k.form())))
-                            .toList());
-            row.put(LIMITS, McpBlendShapeValues.limits(snapshot.weightLimits()));
+    private Map<String, Object> apply(final Map<String, Object> args) {
+        try {
+            final var current = scope(args);
+            if (!(args.get("operations") instanceof List<?> rawOps)
+                    || rawOps.isEmpty()
+                    || rawOps.size() > MAX_APPLY_OPERATIONS) {
+                throw new IllegalArgumentException("operations must contain 1.." + MAX_APPLY_OPERATIONS + " items");
+            }
+            final List<Map<String, Object>> ops = new ArrayList<>(rawOps.size());
+            for (Object item : rawOps) {
+                if (!(item instanceof Map<?, ?> raw)) {
+                    throw new IllegalArgumentException("Each operation must be an object");
+                }
+                @SuppressWarnings("unchecked")
+                final Map<String, Object> op = (Map<String, Object>) raw;
+                ops.add(op);
+            }
+            final Map<String, List<Float>> plannedKeysByPair = collectPlannedKeys(ops);
+            final int[] appliedCount = new int[1];
+            final int[] currentIndex = new int[] {-1};
+            final RuntimeException[] innerFailure = new RuntimeException[1];
+            final var tx = cubism.authoringTransactions().execute(AuthoringTransactionOptions.of(LABEL), () -> {
+                try {
+                    final CubismModel model = scope(args).model();
+                    for (int idx = 0; idx < ops.size(); idx++) {
+                        currentIndex[0] = idx;
+                        applyOne(model, ops.get(idx), plannedKeysByPair);
+                        appliedCount[0]++;
+                    }
+                    return Boolean.TRUE;
+                } catch (RuntimeException ex) {
+                    innerFailure[0] = ex;
+                    throw ex;
+                }
+            });
+            final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
+            result.put("ok", tx.successful());
+            result.put("appliedCount", appliedCount[0]);
+            result.put("transactionOutcome", tx.outcome().name());
+            result.put("state", context.get().binding());
+            if (!tx.successful()) {
+                result.put("error", tx.outcome().name());
+                final String detail = innerFailure[0] != null
+                        ? "op[" + currentIndex[0] + "] "
+                                + innerFailure[0].getClass().getSimpleName() + ": " + innerFailure[0].getMessage()
+                        : tx.outcome().name();
+                result.put(
+                        "message",
+                        "BlendShape transaction did not commit (" + tx.outcome().name() + "): " + detail);
+            }
+            return envelope(result);
+        } catch (RuntimeException failure) {
+            return failureEnvelope(failure);
+        }
+    }
+
+    private static Map<String, List<Float>> collectPlannedKeys(final List<Map<String, Object>> ops) {
+        final Map<String, List<Float>> map = new LinkedHashMap<>();
+        for (Map<String, Object> op : ops) {
+            final ParameterBindingTarget target = targetOf(op);
+            final String paramId = McpDomainSupport.text(op.get("parameterId"), ID_LIMIT);
+            final String pairKey = pairKey(target, paramId);
+            final List<Float> keys = map.computeIfAbsent(pairKey, ignored -> new ArrayList<>());
+            if (op.containsKey("keys")) {
+                for (float k : McpBlendShapeValues.keys(op.get("keys"))) {
+                    if (Math.abs(k - ZERO) > KEY_EPSILON
+                            && keys.stream().noneMatch(e -> Math.abs(e - k) <= KEY_EPSILON)) {
+                        keys.add(k);
+                    }
+                }
+            }
+            if (op.containsKey("key")) {
+                final float k = McpBlendShapeValues.number(op.get("key"));
+                if (Math.abs(k - ZERO) > KEY_EPSILON && keys.stream().noneMatch(e -> Math.abs(e - k) <= KEY_EPSILON)) {
+                    keys.add(k);
+                }
+            }
+        }
+        return map;
+    }
+
+    private static String pairKey(final ParameterBindingTarget target, final String paramId) {
+        return target.type().name() + ":" + target.id() + ":" + paramId;
+    }
+
+    private static void applyOne(
+            final CubismModel model, final Map<String, Object> op, final Map<String, List<Float>> plannedKeysByPair) {
+        final ParameterBindingTarget target = targetOf(op);
+        final ParameterId paramId = new ParameterId(McpDomainSupport.text(op.get("parameterId"), ID_LIMIT));
+        final Parameter parameter = model.parameters().find(paramId);
+        if (parameter.type() != ParameterType.BLEND_SHAPE) {
+            throw new IllegalArgumentException("Parameter is not a BLEND_SHAPE parameter: " + paramId.value());
+        }
+        final BlendShapeOperations blend = model.parameterBindings(paramId).blendShapes(target);
+        Snapshot snapshot = blend.snapshot();
+        final String paramGuid = parameter.guid();
+
+        final boolean hasExplicitKeys = op.containsKey("keys");
+        final boolean hasKey = op.containsKey("key");
+        final float targetKey = hasKey ? McpBlendShapeValues.number(op.get("key")) : ZERO;
+        final List<Float> existingKeys = snapshot.keys().stream()
+                .filter(k -> k.parameterGuid().equals(paramGuid))
+                .map(Key::value)
+                .toList();
+
+        if (hasExplicitKeys) {
+            final List<Float> requestedKeys = McpBlendShapeValues.keys(op.get("keys"));
+            final List<Float> missing = requestedKeys.stream()
+                    .filter(k -> Math.abs(k - ZERO) > KEY_EPSILON)
+                    .filter(k -> existingKeys.stream().noneMatch(e -> Math.abs(e - k) <= KEY_EPSILON))
+                    .toList();
+            if (!missing.isEmpty()) {
+                final List<Float> toBind = new ArrayList<>(missing.size() + 1);
+                toBind.add(ZERO);
+                toBind.addAll(missing);
+                blend.bind(toBind);
+                snapshot = blend.snapshot();
+            }
+        } else if (hasKey && Math.abs(targetKey - ZERO) > KEY_EPSILON) {
+            final boolean alreadyHasKey = existingKeys.stream().anyMatch(v -> Math.abs(v - targetKey) <= KEY_EPSILON);
+            if (!alreadyHasKey) {
+                final List<Float> batchKeys =
+                        plannedKeysByPair.getOrDefault(pairKey(target, paramId.value()), List.of(targetKey));
+                final List<Float> missing = batchKeys.stream()
+                        .filter(k -> existingKeys.stream().noneMatch(e -> Math.abs(e - k) <= KEY_EPSILON))
+                        .toList();
+                final List<Float> toBind = new ArrayList<>(missing.size() + 1);
+                toBind.add(ZERO);
+                toBind.addAll(missing.isEmpty() ? List.of(targetKey) : missing);
+                blend.bind(toBind);
+                snapshot = blend.snapshot();
+            }
+        }
+
+        if (hasKey && Math.abs(targetKey - ZERO) > KEY_EPSILON) {
+            final Optional<Geometry> nextGeometry = resolveGeometry(op, snapshot, paramGuid, targetKey);
+            if (nextGeometry.isPresent()) {
+                blend.write(targetKey, nextGeometry.get());
+            }
+            if (op.containsKey("opacity")) {
+                final float opacity = McpBlendShapeValues.number(op.get("opacity"));
+                if (opacity < ZERO || opacity > MAX_OPACITY) {
+                    throw new IllegalArgumentException("opacity must be within [0, 1]");
+                }
+                blend.writeOpacity(targetKey, opacity);
+            }
+        }
+        if (op.containsKey("weightLimits")) {
+            blend.setWeightLimits(McpBlendShapeValues.limits(op.get("weightLimits")));
+        }
+    }
+
+    private static Optional<Geometry> resolveGeometry(
+            final Map<String, Object> op, final Snapshot snapshot, final String paramGuid, final float targetKey) {
+        final Geometry baseGeom = snapshot.base().geometry();
+        if (op.containsKey("geometry")) {
+            final String mode =
+                    op.containsKey("valueMode") ? McpDomainSupport.text(op.get("valueMode"), 16) : MODE_DELTA;
+            if (!MODE_DELTA.equals(mode) && !MODE_TARGET.equals(mode)) {
+                throw new IllegalArgumentException("valueMode must be DELTA or TARGET");
+            }
+            return Optional.of(McpBlendShapeValues.geometry(op.get("geometry"), baseGeom, MODE_DELTA.equals(mode)));
+        }
+        final boolean hasTransform = op.get("transform") instanceof Map<?, ?>;
+        final boolean hasPartial = op.containsKey("pointOverrides") || op.containsKey("pointDeltas");
+        if (!hasTransform && !hasPartial) {
+            return Optional.empty();
+        }
+        if (baseGeom.rotation() != null) {
+            throw new IllegalArgumentException("transform/pointDeltas require art_mesh or warp_deformer target");
+        }
+        List<Point2> working = baseGeom.positions();
+        if (hasTransform) {
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> transform = (Map<String, Object>) op.get("transform");
+            working = McpGeometryTransforms.apply(working, transform);
+        }
+        if (hasPartial) {
+            working = McpKeyformWritePlan.applyPartialPoints(working, op.get("pointOverrides"), op.get("pointDeltas"));
+        }
+        return Optional.of(new Geometry(working, null));
+    }
+
+    private static Map<String, Object> observeObject(
+            final CubismModel model,
+            final ParameterBindingTarget target,
+            final List<Parameter> blendParams,
+            final boolean includeUnbound,
+            final boolean includeGeometry) {
+        if (blendParams.isEmpty()) {
+            return Map.of("kind", kindName(target.type()), "objectId", target.id(), "parameters", List.of());
+        }
+        // Snapshot the first BlendShape parameter once to obtain base geometry, all bound keys, and opacities.
+        final BlendShapeOperations firstOps =
+                model.parameterBindings(blendParams.get(0).id()).blendShapes(target);
+        final Snapshot shared = firstOps.snapshot();
+        final Map<String, Float> opacities = safeOpacities(firstOps);
+        final Map<String, List<Key>> keysByParamGuid = new LinkedHashMap<>();
+        for (Key key : shared.keys()) {
+            keysByParamGuid
+                    .computeIfAbsent(key.parameterGuid(), ignored -> new ArrayList<>())
+                    .add(key);
+        }
+
+        final LinkedHashMap<String, Object> baseMap = new LinkedHashMap<>();
+        baseMap.put("formGuid", shared.base().formGuid());
+        baseMap.put("opacity", opacities.getOrDefault(shared.base().formGuid(), MAX_OPACITY));
+        if (includeGeometry) {
+            baseMap.put("geometry", McpBlendShapeValues.form(shared.base()).get("geometry"));
+        }
+
+        final List<Map<String, Object>> rows = new ArrayList<>();
+        for (Parameter param : blendParams) {
+            final List<Key> boundKeys = keysByParamGuid.getOrDefault(param.guid(), List.of());
+            if (!includeUnbound && boundKeys.isEmpty()) {
+                continue;
+            }
+            final List<WeightLimit> limits = boundKeys.isEmpty()
+                    ? List.of()
+                    : model.parameterBindings(param.id())
+                            .blendShapes(target)
+                            .snapshot()
+                            .weightLimits();
+            final List<Map<String, Object>> keyRows = new ArrayList<>(boundKeys.size());
+            for (Key k : boundKeys) {
+                final LinkedHashMap<String, Object> entry = new LinkedHashMap<>();
+                entry.put("key", k.value());
+                entry.put("formGuid", k.form().formGuid());
+                entry.put("opacity", opacities.getOrDefault(k.form().formGuid(), MAX_OPACITY));
+                if (includeGeometry) {
+                    entry.put("geometry", McpBlendShapeValues.form(k.form()).get("geometry"));
+                }
+                keyRows.add(entry);
+            }
+            final LinkedHashMap<String, Object> row = new LinkedHashMap<>();
+            row.put("parameterId", param.id().value());
+            row.put("parameterGuid", param.guid());
+            row.put("minimum", param.getMinimumValue());
+            row.put("maximum", param.getMaximumValue());
+            row.put("defaultValue", param.getDefaultValue());
+            row.put("value", param.getValue());
+            row.put("keys", List.copyOf(keyRows));
+            row.put("weightLimits", McpBlendShapeValues.limits(limits));
             rows.add(row);
         }
-        if (!current.binding().equals(context.get().binding())) throw new Stale();
-        Map<String, Object> state = Map.of(
-                BINDING,
-                current.binding(),
-                OBJECT_ID,
-                target.id(),
-                TARGET_TYPE,
-                target.type().name(),
-                PARAMETERS,
-                rows);
-        return Map.of(OK, true, STATE, current.binding(), PARAMETERS, rows, STATE_HASH, digest(state));
+        final LinkedHashMap<String, Object> objectRow = new LinkedHashMap<>();
+        objectRow.put("kind", kindName(target.type()));
+        objectRow.put("objectId", target.id());
+        objectRow.put("sourceGuid", shared.sourceGuid());
+        objectRow.put("base", baseMap);
+        objectRow.put("parameters", List.copyOf(rows));
+        return objectRow;
     }
 
-    private McpStoredAuthoringDomain.Context scope(Map<String, Object> args) {
-        var current = context.get();
-        if (!McpDomainSupport.text(args.get(DOCUMENT_ID), ID_LIMIT)
-                        .equals(current.binding().get(DOCUMENT_ID))
-                || !McpDomainSupport.text(args.get(MODEL_ID), ID_LIMIT)
-                        .equals(current.binding().get(MODEL_ID))) throw new Stale();
+    private static Map<String, Float> safeOpacities(final BlendShapeOperations ops) {
+        try {
+            return ops.formOpacities();
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
+    }
+
+    private static List<ParameterBindingTarget> resolveReadTargets(final Map<String, Object> args) {
+        if (args.get("targets") instanceof List<?> rawList) {
+            if (rawList.isEmpty() || rawList.size() > MAX_READ_TARGETS) {
+                throw new IllegalArgumentException("targets must contain 1.." + MAX_READ_TARGETS + " entries");
+            }
+            final List<ParameterBindingTarget> result = new ArrayList<>(rawList.size());
+            for (Object item : rawList) {
+                if (!(item instanceof Map<?, ?> map)) throw new IllegalArgumentException("target must be an object");
+                result.add(targetOf(map));
+            }
+            return result;
+        }
+        if (args.containsKey("kind") && args.containsKey("objectId")) {
+            return List.of(targetOf(args));
+        }
+        throw new IllegalArgumentException("Specify either (kind + objectId) or targets");
+    }
+
+    private McpStoredAuthoringDomain.Context scope(final Map<String, Object> args) {
+        final var current = context.get();
+        if (args.containsKey("documentId")
+                && !McpDomainSupport.text(args.get("documentId"), ID_LIMIT)
+                        .equals(current.binding().get("documentId"))) {
+            throw new Stale();
+        }
+        if (args.containsKey("modelId")
+                && !McpDomainSupport.text(args.get("modelId"), ID_LIMIT)
+                        .equals(current.binding().get("modelId"))) {
+            throw new Stale();
+        }
         return current;
     }
 
-    private static ParameterBindingTarget target(Map<String, Object> args) {
-        String id = McpDomainSupport.text(args.get(OBJECT_ID), ID_LIMIT);
-        return switch (McpDomainSupport.text(args.get(KIND), ID_LIMIT)) {
+    private static ParameterBindingTarget targetOf(final Map<?, ?> map) {
+        final String id = McpDomainSupport.text(map.get("objectId"), ID_LIMIT);
+        return switch (McpDomainSupport.text(map.get("kind"), ID_LIMIT)) {
             case ART_MESH -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
             case WARP_DEFORMER -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case ROTATION_DEFORMER -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
-            default -> throw new IllegalArgumentException(INVALID);
+            default -> throw new IllegalArgumentException("Unsupported kind: " + map.get("kind"));
         };
     }
 
-    void dropSession(String session) {
-        operations.keySet().removeIf(key -> key.session().equals(session));
+    private static String kindName(final ParameterBindingTargetType type) {
+        return switch (type) {
+            case ART_MESH -> ART_MESH;
+            case WARP_DEFORMER -> WARP_DEFORMER;
+            case ROTATION_DEFORMER -> ROTATION_DEFORMER;
+            default -> type.name().toLowerCase(Locale.ROOT);
+        };
     }
 
-    private static String code(RuntimeException failure) {
-        if (failure instanceof Stale) return STALE;
-        if (failure instanceof NoSuchElementException) return NOT_FOUND;
-        if (failure instanceof UnsupportedOperationException) return UNAVAILABLE;
-        if (failure instanceof IllegalArgumentException) return INVALID;
-        if (failure instanceof SecurityException
-                || failure instanceof dev.turboism.sdk.permission.CubismPermissionException) return PERMISSION_DENIED;
-        return PREFLIGHT_FAILED;
+    void dropSession(final String session) {
+        // Stateless batch domain holds no per-session buffers.
     }
 
-    private record OperationKey(String session, String id) {}
-
-    private record Operation(String hash, Map<String, Object> result) {}
+    private static Map<String, Object> failureEnvelope(final RuntimeException failure) {
+        final String code = failure instanceof Stale
+                ? "STALE_STATE"
+                : failure instanceof NoSuchElementException
+                        ? "NOT_FOUND"
+                        : failure instanceof UnsupportedOperationException
+                                ? "UNAVAILABLE"
+                                : failure instanceof IllegalArgumentException
+                                        ? "INVALID_ARGUMENT"
+                                        : failure instanceof SecurityException
+                                                        || failure
+                                                                instanceof
+                                                                dev.turboism.sdk.permission.CubismPermissionException
+                                                ? "PERMISSION_DENIED"
+                                                : "PREFLIGHT_FAILED";
+        final String message = failure.getMessage() == null ? code : failure.getMessage();
+        return envelope(Map.of("ok", false, "error", code, "message", message));
+    }
 
     private static final class Stale extends IllegalStateException {}
 }

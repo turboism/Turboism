@@ -121,7 +121,7 @@ class McpAtlasLayoutTest {
         assertNotEquals(
                 McpWriteResults.digest(McpAtlasLayout.project(first)),
                 McpWriteResults.digest(McpAtlasLayout.project(second)));
-        var ring = new double[8193][2];
+        var ring = new double[McpAtlasLayout.MAX_VERTICES + 1][2];
         for (int i = 0; i < ring.length; i++) ring[i] = new double[] {i, 0};
         assertThrows(
                 McpAtlasLayout.Budget.class,

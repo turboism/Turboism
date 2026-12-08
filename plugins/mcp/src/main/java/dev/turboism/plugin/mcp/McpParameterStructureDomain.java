@@ -44,55 +44,27 @@ final class McpParameterStructureDomain {
     }
 
     McpToolCatalog tools() {
-        var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        var support = McpVersionSupport.exact(
-                "cubism.editor-model.parameter-structure.write",
-                versions,
-                List.of(
-                        McpVersionSupport.OperationSupport.available(
-                                "parameter_structure_batch",
-                                McpOperationEffect.TRANSACTION_CONTROL,
-                                false,
-                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                versions,
-                                "Own authoring transaction; each native folder/move/Combined call still requires exact host selectors, permissions and group-undo admission. No group reparent/reorder or generic invocation.")));
-        return McpToolCatalog.of(List.of(
-                McpRegisteredTool.typed(
-                        McpParameterStructureSchemas.definition(READ),
-                        McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
-                        execution,
-                        this::read),
-                McpRegisteredTool.typed(
-                        McpParameterStructureSchemas.definition(PLAN),
-                        McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
-                        execution,
-                        this::plan),
-                McpRegisteredTool.typed(
-                        McpParameterStructureSchemas.definition(APPLY),
-                        McpOperationEffect.TRANSACTION_CONTROL,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
-                        support,
-                        execution,
-                        this::apply),
-                McpRegisteredTool.typed(
-                        McpParameterStructureSchemas.definition(RESULT),
-                        McpOperationEffect.READ,
-                        McpExecutionAffinity.DIRECT,
-                        false,
-                        execution,
-                        this::result)));
+        return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
+                McpParameterStructureSchemas.definition(READ),
+                McpOperationEffect.READ,
+                McpExecutionAffinity.UI_THREAD,
+                false,
+                execution,
+                this::read)));
     }
 
     private Map<String, Object> read(Map<String, Object> args) {
         try {
-            fields(args, "documentId", "modelId");
             var current = context.get();
-            scope(args, current.binding());
+            if (args.containsKey("documentId")
+                    && !text(args.get("documentId"), 4096)
+                            .equals(current.binding().get("documentId"))) {
+                throw new Stale();
+            }
+            if (args.containsKey("modelId")
+                    && !text(args.get("modelId"), 4096).equals(current.binding().get("modelId"))) {
+                throw new Stale();
+            }
             var state = capture(current.model());
             verify(current.binding(), state, true, Map.of());
             var snapshot = new Snapshot(session(), Map.copyOf(current.binding()), state, clock.getAsLong());

@@ -199,9 +199,14 @@ final class McpToolCatalog {
     private void validateArguments(final String name, final Map<String, Object> arguments) {
         Objects.requireNonNull(arguments, "arguments");
         final Object schema = registry.registration(name).publicDefinition().get("inputSchema");
-        if (schema instanceof Map<?, ?> raw && !McpJsonSchema.validates(arguments, stringMap(raw, "inputSchema"))) {
-            throw new IllegalArgumentException(
-                    "Arguments for " + name + " do not match its inputSchema; no operation was submitted");
+        if (schema instanceof Map<?, ?> raw) {
+            final Map<String, Object> inputSchema = stringMap(raw, "inputSchema");
+            if (!McpJsonSchema.validates(arguments, inputSchema)) {
+                final String reason = McpJsonSchema.explain(arguments, inputSchema);
+                final String detail = reason == null ? "" : ": " + reason;
+                throw new IllegalArgumentException("Arguments for " + name + " do not match its inputSchema" + detail
+                        + "; no operation was submitted");
+            }
         }
     }
 

@@ -44,30 +44,13 @@ final class McpDocumentLifecycleDomain {
     }
 
     McpToolCatalog tools() {
-        var create = McpRegisteredTool.typed(
-                McpDocumentLifecycleSchemas.definition(CREATE),
-                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+        return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
+                McpDocumentLifecycleSchemas.definition(READ),
+                McpOperationEffect.READ,
                 McpExecutionAffinity.UI_THREAD,
                 false,
                 execution,
-                this::createOnUi);
-        create = create.withPublicHandler(this::create);
-        return McpToolCatalog.of(List.of(
-                McpRegisteredTool.typed(
-                        McpDocumentLifecycleSchemas.definition(READ),
-                        McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
-                        execution,
-                        this::read),
-                create,
-                McpRegisteredTool.typed(
-                        McpDocumentLifecycleSchemas.definition(RESULT),
-                        McpOperationEffect.READ,
-                        McpExecutionAffinity.DIRECT,
-                        false,
-                        execution,
-                        this::result)));
+                this::read)));
     }
 
     private Map<String, Object> read(Map<String, Object> args) {

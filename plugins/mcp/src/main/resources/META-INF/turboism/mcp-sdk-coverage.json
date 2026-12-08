@@ -2159,7 +2159,7 @@
     {
       "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterBindingOperations#blendShapes(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;)Ldev/turboism/sdk/cubism/model/BlendShapeOperations;",
       "classification": "MCP_TRANSACTION_CONTROL",
-      "endpoint": "turboism.authoring.blend_shapes.bind",
+      "endpoint": "turboism.authoring.blend_shapes.apply",
       "operation": "blend_shape_operations",
       "effect": "TRANSACTION_CONTROL",
       "transactionEligible": false,

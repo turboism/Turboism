@@ -106,12 +106,11 @@ final class McpRenderDomain {
 
     Map<String, Object> capture(final Map<String, Object> arguments) {
         try {
-            var required = java.util.Set.of("expectedState", "width", "height");
-            var allowed = new java.util.HashSet<>(required);
-            allowed.add("crop");
+            var required = java.util.Set.of("width", "height");
+            var allowed = java.util.Set.of("expectedState", "width", "height", "crop");
             if (!arguments.keySet().containsAll(required) || !allowed.containsAll(arguments.keySet()))
                 throw new IllegalArgumentException(
-                        "capture requires expectedState, width, height and optional pixel crop only");
+                        "capture requires width, height and optional expectedState or pixel crop only");
             int width = dimension(arguments.get("width"));
             int height = dimension(arguments.get("height"));
             if ((long) width * height > MAX_PIXELS) throw new IllegalArgumentException("render pixel budget exceeded");
@@ -119,7 +118,9 @@ final class McpRenderDomain {
                     ? crop(arguments.get("crop"), width, height)
                     : new Crop(0, 0, width, height);
             var before = context();
-            requireExpected(arguments.get("expectedState"), before.state());
+            if (arguments.containsKey("expectedState") && arguments.get("expectedState") != null) {
+                requireExpected(arguments.get("expectedState"), before.state());
+            }
             CubismRenderedPixels pixels = before.model().renderPixels(width, height);
             if (pixels.width() != width || pixels.height() != height)
                 throw new IllegalStateException("Native renderer returned incorrect dimensions");
@@ -265,10 +266,9 @@ final class McpRenderDomain {
         fields.put("expectedState", bindingSchema());
         fields.put("width", dimension());
         fields.put("height", dimension());
-        var required = List.copyOf(fields.keySet());
         fields.put("crop", cropSchema());
         var input = new LinkedHashMap<>(object(fields));
-        input.put("required", required);
+        input.put("required", List.of("width", "height"));
         return input;
     }
 

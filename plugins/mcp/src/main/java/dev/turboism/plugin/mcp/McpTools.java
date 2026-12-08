@@ -824,19 +824,80 @@ final class McpTools {
                 "angle",
                 "scale",
                 "reflectedX",
-                "reflectedY");
+                "reflectedY",
+                "fitPartIds",
+                "includeDescendantParts",
+                "paddingRatio",
+                "pivotAnchorX",
+                "pivotAnchorY");
         final ModelObjectKind kind = kind(requiredString(arguments, "kind", 64));
         final String name = requiredString(arguments, "name", 256);
         final Optional<ModelObjectReference> parent = optionalParent(arguments);
-        final ModelObjectCreateRequest request =
-                switch (kind) {
-                    case PART -> new ModelObjectCreateRequest.Part(name, parent);
-                    case ART_MESH -> new ModelObjectCreateRequest.ArtMesh(name, parent, artMeshGeometry(arguments));
-                    case WARP_DEFORMER -> new ModelObjectCreateRequest.WarpDeformer(name, parent, warpGrid(arguments));
-                    case ROTATION_DEFORMER ->
-                        new ModelObjectCreateRequest.RotationDeformer(name, parent, rotationForm(arguments));
-                };
-        return linked(entry("ok", true), entry("object", descriptor(execution.ui(() -> service.create(request)))));
+        return execution.ui(() -> {
+            final Map<String, Object> resolvedArgs = resolveAutoFitBounds(kind, arguments);
+            final ModelObjectCreateRequest request =
+                    switch (kind) {
+                        case PART -> new ModelObjectCreateRequest.Part(name, parent);
+                        case ART_MESH ->
+                            new ModelObjectCreateRequest.ArtMesh(name, parent, artMeshGeometry(resolvedArgs));
+                        case WARP_DEFORMER ->
+                            new ModelObjectCreateRequest.WarpDeformer(name, parent, warpGrid(resolvedArgs));
+                        case ROTATION_DEFORMER ->
+                            new ModelObjectCreateRequest.RotationDeformer(name, parent, rotationForm(resolvedArgs));
+                    };
+            return linked(entry("ok", true), entry("object", descriptor(service.create(request))));
+        });
+    }
+
+    /** Auto-computes deformer bounds or pivot from {@code fitPartIds} when requested. */
+    private Map<String, Object> resolveAutoFitBounds(final ModelObjectKind kind, final Map<String, Object> arguments) {
+        if (!arguments.containsKey("fitPartIds")) {
+            return arguments;
+        }
+        if (kind != ModelObjectKind.WARP_DEFORMER && kind != ModelObjectKind.ROTATION_DEFORMER) {
+            throw new ToolInputException("fitPartIds is supported only for warp_deformer and rotation_deformer");
+        }
+        final Object rawPartIds = arguments.get("fitPartIds");
+        if (!(rawPartIds instanceof List<?> list) || list.isEmpty() || list.size() > 128) {
+            throw new ToolInputException("fitPartIds must contain 1..128 part IDs");
+        }
+        final List<String> partIds = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof String text) || text.isBlank() || text.length() > 256) {
+                throw new ToolInputException("fitPartIds entries must be non-blank strings");
+            }
+            partIds.add(text);
+        }
+        final boolean includeDescendants =
+                optionalBoolean(arguments, "includeDescendantParts").orElse(true);
+        final CubismModel model = activeModel()
+                .orElseThrow(() -> new ModelObjectOperationException(
+                        ModelObjectOperationException.Code.UNAVAILABLE, "No active Cubism model"));
+        final McpBoundsUtils.Bounds rawBounds = McpBoundsUtils.boundsForParts(model, partIds, includeDescendants)
+                .orElseThrow(() -> new ToolInputException("fitPartIds matched no ArtMeshes with valid geometry"));
+        final LinkedHashMap<String, Object> resolved = new LinkedHashMap<>(arguments);
+        if (kind == ModelObjectKind.WARP_DEFORMER && !arguments.containsKey("controlPoints")) {
+            final double paddingRatio = optionalFloat(arguments, "paddingRatio").orElse(0.15F);
+            if (!Double.isFinite(paddingRatio) || paddingRatio < 0.0 || paddingRatio > 2.0) {
+                throw new ToolInputException("paddingRatio must be within [0, 2]");
+            }
+            final McpBoundsUtils.Bounds padded = rawBounds.padded(paddingRatio);
+            resolved.putIfAbsent("originX", (float) padded.minX());
+            resolved.putIfAbsent("originY", (float) padded.minY());
+            resolved.putIfAbsent("width", (float) Math.max(1.0, padded.width()));
+            resolved.putIfAbsent("height", (float) Math.max(1.0, padded.height()));
+        } else if (kind == ModelObjectKind.ROTATION_DEFORMER) {
+            final double paddingRatio = optionalFloat(arguments, "paddingRatio").orElse(0.0F);
+            if (!Double.isFinite(paddingRatio) || paddingRatio < 0.0 || paddingRatio > 2.0) {
+                throw new ToolInputException("paddingRatio must be within [0, 2]");
+            }
+            final McpBoundsUtils.Bounds fit = paddingRatio > 0.0 ? rawBounds.padded(paddingRatio) : rawBounds;
+            final double anchorX = optionalFloat(arguments, "pivotAnchorX").orElse(0.5F);
+            final double anchorY = optionalFloat(arguments, "pivotAnchorY").orElse(0.5F);
+            resolved.putIfAbsent("originX", (float) (fit.minX() + fit.width() * anchorX));
+            resolved.putIfAbsent("originY", (float) (fit.minY() + fit.height() * anchorY));
+        }
+        return resolved;
     }
 
     private Map<String, Object> delete(final Map<String, Object> arguments) {

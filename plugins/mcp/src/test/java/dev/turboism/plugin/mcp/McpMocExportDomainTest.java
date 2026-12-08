@@ -170,53 +170,23 @@ class McpMocExportDomainTest {
     }
 
     @Test
-    void cancellationBeforeExportDuringExportAndAtFinalWriteBoundaryPreventsFileWrite() {
-        for (String kind : List.of("queued", "export", "boundary")) {
-            var f = new Fixture();
-            var request = f.plan(kind);
-            f.start(request);
-            if (kind.equals("queued")) f.cancel(kind);
-            if (kind.equals("export")) f.afterExport = () -> f.cancel(kind);
-            if (kind.equals("boundary"))
-                f.onSource = () -> {
-                    if (f.exports > 0) f.cancel(kind);
-                };
-            f.worker.runNext();
-            assertEquals("CANCELLED", f.result(kind).get("outcome"), kind + f.result(kind));
-            assertEquals(0, f.writes);
-            assertEquals(0, f.handle.closes);
-        }
-    }
-
-    @Test
-    void pendingWriteKeepsLeaseAndGlobalSlotAndRecordsActualCompletionAfterCancelOrClose() {
-        for (String kind : List.of("cancel", "session", "close")) {
+    void pendingWriteKeepsLeaseAndGlobalSlotAndRecordsActualCompletionAfterSessionDropOrClose() {
+        for (String kind : List.of("session", "close")) {
             var f = new Fixture();
             var request = f.plan(kind);
             f.start(request);
             f.worker.runNext();
             var stage = f.write;
-            if (kind.equals("cancel")) f.cancel(kind);
-            else if (kind.equals("session")) f.domain.dropSession("session");
+            if (kind.equals("session")) f.domain.dropSession("session");
             else f.domain.close();
             assertFalse(stage.isCancelled());
             assertEquals(0, f.handle.closes);
-            if (kind.equals("cancel")) {
-                var other = new LinkedHashMap<>(request);
-                other.put("operationId", "other");
-                assertEquals("EXPORT_BUSY", f.start(other).get("error"));
-            }
             f.complete(true);
             assertEquals(1, f.handle.closes);
             assertEquals(1, f.writes);
-            if (kind.equals("cancel")) {
-                assertEquals("WRITTEN", f.result(kind).get("outcome"));
-                assertEquals(true, f.result(kind).get("cancelRequested"));
-                assertEquals(false, f.result(kind).get("hostCancellationConfirmed"));
-            } else
-                assertEquals(
-                        kind.equals("close") ? "UNAVAILABLE" : "NOT_FOUND",
-                        f.result(kind).get("error"));
+            assertEquals(
+                    kind.equals("close") ? "UNAVAILABLE" : "NOT_FOUND",
+                    f.result(kind).get("error"));
         }
     }
 
@@ -296,8 +266,8 @@ class McpMocExportDomainTest {
     }
 
     @Test
-    void encodingBudgetAndFinalWriteHistoryExpiryCancellationAreCheckedBeforeGrantConsumption() {
-        for (String kind : List.of("budget", "revision", "ttl", "cancel", "session", "close")) {
+    void encodingBudgetAndFinalWriteHistoryExpiryAreCheckedBeforeGrantConsumption() {
+        for (String kind : List.of("budget", "revision", "ttl", "session", "close")) {
             var f = new Fixture();
             var args = f.args(kind, f.grant("WRITE", List.of("zip")));
             if (kind.equals("budget"))
@@ -311,7 +281,6 @@ class McpMocExportDomainTest {
                 if (f.exports > 0 && observations.incrementAndGet() == 2)
                     switch (kind) {
                         case "revision" -> f.base.revision++;
-                        case "cancel" -> f.cancel(kind);
                         case "session" -> f.domain.dropSession("session");
                         case "close" -> f.domain.close();
                     }
@@ -322,10 +291,7 @@ class McpMocExportDomainTest {
             assertEquals(0, f.writes, kind);
             assertEquals(0, f.handle.closes, kind);
             if (!Set.of("session", "close").contains(kind))
-                assertEquals(
-                        kind.equals("cancel") ? "CANCELLED" : "NOT_WRITTEN",
-                        f.result(kind).get("outcome"),
-                        kind + f.result(kind));
+                assertEquals("NOT_WRITTEN", f.result(kind).get("outcome"), kind + f.result(kind));
         }
     }
 

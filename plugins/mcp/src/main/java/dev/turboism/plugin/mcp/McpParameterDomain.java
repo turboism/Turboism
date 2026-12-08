@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
+import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Parameter;
@@ -19,6 +20,7 @@ import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
+import dev.turboism.sdk.cubism.model.ParameterGroup;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.CubismPermissionException;
@@ -230,21 +232,27 @@ final class McpParameterDomain {
                         identity -> parameter(model, id));
             }
             case "create" -> {
-                only(operation, "operation", "definition");
+                only(operation, "operation", "definition", "groupId");
                 final ParameterDefinition definition = definition(requiredObject(operation, "definition"));
+                final Optional<ParameterGroupId> groupId = optionalGroupId(operation);
                 yield parameterWrite(
                         () -> {
-                            final Parameter created = model.parameters().create(definition);
+                            final Parameter created = groupId.isPresent()
+                                    ? model.parameters().create(definition, groupId)
+                                    : model.parameters().create(definition);
                             return linked(entry("parameterId", created.id().value()));
                         },
                         identity -> parameter(model, new ParameterId((String) identity.get("parameterId"))));
             }
             case "create_many" -> {
-                only(operation, "operation", "definitions");
+                only(operation, "operation", "definitions", "groupId");
                 final List<ParameterDefinition> definitions = definitions(required(operation, "definitions"));
+                final Optional<ParameterGroupId> groupId = optionalGroupId(operation);
                 yield parameterWrite(
                         () -> {
-                            final List<Parameter> created = model.parameters().createMany(definitions);
+                            final List<Parameter> created = groupId.isPresent()
+                                    ? model.parameters().createMany(definitions, groupId)
+                                    : model.parameters().createMany(definitions);
                             return linked(entry(
                                     "parameterIds",
                                     created.stream()
@@ -302,6 +310,76 @@ final class McpParameterDomain {
                                     entry("removed", true));
                         },
                         identity -> identity);
+            }
+            case "create_group" -> {
+                only(operation, "operation", "name");
+                final String groupName = requireText(operation.get("name"), "name", 256);
+                final ParameterGroup created = model.parameterGroups().addGroup(groupName);
+                yield linked(
+                        entry("groupId", created.id().value()),
+                        entry("name", created.name().orElse(groupName)),
+                        entry(
+                                "parentGroupId",
+                                created.parentId().map(ParameterGroupId::value).orElse(null)),
+                        entry("outcome", "APPLIED"),
+                        entry("retryable", false));
+            }
+            case "rename_group" -> {
+                only(operation, "operation", "groupId", "name");
+                final ParameterGroupId groupId =
+                        new ParameterGroupId(requireText(operation.get("groupId"), "groupId", 256));
+                final String groupName = requireText(operation.get("name"), "name", 256);
+                model.parameterGroups().find(groupId).rename(groupName);
+                yield linked(
+                        entry("groupId", groupId.value()),
+                        entry("name", groupName),
+                        entry("outcome", "APPLIED"),
+                        entry("retryable", false));
+            }
+            case "delete_group" -> {
+                only(operation, "operation", "groupId");
+                final ParameterGroupId groupId =
+                        new ParameterGroupId(requireText(operation.get("groupId"), "groupId", 256));
+                model.parameterGroups().removeGroup(groupId);
+                yield linked(
+                        entry("groupId", groupId.value()),
+                        entry("removed", true),
+                        entry("outcome", "APPLIED"),
+                        entry("retryable", false));
+            }
+            case "move_to_group" -> {
+                only(operation, "operation", "parameterId", "groupId");
+                final ParameterId paramId = parameterId(operation);
+                final ParameterGroupId groupId =
+                        new ParameterGroupId(requireText(operation.get("groupId"), "groupId", 256));
+                model.parameterGroups().moveParameter(paramId, groupId);
+                yield linked(
+                        entry("parameterId", paramId.value()),
+                        entry("groupId", groupId.value()),
+                        entry("outcome", "APPLIED"),
+                        entry("retryable", false));
+            }
+            case "combine" -> {
+                only(operation, "operation", "parameterIdA", "parameterIdB");
+                final ParameterId idA = parameterId(requireText(operation.get("parameterIdA"), "parameterIdA", 256));
+                final ParameterId idB = parameterId(requireText(operation.get("parameterIdB"), "parameterIdB", 256));
+                model.parameters().find(idA).combineWith(idB);
+                yield linked(
+                        entry("parameterIdA", idA.value()),
+                        entry("parameterIdB", idB.value()),
+                        entry("combined", true),
+                        entry("outcome", "APPLIED"),
+                        entry("retryable", false));
+            }
+            case "uncombine" -> {
+                only(operation, "operation", "parameterId");
+                final ParameterId paramId = parameterId(operation);
+                model.parameters().find(paramId).uncombine();
+                yield linked(
+                        entry("parameterId", paramId.value()),
+                        entry("combined", false),
+                        entry("outcome", "APPLIED"),
+                        entry("retryable", false));
             }
             default -> throw new InputException("Unknown parameter operation: " + name);
         };
@@ -753,6 +831,11 @@ final class McpParameterDomain {
         return new ParameterId(requireText(value, "parameterId", 256));
     }
 
+    private static Optional<ParameterGroupId> optionalGroupId(final Map<String, Object> values) {
+        if (!values.containsKey("groupId") || values.get("groupId") == null) return Optional.empty();
+        return Optional.of(new ParameterGroupId(requireText(values.get("groupId"), "groupId", 256)));
+    }
+
     private static ParameterBindingPointId pointId(final Map<String, Object> values) {
         return new ParameterBindingPointId(requireText(values.get("pointId"), "pointId", 256));
     }
@@ -847,10 +930,14 @@ final class McpParameterDomain {
                 parameterOperation(
                         "reset_default", properties(entry("parameterId", stringSchema())), List.of("parameterId")),
                 parameterOperation(
-                        "create", properties(entry("definition", definitionSchema())), List.of("definition")),
+                        "create",
+                        properties(entry("definition", definitionSchema()), entry("groupId", stringSchema())),
+                        List.of("definition")),
                 parameterOperation(
                         "create_many",
-                        properties(entry("definitions", arraySchema(definitionSchema(), 1))),
+                        properties(
+                                entry("definitions", arraySchema(definitionSchema(), 1)),
+                                entry("groupId", stringSchema())),
                         List.of("definitions")),
                 parameterOperation(
                         "copy",
@@ -873,7 +960,23 @@ final class McpParameterDomain {
                 parameterOperation(
                         "remove_many",
                         properties(entry("parameterIds", arraySchema(stringSchema(), 1))),
-                        List.of("parameterIds")));
+                        List.of("parameterIds")),
+                parameterOperation("create_group", properties(entry("name", stringSchema())), List.of("name")),
+                parameterOperation(
+                        "rename_group",
+                        properties(entry("groupId", stringSchema()), entry("name", stringSchema())),
+                        List.of("groupId", "name")),
+                parameterOperation("delete_group", properties(entry("groupId", stringSchema())), List.of("groupId")),
+                parameterOperation(
+                        "move_to_group",
+                        properties(entry("parameterId", stringSchema()), entry("groupId", stringSchema())),
+                        List.of("parameterId", "groupId")),
+                parameterOperation(
+                        "combine",
+                        properties(entry("parameterIdA", stringSchema()), entry("parameterIdB", stringSchema())),
+                        List.of("parameterIdA", "parameterIdB")),
+                parameterOperation(
+                        "uncombine", properties(entry("parameterId", stringSchema())), List.of("parameterId")));
     }
 
     private static Map<String, Object> parameterOperation(

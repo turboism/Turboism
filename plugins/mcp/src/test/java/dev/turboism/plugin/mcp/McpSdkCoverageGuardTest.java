@@ -154,7 +154,7 @@ final class McpSdkCoverageGuardTest {
                                         "source_mesh_creation_batch",
                                         McpBindingInitializationDomain.APPLY,
                                         "initialize_ordinary_grid",
-                                        McpBlendShapeDomain.BIND,
+                                        McpBlendShapeDomain.APPLY,
                                         "blend_shape_operations")
                                 .get(row.get("endpoint")),
                         row.get("operation"));

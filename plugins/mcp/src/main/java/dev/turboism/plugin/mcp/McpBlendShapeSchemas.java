@@ -4,147 +4,153 @@ import static dev.turboism.plugin.mcp.McpSchemas.*;
 
 import java.util.*;
 
-/** Explicit schemas keep morph authoring separate from ordinary keyform tools. */
+/** Schemas for read-only blend-shape observation and batched blend-shape authoring (geometry + opacity). */
 final class McpBlendShapeSchemas {
-    private static final int HASH_LENGTH = 64;
     private static final int POINT_COMPONENTS = 2;
     private static final int MINIMUM_ITEMS = 1;
     private static final int MINIMUM_WEIGHT = 0;
+    private static final int MAX_READ_TARGETS = 32;
+    private static final int MAX_APPLY_OPERATIONS = 128;
 
-    private static final String DOCUMENT_ID = "documentId";
-    private static final String MODEL_ID = "modelId";
-    private static final String KIND = "kind";
     private static final String ART_MESH = "art_mesh";
     private static final String WARP_DEFORMER = "warp_deformer";
     private static final String ROTATION_DEFORMER = "rotation_deformer";
-    private static final String OBJECT_ID = "objectId";
-    private static final String PARAMETER_ID = "parameterId";
-    private static final String EXPECTED_HASH = "expectedHash";
-    private static final String OPERATION_ID = "operationId";
-    private static final String KEYS = "keys";
-    private static final String KEY = "key";
-    private static final String VALUE_MODE = "valueMode";
-    private static final String TARGET = "TARGET";
-    private static final String DELTA = "DELTA";
-    private static final String GEOMETRY = "geometry";
-    private static final String WEIGHT_LIMITS = "weightLimits";
-    private static final String WEIGHT = "weight";
-    private static final String TYPE = "type";
-    private static final String NUMBER = "number";
-    private static final String MINIMUM = "minimum";
-    private static final String MAXIMUM = "maximum";
-    private static final String OK = "ok";
-    private static final String ERROR = "error";
-    private static final String STATE_HASH = "stateHash";
-    private static final String STATE = "state";
-    private static final String OBJECT = "object";
-    private static final String ADDITIONAL_PROPERTIES = "additionalProperties";
-    private static final String PARAMETERS = "parameters";
-    private static final String OUTCOME = "outcome";
-    private static final String TRANSACTION_OUTCOME = "transactionOutcome";
-    private static final String RECEIPT = "receipt";
-    private static final String NULL = "null";
-    private static final String DIAGNOSTIC_ID = "diagnosticId";
-    private static final String NAME = "name";
-    private static final String TITLE = "title";
-    private static final String READ_BLEND_SHAPES = "Read blend shapes";
-    private static final String BIND_BLEND_SHAPES = "Bind blend shapes";
-    private static final String WRITE_BLEND_SHAPES = "Write blend shapes";
-    private static final String DESCRIPTION = "description";
-    private static final String READ_DESCRIPTION =
-            "Read all blend parameters, stored targets, implicit base geometry and weight limits on one object.";
-    private static final String WRITE_DESCRIPTION =
-            "Author native blend targets in one owned Undo transaction. Requires the latest read stateHash. Zero is an implicit immutable base. DELTA adds to base geometry, including rotation scale. Neutral ordinary grids only; native exact-host admission remains authoritative.";
-    private static final String INPUT_SCHEMA = "inputSchema";
-    private static final String OUTPUT_SCHEMA = "outputSchema";
-    private static final String POSITIONS = "positions";
-    private static final String ROTATION = "rotation";
-    private static final String ANGLE = "angle";
-    private static final String ORIGIN_X = "originX";
-    private static final String ORIGIN_Y = "originY";
-    private static final String SCALE = "scale";
+    private static final List<String> KINDS = List.of(ART_MESH, WARP_DEFORMER, ROTATION_DEFORMER);
 
     private McpBlendShapeSchemas() {}
 
-    static Map<String, Object> definition(String name) {
-        var fields = new LinkedHashMap<String, Object>(Map.of(
-                DOCUMENT_ID,
-                id(),
-                MODEL_ID,
-                id(),
-                KIND,
-                enumSchema(List.of(ART_MESH, WARP_DEFORMER, ROTATION_DEFORMER)),
-                OBJECT_ID,
-                id()));
-        boolean read = name.equals(McpBlendShapeDomain.READ), bind = name.equals(McpBlendShapeDomain.BIND);
-        if (!read) {
-            fields.put(PARAMETER_ID, id());
-            fields.put(EXPECTED_HASH, text(HASH_LENGTH, HASH_LENGTH));
-            fields.put(OPERATION_ID, shortId());
-            if (bind) fields.put(KEYS, array(numberSchema(), POINT_COMPONENTS, McpBlendShapeValues.MAX_KEYS));
-            else {
-                fields.put(KEY, numberSchema());
-                fields.put(VALUE_MODE, enumSchema(List.of(TARGET, DELTA)));
-                fields.put(GEOMETRY, geometry());
-            }
-        }
-        var required = List.copyOf(fields.keySet());
-        if (!read)
-            fields.put(
-                    WEIGHT_LIMITS,
-                    boundedArray(
-                            object(Map.of(
-                                    PARAMETER_ID,
-                                    id(),
-                                    KEY,
-                                    numberSchema(),
-                                    WEIGHT,
-                                    Map.of(TYPE, NUMBER, MINIMUM, MINIMUM_WEIGHT, MAXIMUM, MINIMUM_ITEMS))),
-                            McpBlendShapeValues.MAX_KEYS));
-        var resultFields = new LinkedHashMap<String, Object>();
-        resultFields.put(OK, booleanSchema());
-        resultFields.put(ERROR, stringSchema());
-        resultFields.put(STATE_HASH, text(HASH_LENGTH, HASH_LENGTH));
-        resultFields.put(STATE, Map.of(TYPE, OBJECT, ADDITIONAL_PROPERTIES, true));
-        resultFields.put(
-                PARAMETERS,
-                boundedArray(Map.of(TYPE, OBJECT, ADDITIONAL_PROPERTIES, true), McpBlendShapeDomain.MAX_PARAMETERS));
-        resultFields.put(OPERATION_ID, stringSchema());
-        resultFields.put(OUTCOME, stringSchema());
-        resultFields.put(TRANSACTION_OUTCOME, stringSchema());
-        resultFields.put(RECEIPT, Map.of(TYPE, List.of(OBJECT, NULL), ADDITIONAL_PROPERTIES, true));
-        resultFields.put(DIAGNOSTIC_ID, nullableString());
-        return Map.of(
-                NAME,
-                name,
-                TITLE,
-                read ? READ_BLEND_SHAPES : bind ? BIND_BLEND_SHAPES : WRITE_BLEND_SHAPES,
-                DESCRIPTION,
-                read ? READ_DESCRIPTION : WRITE_DESCRIPTION,
-                INPUT_SCHEMA,
-                object(fields, required),
-                OUTPUT_SCHEMA,
-                object(resultFields, List.of(OK)));
+    static Map<String, Object> readDefinition() {
+        final Map<String, Object> targetRef = object(
+                properties(entry("kind", enumSchema(KINDS)), entry("objectId", id())), List.of("kind", "objectId"));
+        final Map<String, Object> input = object(
+                properties(
+                        entry("documentId", id()),
+                        entry("modelId", id()),
+                        entry("kind", enumSchema(KINDS)),
+                        entry("objectId", id()),
+                        entry("targets", nonEmptyBoundedArray(targetRef, MAX_READ_TARGETS)),
+                        entry("includeUnbound", booleanSchema()),
+                        entry("includeGeometry", booleanSchema())),
+                List.of());
+        final Map<String, Object> output = linked(
+                entry("type", "object"),
+                entry(
+                        "properties",
+                        properties(
+                                entry("ok", booleanSchema()),
+                                entry("error", stringSchema()),
+                                entry("message", stringSchema()),
+                                entry("state", Map.of("type", "object", "additionalProperties", true)),
+                                entry("objects", Map.of("type", "array")),
+                                entry("base", Map.of("type", "object", "additionalProperties", true)),
+                                entry("parameters", Map.of("type", "array")))),
+                entry("required", List.of("ok")),
+                entry("additionalProperties", true));
+        return linked(
+                entry("name", McpBlendShapeDomain.READ),
+                entry("title", "Read blend shapes"),
+                entry(
+                        "description",
+                        "Reads bound BlendShape parameters, key forms, opacities, weight limits, and base geometry on one or up to 32 objects. Returns only bound parameters by default (set includeUnbound=true to list all BlendShape parameters; set includeGeometry=false for a compact summary)."),
+                entry("inputSchema", input),
+                entry("outputSchema", output),
+                entry(
+                        "annotations",
+                        Map.of(
+                                "readOnlyHint", true,
+                                "destructiveHint", false,
+                                "idempotentHint", true,
+                                "openWorldHint", false)));
+    }
+
+    static Map<String, Object> applyDefinition() {
+        final Map<String, Object> pointOverride = object(
+                properties(
+                        entry(
+                                "index",
+                                Map.of("type", "integer", "minimum", 0, "maximum", McpBlendShapeValues.MAX_POINTS - 1)),
+                        entry("x", numberSchema()),
+                        entry("y", numberSchema())),
+                List.of("index", "x", "y"));
+        final Map<String, Object> pointDelta = object(
+                properties(
+                        entry(
+                                "index",
+                                Map.of("type", "integer", "minimum", 0, "maximum", McpBlendShapeValues.MAX_POINTS - 1)),
+                        entry("dx", numberSchema()),
+                        entry("dy", numberSchema())),
+                List.of("index", "dx", "dy"));
+        final Map<String, Object> weightLimit = object(
+                properties(
+                        entry("parameterId", id()),
+                        entry("key", numberSchema()),
+                        entry("weight", Map.of("type", "number", "minimum", MINIMUM_WEIGHT, "maximum", MINIMUM_ITEMS))),
+                List.of("parameterId", "key", "weight"));
+        final Map<String, Object> op = object(
+                properties(
+                        entry("kind", enumSchema(KINDS)),
+                        entry("objectId", id()),
+                        entry("parameterId", id()),
+                        entry("keys", array(numberSchema(), POINT_COMPONENTS, McpBlendShapeValues.MAX_KEYS)),
+                        entry("key", numberSchema()),
+                        entry("valueMode", enumSchema(List.of("DELTA", "TARGET"))),
+                        entry("geometry", geometry()),
+                        entry("transform", McpGeometryTransforms.schema()),
+                        entry("pointOverrides", nonEmptyBoundedArray(pointOverride, McpBlendShapeValues.MAX_POINTS)),
+                        entry("pointDeltas", nonEmptyBoundedArray(pointDelta, McpBlendShapeValues.MAX_POINTS)),
+                        entry("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1)),
+                        entry("weightLimits", boundedArray(weightLimit, McpBlendShapeValues.MAX_KEYS))),
+                List.of("kind", "objectId", "parameterId"));
+        final Map<String, Object> input = object(
+                properties(
+                        entry("documentId", id()),
+                        entry("modelId", id()),
+                        entry("operations", nonEmptyBoundedArray(op, MAX_APPLY_OPERATIONS))),
+                List.of("operations"));
+        final Map<String, Object> output = linked(
+                entry("type", "object"),
+                entry(
+                        "properties",
+                        properties(
+                                entry("ok", booleanSchema()),
+                                entry("error", stringSchema()),
+                                entry("message", stringSchema()),
+                                entry("appliedCount", nonNegativeInteger()),
+                                entry("transactionOutcome", stringSchema()),
+                                entry("state", Map.of("type", "object", "additionalProperties", true)))),
+                entry("required", List.of("ok")),
+                entry("additionalProperties", true));
+        return linked(
+                entry("name", McpBlendShapeDomain.APPLY),
+                entry("title", "Batch bind and author blend shapes"),
+                entry(
+                        "description",
+                        "Binds and authors up to 128 BlendShape operations across ArtMeshes, WarpDeformers, and RotationDeformers in one Undo transaction. Auto-binds all batch keys (e.g. [-1, 0, +1]) when writing geometry or opacity. Supports full geometry (DELTA or TARGET), geometric transform (units: 'local'|'relative', translate/scale/rotateDeg/shear/taper/bend), partial pointDeltas/pointOverrides, keyform opacity (0..1) on WarpDeformers and ArtMeshes, and weightLimits."),
+                entry("inputSchema", input),
+                entry("outputSchema", output),
+                entry(
+                        "annotations",
+                        Map.of(
+                                "readOnlyHint", false,
+                                "destructiveHint", false,
+                                "idempotentHint", false,
+                                "openWorldHint", false)));
     }
 
     private static Map<String, Object> geometry() {
         return oneOf(
-                object(Map.of(
-                        POSITIONS,
+                object(properties(entry(
+                        "positions",
                         array(
                                 array(numberSchema(), POINT_COMPONENTS, POINT_COMPONENTS),
                                 MINIMUM_ITEMS,
-                                McpBlendShapeValues.MAX_POINTS))),
-                object(Map.of(
-                        ROTATION,
-                        object(Map.of(
-                                ANGLE,
-                                numberSchema(),
-                                ORIGIN_X,
-                                numberSchema(),
-                                ORIGIN_Y,
-                                numberSchema(),
-                                SCALE,
-                                numberSchema())))));
+                                McpBlendShapeValues.MAX_POINTS)))),
+                object(properties(entry(
+                        "rotation",
+                        object(properties(
+                                entry("angle", numberSchema()),
+                                entry("originX", numberSchema()),
+                                entry("originY", numberSchema()),
+                                entry("scale", numberSchema())))))));
     }
 }

@@ -19,89 +19,10 @@ import org.junit.jupiter.api.Test;
 
 final class McpPoseGridDomainTest {
     @Test
-    void retainedRasterChecksPreserveProvenanceAndNeverReadOrWriteHost() {
-        var f = new Fixture();
-        var request = f.request("inspect", f.grid());
-        request.put("crop", Map.of("x", 1, "y", 1, "width", 1, "height", 1));
-        var scan = f.call(McpPoseGridDomain.SCAN, request);
-        int writes = f.writes, renders = f.renders, transactions = f.transactions;
-        f.forbidHost = true;
-        var check = McpRasterValidationTest.difference(0, 1, 1, 1, 0);
-        check.put("minimumFraction", 1);
-        var args = Map.<String, Object>of("operationId", "inspect", "checks", List.of(check));
-        var response = f.call(McpRasterValidationSchemas.TOOL, args);
-        var r = output(response);
-        assertEquals(true, r.get("ok"), r.toString());
-        assertEquals(true, r.get("checksPassed"));
-        assertEquals(true, r.get("allRequestedPosesCaptured"));
-        assertEquals(true, r.get("parametersRestored"));
-        assertEquals(1, ((List<?>) response.get("content")).size());
-        assertEquals(2, ((List<?>) r.get("frames")).size());
-        var original = (Map<?, ?>) ((List<?>) output(scan).get("frames")).get(0);
-        var observed = (Map<?, ?>) ((List<?>) r.get("frames")).get(0);
-        assertEquals(original.get("captureId"), observed.get("captureId"));
-        assertEquals(original.get("state"), observed.get("state"));
-        assertEquals(Map.of("x", 1, "y", 1, "width", 1, "height", 1), observed.get("crop"));
-        var measurement = (Map<?, ?>) ((List<?>) r.get("checks")).get(0);
-        assertEquals(Map.of("x", 0, "y", 0, "width", 1, "height", 1), measurement.get("region"));
-        assertEquals(1L, measurement.get("totalPixels"));
-        assertEquals(original.get("parameters"), observed.get("parameters"));
-        assertNull(observed.get("imageContentIndex"));
-        assertEquals(writes, f.writes);
-        assertEquals(renders, f.renders);
-        assertEquals(transactions, f.transactions);
-        assertEquals(
-                McpOperationEffect.READ,
-                f.tools.registration(McpRasterValidationSchemas.TOOL).effect());
-        assertEquals(
-                McpExecutionAffinity.DIRECT,
-                f.tools.registration(McpRasterValidationSchemas.TOOL).affinity());
-        assertFalse(f.tools.registration(McpRasterValidationSchemas.TOOL).transactionEligible());
-        assertEquals(
-                "NOT_FOUND",
-                McpRequestRegistry.inSession(
-                        "other",
-                        () -> output(f.call(McpRasterValidationSchemas.TOOL, args))
-                                .get("error")));
-        f.call(McpPoseGridDomain.RELEASE, Map.of("operationId", "inspect"));
-        assertEquals(
-                "IMAGES_RELEASED",
-                output(f.call(McpRasterValidationSchemas.TOOL, args)).get("error"));
-    }
-
-    @Test
-    void rasterChecksRejectRunningJobsAndReportPartialRetainedObservations() {
-        var f = new Fixture();
-        var args = Map.<String, Object>of(
-                "operationId", "partial", "checks", List.of(McpRasterValidationTest.color("a", 0, 2, 2)));
-        assertEquals(
-                "NOT_FOUND",
-                output(f.call(McpRasterValidationSchemas.TOOL, args)).get("error"));
-        f.duringRender = () -> assertEquals(
-                "STILL_RUNNING",
-                output(f.call(McpRasterValidationSchemas.TOOL, args)).get("error"));
-        f.failRender = 2;
-        f.call(McpPoseGridDomain.SCAN, f.request("partial", f.grid()));
-        f.forbidHost = true;
-        var r = output(f.call(McpRasterValidationSchemas.TOOL, args));
-        assertEquals(true, r.get("ok"), r.toString());
-        assertEquals("FAILED", r.get("scanOutcome"));
-        assertEquals(false, r.get("allRequestedPosesCaptured"));
-        assertEquals(true, r.get("parametersRestored"));
-        var missing = Map.<String, Object>of(
-                "operationId", "partial", "checks", List.of(McpRasterValidationTest.color("a", 1, 2, 2)));
-        assertEquals(
-                "FRAME_NOT_FOUND",
-                output(f.call(McpRasterValidationSchemas.TOOL, missing)).get("error"));
-        var unknown = new LinkedHashMap<>(args);
-        unknown.put("path", "/arbitrary/image.png");
-        assertThrows(IllegalArgumentException.class, () -> f.call(McpRasterValidationSchemas.TOOL, unknown));
-    }
-
-    @Test
     void ninePosesReturnNineRealPngsWithExactAttachmentMappingAndRestoreBaseline() throws Exception {
         var f = new Fixture();
         var request = f.request("nine", f.grid());
+        request.put("autoRelease", false);
         var response = f.call(McpPoseGridDomain.SCAN, request);
         var output = output(response);
         assertEquals("COMPLETED", output.get("outcome"), output.toString());
@@ -138,9 +59,28 @@ final class McpPoseGridDomainTest {
             assertNotNull(((Map<?, ?>) frame.get("state")).get("poseHash"));
         }
         assertEquals(9, hashes.size());
-        assertEquals(response, f.call(McpPoseGridDomain.RESULT, Map.of("operationId", "nine")));
         assertEquals(response, f.call(McpPoseGridDomain.SCAN, request));
         assertEquals(9, f.renders);
+    }
+
+    @Test
+    void defaultAutoReleaseSupportsConsecutiveScansAndMapSyntaxWithoutBoilerplate() {
+        var f = new Fixture();
+        for (int i = 0; i < 6; i++) {
+            var response = f.call(
+                    McpPoseGridDomain.SCAN,
+                    Map.of(
+                            "width",
+                            2,
+                            "height",
+                            2,
+                            "poses",
+                            List.of(Map.of("label", "turn-" + i, "values", Map.of("X", 1F, "Y", -1F)))));
+            assertEquals("COMPLETED", output(response).get("outcome"), response.toString());
+            assertEquals(2, ((List<?>) response.get("content")).size());
+        }
+        assertEquals(6, f.renders);
+        assertArrayEquals(new float[] {.2F, .4F}, f.values);
     }
 
     @Test
@@ -171,23 +111,6 @@ final class McpPoseGridDomainTest {
     }
 
     @Test
-    void explicitCancelAcknowledgesPendingRequestAndRestoresAfterCurrentRendererReturns() {
-        var f = new Fixture();
-        f.duringRender = () -> {
-            var cancel = output(f.call(McpPoseGridDomain.CANCEL, Map.of("operationId", "cancel")));
-            assertEquals(true, cancel.get("cancelRequested"));
-            assertEquals(false, cancel.get("terminal"));
-            assertEquals("RENDERING", cancel.get("phase"));
-            assertEquals("RUNNING", cancel.get("outcome"));
-        };
-        var result = output(f.call(McpPoseGridDomain.SCAN, f.request("cancel", f.grid())));
-        assertEquals("CANCELLED", result.get("outcome"));
-        assertEquals(true, result.get("parametersRestored"));
-        assertEquals(1, f.renders);
-        assertArrayEquals(new float[] {.2F, .4F}, f.values);
-    }
-
-    @Test
     void requestCancellationCrossesUiQueueButCannotSkipRestoration() {
         var f = new Fixture();
         var registry = new McpRequestRegistry();
@@ -198,12 +121,6 @@ final class McpPoseGridDomainTest {
             assertEquals("CANCELLED", result.get("outcome"));
             assertEquals(true, result.get("parametersRestored"));
         }
-        assertEquals(
-                "CANCELLED",
-                McpRequestRegistry.inSession(
-                                "session",
-                                () -> output(f.call(McpPoseGridDomain.RESULT, Map.of("operationId", "request-cancel"))))
-                        .get("outcome"));
         assertArrayEquals(new float[] {.2F, .4F}, f.values);
     }
 
@@ -268,10 +185,6 @@ final class McpPoseGridDomainTest {
         var changed = new HashMap<>(request);
         changed.put("width", 3);
         assertEquals("OPERATION_ID_CONFLICT", error(f.call(McpPoseGridDomain.SCAN, changed)));
-        assertEquals(
-                "OUTCOME_UNKNOWN",
-                output(f.call(McpPoseGridDomain.RESULT, Map.of("operationId", "missing")))
-                        .get("outcome"));
     }
 
     @Test
@@ -303,7 +216,7 @@ final class McpPoseGridDomainTest {
     }
 
     @Test
-    void unavailableTransactionNeverWritesAndProgressQueriesDoNotReadModel() {
+    void unavailableTransactionNeverWrites() {
         var f = new Fixture();
         var request = f.request("no-backend", f.grid());
         f.unavailable = true;
@@ -311,33 +224,29 @@ final class McpPoseGridDomainTest {
         assertEquals("NOT_APPLIED", result.get("outcome"));
         assertEquals(0, f.writes);
         assertEquals(0, f.renders);
-        f.readFailure = true;
-        assertEquals(
-                "NOT_APPLIED",
-                output(f.call(McpPoseGridDomain.RESULT, Map.of("operationId", "no-backend")))
-                        .get("outcome"));
-        assertEquals(
-                true,
-                output(f.call(McpPoseGridDomain.STATUS, Map.of("operationId", "no-backend")))
-                        .get("terminal"));
     }
 
     @Test
-    void sessionIsolationAndRetentionLimitDoNotEvictOldResultsOrReplay() {
+    void sessionDropReleasesRetainedOperationIds() {
         var f = new Fixture();
-        var first =
-                McpRequestRegistry.inSession("a", () -> f.call(McpPoseGridDomain.SCAN, f.request("same", f.grid())));
+        var req = f.request("op-1", f.grid());
+        req.put("autoRelease", false);
         assertEquals(
-                "NOT_FOUND",
+                "COMPLETED",
                 McpRequestRegistry.inSession(
-                        "b", () -> error(f.call(McpPoseGridDomain.RESULT, Map.of("operationId", "same")))));
-        McpRequestRegistry.inSession("b", () -> f.call(McpPoseGridDomain.SCAN, f.request("same", f.grid())));
-        assertEquals("RESULT_STORE_FULL", error(f.call(McpPoseGridDomain.SCAN, f.request("third", f.grid()))));
+                        "a", () -> output(f.call(McpPoseGridDomain.SCAN, req)).get("outcome")));
+        var conflict = new LinkedHashMap<>(req);
+        conflict.put("width", 3);
         assertEquals(
-                first,
+                "OPERATION_ID_CONFLICT",
+                McpRequestRegistry.inSession("a", () -> error(f.call(McpPoseGridDomain.SCAN, conflict))));
+        f.poses.dropSession("a");
+        conflict.remove("expectedState");
+        assertEquals(
+                "COMPLETED",
                 McpRequestRegistry.inSession(
-                        "a", () -> f.call(McpPoseGridDomain.RESULT, Map.of("operationId", "same"))));
-        assertEquals(18, f.renders);
+                        "a",
+                        () -> output(f.call(McpPoseGridDomain.SCAN, conflict)).get("outcome")));
     }
 
     @Test
@@ -361,61 +270,6 @@ final class McpPoseGridDomainTest {
     }
 
     @Test
-    void droppingASessionReleasesItsImageSlotsAndRetainedResultIdentities() {
-        var f = new Fixture();
-        McpRequestRegistry.inSession("a", () -> f.call(McpPoseGridDomain.SCAN, f.request("first", f.grid())));
-        McpRequestRegistry.inSession("a", () -> f.call(McpPoseGridDomain.SCAN, f.request("second", f.grid())));
-        assertEquals(
-                "RESULT_STORE_FULL",
-                McpRequestRegistry.inSession(
-                        "a", () -> error(f.call(McpPoseGridDomain.SCAN, f.request("blocked", f.grid())))));
-
-        f.poses.dropSession("a");
-
-        assertEquals(
-                "COMPLETED",
-                McpRequestRegistry.inSession(
-                                "a", () -> output(f.call(McpPoseGridDomain.SCAN, f.request("after-drop", f.grid()))))
-                        .get("outcome"));
-    }
-
-    @Test
-    void releasingPixelsPreservesHistoricalMetadataAndIdentityButAllowsNextScan() {
-        var f = new Fixture();
-        var first = f.request("first", f.grid());
-        f.call(McpPoseGridDomain.SCAN, first);
-        f.call(McpPoseGridDomain.SCAN, f.request("second", f.grid()));
-        assertEquals("RESULT_STORE_FULL", error(f.call(McpPoseGridDomain.SCAN, f.request("blocked", f.grid()))));
-        assertEquals(
-                true,
-                output(f.call(McpPoseGridDomain.RELEASE, Map.of("operationId", "first")))
-                        .get("imagesReleased"));
-        var released = f.call(McpPoseGridDomain.RESULT, Map.of("operationId", "first"));
-        assertEquals(1, ((List<?>) released.get("content")).size());
-        assertEquals(true, output(released).get("imagesReleased"));
-        assertTrue(((List<?>) output(released).get("frames"))
-                .stream().allMatch(v -> ((Map<?, ?>) v).get("imageContentIndex") == null));
-        assertEquals(released, f.call(McpPoseGridDomain.SCAN, first));
-        assertEquals(18, f.renders);
-        assertEquals(
-                "COMPLETED",
-                output(f.call(McpPoseGridDomain.SCAN, f.request("third", f.grid())))
-                        .get("outcome"));
-        assertEquals(27, f.renders);
-    }
-
-    @Test
-    void runningScanCannotReleaseImagesOrClaimRestorationComplete() {
-        var f = new Fixture();
-        f.duringRender = () -> assertEquals(
-                "STILL_RUNNING", error(f.call(McpPoseGridDomain.RELEASE, Map.of("operationId", "running"))));
-        assertEquals(
-                "COMPLETED",
-                output(f.call(McpPoseGridDomain.SCAN, f.request("running", f.grid())))
-                        .get("outcome"));
-    }
-
-    @Test
     void unchangedPoseDoesNotCallSettersOrProduceAnUndoEntry() {
         var f = new Fixture();
         var result = output(f.call(
@@ -427,6 +281,18 @@ final class McpPoseGridDomainTest {
         assertEquals(0, f.writes);
         assertEquals(1, f.renders);
         assertNull(((Map<?, ?>) result.get("receipt")).get("historyEntryId"));
+    }
+
+    @Test
+    void emptyValuesMapRendersBaselinePoseWithinOutputContract() {
+        var f = new Fixture();
+        var result = output(f.call(
+                McpPoseGridDomain.SCAN,
+                Map.of("width", 2, "height", 2, "poses", List.of(Map.of("label", "default", "values", Map.of())))));
+        assertEquals(true, result.get("ok"), result.toString());
+        assertEquals("COMPLETED", result.get("outcome"));
+        assertEquals(0, f.writes);
+        assertEquals(1, f.renders);
     }
 
     private static Map<String, Object> pose(String label, Map<String, Float> values) {
@@ -465,6 +331,7 @@ final class McpPoseGridDomainTest {
         var request = f.request("crop-grid", f.grid());
         var crop = Map.of("x", 1, "y", 0, "width", 1, "height", 2);
         request.put("crop", crop);
+        request.put("autoRelease", false);
         var response = f.call(McpPoseGridDomain.SCAN, request);
         var r = output(response);
         assertEquals("COMPLETED", r.get("outcome"), r.toString());
@@ -484,7 +351,6 @@ final class McpPoseGridDomainTest {
             assertEquals(1, png.getWidth());
             assertEquals(2, png.getHeight());
         }
-        assertEquals(response, f.call(McpPoseGridDomain.RESULT, Map.of("operationId", "crop-grid")));
         assertEquals(response, f.call(McpPoseGridDomain.SCAN, request));
         assertEquals(9, f.renders);
         var conflict = new LinkedHashMap<>(request);

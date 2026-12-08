@@ -106,6 +106,11 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public void replacePhysicsSettings(final dev.turboism.sdk.cubism.model.PhysicsSettings.DocumentSpec document) {
+        host.guardedVoid(generation, () -> delegate.replacePhysicsSettings(document));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         return host.current(generation, CubismModel::autoYure, delegate);
     }
@@ -187,6 +192,16 @@ final class SessionModel implements CubismModel {
                     @Override
                     public void write(float key, Geometry geometry) {
                         host.guardedVoid(generation, () -> blend.write(key, geometry));
+                    }
+
+                    @Override
+                    public void writeOpacity(float key, float opacity) {
+                        host.guardedVoid(generation, () -> blend.writeOpacity(key, opacity));
+                    }
+
+                    @Override
+                    public java.util.Map<String, Float> formOpacities() {
+                        return host.current(generation, ignored -> blend.formOpacities(), delegate);
                     }
 
                     @Override

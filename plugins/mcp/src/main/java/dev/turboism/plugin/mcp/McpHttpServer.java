@@ -49,7 +49,7 @@ import java.util.function.Consumer;
 /** Loopback-only Streamable HTTP transport for the embedded MCP server. */
 final class McpHttpServer implements AutoCloseable {
 
-    private static final int MAX_BODY_BYTES = 1024 * 1024;
+    private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
     private static final Set<String> ACCEPTED_PROTOCOL_VERSIONS = McpProtocol.SUPPORTED_VERSIONS;
     private static final List<String> PREFERRED_PROTOCOL_VERSIONS =
             List.of(McpProtocol.VERSION, "2025-06-18", "2025-03-26");
@@ -78,9 +78,9 @@ final class McpHttpServer implements AutoCloseable {
     /** Methods this endpoint serves; a streamable-HTTP endpoint never streams a bare GET. */
     private static final String ALLOWED_METHODS = METHOD_POST + ", " + METHOD_DELETE;
 
-    private static final int DEFAULT_REQUESTS_PER_MINUTE = 300;
+    private static final int DEFAULT_REQUESTS_PER_MINUTE = 2400;
     private static final int MIN_REQUESTS_PER_MINUTE = 10;
-    private static final int MAX_REQUESTS_PER_MINUTE = 6000;
+    private static final int MAX_REQUESTS_PER_MINUTE = 12000;
     private static final long RATE_LIMIT_WINDOW_NANOS = 60_000_000_000L;
     private static final long RATE_LIMIT_WINDOW_SECONDS = RATE_LIMIT_WINDOW_NANOS / 1_000_000_000L;
     /** Lower bound for the advertised wait, so a client never retries inside the same window. */
@@ -114,8 +114,6 @@ final class McpHttpServer implements AutoCloseable {
     private final boolean requireAuthForRead;
     private volatile McpSessionRegistry sessions;
     private volatile McpFileGrantDomain fileGrants;
-    private volatile McpFileInspectDomain fileInspect;
-    private volatile McpImageRegistrationDomain imageRegistration;
     private volatile McpAtlasDomain atlas;
     private volatile McpMocExportDomain mocExport;
     private volatile McpConnectionHistory history;
@@ -144,8 +142,6 @@ final class McpHttpServer implements AutoCloseable {
             final boolean requireAuthForRead,
             final McpSessionRegistry sessions,
             final McpFileGrantDomain fileGrants,
-            final McpFileInspectDomain fileInspect,
-            final McpImageRegistrationDomain imageRegistration,
             final McpAtlasDomain atlas,
             final McpMocExportDomain mocExport,
             final McpConnectionHistory history,
@@ -164,8 +160,6 @@ final class McpHttpServer implements AutoCloseable {
         this.requireAuthForRead = requireAuthForRead;
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.fileGrants = Objects.requireNonNull(fileGrants, "fileGrants");
-        this.fileInspect = Objects.requireNonNull(fileInspect, "fileInspect");
-        this.imageRegistration = Objects.requireNonNull(imageRegistration, "imageRegistration");
         this.atlas = Objects.requireNonNull(atlas, "atlas");
         this.mocExport = Objects.requireNonNull(mocExport, "mocExport");
         this.history = Objects.requireNonNull(history, "history");
@@ -210,8 +204,6 @@ final class McpHttpServer implements AutoCloseable {
             final McpToolCatalog tools,
             final McpSessionRegistry sessions,
             final McpFileGrantDomain fileGrants,
-            final McpFileInspectDomain fileInspect,
-            final McpImageRegistrationDomain imageRegistration,
             final McpAtlasDomain atlas,
             final McpMocExportDomain mocExport,
             final McpConnectionHistory history,
@@ -220,8 +212,6 @@ final class McpHttpServer implements AutoCloseable {
             // The transport closed while the surface was warming: release what was built instead
             // of installing it onto a stopped server.
             fileGrants.close();
-            fileInspect.close();
-            imageRegistration.close();
             atlas.close();
             mocExport.close();
             graphReady.countDown();
@@ -231,8 +221,6 @@ final class McpHttpServer implements AutoCloseable {
         this.tools = tools;
         this.sessions = sessions;
         this.fileGrants = fileGrants;
-        this.fileInspect = fileInspect;
-        this.imageRegistration = imageRegistration;
         this.atlas = atlas;
         this.mocExport = mocExport;
         this.history = history;
@@ -429,8 +417,6 @@ final class McpHttpServer implements AutoCloseable {
                                 parts.tools(),
                                 parts.sessions(),
                                 parts.fileGrants(),
-                                parts.fileInspect(),
-                                parts.imageRegistration(),
                                 parts.atlas(),
                                 parts.mocExport(),
                                 parts.history(),
@@ -455,8 +441,6 @@ final class McpHttpServer implements AutoCloseable {
             McpToolCatalog tools,
             McpSessionRegistry sessions,
             McpFileGrantDomain fileGrants,
-            McpFileInspectDomain fileInspect,
-            McpImageRegistrationDomain imageRegistration,
             McpAtlasDomain atlas,
             McpMocExportDomain mocExport,
             McpConnectionHistory history,
@@ -480,13 +464,14 @@ final class McpHttpServer implements AutoCloseable {
         final McpGlueDomain glues = new McpGlueDomain(checked.cubism(), execution);
         final McpTextureDomain textures = new McpTextureDomain(checked.cubism());
         final McpFileGrantDomain fileGrants = new McpFileGrantDomain(checked.userFiles(), execution);
-        final McpFileInspectDomain fileInspect = new McpFileInspectDomain(checked.userFiles(), fileGrants, execution);
         final McpRenderDomain render = new McpRenderDomain(checked.cubism(), execution);
         final McpPoseGridDomain poses = new McpPoseGridDomain(checked.cubism(), execution, render);
         final McpAuthoringSnapshotStore authoringSnapshots = new McpAuthoringSnapshotStore();
         final McpStoredAuthoringDomain storedAuthoring =
                 new McpStoredAuthoringDomain(checked.cubism(), execution, authoringSnapshots);
         final McpSpatialSummaryDomain spatialSummary = new McpSpatialSummaryDomain(execution, storedAuthoring::context);
+        final McpPhysicsDomain physics = new McpPhysicsDomain(execution, storedAuthoring::context);
+        final McpValidationDomain validation = new McpValidationDomain(execution, storedAuthoring::context);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
                 checked.cubism(),
                 checked.editorCommands(),
@@ -498,46 +483,19 @@ final class McpHttpServer implements AutoCloseable {
                 execution,
                 () -> storedAuthoring.context().binding(),
                 documents);
-        final McpEvaluatedMeshDomain evaluated =
-                new McpEvaluatedMeshDomain(authoringSnapshots, execution, storedAuthoring::context);
-        final McpEvaluatedWarpDomain evaluatedWarps =
-                new McpEvaluatedWarpDomain(checked.cubism(), authoringSnapshots, execution, storedAuthoring::context);
         final McpSourcePropertiesDomain properties = new McpSourcePropertiesDomain(
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context);
-        final McpAssetSourceDomain assetSources = new McpAssetSourceDomain(execution, storedAuthoring::context);
-        final McpImageBindingDomain imageBindings =
-                new McpImageBindingDomain(checked.cubism(), execution, authoringSnapshots, storedAuthoring::context);
-        final McpImageRegistrationDomain imageRegistration =
-                new McpImageRegistrationDomain(checked.userFiles(), fileGrants, imageBindings, execution);
         final McpAtlasDomain atlas = new McpAtlasDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpMocExportDomain mocExport = new McpMocExportDomain(
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpParameterStructureDomain parameterStructure =
                 new McpParameterStructureDomain(checked.cubism(), execution, storedAuthoring::context);
-        final McpBindingInitializationDomain bindingInitialization = new McpBindingInitializationDomain(
-                checked.cubism(), execution, authoringSnapshots, storedAuthoring::context);
-        final McpMeshCreationDomain meshCreation =
-                new McpMeshCreationDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpArtMeshGeometryDomain meshGeometry =
                 new McpArtMeshGeometryDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpBlendShapeDomain blendShapes =
                 new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpSkinningDomain skinning = new McpSkinningDomain(checked.cubism(), execution);
-        final McpAdvancedRiggingDomain advancedRigging =
-                new McpAdvancedRiggingDomain(execution, () -> null, () -> null);
         final McpMaskDomain masks = new McpMaskDomain(checked.cubism(), execution, storedAuthoring::context);
-        final McpGeometryValidationDomain geometryValidation =
-                new McpGeometryValidationDomain(authoringSnapshots, execution, storedAuthoring::context);
-        final McpContinuityDomain continuity =
-                new McpContinuityDomain(authoringSnapshots, execution, storedAuthoring::context);
-        final McpRigTransferDomain rigTransfer =
-                new McpRigTransferDomain(authoringSnapshots, execution, storedAuthoring::context);
-        final McpRotationRigDomain rotationRig =
-                new McpRotationRigDomain(authoringSnapshots, execution, storedAuthoring::context);
-        final McpWarpValidationDomain warpValidation =
-                new McpWarpValidationDomain(authoringSnapshots, execution, storedAuthoring::context);
-        final McpMeshRigDomain meshRig = new McpMeshRigDomain(authoringSnapshots, execution, storedAuthoring::context);
-        final McpWarpRigDomain warpRig = new McpWarpRigDomain(authoringSnapshots, execution, storedAuthoring::context);
         final McpKeyformWriteDomain keyforms =
                 new McpKeyformWriteDomain(checked.cubism(), execution, authoringSnapshots, storedAuthoring::context);
         final McpHistoryCommandDomain historyCommands =
@@ -556,8 +514,6 @@ final class McpHttpServer implements AutoCloseable {
                         production.tools(),
                         parameters.toolCatalog(),
                         parameterStructure.tools(),
-                        meshCreation.tools(),
-                        bindingInitialization.tools(),
                         documents.tools(),
                         historyCommands.tools(),
                         glues.tools(),
@@ -566,30 +522,18 @@ final class McpHttpServer implements AutoCloseable {
                         poses.tools(),
                         storedAuthoring.tools(),
                         spatialSummary.tools(),
+                        physics.tools(),
+                        validation.tools(),
                         meshGeometry.tools(),
                         blendShapes.tools(),
                         skinning.tools(),
-                        advancedRigging.tools(),
                         keyforms.tools(),
-                        geometryValidation.tools(),
-                        continuity.tools(),
-                        rigTransfer.tools(),
-                        warpValidation.tools(),
-                        rotationRig.tools(),
-                        warpRig.tools(),
-                        meshRig.tools(),
                         masks.tools(),
-                        evaluated.tools(),
-                        evaluatedWarps.tools(),
                         properties.tools(),
-                        assetSources.tools(),
-                        imageBindings.tools(),
-                        imageRegistration.tools(),
                         atlas.tools(),
                         mocExport.tools(),
                         fileGrants.tools(),
-                        documentFiles.tools(),
-                        fileInspect.tools()),
+                        documentFiles.tools()),
                 optionalAuthoringTransactions(checked.cubism()),
                 execution,
                 runtimeDiagnostics::observe);
@@ -601,20 +545,14 @@ final class McpHttpServer implements AutoCloseable {
         final McpConnectionHistory history = new McpConnectionHistory();
         final List<Consumer<String>> sessionCleanups = List.of(
                 fileGrants::dropSession,
-                fileInspect::dropSession,
-                imageRegistration::dropSession,
                 atlas::dropSession,
                 mocExport::dropSession,
                 poses::dropSession,
                 authoringSnapshots::dropSession,
-                assetSources::dropSession,
                 keyforms::dropSession,
                 masks::dropSession,
                 properties::dropSession,
-                imageBindings::dropSession,
-                bindingInitialization::dropSession,
                 blendShapes::dropSession,
-                meshCreation::dropSession,
                 parameterStructure::dropSession,
                 documents::dropSession,
                 documentFiles::dropSession);
@@ -628,8 +566,6 @@ final class McpHttpServer implements AutoCloseable {
                 tools,
                 sessions,
                 fileGrants,
-                fileInspect,
-                imageRegistration,
                 atlas,
                 mocExport,
                 history,
@@ -1177,14 +1113,10 @@ final class McpHttpServer implements AutoCloseable {
         server.stop(0);
         // The tool surface may still be warming: every domain is released only when it exists,
         // and a warm-up that finishes after this point sees a closed server and exits.
-        final McpImageRegistrationDomain currentImage = imageRegistration;
-        if (currentImage != null) currentImage.close();
         final McpAtlasDomain currentAtlas = atlas;
         if (currentAtlas != null) currentAtlas.close();
         final McpMocExportDomain currentMoc = mocExport;
         if (currentMoc != null) currentMoc.close();
-        final McpFileInspectDomain currentInspect = fileInspect;
-        if (currentInspect != null) currentInspect.close();
         final McpFileGrantDomain currentGrants = fileGrants;
         if (currentGrants != null) currentGrants.close();
         executor.shutdownNow();

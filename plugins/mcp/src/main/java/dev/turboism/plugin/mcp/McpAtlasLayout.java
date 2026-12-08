@@ -8,7 +8,11 @@ import java.util.*;
 
 /** Pure bounded complete-atlas rectangle projection, validation and deterministic shelf planning. */
 final class McpAtlasLayout {
-    static final int MAX_ITEMS = 512, MAX_PAGES = 32, MAX_DIMENSION = 8192, MAX_VERTICES = 8192, MAX_BYTES = 240 * 1024;
+    static final int MAX_ITEMS = 2048,
+            MAX_PAGES = 32,
+            MAX_DIMENSION = 8192,
+            MAX_VERTICES = 65536,
+            MAX_BYTES = 2 * 1024 * 1024;
     static final long MAX_PIXELS = 64L * 1024 * 1024;
 
     static Map<String, Object> project(TextureAtlasLayoutSnapshot snapshot) {

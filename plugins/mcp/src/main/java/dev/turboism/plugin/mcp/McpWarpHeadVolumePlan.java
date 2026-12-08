@@ -97,7 +97,7 @@ final class McpWarpHeadVolumePlan {
         return List.copyOf(result);
     }
 
-    private static Point2 project(double x, double y, Profile p, double yaw, double pitch, double roll) {
+    static Point2 project(double x, double y, Profile p, double yaw, double pitch, double roll) {
         if (yaw == 0 && pitch == 0 && roll == 0) return new Point2((float) x, (float) y);
         double u = (x - p.centerX()) / p.radiusX(), v = (y - p.centerY()) / p.radiusY();
         double z = p.depth() * Math.sqrt(Math.max(0, 1 - u * u - v * v));

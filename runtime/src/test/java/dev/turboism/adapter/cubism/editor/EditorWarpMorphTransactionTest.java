@@ -58,6 +58,82 @@ class EditorWarpMorphTransactionTest {
         });
     }
 
+    @Test
+    void blendBridgeAllowsCoexistingOrdinaryBindingsAndWritesOpacity() throws Exception {
+        edt(f -> {
+            f.source.grid.bindings.add(new EditorArtMeshMorphFixture.Definition("axis", false));
+            for (int index = 1; index <= 4; index++) {
+                f.source.forms.add(
+                        new EditorArtMeshMorphFixture.NativeForm(f.source, "ord" + index, f.source.positions));
+            }
+            var parameter = f.model.parameters.stream()
+                    .filter(p -> p.id.equals("m"))
+                    .findFirst()
+                    .orElseThrow();
+            var bridge = new NativeBlendShapeBridge(
+                    f.resolver,
+                    dev.turboism.sdk.cubism.model.ParameterBindingTarget.warpDeformer(
+                            new dev.turboism.sdk.cubism.id.DeformerId("warp")),
+                    new dev.turboism.sdk.cubism.id.ParameterId("Paramm"),
+                    f.source,
+                    parameter,
+                    f.model,
+                    f.model,
+                    () -> {},
+                    write -> f.coordinator.mutate(f.binding, write.contribution(() -> false)),
+                    f.coordinator,
+                    () -> f.binding);
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.bind(java.util.List.of(0f, 1f))).outcome());
+            assertEquals(
+                    COMMITTED, f.transaction(() -> bridge.writeOpacity(1f, 0f)).outcome());
+            var keyFormGuid = bridge.snapshot().keys().get(0).form().formGuid();
+            assertEquals(0f, bridge.formOpacities().get(keyFormGuid));
+            f.undo();
+            assertEquals(1f, bridge.formOpacities().get(keyFormGuid));
+        });
+    }
+
+    @Test
+    void blendBridgeKeepsBaseInvariantAcrossIncrementalMultiKeyBindsWithOddOrdinaryForms() throws Exception {
+        edt(f -> {
+            // Simulate 5 ordinary forms (odd count: e.g. 5-key binding) so size/2 would shift on append.
+            f.source.grid.bindings.add(new EditorArtMeshMorphFixture.Definition("axis", false));
+            for (int i = 1; i <= 4; i++) {
+                f.source.forms.add(new EditorArtMeshMorphFixture.NativeForm(f.source, "ord" + i, f.source.positions));
+            }
+            var parameter = f.model.parameters.stream()
+                    .filter(p -> p.id.equals("m"))
+                    .findFirst()
+                    .orElseThrow();
+            parameter.minimum = -1f;
+            var bridge = new NativeBlendShapeBridge(
+                    f.resolver,
+                    dev.turboism.sdk.cubism.model.ParameterBindingTarget.warpDeformer(
+                            new dev.turboism.sdk.cubism.id.DeformerId("warp")),
+                    new dev.turboism.sdk.cubism.id.ParameterId("Paramm"),
+                    f.source,
+                    parameter,
+                    f.model,
+                    f.model,
+                    () -> {},
+                    write -> f.coordinator.mutate(f.binding, write.contribution(() -> false)),
+                    f.coordinator,
+                    () -> f.binding);
+            var originalBase = bridge.snapshot().base().formGuid();
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.bind(java.util.List.of(0f, 1f))).outcome());
+            assertEquals(originalBase, bridge.snapshot().base().formGuid());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.bind(java.util.List.of(0f, -1f))).outcome());
+            assertEquals(originalBase, bridge.snapshot().base().formGuid());
+            assertEquals(2, bridge.snapshot().keys().size());
+        });
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.MethodSource("reviewedVersions")
     void multipleKeysDeferWholeModelRefreshUntilRootCommit(String version) throws Exception {
