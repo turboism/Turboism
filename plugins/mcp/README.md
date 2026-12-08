@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.5,)"
+turboismApi: "[0.70.6,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.10` |
+| Version | `0.68.11` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 80 tools · 15 resources · 2 templates · 8 prompts |
 | Requires Cubism | Yes |
@@ -37,7 +37,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.5,)`.
+- **SDK API range:** `[0.70.6,)`.
 - **Cubism:** Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`. A host-facing resource fails closed when its public SDK capability is unavailable; it never fabricates an empty success.
 - **Transport:** MCP Streamable HTTP using protocol `2025-11-25`, with compatibility negotiation for the supported earlier protocol versions.
 - **Interface mode:** `swing`, with a local connection-details window.
@@ -373,6 +373,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.11
+
+- Raise the API floor to 0.70.6, switch auto-mesh to native topology write, fix topology sync, support single-sided parameter axes and partial keyform writes, and add 503 grace waiting.
+
 ### 0.68.10
 
 - Raise the API floor to 0.70.5, add canvas-space evaluated Warp deformer read and write tools, and preserve active user access on admin-owned Windows private state ACLs.
@@ -403,7 +407,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.1
 
-- Raised the minimum Turboism API to [0.70.5,), matching the SDK members this plugin uses.
+- Raised the minimum Turboism API to [0.70.6,), matching the SDK members this plugin uses.
 
 ### 0.1.0
 
