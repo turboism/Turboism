@@ -1603,273 +1603,170 @@ Function WritePluginSelectionSkipMarkers
   ${EndIf}
 FunctionEnd
 
-; Collect the unchecked plugin ids for the config merge, separated by ';'.
-Function CollectUncheckedPluginIds
-  StrCpy $uncheckedPluginIds ""
-  ${If} $PluginState_0 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.acp"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.acp"
+; Write unchecked plugin ids for the config merge, one id per line, avoiding NSIS string limits.
+Function WriteUncheckedPluginIdsFile
+  Delete "$PLUGINSDIR\Turboism-config\disabled-plugins.txt"
+  FileOpen $0 "$PLUGINSDIR\Turboism-config\disabled-plugins.txt" w
+  ${If} $0 != ""
+    ${If} $PluginState_0 == 0
+      FileWrite $0 "dev.turboism.plugin.acp$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_1 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.artmesh-mirror"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.artmesh-mirror"
+    ${If} $PluginState_1 == 0
+      FileWrite $0 "dev.turboism.plugin.artmesh-mirror$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_2 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.boundingbox-warp-mirror"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.boundingbox-warp-mirror"
+    ${If} $PluginState_2 == 0
+      FileWrite $0 "dev.turboism.plugin.boundingbox-warp-mirror$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_3 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.clipmask-viewer"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.clipmask-viewer"
+    ${If} $PluginState_3 == 0
+      FileWrite $0 "dev.turboism.plugin.clipmask-viewer$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_4 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.command-palette"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.command-palette"
+    ${If} $PluginState_4 == 0
+      FileWrite $0 "dev.turboism.plugin.command-palette$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_5 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.cubism-tab-filter"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.cubism-tab-filter"
+    ${If} $PluginState_5 == 0
+      FileWrite $0 "dev.turboism.plugin.cubism-tab-filter$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_6 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.deformer-batch-rename"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.deformer-batch-rename"
+    ${If} $PluginState_6 == 0
+      FileWrite $0 "dev.turboism.plugin.deformer-batch-rename$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_7 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.external-psd-edit"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.external-psd-edit"
+    ${If} $PluginState_7 == 0
+      FileWrite $0 "dev.turboism.plugin.external-psd-edit$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_8 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.frame-animation-import"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.frame-animation-import"
+    ${If} $PluginState_8 == 0
+      FileWrite $0 "dev.turboism.plugin.frame-animation-import$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_9 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.geometric-mesh-layout"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.geometric-mesh-layout"
+    ${If} $PluginState_9 == 0
+      FileWrite $0 "dev.turboism.plugin.geometric-mesh-layout$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_10 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.historypanel"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.historypanel"
+    ${If} $PluginState_10 == 0
+      FileWrite $0 "dev.turboism.plugin.historypanel$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_11 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.main-view-ime-lock"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.main-view-ime-lock"
+    ${If} $PluginState_11 == 0
+      FileWrite $0 "dev.turboism.plugin.main-view-ime-lock$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_12 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.mcp"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.mcp"
+    ${If} $PluginState_12 == 0
+      FileWrite $0 "dev.turboism.plugin.mcp$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_13 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.mesh-edit-mirror-axis-enhance"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.mesh-edit-mirror-axis-enhance"
+    ${If} $PluginState_13 == 0
+      FileWrite $0 "dev.turboism.plugin.mesh-edit-mirror-axis-enhance$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_14 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.model-import-3d"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.model-import-3d"
+    ${If} $PluginState_14 == 0
+      FileWrite $0 "dev.turboism.plugin.model-import-3d$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_15 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.palette-label-style"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.palette-label-style"
+    ${If} $PluginState_15 == 0
+      FileWrite $0 "dev.turboism.plugin.palette-label-style$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_16 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.parameter-batch-transfer"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.parameter-batch-transfer"
+    ${If} $PluginState_16 == 0
+      FileWrite $0 "dev.turboism.plugin.parameter-batch-transfer$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_17 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.parameter-sync"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.parameter-sync"
+    ${If} $PluginState_17 == 0
+      FileWrite $0 "dev.turboism.plugin.parameter-sync$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_18 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.perf-stats"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.perf-stats"
+    ${If} $PluginState_18 == 0
+      FileWrite $0 "dev.turboism.plugin.perf-stats$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_19 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.physics-editor"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.physics-editor"
+    ${If} $PluginState_19 == 0
+      FileWrite $0 "dev.turboism.plugin.physics-editor$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_20 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.project-work-time"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.project-work-time"
+    ${If} $PluginState_20 == 0
+      FileWrite $0 "dev.turboism.plugin.project-work-time$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_21 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.protected-export"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.protected-export"
+    ${If} $PluginState_21 == 0
+      FileWrite $0 "dev.turboism.plugin.protected-export$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_22 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.psd-clip-mask-import"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.psd-clip-mask-import"
+    ${If} $PluginState_22 == 0
+      FileWrite $0 "dev.turboism.plugin.psd-clip-mask-import$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_23 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.recent-preview"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.recent-preview"
+    ${If} $PluginState_23 == 0
+      FileWrite $0 "dev.turboism.plugin.recent-preview$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_24 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.recent-project-board"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.recent-project-board"
+    ${If} $PluginState_24 == 0
+      FileWrite $0 "dev.turboism.plugin.recent-project-board$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_25 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.scene-palette-enhancer"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.scene-palette-enhancer"
+    ${If} $PluginState_25 == 0
+      FileWrite $0 "dev.turboism.plugin.scene-palette-enhancer$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_26 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.selection-brush"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.selection-brush"
+    ${If} $PluginState_26 == 0
+      FileWrite $0 "dev.turboism.plugin.selection-brush$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_27 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.texture-atlas"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.texture-atlas"
+    ${If} $PluginState_27 == 0
+      FileWrite $0 "dev.turboism.plugin.texture-atlas$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_28 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.texture-atlas-dalsoo"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.texture-atlas-dalsoo"
+    ${If} $PluginState_28 == 0
+      FileWrite $0 "dev.turboism.plugin.texture-atlas-dalsoo$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_29 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.texture-atlas-folders"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.texture-atlas-folders"
+    ${If} $PluginState_29 == 0
+      FileWrite $0 "dev.turboism.plugin.texture-atlas-folders$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_30 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.texture-atlas-nesting"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.texture-atlas-nesting"
+    ${If} $PluginState_30 == 0
+      FileWrite $0 "dev.turboism.plugin.texture-atlas-nesting$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_31 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.texture-atlas-stats"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.texture-atlas-stats"
+    ${If} $PluginState_31 == 0
+      FileWrite $0 "dev.turboism.plugin.texture-atlas-stats$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_32 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.turbo-mesh"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.turbo-mesh"
+    ${If} $PluginState_32 == 0
+      FileWrite $0 "dev.turboism.plugin.turbo-mesh$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_33 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.uitheme"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.uitheme"
+    ${If} $PluginState_33 == 0
+      FileWrite $0 "dev.turboism.plugin.uitheme$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_34 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.warp-deformer-alt-symmetry"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.warp-deformer-alt-symmetry"
+    ${If} $PluginState_34 == 0
+      FileWrite $0 "dev.turboism.plugin.warp-deformer-alt-symmetry$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_35 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.warp-row-column-deform"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.warp-row-column-deform"
+    ${If} $PluginState_35 == 0
+      FileWrite $0 "dev.turboism.plugin.warp-row-column-deform$\r$\n"
     ${EndIf}
-  ${EndIf}
-  ${If} $PluginState_36 == 0
-    ${If} $uncheckedPluginIds == ""
-      StrCpy $uncheckedPluginIds "dev.turboism.plugin.webdav"
-    ${Else}
-      StrCpy $uncheckedPluginIds "$uncheckedPluginIds;dev.turboism.plugin.webdav"
+    ${If} $PluginState_36 == 0
+      FileWrite $0 "dev.turboism.plugin.webdav$\r$\n"
     ${EndIf}
+    FileClose $0
   ${EndIf}
 FunctionEnd
 
-; Export the complete bundled plugin id list so pre-install config preserves unrelated disabled items.
-Function SetBundledPluginIds
-  StrCpy $bundledPluginIds "dev.turboism.plugin.acp;dev.turboism.plugin.artmesh-mirror;dev.turboism.plugin.boundingbox-warp-mirror;dev.turboism.plugin.clipmask-viewer;dev.turboism.plugin.command-palette;dev.turboism.plugin.cubism-tab-filter;dev.turboism.plugin.deformer-batch-rename;dev.turboism.plugin.external-psd-edit;dev.turboism.plugin.frame-animation-import;dev.turboism.plugin.geometric-mesh-layout;dev.turboism.plugin.historypanel;dev.turboism.plugin.main-view-ime-lock;dev.turboism.plugin.mcp;dev.turboism.plugin.mesh-edit-mirror-axis-enhance;dev.turboism.plugin.model-import-3d;dev.turboism.plugin.palette-label-style;dev.turboism.plugin.parameter-batch-transfer;dev.turboism.plugin.parameter-sync;dev.turboism.plugin.perf-stats;dev.turboism.plugin.physics-editor;dev.turboism.plugin.project-work-time;dev.turboism.plugin.protected-export;dev.turboism.plugin.psd-clip-mask-import;dev.turboism.plugin.recent-preview;dev.turboism.plugin.recent-project-board;dev.turboism.plugin.scene-palette-enhancer;dev.turboism.plugin.selection-brush;dev.turboism.plugin.texture-atlas;dev.turboism.plugin.texture-atlas-dalsoo;dev.turboism.plugin.texture-atlas-folders;dev.turboism.plugin.texture-atlas-nesting;dev.turboism.plugin.texture-atlas-stats;dev.turboism.plugin.turbo-mesh;dev.turboism.plugin.uitheme;dev.turboism.plugin.warp-deformer-alt-symmetry;dev.turboism.plugin.warp-row-column-deform;dev.turboism.plugin.webdav"
+; Write the complete bundled plugin id list, one id per line, avoiding NSIS string limits.
+Function WriteBundledPluginIdsFile
+  Delete "$PLUGINSDIR\Turboism-config\bundled-plugins.txt"
+  FileOpen $0 "$PLUGINSDIR\Turboism-config\bundled-plugins.txt" w
+  ${If} $0 != ""
+    FileWrite $0 "dev.turboism.plugin.acp$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.artmesh-mirror$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.boundingbox-warp-mirror$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.clipmask-viewer$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.command-palette$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.cubism-tab-filter$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.deformer-batch-rename$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.external-psd-edit$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.frame-animation-import$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.geometric-mesh-layout$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.historypanel$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.main-view-ime-lock$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.mcp$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.mesh-edit-mirror-axis-enhance$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.model-import-3d$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.palette-label-style$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.parameter-batch-transfer$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.parameter-sync$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.perf-stats$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.physics-editor$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.project-work-time$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.protected-export$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.psd-clip-mask-import$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.recent-preview$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.recent-project-board$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.scene-palette-enhancer$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.selection-brush$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.texture-atlas$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.texture-atlas-dalsoo$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.texture-atlas-folders$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.texture-atlas-nesting$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.texture-atlas-stats$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.turbo-mesh$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.uitheme$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.warp-deformer-alt-symmetry$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.warp-row-column-deform$\r$\n"
+    FileWrite $0 "dev.turboism.plugin.webdav$\r$\n"
+    FileClose $0
+  ${EndIf}
 FunctionEnd
 
 ; Uninstall allowlist: delete only installer-deployed plugin JARs; keep unknown files and third-party JARs.

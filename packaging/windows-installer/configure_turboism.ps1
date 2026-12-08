@@ -20,6 +20,8 @@ param(
     [string]$ReceiptJava = "",
     [string]$BundledPluginIds = "",
     [string]$DisabledPluginIds = "",
+    [string]$BundledPluginIdsFile = "",
+    [string]$DisabledPluginIdsFile = "",
     [string]$Variant = "full",
     [switch]$Elevated,
     [long]$OwnerHwnd = 0,
@@ -946,6 +948,9 @@ function Invoke-RuntimeConfigMigration {
     }
 }
 
+$script:InstallerPluginIdPattern = '^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$'
+$script:MaxInstallerPluginIdFileBytes = 65536
+
 function Convert-InstallerPluginIdList {
     param(
         [string]$Text,
@@ -958,12 +963,67 @@ function Convert-InstallerPluginIdList {
     foreach ($raw in $Text.Split(';')) {
         $id = $raw.Trim()
         if ([string]::IsNullOrWhiteSpace($id) `
-            -or $id -cnotmatch '^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$') {
+            -or $id -cnotmatch $script:InstallerPluginIdPattern) {
             throw "$Name contains an invalid plugin id"
         }
         if ($seen.Add($id)) { [void]$result.Add($id) }
     }
     return $result.ToArray()
+}
+
+# Reads a newline-delimited plugin id list from an installer-staged temp file to avoid NSIS string limits.
+function Read-InstallerPluginIdListFile {
+    param(
+        [string]$Path,
+        [string]$Name
+    )
+
+    if (-not (Test-CubismNormalFile $Path)) {
+        throw "$Name file is missing or not a normal file"
+    }
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    if ($bytes.Length -gt $script:MaxInstallerPluginIdFileBytes) {
+        throw "$Name file exceeds 64 KiB"
+    }
+    try {
+        $utf8 = New-Object System.Text.UTF8Encoding($false, $true)
+        $text = $utf8.GetString($bytes)
+        if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) {
+            $text = $text.Substring(1)
+        }
+    }
+    catch {
+        throw "$Name file is not valid UTF-8"
+    }
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $result = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($raw in ($text -split "`r?`n")) {
+        $id = $raw.Trim()
+        if ([string]::IsNullOrEmpty($id)) { continue }
+        if ($id -cnotmatch $script:InstallerPluginIdPattern) {
+            throw "$Name contains an invalid plugin id"
+        }
+        if ($seen.Add($id)) { [void]$result.Add($id) }
+    }
+    return $result.ToArray()
+}
+
+function Resolve-InstallerPluginIdList {
+    param(
+        [string]$InlineText,
+        [string]$FilePath,
+        [string]$Name
+    )
+
+    $hasInline = -not [string]::IsNullOrWhiteSpace($InlineText)
+    $hasFile = -not [string]::IsNullOrWhiteSpace($FilePath)
+    if ($hasInline -and $hasFile) {
+        throw "$Name cannot specify both inline ids and a file"
+    }
+    if ($hasFile) {
+        return @(Read-InstallerPluginIdListFile $FilePath $Name)
+    }
+    return @(Convert-InstallerPluginIdList $InlineText $Name)
 }
 
 function Test-RuntimeStringSetEquals {
@@ -1102,8 +1162,8 @@ function Invoke-InstallerPluginSelection {
         return
     }
 
-    $bundled = @(Convert-InstallerPluginIdList $BundledPluginIds "BundledPluginIds")
-    $requestedDisabled = @(Convert-InstallerPluginIdList $DisabledPluginIds "DisabledPluginIds")
+    $bundled = @(Resolve-InstallerPluginIdList $BundledPluginIds $BundledPluginIdsFile "BundledPluginIds")
+    $requestedDisabled = @(Resolve-InstallerPluginIdList $DisabledPluginIds $DisabledPluginIdsFile "DisabledPluginIds")
     if ($bundled.Count -eq 0) { throw "BundledPluginIds is empty" }
 
     $bundledSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
@@ -1448,7 +1508,9 @@ if ($RefreshReceipt -and $SkipReceipt) {
 }
 if (-not $ApplyInstallerSelection -and (
     -not [string]::IsNullOrWhiteSpace($BundledPluginIds) `
-    -or -not [string]::IsNullOrWhiteSpace($DisabledPluginIds)
+    -or -not [string]::IsNullOrWhiteSpace($DisabledPluginIds) `
+    -or -not [string]::IsNullOrWhiteSpace($BundledPluginIdsFile) `
+    -or -not [string]::IsNullOrWhiteSpace($DisabledPluginIdsFile)
 )) {
     Write-Error "Installer plugin id arguments require ApplyInstallerSelection"
     exit 1
