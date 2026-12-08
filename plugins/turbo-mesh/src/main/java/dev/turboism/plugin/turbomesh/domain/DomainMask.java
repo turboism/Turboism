@@ -618,4 +618,27 @@ public final class DomainMask {
         }
         return result;
     }
+
+    /** Reports whether the raster cell at {@code (u, v)} or any of its 8-neighbors is solid. */
+    public boolean containsOrBordersUv(final double u, final double v) {
+        final int cell = cellAtUv(u, v);
+        if (cell < 0) {
+            return false;
+        }
+        if (solidCell(cell)) {
+            return true;
+        }
+        final int x = cell % width;
+        final int y = cell / width;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                final int nx = x + dx;
+                final int ny = y + dy;
+                if (nx >= 0 && nx < width && ny >= 0 && ny < height && solidCell(ny * width + nx)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 }

@@ -1,6 +1,5 @@
-package dev.turboism.plugin.turbomesh.domain.refine;
+package dev.turboism.sdk.geometry;
 
-import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -13,109 +12,164 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Spine-style incremental mesh refinement (Generate): subdivides existing triangles to
- * progressively increase mesh density while strictly preserving all existing vertices,
- * boundary edges, and manifold connectivity.
+ * Pure-Java incremental 2D mesh refiner that subdivides interior triangles with Lawson flips.
  *
- * <p>Never tears or fragments geometry: operations are strictly 1-to-3 interior splits and
- * constrained Delaunay edge flips on existing triangles, ensuring zero boundary drift and
- * zero hole creation. Every new vertex records its barycentric coordinates within its original
- * triangle for lossless interpolation across all parameter keyforms.</p>
+ * <p>Preserves all existing vertices, boundary edges, and manifold connectivity by performing
+ * strictly 1-to-3 interior splits and constrained Delaunay edge flips. Records barycentric
+ * coordinates for each inserted vertex so callers can interpolate secondary attribute spaces.
  */
-public final class IncrementalMeshRefiner {
+public final class MeshRefiner {
 
+    private static final int TRIANGLE_VERTEX_COUNT = 3;
+    private static final int SHARED_EDGE_TRIANGLE_COUNT = 2;
     private static final double EPS = 1.0e-9;
+    private static final double MIN_AREA = 1.0e-12;
+    private static final double MIN_BARYCENTRIC_MARGIN = 0.1;
+    private static final double CENTROID_DIVISOR = 3.0;
+    private static final double CIRCUMCENTER_DENOM_SCALE = 2.0;
+    private static final double AREA_HALVING_FACTOR = 0.5;
+    private static final double DEFAULT_AREA_FRACTION = 0.9;
+    private static final double DEFAULT_MAX_ASPECT_RATIO = 1.8;
+    private static final double DEFAULT_MIN_SPACING = 0.005;
+    private static final int DEFAULT_MAX_ADDED_POINTS = 80;
     private static final int MAX_FLIP_DEPTH = 32;
 
-    private IncrementalMeshRefiner() {}
+    private MeshRefiner() {}
 
-    /** Tunable parameters for one incremental refinement step. */
-    public record RefinementOptions(
-            double areaFraction, double maxAspectRatio, double minSpacingUv, int maxAddedPoints) {
+    /**
+     * Tunable quality thresholds and point budget for one refinement pass.
+     *
+     * @param areaFraction fraction of mean target area above which triangles qualify for splitting
+     * @param maxAspectRatio aspect-ratio threshold above which distorted triangles qualify
+     * @param minSpacing minimum spacing between an inserted vertex and any existing vertex
+     * @param maxAddedPoints maximum number of vertices inserted in one pass
+     */
+    public record Options(double areaFraction, double maxAspectRatio, double minSpacing, int maxAddedPoints) {
 
-        public RefinementOptions {
+        public Options {
             if (!(areaFraction > 0.0) || !(maxAspectRatio > 1.0)) {
                 throw new IllegalArgumentException("areaFraction and maxAspectRatio must be positive and > 1");
             }
-            if (!(minSpacingUv > 0.0) || maxAddedPoints < 1) {
-                throw new IllegalArgumentException("minSpacingUv must be positive and maxAddedPoints >= 1");
+            if (!(minSpacing > 0.0) || maxAddedPoints < 1) {
+                throw new IllegalArgumentException("minSpacing must be positive and maxAddedPoints >= 1");
             }
         }
 
-        /** Sensible defaults: refines triangles at or above average size or distorted, adding up to 80 points. */
-        public static RefinementOptions defaults() {
-            return new RefinementOptions(0.9, 1.8, 0.005, 80);
+        /** Returns balanced default thresholds for interactive mesh refinement. */
+        public static Options defaults() {
+            return new Options(
+                    DEFAULT_AREA_FRACTION,
+                    DEFAULT_MAX_ASPECT_RATIO,
+                    DEFAULT_MIN_SPACING,
+                    DEFAULT_MAX_ADDED_POINTS);
         }
     }
 
-    /** Barycentric weights of a newly added vertex within its original triangle vertices. */
+    /**
+     * Barycentric weights of an inserted vertex inside its parent triangle.
+     *
+     * @param vertexA first parent vertex index
+     * @param vertexB second parent vertex index
+     * @param vertexC third parent vertex index
+     * @param weightA barycentric weight of {@code vertexA}
+     * @param weightB barycentric weight of {@code vertexB}
+     * @param weightC barycentric weight of {@code vertexC}
+     */
     public record BarycentricWeight(
             int vertexA, int vertexB, int vertexC, double weightA, double weightB, double weightC) {
 
         /**
-         * Interpolates position for this new vertex across a list of vertex positions.
+         * Interpolates a 2D point from {@code positions} using these barycentric weights.
          *
-         * @param positions list of positions indexed by vertex index
-         * @return interpolated position
+         * @param positions vertex coordinate list indexed by parent vertex indices
+         * @return interpolated 2D point
          */
         public Point2 interpolate(final List<Point2> positions) {
             final Point2 pa = positions.get(vertexA);
             final Point2 pb = positions.get(vertexB);
             final Point2 pc = positions.get(vertexC);
-            final double x = weightA * pa.x() + weightB * pb.y() + weightC * pc.x();
-            final double y = weightA * pa.y() + weightB * pb.y() + weightC * pc.y();
-            return new Point2((float) (weightA * pa.x() + weightB * pb.x() + weightC * pc.x()), (float)
-                    (weightA * pa.y() + weightB * pb.y() + weightC * pc.y()));
+            return new Point2(
+                    (float) (weightA * pa.x() + weightB * pb.x() + weightC * pc.x()),
+                    (float) (weightA * pa.y() + weightB * pb.y() + weightC * pc.y()));
         }
     }
 
-    /** Complete result of one refinement step. */
-    public record RefinementResult(
-            ArtMeshGeometry geometry,
+    /**
+     * Output of one incremental refinement pass.
+     *
+     * @param uvs refined UV coordinates
+     * @param positions refined interpolated positions
+     * @param triangleIndices flat counter-clockwise triangle index triples
+     * @param newVertexWeights barycentric interpolation weights for each appended vertex
+     * @param originalVertexCount vertex count before refinement
+     * @param addedPoints number of vertices inserted
+     * @param addedTriangles net triangle count increase
+     */
+    public record Result(
+            List<Point2> uvs,
+            List<Point2> positions,
+            List<Integer> triangleIndices,
             List<BarycentricWeight> newVertexWeights,
             int originalVertexCount,
             int addedPoints,
-            int addedTriangles) {}
+            int addedTriangles) {
+
+        public Result {
+            uvs = List.copyOf(Objects.requireNonNull(uvs, "uvs"));
+            positions = List.copyOf(Objects.requireNonNull(positions, "positions"));
+            triangleIndices = List.copyOf(Objects.requireNonNull(triangleIndices, "triangleIndices"));
+            newVertexWeights = List.copyOf(Objects.requireNonNull(newVertexWeights, "newVertexWeights"));
+        }
+    }
 
     /**
-     * Incrementally refines {@code source} by subdividing triangles.
+     * Incrementally refines a 2D triangle mesh in UV space and interpolates paired positions.
      *
-     * @param source input geometry with consistent UVs, positions, and triangles
-     * @param targetTriangles optional set of triangle indices (0..numTriangles-1) to restrict
-     *     refinement to (e.g. from a user selection); {@code null} or empty refines the entire mesh
+     * @param sourceUvs input vertex UV coordinates
+     * @param sourcePositions input vertex positions paired with {@code sourceUvs}
+     * @param sourceTriangleIndices flat triangle vertex index triples
+     * @param targetTriangles optional triangle indices restricting refinement, or {@code null}/empty
+     *     for the full mesh
      * @param options refinement thresholds and point budget
-     * @return refined geometry plus barycentric interpolation records for new vertices
+     * @return refined vertices, triangles, and barycentric weights for inserted vertices
      */
-    public static RefinementResult refine(
-            final ArtMeshGeometry source, final Set<Integer> targetTriangles, final RefinementOptions options) {
-        Objects.requireNonNull(source, "source");
+    public static Result refine(
+            final List<Point2> sourceUvs,
+            final List<Point2> sourcePositions,
+            final List<Integer> sourceTriangleIndices,
+            final Set<Integer> targetTriangles,
+            final Options options) {
+        Objects.requireNonNull(sourceUvs, "sourceUvs");
+        Objects.requireNonNull(sourcePositions, "sourcePositions");
+        Objects.requireNonNull(sourceTriangleIndices, "sourceTriangleIndices");
         Objects.requireNonNull(options, "options");
+        if (sourceUvs.size() != sourcePositions.size()) {
+            throw new IllegalArgumentException("sourceUvs and sourcePositions must have the same size");
+        }
+        if (sourceTriangleIndices.size() % TRIANGLE_VERTEX_COUNT != 0) {
+            throw new IllegalArgumentException("sourceTriangleIndices size must be a multiple of 3");
+        }
 
-        final List<Point2> uvs = new ArrayList<>(source.uvs());
-        final List<Point2> positions = new ArrayList<>(source.positions());
-        final List<Integer> srcIndices = source.triangleIndices();
-        final int numSrcTriangles = srcIndices.size() / 3;
+        final List<Point2> uvs = new ArrayList<>(sourceUvs);
+        final List<Point2> positions = new ArrayList<>(sourcePositions);
+        final int numSrcTriangles = sourceTriangleIndices.size() / TRIANGLE_VERTEX_COUNT;
         final int origVertexCount = uvs.size();
 
-        if (numSrcTriangles == 0 || origVertexCount < 3) {
-            return new RefinementResult(source, List.of(), origVertexCount, 0, 0);
+        if (numSrcTriangles == 0 || origVertexCount < TRIANGLE_VERTEX_COUNT) {
+            return new Result(uvs, positions, sourceTriangleIndices, List.of(), origVertexCount, 0, 0);
         }
 
-        // 1. Build triangles list and edge adjacency.
-        final List<Triangle> triangles = new ArrayList<>();
+        final List<Triangle> triangles = new ArrayList<>(numSrcTriangles);
         final Map<Long, List<Integer>> edgeToTris = new HashMap<>();
         for (int t = 0; t < numSrcTriangles; t++) {
-            final int a = srcIndices.get(t * 3);
-            final int b = srcIndices.get(t * 3 + 1);
-            final int c = srcIndices.get(t * 3 + 2);
+            final int a = sourceTriangleIndices.get(t * TRIANGLE_VERTEX_COUNT);
+            final int b = sourceTriangleIndices.get(t * TRIANGLE_VERTEX_COUNT + 1);
+            final int c = sourceTriangleIndices.get(t * TRIANGLE_VERTEX_COUNT + 2);
             final Triangle tri = new Triangle(t, a, b, c, uvs);
             triangles.add(tri);
-            linkEdge(edgeToTris, a, b, t);
-            linkEdge(edgeToTris, b, c, t);
-            linkEdge(edgeToTris, c, a, t);
+            linkTriangleEdges(edgeToTris, tri);
         }
 
-        // 2. Identify boundary edges (edges incident to exactly 1 triangle) as locked.
         final Set<Long> lockedEdges = new HashSet<>();
         for (final Map.Entry<Long, List<Integer>> entry : edgeToTris.entrySet()) {
             if (entry.getValue().size() == 1) {
@@ -123,7 +177,6 @@ public final class IncrementalMeshRefiner {
             }
         }
 
-        // 3. Score candidate triangles for subdivision.
         double totalArea = 0.0;
         int targetCount = 0;
         for (int t = 0; t < numSrcTriangles; t++) {
@@ -141,22 +194,17 @@ public final class IncrementalMeshRefiner {
                 continue;
             }
             final Triangle tri = triangles.get(t);
-            if (tri.area <= 1.0e-12) {
+            if (tri.area <= MIN_AREA) {
                 continue;
             }
-            final boolean large = tri.area >= areaThreshold;
-            final boolean distorted = tri.aspectRatio >= options.maxAspectRatio();
-            if (large || distorted) {
-                candidates.add(new Candidate(t, tri.area, tri.aspectRatio));
+            if (tri.area >= areaThreshold || tri.aspectRatio >= options.maxAspectRatio()) {
+                candidates.add(new Candidate(t, tri.area));
             }
         }
-
-        // Sort candidates by area descending (largest triangles refined first).
         candidates.sort((c1, c2) -> Double.compare(c2.area, c1.area));
 
-        // 4. Subdivide triangles and perform Lawson flips.
         final List<BarycentricWeight> weights = new ArrayList<>();
-        final double minSpacingSq = options.minSpacingUv() * options.minSpacingUv();
+        final double minSpacingSq = options.minSpacing() * options.minSpacing();
         int added = 0;
 
         for (final Candidate cand : candidates) {
@@ -165,79 +213,60 @@ public final class IncrementalMeshRefiner {
             }
             final Triangle tri = triangles.get(cand.triangleIndex);
             if (!tri.active) {
-                continue; // was already subdivided or flipped
+                continue;
             }
 
-            // Find insertion point inside the triangle (circumcenter or centroid).
             final Point2 pa = uvs.get(tri.a);
             final Point2 pb = uvs.get(tri.b);
             final Point2 pc = uvs.get(tri.c);
 
             double[] uvP = circumcenter(pa, pb, pc);
             double[] bary = uvP != null ? barycentric(pa, pb, pc, uvP[0], uvP[1]) : null;
-
-            // Use circumcenter if strictly inside the triangle; otherwise fall back to centroid.
-            if (bary == null || bary[0] < 0.1 || bary[1] < 0.1 || bary[2] < 0.1) {
-                uvP = new double[] {(pa.x() + pb.x() + pc.x()) / 3.0, (pa.y() + pb.y() + pc.y()) / 3.0};
-                bary = new double[] {1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0};
+            if (bary == null
+                    || bary[0] < MIN_BARYCENTRIC_MARGIN
+                    || bary[1] < MIN_BARYCENTRIC_MARGIN
+                    || bary[2] < MIN_BARYCENTRIC_MARGIN) {
+                uvP = new double[] {
+                    (pa.x() + pb.x() + pc.x()) / CENTROID_DIVISOR,
+                    (pa.y() + pb.y() + pc.y()) / CENTROID_DIVISOR
+                };
+                bary = new double[] {1.0 / CENTROID_DIVISOR, 1.0 / CENTROID_DIVISOR, 1.0 / CENTROID_DIVISOR};
             }
 
             final Point2 newUv = new Point2((float) uvP[0], (float) uvP[1]);
-
-            // Check distance to all existing vertices to avoid clustering.
-            boolean tooClose = false;
-            for (final Point2 existing : uvs) {
-                final double dx = existing.x() - newUv.x();
-                final double dy = existing.y() - newUv.y();
-                if (dx * dx + dy * dy < minSpacingSq) {
-                    tooClose = true;
-                    break;
-                }
-            }
-            if (tooClose) {
+            if (isTooClose(uvs, newUv, minSpacingSq)) {
                 continue;
             }
 
-            // Calculate interpolated position in document space.
-            final Point2 posA = positions.get(tri.a);
-            final Point2 posB = positions.get(tri.b);
-            final Point2 posC = positions.get(tri.c);
-            final Point2 newPos =
-                    new Point2((float) (bary[0] * posA.x() + bary[1] * posB.x() + bary[2] * posC.x()), (float)
-                            (bary[0] * posA.y() + bary[1] * posB.y() + bary[2] * posC.y()));
+            final BarycentricWeight weight = new BarycentricWeight(tri.a, tri.b, tri.c, bary[0], bary[1], bary[2]);
+            final Point2 newPos = weight.interpolate(positions);
 
             final int newIdx = uvs.size();
             uvs.add(newUv);
             positions.add(newPos);
-            weights.add(new BarycentricWeight(tri.a, tri.b, tri.c, bary[0], bary[1], bary[2]));
+            weights.add(weight);
             added++;
 
-            // Split triangle into 3: (a, b, newIdx), (b, c, newIdx), (c, a, newIdx).
             tri.active = false;
             unlinkTriangleEdges(edgeToTris, tri);
 
-            final int t1 = triangles.size();
-            final Triangle tri1 = new Triangle(t1, tri.a, tri.b, newIdx, uvs);
+            final Triangle tri1 = new Triangle(triangles.size(), tri.a, tri.b, newIdx, uvs);
             triangles.add(tri1);
             linkTriangleEdges(edgeToTris, tri1);
 
-            final int t2 = triangles.size();
-            final Triangle tri2 = new Triangle(t2, tri.b, tri.c, newIdx, uvs);
+            final Triangle tri2 = new Triangle(triangles.size(), tri.b, tri.c, newIdx, uvs);
             triangles.add(tri2);
             linkTriangleEdges(edgeToTris, tri2);
 
-            final int t3 = triangles.size();
-            final Triangle tri3 = new Triangle(t3, tri.c, tri.a, newIdx, uvs);
+            final Triangle tri3 = new Triangle(triangles.size(), tri.c, tri.a, newIdx, uvs);
             triangles.add(tri3);
             linkTriangleEdges(edgeToTris, tri3);
 
-            // Lawson flip along the outer edges of the 1-to-3 split.
             lawsonFlip(triangles, edgeToTris, lockedEdges, uvs, tri.a, tri.b, newIdx);
             lawsonFlip(triangles, edgeToTris, lockedEdges, uvs, tri.b, tri.c, newIdx);
             lawsonFlip(triangles, edgeToTris, lockedEdges, uvs, tri.c, tri.a, newIdx);
         }
 
-        // 5. Gather all active triangles into the final geometry.
         final List<Integer> outIndices = new ArrayList<>();
         for (final Triangle tri : triangles) {
             if (tri.active) {
@@ -246,16 +275,21 @@ public final class IncrementalMeshRefiner {
                 outIndices.add(tri.c);
             }
         }
-
-        final ArtMeshGeometry refined = new ArtMeshGeometry(positions, uvs, outIndices);
-        final int addedTriangles = (outIndices.size() - srcIndices.size()) / 3;
-        return new RefinementResult(refined, weights, origVertexCount, added, addedTriangles);
+        final int addedTriangles = (outIndices.size() - sourceTriangleIndices.size()) / TRIANGLE_VERTEX_COUNT;
+        return new Result(uvs, positions, outIndices, weights, origVertexCount, added, addedTriangles);
     }
 
-    /**
-     * Checks if edge {@code (a, b)} shared by triangle with vertex {@code p} should be flipped
-     * with the adjacent triangle sharing {@code (a, b)} and vertex {@code d}.
-     */
+    private static boolean isTooClose(final List<Point2> existing, final Point2 candidate, final double minSpacingSq) {
+        for (final Point2 p : existing) {
+            final double dx = p.x() - candidate.x();
+            final double dy = p.y() - candidate.y();
+            if (dx * dx + dy * dy < minSpacingSq) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void lawsonFlip(
             final List<Triangle> triangles,
             final Map<Long, List<Integer>> edgeToTris,
@@ -270,62 +304,46 @@ public final class IncrementalMeshRefiner {
         int depth = 0;
         while (!stack.isEmpty() && depth++ < MAX_FLIP_DEPTH) {
             final FlipEdge fe = stack.pop();
-            final long key = edgeKey(fe.a, fe.b);
+            final long key = DelaunayKernel.edgeKey(fe.a, fe.b);
             if (lockedEdges.contains(key)) {
-                continue; // locked boundary or constraint edge must never flip
-            }
-
-            final List<Integer> inc = edgeToTris.get(key);
-            if (inc == null || inc.size() != 2) {
                 continue;
             }
-
+            final List<Integer> inc = edgeToTris.get(key);
+            if (inc == null || inc.size() != SHARED_EDGE_TRIANGLE_COUNT) {
+                continue;
+            }
             final Triangle t1 = triangles.get(inc.get(0));
             final Triangle t2 = triangles.get(inc.get(1));
             if (!t1.active || !t2.active) {
                 continue;
             }
-
-            // Identify which triangle contains fe.p and find the opposite vertex d in the other.
             final int d = t1.oppositeVertex(fe.a, fe.b) == fe.p
                     ? t2.oppositeVertex(fe.a, fe.b)
                     : t1.oppositeVertex(fe.a, fe.b);
             if (d < 0 || d == fe.p) {
                 continue;
             }
-
             final Point2 pa = uvs.get(fe.a);
             final Point2 pb = uvs.get(fe.b);
             final Point2 pp = uvs.get(fe.p);
             final Point2 pd = uvs.get(d);
-
-            // Quadrilateral (a, p, b, d) must be strictly convex.
-            if (!isStrictlyConvex(pa, pp, pb, pd)) {
+            if (!isStrictlyConvex(pa, pp, pb, pd) || !inCircumcircle(pa, pb, pp, pd)) {
                 continue;
             }
 
-            // In-circle test: does d lie inside the circumcircle of (a, b, p)?
-            if (!inCircumcircle(pa, pb, pp, pd)) {
-                continue;
-            }
-
-            // Flip edge (a, b) to (p, d).
             t1.active = false;
             t2.active = false;
             unlinkTriangleEdges(edgeToTris, t1);
             unlinkTriangleEdges(edgeToTris, t2);
 
-            final int nt1 = triangles.size();
-            final Triangle newT1 = new Triangle(nt1, fe.a, d, fe.p, uvs);
+            final Triangle newT1 = new Triangle(triangles.size(), fe.a, d, fe.p, uvs);
             triangles.add(newT1);
             linkTriangleEdges(edgeToTris, newT1);
 
-            final int nt2 = triangles.size();
-            final Triangle newT2 = new Triangle(nt2, fe.b, fe.p, d, uvs);
+            final Triangle newT2 = new Triangle(triangles.size(), fe.b, fe.p, d, uvs);
             triangles.add(newT2);
             linkTriangleEdges(edgeToTris, newT2);
 
-            // Push the two new opposite edges to the stack.
             stack.push(new FlipEdge(fe.a, d, fe.p));
             stack.push(new FlipEdge(d, fe.b, fe.p));
         }
@@ -333,8 +351,9 @@ public final class IncrementalMeshRefiner {
 
     private record FlipEdge(int a, int b, int p) {}
 
+    private record Candidate(int triangleIndex, double area) {}
+
     private static boolean isStrictlyConvex(final Point2 a, final Point2 b, final Point2 c, final Point2 d) {
-        // Cross products must all have the same strict sign.
         final double cp1 = cross(a, b, c);
         final double cp2 = cross(b, c, d);
         final double cp3 = cross(c, d, a);
@@ -347,13 +366,11 @@ public final class IncrementalMeshRefiner {
         return (double) (a.x() - o.x()) * (b.y() - o.y()) - (double) (a.y() - o.y()) * (b.x() - o.x());
     }
 
-    /** True when d lies strictly inside the circumcircle of counter-clockwise (a, b, c). */
     private static boolean inCircumcircle(final Point2 a, final Point2 b, final Point2 c, final Point2 d) {
-        // Orient (a, b, c) CCW.
         Point2 v1 = a;
         Point2 v2 = b;
         Point2 v3 = c;
-        if (cross(v1, v2, v3) < 0) {
+        if (cross(v1, v2, v3) < 0.0) {
             v2 = c;
             v3 = b;
         }
@@ -367,11 +384,12 @@ public final class IncrementalMeshRefiner {
         final double det = (adx * adx + ady * ady) * (bdx * cdy - cdx * bdy)
                 - (bdx * bdx + bdy * bdy) * (adx * cdy - cdx * ady)
                 + (cdx * cdx + cdy * cdy) * (adx * bdy - bdx * ady);
-        return det > 1.0e-9;
+        return det > EPS;
     }
 
     private static double[] circumcenter(final Point2 a, final Point2 b, final Point2 c) {
-        final double d = 2.0 * (a.x() * (b.y() - c.y()) + b.x() * (c.y() - a.y()) + c.x() * (a.y() - b.y()));
+        final double d = CIRCUMCENTER_DENOM_SCALE
+                * (a.x() * (b.y() - c.y()) + b.x() * (c.y() - a.y()) + c.x() * (a.y() - b.y()));
         if (Math.abs(d) < EPS) {
             return null;
         }
@@ -387,32 +405,27 @@ public final class IncrementalMeshRefiner {
             final Point2 a, final Point2 b, final Point2 c, final double px, final double py) {
         final double det = (double) (b.y() - c.y()) * (a.x() - c.x()) + (double) (c.x() - b.x()) * (a.y() - c.y());
         if (Math.abs(det) < EPS) {
-            return new double[] {1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0};
+            return new double[] {1.0 / CENTROID_DIVISOR, 1.0 / CENTROID_DIVISOR, 1.0 / CENTROID_DIVISOR};
         }
         final double l1 = ((double) (b.y() - c.y()) * (px - c.x()) + (double) (c.x() - b.x()) * (py - c.y())) / det;
         final double l2 = ((double) (c.y() - a.y()) * (px - c.x()) + (double) (a.x() - c.x()) * (py - c.y())) / det;
-        final double l3 = 1.0 - l1 - l2;
-        return new double[] {l1, l2, l3};
-    }
-
-    private static long edgeKey(final int a, final int b) {
-        final int lo = Math.min(a, b);
-        final int hi = Math.max(a, b);
-        return ((long) lo << 32) | (hi & 0xFFFFFFFFL);
+        return new double[] {l1, l2, 1.0 - l1 - l2};
     }
 
     private static void linkEdge(
             final Map<Long, List<Integer>> edgeToTris, final int a, final int b, final int triIdx) {
-        edgeToTris.computeIfAbsent(edgeKey(a, b), k -> new ArrayList<>(2)).add(triIdx);
+        edgeToTris.computeIfAbsent(DelaunayKernel.edgeKey(a, b), k -> new ArrayList<>(SHARED_EDGE_TRIANGLE_COUNT))
+                .add(triIdx);
     }
 
     private static void unlinkEdge(
             final Map<Long, List<Integer>> edgeToTris, final int a, final int b, final int triIdx) {
-        final List<Integer> list = edgeToTris.get(edgeKey(a, b));
+        final long key = DelaunayKernel.edgeKey(a, b);
+        final List<Integer> list = edgeToTris.get(key);
         if (list != null) {
             list.remove(Integer.valueOf(triIdx));
             if (list.isEmpty()) {
-                edgeToTris.remove(edgeKey(a, b));
+                edgeToTris.remove(key);
             }
         }
     }
@@ -440,12 +453,11 @@ public final class IncrementalMeshRefiner {
 
         Triangle(final int id, final int a, final int b, final int c, final List<Point2> uvs) {
             this.id = id;
-            // Ensure CCW winding.
             final Point2 pa = uvs.get(a);
             final Point2 pb = uvs.get(b);
             final Point2 pc = uvs.get(c);
             final double cp = cross(pa, pb, pc);
-            if (cp < 0) {
+            if (cp < 0.0) {
                 this.a = a;
                 this.b = c;
                 this.c = b;
@@ -454,36 +466,26 @@ public final class IncrementalMeshRefiner {
                 this.b = b;
                 this.c = c;
             }
-            this.area = Math.abs(cp) * 0.5;
-
-            final Point2 v1 = uvs.get(this.a);
-            final Point2 v2 = uvs.get(this.b);
-            final Point2 v3 = uvs.get(this.c);
-            final double l1 = Math.hypot(v2.x() - v1.x(), v2.y() - v1.y());
-            final double l2 = Math.hypot(v3.x() - v2.x(), v3.y() - v2.y());
-            final double l3 = Math.hypot(v1.x() - v3.x(), v1.y() - v3.y());
-            final double minL = Math.max(1.0e-9, Math.min(l1, Math.min(l2, l3)));
-            final double circumR = (l1 * l2 * l3) / Math.max(1.0e-9, 4.0 * this.area);
-            this.aspectRatio = circumR / minL;
+            this.area = Math.abs(cp) * AREA_HALVING_FACTOR;
+            final double ab = Math.hypot(pb.x() - pa.x(), pb.y() - pa.y());
+            final double bc = Math.hypot(pc.x() - pb.x(), pc.y() - pb.y());
+            final double ca = Math.hypot(pa.x() - pc.x(), pa.y() - pc.y());
+            final double longest = Math.max(ab, Math.max(bc, ca));
+            final double shortest = Math.min(ab, Math.min(bc, ca));
+            this.aspectRatio = shortest > EPS ? longest / shortest : Double.MAX_VALUE;
         }
 
         int oppositeVertex(final int u, final int v) {
-            if ((u == a && v == b) || (u == b && v == a)) return c;
-            if ((u == b && v == c) || (u == c && v == b)) return a;
-            if ((u == c && v == a) || (u == a && v == c)) return b;
+            if (a != u && a != v) {
+                return a;
+            }
+            if (b != u && b != v) {
+                return b;
+            }
+            if (c != u && c != v) {
+                return c;
+            }
             return -1;
-        }
-    }
-
-    private static final class Candidate {
-        final int triangleIndex;
-        final double area;
-        final double aspectRatio;
-
-        Candidate(final int triangleIndex, final double area, final double aspectRatio) {
-            this.triangleIndex = triangleIndex;
-            this.area = area;
-            this.aspectRatio = aspectRatio;
         }
     }
 }

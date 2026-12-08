@@ -1,7 +1,7 @@
 package dev.turboism.plugin.turbomesh.domain.regions;
 
-import dev.turboism.plugin.turbomesh.domain.ConstraintDelaunay;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -189,7 +189,7 @@ public final class RegionPlacementPlanner {
             return new Attempt(null, 0.0, "domain rings failed the audit with " + verdict);
         }
         checkCancelled(cancelled);
-        final ConstraintDelaunay.Result mesh = triangulate(merged, rings);
+        final ConstrainedDelaunay.Result mesh = triangulate(merged, rings);
         final Candidate candidate =
                 Candidate.of(mesh, merged, rings, constraints(merged), beforeMerge, ShapeFamily.NONE);
         if (candidate.triangleCount() == 0) {
@@ -223,7 +223,7 @@ public final class RegionPlacementPlanner {
         return new Attempt(candidate, metrics.triangleIou(), null);
     }
 
-    private static ConstraintDelaunay.Result triangulate(final SiteGraph.Snapshot merged, final List<int[]> rings) {
+    private static ConstrainedDelaunay.Result triangulate(final SiteGraph.Snapshot merged, final List<int[]> rings) {
         final List<Point2> points = new ArrayList<>(merged.siteCount());
         for (int i = 0; i < merged.siteCount(); i++) {
             points.add(new Point2((float) (merged.x(i) / PIXELS_PER_UV), (float) (merged.y(i) / PIXELS_PER_UV)));
@@ -232,7 +232,7 @@ public final class RegionPlacementPlanner {
         for (int e = 0; e < merged.edgeCount(); e++) {
             edges.add(new int[] {merged.edgeA()[e], merged.edgeB()[e]});
         }
-        return ConstraintDelaunay.triangulate(points, edges, null, rings);
+        return ConstrainedDelaunay.triangulate(points, edges, null, rings);
     }
 
     /**
@@ -382,7 +382,7 @@ public final class RegionPlacementPlanner {
             ShapeFamily shapeFamily) {
 
         static Candidate of(
-                final ConstraintDelaunay.Result mesh,
+                final ConstrainedDelaunay.Result mesh,
                 final SiteGraph.Snapshot merged,
                 final List<int[]> rings,
                 final List<RegionPlacementPlan.Constraint> constraints,

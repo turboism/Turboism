@@ -9,6 +9,7 @@ import dev.turboism.plugin.turbomesh.domain.features.MeshFeatureAnalyzer;
 import dev.turboism.plugin.turbomesh.domain.sampler.AdaptiveInteriorSampler;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -362,7 +363,8 @@ public final class TurboMeshPlanner {
         for (final List<Point2> ring : rings) {
             domain = domain.unionRing(ring);
         }
-        final ConstraintDelaunay.Result tri = ConstraintDelaunay.triangulate(sites, constraints, domain, domainRings);
+        final ConstrainedDelaunay.Result tri =
+                ConstrainedDelaunay.triangulate(sites, constraints, domain::containsOrBordersUv, domainRings);
         if (tri.triangleIndices().isEmpty()) {
             throw new PlacementException("triangulation produced no triangles");
         }
