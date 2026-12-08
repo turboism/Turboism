@@ -163,6 +163,12 @@ try {
     $userOwnedAllowed = @(Resolve-PrivateStateAllowedSids -RootOwner $currentUserSid -CurrentUser $adminSid | ForEach-Object { $_.Value })
     Assert-ReceiptRegression ($userOwnedAllowed.Count -eq 3) 'user-owned state namespace keeps exactly owner, SYSTEM, and Administrators'
 
+    $adminOwnedAllowedSids = @(Resolve-PrivateStateAllowedSids -RootOwner $adminSid -CurrentUser $currentUserSid)
+    $everyoneSid = New-Object System.Security.Principal.SecurityIdentifier('S-1-1-0')
+    Assert-ReceiptRegression (Test-PrivateStateTrustedOwner -Owner $currentUserSid -AllowedSids $adminOwnedAllowedSids) 'non-elevated active user owner is trusted under admin-owned root'
+    Assert-ReceiptRegression (Test-PrivateStateTrustedOwner -Owner $adminSid -AllowedSids $adminOwnedAllowedSids) 'Administrators owner is trusted under admin-owned root'
+    Assert-ReceiptRegression (-not (Test-PrivateStateTrustedOwner -Owner $everyoneSid -AllowedSids $adminOwnedAllowedSids)) 'untrusted owner SID is rejected under admin-owned root'
+
     # 6. Point 2: Junction isolation - state junction to external dir is rejected without modifying external ACL
     $juncHome = Join-Path $fixture 'junc-home'
     [void][System.IO.Directory]::CreateDirectory($juncHome)
