@@ -52,6 +52,17 @@ public final class ParameterBatchTransferService {
         }
     }
 
+    /** One inferred similar target change for another bound row. */
+    public record SimilarChange(int rowIndex, BoundParameterSnapshot source, BoundParameterSnapshot target) {
+        public SimilarChange {
+            if (rowIndex < 0) {
+                throw new IllegalArgumentException("rowIndex must not be negative");
+            }
+            source = Objects.requireNonNull(source, "source");
+            target = Objects.requireNonNull(target, "target");
+        }
+    }
+
     /**
      * Builds the transfer session for one owner object: its current bindings and
      * the model-wide parameter candidate list.
@@ -86,6 +97,161 @@ public final class ParameterBatchTransferService {
                 .filter(candidate -> !boundElsewhere.contains(candidate.parameterId()))
                 .sorted(Comparator.comparing(candidate -> candidate.label().toLowerCase(Locale.ROOT)))
                 .toList();
+    }
+
+    /**
+     * Infers similar target changes for untouched rows after one row changes to a new target.
+     * Derives the minimal prefix/suffix string diff from the edited row's parameter name and ID,
+     * then matches unreserved candidates for other rows still pointing to themselves.
+     */
+    public List<SimilarChange> findSimilarChanges(
+            final Session session, final List<ParameterId> currentTargets, final int editedRowIndex) {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(currentTargets, "currentTargets");
+        final int rowCount = session.bound().size();
+        if (currentTargets.size() != rowCount) {
+            throw new IllegalArgumentException("currentTargets size must match bound rows");
+        }
+        if (editedRowIndex < 0 || editedRowIndex >= rowCount) {
+            throw new IllegalArgumentException("editedRowIndex out of range");
+        }
+
+        final BoundParameterSnapshot editedSource = session.bound().get(editedRowIndex);
+        final ParameterId editedTargetId = currentTargets.get(editedRowIndex);
+        if (editedTargetId == null || editedTargetId.equals(editedSource.parameterId())) {
+            return List.of();
+        }
+        final BoundParameterSnapshot editedTarget = session.candidates().stream()
+                .filter(candidate -> candidate.parameterId().equals(editedTargetId))
+                .findFirst()
+                .orElse(null);
+        if (editedTarget == null) {
+            return List.of();
+        }
+
+        final StringDiff nameDiff = StringDiff.infer(editedSource.name(), editedTarget.name());
+        final StringDiff idDiff = StringDiff.infer(
+                editedSource.parameterId().value(), editedTarget.parameterId().value());
+        if (nameDiff == null && idDiff == null) {
+            return List.of();
+        }
+
+        final Set<ParameterId> reserved = new java.util.HashSet<>();
+        for (int index = 0; index < rowCount; index++) {
+            final ParameterId targetId = currentTargets.get(index);
+            if (targetId != null && !targetId.equals(session.bound().get(index).parameterId())) {
+                reserved.add(targetId);
+            }
+        }
+
+        final List<SimilarChange> suggestions = new ArrayList<>();
+        for (int index = 0; index < rowCount; index++) {
+            if (index == editedRowIndex) {
+                continue;
+            }
+            final BoundParameterSnapshot source = session.bound().get(index);
+            final ParameterId current = currentTargets.get(index);
+            if (current != null && !current.equals(source.parameterId())) {
+                continue;
+            }
+            final BoundParameterSnapshot matched = matchSimilarCandidate(session, source, nameDiff, idDiff, reserved);
+            if (matched != null) {
+                suggestions.add(new SimilarChange(index, source, matched));
+                reserved.add(matched.parameterId());
+            }
+        }
+        return List.copyOf(suggestions);
+    }
+
+    private BoundParameterSnapshot matchSimilarCandidate(
+            final Session session,
+            final BoundParameterSnapshot source,
+            final StringDiff nameDiff,
+            final StringDiff idDiff,
+            final Set<ParameterId> reserved) {
+        final List<BoundParameterSnapshot> available = targetCandidates(session, source).stream()
+                .filter(candidate -> !candidate.parameterId().equals(source.parameterId()))
+                .filter(candidate -> !reserved.contains(candidate.parameterId()))
+                .toList();
+        if (available.isEmpty()) {
+            return null;
+        }
+
+        final String expectedName = nameDiff == null ? null : nameDiff.apply(source.name());
+        final String expectedId =
+                idDiff == null ? null : idDiff.apply(source.parameterId().value());
+        if (expectedName == null && expectedId == null) {
+            return null;
+        }
+
+        if (expectedName != null && expectedId != null) {
+            for (final BoundParameterSnapshot candidate : available) {
+                if (expectedName.equals(candidate.name())
+                        && expectedId.equals(candidate.parameterId().value())) {
+                    return candidate;
+                }
+            }
+        }
+        if (expectedName != null) {
+            for (final BoundParameterSnapshot candidate : available) {
+                if (expectedName.equals(candidate.name())) {
+                    return candidate;
+                }
+            }
+        }
+        if (expectedId != null) {
+            for (final BoundParameterSnapshot candidate : available) {
+                if (expectedId.equals(candidate.parameterId().value())) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Minimal common-prefix/suffix replacement rule inferred from one source/target string pair. */
+    private record StringDiff(String from, String to, int prefixLength, int suffixLength) {
+        static StringDiff infer(final String source, final String target) {
+            if (source == null || target == null || source.isEmpty() || target.isEmpty() || source.equals(target)) {
+                return null;
+            }
+            final int minLength = Math.min(source.length(), target.length());
+            int prefix = 0;
+            while (prefix < minLength && source.charAt(prefix) == target.charAt(prefix)) {
+                prefix++;
+            }
+            int suffix = 0;
+            while (suffix < minLength - prefix
+                    && source.charAt(source.length() - 1 - suffix) == target.charAt(target.length() - 1 - suffix)) {
+                suffix++;
+            }
+            final String from = source.substring(prefix, source.length() - suffix);
+            final String to = target.substring(prefix, target.length() - suffix);
+            if (from.isEmpty() && prefix > 0 && suffix > 0) {
+                return null;
+            }
+            return new StringDiff(from, to, prefix, suffix);
+        }
+
+        String apply(final String input) {
+            if (input == null || input.isEmpty()) {
+                return null;
+            }
+            if (!from.isEmpty()) {
+                if (!input.contains(from)) {
+                    return null;
+                }
+                final String replaced = input.replace(from, to);
+                return replaced.equals(input) ? null : replaced;
+            }
+            if (prefixLength == 0 && suffixLength > 0) {
+                return to + input;
+            }
+            if (suffixLength == 0 && prefixLength > 0) {
+                return input + to;
+            }
+            return null;
+        }
     }
 
     /**
