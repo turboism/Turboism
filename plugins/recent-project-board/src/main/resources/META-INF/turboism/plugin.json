@@ -8,7 +8,7 @@
   "entrypoints": [
     "dev.turboism.plugin.recentprojectboard.RecentProjectBoardPlugin"
   ],
-  "turboismApi": "[0.70.1,)",
+  "turboismApi": "[0.70.7,)",
   "authors": [
     {
       "name": "Turboism Contributors"
@@ -69,6 +69,11 @@
       "id": "turboism.cubism.model.observe",
       "scope": "application",
       "reason": "Refreshes the recent-project list after a project is opened or closed."
+    },
+    {
+      "id": "turboism.cubism.project.read",
+      "scope": "application",
+      "reason": "Receives project-document lifecycle events so opening, saving, or closing an animation project refreshes the board."
     },
     {
       "id": "turboism.event.subscribe",

@@ -42,6 +42,8 @@ final class RecentMenuChain {
     static final Set<String> FILE_LABELS = Set.of("file", "ファイル", "文件", "파일");
     static final Set<String> RECENT_LABELS =
             Set.of("recent", "recent files", "open recent", "最近使用したファイル", "最近的文件", "最近使用的文件", "최근 파일");
+    static final String MODEL_PROJECT_EXTENSION = ".cmo3";
+    static final String ANIMATION_PROJECT_EXTENSION = ".can3";
 
     private RecentMenuChain() {}
 
@@ -197,7 +199,16 @@ final class RecentMenuChain {
         final Path normalized = path.toAbsolutePath().normalize();
         if (!Files.isRegularFile(normalized)) return null;
         final String name = Objects.toString(normalized.getFileName(), "").toLowerCase(Locale.ROOT);
-        return name.endsWith(".cmo3") || name.endsWith(".can3") ? normalized : null;
+        return name.endsWith(MODEL_PROJECT_EXTENSION) || name.endsWith(ANIMATION_PROJECT_EXTENSION) ? normalized : null;
+    }
+
+    /** Returns whether {@code path} points to a Cubism animation project file ({@code .can3}). */
+    static boolean isAnimationProject(final Path path) {
+        if (path == null) {
+            return false;
+        }
+        final String name = Objects.toString(path.getFileName(), "").toLowerCase(Locale.ROOT);
+        return name.endsWith(ANIMATION_PROJECT_EXTENSION);
     }
 
     static String pathKey(final Path path) {

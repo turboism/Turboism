@@ -15,6 +15,7 @@ public sealed interface PanelView
                 PanelView.Text,
                 PanelView.Image,
                 PanelView.ScaledImage,
+                PanelView.HostImage,
                 PanelView.Button,
                 PanelView.TextInput,
                 PanelView.Select,
@@ -87,6 +88,20 @@ public sealed interface PanelView
     static ScaledImage scaledImage(
             final byte[] pngBytes, final String altText, final int maxWidth, final int maxHeight) {
         return new ScaledImage(pngBytes, altText, maxWidth, maxHeight);
+    }
+
+    /**
+     * Creates a runtime-resolved native host image displayed inside the given logical bounds.
+     * The runtime loads the asset from the host installation and renders {@code fallbackText}
+     * when the asset is unavailable.
+     */
+    static HostImage hostImage(
+            final HostImageKind kind,
+            final String altText,
+            final String fallbackText,
+            final int maxWidth,
+            final int maxHeight) {
+        return new HostImage(kind, altText, fallbackText, maxWidth, maxHeight);
     }
 
     /** Creates a push button that invokes {@code actionId} when pressed. */
@@ -361,6 +376,27 @@ public sealed interface PanelView
             if (value < 1 || value > MAX_DISPLAY_DIMENSION) {
                 throw new IllegalArgumentException(name + " must be between 1 and " + MAX_DISPLAY_DIMENSION);
             }
+        }
+    }
+
+    /** Identifies a runtime-owned high-resolution host image rendered without exposing raw bytes to plugins. */
+    enum HostImageKind {
+        ANIMATION_PROJECT_ICON
+    }
+
+    /**
+     * High-resolution host-owned image node with explicit logical display bounds.
+     * The runtime resolves the image from the host installation and falls back to {@code fallbackText}
+     * when the host asset is unavailable.
+     */
+    record HostImage(HostImageKind kind, String altText, String fallbackText, int maxWidth, int maxHeight)
+            implements PanelView {
+        public HostImage {
+            kind = Objects.requireNonNull(kind, "kind");
+            altText = Objects.requireNonNull(altText, "altText");
+            fallbackText = Objects.requireNonNull(fallbackText, "fallbackText");
+            ScaledImage.requireDisplayDimension(maxWidth, "maxWidth");
+            ScaledImage.requireDisplayDimension(maxHeight, "maxHeight");
         }
     }
 

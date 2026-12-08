@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -53,6 +54,8 @@ public final class SwingPanelViewRenderer {
     private static final java.awt.Color FALLBACK_MUTED_COLOR = new java.awt.Color(0x999999);
     private static final BiFunction<UiIconRef, Boolean, Optional<Icon>> EMPTY_ICON_RESOLVER =
             (reference, disabled) -> Optional.empty();
+    private static final Function<PanelView.HostImageKind, Optional<BufferedImage>> EMPTY_HOST_IMAGE_RESOLVER =
+            kind -> Optional.empty();
 
     private SwingPanelViewRenderer() {}
 
@@ -115,10 +118,21 @@ public final class SwingPanelViewRenderer {
             final BiConsumer<String, Optional<UiActionEvent>> action,
             final java.util.Locale locale,
             final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver) {
+        return render(view, action, locale, iconResolver, EMPTY_HOST_IMAGE_RESOLVER);
+    }
+
+    /** Renders with an explicit locale, typed icon resolver, and host-owned image resolver. */
+    public static JComponent render(
+            final PanelView view,
+            final BiConsumer<String, Optional<UiActionEvent>> action,
+            final java.util.Locale locale,
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
         Objects.requireNonNull(view, "view");
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(iconResolver, "iconResolver");
-        return renderNode(view, action, false, locale, iconResolver);
+        Objects.requireNonNull(hostImageResolver, "hostImageResolver");
+        return renderNode(view, action, false, locale, iconResolver, hostImageResolver);
     }
 
     /** Updates changed presentation nodes without replacing unchanged controls. */
@@ -127,9 +141,20 @@ public final class SwingPanelViewRenderer {
             final PanelView view,
             final BiConsumer<String, Optional<UiActionEvent>> action,
             final java.util.Locale locale) {
+        return update(current, view, action, locale, EMPTY_HOST_IMAGE_RESOLVER);
+    }
+
+    /** Updates changed presentation nodes while resolving host-owned images through {@code hostImageResolver}. */
+    public static JComponent update(
+            final JComponent current,
+            final PanelView view,
+            final BiConsumer<String, Optional<UiActionEvent>> action,
+            final java.util.Locale locale,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
         Objects.requireNonNull(current, "current");
         Objects.requireNonNull(view, "view");
         Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(hostImageResolver, "hostImageResolver");
         final Object previous = current.getClientProperty(VIEW_STATE);
         if (view.equals(previous)) return current;
         final boolean retained;
@@ -137,20 +162,20 @@ public final class SwingPanelViewRenderer {
                 && view instanceof PanelView.Scroll next
                 && current instanceof JScrollPane scroll) {
             final JComponent child = (JComponent) scroll.getViewport().getView();
-            final JComponent updated = update(child, next.child(), action, locale);
+            final JComponent updated = update(child, next.child(), action, locale, hostImageResolver);
             if (updated != child) scroll.setViewportView(updated);
             retained = true;
         } else if (previous instanceof PanelView.Column old
                 && view instanceof PanelView.Column next
                 && old.children().size() == next.children().size()
                 && current instanceof JPanel panel) {
-            updateStack(panel, next.children(), action, locale);
+            updateStack(panel, next.children(), action, locale, hostImageResolver);
             retained = true;
         } else if (previous instanceof PanelView.SpaceBetween
                 && view instanceof PanelView.SpaceBetween next
                 && current instanceof JPanel panel) {
-            updateBorderChild(panel, BorderLayout.CENTER, next.left(), action, locale);
-            updateBorderChild(panel, BorderLayout.EAST, next.right(), action, locale);
+            updateBorderChild(panel, BorderLayout.CENTER, next.left(), action, locale, hostImageResolver);
+            updateBorderChild(panel, BorderLayout.EAST, next.right(), action, locale, hostImageResolver);
             retained = true;
         } else if (previous instanceof PanelView.IconButton old
                 && view instanceof PanelView.IconButton next
@@ -165,7 +190,7 @@ public final class SwingPanelViewRenderer {
         } else {
             retained = false;
         }
-        if (!retained) return render(view, action, locale);
+        if (!retained) return render(view, action, locale, EMPTY_ICON_RESOLVER, hostImageResolver);
         current.putClientProperty(VIEW_STATE, view);
         current.revalidate();
         current.repaint();
@@ -176,11 +201,12 @@ public final class SwingPanelViewRenderer {
             final JPanel panel,
             final java.util.List<PanelView> children,
             final BiConsumer<String, Optional<UiActionEvent>> action,
-            final java.util.Locale locale) {
+            final java.util.Locale locale,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
         for (int index = 0; index < children.size(); index++) {
             final int componentIndex = index * STACK_CHILD_STRIDE;
             final JComponent child = (JComponent) panel.getComponent(componentIndex);
-            final JComponent updated = update(child, children.get(index), action, locale);
+            final JComponent updated = update(child, children.get(index), action, locale, hostImageResolver);
             if (updated != child) {
                 updated.setAlignmentX(Component.LEFT_ALIGNMENT);
                 updated.setMaximumSize(new Dimension(Integer.MAX_VALUE, updated.getMaximumSize().height));
@@ -195,9 +221,10 @@ public final class SwingPanelViewRenderer {
             final String constraint,
             final PanelView view,
             final BiConsumer<String, Optional<UiActionEvent>> action,
-            final java.util.Locale locale) {
+            final java.util.Locale locale,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
         final JComponent child = (JComponent) ((BorderLayout) panel.getLayout()).getLayoutComponent(constraint);
-        final JComponent updated = update(child, view, action, locale);
+        final JComponent updated = update(child, view, action, locale, hostImageResolver);
         if (updated != child) {
             panel.remove(child);
             panel.add(updated, constraint);
@@ -233,8 +260,10 @@ public final class SwingPanelViewRenderer {
             final BiConsumer<String, Optional<UiActionEvent>> action,
             final boolean chartTitleSuppressed,
             final java.util.Locale locale,
-            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver) {
-        final JComponent rendered = renderElement(view, action, chartTitleSuppressed, locale, iconResolver);
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
+        final JComponent rendered =
+                renderElement(view, action, chartTitleSuppressed, locale, iconResolver, hostImageResolver);
         rendered.putClientProperty(VIEW_STATE, view);
         return rendered;
     }
@@ -244,12 +273,27 @@ public final class SwingPanelViewRenderer {
             final BiConsumer<String, Optional<UiActionEvent>> action,
             final boolean chartTitleSuppressed,
             final java.util.Locale locale,
-            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver) {
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
         if (view instanceof PanelView.Column column) {
-            return container(column.children(), BoxLayout.Y_AXIS, action, chartTitleSuppressed, locale, iconResolver);
+            return container(
+                    column.children(),
+                    BoxLayout.Y_AXIS,
+                    action,
+                    chartTitleSuppressed,
+                    locale,
+                    iconResolver,
+                    hostImageResolver);
         }
         if (view instanceof PanelView.Row row) {
-            return container(row.children(), BoxLayout.X_AXIS, action, chartTitleSuppressed, locale, iconResolver);
+            return container(
+                    row.children(),
+                    BoxLayout.X_AXIS,
+                    action,
+                    chartTitleSuppressed,
+                    locale,
+                    iconResolver,
+                    hostImageResolver);
         }
 
         if (view instanceof PanelView.Chart chart) {
@@ -278,8 +322,11 @@ public final class SwingPanelViewRenderer {
         if (view instanceof PanelView.LeftRow leftRow) {
             final JPanel panel = new JPanel(new BorderLayout());
             panel.setOpaque(false);
-            panel.add(renderNode(leftRow.left(), action, false, locale, iconResolver), BorderLayout.WEST);
-            final JComponent rightContent = renderNode(leftRow.right(), action, false, locale, iconResolver);
+            panel.add(
+                    renderNode(leftRow.left(), action, false, locale, iconResolver, hostImageResolver),
+                    BorderLayout.WEST);
+            final JComponent rightContent =
+                    renderNode(leftRow.right(), action, false, locale, iconResolver, hostImageResolver);
             final JPanel right = new JPanel(new GridBagLayout());
             right.setOpaque(false);
             final GridBagConstraints constraints = new GridBagConstraints();
@@ -301,8 +348,12 @@ public final class SwingPanelViewRenderer {
         if (view instanceof PanelView.SpaceBetween between) {
             final JPanel panel = new JPanel(new BorderLayout());
             panel.setOpaque(false);
-            panel.add(renderNode(between.left(), action, false, locale, iconResolver), BorderLayout.CENTER);
-            panel.add(renderNode(between.right(), action, false, locale, iconResolver), BorderLayout.EAST);
+            panel.add(
+                    renderNode(between.left(), action, false, locale, iconResolver, hostImageResolver),
+                    BorderLayout.CENTER);
+            panel.add(
+                    renderNode(between.right(), action, false, locale, iconResolver, hostImageResolver),
+                    BorderLayout.EAST);
             panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, panel.getPreferredSize().height));
             return panel;
         }
@@ -312,7 +363,8 @@ public final class SwingPanelViewRenderer {
             final GridBagConstraints constraints = new GridBagConstraints();
             constraints.gridx = 0;
             constraints.gridy = 0;
-            final JComponent content = renderNode(centered.child(), action, false, locale, iconResolver);
+            final JComponent content =
+                    renderNode(centered.child(), action, false, locale, iconResolver, hostImageResolver);
             if (centered.preferredWidth() > 0 || centered.preferredHeight() > 0) {
                 // A zero dimension keeps the child's natural size in that direction.
                 final Dimension natural = content.getPreferredSize();
@@ -371,12 +423,17 @@ public final class SwingPanelViewRenderer {
         if (view instanceof PanelView.ScaledImage image) {
             return scaledImageLabel(image);
         }
+        if (view instanceof PanelView.HostImage image) {
+            return hostImageLabel(image, hostImageResolver);
+        }
         if (view instanceof PanelView.Padded padded) {
             final JPanel panel = new JPanel(new BorderLayout());
             panel.setOpaque(false);
             panel.setBorder(
                     BorderFactory.createEmptyBorder(padded.top(), padded.left(), padded.bottom(), padded.right()));
-            panel.add(renderNode(padded.child(), action, false, locale, iconResolver), BorderLayout.CENTER);
+            panel.add(
+                    renderNode(padded.child(), action, false, locale, iconResolver, hostImageResolver),
+                    BorderLayout.CENTER);
             panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, panel.getPreferredSize().height));
             return panel;
         }
@@ -467,7 +524,7 @@ public final class SwingPanelViewRenderer {
         }
         if (view instanceof PanelView.Scroll scroll) {
             final JScrollPane pane = new JScrollPane(
-                    renderNode(scroll.child(), action, false, locale, iconResolver),
+                    renderNode(scroll.child(), action, false, locale, iconResolver, hostImageResolver),
                     JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
                     JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
             // Let the enclosing Y-axis layout hand the pane the available height
@@ -483,7 +540,7 @@ public final class SwingPanelViewRenderer {
             panel.setAlignmentX(Component.LEFT_ALIGNMENT);
             panel.setAlignmentY(Component.TOP_ALIGNMENT);
             for (PanelView child : grid.children()) {
-                panel.add(renderNode(child, action, false, locale, iconResolver));
+                panel.add(renderNode(child, action, false, locale, iconResolver, hostImageResolver));
             }
             // Also cap the height when a parent layout honors maximum size instead of Scrollable.
             panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, panel.getPreferredSize().height));
@@ -500,7 +557,9 @@ public final class SwingPanelViewRenderer {
                             ? javax.swing.BorderFactory.createCompoundBorder(
                                     new ThemedCardBorder(), javax.swing.BorderFactory.createEmptyBorder(6, 6, 6, 6))
                             : javax.swing.BorderFactory.createEmptyBorder(4, 6, 4, 6));
-            panel.add(renderNode(card.content(), action, false, locale, iconResolver), BorderLayout.CENTER);
+            panel.add(
+                    renderNode(card.content(), action, false, locale, iconResolver, hostImageResolver),
+                    BorderLayout.CENTER);
             installCardFeedback(panel);
             installCardActivation(panel, card, action);
             return panel;
@@ -514,7 +573,14 @@ public final class SwingPanelViewRenderer {
                     section.children().size() == 1 && section.children().get(0) instanceof PanelView.Chart;
             return CollapsibleSection.create(
                     section.title(),
-                    container(section.children(), BoxLayout.Y_AXIS, action, singleChart, locale, iconResolver),
+                    container(
+                            section.children(),
+                            BoxLayout.Y_AXIS,
+                            action,
+                            singleChart,
+                            locale,
+                            iconResolver,
+                            hostImageResolver),
                     section.expandedByDefault(),
                     locale);
         }
@@ -952,24 +1018,41 @@ public final class SwingPanelViewRenderer {
         if (source == null) {
             throw new IllegalArgumentException("pngBytes must be a readable PNG");
         }
-        final double fit = Math.min(
-                1d,
-                Math.min(
-                        image.maxWidth() / (double) source.getWidth(),
-                        image.maxHeight() / (double) source.getHeight()));
+        return scaledImageLabel(source, image.altText(), image.maxWidth(), image.maxHeight());
+    }
+
+    private static JComponent hostImageLabel(
+            final PanelView.HostImage image,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
+        final Optional<BufferedImage> resolved = hostImageResolver.apply(image.kind());
+        if (resolved != null && resolved.isPresent()) {
+            return scaledImageLabel(resolved.get(), image.altText(), image.maxWidth(), image.maxHeight());
+        }
+        final JLabel fallback = new ThemedLabel(
+                "<html><div style='text-align:center'>" + htmlEscape(image.fallbackText()) + "</div></html>",
+                LabelRole.MUTED);
+        fallback.setName("panel-host-image-fallback");
+        fallback.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+        return fallback;
+    }
+
+    private static JLabel scaledImageLabel(
+            final BufferedImage source, final String altText, final int maxWidth, final int maxHeight) {
+        final double fit =
+                Math.min(1d, Math.min(maxWidth / (double) source.getWidth(), maxHeight / (double) source.getHeight()));
         final int displayWidth = Math.max(1, (int) Math.round(source.getWidth() * fit));
         final int displayHeight = Math.max(1, (int) Math.round(source.getHeight() * fit));
         final BufferedImage base = displayWidth == source.getWidth() && displayHeight == source.getHeight()
                 ? source
                 : scaleImage(source, displayWidth, displayHeight);
         final ImageIcon icon = base == source
-                ? new ImageIcon(source, image.altText())
-                : new ImageIcon(new BaseMultiResolutionImage(base, source), image.altText());
+                ? new ImageIcon(source, altText)
+                : new ImageIcon(new BaseMultiResolutionImage(base, source), altText);
         final JLabel label = new JLabel();
         label.setName("panel-image");
         label.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
         label.setIcon(icon);
-        label.setToolTipText(image.altText());
+        label.setToolTipText(altText);
         label.setPreferredSize(new Dimension(displayWidth, displayHeight));
         return label;
     }
@@ -993,7 +1076,8 @@ public final class SwingPanelViewRenderer {
             final BiConsumer<String, Optional<UiActionEvent>> action,
             final boolean chartTitleSuppressed,
             final java.util.Locale locale,
-            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver) {
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
         final JPanel panel = axis == BoxLayout.X_AXIS ? new JPanel() : new ScrollableFillPanel();
         // Panel views are content, not surfaces: an opaque stack paints a background box behind
         // whatever it holds. The board's list rows showed a grey rectangle behind the file name
@@ -1007,8 +1091,8 @@ public final class SwingPanelViewRenderer {
             panel.setLayout(new BoxLayout(panel, axis));
         }
         for (int index = 0; index < children.size(); index++) {
-            final JComponent child =
-                    renderNode(children.get(index), action, chartTitleSuppressed, locale, iconResolver);
+            final JComponent child = renderNode(
+                    children.get(index), action, chartTitleSuppressed, locale, iconResolver, hostImageResolver);
             if (axis == BoxLayout.X_AXIS) {
                 child.setAlignmentY(Component.CENTER_ALIGNMENT);
             } else {

@@ -100,4 +100,11 @@ final class RecentPreviewPollerTest {
     void doesNotSuppressTheFirstEmissionEver() {
         assertTrue(poller.sample(List.of(file(ONE, T0))).isPresent());
     }
+
+    @Test
+    void skipsAnimationProjectFiles() {
+        final RecentFileSummary animation =
+                new RecentFileSummary(new RecentFileId("anim"), "scene.can3", Optional.of(T0), Optional.empty());
+        assertEquals(Optional.empty(), poller.sample(List.of(animation)));
+    }
 }

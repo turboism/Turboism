@@ -51,6 +51,9 @@ public final class RecentPreviewRendererImpl implements RecentPreviewRenderer {
     @Override
     public Optional<RecentPreviewContent> render(final RecentFileSummary summary) {
         Objects.requireNonNull(summary, "summary");
+        if (RecentPreviewController.isAnimationProject(summary)) {
+            return Optional.empty();
+        }
         final RecentFileId id = summary.id();
         final Optional<byte[]> cached = controller.image(id);
         if (cached.isPresent()) {

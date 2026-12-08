@@ -128,6 +128,27 @@ final class RecentPreviewRendererTest {
                         .format(RecentPreviewRendererImpl.LAST_MODIFIED_FORMAT));
     }
 
+    @Test
+    void animationProjectReturnsEmptyWithoutRequestingCapture() {
+        final RecentFileSummary animation = new RecentFileSummary(
+                new RecentFileId("anim-1"),
+                "scene.can3",
+                Optional.of(Instant.parse("2026-08-05T12:00:00Z")),
+                Optional.empty());
+        final AtomicInteger requests = new AtomicInteger();
+        final RecentPreviewController controller =
+                new RecentPreviewController(() -> List.of(animation), new NoopCapture(), new NoopCache());
+        controller.enable();
+        final RecentPreviewRendererImpl renderer = new RecentPreviewRendererImpl(
+                controller, id -> requests.incrementAndGet(), NoopPluginLogger.INSTANCE, "Loading preview…");
+
+        assertTrue(renderer.render(animation).isEmpty());
+        assertEquals(0, requests.get());
+        assertEquals(
+                PreviewCacheWriteResult.DISABLED,
+                controller.capture(animation.id()).toCompletableFuture().join());
+    }
+
     private static byte[] png() {
         return java.util.Base64.getDecoder()
                 .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");

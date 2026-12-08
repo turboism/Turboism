@@ -8,11 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
+import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
@@ -64,7 +66,95 @@ final class RecentProjectBoardPluginTest {
         assertEquals(RecentProjectBoardPlugin.PANEL_PLACEMENT, contribution.placement());
         assertEquals(1, cards(contribution.content()).size());
         assertEquals("one", cards(contribution.content()).get(0).id());
+        assertFalse(cards(contribution.content()).get(0).bordered(), "grid cards must not draw borders");
         assertEquals(1, actionsMarkedOpen(actions).size());
+    }
+
+    @Test
+    void animationProjectCardsRenderNativeHostIconWithoutDeleteControlAndRefreshOnDocumentEvents() {
+        final RecentFileSummary model = new RecentFileSummary(new RecentFileId("model-1"), "Hero.cmo3");
+        final RecentFileSummary animation = new RecentFileSummary(new RecentFileId("anim-1"), "Intro.can3");
+        final RecordingRecentFiles recentFiles = new RecordingRecentFiles(List.of(model, animation));
+        final List<EmbeddedPanelContribution> contributions = new CopyOnWriteArrayList<>();
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(recentFiles, uiHost(contributions), new ArrayList<>()));
+        plugin.enable();
+
+        final List<PanelView.Card> rendered =
+                cards(contributions.get(contributions.size() - 1).content());
+        assertEquals(2, rendered.size());
+        assertFalse(rendered.get(0).bordered());
+        assertFalse(rendered.get(1).bordered());
+        assertTrue(
+                containsHostImage(rendered.get(1).content(), PanelView.HostImageKind.ANIMATION_PROJECT_ICON),
+                "animation project card must render the native host icon");
+        assertFalse(
+                containsActionButton(rendered.get(1).content(), RecentProjectBoardPlugin.DELETE_ACTION_ID),
+                "animation project card must not show a delete-preview control");
+
+        final EmbeddedPanelContribution before = contributions.get(contributions.size() - 1);
+        plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
+                ProjectDocumentLifecycleEvent.Operation.CLOSE,
+                true,
+                Optional.of("Intro.can3"),
+                Optional.of(DocumentKind.ANIMATION_SCENE)));
+        assertTrue(
+                contributions.get(contributions.size() - 1) != before,
+                "closing an animation document must refresh the board");
+    }
+
+    private static boolean containsHostImage(final PanelView view, final PanelView.HostImageKind kind) {
+        if (view instanceof PanelView.HostImage image) {
+            return image.kind() == kind;
+        }
+        if (view instanceof PanelView.Column column) {
+            return column.children().stream().anyMatch(child -> containsHostImage(child, kind));
+        }
+        if (view instanceof PanelView.Row row) {
+            return row.children().stream().anyMatch(child -> containsHostImage(child, kind));
+        }
+        if (view instanceof PanelView.Centered centered) {
+            return containsHostImage(centered.child(), kind);
+        }
+        if (view instanceof PanelView.SpaceBetween between) {
+            return containsHostImage(between.left(), kind) || containsHostImage(between.right(), kind);
+        }
+        if (view instanceof PanelView.LeftRow leftRow) {
+            return containsHostImage(leftRow.left(), kind) || containsHostImage(leftRow.right(), kind);
+        }
+        if (view instanceof PanelView.Padded padded) {
+            return containsHostImage(padded.child(), kind);
+        }
+        return false;
+    }
+
+    private static boolean containsActionButton(final PanelView view, final String actionId) {
+        if (view instanceof PanelView.IconButton button) {
+            return actionId.equals(button.actionId());
+        }
+        if (view instanceof PanelView.Button button) {
+            return actionId.equals(button.actionId());
+        }
+        if (view instanceof PanelView.Column column) {
+            return column.children().stream().anyMatch(child -> containsActionButton(child, actionId));
+        }
+        if (view instanceof PanelView.Row row) {
+            return row.children().stream().anyMatch(child -> containsActionButton(child, actionId));
+        }
+        if (view instanceof PanelView.Centered centered) {
+            return containsActionButton(centered.child(), actionId);
+        }
+        if (view instanceof PanelView.SpaceBetween between) {
+            return containsActionButton(between.left(), actionId) || containsActionButton(between.right(), actionId);
+        }
+        if (view instanceof PanelView.LeftRow leftRow) {
+            return containsActionButton(leftRow.left(), actionId) || containsActionButton(leftRow.right(), actionId);
+        }
+        if (view instanceof PanelView.Padded padded) {
+            return containsActionButton(padded.child(), actionId);
+        }
+        return false;
     }
 
     @Test

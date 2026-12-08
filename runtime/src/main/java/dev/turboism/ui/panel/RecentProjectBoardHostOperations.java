@@ -5,13 +5,21 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.EmbeddedPanelContribution;
+import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.ui.action.EditorUiActionRouter;
 import dev.turboism.ui.host.EdtDispatch;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import javax.imageio.ImageIO;
 import javax.swing.JComponent;
 
 /**
@@ -26,11 +34,16 @@ public final class RecentProjectBoardHostOperations {
 
     private static final String VIEWPORT_PLACEMENT = "viewport";
     private static final String APP_INSTANCE = "cubism.ui-panel.app-controller.instance";
+    private static final List<String> ANIMATION_PROJECT_ICON_RESOURCES = List.of(
+            "res/image/icon/fileIcon/Cubism_Animator [ 512 x 512 ].png",
+            "res/image/icon/fileIcon/Cubism_Animator [ 1024 x 1024 ].png",
+            "res/image/icon/fileIcon/Cubism_Animator [ 256 x 256 ].png");
 
     private final VerifiedMemberResolver resolver;
     private final EditorUiActionRouter actionRouter;
     private final Supplier<java.util.Locale> locale;
     private final ReplacingPanelRegistry boards = new ReplacingPanelRegistry();
+    private final Map<PanelView.HostImageKind, Optional<BufferedImage>> hostImages = new ConcurrentHashMap<>();
 
     public RecentProjectBoardHostOperations(
             final VerifiedMemberResolver resolver,
@@ -108,16 +121,50 @@ public final class RecentProjectBoardHostOperations {
                         ? SwingPanelViewRenderer.render(
                                 updated.content(),
                                 (actionId, event) -> actionRouter.invoke(pluginId, actionId, event),
-                                locale.get())
+                                locale.get(),
+                                (ref, disabled) -> Optional.empty(),
+                                this::resolveHostImage)
                         : SwingPanelViewRenderer.update(
                                 previous,
                                 updated.content(),
                                 (actionId, event) -> actionRouter.invoke(pluginId, actionId, event),
-                                locale.get());
+                                locale.get(),
+                                this::resolveHostImage);
                 content.set(next);
                 return next;
             };
             return ViewportPanelInstaller.install(resolver, descriptor, () -> true, contentBuilder);
         });
+    }
+
+    /** Resolves and caches a runtime-owned high-resolution host image from the Cubism classloader. */
+    Optional<BufferedImage> resolveHostImage(final PanelView.HostImageKind kind) {
+        Objects.requireNonNull(kind, "kind");
+        return hostImages.computeIfAbsent(kind, this::loadHostImage);
+    }
+
+    private Optional<BufferedImage> loadHostImage(final PanelView.HostImageKind kind) {
+        final ClassLoader hostClassLoader = resolver.hostClassLoader();
+        if (hostClassLoader == null) {
+            return Optional.empty();
+        }
+        final List<String> candidates =
+                switch (kind) {
+                    case ANIMATION_PROJECT_ICON -> ANIMATION_PROJECT_ICON_RESOURCES;
+                };
+        for (String resourcePath : candidates) {
+            try (InputStream stream = hostClassLoader.getResourceAsStream(resourcePath)) {
+                if (stream == null) {
+                    continue;
+                }
+                final BufferedImage decoded = ImageIO.read(stream);
+                if (decoded != null && decoded.getWidth() > 0 && decoded.getHeight() > 0) {
+                    return Optional.of(decoded);
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // Try the next resolution candidate before falling back to text.
+            }
+        }
+        return Optional.empty();
     }
 }

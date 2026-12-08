@@ -386,7 +386,7 @@ public final class VerifiedRecentPreviewPopupHostOperations
         final JPopupMenu popupMenu = popupMenuOf(item);
         if (popupMenu == null) return;
         final Path path = pathOf(item);
-        if (path == null) {
+        if (path == null || RecentMenuChain.isAnimationProject(path)) {
             hideForItemIfActive(item);
             return;
         }
@@ -434,7 +434,7 @@ public final class VerifiedRecentPreviewPopupHostOperations
             return;
         }
         final Path path = pathOf(menuItem);
-        if (path == null) {
+        if (path == null || RecentMenuChain.isAnimationProject(path)) {
             hideActivePopupNow();
             return;
         }
