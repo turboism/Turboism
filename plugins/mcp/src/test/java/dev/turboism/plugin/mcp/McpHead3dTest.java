@@ -73,10 +73,20 @@ final class McpHead3dTest {
                 faceCage.add(new Point2(x, y));
             }
         }
-        final List<Point2> turnedRight =
-                projector.projectCanvasPoints(faceCage, McpHead3dProjector.LAYER_FACE, 26.0, 20.0, 0.0, 1.0);
-        final List<Point2> turnedLeft =
-                projector.projectCanvasPoints(faceCage, McpHead3dProjector.LAYER_FACE, -26.0, 20.0, 0.0, 1.0);
+        final List<Point2> turnedRight = projector.projectCanvasPoints(
+                faceCage,
+                McpHead3dProjector.LAYER_FACE,
+                McpHead3dProjector.DEFAULT_YAW_DEG,
+                McpHead3dProjector.DEFAULT_PITCH_DEG,
+                0.0,
+                1.0);
+        final List<Point2> turnedLeft = projector.projectCanvasPoints(
+                faceCage,
+                McpHead3dProjector.LAYER_FACE,
+                -McpHead3dProjector.DEFAULT_YAW_DEG,
+                McpHead3dProjector.DEFAULT_PITCH_DEG,
+                0.0,
+                1.0);
 
         for (int r = 0; r < grid; r++) {
             for (int c = 0; c < grid - 1; c++) {
@@ -94,7 +104,7 @@ final class McpHead3dTest {
                         "Column " + c + " must remain strictly monotonic in Y");
             }
         }
-        // Horizontal mirror symmetry between +26 deg and -26 deg yaw.
+        // Horizontal mirror symmetry between +yaw and -yaw.
         for (int r = 0; r < grid; r++) {
             for (int c = 0; c < grid; c++) {
                 final Point2 rp = turnedRight.get(r * grid + c);
@@ -105,25 +115,56 @@ final class McpHead3dTest {
         }
         final Map<String, Object> metrics = projector.poseMetrics(McpHead3dProjector.DEFAULT_YAW_DEG, 0.0, 0.0);
         final double ratio = ((Number) metrics.get("farToNearHalfRatio")).doubleValue();
-        assertTrue(ratio > 0.48 && ratio < 0.78, "Expected realistic 3/4 foreshortening ratio, got " + ratio);
+        assertTrue(ratio > 0.35 && ratio < 0.70, "Expected expressive studio 3/4 foreshortening ratio, got " + ratio);
 
-        // Neck collar pinned at neckBaseY while upper neck tracks the head-neck joint.
+        // Frontal features: near eye stays compact (~0.85x) and sweeps right, far eye foreshortens (~0.58x).
+        final List<Point2> eyes = List.of(
+                new Point2(2560F, 1650F), new Point2(2880F, 1650F),
+                new Point2(3120F, 1650F), new Point2(3440F, 1650F));
+        final List<Point2> eyesTurned = projector.projectCanvasPoints(
+                eyes, McpHead3dProjector.LAYER_FEATURES, McpHead3dProjector.DEFAULT_YAW_DEG, 0.0, 0.0, 1.0);
+        final double nearScale = (eyesTurned.get(1).x() - eyesTurned.get(0).x()) / 320.0;
+        final double farScale = (eyesTurned.get(3).x() - eyesTurned.get(2).x()) / 320.0;
+        assertTrue(nearScale > 0.75 && nearScale < 0.96, "Near eye must stay compact, got " + nearScale);
+        assertTrue(farScale > 0.48 && farScale < 0.70, "Far eye must foreshorten cleanly, got " + farScale);
+        assertTrue(eyesTurned.get(0).x() - 2560F > 180F, "Near eye must sweep across face to expose cheek");
+
+        // Cross-axis spherical head rotation: 0 on cardinals, -3.6 on right+up, +4.2 on right+down.
+        assertEquals(0.0F, McpHead3dProjector.rotationAngleForPose(34.0, 0.0, 0.0, 1.0), 1e-4F);
+        assertEquals(-3.6F, McpHead3dProjector.rotationAngleForPose(34.0, 26.0, 0.0, 1.0), 1e-3F);
+        assertEquals(4.2F, McpHead3dProjector.rotationAngleForPose(34.0, -26.0, 0.0, 1.0), 1e-3F);
+
+        // Neck collar pinned at neckBaseY while upper neck stretches smoothly under raised chin.
         final List<Point2> neckPts =
                 List.of(new Point2(3000F, 2120F), new Point2(3000F, 2500F), new Point2(3000F, 2650F));
-        final List<Point2> neckUp =
-                projector.projectCanvasPoints(neckPts, McpHead3dProjector.LAYER_NECK, 26.0, 20.0, 0.0, 1.0);
+        final List<Point2> neckUp = projector.projectCanvasPoints(
+                neckPts,
+                McpHead3dProjector.LAYER_NECK,
+                McpHead3dProjector.DEFAULT_YAW_DEG,
+                McpHead3dProjector.DEFAULT_PITCH_DEG,
+                0.0,
+                1.0);
         assertEquals(3000F, neckUp.get(1).x(), 1e-3F);
         assertEquals(2500F, neckUp.get(1).y(), 1e-3F);
         assertEquals(2650F, neckUp.get(2).y(), 1e-3F);
-        assertTrue(Math.abs(neckUp.get(0).x() - 3000F) > 2.0F);
+        assertTrue(neckUp.get(0).y() < 2100F, "Upper neck must lift under raised chin");
+        assertTrue(neckUp.get(0).x() > 3010F, "Upper neck must lean toward raised diagonal chin");
 
-        // Back hair crown stays restrained on pitch down instead of ballooning upward.
-        final List<Point2> crownPt = List.of(new Point2(3000F, 1200F));
-        final List<Point2> crownDown =
-                projector.projectCanvasPoints(crownPt, McpHead3dProjector.LAYER_HAIR_BACK, 0.0, -20.0, 0.0, 1.0);
+        // Back hair keeps upper skull sealed behind bangs while hanging lower mass swings opposite to turn.
+        final List<Point2> hairPts =
+                List.of(new Point2(3000F, 1200F), new Point2(3000F, 1650F), new Point2(3000F, 2900F));
+        final List<Point2> hairTurned = projector.projectCanvasPoints(
+                hairPts, McpHead3dProjector.LAYER_HAIR_BACK, McpHead3dProjector.DEFAULT_YAW_DEG, 0.0, 0.0, 1.0);
         assertTrue(
-                crownDown.get(0).y() >= 1150F,
-                "Crown must not lift steeply on pitch down: " + crownDown.get(0).y());
+                hairTurned.get(0).x() >= 3000F && hairTurned.get(1).x() >= 3000F,
+                "Upper back-hair skull cap must stay sealed with the head: " + hairTurned);
+        assertTrue(hairTurned.get(2).x() < 2600F, "Lower back hair must swing broadly opposite to turn");
+        final List<Point2> hairDown = projector.projectCanvasPoints(
+                hairPts, McpHead3dProjector.LAYER_HAIR_BACK, 0.0, -McpHead3dProjector.DEFAULT_PITCH_DEG, 0.0, 1.0);
+        assertTrue(
+                hairDown.get(0).y() >= 1180F,
+                "Crown must not balloon upward on pitch down: "
+                        + hairDown.get(0).y());
     }
 
     @Test

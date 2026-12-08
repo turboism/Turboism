@@ -228,6 +228,56 @@ final class McpKeyformWriteDomainTest {
         assertEquals(f.warpForm("w-def"), f.warpForm("w-neg"));
     }
 
+    @Test
+    void projectHead3dNestedChildWarpCompensatesAncestorWarpWithoutDoubling() {
+        var f = new Fixture();
+        f.parentWarpActive = true;
+        var headRef = Map.of(
+                "preset",
+                McpHead3dMesh.PRESET_STANDARD,
+                "landmarks",
+                Map.of("centerX", 1.0, "faceHalfWidth", 1.0, "eyeY", 0.5, "chinY", 2.0));
+        // Parent already shifts the child cage by +0.5 in X at ParamX=+30; child must write only residual delta.
+        var nested = f.manage(List.of(Map.of(
+                "action",
+                "project_head_3d",
+                "objectKind",
+                "warp_deformer",
+                "objectId",
+                "warp",
+                "layer",
+                McpHead3dProjector.LAYER_FEATURES,
+                "axes",
+                List.of(Map.of("parameterId", "ParamX", "component", "YAW", "degreesPerUnit", 1.0)),
+                "headReference",
+                headRef)));
+        assertEquals(true, nested.get("ok"), nested.toString());
+
+        var standaloneFixture = new Fixture();
+        var standalone = standaloneFixture.manage(List.of(Map.of(
+                "action",
+                "project_head_3d",
+                "objectKind",
+                "warp_deformer",
+                "objectId",
+                "warp",
+                "layer",
+                McpHead3dProjector.LAYER_FEATURES,
+                "axes",
+                List.of(Map.of("parameterId", "ParamX", "component", "YAW", "degreesPerUnit", 1.0)),
+                "headReference",
+                headRef)));
+        assertEquals(true, standalone.get("ok"), standalone.toString());
+
+        // Child stored X + ancestor shift (+0.5) must equal the exact standalone target X.
+        for (int i = 0; i < 4; i++) {
+            float nestedX = f.warpForm("w-pos").get(i).x();
+            float standaloneX = standaloneFixture.warpForm("w-pos").get(i).x();
+            assertEquals(standaloneX, nestedX + 0.5F, 1e-3F, "Point " + i + " must not double-transform");
+        }
+        assertEquals(0.0F, f.paramXValue, 1e-4F, "Probed parameter value must be restored");
+    }
+
     private static final class Fixture {
         ArtMeshAuthoringSnapshot mesh = mesh();
         WarpAuthoringSnapshot warp = warp();
@@ -235,17 +285,38 @@ final class McpKeyformWriteDomainTest {
         int writes, transactions, failWrite;
         long revision;
         String lastMeshMethod;
+        boolean parentWarpActive;
+        float paramXValue;
 
+        final Parameter paramX = proxy(Parameter.class, (m, a) -> switch (m) {
+            case "id" -> new ParameterId("ParamX");
+            case "getValue" -> paramXValue;
+            case "getDefaultValue" -> 0.0F;
+            case "setValue" -> {
+                paramXValue = (Float) a[0];
+                yield null;
+            }
+            default -> throw new UnsupportedOperationException(m);
+        });
+        final WarpDeformer parentWarpHandle = proxy(WarpDeformer.class, (m, a) -> switch (m) {
+            case "parentDeformerId" -> Optional.empty();
+            case "parameterIds" -> List.of(new ParameterId("ParamX"));
+            default -> throw new UnsupportedOperationException(m);
+        });
         final Drawable drawable = proxy(Drawable.class, (m, a) -> object(m, a, "mesh"));
         final WarpDeformer warpHandle = proxy(WarpDeformer.class, (m, a) -> object(m, a, "warp"));
         final RotationDeformer rotationHandle = proxy(RotationDeformer.class, (m, a) -> object(m, a, "rotation"));
         final CubismModel model = proxy(CubismModel.class, (m, a) -> switch (m) {
             case "id" -> new ModelId("model-1");
             case "drawables" -> proxy(Drawables.class, (n, b) -> drawable);
+            case "parameters" -> proxy(Parameters.class, (n, b) -> List.of(paramX));
+            case "update" -> null;
             case "deformers" ->
-                proxy(
-                        Deformers.class,
-                        (n, b) -> ((DeformerId) b[0]).value().equals("warp") ? warpHandle : rotationHandle);
+                proxy(Deformers.class, (n, b) -> switch (((DeformerId) b[0]).value()) {
+                    case "warp" -> warpHandle;
+                    case "parent-warp" -> parentWarpHandle;
+                    default -> rotationHandle;
+                });
             default -> throw new UnsupportedOperationException(m);
         });
 
@@ -301,7 +372,31 @@ final class McpKeyformWriteDomainTest {
                 };
             }
             if (method.equals("parentPartId")) return Optional.empty();
-            if (method.equals("parentDeformerId")) return Optional.empty();
+            if (method.equals("parentDeformerId")) {
+                return kind.equals("warp") && parentWarpActive
+                        ? Optional.of(new DeformerId("parent-warp"))
+                        : Optional.empty();
+            }
+            if (method.equals("evaluationSnapshot") && kind.equals("warp")) {
+                final float ancestorShift = parentWarpActive ? (paramXValue / 30.0F) * 0.5F : 0.0F;
+                final List<Point2> local = defaultWarpPoints();
+                final List<Point2> canvas = local.stream()
+                        .map(p -> new Point2(p.x() + ancestorShift, p.y()))
+                        .toList();
+                return new WarpEvaluationSnapshot(
+                        new DeformerId("warp"),
+                        "warp-src",
+                        1,
+                        1,
+                        false,
+                        canvas,
+                        local,
+                        Optional.of("w-def"),
+                        true,
+                        true,
+                        false,
+                        false);
+            }
             if (method.startsWith("setOrdinaryKeyform")) {
                 writes++;
                 if (writes == failWrite) throw new IllegalStateException("Injected setter failure");

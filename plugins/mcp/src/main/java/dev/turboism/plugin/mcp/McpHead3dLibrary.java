@@ -226,7 +226,7 @@ final class McpHead3dLibrary {
                         "maximum",
                         60,
                         "description",
-                        "Max yaw angle in degrees (default 20)."));
+                        "Max yaw angle in degrees (default 34)."));
         props.put(
                 "pitchDeg",
                 Map.of(
@@ -237,7 +237,7 @@ final class McpHead3dLibrary {
                         "maximum",
                         60,
                         "description",
-                        "Max pitch angle in degrees (default 16)."));
+                        "Max pitch angle in degrees (default 26)."));
         props.put(
                 "rollDeg",
                 Map.of(

@@ -20,6 +20,22 @@ final class McpGeometryTransforms {
     private static final double MAX_SCULPT_COORD = 1.5;
     private static final double MAX_SCULPT_RADIUS = 4.0;
     private static final int MAX_SCULPT_BRUSHES = 32;
+    private static final double MAX_WAVE_AMPLITUDE = 0.6;
+    private static final double MAX_WAVE_FLARE = 0.4;
+    private static final int MIN_WAVE_STAGE = 1;
+    private static final int MAX_WAVE_STAGE = 3;
+    private static final double WAVE_ARC_LIFT_RATIO = 0.16;
+    private static final double WAVE_TIP_START = 0.35;
+    private static final double WAVE_STAGE1_X_EXP = 1.6;
+    private static final double WAVE_STAGE1_Y_EXP = 1.4;
+    private static final double WAVE_STAGE2_PHASE_EXP = 1.15;
+    private static final double SQUASH_X_COUPLING = 0.5;
+    private static final String WAVE_AXIS_X = "x";
+    private static final String WAVE_AXIS_Y = "y";
+    private static final String WAVE_AXIS_SQUASH = "squash";
+    private static final String WAVE_ANCHOR_TOP = "top";
+    private static final String WAVE_ANCHOR_BOTTOM = "bottom";
+    private static final String WAVE_ANCHOR_CENTER = "center";
     private static final String UNITS_LOCAL = "local";
     private static final String UNITS_RELATIVE = "relative";
     private static final Set<String> ALLOWED_TRANSFORM_KEYS = Set.of(
@@ -32,10 +48,13 @@ final class McpGeometryTransforms {
             "taper",
             "bend",
             "sculpt",
+            "wave",
             "pivotX",
             "pivotY");
 
     private record SculptBrush(double u, double v, double radiusX, double radiusY, double dx, double dy) {}
+
+    private record WaveSpec(String axis, String anchor, int stage, double amplitude, double flare) {}
 
     private McpGeometryTransforms() {}
 
@@ -129,6 +148,7 @@ final class McpGeometryTransforms {
         }
 
         final List<SculptBrush> brushes = parseSculptBrushes(spec.get("sculpt"), width, height, relative);
+        final WaveSpec wave = parseWaveSpec(spec.get("wave"));
 
         final List<Point2> out = new ArrayList<>(basePoints.size());
         for (Point2 p : basePoints) {
@@ -172,6 +192,11 @@ final class McpGeometryTransforms {
                     x += brush.dx() * weight;
                     y += brush.dy() * weight;
                 }
+            }
+            if (wave != null) {
+                final double[] waved = applyWave(x, y, u01, v01, minY, maxY, centerX, centerY, width, height, wave);
+                x = waved[0];
+                y = waved[1];
             }
             if (sx != ONE || sy != ONE) {
                 x = scalePx + (x - scalePx) * sx;
@@ -288,6 +313,46 @@ final class McpGeometryTransforms {
                 "description",
                 "'relative' scales translate/bend/sculpt dx/dy by target bbox width/height and interprets pivotX/Y in [0..1]; 'local' uses raw stored coordinates.");
 
+        final Map<String, Object> waveObj = withDescription(
+                McpSchemas.object(
+                        McpSchemas.properties(
+                                McpSchemas.entry(
+                                        "axis",
+                                        McpSchemas.enumSchema(List.of(WAVE_AXIS_X, WAVE_AXIS_Y, WAVE_AXIS_SQUASH))),
+                                McpSchemas.entry(
+                                        "anchor",
+                                        McpSchemas.enumSchema(
+                                                List.of(WAVE_ANCHOR_TOP, WAVE_ANCHOR_BOTTOM, WAVE_ANCHOR_CENTER))),
+                                McpSchemas.entry(
+                                        "stage",
+                                        Map.of(
+                                                "type",
+                                                "integer",
+                                                "minimum",
+                                                MIN_WAVE_STAGE,
+                                                "maximum",
+                                                MAX_WAVE_STAGE)),
+                                McpSchemas.entry(
+                                        "amplitude",
+                                        Map.of(
+                                                "type",
+                                                "number",
+                                                "minimum",
+                                                -MAX_WAVE_AMPLITUDE,
+                                                "maximum",
+                                                MAX_WAVE_AMPLITUDE)),
+                                McpSchemas.entry(
+                                        "flare",
+                                        Map.of(
+                                                "type",
+                                                "number",
+                                                "minimum",
+                                                -MAX_WAVE_FLARE,
+                                                "maximum",
+                                                MAX_WAVE_FLARE))),
+                        List.of("amplitude")),
+                "Multi-stage pendulum wave deformation for BlendShape physics targets (hair, ribbons, skirts, chest, jelly eyes). Scales by target bbox width/height automatically. axis='x' creates root-pinned sway (stage 1=primary swing, 2=S-wave lag, 3=tip whip); axis='y' creates vertical float/bounce with optional horizontal flare; axis='squash' creates volume-preserving squash-and-stretch.");
+
         return McpSchemas.object(
                 McpSchemas.properties(
                         McpSchemas.entry("units", Map.copyOf(unitsSchema)),
@@ -324,6 +389,7 @@ final class McpGeometryTransforms {
                                                 McpSchemas.entry("archY", num), McpSchemas.entry("bendX", num)),
                                         List.of())),
                         McpSchemas.entry("sculpt", Map.copyOf(sculptArray)),
+                        McpSchemas.entry("wave", waveObj),
                         McpSchemas.entry("pivotX", num),
                         McpSchemas.entry("pivotY", num)),
                 List.of());
@@ -379,6 +445,104 @@ final class McpGeometryTransforms {
             brushes.add(new SculptBrush(u, v, rx, ry, bdx, bdy));
         }
         return brushes;
+    }
+
+    private static WaveSpec parseWaveSpec(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("transform.wave must be an object");
+        }
+        final String axis = map.get("axis") instanceof String a ? a : WAVE_AXIS_X;
+        if (!WAVE_AXIS_X.equals(axis) && !WAVE_AXIS_Y.equals(axis) && !WAVE_AXIS_SQUASH.equals(axis)) {
+            throw new IllegalArgumentException("wave.axis must be 'x', 'y', or 'squash'");
+        }
+        final String anchor = map.get("anchor") instanceof String an ? an : WAVE_ANCHOR_TOP;
+        if (!WAVE_ANCHOR_TOP.equals(anchor)
+                && !WAVE_ANCHOR_BOTTOM.equals(anchor)
+                && !WAVE_ANCHOR_CENTER.equals(anchor)) {
+            throw new IllegalArgumentException("wave.anchor must be 'top', 'bottom', or 'center'");
+        }
+        int stage = MIN_WAVE_STAGE;
+        if (map.containsKey("stage") && map.get("stage") != null) {
+            if (!(map.get("stage") instanceof Number n)) {
+                throw new IllegalArgumentException("wave.stage must be an integer in [1, 3]");
+            }
+            final double d = n.doubleValue();
+            stage = n.intValue();
+            if (d != stage || stage < MIN_WAVE_STAGE || stage > MAX_WAVE_STAGE) {
+                throw new IllegalArgumentException("wave.stage must be 1, 2, or 3");
+            }
+        }
+        final double amp =
+                boundedDouble(map, "amplitude", Double.NaN, -MAX_WAVE_AMPLITUDE, MAX_WAVE_AMPLITUDE, "wave.amplitude");
+        final double flare = boundedDouble(map, "flare", 0.0, -MAX_WAVE_FLARE, MAX_WAVE_FLARE, "wave.flare");
+        return new WaveSpec(axis, anchor, stage, amp, flare);
+    }
+
+    private static double[] applyWave(
+            final double x,
+            final double y,
+            final double u01,
+            final double v01,
+            final double minY,
+            final double maxY,
+            final double centerX,
+            final double centerY,
+            final double width,
+            final double height,
+            final WaveSpec wave) {
+        final double t =
+                switch (wave.anchor()) {
+                    case WAVE_ANCHOR_BOTTOM -> Math.max(0.0, Math.min(ONE, ONE - v01));
+                    case WAVE_ANCHOR_CENTER -> Math.max(0.0, Math.min(ONE, Math.abs(v01 - HALF) * 2.0));
+                    default -> Math.max(0.0, Math.min(ONE, v01));
+                };
+        final double liftDir = WAVE_ANCHOR_BOTTOM.equals(wave.anchor()) ? ONE : -ONE;
+        if (WAVE_AXIS_SQUASH.equals(wave.axis())) {
+            final double pivotY =
+                    switch (wave.anchor()) {
+                        case WAVE_ANCHOR_TOP -> minY;
+                        case WAVE_ANCHOR_BOTTOM -> maxY;
+                        default -> centerY;
+                    };
+            final double sy = Math.max(HALF, ONE + wave.amplitude());
+            final double sx = ONE / Math.max(HALF, ONE + SQUASH_X_COUPLING * wave.amplitude());
+            return new double[] {centerX + (x - centerX) * sx, pivotY + (y - pivotY) * sy};
+        }
+        if (WAVE_AXIS_Y.equals(wave.axis())) {
+            final double vy;
+            final double vx;
+            if (wave.stage() == 1) {
+                vy = wave.amplitude() * height * Math.pow(t, WAVE_STAGE1_Y_EXP);
+                vx = (u01 - HALF) * wave.flare() * width * t;
+            } else if (wave.stage() == 2) {
+                final double s = Math.sin(Math.PI * t);
+                vy = wave.amplitude() * height * s * t;
+                vx = (u01 - HALF) * wave.flare() * width * s;
+            } else {
+                final double tt = Math.max(0.0, (t - WAVE_TIP_START) / (ONE - WAVE_TIP_START));
+                vy = wave.amplitude() * height * tt * tt;
+                vx = (u01 - HALF) * wave.flare() * width * tt;
+            }
+            return new double[] {x + vx, y + vy};
+        }
+        // Horizontal pendulum wave with root pinning and subtle natural arc lift.
+        final double wx;
+        final double wy;
+        if (wave.stage() == 1) {
+            wx = wave.amplitude() * width * Math.pow(t, WAVE_STAGE1_X_EXP);
+            wy = liftDir * WAVE_ARC_LIFT_RATIO * Math.abs(wave.amplitude()) * height * t * t;
+        } else if (wave.stage() == 2) {
+            wx = wave.amplitude() * width * Math.sin(Math.PI * Math.pow(t, WAVE_STAGE2_PHASE_EXP)) * t;
+            wy = 0.0;
+        } else {
+            final double tt = Math.max(0.0, (t - WAVE_TIP_START) / (ONE - WAVE_TIP_START));
+            wx = wave.amplitude() * width * tt * tt;
+            wy = 0.0;
+        }
+        return new double[] {x + wx, y + wy};
     }
 
     private static double boundedDouble(

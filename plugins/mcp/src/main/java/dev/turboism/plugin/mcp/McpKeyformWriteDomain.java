@@ -36,6 +36,9 @@ final class McpKeyformWriteDomain {
     private static final double MAX_STRENGTH = 2.0;
     private static final double DEFAULT_STRENGTH = 1.0;
     private static final double AFFINE_DET_EPSILON = 1e-6;
+    private static final double ANGLE_ZERO_EPSILON = 1e-6;
+    private static final double ROTATION_DELTA_EPSILON = 1e-4;
+    private static final int MAX_ANCESTOR_DEPTH = 64;
     private static final String PARAM_ANGLE_X = "ParamAngleX";
     private static final String PARAM_ANGLE_Y = "ParamAngleY";
     private static final String PARAM_ANGLE_Z = "ParamAngleZ";
@@ -994,40 +997,492 @@ final class McpKeyformWriteDomain {
                 .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
                 .controlPoints();
 
-        final McpHead3dProjector projector;
-        final CanvasToStoredMapping mapping;
         if (strength == 0.0) {
-            projector = null;
-            mapping = null;
-        } else {
-            if (rawHeadRef == null) {
-                throw new IllegalArgumentException("project_head_3d requires headReference when strength > 0");
+            final Map<String, WarpKeyformPositions> resetEdits = new LinkedHashMap<>();
+            for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
+                if (cell.formGuid().equals(defaultGuid)) continue;
+                if (extractWarpPoseAngles(cell, axisByGuid, defaults) == null) continue;
+                resetEdits.put(
+                        cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), defaultPoints));
             }
-            final McpHead3dMesh mesh = head3d.resolve(McpRequestRegistry.currentSessionId(), rawHeadRef);
-            final McpHead3dProjector.Landmarks landmarks =
-                    McpHead3dProjector.Landmarks.parse(rawHeadRef.get("landmarks"));
-            projector = new McpHead3dProjector(mesh, landmarks);
-            mapping = evaluateCanvasToStoredMapping(model, warp, defaultPoints);
+            if (!resetEdits.isEmpty()) {
+                warp.setOrdinaryKeyformPositions(snap, List.copyOf(resetEdits.values()));
+            }
+            return;
         }
 
+        if (rawHeadRef == null) {
+            throw new IllegalArgumentException("project_head_3d requires headReference when strength > 0");
+        }
+        final McpHead3dMesh mesh = head3d.resolve(McpRequestRegistry.currentSessionId(), rawHeadRef);
+        final McpHead3dProjector.Landmarks landmarks = McpHead3dProjector.Landmarks.parse(rawHeadRef.get("landmarks"));
+        final McpHead3dProjector projector = new McpHead3dProjector(mesh, landmarks);
+
+        final Set<ParameterId> axisParamIds = new LinkedHashSet<>();
+        for (WarpAuthoringSnapshot.Axis axis : snap.axes()) {
+            if (axisByGuid.containsKey(axis.parameterGuid())) {
+                axisParamIds.add(axis.parameterId());
+            }
+        }
+        final AncestorKinematics ancestors = discoverActiveAncestors(model, warp, axisParamIds);
+        if (ancestors.hasActiveAncestorWarp()) {
+            executeProjectHead3dWarpWithAncestors(
+                    model,
+                    warp,
+                    snap,
+                    axisByGuid,
+                    defaults,
+                    defaultGuid,
+                    defaultPoints,
+                    projector,
+                    landmarks,
+                    layer,
+                    strength,
+                    ancestors.activeAncestorRotations());
+            return;
+        }
+
+        final CanvasToStoredMapping mapping = evaluateCanvasToStoredMapping(model, warp, defaultPoints);
         final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
         for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
             if (cell.formGuid().equals(defaultGuid)) continue;
             final double[] angles = extractWarpPoseAngles(cell, axisByGuid, defaults);
             if (angles == null) continue;
-            final List<Point2> nextPoints;
-            if (strength == 0.0) {
-                nextPoints = defaultPoints;
-            } else {
-                final List<Point2> projectedCanvas = projector.projectCanvasPoints(
-                        mapping.canvasRest(), layer, angles[0], angles[1], angles[2], strength);
-                nextPoints = mapping.applyCanvasTargets(defaultPoints, projectedCanvas);
-            }
+            final List<Point2> projectedCanvas = projector.projectCanvasPoints(
+                    mapping.canvasRest(), layer, angles[0], angles[1], angles[2], strength);
+            final List<Point2> nextPoints = mapping.applyCanvasTargets(defaultPoints, projectedCanvas);
             editsByGuid.put(cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints));
         }
         if (!editsByGuid.isEmpty()) {
             warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
         }
+    }
+
+    private record SavedParam(Parameter parameter, float originalValue) {}
+
+    /**
+     * Probes live ancestor WarpDeformer displacements at each pose cell and writes only the residual
+     * delta so nested deformer trees never double- or triple-transform facial features.
+     */
+    private static void executeProjectHead3dWarpWithAncestors(
+            final CubismModel model,
+            final WarpDeformer warp,
+            final WarpAuthoringSnapshot initialSnap,
+            final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid,
+            final Map<String, Float> defaults,
+            final String defaultGuid,
+            final List<Point2> defaultPoints,
+            final McpHead3dProjector projector,
+            final McpHead3dProjector.Landmarks landmarks,
+            final String layer,
+            final double strength,
+            final List<RotationDeformer> activeAncestorRotations) {
+        final Map<ParameterId, SavedParam> originalParams = new LinkedHashMap<>();
+        final Map<String, Parameter> paramByGuid = new LinkedHashMap<>();
+        try {
+            final Parameters params = model.parameters();
+            final Map<ParameterId, Parameter> byId = new LinkedHashMap<>();
+            if (params != null) {
+                for (Parameter p : params.all()) {
+                    byId.put(p.id(), p);
+                    final float current = p.getValue();
+                    final float def = p.getDefaultValue();
+                    if (Math.abs(current - def) > COORD_EPSILON) {
+                        originalParams.put(p.id(), new SavedParam(p, current));
+                        p.setValue(def);
+                    }
+                }
+            }
+            for (WarpAuthoringSnapshot.Axis axis : initialSnap.axes()) {
+                final Parameter p = byId.get(axis.parameterId());
+                if (p != null) {
+                    paramByGuid.put(axis.parameterGuid(), p);
+                    originalParams.putIfAbsent(p.id(), new SavedParam(p, p.getValue()));
+                }
+            }
+            if (!originalParams.isEmpty()) {
+                model.update();
+            }
+
+            final WarpEvaluationSnapshot restEval = warp.evaluationSnapshot();
+            final List<Point2> canvasRest = restEval.canvasControlPoints();
+            if (canvasRest.size() != defaultPoints.size()) {
+                applyDirectWarpProjection(
+                        warp,
+                        initialSnap,
+                        axisByGuid,
+                        defaults,
+                        defaultGuid,
+                        defaultPoints,
+                        CanvasToStoredMapping.identity(defaultPoints),
+                        projector,
+                        layer,
+                        strength);
+                return;
+            }
+
+            final List<RotationRestState> rotationStates = new ArrayList<>(activeAncestorRotations.size());
+            for (RotationDeformer rot : activeAncestorRotations) {
+                rotationStates.add(captureRotationRestState(model, rot, landmarks));
+            }
+
+            // Clear this child's non-default cells temporarily so evaluationSnapshot measures pure ancestor motion.
+            WarpAuthoringSnapshot snap = initialSnap;
+            final Map<String, List<Point2>> currentForms = new HashMap<>();
+            for (WarpAuthoringSnapshot.Form f : snap.forms()) {
+                currentForms.put(f.formGuid(), f.controlPoints());
+            }
+            final List<WarpKeyformPositions> zeroEdits = new ArrayList<>();
+            for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
+                if (cell.formGuid().equals(defaultGuid)) continue;
+                if (extractWarpPoseAngles(cell, axisByGuid, defaults) == null) continue;
+                if (!defaultPoints.equals(currentForms.get(cell.formGuid()))) {
+                    zeroEdits.add(new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), defaultPoints));
+                }
+            }
+            if (!zeroEdits.isEmpty()) {
+                warp.setOrdinaryKeyformPositions(snap, zeroEdits);
+                snap = warp.authoringSnapshot();
+            }
+
+            final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
+            for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
+                if (cell.formGuid().equals(defaultGuid)) continue;
+                final double[] angles = extractWarpPoseAngles(cell, axisByGuid, defaults);
+                if (angles == null) continue;
+
+                for (WarpAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
+                    final Parameter p = paramByGuid.get(coord.parameterGuid());
+                    if (p != null) {
+                        p.setValue(coord.value());
+                    }
+                }
+                model.update();
+
+                final List<Point2> parentCanvas = warp.evaluationSnapshot().canvasControlPoints();
+                List<Point2> targetCanvas =
+                        projector.projectCanvasPoints(canvasRest, layer, angles[0], angles[1], angles[2], strength);
+                // Preserve ancestor RotationDeformer cross-axis corner tilt so child layers tilt with the head.
+                for (RotationRestState rotState : rotationStates) {
+                    targetCanvas = applyRigidRotationDelta(
+                            targetCanvas, rotState, rotState.rotation().form());
+                }
+                final List<Point2> nextPoints = parentCanvas.size() == defaultPoints.size()
+                        ? mapCanvasTargetsWithGridJacobian(
+                                parentCanvas, defaultPoints, targetCanvas, snap.rows(), snap.columns())
+                        : CanvasToStoredMapping.fit(canvasRest, defaultPoints)
+                                .applyCanvasTargets(defaultPoints, targetCanvas);
+                editsByGuid.put(
+                        cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints));
+            }
+            if (!editsByGuid.isEmpty()) {
+                warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
+            }
+        } catch (RuntimeException evaluationUnavailable) {
+            if (evaluationUnavailable instanceof IllegalArgumentException
+                    || evaluationUnavailable instanceof NoSuchElementException) {
+                throw evaluationUnavailable;
+            }
+            applyDirectWarpProjection(
+                    warp,
+                    initialSnap,
+                    axisByGuid,
+                    defaults,
+                    defaultGuid,
+                    defaultPoints,
+                    CanvasToStoredMapping.identity(defaultPoints),
+                    projector,
+                    layer,
+                    strength);
+        } finally {
+            if (!originalParams.isEmpty()) {
+                for (SavedParam saved : originalParams.values()) {
+                    saved.parameter().setValue(saved.originalValue());
+                }
+                try {
+                    model.update();
+                } catch (RuntimeException ignored) {
+                    // Best-effort restore update.
+                }
+            }
+        }
+    }
+
+    private static void applyDirectWarpProjection(
+            final WarpDeformer warp,
+            final WarpAuthoringSnapshot snap,
+            final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid,
+            final Map<String, Float> defaults,
+            final String defaultGuid,
+            final List<Point2> defaultPoints,
+            final CanvasToStoredMapping mapping,
+            final McpHead3dProjector projector,
+            final String layer,
+            final double strength) {
+        final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
+        for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.formGuid().equals(defaultGuid)) continue;
+            final double[] angles = extractWarpPoseAngles(cell, axisByGuid, defaults);
+            if (angles == null) continue;
+            final List<Point2> projectedCanvas = projector.projectCanvasPoints(
+                    mapping.canvasRest(), layer, angles[0], angles[1], angles[2], strength);
+            final List<Point2> nextPoints = mapping.applyCanvasTargets(defaultPoints, projectedCanvas);
+            editsByGuid.put(cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints));
+        }
+        if (!editsByGuid.isEmpty()) {
+            warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
+        }
+    }
+
+    private record AncestorKinematics(boolean hasActiveAncestorWarp, List<RotationDeformer> activeAncestorRotations) {}
+
+    private record RotationRestState(
+            RotationDeformer rotation,
+            RotationDeformerForm restForm,
+            double pivotX,
+            double pivotY,
+            double parentScale,
+            double parentAngleDeg) {}
+
+    private static AncestorKinematics discoverActiveAncestors(
+            final CubismModel model, final WarpDeformer warp, final Set<ParameterId> axisParamIds) {
+        boolean hasActiveWarp = false;
+        final List<RotationDeformer> activeRotations = new ArrayList<>();
+        final Set<DeformerId> visited = new HashSet<>();
+        Deformer cursor = warp;
+        for (int depth = 0; depth < MAX_ANCESTOR_DEPTH; depth++) {
+            final Optional<DeformerId> parentIdOpt;
+            try {
+                parentIdOpt = cursor.parentDeformerId();
+            } catch (RuntimeException unavailable) {
+                break;
+            }
+            if (parentIdOpt.isEmpty() || !visited.add(parentIdOpt.get())) {
+                break;
+            }
+            final Deformer parent;
+            try {
+                parent = model.deformers().find(parentIdOpt.get());
+            } catch (RuntimeException missing) {
+                break;
+            }
+            boolean sharesAxis = false;
+            try {
+                for (ParameterId pid : parent.parameterIds()) {
+                    if (axisParamIds.contains(pid)) {
+                        sharesAxis = true;
+                        break;
+                    }
+                }
+            } catch (RuntimeException unavailable) {
+                sharesAxis = false;
+            }
+            if (sharesAxis) {
+                if (parent instanceof WarpDeformer) {
+                    hasActiveWarp = true;
+                } else if (parent instanceof RotationDeformer rot) {
+                    activeRotations.add(rot);
+                }
+            }
+            cursor = parent;
+        }
+        return new AncestorKinematics(hasActiveWarp, List.copyOf(activeRotations));
+    }
+
+    /** Resolves an ancestor RotationDeformer's rest canvas pivot by walking top-down from its owning Warp or root. */
+    private static RotationRestState captureRotationRestState(
+            final CubismModel model, final RotationDeformer target, final McpHead3dProjector.Landmarks landmarks) {
+        final RotationDeformerForm restForm = target.form();
+        final List<RotationDeformer> chain = new ArrayList<>();
+        chain.add(target);
+        WarpDeformer owningWarp = null;
+        final Set<DeformerId> visited = new HashSet<>();
+        Deformer cursor = target;
+        for (int depth = 0; depth < MAX_ANCESTOR_DEPTH; depth++) {
+            final Optional<DeformerId> parentIdOpt;
+            try {
+                parentIdOpt = cursor.parentDeformerId();
+            } catch (RuntimeException unavailable) {
+                break;
+            }
+            if (parentIdOpt.isEmpty() || !visited.add(parentIdOpt.get())) {
+                break;
+            }
+            final Deformer parent = model.deformers().find(parentIdOpt.get());
+            if (parent instanceof RotationDeformer parentRot) {
+                chain.add(parentRot);
+                cursor = parentRot;
+            } else if (parent instanceof WarpDeformer parentWarp) {
+                owningWarp = parentWarp;
+                break;
+            } else {
+                break;
+            }
+        }
+        Collections.reverse(chain);
+
+        double pivotX = landmarks.centerX();
+        double pivotY = landmarks.neckBaseY();
+        double parentScale = 1.0;
+        double parentAngleDeg = 0.0;
+        try {
+            final RotationDeformer top = chain.get(0);
+            final RotationDeformerForm topForm = top.form();
+            if (owningWarp != null) {
+                final WarpEvaluationSnapshot warpEval = owningWarp.evaluationSnapshot();
+                final double[] p = evaluateWarpBilinear(
+                        warpEval.canvasControlPoints(),
+                        warpEval.rows(),
+                        warpEval.columns(),
+                        topForm.originX(),
+                        topForm.originY());
+                pivotX = p[0];
+                pivotY = p[1];
+            } else {
+                pivotX = topForm.originX();
+                pivotY = topForm.originY();
+            }
+            double accAngleDeg = top.baseAngle() + topForm.angle();
+            double accScale = topForm.scale();
+            for (int i = 1; i < chain.size(); i++) {
+                final RotationDeformer cur = chain.get(i);
+                final RotationDeformerForm curForm = cur.form();
+                parentScale = accScale;
+                parentAngleDeg = accAngleDeg;
+                final double rad = Math.toRadians(accAngleDeg);
+                final double ox = curForm.originX() * accScale;
+                final double oy = curForm.originY() * accScale;
+                pivotX += ox * Math.cos(rad) - oy * Math.sin(rad);
+                pivotY += ox * Math.sin(rad) + oy * Math.cos(rad);
+                accAngleDeg += cur.baseAngle() + curForm.angle();
+                accScale *= curForm.scale();
+            }
+        } catch (RuntimeException fallbackToLandmarks) {
+            pivotX = landmarks.centerX();
+            pivotY = landmarks.neckBaseY();
+            parentScale = 1.0;
+            parentAngleDeg = 0.0;
+        }
+        return new RotationRestState(target, restForm, pivotX, pivotY, parentScale, parentAngleDeg);
+    }
+
+    private static List<Point2> applyRigidRotationDelta(
+            final List<Point2> points, final RotationRestState rest, final RotationDeformerForm pose) {
+        final double dAngleDeg = pose.angle() - rest.restForm().angle();
+        final double rawDox = (pose.originX() - rest.restForm().originX()) * rest.parentScale();
+        final double rawDoy = (pose.originY() - rest.restForm().originY()) * rest.parentScale();
+        if (Math.abs(dAngleDeg) <= ROTATION_DELTA_EPSILON
+                && Math.abs(rawDox) <= ROTATION_DELTA_EPSILON
+                && Math.abs(rawDoy) <= ROTATION_DELTA_EPSILON) {
+            return points;
+        }
+        final double parentRad = Math.toRadians(rest.parentAngleDeg());
+        final double dOx = rawDox * Math.cos(parentRad) - rawDoy * Math.sin(parentRad);
+        final double dOy = rawDox * Math.sin(parentRad) + rawDoy * Math.cos(parentRad);
+        final double rad = Math.toRadians(dAngleDeg);
+        final double cosA = Math.cos(rad);
+        final double sinA = Math.sin(rad);
+        final List<Point2> out = new ArrayList<>(points.size());
+        for (Point2 p : points) {
+            final double dx = p.x() - rest.pivotX();
+            final double dy = p.y() - rest.pivotY();
+            final float nx = (float) (rest.pivotX() + dx * cosA - dy * sinA + dOx);
+            final float ny = (float) (rest.pivotY() + dx * sinA + dy * cosA + dOy);
+            out.add(new Point2(nx, ny));
+        }
+        return List.copyOf(out);
+    }
+
+    private static double[] evaluateWarpBilinear(
+            final List<Point2> grid, final int rows, final int cols, final double u, final double v) {
+        final double cu = Math.max(0.0, Math.min(1.0, u)) * cols;
+        final double cv = Math.max(0.0, Math.min(1.0, v)) * rows;
+        final int c0 = Math.min(cols - 1, Math.max(0, (int) Math.floor(cu)));
+        final int r0 = Math.min(rows - 1, Math.max(0, (int) Math.floor(cv)));
+        final double tu = cu - c0;
+        final double tv = cv - r0;
+        final int cols1 = cols + 1;
+        final Point2 p00 = grid.get(r0 * cols1 + c0);
+        final Point2 p10 = grid.get(r0 * cols1 + c0 + 1);
+        final Point2 p01 = grid.get((r0 + 1) * cols1 + c0);
+        final Point2 p11 = grid.get((r0 + 1) * cols1 + c0 + 1);
+        final double x0 = p00.x() * (1.0 - tu) + p10.x() * tu;
+        final double y0 = p00.y() * (1.0 - tu) + p10.y() * tu;
+        final double x1 = p01.x() * (1.0 - tu) + p11.x() * tu;
+        final double y1 = p01.y() * (1.0 - tu) + p11.y() * tu;
+        return new double[] {x0 * (1.0 - tv) + x1 * tv, y0 * (1.0 - tv) + y1 * tv};
+    }
+
+    /**
+     * Maps per-point canvas residuals into stored coordinates using local finite-difference inverse
+     * Jacobians on the warped parent grid, falling back to a global affine inverse where degenerate.
+     */
+    private static List<Point2> mapCanvasTargetsWithGridJacobian(
+            final List<Point2> parentCanvas,
+            final List<Point2> storedRest,
+            final List<Point2> canvasTargets,
+            final int rows,
+            final int cols) {
+        final CanvasToStoredMapping globalFallback = CanvasToStoredMapping.fit(parentCanvas, storedRest);
+        final int cols1 = cols + 1;
+        final int expected = (rows + 1) * cols1;
+        if (parentCanvas.size() != expected || storedRest.size() != expected || canvasTargets.size() != expected) {
+            return globalFallback.applyCanvasTargets(storedRest, canvasTargets);
+        }
+        final List<Point2> out = new ArrayList<>(expected);
+        for (int r = 0; r <= rows; r++) {
+            final int rPrev = Math.max(0, r - 1);
+            final int rNext = Math.min(rows, r + 1);
+            for (int c = 0; c <= cols; c++) {
+                final int cPrev = Math.max(0, c - 1);
+                final int cNext = Math.min(cols, c + 1);
+                final int idx = r * cols1 + c;
+                final double dcx =
+                        canvasTargets.get(idx).x() - parentCanvas.get(idx).x();
+                final double dcy =
+                        canvasTargets.get(idx).y() - parentCanvas.get(idx).y();
+
+                final int iL = r * cols1 + cPrev;
+                final int iR = r * cols1 + cNext;
+                final int iT = rPrev * cols1 + c;
+                final int iB = rNext * cols1 + c;
+
+                final double dpxU =
+                        parentCanvas.get(iR).x() - parentCanvas.get(iL).x();
+                final double dpyU =
+                        parentCanvas.get(iR).y() - parentCanvas.get(iL).y();
+                final double dpxV =
+                        parentCanvas.get(iB).x() - parentCanvas.get(iT).x();
+                final double dpyV =
+                        parentCanvas.get(iB).y() - parentCanvas.get(iT).y();
+                final double det = dpxU * dpyV - dpxV * dpyU;
+
+                final double a, b, cCoeff, d;
+                if (Double.isFinite(det) && Math.abs(det) >= AFFINE_DET_EPSILON) {
+                    final double dsxU =
+                            storedRest.get(iR).x() - storedRest.get(iL).x();
+                    final double dsyU =
+                            storedRest.get(iR).y() - storedRest.get(iL).y();
+                    final double dsxV =
+                            storedRest.get(iB).x() - storedRest.get(iT).x();
+                    final double dsyV =
+                            storedRest.get(iB).y() - storedRest.get(iT).y();
+                    a = (dsxU * dpyV - dsxV * dpyU) / det;
+                    b = (-dsxU * dpxV + dsxV * dpxU) / det;
+                    cCoeff = (dsyU * dpyV - dsyV * dpyU) / det;
+                    d = (-dsyU * dpxV + dsyV * dpxU) / det;
+                } else {
+                    a = globalFallback.a();
+                    b = globalFallback.b();
+                    cCoeff = globalFallback.c();
+                    d = globalFallback.d();
+                }
+                final float sx = (float) (storedRest.get(idx).x() + a * dcx + b * dcy);
+                final float sy = (float) (storedRest.get(idx).y() + cCoeff * dcx + d * dcy);
+                out.add(new Point2(sx, sy));
+            }
+        }
+        return List.copyOf(out);
     }
 
     private void executeProjectHead3dRotation(
@@ -1059,7 +1514,7 @@ final class McpKeyformWriteDomain {
                 updated = defaultForm;
             } else {
                 final float deltaAngle =
-                        McpHead3dProjector.rotationAngleForPose(angles[0], strength) + (float) (angles[2] * strength);
+                        McpHead3dProjector.rotationAngleForPose(angles[0], angles[1], angles[2], strength);
                 updated = new RotationDeformerForm(
                         defaultForm.angle() + deltaAngle,
                         defaultForm.originX(),
@@ -1239,7 +1694,9 @@ final class McpKeyformWriteDomain {
                 case ROLL -> roll = degrees;
             }
         }
-        if (Math.abs(yaw) < 1e-6 && Math.abs(pitch) < 1e-6 && Math.abs(roll) < 1e-6) {
+        if (Math.abs(yaw) < ANGLE_ZERO_EPSILON
+                && Math.abs(pitch) < ANGLE_ZERO_EPSILON
+                && Math.abs(roll) < ANGLE_ZERO_EPSILON) {
             return null;
         }
         return new double[] {yaw, pitch, roll};
@@ -1251,7 +1708,7 @@ final class McpKeyformWriteDomain {
      */
     private static CanvasToStoredMapping evaluateCanvasToStoredMapping(
             final CubismModel model, final WarpDeformer warp, final List<Point2> defaultPoints) {
-        final Map<Parameter, Float> displaced = new LinkedHashMap<>();
+        final Map<ParameterId, SavedParam> displaced = new LinkedHashMap<>();
         try {
             final Parameters params = model.parameters();
             if (params != null) {
@@ -1259,7 +1716,7 @@ final class McpKeyformWriteDomain {
                     final float current = p.getValue();
                     final float def = p.getDefaultValue();
                     if (Math.abs(current - def) > COORD_EPSILON) {
-                        displaced.put(p, current);
+                        displaced.put(p.id(), new SavedParam(p, current));
                         p.setValue(def);
                     }
                 }
@@ -1277,8 +1734,8 @@ final class McpKeyformWriteDomain {
             return CanvasToStoredMapping.identity(defaultPoints);
         } finally {
             if (!displaced.isEmpty()) {
-                for (Map.Entry<Parameter, Float> entry : displaced.entrySet()) {
-                    entry.getKey().setValue(entry.getValue());
+                for (SavedParam saved : displaced.values()) {
+                    saved.parameter().setValue(saved.originalValue());
                 }
                 try {
                     model.update();

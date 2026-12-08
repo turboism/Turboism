@@ -127,4 +127,37 @@ final class McpGeometryTransformsTest {
         assertNotNull(schemaError);
         assertTrue(schemaError.contains("minimum=0.05"), schemaError);
     }
+
+    @Test
+    void waveTransformPinsAnchorAndProducesProgressivePhysicsStages() {
+        var strand = List.of(
+                new Point2(0F, 0F), new Point2(10F, 0F),
+                new Point2(0F, 50F), new Point2(10F, 50F),
+                new Point2(0F, 100F), new Point2(10F, 100F));
+        var stage1 = McpGeometryTransforms.apply(
+                strand, Map.of("wave", Map.of("axis", "x", "anchor", "top", "stage", 1, "amplitude", 0.3)));
+        var stage3 = McpGeometryTransforms.apply(
+                strand, Map.of("wave", Map.of("axis", "x", "anchor", "top", "stage", 3, "amplitude", 0.3)));
+        // Root row (v=0) stays strictly pinned across all stages.
+        assertEquals(0F, stage1.get(0).x(), 1e-5F);
+        assertEquals(0F, stage1.get(0).y(), 1e-5F);
+        assertEquals(0F, stage3.get(0).x(), 1e-5F);
+        // Stage 1 swings mid and tip smoothly; stage 3 concentrates motion at the trailing tip.
+        assertTrue(stage1.get(2).x() > 0.8F && stage1.get(4).x() > 2.5F);
+        assertTrue(stage3.get(2).x() < stage1.get(2).x() && stage3.get(4).x() > 2.5F);
+
+        // Vertical bounce with horizontal flare widens bottom while keeping top pinned.
+        var bounceY = McpGeometryTransforms.apply(
+                strand,
+                Map.of("wave", Map.of("axis", "y", "anchor", "top", "stage", 1, "amplitude", 0.2, "flare", 0.2)));
+        assertEquals(0F, bounceY.get(0).y(), 1e-5F);
+        assertTrue(bounceY.get(4).y() > 115F);
+        assertTrue((bounceY.get(5).x() - bounceY.get(4).x()) > 11.5F);
+
+        // Volume-preserving squash compresses Y while expanding X.
+        var squash = McpGeometryTransforms.apply(
+                strand, Map.of("wave", Map.of("axis", "squash", "anchor", "center", "amplitude", -0.2)));
+        assertTrue((squash.get(4).y() - squash.get(0).y()) < 85F);
+        assertTrue((squash.get(1).x() - squash.get(0).x()) > 10.5F);
+    }
 }
