@@ -135,7 +135,8 @@ interface FrameworkInstallationFiles extends AutoCloseable {
 
         private void permissions(final Path path, final boolean privateState, final boolean directory)
                 throws IOException {
-            if (!owner.equals(Files.getOwner(path, LinkOption.NOFOLLOW_LINKS)))
+            final UserPrincipal pathOwner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
+            if (!PrivateAclSupport.isCompatibleChildOwner(posix, pathOwner, owner, adminOwnerActiveUser))
                 throw new IOException("Installation owner mismatch");
             if (!posix) {
                 if (privateState) {

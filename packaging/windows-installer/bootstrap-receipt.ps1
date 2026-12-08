@@ -221,13 +221,28 @@ function Resolve-PrivateStateAllowedSids {
     return @($allowed)
 }
 
+function Test-PrivateStateTrustedOwner {
+    param(
+        [Parameter(Mandatory = $true)]
+        [System.Security.Principal.SecurityIdentifier]$Owner,
+        [Parameter(Mandatory = $true)]
+        [System.Security.Principal.SecurityIdentifier[]]$AllowedSids
+    )
+    foreach ($candidate in $AllowedSids) {
+        if ($Owner.Equals($candidate)) {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Initialize-PrivateStateNamespace {
     param([string]$TurboismHome)
 
     # FrameworkUpdateReceipt requires that the receipt state directories
     # (root/state, root/state/runtime, root/state/runtime/update) have owner-only
     # access (plus SYSTEM and Administrators on Windows).
-    # Must NOT follow junctions, must verify owner matches root, and must purge all other explicit/inherited ACEs.
+    # Must NOT follow junctions, must verify owner is trusted under root, and must purge all other explicit/inherited ACEs.
     if ($env:OS -ne "Windows_NT") {
         return
     }
@@ -239,6 +254,7 @@ function Initialize-PrivateStateNamespace {
     $rootInfo = New-Object System.IO.DirectoryInfo($TurboismHome)
     $rootAcl = $rootInfo.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Owner)
     $rootOwner = $rootAcl.GetOwner([System.Security.Principal.SecurityIdentifier])
+    $allowed = Resolve-PrivateStateAllowedSids -RootOwner $rootOwner
 
     $stateRoot = Join-Path $TurboismHome "state"
     $runtimeDir = Join-Path $stateRoot "runtime"
@@ -255,15 +271,15 @@ function Initialize-PrivateStateNamespace {
             }
             $dirInfo = New-Object System.IO.DirectoryInfo($dir)
             $dirOwner = $dirInfo.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Owner).GetOwner([System.Security.Principal.SecurityIdentifier])
-            if (-not $dirOwner.Equals($rootOwner)) {
-                throw "State directory owner does not match root owner: $dir"
+            if (-not (Test-PrivateStateTrustedOwner -Owner $dirOwner -AllowedSids $allowed)) {
+                throw "State directory owner is not trusted under root owner: $dir"
             }
         } else {
             [void][System.IO.Directory]::CreateDirectory($dir)
             $dirInfo = New-Object System.IO.DirectoryInfo($dir)
             $newOwner = $dirInfo.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Owner).GetOwner([System.Security.Principal.SecurityIdentifier])
-            if (-not $newOwner.Equals($rootOwner)) {
-                throw "New state directory owner does not match root owner: $dir"
+            if (-not (Test-PrivateStateTrustedOwner -Owner $newOwner -AllowedSids $allowed)) {
+                throw "New state directory owner is not trusted under root owner: $dir"
             }
         }
 
@@ -275,7 +291,6 @@ function Initialize-PrivateStateNamespace {
         foreach ($existingRule in @($newAcl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]))) {
             [void]$newAcl.RemoveAccessRuleSpecific($existingRule)
         }
-        $allowed = Resolve-PrivateStateAllowedSids -RootOwner $rootOwner
         foreach ($sid in $allowed) {
             $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
                 $sid,

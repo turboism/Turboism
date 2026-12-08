@@ -67,6 +67,17 @@ final class PrivateAclSupportTest {
     }
 
     @Test
+    void compatibleChildOwnerAllowsWindowsUacSplitTokenPairsOnly() {
+        final Optional<UserPrincipal> active = Optional.of(ACTIVE_USER);
+        assertTrue(PrivateAclSupport.isCompatibleChildOwner(false, ACTIVE_USER, BUILTIN_ADMINS, active));
+        assertTrue(PrivateAclSupport.isCompatibleChildOwner(false, BUILTIN_ADMINS, ACTIVE_USER, Optional.empty()));
+        assertFalse(PrivateAclSupport.isCompatibleChildOwner(false, OTHER_USER, BUILTIN_ADMINS, active));
+        assertFalse(PrivateAclSupport.isCompatibleChildOwner(false, OTHER_USER, ACTIVE_USER, Optional.empty()));
+        assertFalse(PrivateAclSupport.isCompatibleChildOwner(true, ACTIVE_USER, BUILTIN_ADMINS, active));
+        assertTrue(PrivateAclSupport.isCompatibleChildOwner(true, ACTIVE_USER, ACTIVE_USER, Optional.empty()));
+    }
+
+    @Test
     @EnabledOnOs(OS.WINDOWS)
     void resolvesCurrentWindowsUserWhenOwnerIsAdministrators(@TempDir final Path tempDir) {
         final Optional<UserPrincipal> resolved =

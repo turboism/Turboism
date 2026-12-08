@@ -174,4 +174,25 @@ public final class PrivateAclSupport {
                 && adminOwnerActiveUser.isPresent()
                 && adminOwnerActiveUser.get().equals(principal);
     }
+
+    /**
+     * Returns true when {@code childOwner} is compatible with a root owned by {@code rootOwner}.
+     *
+     * <p>POSIX requires exact owner equality. Windows allows UAC split-token pairs where an elevated
+     * process owns the root as {@code Administrators} and a standard process owns children as the
+     * active interactive user, or vice versa.
+     */
+    public static boolean isCompatibleChildOwner(
+            final boolean posix,
+            final UserPrincipal childOwner,
+            final UserPrincipal rootOwner,
+            final Optional<UserPrincipal> adminOwnerActiveUser) {
+        if (childOwner == null || rootOwner == null) {
+            return false;
+        }
+        if (posix) {
+            return rootOwner.equals(childOwner);
+        }
+        return isTrustedPrivatePrincipal(childOwner, rootOwner, adminOwnerActiveUser);
+    }
 }

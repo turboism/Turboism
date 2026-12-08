@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -352,7 +353,11 @@ final class FrameworkUpdateCache implements AutoCloseable {
             throw new IOException("Unsafe cache file");
         if (!singleLink(path)) throw new IOException("Hard-linked cache file");
         privatePermissions(path, false);
-        if (!Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).equals(Files.getOwner(root, LinkOption.NOFOLLOW_LINKS))) {
+        final UserPrincipal rootOwner = Files.getOwner(root, LinkOption.NOFOLLOW_LINKS);
+        final Optional<UserPrincipal> adminOwnerActiveUser =
+                posix ? Optional.empty() : PrivateAclSupport.currentUserIfOwnerIsAdministrators(root, rootOwner);
+        if (!PrivateAclSupport.isCompatibleChildOwner(
+                posix, Files.getOwner(path, LinkOption.NOFOLLOW_LINKS), rootOwner, adminOwnerActiveUser)) {
             throw new IOException("Cache file owner mismatch");
         }
     }

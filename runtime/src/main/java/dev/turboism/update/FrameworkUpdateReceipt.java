@@ -11,7 +11,9 @@ import java.nio.file.Path;
 import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.security.MessageDigest;
+import java.util.Optional;
 
 /** Exact signed installation receipt. The mutable index is advanced by the applier's rollback journal, not here. */
 final class FrameworkUpdateReceipt {
@@ -211,12 +213,15 @@ final class FrameworkUpdateReceipt {
     }
 
     private static void privateDirectories(final Path root, final Path target) throws IOException {
+        final boolean posix = Files.getFileStore(root).supportsFileAttributeView("posix");
         final var owner = Files.getOwner(root, LinkOption.NOFOLLOW_LINKS);
+        final Optional<UserPrincipal> adminOwnerActiveUser =
+                posix ? Optional.empty() : PrivateAclSupport.currentUserIfOwnerIsAdministrators(root, owner);
         Path current = root;
         for (final Path segment : root.relativize(target)) {
             current = current.resolve(segment);
             if (FrameworkUpdateCache.attributes(current) == null) {
-                if (Files.getFileStore(current.getParent()).supportsFileAttributeView("posix")) {
+                if (posix) {
                     Files.createDirectory(
                             current,
                             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
@@ -230,7 +235,8 @@ final class FrameworkUpdateReceipt {
                     || !attributes.isDirectory()
                     || attributes.isSymbolicLink()
                     || attributes.isOther()
-                    || !owner.equals(Files.getOwner(current, LinkOption.NOFOLLOW_LINKS))) {
+                    || !PrivateAclSupport.isCompatibleChildOwner(
+                            posix, Files.getOwner(current, LinkOption.NOFOLLOW_LINKS), owner, adminOwnerActiveUser)) {
                 throw new IOException("Unsafe receipt directory");
             }
             requirePrivate(current, true);
