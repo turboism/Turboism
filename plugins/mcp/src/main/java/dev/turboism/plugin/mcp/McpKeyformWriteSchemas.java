@@ -174,6 +174,17 @@ final class McpKeyformWriteSchemas {
         profileProps.put("radiusY", Map.of("type", "number", "exclusiveMinimum", 0));
         profileProps.put("depth", Map.of("type", "number", "minimum", 0));
         profileProps.put("cameraDistance", Map.of("type", "number", "exclusiveMinimum", 0));
+        profileProps.put(
+                "anchorBottom",
+                Map.of(
+                        "type",
+                        "number",
+                        "minimum",
+                        0,
+                        "maximum",
+                        1,
+                        "description",
+                        "Bottom-edge anchoring factor in [0..1] (e.g. 0.7..0.9 keeps the lower head/neck junction steady while the face and cranium rotate in 3D)."));
         var profileSchema = new LinkedHashMap<>(object(profileProps));
         profileSchema.put("required", List.of());
 
@@ -189,7 +200,8 @@ final class McpKeyformWriteSchemas {
                                 "adjust_warp",
                                 "adjust_mesh",
                                 "adjust_rotation",
-                                "project_head_volume")));
+                                "project_head_volume",
+                                "project_head_3d")));
         opProps.put("objectKind", Map.of("enum", List.of("art_mesh", "warp_deformer", "rotation_deformer")));
         opProps.put("objectId", text(4096));
         opProps.put("parameterId", text(4096));
@@ -199,11 +211,46 @@ final class McpKeyformWriteSchemas {
         opProps.put("value", Map.of("type", "number"));
         opProps.put("unbind", Map.of("type", "boolean"));
         opProps.put("coordinates", coordinates);
-        opProps.put("fromDefault", Map.of("type", "boolean"));
+        opProps.put(
+                "fromDefault",
+                Map.of(
+                        "type",
+                        "boolean",
+                        "description",
+                        "Default true: starts from the default keyform and replaces prior edits. Set false to stack transform or deltas onto the current keyform."));
         opProps.put("transform", McpGeometryTransforms.schema());
         opProps.put("mirrorXFrom", Collections.unmodifiableMap(mirrorSchema));
         opProps.put("axes", nonEmptyBoundedArray(Collections.unmodifiableMap(volumeAxisSchema), 3));
         opProps.put("profile", Collections.unmodifiableMap(profileSchema));
+        opProps.put(
+                "layer",
+                Map.of(
+                        "enum",
+                        List.of(
+                                McpHead3dProjector.LAYER_FACE,
+                                McpHead3dProjector.LAYER_FEATURES,
+                                McpHead3dProjector.LAYER_NOSE,
+                                McpHead3dProjector.LAYER_EARS,
+                                McpHead3dProjector.LAYER_HAIR_FRONT,
+                                McpHead3dProjector.LAYER_HAIR_SIDE,
+                                McpHead3dProjector.LAYER_HAIR_BACK,
+                                McpHead3dProjector.LAYER_NECK,
+                                McpHead3dProjector.LAYER_HEAD_MACRO,
+                                McpHead3dProjector.LAYER_HEAD_ROTATION),
+                        "description",
+                        "Anatomical depth layer for project_head_3d (face, features, nose, ears, hair_front, hair_side, hair_back, neck, head_macro, head_rotation)."));
+        opProps.put("headReference", McpHead3dLibrary.headReferenceSchema(false));
+        opProps.put(
+                "strength",
+                Map.of(
+                        "type",
+                        "number",
+                        "minimum",
+                        0,
+                        "maximum",
+                        2,
+                        "description",
+                        "Projection strength multiplier for project_head_3d (default 1.0; set 0 to reset head-axis keyforms back to default and prevent parent double-transforms)."));
         opProps.put("controlPoints", nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS));
         opProps.put("controlPointOverrides", nonEmptyBoundedArray(pointOverride, McpKeyformWritePlan.MAX_POINTS));
         opProps.put("controlPointDeltas", nonEmptyBoundedArray(pointDelta, McpKeyformWritePlan.MAX_POINTS));
@@ -241,7 +288,7 @@ final class McpKeyformWriteSchemas {
                 "title",
                 "Batch create, sculpt, transform, mirror, or project keyforms",
                 "description",
-                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_rotation, and project_head_volume. Coordinates accept either {paramId: value} maps or [{parameterId|parameterGuid, value}] arrays (omitted axes default to parameter default). adjust_warp/adjust_mesh accept transform (units: 'local' or 'relative', translate, scale, rotateDeg, shear, taper, bend), mirrorXFrom, or explicit points/deltas/overrides; use transform.units='relative' on child WarpDeformers (which live in [0..1] parent-normalized space) so dx/dy scale by the target bounding box. adjust_mesh also supports opacity and drawOrder on both default and non-default keyforms.",
+                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_rotation, project_head_volume, and project_head_3d. PREFERRED for 9-axis head rigging: project_head_3d aligns a 3D anime head-and-neck reference mesh ('anime_standard', 'anime_chibi', 'anime_sharp', or custom referenceId from head3d.load) onto canvas landmarks ({centerX, faceHalfWidth, eyeY, chinY, neckBaseY?}) and computes occluding-silhouette + depth-layered 9-axis keyforms per anatomical layer (face, features, nose, ears, hair_front, hair_side, hair_back, neck, head_rotation) in exact canvas coordinates—handling WARP_NORMALIZED child deformers automatically and auto-mapping ParamAngleX/Y/Z when axes is omitted. Use strength=0 on any parent Head_Warp to neutralize double-transforms. Coordinates accept {paramId: value} maps or [{parameterId|parameterGuid, value}] lists. adjust_warp/adjust_mesh accept transform (units: 'local'|'relative', perspective:{x,y}, sculpt:[{u,v,radius,dx,dy}], taper:{top,bottom,left,right} as 1.0-centered multipliers, translate, scale, rotateDeg, shear, bend), mirrorXFrom, or explicit points/deltas/overrides.",
                 "inputSchema",
                 input,
                 "outputSchema",

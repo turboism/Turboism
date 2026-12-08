@@ -79,6 +79,31 @@ final class McpKeyformWriteDomainTest {
     }
 
     @Test
+    void projectHeadVolumeAnchorBottomPinsBottomEdgeWhileRotatingTopEdge() {
+        var f = new Fixture();
+        var out = f.manage(List.of(Map.of(
+                "action",
+                "project_head_volume",
+                "objectKind",
+                "warp_deformer",
+                "objectId",
+                "warp",
+                "profile",
+                Map.of("anchorBottom", 1.0),
+                "axes",
+                List.of(Map.of("parameterId", "ParamX", "component", "YAW", "degreesPerUnit", 1.0)))));
+        assertEquals(true, out.get("ok"), out.toString());
+        var defPts = f.defaultWarpPoints();
+        var posPts = f.warpForm("w-pos");
+        // Top row (indices 0, 1 at y=0) rotates freely; bottom row (indices 2, 3 at y=2) stays pinned.
+        assertNotEquals(defPts.get(0).x(), posPts.get(0).x());
+        assertEquals(defPts.get(2).x(), posPts.get(2).x(), 1e-5F);
+        assertEquals(defPts.get(2).y(), posPts.get(2).y(), 1e-5F);
+        assertEquals(defPts.get(3).x(), posPts.get(3).x(), 1e-5F);
+        assertEquals(defPts.get(3).y(), posPts.get(3).y(), 1e-5F);
+    }
+
+    @Test
     void adjustMeshSupportsPositionsDrawOrderOpacityAndBatchesToExactSdkSetter() {
         var f = new Fixture();
         var out = f.manage(List.of(Map.of(
@@ -158,6 +183,49 @@ final class McpKeyformWriteDomainTest {
         assertEquals(true, out.get("ok"), out.toString());
         assertEquals(3.0F, f.warpForm("w-pos").get(0).x(), 1e-4F);
         assertEquals(-1.0F, f.warpForm("w-pos").get(0).y(), 1e-4F);
+    }
+
+    @Test
+    void projectHead3dProjectsWarpCellsAndStrengthZeroResetsToDefault() {
+        var f = new Fixture();
+        var headRef = Map.of(
+                "preset",
+                McpHead3dMesh.PRESET_STANDARD,
+                "landmarks",
+                Map.of("centerX", 1.0, "faceHalfWidth", 1.0, "eyeY", 0.5, "chinY", 2.0));
+        var projected = f.manage(List.of(Map.of(
+                "action",
+                "project_head_3d",
+                "objectKind",
+                "warp_deformer",
+                "objectId",
+                "warp",
+                "layer",
+                McpHead3dProjector.LAYER_FACE,
+                "axes",
+                List.of(Map.of("parameterId", "ParamX", "component", "YAW", "degreesPerUnit", 0.85)),
+                "headReference",
+                headRef)));
+        assertEquals(true, projected.get("ok"), projected.toString());
+        assertNotEquals(f.warpForm("w-def"), f.warpForm("w-pos"));
+        assertNotEquals(f.warpForm("w-def"), f.warpForm("w-neg"));
+
+        var reset = f.manage(List.of(Map.of(
+                "action",
+                "project_head_3d",
+                "objectKind",
+                "warp_deformer",
+                "objectId",
+                "warp",
+                "layer",
+                McpHead3dProjector.LAYER_HEAD_MACRO,
+                "strength",
+                0.0,
+                "axes",
+                List.of(Map.of("parameterId", "ParamX", "component", "YAW", "degreesPerUnit", 0.85)))));
+        assertEquals(true, reset.get("ok"), reset.toString());
+        assertEquals(f.warpForm("w-def"), f.warpForm("w-pos"));
+        assertEquals(f.warpForm("w-def"), f.warpForm("w-neg"));
     }
 
     private static final class Fixture {

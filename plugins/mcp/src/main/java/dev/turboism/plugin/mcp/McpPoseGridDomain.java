@@ -25,6 +25,7 @@ final class McpPoseGridDomain {
     static final int MAX_METADATA_BYTES = 240 * 1024;
     static final int MAX_TIME_BUDGET_MS = 120_000;
     private static final int DEFAULT_TIME_BUDGET_MS = 60_000;
+    private static final double DEFAULT_CANVAS_FALLBACK = 1000.0;
     /** State members that prove the scan still runs in the scope it was admitted for. */
     private static final List<String> SCOPE_STATE_KEYS = List.of("documentId", "modelId", "historyGeneration");
 
@@ -32,17 +33,33 @@ final class McpPoseGridDomain {
     private final McpExecutionBridge execution;
     private final McpRenderDomain render;
     private final LongSupplier clock;
+    private final McpHead3dLibrary head3d;
     private final LinkedHashMap<Key, Job> jobs = new LinkedHashMap<>();
 
     McpPoseGridDomain(CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render) {
-        this(cubism, execution, render, System::nanoTime);
+        this(cubism, execution, render, System::nanoTime, McpHead3dLibrary.presetsOnly());
+    }
+
+    McpPoseGridDomain(
+            CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render, McpHead3dLibrary head3d) {
+        this(cubism, execution, render, System::nanoTime, head3d);
     }
 
     McpPoseGridDomain(CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render, LongSupplier clock) {
+        this(cubism, execution, render, clock, McpHead3dLibrary.presetsOnly());
+    }
+
+    McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            LongSupplier clock,
+            McpHead3dLibrary head3d) {
         this.cubism = Objects.requireNonNull(cubism);
         this.execution = Objects.requireNonNull(execution);
         this.render = Objects.requireNonNull(render);
         this.clock = Objects.requireNonNull(clock);
+        this.head3d = Objects.requireNonNull(head3d);
     }
 
     McpToolCatalog tools() {
@@ -89,7 +106,8 @@ final class McpPoseGridDomain {
                     "timeBudgetMs",
                     "restorePolicy",
                     "crop",
-                    "autoRelease");
+                    "autoRelease",
+                    "headReference");
             if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet()))
                 throw new IllegalArgumentException("Unexpected or missing pose_grid arguments");
             id = args.containsKey("operationId") && args.get("operationId") != null
@@ -119,6 +137,7 @@ final class McpPoseGridDomain {
             var crop = args.containsKey("crop")
                     ? McpRenderDomain.crop(args.get("crop"), width, height)
                     : new McpRenderDomain.Crop(0, 0, width, height);
+            final McpHead3dRenderer.Config headRefConfig = parseHeadReference(args, initial);
             int timeMs = args.containsKey("timeBudgetMs") && args.get("timeBudgetMs") != null
                     ? integer(args.get("timeBudgetMs"), 1, MAX_TIME_BUDGET_MS)
                     : DEFAULT_TIME_BUDGET_MS;
@@ -232,7 +251,32 @@ final class McpPoseGridDomain {
                                 var metadata = structured(capture);
                                 if (!Boolean.TRUE.equals(metadata.get("ok"))) throw new ScanFailed("RENDER_FAILED");
                                 requirePose(initial, history, expected, byId);
-                                running.addFrame(i, pose, metadata, image(capture), expected, targets);
+                                Map<String, Object> frameMeta = metadata;
+                                Map<String, Object> frameImage = image(capture);
+                                Map<String, Object> headRefMetrics = null;
+                                if (headRefConfig != null) {
+                                    final byte[] rawPng = Base64.getDecoder().decode((String) frameImage.get("data"));
+                                    final byte[] composited = McpHead3dRenderer.compositePosePng(
+                                            rawPng, headRefConfig, width, height, crop, expected);
+                                    final int outWidth =
+                                            McpHead3dRenderer.MODE_SIDE_BY_SIDE.equals(headRefConfig.mode())
+                                                    ? crop.width() * 2
+                                                    : crop.width();
+                                    final Map<String, Object> patched = new LinkedHashMap<>(metadata);
+                                    patched.put("width", outWidth);
+                                    patched.put("byteLength", composited.length);
+                                    patched.put("sha256", McpDigests.sha256Hex(composited));
+                                    frameMeta = Collections.unmodifiableMap(patched);
+                                    frameImage = Map.of(
+                                            "type",
+                                            "image",
+                                            "mimeType",
+                                            "image/png",
+                                            "data",
+                                            Base64.getEncoder().encodeToString(composited));
+                                    headRefMetrics = McpHead3dRenderer.poseMetrics(headRefConfig, expected);
+                                }
+                                running.addFrame(i, pose, frameMeta, frameImage, expected, targets, headRefMetrics);
                                 running.boundary(cancellation, clock.getAsLong() - start, timeMs);
                             }
                         } catch (RuntimeException failure) {
@@ -309,6 +353,28 @@ final class McpPoseGridDomain {
                             : "Scan preflight rejected: " + failure.getMessage();
             return envelope(error(id, code, detail), List.of());
         }
+    }
+
+    private McpHead3dRenderer.Config parseHeadReference(
+            final Map<String, Object> args, final McpRenderDomain.Context initial) {
+        if (!args.containsKey("headReference") || args.get("headReference") == null) {
+            return null;
+        }
+        if (!(args.get("headReference") instanceof Map<?, ?> rawRef)) {
+            throw new IllegalArgumentException("headReference must be an object");
+        }
+        double canvasW = DEFAULT_CANVAS_FALLBACK;
+        double canvasH = DEFAULT_CANVAS_FALLBACK;
+        try {
+            final var canvas = initial.model().canvas();
+            if (canvas != null && canvas.widthPixels() > 0 && canvas.heightPixels() > 0) {
+                canvasW = canvas.widthPixels();
+                canvasH = canvas.heightPixels();
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to square unit canvas when canvas metrics are unavailable.
+        }
+        return McpHead3dRenderer.parseConfig(rawRef, McpRequestRegistry.currentSessionId(), head3d, canvasW, canvasH);
     }
 
     private void requireScope(McpRenderDomain.Context initial, HistorySnapshot history) {
@@ -509,7 +575,8 @@ final class McpPoseGridDomain {
                 Map<String, Object> capture,
                 Map<String, Object> image,
                 Map<String, Float> expected,
-                Set<String> targets) {
+                Set<String> targets,
+                Map<String, Object> headRefMetrics) {
             int size = ((Number) capture.get("byteLength")).intValue();
             if (bytes + size > McpRenderDomain.MAX_PNG_BYTES) throw new ScanFailed("IMAGE_BUDGET_EXCEEDED");
             var frame = new LinkedHashMap<String, Object>();
@@ -531,6 +598,9 @@ final class McpPoseGridDomain {
                 frame.put(field, capture.get(field));
             frame.put("sha256", capture.get("sha256"));
             frame.put("byteLength", size);
+            if (headRefMetrics != null) {
+                frame.put("headReference", headRefMetrics);
+            }
             frames.add(Collections.unmodifiableMap(frame));
             images.add(image);
             bytes += size;

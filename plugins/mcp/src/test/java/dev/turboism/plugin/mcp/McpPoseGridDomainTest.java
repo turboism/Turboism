@@ -395,6 +395,43 @@ final class McpPoseGridDomainTest {
         assertEquals("ROLLED_BACK", r.get("transactionOutcome"));
     }
 
+    @Test
+    void headReferenceCompositesSideBySidePngAndAttachesLandmarkMetrics() throws Exception {
+        var f = new Fixture();
+        var request = f.request("head3d-sbs", List.of(Map.of("label", "turn", "values", Map.of("X", 1.0))));
+        request.put("width", 16);
+        request.put("height", 16);
+        request.put(
+                "headReference",
+                Map.of(
+                        "preset",
+                        McpHead3dMesh.PRESET_STANDARD,
+                        "mode",
+                        McpHead3dRenderer.MODE_SIDE_BY_SIDE,
+                        "yawParam",
+                        "X",
+                        "yawParamRange",
+                        1.0,
+                        "landmarks",
+                        Map.of("centerX", 500.0, "faceHalfWidth", 150.0, "eyeY", 350.0, "chinY", 600.0)));
+        var response = f.call(McpPoseGridDomain.SCAN, request);
+        var r = output(response);
+        assertEquals("COMPLETED", r.get("outcome"), r.toString());
+        var frames = (List<?>) r.get("frames");
+        assertEquals(1, frames.size());
+        var frame = (Map<?, ?>) frames.get(0);
+        assertEquals(32, frame.get("width"));
+        assertEquals(16, frame.get("height"));
+        var metrics = (Map<?, ?>) frame.get("headReference");
+        assertNotNull(metrics);
+        assertEquals(McpHead3dRenderer.MODE_SIDE_BY_SIDE, metrics.get("mode"));
+        var image = (Map<?, ?>)
+                ((List<?>) response.get("content")).get(((Number) frame.get("imageContentIndex")).intValue());
+        var png = ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode((String) image.get("data"))));
+        assertEquals(32, png.getWidth());
+        assertEquals(16, png.getHeight());
+    }
+
     private static final class Fixture {
         float[] values = {.2F, .4F};
         String document = "document-1";

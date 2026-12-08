@@ -464,8 +464,9 @@ final class McpHttpServer implements AutoCloseable {
         final McpGlueDomain glues = new McpGlueDomain(checked.cubism(), execution);
         final McpTextureDomain textures = new McpTextureDomain(checked.cubism());
         final McpFileGrantDomain fileGrants = new McpFileGrantDomain(checked.userFiles(), execution);
+        final McpHead3dLibrary head3d = new McpHead3dLibrary(checked.userFiles(), fileGrants, execution);
         final McpRenderDomain render = new McpRenderDomain(checked.cubism(), execution);
-        final McpPoseGridDomain poses = new McpPoseGridDomain(checked.cubism(), execution, render);
+        final McpPoseGridDomain poses = new McpPoseGridDomain(checked.cubism(), execution, render, head3d);
         final McpAuthoringSnapshotStore authoringSnapshots = new McpAuthoringSnapshotStore();
         final McpStoredAuthoringDomain storedAuthoring =
                 new McpStoredAuthoringDomain(checked.cubism(), execution, authoringSnapshots);
@@ -496,8 +497,8 @@ final class McpHttpServer implements AutoCloseable {
                 new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpSkinningDomain skinning = new McpSkinningDomain(checked.cubism(), execution);
         final McpMaskDomain masks = new McpMaskDomain(checked.cubism(), execution, storedAuthoring::context);
-        final McpKeyformWriteDomain keyforms =
-                new McpKeyformWriteDomain(checked.cubism(), execution, authoringSnapshots, storedAuthoring::context);
+        final McpKeyformWriteDomain keyforms = new McpKeyformWriteDomain(
+                checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, head3d);
         final McpHistoryCommandDomain historyCommands =
                 new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
         final McpRuntimeDiagnostics runtimeDiagnostics = new McpRuntimeDiagnostics();
@@ -533,6 +534,7 @@ final class McpHttpServer implements AutoCloseable {
                         atlas.tools(),
                         mocExport.tools(),
                         fileGrants.tools(),
+                        head3d.tools(),
                         documentFiles.tools()),
                 optionalAuthoringTransactions(checked.cubism()),
                 execution,
@@ -545,6 +547,7 @@ final class McpHttpServer implements AutoCloseable {
         final McpConnectionHistory history = new McpConnectionHistory();
         final List<Consumer<String>> sessionCleanups = List.of(
                 fileGrants::dropSession,
+                head3d::dropSession,
                 atlas::dropSession,
                 mocExport::dropSession,
                 poses::dropSession,

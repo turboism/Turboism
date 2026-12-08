@@ -66,4 +66,65 @@ final class McpGeometryTransformsTest {
         assertNotNull(extra);
         assertTrue(extra.contains("typo"), extra);
     }
+
+    @Test
+    void perspectivePreservesBoundariesCompressesFarHalfAndExpandsNearHalf() {
+        // 5-column horizontal strip x in [0, 100]: columns at 0, 25, 50, 75, 100.
+        var strip = List.of(
+                new Point2(0, 50), new Point2(25, 50), new Point2(50, 50), new Point2(75, 50), new Point2(100, 50));
+        var turnedRight = McpGeometryTransforms.apply(strip, Map.of("perspective", Map.of("x", 0.4)));
+        assertEquals(0.0F, turnedRight.get(0).x(), 1e-4F);
+        assertEquals(100.0F, turnedRight.get(4).x(), 1e-4F);
+        // Midline shifts +X (0.4 * 0.5 * 50 = +10 -> 60).
+        assertEquals(60.0F, turnedRight.get(2).x(), 1e-4F);
+        // Strictly monotonic and far right half is narrower than near left half.
+        for (int i = 0; i < 4; i++) {
+            assertTrue(turnedRight.get(i + 1).x() > turnedRight.get(i).x());
+        }
+        float nearHalfWidth = turnedRight.get(2).x() - turnedRight.get(0).x();
+        float farHalfWidth = turnedRight.get(4).x() - turnedRight.get(2).x();
+        assertTrue(farHalfWidth < nearHalfWidth * 0.75F, "far=" + farHalfWidth + " near=" + nearHalfWidth);
+    }
+
+    @Test
+    void sculptBrushMovesTopEdgeWhileKeepingBottomEdgeLocked() {
+        // 3 rows (v=0, 0.5, 1.0) representing a normalized neck deformer [0.4..0.6] x [0.2..0.4].
+        var neck = List.of(
+                new Point2(0.4F, 0.2F), new Point2(0.6F, 0.2F),
+                new Point2(0.4F, 0.3F), new Point2(0.6F, 0.3F),
+                new Point2(0.4F, 0.4F), new Point2(0.6F, 0.4F));
+        var tracked = McpGeometryTransforms.apply(
+                neck,
+                Map.of(
+                        "units",
+                        "relative",
+                        "sculpt",
+                        List.of(Map.of(
+                                "u", 0.5,
+                                "v", 0.0,
+                                "radiusX", 2.0,
+                                "radiusY", 0.95,
+                                "dx", 0.2,
+                                "dy", -0.25))));
+        // Top row moves up (-dy) and right (+dx); bottom row (v=1.0 > radiusY 0.95) is completely pinned.
+        assertTrue(tracked.get(0).y() < 0.16F, "top y=" + tracked.get(0).y());
+        assertTrue(tracked.get(0).x() > 0.43F, "top x=" + tracked.get(0).x());
+        assertEquals(0.4F, tracked.get(4).x(), 1e-5F);
+        assertEquals(0.4F, tracked.get(4).y(), 1e-5F);
+        assertEquals(0.6F, tracked.get(5).x(), 1e-5F);
+        assertEquals(0.4F, tracked.get(5).y(), 1e-5F);
+    }
+
+    @Test
+    void taperRejectsNegativeOrNearZeroMultipliersWithClearGuidance() {
+        var square = List.of(new Point2(0, 0), new Point2(10, 0), new Point2(0, 10), new Point2(10, 10));
+        var ex = assertThrows(
+                IllegalArgumentException.class,
+                () -> McpGeometryTransforms.apply(square, Map.of("taper", Map.of("left", -0.1, "right", 0.03))));
+        assertTrue(ex.getMessage().contains("1.0"), ex.getMessage());
+
+        var schemaError = McpJsonSchema.explain(Map.of("taper", Map.of("left", -0.1)), McpGeometryTransforms.schema());
+        assertNotNull(schemaError);
+        assertTrue(schemaError.contains("minimum=0.05"), schemaError);
+    }
 }

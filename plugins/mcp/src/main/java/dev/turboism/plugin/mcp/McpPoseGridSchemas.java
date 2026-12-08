@@ -19,7 +19,7 @@ final class McpPoseGridSchemas {
                         : cancel ? "Request pose scan cancellation" : "Read pose scan progress/result",
                 "description",
                 scan
-                        ? "Temporarily sets parameters in one SDK transaction, renders up to 9 poses (up to 24 total axes and 4,194,304 total pixels), and always restores original parameter values. Each pose accepts values as either a {paramId: value} map or [{parameterId, value}] list. operationId, expectedState, timeBudgetMs (default 60000), and restorePolicy (default always) are optional. Server-side image cache auto-releases immediately after returning the PNG blocks."
+                        ? "Temporarily sets parameters in one SDK transaction, renders up to 9 poses (up to 24 total axes and 4,194,304 total pixels), and always restores original parameter values. Each pose accepts values as either a {paramId: value} map or [{parameterId, value}] list. Optional headReference renders an aligned 3D anime head-and-neck reference mesh ('anime_standard', 'anime_chibi', 'anime_sharp', or custom referenceId from head3d.load) in mode 'overlay', 'side_by_side', or 'reference_only' alongside numeric 3D landmark alignment metrics on each frame. operationId, expectedState, timeBudgetMs (default 60000), and restorePolicy (default always) are optional. Server-side image cache auto-releases immediately after returning the PNG blocks."
                         : release
                                 ? "Release completed scan images."
                                 : cancel ? "Request cooperative cancellation." : "Read retained pose scan data.",
@@ -54,6 +54,7 @@ final class McpPoseGridSchemas {
         fields.put("restorePolicy", Map.of("const", "always"));
         fields.put("crop", McpRenderDomain.cropSchema());
         fields.put("autoRelease", Map.of("type", "boolean"));
+        fields.put("headReference", McpHead3dLibrary.headReferenceSchema(true));
         var input = new LinkedHashMap<>(object(fields));
         input.put("required", List.of("width", "height", "poses"));
         return input;
@@ -134,7 +135,7 @@ final class McpPoseGridSchemas {
                         object(Map.of("id", text(4096), "value", Map.of("type", "number"))),
                         0,
                         McpPoseGridDomain.MAX_AXES));
-        fields.put("width", integer(1, 1024));
+        fields.put("width", integer(1, 2048));
         fields.put("height", integer(1, 1024));
         fields.put("renderWidth", integer(1, 1024));
         fields.put("renderHeight", integer(1, 1024));
@@ -143,7 +144,9 @@ final class McpPoseGridSchemas {
         fields.put("modelToPixelTransform", Map.of("type", "null"));
         fields.put("sha256", text(64));
         fields.put("byteLength", integer(1, 3 * 1024 * 1024));
-        return object(fields);
+        final List<String> requiredFields = List.copyOf(fields.keySet());
+        fields.put("headReference", Map.of("type", "object", "additionalProperties", true));
+        return object(fields, requiredFields);
     }
 
     private static Map<String, Object> status() {

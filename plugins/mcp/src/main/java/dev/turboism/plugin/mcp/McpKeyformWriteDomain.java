@@ -25,14 +25,25 @@ final class McpKeyformWriteDomain {
     static final int MAX_MANAGE_OPERATIONS = 256;
     static final int MAX_TARGETS = 32;
     private static final float COORD_EPSILON = 1e-4F;
-    private static final double DEFAULT_VOLUME_DEPTH_RATIO = 0.75;
+    private static final double DEFAULT_VOLUME_RADIUS_MARGIN = 1.25;
+    private static final double DEFAULT_VOLUME_DEPTH_RATIO = 0.55;
     private static final double DEFAULT_CAMERA_DISTANCE_RATIO = 4.5;
-    private static final double MIN_RADIUS = 1.0;
+    private static final double MIN_RADIUS = 1e-4;
     private static final double HALF = 0.5;
+    private static final double MIN_ANCHOR_BOTTOM = 0.0;
+    private static final double MAX_ANCHOR_BOTTOM = 1.0;
+    private static final double MIN_STRENGTH = 0.0;
+    private static final double MAX_STRENGTH = 2.0;
+    private static final double DEFAULT_STRENGTH = 1.0;
+    private static final double AFFINE_DET_EPSILON = 1e-6;
+    private static final String PARAM_ANGLE_X = "ParamAngleX";
+    private static final String PARAM_ANGLE_Y = "ParamAngleY";
+    private static final String PARAM_ANGLE_Z = "ParamAngleZ";
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
     private final McpAuthoringSnapshotStore snapshots;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
+    private final McpHead3dLibrary head3d;
     private final Map<OperationKey, Operation> operations = new HashMap<>();
 
     McpKeyformWriteDomain(
@@ -40,10 +51,20 @@ final class McpKeyformWriteDomain {
             McpExecutionBridge execution,
             McpAuthoringSnapshotStore snapshots,
             Supplier<McpStoredAuthoringDomain.Context> context) {
+        this(cubism, execution, snapshots, context, McpHead3dLibrary.presetsOnly());
+    }
+
+    McpKeyformWriteDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpAuthoringSnapshotStore snapshots,
+            Supplier<McpStoredAuthoringDomain.Context> context,
+            McpHead3dLibrary head3d) {
         this.cubism = Objects.requireNonNull(cubism);
         this.execution = Objects.requireNonNull(execution);
         this.snapshots = Objects.requireNonNull(snapshots);
         this.context = Objects.requireNonNull(context);
+        this.head3d = Objects.requireNonNull(head3d);
     }
 
     McpToolCatalog tools() {
@@ -881,7 +902,7 @@ final class McpKeyformWriteDomain {
         }
     }
 
-    private static void executeManageOperation(final CubismModel model, final Map<String, Object> op) {
+    private void executeManageOperation(final CubismModel model, final Map<String, Object> op) {
         final String action = identity(op.get("action"), 32);
         final String objectKind = identity(op.get("objectKind"), 32);
         final String objectId = identity(op.get("objectId"), 4096);
@@ -923,8 +944,443 @@ final class McpKeyformWriteDomain {
                 }
             }
             case "project_head_volume" -> executeProjectHeadVolume(model, objectKind, objectId, op);
+            case "project_head_3d" -> executeProjectHead3d(model, objectKind, objectId, op);
             default -> throw new IllegalArgumentException("Unsupported manage action: " + action);
         }
+    }
+
+    /**
+     * Projects all non-default head-axis keyforms of one Warp or Rotation deformer using an aligned
+     * 3D anime head reference mesh and anatomical depth layer.
+     */
+    private void executeProjectHead3d(
+            final CubismModel model, final String objectKind, final String objectId, final Map<String, Object> op) {
+        final String layer = McpHead3dProjector.validateLayer(op.get("layer") instanceof String s ? s : null);
+        final double strength = op.containsKey("strength") && op.get("strength") != null
+                ? finiteDouble(op.get("strength"))
+                : DEFAULT_STRENGTH;
+        if (strength < MIN_STRENGTH || strength > MAX_STRENGTH) {
+            throw new IllegalArgumentException("strength must be in [" + MIN_STRENGTH + ", " + MAX_STRENGTH + "]");
+        }
+        switch (objectKind) {
+            case "warp_deformer" -> executeProjectHead3dWarp(model, objectId, op, layer, strength);
+            case "rotation_deformer" -> executeProjectHead3dRotation(model, objectId, op, strength);
+            default ->
+                throw new IllegalArgumentException(
+                        "project_head_3d requires objectKind=warp_deformer or rotation_deformer");
+        }
+    }
+
+    private void executeProjectHead3dWarp(
+            final CubismModel model,
+            final String objectId,
+            final Map<String, Object> op,
+            final String layer,
+            final double strength) {
+        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
+        if (!(deformer instanceof WarpDeformer warp)) {
+            throw new IllegalArgumentException("Deformer is not a WarpDeformer: " + objectId);
+        }
+        final WarpAuthoringSnapshot snap = warp.authoringSnapshot();
+        final Map<?, ?> rawHeadRef = op.get("headReference") instanceof Map<?, ?> m ? m : null;
+        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid =
+                resolveHead3dWarpAxes(snap, op.get("axes"), rawHeadRef);
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
+        final String defaultGuid = defaultWarpFormGuid(snap);
+        final List<Point2> defaultPoints = snap.forms().stream()
+                .filter(f -> f.formGuid().equals(defaultGuid))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
+                .controlPoints();
+
+        final McpHead3dProjector projector;
+        final CanvasToStoredMapping mapping;
+        if (strength == 0.0) {
+            projector = null;
+            mapping = null;
+        } else {
+            if (rawHeadRef == null) {
+                throw new IllegalArgumentException("project_head_3d requires headReference when strength > 0");
+            }
+            final McpHead3dMesh mesh = head3d.resolve(McpRequestRegistry.currentSessionId(), rawHeadRef);
+            final McpHead3dProjector.Landmarks landmarks =
+                    McpHead3dProjector.Landmarks.parse(rawHeadRef.get("landmarks"));
+            projector = new McpHead3dProjector(mesh, landmarks);
+            mapping = evaluateCanvasToStoredMapping(model, warp, defaultPoints);
+        }
+
+        final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
+        for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.formGuid().equals(defaultGuid)) continue;
+            final double[] angles = extractWarpPoseAngles(cell, axisByGuid, defaults);
+            if (angles == null) continue;
+            final List<Point2> nextPoints;
+            if (strength == 0.0) {
+                nextPoints = defaultPoints;
+            } else {
+                final List<Point2> projectedCanvas = projector.projectCanvasPoints(
+                        mapping.canvasRest(), layer, angles[0], angles[1], angles[2], strength);
+                nextPoints = mapping.applyCanvasTargets(defaultPoints, projectedCanvas);
+            }
+            editsByGuid.put(cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints));
+        }
+        if (!editsByGuid.isEmpty()) {
+            warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
+        }
+    }
+
+    private void executeProjectHead3dRotation(
+            final CubismModel model, final String objectId, final Map<String, Object> op, final double strength) {
+        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
+        if (!(deformer instanceof RotationDeformer rotation)) {
+            throw new IllegalArgumentException("Deformer is not a RotationDeformer: " + objectId);
+        }
+        final RotationAuthoringSnapshot snap = rotation.authoringSnapshot();
+        final Map<?, ?> rawHeadRef = op.get("headReference") instanceof Map<?, ?> m ? m : null;
+        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid =
+                resolveHead3dRotationAxes(snap, op.get("axes"), rawHeadRef);
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
+        final String defaultGuid = defaultRotationFormGuid(snap);
+        final RotationDeformerForm defaultForm = snap.forms().stream()
+                .filter(f -> f.formGuid().equals(defaultGuid))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Default Rotation form not found"))
+                .value();
+
+        final Map<String, RotationKeyformForm> editsByGuid = new LinkedHashMap<>();
+        for (RotationAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.formGuid().equals(defaultGuid)) continue;
+            final double[] angles = extractRotationPoseAngles(cell, axisByGuid, defaults);
+            if (angles == null) continue;
+            final RotationDeformerForm updated;
+            if (strength == 0.0) {
+                updated = defaultForm;
+            } else {
+                final float deltaAngle =
+                        McpHead3dProjector.rotationAngleForPose(angles[0], strength) + (float) (angles[2] * strength);
+                updated = new RotationDeformerForm(
+                        defaultForm.angle() + deltaAngle,
+                        defaultForm.originX(),
+                        defaultForm.originY(),
+                        defaultForm.scale(),
+                        defaultForm.reflectedX(),
+                        defaultForm.reflectedY());
+            }
+            editsByGuid.put(cell.formGuid(), new RotationKeyformForm(cell.coordinates(), cell.formGuid(), updated));
+        }
+        if (!editsByGuid.isEmpty()) {
+            rotation.setOrdinaryKeyformForms(snap, List.copyOf(editsByGuid.values()));
+        }
+    }
+
+    private static Map<String, McpWarpHeadVolumePlan.Axis> resolveHead3dWarpAxes(
+            final WarpAuthoringSnapshot snap, final Object rawAxesObj, final Map<?, ?> rawHeadRef) {
+        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid = new LinkedHashMap<>();
+        if (rawAxesObj instanceof List<?> rawAxes && !rawAxes.isEmpty()) {
+            for (Object item : rawAxes) {
+                if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Axis must be an object");
+                final String guid = resolveWarpAxisGuid(snap, m.get("parameterGuid"), m.get("parameterId"));
+                final McpWarpHeadVolumePlan.Component comp =
+                        McpWarpHeadVolumePlan.Component.valueOf(identity(m.get("component"), 16));
+                final double degPerUnit = finiteFloat(m.get("degreesPerUnit"));
+                if (axisByGuid.putIfAbsent(guid, new McpWarpHeadVolumePlan.Axis(guid, comp, degPerUnit)) != null) {
+                    throw new IllegalArgumentException("Duplicate axis in project_head_3d: " + guid);
+                }
+            }
+            return axisByGuid;
+        }
+        final double yawDeg = rawHeadRef == null
+                ? McpHead3dProjector.DEFAULT_YAW_DEG
+                : optionalDouble(rawHeadRef, "yawDeg", McpHead3dProjector.DEFAULT_YAW_DEG);
+        final double pitchDeg = rawHeadRef == null
+                ? McpHead3dProjector.DEFAULT_PITCH_DEG
+                : optionalDouble(rawHeadRef, "pitchDeg", McpHead3dProjector.DEFAULT_PITCH_DEG);
+        final double rollDeg = rawHeadRef == null
+                ? McpHead3dProjector.DEFAULT_ROLL_DEG
+                : optionalDouble(rawHeadRef, "rollDeg", McpHead3dProjector.DEFAULT_ROLL_DEG);
+        for (WarpAuthoringSnapshot.Axis axis : snap.axes()) {
+            final String id = axis.parameterId().value();
+            final double span = Math.max(
+                    1.0,
+                    Math.max(
+                            Math.abs(axis.maximum() - axis.defaultValue()),
+                            Math.abs(axis.defaultValue() - axis.minimum())));
+            if (PARAM_ANGLE_X.equals(id)) {
+                axisByGuid.put(
+                        axis.parameterGuid(),
+                        new McpWarpHeadVolumePlan.Axis(
+                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.YAW, yawDeg / span));
+            } else if (PARAM_ANGLE_Y.equals(id)) {
+                axisByGuid.put(
+                        axis.parameterGuid(),
+                        new McpWarpHeadVolumePlan.Axis(
+                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.PITCH, pitchDeg / span));
+            } else if (PARAM_ANGLE_Z.equals(id)) {
+                axisByGuid.put(
+                        axis.parameterGuid(),
+                        new McpWarpHeadVolumePlan.Axis(
+                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.ROLL, rollDeg / span));
+            }
+        }
+        if (axisByGuid.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "project_head_3d requires axes or bound ParamAngleX/ParamAngleY/ParamAngleZ on target deformer");
+        }
+        return axisByGuid;
+    }
+
+    private static Map<String, McpWarpHeadVolumePlan.Axis> resolveHead3dRotationAxes(
+            final RotationAuthoringSnapshot snap, final Object rawAxesObj, final Map<?, ?> rawHeadRef) {
+        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid = new LinkedHashMap<>();
+        if (rawAxesObj instanceof List<?> rawAxes && !rawAxes.isEmpty()) {
+            for (Object item : rawAxes) {
+                if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Axis must be an object");
+                final String guid = resolveRotationAxisGuid(snap, m.get("parameterGuid"), m.get("parameterId"));
+                final McpWarpHeadVolumePlan.Component comp =
+                        McpWarpHeadVolumePlan.Component.valueOf(identity(m.get("component"), 16));
+                final double degPerUnit = finiteFloat(m.get("degreesPerUnit"));
+                if (axisByGuid.putIfAbsent(guid, new McpWarpHeadVolumePlan.Axis(guid, comp, degPerUnit)) != null) {
+                    throw new IllegalArgumentException("Duplicate axis in project_head_3d: " + guid);
+                }
+            }
+            return axisByGuid;
+        }
+        final double yawDeg = rawHeadRef == null
+                ? McpHead3dProjector.DEFAULT_YAW_DEG
+                : optionalDouble(rawHeadRef, "yawDeg", McpHead3dProjector.DEFAULT_YAW_DEG);
+        final double pitchDeg = rawHeadRef == null
+                ? McpHead3dProjector.DEFAULT_PITCH_DEG
+                : optionalDouble(rawHeadRef, "pitchDeg", McpHead3dProjector.DEFAULT_PITCH_DEG);
+        final double rollDeg = rawHeadRef == null
+                ? McpHead3dProjector.DEFAULT_ROLL_DEG
+                : optionalDouble(rawHeadRef, "rollDeg", McpHead3dProjector.DEFAULT_ROLL_DEG);
+        for (RotationAuthoringSnapshot.Axis axis : snap.axes()) {
+            final String id = axis.parameterId().value();
+            final double span = Math.max(
+                    1.0,
+                    Math.max(
+                            Math.abs(axis.maximum() - axis.defaultValue()),
+                            Math.abs(axis.defaultValue() - axis.minimum())));
+            if (PARAM_ANGLE_X.equals(id)) {
+                axisByGuid.put(
+                        axis.parameterGuid(),
+                        new McpWarpHeadVolumePlan.Axis(
+                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.YAW, yawDeg / span));
+            } else if (PARAM_ANGLE_Y.equals(id)) {
+                axisByGuid.put(
+                        axis.parameterGuid(),
+                        new McpWarpHeadVolumePlan.Axis(
+                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.PITCH, pitchDeg / span));
+            } else if (PARAM_ANGLE_Z.equals(id)) {
+                axisByGuid.put(
+                        axis.parameterGuid(),
+                        new McpWarpHeadVolumePlan.Axis(
+                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.ROLL, rollDeg / span));
+            }
+        }
+        if (axisByGuid.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "project_head_3d requires axes or bound ParamAngleX/ParamAngleY/ParamAngleZ on RotationDeformer");
+        }
+        return axisByGuid;
+    }
+
+    private static double[] extractWarpPoseAngles(
+            final WarpAuthoringSnapshot.Cell cell,
+            final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid,
+            final Map<String, Float> defaults) {
+        double yaw = 0.0;
+        double pitch = 0.0;
+        double roll = 0.0;
+        for (WarpAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
+            final McpWarpHeadVolumePlan.Axis mapped = axisByGuid.get(coord.parameterGuid());
+            final float defVal = defaults.getOrDefault(coord.parameterGuid(), 0.0F);
+            if (mapped == null) {
+                if (Math.abs(coord.value() - defVal) > COORD_EPSILON) {
+                    return null;
+                }
+                continue;
+            }
+            final double degrees = (coord.value() - defVal) * mapped.degreesPerParameterUnit();
+            switch (mapped.component()) {
+                case YAW -> yaw = degrees;
+                case PITCH -> pitch = degrees;
+                case ROLL -> roll = degrees;
+            }
+        }
+        if (Math.abs(yaw) < 1e-6 && Math.abs(pitch) < 1e-6 && Math.abs(roll) < 1e-6) {
+            return null;
+        }
+        return new double[] {yaw, pitch, roll};
+    }
+
+    private static double[] extractRotationPoseAngles(
+            final RotationAuthoringSnapshot.Cell cell,
+            final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid,
+            final Map<String, Float> defaults) {
+        double yaw = 0.0;
+        double pitch = 0.0;
+        double roll = 0.0;
+        for (RotationAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
+            final McpWarpHeadVolumePlan.Axis mapped = axisByGuid.get(coord.parameterGuid());
+            final float defVal = defaults.getOrDefault(coord.parameterGuid(), 0.0F);
+            if (mapped == null) {
+                if (Math.abs(coord.value() - defVal) > COORD_EPSILON) {
+                    return null;
+                }
+                continue;
+            }
+            final double degrees = (coord.value() - defVal) * mapped.degreesPerParameterUnit();
+            switch (mapped.component()) {
+                case YAW -> yaw = degrees;
+                case PITCH -> pitch = degrees;
+                case ROLL -> roll = degrees;
+            }
+        }
+        if (Math.abs(yaw) < 1e-6 && Math.abs(pitch) < 1e-6 && Math.abs(roll) < 1e-6) {
+            return null;
+        }
+        return new double[] {yaw, pitch, roll};
+    }
+
+    /**
+     * Reads evaluated canvas control points at rest pose and fits the 2x2 inverse Jacobian from
+     * canvas deltas into stored deformer coordinates (handles WARP_NORMALIZED and rotated parents).
+     */
+    private static CanvasToStoredMapping evaluateCanvasToStoredMapping(
+            final CubismModel model, final WarpDeformer warp, final List<Point2> defaultPoints) {
+        final Map<Parameter, Float> displaced = new LinkedHashMap<>();
+        try {
+            final Parameters params = model.parameters();
+            if (params != null) {
+                for (Parameter p : params.all()) {
+                    final float current = p.getValue();
+                    final float def = p.getDefaultValue();
+                    if (Math.abs(current - def) > COORD_EPSILON) {
+                        displaced.put(p, current);
+                        p.setValue(def);
+                    }
+                }
+            }
+            if (!displaced.isEmpty()) {
+                model.update();
+            }
+            final WarpEvaluationSnapshot eval = warp.evaluationSnapshot();
+            final List<Point2> canvasRest = eval.canvasControlPoints();
+            if (canvasRest.size() != defaultPoints.size()) {
+                return CanvasToStoredMapping.identity(defaultPoints);
+            }
+            return CanvasToStoredMapping.fit(canvasRest, defaultPoints);
+        } catch (RuntimeException unavailable) {
+            return CanvasToStoredMapping.identity(defaultPoints);
+        } finally {
+            if (!displaced.isEmpty()) {
+                for (Map.Entry<Parameter, Float> entry : displaced.entrySet()) {
+                    entry.getKey().setValue(entry.getValue());
+                }
+                try {
+                    model.update();
+                } catch (RuntimeException ignored) {
+                    // Best-effort restore update.
+                }
+            }
+        }
+    }
+
+    private record CanvasToStoredMapping(List<Point2> canvasRest, double a, double b, double c, double d) {
+        static CanvasToStoredMapping identity(final List<Point2> rest) {
+            return new CanvasToStoredMapping(rest, 1.0, 0.0, 0.0, 1.0);
+        }
+
+        static CanvasToStoredMapping fit(final List<Point2> canvasRest, final List<Point2> storedRest) {
+            final int n = canvasRest.size();
+            double meanCx = 0.0, meanCy = 0.0, meanSx = 0.0, meanSy = 0.0;
+            for (int i = 0; i < n; i++) {
+                meanCx += canvasRest.get(i).x();
+                meanCy += canvasRest.get(i).y();
+                meanSx += storedRest.get(i).x();
+                meanSy += storedRest.get(i).y();
+            }
+            meanCx /= n;
+            meanCy /= n;
+            meanSx /= n;
+            meanSy /= n;
+
+            double sxx = 0.0, sxy = 0.0, syy = 0.0;
+            double sxCx = 0.0, sxCy = 0.0, syCx = 0.0, syCy = 0.0;
+            for (int i = 0; i < n; i++) {
+                final double dcx = canvasRest.get(i).x() - meanCx;
+                final double dcy = canvasRest.get(i).y() - meanCy;
+                final double dsx = storedRest.get(i).x() - meanSx;
+                final double dsy = storedRest.get(i).y() - meanSy;
+                sxx += dcx * dcx;
+                sxy += dcx * dcy;
+                syy += dcy * dcy;
+                sxCx += dsx * dcx;
+                sxCy += dsx * dcy;
+                syCx += dsy * dcx;
+                syCy += dsy * dcy;
+            }
+            final double det = sxx * syy - sxy * sxy;
+            if (!Double.isFinite(det) || Math.abs(det) < AFFINE_DET_EPSILON) {
+                return identity(canvasRest);
+            }
+            final double a = (syy * sxCx - sxy * sxCy) / det;
+            final double b = (-sxy * sxCx + sxx * sxCy) / det;
+            final double c = (syy * syCx - sxy * syCy) / det;
+            final double d = (-sxy * syCx + sxx * syCy) / det;
+            if (!Double.isFinite(a) || !Double.isFinite(b) || !Double.isFinite(c) || !Double.isFinite(d)) {
+                return identity(canvasRest);
+            }
+            return new CanvasToStoredMapping(canvasRest, a, b, c, d);
+        }
+
+        List<Point2> applyCanvasTargets(final List<Point2> storedRest, final List<Point2> canvasTargets) {
+            final int n = storedRest.size();
+            final List<Point2> out = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                final double dcx = canvasTargets.get(i).x() - canvasRest.get(i).x();
+                final double dcy = canvasTargets.get(i).y() - canvasRest.get(i).y();
+                final float sx = (float) (storedRest.get(i).x() + a * dcx + b * dcy);
+                final float sy = (float) (storedRest.get(i).y() + c * dcx + d * dcy);
+                out.add(new Point2(sx, sy));
+            }
+            return List.copyOf(out);
+        }
+    }
+
+    private static String resolveRotationAxisGuid(
+            final RotationAuthoringSnapshot snap, final Object rawGuid, final Object rawId) {
+        if (rawGuid instanceof String g && !g.isBlank()) return g;
+        if (rawId instanceof String id && !id.isBlank()) {
+            return snap.axes().stream()
+                    .filter(a -> a.parameterId().value().equals(id))
+                    .findFirst()
+                    .map(RotationAuthoringSnapshot.Axis::parameterGuid)
+                    .orElseThrow(() -> new NoSuchElementException("Parameter not bound on RotationDeformer: " + id));
+        }
+        throw new IllegalArgumentException("Axis requires parameterId or parameterGuid");
+    }
+
+    private static String defaultRotationFormGuid(final RotationAuthoringSnapshot snap) {
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
+        for (RotationAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.coordinates().stream()
+                    .allMatch(c -> Math.abs(c.value() - defaults.get(c.parameterGuid())) <= COORD_EPSILON)) {
+                return cell.formGuid();
+            }
+        }
+        return snap.forms().isEmpty() ? null : snap.forms().get(0).formGuid();
+    }
+
+    private static double finiteDouble(final Object raw) {
+        if (!(raw instanceof Number n)) throw new IllegalArgumentException("Expected finite number");
+        final double v = n.doubleValue();
+        if (!Double.isFinite(v)) throw new IllegalArgumentException("Expected finite number");
+        return v;
     }
 
     /** Projects all non-default Warp keyforms using a 3D ellipsoidal volume model in one batch write. */
@@ -951,6 +1407,7 @@ final class McpKeyformWriteDomain {
             axes.add(new McpWarpHeadVolumePlan.Axis(guid, comp, degPerUnit));
         }
         final McpWarpHeadVolumePlan.Profile profile = resolveVolumeProfile(snap, op.get("profile"));
+        final double anchorBottom = resolveAnchorBottom(op.get("profile"));
         final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid = new LinkedHashMap<>();
         for (McpWarpHeadVolumePlan.Axis axis : axes) {
             if (axisByGuid.putIfAbsent(axis.parameterGuid(), axis) != null) {
@@ -965,6 +1422,13 @@ final class McpKeyformWriteDomain {
                 .findFirst()
                 .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
                 .controlPoints();
+        double minY = Double.POSITIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (Point2 p : defaultPoints) {
+            if (p.y() < minY) minY = p.y();
+            if (p.y() > maxY) maxY = p.y();
+        }
+        final double spanY = Math.max(MIN_RADIUS, maxY - minY);
         final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
         for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
             if (cell.formGuid().equals(defaultGuid)) continue;
@@ -996,7 +1460,15 @@ final class McpKeyformWriteDomain {
             if (nonDefaultUnlisted || (yaw == 0.0 && pitch == 0.0 && roll == 0.0)) continue;
             final List<Point2> projected = new ArrayList<>(defaultPoints.size());
             for (Point2 p : defaultPoints) {
-                projected.add(McpWarpHeadVolumePlan.project(p.x(), p.y(), profile, yaw, pitch, roll));
+                final Point2 raw = McpWarpHeadVolumePlan.project(p.x(), p.y(), profile, yaw, pitch, roll);
+                if (anchorBottom > 0.0) {
+                    final double v01 = Math.max(0.0, Math.min(1.0, (p.y() - minY) / spanY));
+                    final double weight = 1.0 - anchorBottom * v01 * v01;
+                    projected.add(new Point2((float) (p.x() + (raw.x() - p.x()) * weight), (float)
+                            (p.y() + (raw.y() - p.y()) * weight)));
+                } else {
+                    projected.add(raw);
+                }
             }
             editsByGuid.put(
                     cell.formGuid(),
@@ -1027,9 +1499,12 @@ final class McpKeyformWriteDomain {
         }
         final double defCx = (minX + maxX) * HALF;
         final double defCy = (minY + maxY) * HALF;
-        final double defRx = Math.max(MIN_RADIUS, (maxX - minX) * HALF);
-        final double defRy = Math.max(MIN_RADIUS, (maxY - minY) * HALF);
-        final double defDepth = defRx * DEFAULT_VOLUME_DEPTH_RATIO;
+        final double halfW = Math.max(MIN_RADIUS, (maxX - minX) * HALF);
+        final double halfH = Math.max(MIN_RADIUS, (maxY - minY) * HALF);
+        // Expand auto-fit radii beyond grid edges so outer columns avoid the r=1 vertical slope cliff.
+        final double defRx = halfW * DEFAULT_VOLUME_RADIUS_MARGIN;
+        final double defRy = halfH * DEFAULT_VOLUME_RADIUS_MARGIN;
+        final double defDepth = halfW * DEFAULT_VOLUME_DEPTH_RATIO;
         final double defCam = Math.max(defRx, defRy) * DEFAULT_CAMERA_DISTANCE_RATIO;
 
         if (!(rawProfile instanceof Map<?, ?> m)) {
@@ -1039,9 +1514,22 @@ final class McpKeyformWriteDomain {
         final double cy = optionalDouble(m, "centerY", defCy);
         final double rx = optionalDouble(m, "radiusX", defRx);
         final double ry = optionalDouble(m, "radiusY", defRy);
-        final double depth = optionalDouble(m, "depth", rx * DEFAULT_VOLUME_DEPTH_RATIO);
+        final double depth =
+                optionalDouble(m, "depth", (rx / DEFAULT_VOLUME_RADIUS_MARGIN) * DEFAULT_VOLUME_DEPTH_RATIO);
         final double cam = optionalDouble(m, "cameraDistance", Math.max(rx, ry) * DEFAULT_CAMERA_DISTANCE_RATIO);
         return new McpWarpHeadVolumePlan.Profile(cx, cy, rx, ry, depth, cam);
+    }
+
+    private static double resolveAnchorBottom(final Object rawProfile) {
+        if (!(rawProfile instanceof Map<?, ?> m)) {
+            return MIN_ANCHOR_BOTTOM;
+        }
+        final double val = optionalDouble(m, "anchorBottom", MIN_ANCHOR_BOTTOM);
+        if (val < MIN_ANCHOR_BOTTOM || val > MAX_ANCHOR_BOTTOM) {
+            throw new IllegalArgumentException(
+                    "profile.anchorBottom must be in [" + MIN_ANCHOR_BOTTOM + ", " + MAX_ANCHOR_BOTTOM + "]");
+        }
+        return val;
     }
 
     private static double optionalDouble(final Map<?, ?> map, final String key, final double fallback) {
