@@ -130,6 +130,83 @@ final class ConstrainedDelaunayTest {
         assertAllCcwAndInRange(dupeResult);
     }
 
+    @Test
+    void unconstrainedCloudsMatchExactConvexHullCountAndArea() {
+        for (int seed = 0; seed < 60; seed++) {
+            final Random rng = new Random(seed);
+            final int n = 6 + rng.nextInt(200);
+            final List<Point2> pts = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                pts.add(new Point2(rng.nextFloat(), rng.nextFloat()));
+            }
+            assertFullConvexHullCoverage("random seed=" + seed + " n=" + n, pts);
+        }
+
+        // Near-collinear jittered line plus surrounding cloud.
+        for (int seed = 0; seed < 20; seed++) {
+            final Random rng = new Random(1000L + seed);
+            final int lineCount = 5 + rng.nextInt(50);
+            final List<Point2> pts = new ArrayList<>(lineCount + 20);
+            for (int i = 0; i < lineCount; i++) {
+                pts.add(new Point2(i / (float) lineCount, 0.5f + (rng.nextFloat() - 0.5f) * 1.0e-5f));
+            }
+            for (int i = 0; i < 20; i++) {
+                pts.add(new Point2(rng.nextFloat(), rng.nextFloat()));
+            }
+            assertFullConvexHullCoverage("near-collinear seed=" + seed, pts);
+        }
+    }
+
+    private static void assertFullConvexHullCoverage(final String label, final List<Point2> pts) {
+        final ConstrainedDelaunay.Result result = ConstrainedDelaunay.triangulate(pts);
+        assertAllCcwAndInRange(result);
+        final List<Point2> hull = convexHull(pts);
+        final int expectedTriangles = 2 * pts.size() - 2 - hull.size();
+        assertEquals(expectedTriangles, result.triangleIndices().size() / 3, label + " triangle count");
+        assertEquals(polygonArea(hull), totalArea(result), 1.0e-5, label + " convex hull area");
+    }
+
+    private static List<Point2> convexHull(final List<Point2> input) {
+        final List<Point2> sorted = new ArrayList<>(input);
+        sorted.sort((a, b) -> {
+            final int cmpX = Float.compare(a.x(), b.x());
+            return cmpX != 0 ? cmpX : Float.compare(a.y(), b.y());
+        });
+        final List<Point2> lower = new ArrayList<>();
+        for (final Point2 p : sorted) {
+            while (lower.size() >= 2 && cross(lower.get(lower.size() - 2), lower.get(lower.size() - 1), p) <= 0.0) {
+                lower.remove(lower.size() - 1);
+            }
+            lower.add(p);
+        }
+        final List<Point2> upper = new ArrayList<>();
+        for (int i = sorted.size() - 1; i >= 0; i--) {
+            final Point2 p = sorted.get(i);
+            while (upper.size() >= 2 && cross(upper.get(upper.size() - 2), upper.get(upper.size() - 1), p) <= 0.0) {
+                upper.remove(upper.size() - 1);
+            }
+            upper.add(p);
+        }
+        lower.remove(lower.size() - 1);
+        upper.remove(upper.size() - 1);
+        lower.addAll(upper);
+        return lower;
+    }
+
+    private static double cross(final Point2 o, final Point2 a, final Point2 b) {
+        return (double) (a.x() - o.x()) * (b.y() - o.y()) - (double) (a.y() - o.y()) * (b.x() - o.x());
+    }
+
+    private static double polygonArea(final List<Point2> hull) {
+        double area = 0.0;
+        for (int i = 0; i < hull.size(); i++) {
+            final Point2 a = hull.get(i);
+            final Point2 b = hull.get((i + 1) % hull.size());
+            area += (double) a.x() * b.y() - (double) b.x() * a.y();
+        }
+        return Math.abs(area) * 0.5;
+    }
+
     private static void assertAllCcwAndInRange(final ConstrainedDelaunay.Result result) {
         final List<Point2> pts = result.points();
         final List<Integer> idx = result.triangleIndices();

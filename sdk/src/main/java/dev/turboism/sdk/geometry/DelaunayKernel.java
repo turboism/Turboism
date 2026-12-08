@@ -355,7 +355,7 @@ final class DelaunayKernel {
                 continue;
             }
             final int d = vertex(nb, (nbEdge + 2) % TRIANGLE_VERTEX_COUNT);
-            if (!isStrictlyConvex(a, d, b, p) || !inCircumcircle(a, b, p, d)) {
+            if (!isStrictlyConvex(a, d, b, p) || !shouldFlipDelaunay(a, b, p, d)) {
                 continue;
             }
             flipOppositeToSlotZero(t, nb, nbEdge);
@@ -579,7 +579,7 @@ final class DelaunayKernel {
                 }
                 final int r = vertex(t1, (e1 + 2) % TRIANGLE_VERTEX_COUNT);
                 final int s = vertex(t2, (e2 + 2) % TRIANGLE_VERTEX_COUNT);
-                if (!isStrictlyConvex(p, s, q, r) || !inCircumcircle(p, q, r, s)) {
+                if (!isStrictlyConvex(p, s, q, r) || !shouldFlipDelaunay(p, q, r, s)) {
                     continue;
                 }
                 flipGeneral(t1, e1, t2, e2);
@@ -785,6 +785,50 @@ final class DelaunayKernel {
                 && orient(nx[b], ny[b], nx[c], ny[c], nx[d], ny[d]) > ORIENT_EPS
                 && orient(nx[c], ny[c], nx[d], ny[d], nx[a], ny[a]) > ORIENT_EPS
                 && orient(nx[d], ny[d], nx[a], ny[a], nx[b], ny[b]) > ORIENT_EPS;
+    }
+
+    /**
+     * Evaluates the Delaunay flip predicate for shared edge {@code (a, b)} against {@code (c, d)}.
+     * Treats super-triangle vertices as symbolic points at infinity: finite hull triangles are
+     * never flipped to a super-vertex, real chords always replace super-edges, and quads with two
+     * super-vertices assign the super-edge to whichever real vertex lies closer to it.
+     */
+    private boolean shouldFlipDelaunay(final int a, final int b, final int c, final int d) {
+        final boolean superA = a >= inputCount;
+        final boolean superB = b >= inputCount;
+        final boolean superC = c >= inputCount;
+        final boolean superD = d >= inputCount;
+        final boolean superAB = superA || superB;
+        final boolean superCD = superC || superD;
+        if (!superAB && !superCD) {
+            return inCircumcircle(a, b, c, d);
+        }
+        if (superAB && !superCD) {
+            return true;
+        }
+        if (!superAB) {
+            return false;
+        }
+        // Exactly one vertex in {a, b} and one in {c, d} is a super-vertex.
+        if ((superA && superB) || (superC && superD)) {
+            return false;
+        }
+        final int sAB = superA ? a : b;
+        final int rAB = superA ? b : a;
+        final int sCD = superC ? c : d;
+        final int rCD = superC ? d : c;
+        // Orient (u, v) along the CCW super-triangle perimeter so smaller orient() means closer to it.
+        final int u;
+        final int v;
+        if ((sAB - inputCount + 1) % SUPER_VERTEX_COUNT == sCD - inputCount) {
+            u = sAB;
+            v = sCD;
+        } else {
+            u = sCD;
+            v = sAB;
+        }
+        return orient(nx[u], ny[u], nx[v], ny[v], nx[rCD], ny[rCD])
+                < orient(nx[u], ny[u], nx[v], ny[v], nx[rAB], ny[rAB]) - ORIENT_EPS;
     }
 
     private boolean inCircumcircle(final int a, final int b, final int c, final int d) {
