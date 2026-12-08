@@ -103,6 +103,40 @@ class NativeOptimizationPolicyTest {
         assertTrue(NativeOptimizationPolicy.reinitPairElisionEnabled(next));
     }
 
+    /**
+     * Pins both activation carriers of the measurement-only clipping-mask probe: the JVM property the
+     * Wine/Proton runner forwards, and the home-relative marker the native-Windows runner stages
+     * because its managed launcher does not forward inherited Java options.
+     */
+    @Test
+    void clipMaskProbeStartsFromAPropertyOrAStagedHomeFlag() throws Exception {
+        assertNull(NativeOptimizationPolicy.clipMaskProbeChannel(home));
+
+        final Path flag = home.resolve(NativeOptimizationPolicy.CLIP_MASK_PROBE_FLAG);
+        java.nio.file.Files.createDirectories(flag.getParent());
+        java.nio.file.Files.writeString(flag, "presence only\n");
+        assertEquals(
+                NativeOptimizationPolicy.PROBE_CHANNEL_HOME_FLAG, NativeOptimizationPolicy.clipMaskProbeChannel(home));
+
+        final String property = dev.turboism.adapter.cubism.performance.ClipMaskProbeMethodTransformer.ENABLE_PROPERTY;
+        final String previous = System.getProperty(property);
+        System.setProperty(property, "true");
+        try {
+            // The property wins over the staged flag, and it needs no known home.
+            assertEquals(
+                    NativeOptimizationPolicy.PROBE_CHANNEL_PROPERTY,
+                    NativeOptimizationPolicy.clipMaskProbeChannel(home));
+            assertEquals(
+                    NativeOptimizationPolicy.PROBE_CHANNEL_PROPERTY,
+                    NativeOptimizationPolicy.clipMaskProbeChannel(null));
+        } finally {
+            if (previous == null) System.clearProperty(property);
+            else System.setProperty(property, previous);
+        }
+        assertNull(NativeOptimizationPolicy.clipMaskProbeChannel(home.resolve("missing")));
+        assertNull(NativeOptimizationPolicy.clipMaskProbeChannel(null));
+    }
+
     @Test
     void refusedContributorNeverReportsAnInstalledOptimization() throws Exception {
         writeChoices(false);
