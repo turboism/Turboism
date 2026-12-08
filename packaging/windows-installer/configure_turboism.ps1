@@ -1464,6 +1464,49 @@ function Invoke-ElevatedConfiguratorMode {
     }
 }
 
+function Test-ConfiguratorBatPathsRequireElevation {
+    param([string[]]$Paths = @())
+    # Skips UAC elevation when the current user can already modify every target BAT directly.
+    if (Test-CurrentProcessElevated) { return $false }
+    $targets = @($Paths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Sort-Object -Unique)
+    if ($targets.Count -eq 0) { return $false }
+    return -not (Test-CubismBatPathsWritable -Paths $targets)
+}
+
+function Invoke-ConfiguratorBatIntegrationInProcess {
+    param(
+        [object]$State,
+        [object[]]$Candidates
+    )
+    # Applies or updates BAT integrations in-process and writes updated state atomically.
+    $selectedBatKeys = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($candidate in @($Candidates | Where-Object { $_.Selected -and $_.Selectable })) {
+        foreach ($path in @($candidate.OfficialBat, $candidate.D3DBat)) {
+            if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$selectedBatKeys.Add([System.IO.Path]::GetFullPath($path)) }
+        }
+    }
+    $retainedRecords = @($State.BatIntegrations | Where-Object { $selectedBatKeys.Contains([System.IO.Path]::GetFullPath($_.Path)) })
+    $removedRecords = @($State.BatIntegrations | Where-Object { -not $selectedBatKeys.Contains([System.IO.Path]::GetFullPath($_.Path)) })
+    if ($removedRecords.Count -gt 0) { Restore-CubismBatIntegrations -Records $removedRecords -TurboismHome $turboismHome }
+    $adoptedBackupPaths = [System.Collections.Generic.List[string]]::new()
+    $batIssues = [System.Collections.Generic.List[object]]::new()
+    $records = @(Invoke-CubismBatIntegration -TurboismHome $turboismHome -Candidates $Candidates -ExistingRecords $retainedRecords -AdoptedBackupPaths $adoptedBackupPaths -Issues $batIssues)
+    foreach ($path in $adoptedBackupPaths) { Write-InstallerLog "BAT_THIRD_PARTY_ADOPTED" $path }
+    foreach ($issue in $batIssues) {
+        Write-InstallerLog "BAT_INTEGRATION_ISSUE" ("code={0} path={1} detail={2}" -f $issue.Code, $issue.Path, $issue.Message)
+        Write-InstallerLog "BAT_INTEGRATION_HINT" ("code={0} hint={1}" -f $issue.Code, (Get-CubismBatIssueHint $issue.Code))
+        # Keep ownership of an untouched file so later cleanup can still restore it.
+        foreach ($retained in @($retainedRecords | Where-Object { [System.IO.Path]::GetFullPath($_.Path) -ieq $issue.Path })) {
+            if (@($records | Where-Object { [System.IO.Path]::GetFullPath($_.Path) -ieq $issue.Path }).Count -eq 0) { $records += $retained }
+        }
+    }
+    Write-CubismInstallationState -StatePath $statePath -Candidates $Candidates -ManagedShortcuts $State.ManagedShortcuts -ManagedShortcutHashes $State.ManagedShortcutHashes -ShortcutTakeovers $State.ShortcutTakeovers -BatIntegrations $records -LaunchMode $State.LaunchMode
+    Write-InstallerLog "BAT_INTEGRATION_OK" ("applied={0} restored={1} adopted={2} attention={3}" -f $records.Count, $removedRecords.Count, $adoptedBackupPaths.Count, $batIssues.Count)
+    Write-Host "TURBOISM_BAT_INTEGRATION applied=$($records.Count) restored=$($removedRecords.Count) attention=$($batIssues.Count)"
+    if ($batIssues.Count -gt 0) { return $script:BatIntegrationAttentionExitCode }
+    return 0
+}
+
 function Get-ConfiguratorCandidates {
     param([object]$State, [switch]$DiscoverIfMissing)
     if (-not [string]::IsNullOrWhiteSpace($InstallerDiscoverySnapshot)) {
@@ -1549,9 +1592,13 @@ if ($Cleanup) {
                 @($cleanupState.Installations | Where-Object { $_.Selected } | ForEach-Object { $_.Root })
             } else { @((Read-CubismInstallationStateSalvage -StatePath $statePath).Roots) }
             $needsElevation = if ($cleanupState.Valid) {
-                $cleanupState.BatIntegrations.Count -gt 0
+                $cleanupBatPaths = @($cleanupState.BatIntegrations | ForEach-Object { $_.Path })
+                ($cleanupState.BatIntegrations.Count -gt 0) -and (Test-ConfiguratorBatPathsRequireElevation -Paths $cleanupBatPaths)
             } else {
-                Test-CubismBatIntegrationPending -TurboismHome $turboismHome -Candidates @(Get-CubismBatIntegrationCandidates -Roots $cleanupRoots)
+                $salvageCandidates = @(Get-CubismBatIntegrationCandidates -Roots $cleanupRoots)
+                $salvagePending = Test-CubismBatIntegrationPending -TurboismHome $turboismHome -Candidates $salvageCandidates
+                $salvageBatPaths = @($salvageCandidates | ForEach-Object { @($_.OfficialBat, $_.D3DBat) } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+                $salvagePending -and (Test-ConfiguratorBatPathsRequireElevation -Paths $salvageBatPaths)
             }
             if (-not $Elevated -and $needsElevation) {
                 exit (Invoke-ElevatedConfiguratorMode -Mode "Cleanup")
@@ -1670,12 +1717,33 @@ if ($DisableBat -and -not $Elevated) {
         $disableBatState = Read-CubismInstallationState -StatePath $statePath
         if (-not $disableBatState.Valid) { throw "Managed installation state is invalid: $($disableBatState.Error)" }
         if ($disableBatState.BatIntegrations.Count -eq 0) { exit 0 }
-        exit (Invoke-ElevatedConfiguratorMode -Mode "DisableBat")
+        $disableBatPaths = @($disableBatState.BatIntegrations | ForEach-Object { $_.Path })
+        if (Test-ConfiguratorBatPathsRequireElevation -Paths $disableBatPaths) {
+            exit (Invoke-ElevatedConfiguratorMode -Mode "DisableBat")
+        }
+        Write-InstallerLog "ELEVATION_SKIPPED" ("mode=DisableBat paths={0}" -f $disableBatPaths.Count)
     }
     catch { Write-ConfiguratorFailure $_; exit 1 }
 }
 if ($IntegrateBat -and -not $Elevated) {
-    try { exit (Invoke-ElevatedConfiguratorMode -Mode "IntegrateBat") }
+    try {
+        $integrateState = Read-CubismInstallationState -StatePath $statePath
+        if (-not $integrateState.Valid) { throw "Managed installation state is invalid: $($integrateState.Error)" }
+        $integrateCandidates = @(Get-ConfiguratorCandidates -State $integrateState)
+        $integrateBatPaths = [System.Collections.Generic.List[string]]::new()
+        foreach ($candidate in @($integrateCandidates | Where-Object { $_.Selected -and $_.Selectable })) {
+            foreach ($path in @($candidate.OfficialBat, $candidate.D3DBat)) {
+                if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$integrateBatPaths.Add($path) }
+            }
+        }
+        foreach ($record in @($integrateState.BatIntegrations)) {
+            if (-not [string]::IsNullOrWhiteSpace($record.Path)) { [void]$integrateBatPaths.Add($record.Path) }
+        }
+        if (Test-ConfiguratorBatPathsRequireElevation -Paths @($integrateBatPaths)) {
+            exit (Invoke-ElevatedConfiguratorMode -Mode "IntegrateBat")
+        }
+        Write-InstallerLog "ELEVATION_SKIPPED" ("mode=IntegrateBat paths={0}" -f $integrateBatPaths.Count)
+    }
     catch { Write-ConfiguratorFailure $_; exit 1 }
 }
 if ($IntegrateBat -or $DisableBat -or $EnableShortcuts -or $DisableShortcuts) {
@@ -1684,31 +1752,8 @@ if ($IntegrateBat -or $DisableBat -or $EnableShortcuts -or $DisableShortcuts) {
         if (-not $state.Valid) { throw "Managed installation state is invalid: $($state.Error)" }
         $candidates = @(Get-ConfiguratorCandidates -State $state)
         if ($IntegrateBat) {
-            $selectedBatKeys = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
-            foreach ($candidate in @($candidates | Where-Object { $_.Selected -and $_.Selectable })) {
-                foreach ($path in @($candidate.OfficialBat, $candidate.D3DBat)) {
-                    if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$selectedBatKeys.Add([System.IO.Path]::GetFullPath($path)) }
-                }
-            }
-            $retainedRecords = @($state.BatIntegrations | Where-Object { $selectedBatKeys.Contains([System.IO.Path]::GetFullPath($_.Path)) })
-            $removedRecords = @($state.BatIntegrations | Where-Object { -not $selectedBatKeys.Contains([System.IO.Path]::GetFullPath($_.Path)) })
-            if ($removedRecords.Count -gt 0) { Restore-CubismBatIntegrations -Records $removedRecords -TurboismHome $turboismHome }
-            $adoptedBackupPaths = [System.Collections.Generic.List[string]]::new()
-            $batIssues = [System.Collections.Generic.List[object]]::new()
-            $records = @(Invoke-CubismBatIntegration -TurboismHome $turboismHome -Candidates $candidates -ExistingRecords $retainedRecords -AdoptedBackupPaths $adoptedBackupPaths -Issues $batIssues)
-            Write-CubismInstallationState -StatePath $statePath -Candidates $candidates -ManagedShortcuts $state.ManagedShortcuts -ManagedShortcutHashes $state.ManagedShortcutHashes -ShortcutTakeovers $state.ShortcutTakeovers -BatIntegrations $records -LaunchMode $state.LaunchMode
-            foreach ($path in $adoptedBackupPaths) { Write-InstallerLog "BAT_THIRD_PARTY_ADOPTED" $path }
-            foreach ($issue in $batIssues) {
-                Write-InstallerLog "BAT_INTEGRATION_ISSUE" ("code={0} path={1} detail={2}" -f $issue.Code, $issue.Path, $issue.Message)
-                Write-InstallerLog "BAT_INTEGRATION_HINT" ("code={0} hint={1}" -f $issue.Code, (Get-CubismBatIssueHint $issue.Code))
-                # Keep ownership of an untouched file so later cleanup can still restore it.
-                foreach ($retained in @($retainedRecords | Where-Object { [System.IO.Path]::GetFullPath($_.Path) -ieq $issue.Path })) {
-                    if (@($records | Where-Object { [System.IO.Path]::GetFullPath($_.Path) -ieq $issue.Path }).Count -eq 0) { $records += $retained }
-                }
-            }
-            Write-InstallerLog "BAT_INTEGRATION_OK" ("applied={0} restored={1} adopted={2} attention={3}" -f $records.Count, $removedRecords.Count, $adoptedBackupPaths.Count, $batIssues.Count)
-            Write-Host "TURBOISM_BAT_INTEGRATION applied=$($records.Count) restored=$($removedRecords.Count) attention=$($batIssues.Count)"
-            if ($batIssues.Count -gt 0) { exit $script:BatIntegrationAttentionExitCode }
+            $batExitCode = Invoke-ConfiguratorBatIntegrationInProcess -State $state -Candidates $candidates
+            if ($batExitCode -ne 0) { exit $batExitCode }
         }
         elseif ($DisableBat) {
             if ($state.BatIntegrations.Count -gt 0) { Restore-CubismBatIntegrations -Records $state.BatIntegrations -TurboismHome $turboismHome }
@@ -2007,14 +2052,38 @@ $saveButton.Add_Click({
         if (-not $postLaunchState.Valid) { throw "Managed installation state is invalid after shortcut configuration: $($postLaunchState.Error)" }
         $batAttention = $false
         if ($batCheck.Checked) {
-            $batExit = Invoke-ElevatedConfiguratorMode -Mode "IntegrateBat" -OwnerHandle ($form.Handle.ToInt64())
+            $guiBatPaths = [System.Collections.Generic.List[string]]::new()
+            foreach ($candidate in @($candidates | Where-Object { $_.Selected -and $_.Selectable })) {
+                foreach ($path in @($candidate.OfficialBat, $candidate.D3DBat)) {
+                    if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$guiBatPaths.Add($path) }
+                }
+            }
+            foreach ($record in @($postLaunchState.BatIntegrations)) {
+                if (-not [string]::IsNullOrWhiteSpace($record.Path)) { [void]$guiBatPaths.Add($record.Path) }
+            }
+            if (Test-ConfiguratorBatPathsRequireElevation -Paths @($guiBatPaths)) {
+                $batExit = Invoke-ElevatedConfiguratorMode -Mode "IntegrateBat" -OwnerHandle ($form.Handle.ToInt64())
+            }
+            else {
+                Write-InstallerLog "ELEVATION_SKIPPED" ("mode=IntegrateBat paths={0}" -f $guiBatPaths.Count)
+                $batExit = Invoke-ConfiguratorBatIntegrationInProcess -State $postLaunchState -Candidates $candidates
+            }
             $batAttention = $batExit -eq $script:BatIntegrationAttentionExitCode
             if ($batExit -ne 0 -and -not $batAttention) { throw "Elevated Cubism BAT integration failed with exit code $batExit." }
             $postLaunchState = Read-CubismInstallationState -StatePath $statePath
         }
         elseif ($postLaunchState.BatIntegrations.Count -gt 0) {
-            $batExit = Invoke-ElevatedConfiguratorMode -Mode "DisableBat" -OwnerHandle ($form.Handle.ToInt64())
-            if ($batExit -ne 0) { throw "Elevated Cubism BAT restoration failed with exit code $batExit." }
+            $guiDisablePaths = @($postLaunchState.BatIntegrations | ForEach-Object { $_.Path })
+            if (Test-ConfiguratorBatPathsRequireElevation -Paths $guiDisablePaths) {
+                $batExit = Invoke-ElevatedConfiguratorMode -Mode "DisableBat" -OwnerHandle ($form.Handle.ToInt64())
+                if ($batExit -ne 0) { throw "Elevated Cubism BAT restoration failed with exit code $batExit." }
+            }
+            else {
+                Write-InstallerLog "ELEVATION_SKIPPED" ("mode=DisableBat paths={0}" -f $guiDisablePaths.Count)
+                Restore-CubismBatIntegrations -Records $postLaunchState.BatIntegrations -TurboismHome $turboismHome
+                Remove-CubismUnrecordedBatIntegrations -TurboismHome $turboismHome -Candidates $candidates -RecordedPaths @($postLaunchState.BatIntegrations | ForEach-Object { $_.Path })
+                Write-CubismInstallationState -StatePath $statePath -Candidates $candidates -ManagedShortcuts $postLaunchState.ManagedShortcuts -ManagedShortcutHashes $postLaunchState.ManagedShortcutHashes -ShortcutTakeovers $postLaunchState.ShortcutTakeovers -LaunchMode $postLaunchState.LaunchMode
+            }
             $postLaunchState = Read-CubismInstallationState -StatePath $statePath
             Write-InstallerLog "BAT_INTEGRATION_RESTORED"
         }

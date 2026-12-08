@@ -448,6 +448,36 @@ try {
     Assert-BatRegression ([System.IO.File]::ReadAllText($upgradeBat, $encoding) -ceq $original) 'the unusable BAT is left untouched'
     Remove-Item -LiteralPath ($upgradeBat + '.turboism-original.bak') -Force -Recurse -ErrorAction SilentlyContinue
 
+    # Non-elevated installer configurator skips UAC when every target Cubism BAT is already writable.
+    $noUacHome = Join-Path $fixture 'e2e no-uac home'
+    [void][System.IO.Directory]::CreateDirectory($noUacHome)
+    [System.IO.File]::WriteAllBytes((Join-Path $noUacHome 'turboism-agent.jar'), [byte[]](1, 2, 3))
+    [System.IO.File]::WriteAllText($upgradeBat, $original, $encoding)
+    $noUacStatePath = Join-Path $noUacHome 'cubism-installations.json'
+    $noUacStateJson = [ordered]@{
+        format = 'turboism.cubism.installation-state'
+        schemaVersion = 1
+        installations = @([ordered]@{ root = $upgradeRoot; version = '5.3.99'; selected = $true })
+        managedShortcuts = @()
+    } | ConvertTo-Json -Depth 5 -Compress
+    [System.IO.File]::WriteAllText($noUacStatePath, $noUacStateJson, $upgradeUtf8)
+    & $powerShellExe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configuratorPath -Home $noUacHome -IntegrateBat -InstallerDiscoverySnapshot $snapshotPath -InstallerDiscoverySnapshotSha256 $snapshotHash 2>&1 | Out-Null
+    Assert-BatRegression ($LASTEXITCODE -eq 0) 'writable IntegrateBat succeeds without UAC elevation'
+    $noUacLog = [System.IO.File]::ReadAllText((Join-Path $noUacHome 'logs/installer/configure-turboism.log'))
+    Assert-BatRegression ($noUacLog -match 'ELEVATION_SKIPPED mode=IntegrateBat' -and $noUacLog -notmatch 'ELEVATION_REQUEST') 'writable IntegrateBat logs elevation skip and never requests UAC'
+    Assert-BatRegression ([System.IO.File]::ReadAllText($upgradeBat, $encoding) -match 'rem TURBOISM MANAGED BEGIN') 'writable IntegrateBat patches the official BAT in-process'
+    & $powerShellExe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configuratorPath -Home $noUacHome -DisableBat -InstallerDiscoverySnapshot $snapshotPath -InstallerDiscoverySnapshotSha256 $snapshotHash 2>&1 | Out-Null
+    Assert-BatRegression ($LASTEXITCODE -eq 0) 'writable DisableBat succeeds without UAC elevation'
+    $noUacLog = [System.IO.File]::ReadAllText((Join-Path $noUacHome 'logs/installer/configure-turboism.log'))
+    Assert-BatRegression ($noUacLog -match 'ELEVATION_SKIPPED mode=DisableBat' -and $noUacLog -notmatch 'ELEVATION_REQUEST') 'writable DisableBat logs elevation skip and never requests UAC'
+    Assert-BatRegression ([System.IO.File]::ReadAllText($upgradeBat, $encoding) -ceq $original) 'writable DisableBat restores exact original BAT bytes'
+    & $powerShellExe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configuratorPath -Home $noUacHome -IntegrateBat -InstallerDiscoverySnapshot $snapshotPath -InstallerDiscoverySnapshotSha256 $snapshotHash 2>&1 | Out-Null
+    & $powerShellExe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configuratorPath -Home $noUacHome -Cleanup 2>&1 | Out-Null
+    Assert-BatRegression ($LASTEXITCODE -eq 0) 'writable Cleanup succeeds without UAC elevation'
+    $noUacLog = [System.IO.File]::ReadAllText((Join-Path $noUacHome 'logs/installer/configure-turboism.log'))
+    Assert-BatRegression ($noUacLog -notmatch 'ELEVATION_REQUEST') 'writable Cleanup never requests UAC'
+    Assert-BatRegression ([System.IO.File]::ReadAllText($upgradeBat, $encoding) -ceq $original -and -not (Test-Path -LiteralPath $noUacStatePath)) 'writable Cleanup restores BAT and deletes managed state'
+
     # Uninstall cleanup removes an unrecorded block for a selected installation and
     # still deletes the managed state.
     $cleanupHome = Join-Path $fixture 'cleanup home'
