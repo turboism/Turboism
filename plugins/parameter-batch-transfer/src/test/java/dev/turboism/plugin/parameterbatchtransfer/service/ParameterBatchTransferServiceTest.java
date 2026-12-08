@@ -486,6 +486,65 @@ class ParameterBatchTransferServiceTest {
         assertEquals(1, model.batch.clampedPlans.size());
     }
 
+    @Test
+    void similarChangesInfersNameAndIdDiffIncludingDuplicateNames() {
+        final ParameterBatchTransferService.Session session = new ParameterBatchTransferService.Session(
+                List.of(
+                        bound("ParamBustV1", "Chest Physics-V", ""),
+                        bound("ParamBustV2", "Chest Physics-V", ""),
+                        bound("ParamHairV1", "Hair-V", ""),
+                        bound("ParamAngleX", "Angle X", "")),
+                List.of(
+                        candidate("ParamBustV1", "Chest Physics-V", false, false),
+                        candidate("ParamBustV2", "Chest Physics-V", false, false),
+                        candidate("ParamBustH1", "Chest Physics-H", false, false),
+                        candidate("ParamBustH2", "Chest Physics-H", false, false),
+                        candidate("ParamHairV1", "Hair-V", false, false),
+                        candidate("ParamHairH1", "Hair-H", false, false),
+                        candidate("ParamAngleX", "Angle X", false, false)));
+
+        final List<ParameterBatchTransferService.SimilarChange> suggestions = service.findSimilarChanges(
+                session,
+                List.of(
+                        new ParameterId("ParamBustH1"),
+                        new ParameterId("ParamBustV2"),
+                        new ParameterId("ParamHairV1"),
+                        new ParameterId("ParamAngleX")),
+                0);
+
+        assertEquals(2, suggestions.size());
+        assertEquals(1, suggestions.get(0).rowIndex());
+        assertEquals(new ParameterId("ParamBustH2"), suggestions.get(0).target().parameterId());
+        assertEquals(2, suggestions.get(1).rowIndex());
+        assertEquals(new ParameterId("ParamHairH1"), suggestions.get(1).target().parameterId());
+    }
+
+    @Test
+    void similarChangesEnforcesTypeIsolationAndSkipsEditedOrSelfRows() {
+        final ParameterBatchTransferService.Session session = new ParameterBatchTransferService.Session(
+                List.of(bound("ParamL1", "Arm L", ""), bound("MorphL", "Wing L", "M"), bound("ParamL2", "Leg L", "")),
+                List.of(
+                        candidate("ParamL1", "Arm L", false, false),
+                        candidate("ParamR1", "Arm R", false, false),
+                        candidate("MorphL", "Wing L", true, false),
+                        candidate("MorphRWrongType", "Wing R", false, false),
+                        candidate("ParamL2", "Leg L", false, false),
+                        candidate("ParamR2", "Leg R", false, false),
+                        candidate("ParamManual", "Manual", false, false)));
+
+        final List<ParameterBatchTransferService.SimilarChange> suggestions = service.findSimilarChanges(
+                session,
+                List.of(new ParameterId("ParamR1"), new ParameterId("MorphL"), new ParameterId("ParamManual")),
+                0);
+
+        assertTrue(suggestions.isEmpty());
+
+        final List<ParameterBatchTransferService.SimilarChange> resetToSelf = service.findSimilarChanges(
+                session, List.of(new ParameterId("ParamL1"), new ParameterId("MorphL"), new ParameterId("ParamL2")), 0);
+
+        assertTrue(resetToSelf.isEmpty());
+    }
+
     private static final class FakeModel extends dev.turboism.test.fake.FakeModel {
         final FakeDrawable drawable = new FakeDrawable("mesh-1");
         final FakeBatch batch = new FakeBatch();

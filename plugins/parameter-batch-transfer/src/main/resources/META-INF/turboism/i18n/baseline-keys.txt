@@ -1,10 +1,16 @@
 action.label
+dialog.autoReplaceSimilar
 dialog.cancel
 dialog.confirm
 dialog.invertAll
 dialog.invertColumn
 dialog.legend.combined
 dialog.legend.morph
+dialog.similarChange.header
+dialog.similarChange.no
+dialog.similarChange.question
+dialog.similarChange.title
+dialog.similarChange.yes
 dialog.sourceColumn
 dialog.targetColumn
 dialog.title

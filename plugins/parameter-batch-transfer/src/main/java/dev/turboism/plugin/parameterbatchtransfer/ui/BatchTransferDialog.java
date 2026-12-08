@@ -26,16 +26,20 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 
 /**
  * Plugin-owned modal Swing dialog for one batch-transfer session.
  *
  * <p>One row per bound parameter: source label with M/C markers, a target
  * combo filtered by the service, and an invert checkbox. Header checkbox
- * selects inversion for all rows; M/C legend explains the markers.</p>
+ * selects inversion for all rows; M/C legend explains the markers. When the
+ * auto-replace option is enabled, changing one row prompts to apply inferred
+ * similar changes to untouched rows.</p>
  */
 public final class BatchTransferDialog extends JDialog {
 
@@ -43,12 +47,25 @@ public final class BatchTransferDialog extends JDialog {
     private static final int SCROLL_MAX_HEIGHT = 420;
     private static final int SCROLL_MIN_HEIGHT = 180;
     private static final int ROW_HEIGHT = 32;
+    private static final int HEADER_VERTICAL_GAP = 4;
+    private static final double SOURCE_COLUMN_WEIGHT = 0.46;
+    private static final double TARGET_COLUMN_WEIGHT = 0.40;
+    private static final double INVERT_COLUMN_WEIGHT = 0.14;
+    private static final String KEY_AUTO_REPLACE_SIMILAR = "dialog.autoReplaceSimilar";
+    private static final String KEY_SIMILAR_CHANGE_TITLE = "dialog.similarChange.title";
+    private static final String KEY_SIMILAR_CHANGE_HEADER = "dialog.similarChange.header";
+    private static final String KEY_SIMILAR_CHANGE_QUESTION = "dialog.similarChange.question";
+    private static final String KEY_SIMILAR_CHANGE_YES = "dialog.similarChange.yes";
+    private static final String KEY_SIMILAR_CHANGE_NO = "dialog.similarChange.no";
+    private static final String CHANGE_ARROW = " => ";
 
     private final PluginLocalization localization;
     private final ParameterBatchTransferService service;
     private final ParameterBatchTransferService.Session session;
+    private final JCheckBox autoReplaceSimilar;
     private final List<JComboBox<BoundParameterSnapshot>> targetCombos = new ArrayList<>();
     private final List<JCheckBox> invertChecks = new ArrayList<>();
+    private List<ParameterId> lastTargets = List.of();
     private boolean updatingTargets;
     private List<BatchTransferRow> result;
 
@@ -61,6 +78,8 @@ public final class BatchTransferDialog extends JDialog {
         this.localization = localization;
         this.service = service;
         this.session = session;
+        this.autoReplaceSimilar = new JCheckBox(localization.text(KEY_AUTO_REPLACE_SIMILAR), true);
+        this.autoReplaceSimilar.setOpaque(false);
 
         final JPanel root = new JPanel(new BorderLayout(0, 8));
         root.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
@@ -86,13 +105,13 @@ public final class BatchTransferDialog extends JDialog {
         constraints.gridy = 0;
         constraints.fill = GridBagConstraints.HORIZONTAL;
         constraints.insets = new Insets(0, 2, 4, 6);
-        constraints.weightx = 0.46;
+        constraints.weightx = SOURCE_COLUMN_WEIGHT;
         constraints.gridx = 0;
         header.add(centeredLabel(localization.text("dialog.sourceColumn")), constraints);
-        constraints.weightx = 0.40;
+        constraints.weightx = TARGET_COLUMN_WEIGHT;
         constraints.gridx = 1;
         header.add(centeredLabel(localization.text("dialog.targetColumn")), constraints);
-        constraints.weightx = 0.14;
+        constraints.weightx = INVERT_COLUMN_WEIGHT;
         constraints.gridx = 2;
         final JCheckBox invertAll = new JCheckBox(localization.text("dialog.invertAll"));
         invertAll.setOpaque(false);
@@ -110,18 +129,38 @@ public final class BatchTransferDialog extends JDialog {
         legend.add(markerLabel("C", Font.BOLD));
         legend.add(new JLabel(localization.text("dialog.legend.combined")));
 
-        final JPanel north = new JPanel(new BorderLayout(0, 4));
+        final JPanel optionsBar = new JPanel(new BorderLayout());
+        optionsBar.add(legend, BorderLayout.WEST);
+        optionsBar.add(autoReplaceSimilar, BorderLayout.EAST);
+
+        final JPanel north = new JPanel(new BorderLayout(0, HEADER_VERTICAL_GAP));
         north.add(header, BorderLayout.NORTH);
-        north.add(legend, BorderLayout.SOUTH);
+        north.add(optionsBar, BorderLayout.SOUTH);
         return north;
+    }
+
+    static String formatSimilarChangesMessage(
+            final PluginLocalization localization,
+            final List<ParameterBatchTransferService.SimilarChange> suggestions) {
+        final StringBuilder builder = new StringBuilder();
+        builder.append(localization.text(KEY_SIMILAR_CHANGE_HEADER)).append("\n\n");
+        for (final ParameterBatchTransferService.SimilarChange change : suggestions) {
+            builder.append(change.source().label())
+                    .append(CHANGE_ARROW)
+                    .append(change.target().label())
+                    .append('\n');
+        }
+        builder.append('\n').append(localization.text(KEY_SIMILAR_CHANGE_QUESTION));
+        return builder.toString();
     }
 
     private JScrollPane buildRows(final ParameterBatchTransferService.Session session) {
         final List<RowComponents> components = new ArrayList<>(session.bound().size());
         for (final BoundParameterSnapshot source : session.bound()) {
+            final int rowIndex = targetCombos.size();
             final JComboBox<BoundParameterSnapshot> combo = targetCombo(source);
             targetCombos.add(combo);
-            combo.addActionListener(event -> refreshTargetCombos());
+            combo.addActionListener(event -> onTargetChanged(rowIndex));
             final JCheckBox invert = new JCheckBox();
             invert.setHorizontalAlignment(SwingConstants.CENTER);
             invertChecks.add(invert);
@@ -223,13 +262,60 @@ public final class BatchTransferDialog extends JDialog {
         return List.copyOf(normalized);
     }
 
+    private void onTargetChanged(final int editedRowIndex) {
+        if (updatingTargets) return;
+        final ParameterId previousTarget = editedRowIndex < lastTargets.size() ? lastTargets.get(editedRowIndex) : null;
+        refreshTargetCombos();
+        if (!autoReplaceSimilar.isSelected() || editedRowIndex >= lastTargets.size()) {
+            return;
+        }
+        final ParameterId currentTarget = lastTargets.get(editedRowIndex);
+        final ParameterId sourceId = session.bound().get(editedRowIndex).parameterId();
+        if (currentTarget == null || currentTarget.equals(previousTarget) || currentTarget.equals(sourceId)) {
+            return;
+        }
+        final List<ParameterBatchTransferService.SimilarChange> suggestions =
+                service.findSimilarChanges(session, lastTargets, editedRowIndex);
+        if (!suggestions.isEmpty()) {
+            SwingUtilities.invokeLater(() -> promptAndApplySimilarChanges(suggestions));
+        }
+    }
+
+    private void promptAndApplySimilarChanges(final List<ParameterBatchTransferService.SimilarChange> suggestions) {
+        if (!isDisplayable()) {
+            return;
+        }
+        final Object[] options = {localization.text(KEY_SIMILAR_CHANGE_YES), localization.text(KEY_SIMILAR_CHANGE_NO)};
+        final int choice = JOptionPane.showOptionDialog(
+                this,
+                formatSimilarChangesMessage(localization, suggestions),
+                localization.text(KEY_SIMILAR_CHANGE_TITLE),
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                options[0]);
+        if (choice != 0) {
+            return;
+        }
+        final List<ParameterId> updated = new ArrayList<>(lastTargets);
+        for (final ParameterBatchTransferService.SimilarChange suggestion : suggestions) {
+            updated.set(suggestion.rowIndex(), suggestion.target().parameterId());
+        }
+        applyTargetSelection(updated);
+    }
+
     private void refreshTargetCombos() {
+        final List<ParameterId> requested = targetCombos.stream()
+                .map(BatchTransferDialog::selectedParameterId)
+                .toList();
+        applyTargetSelection(requested);
+    }
+
+    private void applyTargetSelection(final List<ParameterId> requested) {
         if (updatingTargets) return;
         updatingTargets = true;
         try {
-            final List<ParameterId> requested = targetCombos.stream()
-                    .map(BatchTransferDialog::selectedParameterId)
-                    .toList();
             final List<ParameterId> normalized = normalizeTargets(service, session, requested);
             final Set<ParameterId> reserved = new HashSet<>();
             for (int index = 0; index < targetCombos.size(); index++) {
@@ -248,6 +334,7 @@ public final class BatchTransferDialog extends JDialog {
                     reserved.add(selectedId);
                 }
             }
+            lastTargets = normalized;
         } finally {
             updatingTargets = false;
         }
