@@ -1,0 +1,743 @@
+package dev.turboism.sdk.cubism.physics;
+
+import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Exposes Cubism Physics Simulator capabilities including preset CRUD, simulation sweeps, output
+ * scale adjustment, physics JSON import/export, cursor-tracking settings, playlist management, and
+ * live simulator window control.
+ */
+@CubismEditor
+public interface PhysicsSimulatorService {
+
+    /** Lists all built-in and user-defined physics input and pendulum presets. */
+    PresetCatalog listPresets();
+
+    /** Creates a user-defined physics preset and persists it to Cubism's preset store. */
+    PresetEntry createPreset(CreatePresetRequest request);
+
+    /** Overwrites an existing user-defined physics preset in Cubism's preset store. */
+    PresetEntry updatePreset(CreatePresetRequest request);
+
+    /** Renames an existing user-defined physics preset. */
+    PresetEntry renamePreset(PresetKind kind, String currentName, String newName);
+
+    /** Deletes a user-defined physics preset; rejects built-in presets. */
+    boolean deletePreset(PresetKind kind, String name);
+
+    /** Imports physics presets from a Cubism preset XML payload and persists the merged store. */
+    PresetCatalog importPresetsXml(byte[] xmlBytes);
+
+    /** Exports the current merged physics presets as a Cubism preset XML payload. */
+    byte[] exportPresetsXml();
+
+    /** Resets either input presets or pendulum presets back to Cubism factory defaults. */
+    PresetCatalog resetPresets(PresetKind kind);
+
+    /** Applies named input and/or pendulum presets to an existing or newly created physics group. */
+    PhysicsSettings applyPreset(ApplyPresetRequest request);
+
+    /** Evaluates physics groups across deterministic input excitation sweeps and reports output peaks. */
+    SimulationResult simulate(SimulationRequest request);
+
+    /** Adjusts or resets physics output scales and recorded peak output metrics. */
+    OutputAdjustmentResult adjustOutputScale(OutputAdjustmentRequest request);
+
+    /** Replaces active model physics settings from a Cubism {@code .physics3.json} payload. */
+    PhysicsJsonImportResult importPhysicsJson(byte[] jsonBytes);
+
+    /** Exports active model physics settings in Cubism {@code .physics3.json} format. */
+    PhysicsJsonExportResult exportPhysicsJson(boolean includeFps);
+
+    /** Resets the active model's physics calculation FPS to Cubism's default value. */
+    int resetCalculationFps();
+
+    /** Reads cursor-tracking parameter bindings stored on the active model. */
+    List<CursorTrackingBinding> cursorTrackingSettings();
+
+    /** Replaces cursor-tracking parameter bindings stored on the active model. */
+    List<CursorTrackingBinding> replaceCursorTrackingSettings(List<CursorTrackingBinding> bindings);
+
+    /** Resets every parameter on the active model to its default value. */
+    void resetParametersToDefault();
+
+    /** Removes physics input and output bindings referencing parameters missing from the active model. */
+    int cleanInvalidParameters();
+
+    /** Reads the current state of the live Cubism Physics Simulator window. */
+    SimulatorWindowState windowState();
+
+    /** Opens or focuses Cubism's native Physics Simulator window for the active model. */
+    SimulatorWindowState openWindow();
+
+    /** Closes Cubism's native Physics Simulator window when open. */
+    boolean closeWindow();
+
+    /** Applies menu, preview, playback, and editing controls to the live Physics Simulator window. */
+    SimulatorWindowState configureWindow(WindowControlRequest request);
+
+    /** Lists playlists and scene groups associated with the active model or simulator session. */
+    PlaylistCatalog playlists();
+
+    /** Mutates playlists or scene groups associated with the active simulator session. */
+    PlaylistCatalog managePlaylists(PlaylistMutationRequest request);
+
+    /** Returns a fail-closed sentinel when no native simulator provider is installed. */
+    static PhysicsSimulatorService unavailable() {
+        return Unavailable.INSTANCE;
+    }
+
+    /** Category of a Cubism physics preset. */
+    enum PresetKind {
+        /** Input driver and normalization preset. */
+        INPUT,
+        /** Chained pendulum physical model preset. */
+        PHYSICS_MODEL
+    }
+
+    /** Output scale calibration action matching Cubism's output-settings buttons. */
+    enum OutputAdjustmentAction {
+        /** Boosts scales for outputs whose peak response is below 100%. */
+        BOOST,
+        /** Reduces scales for outputs whose peak response exceeds 100%. */
+        REDUCE,
+        /** Scales every active output toward the target peak percentage. */
+        FIT,
+        /** Resets output scales back to {@code 1.0}. */
+        RESET_SCALE,
+        /** Resets tracked peak output metrics back to {@code 0%}. */
+        RESET_MAX_OUTPUT
+    }
+
+    /** Cursor-tracking axis assignment for a model parameter. */
+    enum CursorAxis {
+        /** Horizontal cursor axis. */
+        X,
+        /** Vertical cursor axis. */
+        Y,
+        /** Inverted horizontal cursor axis. */
+        X_REVERSED,
+        /** Inverted vertical cursor axis. */
+        Y_REVERSED,
+        /** Unbound parameter. */
+        NONE
+    }
+
+    /** Motion fade curve mode in the Physics Simulator playlist bar. */
+    enum FadeType {
+        /** Instant motion switch without fade. */
+        NONE,
+        /** Linear fade interpolation. */
+        LINEAR,
+        /** Cubism 2.1 easing fade curve. */
+        EASE
+    }
+
+    /** Preview mode selector in the Physics Simulator toolbar. */
+    enum PreviewMode {
+        /** Standard preview mode A. */
+        MODE_A,
+        /** Alternate preview mode B. */
+        MODE_B,
+        /** Direct pose adjustment mode. */
+        POSE_ADJUST
+    }
+
+    /** Primary left-hand tab inside the Physics Simulator window. */
+    enum SimulatorTab {
+        /** Physics configuration tab. */
+        PHYSICS,
+        /** Playlist and scene blending tab. */
+        PLAYLIST
+    }
+
+    /** Playback transport action for the Physics Simulator toolbar. */
+    enum PlaybackAction {
+        /** Leaves current playback state unchanged. */
+        NONE,
+        /** Starts playback. */
+        PLAY,
+        /** Stops playback. */
+        STOP,
+        /** Toggles between play and stop. */
+        TOGGLE_PLAY,
+        /** Advances to the next playlist entry. */
+        NEXT
+    }
+
+    /** Mutation operation on Physics Simulator playlists or scene groups. */
+    enum PlaylistMutationAction {
+        /** Creates a new playlist. */
+        CREATE_PLAYLIST,
+        /** Renames an existing playlist. */
+        RENAME_PLAYLIST,
+        /** Duplicates an existing playlist. */
+        DUPLICATE_PLAYLIST,
+        /** Deletes an existing playlist. */
+        DELETE_PLAYLIST,
+        /** Selects the active playlist. */
+        SELECT_PLAYLIST,
+        /** Creates a new scene group. */
+        CREATE_SCENE_GROUP,
+        /** Renames an existing scene group. */
+        RENAME_SCENE_GROUP,
+        /** Deletes an existing scene group. */
+        DELETE_SCENE_GROUP,
+        /** Selects the active scene group. */
+        SELECT_SCENE_GROUP,
+        /** Appends a scene or group item to a playlist. */
+        ADD_PLAYLIST_ITEM,
+        /** Removes an item from a playlist by index. */
+        REMOVE_PLAYLIST_ITEM
+    }
+
+    /** Normalization range used by physics input presets. */
+    record NormalizationRange(float min, float defaultValue, float max) {
+
+        /** Validates finite normalization bounds. */
+        public NormalizationRange {
+            if (!Float.isFinite(min) || !Float.isFinite(defaultValue) || !Float.isFinite(max)) {
+                throw new IllegalArgumentException("Normalization bounds must be finite.");
+            }
+        }
+    }
+
+    /** Input driver entry stored inside an input preset. */
+    record InputPresetEntry(String parameterId, String type, float weight, boolean reverse) {
+
+        /** Validates required identifier, type, and finite weight. */
+        public InputPresetEntry {
+            Objects.requireNonNull(parameterId, "parameterId");
+            Objects.requireNonNull(type, "type");
+            if (parameterId.isBlank() || type.isBlank() || !Float.isFinite(weight)) {
+                throw new IllegalArgumentException("Invalid physics input preset entry.");
+            }
+        }
+    }
+
+    /** Pendulum segment entry stored inside a physical-model preset. */
+    record PendulumPresetVertex(
+            int index, float x, float y, float mobility, float delay, float acceleration, float length) {
+
+        /** Validates non-negative segment index, finite parameters, and non-negative length. */
+        public PendulumPresetVertex {
+            if (index < 0
+                    || !Float.isFinite(x)
+                    || !Float.isFinite(y)
+                    || !Float.isFinite(mobility)
+                    || !Float.isFinite(delay)
+                    || !Float.isFinite(acceleration)
+                    || !Float.isFinite(length)
+                    || length < 0.0F) {
+                throw new IllegalArgumentException("Invalid pendulum preset vertex.");
+            }
+        }
+    }
+
+    /** Immutable snapshot of one Cubism physics preset. */
+    record PresetEntry(
+            String key,
+            String name,
+            String displayName,
+            String aliasName,
+            PresetKind kind,
+            boolean builtIn,
+            NormalizationRange positionNormalization,
+            NormalizationRange angleNormalization,
+            List<InputPresetEntry> inputs,
+            List<PendulumPresetVertex> vertices) {
+
+        /** Normalizes optional metadata and creates immutable lists. */
+        public PresetEntry {
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(kind, "kind");
+            displayName = displayName == null || displayName.isBlank() ? name : displayName;
+            aliasName = aliasName == null ? "" : aliasName;
+            inputs = inputs == null ? List.of() : List.copyOf(inputs);
+            vertices = vertices == null ? List.of() : List.copyOf(vertices);
+        }
+    }
+
+    /** Snapshot of all physics presets visible to the Cubism host. */
+    record PresetCatalog(boolean available, List<PresetEntry> inputPresets, List<PresetEntry> pendulumPresets) {
+
+        /** Copies preset lists defensively. */
+        public PresetCatalog {
+            inputPresets = inputPresets == null ? List.of() : List.copyOf(inputPresets);
+            pendulumPresets = pendulumPresets == null ? List.of() : List.copyOf(pendulumPresets);
+        }
+    }
+
+    /** Request to create or overwrite a user-defined physics preset. */
+    record CreatePresetRequest(
+            PresetKind kind,
+            String name,
+            boolean overwrite,
+            NormalizationRange positionNormalization,
+            NormalizationRange angleNormalization,
+            List<InputPresetEntry> inputs,
+            List<PendulumPresetVertex> vertices) {
+
+        /** Validates kind, non-blank preset name, and immutable item lists. */
+        public CreatePresetRequest {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(name, "name");
+            if (name.isBlank()) {
+                throw new IllegalArgumentException("Preset name must not be blank.");
+            }
+            inputs = inputs == null ? List.of() : List.copyOf(inputs);
+            vertices = vertices == null ? List.of() : List.copyOf(vertices);
+        }
+    }
+
+    /** Request to apply named input and/or pendulum presets to a physics group. */
+    record ApplyPresetRequest(
+            String groupId,
+            String groupName,
+            String inputPresetName,
+            String pendulumPresetName,
+            boolean createIfMissing) {
+
+        /** Validates target group identifier and ensures at least one preset is specified. */
+        public ApplyPresetRequest {
+            Objects.requireNonNull(groupId, "groupId");
+            if (groupId.isBlank()) {
+                throw new IllegalArgumentException("groupId must not be blank.");
+            }
+            groupName = groupName == null || groupName.isBlank() ? groupId : groupName;
+            if ((inputPresetName == null || inputPresetName.isBlank())
+                    && (pendulumPresetName == null || pendulumPresetName.isBlank())) {
+                throw new IllegalArgumentException(
+                        "At least one of inputPresetName or pendulumPresetName is required.");
+            }
+        }
+    }
+
+    /** Request to run a deterministic physics simulation sweep on the active model. */
+    record SimulationRequest(
+            List<String> groupIds, int stepsPerSweep, float excitationAmplitude, boolean applyToLiveOutputs) {
+
+        /** Validates step budget and excitation amplitude. */
+        public SimulationRequest {
+            groupIds = groupIds == null ? List.of() : List.copyOf(groupIds);
+            if (stepsPerSweep <= 0 || !Float.isFinite(excitationAmplitude) || excitationAmplitude <= 0.0F) {
+                throw new IllegalArgumentException("Invalid physics simulation request.");
+            }
+        }
+    }
+
+    /** Peak output measurement observed for one physics output binding during simulation. */
+    record SimulatedOutputMetric(
+            String groupId,
+            String parameterId,
+            int vertexIndex,
+            String type,
+            float weight,
+            float scale,
+            float peakNegative,
+            float peakPositive,
+            float maxOutputPercent) {
+
+        /** Validates identifiers and finite metric values. */
+        public SimulatedOutputMetric {
+            Objects.requireNonNull(groupId, "groupId");
+            Objects.requireNonNull(parameterId, "parameterId");
+            Objects.requireNonNull(type, "type");
+        }
+    }
+
+    /** Outcome of a deterministic physics simulation sweep. */
+    record SimulationResult(boolean available, int effectiveFps, int totalSteps, List<SimulatedOutputMetric> outputs) {
+
+        /** Copies output metric list defensively. */
+        public SimulationResult {
+            outputs = outputs == null ? List.of() : List.copyOf(outputs);
+        }
+    }
+
+    /** Request to boost, reduce, fit, or reset physics output scale factors. */
+    record OutputAdjustmentRequest(
+            OutputAdjustmentAction action,
+            List<String> groupIds,
+            boolean simulateBeforeAdjust,
+            float targetPercent,
+            float maxScale,
+            Boolean autoUpdateMaxOutput) {
+
+        /** Validates action and positive target/cap values. */
+        public OutputAdjustmentRequest {
+            Objects.requireNonNull(action, "action");
+            groupIds = groupIds == null ? List.of() : List.copyOf(groupIds);
+            if (!Float.isFinite(targetPercent)
+                    || targetPercent <= 0.0F
+                    || !Float.isFinite(maxScale)
+                    || maxScale <= 0.0F) {
+                throw new IllegalArgumentException("targetPercent and maxScale must be positive finite numbers.");
+            }
+        }
+    }
+
+    /** Before-and-after scale record for one physics output binding. */
+    record AdjustedOutputScale(
+            String groupId,
+            String parameterId,
+            int vertexIndex,
+            String type,
+            float previousScale,
+            float newScale,
+            float measuredMaxOutputPercent,
+            boolean adjusted) {
+
+        /** Validates required identifiers. */
+        public AdjustedOutputScale {
+            Objects.requireNonNull(groupId, "groupId");
+            Objects.requireNonNull(parameterId, "parameterId");
+            Objects.requireNonNull(type, "type");
+        }
+    }
+
+    /** Outcome of an output scale adjustment or reset operation. */
+    record OutputAdjustmentResult(boolean available, OutputAdjustmentAction action, List<AdjustedOutputScale> outputs) {
+
+        /** Copies adjusted output records defensively. */
+        public OutputAdjustmentResult {
+            Objects.requireNonNull(action, "action");
+            outputs = outputs == null ? List.of() : List.copyOf(outputs);
+        }
+    }
+
+    /** Outcome of importing a {@code .physics3.json} payload into the active model. */
+    record PhysicsJsonImportResult(
+            boolean available,
+            boolean imported,
+            List<String> errors,
+            Map<String, List<String>> warnings,
+            Integer settingFps) {
+
+        /** Copies error and warning collections defensively. */
+        public PhysicsJsonImportResult {
+            errors = errors == null ? List.of() : List.copyOf(errors);
+            warnings = warnings == null ? Map.of() : Map.copyOf(warnings);
+        }
+    }
+
+    /** Outcome of exporting the active model's {@code .physics3.json} document. */
+    record PhysicsJsonExportResult(boolean available, String jsonContent, List<String> warnings) {
+
+        /** Normalizes content and copies warnings defensively. */
+        public PhysicsJsonExportResult {
+            jsonContent = jsonContent == null ? "" : jsonContent;
+            warnings = warnings == null ? List.of() : List.copyOf(warnings);
+        }
+    }
+
+    /** Persisted cursor-tracking binding for one model parameter. */
+    record CursorTrackingBinding(String parameterId, CursorAxis axis, float weight) {
+
+        /** Validates parameter identifier, axis, and finite weight. */
+        public CursorTrackingBinding {
+            Objects.requireNonNull(parameterId, "parameterId");
+            Objects.requireNonNull(axis, "axis");
+            if (parameterId.isBlank() || !Float.isFinite(weight)) {
+                throw new IllegalArgumentException("Invalid cursor tracking binding.");
+            }
+        }
+    }
+
+    /** Entry inside a simulator playlist or scene group. */
+    record PlaylistItemEntry(String id, String name, String kind, float durationSeconds) {
+
+        /** Normalizes optional labels. */
+        public PlaylistItemEntry {
+            id = id == null ? "" : id;
+            name = name == null ? "" : name;
+            kind = kind == null ? "" : kind;
+        }
+    }
+
+    /** Snapshot of one simulator playlist. */
+    record PlaylistEntry(String id, String name, List<PlaylistItemEntry> items) {
+
+        /** Copies items defensively. */
+        public PlaylistEntry {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(name, "name");
+            items = items == null ? List.of() : List.copyOf(items);
+        }
+    }
+
+    /** Snapshot of one simulator scene group. */
+    record SceneGroupEntry(String id, String name, List<PlaylistItemEntry> items) {
+
+        /** Copies items defensively. */
+        public SceneGroupEntry {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(name, "name");
+            items = items == null ? List.of() : List.copyOf(items);
+        }
+    }
+
+    /** Snapshot of playlists and scene groups visible to the Physics Simulator. */
+    record PlaylistCatalog(
+            boolean available,
+            boolean animationLinked,
+            String selectedPlaylistId,
+            String selectedSceneGroupId,
+            List<PlaylistEntry> playlists,
+            List<SceneGroupEntry> sceneGroups) {
+
+        /** Copies playlist and scene-group lists defensively. */
+        public PlaylistCatalog {
+            selectedPlaylistId = selectedPlaylistId == null ? "" : selectedPlaylistId;
+            selectedSceneGroupId = selectedSceneGroupId == null ? "" : selectedSceneGroupId;
+            playlists = playlists == null ? List.of() : List.copyOf(playlists);
+            sceneGroups = sceneGroups == null ? List.of() : List.copyOf(sceneGroups);
+        }
+    }
+
+    /** Request to mutate playlists or scene groups. */
+    record PlaylistMutationRequest(
+            PlaylistMutationAction action, String targetId, String name, String newName, String itemId, int itemIndex) {
+
+        /** Validates required mutation action and normalizes optional strings. */
+        public PlaylistMutationRequest {
+            Objects.requireNonNull(action, "action");
+            targetId = targetId == null ? "" : targetId;
+            name = name == null ? "" : name;
+            newName = newName == null ? "" : newName;
+            itemId = itemId == null ? "" : itemId;
+        }
+    }
+
+    /** Snapshot of the live Physics Simulator window and its toolbar/menu flags. */
+    record SimulatorWindowState(
+            boolean available,
+            boolean open,
+            SimulatorTab activeTab,
+            String selectedGroupId,
+            boolean physicsEnabled,
+            boolean cursorTrackingEnabled,
+            boolean autoBlinkEnabled,
+            boolean breathEnabled,
+            boolean hitAreaVisible,
+            boolean physicsLogEnabled,
+            boolean angleInterpolationEnabled,
+            boolean autoUpdateMaxOutput,
+            Integer calculationFps,
+            float previewZoom,
+            PreviewMode previewMode,
+            boolean playing,
+            boolean loopEnabled,
+            boolean shuffleEnabled,
+            FadeType fadeType,
+            int fadeDurationMs,
+            int intervalMs,
+            String selectedPlaylistId,
+            String selectedSceneItem) {
+
+        /** Normalizes nullable enums and strings. */
+        public SimulatorWindowState {
+            activeTab = activeTab == null ? SimulatorTab.PHYSICS : activeTab;
+            selectedGroupId = selectedGroupId == null ? "" : selectedGroupId;
+            previewMode = previewMode == null ? PreviewMode.MODE_A : previewMode;
+            fadeType = fadeType == null ? FadeType.NONE : fadeType;
+            selectedPlaylistId = selectedPlaylistId == null ? "" : selectedPlaylistId;
+            selectedSceneItem = selectedSceneItem == null ? "" : selectedSceneItem;
+        }
+
+        /** Returns an unavailable closed window state snapshot. */
+        public static SimulatorWindowState closed(final boolean available) {
+            return new SimulatorWindowState(
+                    available,
+                    false,
+                    SimulatorTab.PHYSICS,
+                    "",
+                    true,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    true,
+                    null,
+                    1.0F,
+                    PreviewMode.MODE_A,
+                    false,
+                    false,
+                    false,
+                    FadeType.NONE,
+                    1000,
+                    0,
+                    "",
+                    "");
+        }
+    }
+
+    /** Request to update live Physics Simulator window flags, playback, or menu actions. */
+    record WindowControlRequest(
+            Boolean physicsEnabled,
+            Boolean cursorTrackingEnabled,
+            Boolean autoBlinkEnabled,
+            Boolean breathEnabled,
+            Boolean hitAreaVisible,
+            Boolean physicsLogEnabled,
+            Boolean angleInterpolationEnabled,
+            Boolean autoUpdateMaxOutput,
+            SimulatorTab activeTab,
+            String selectedGroupId,
+            Integer calculationFps,
+            PreviewMode previewMode,
+            PlaybackAction playbackAction,
+            Boolean loopEnabled,
+            Boolean shuffleEnabled,
+            FadeType fadeType,
+            Integer fadeDurationMs,
+            Integer intervalMs,
+            String selectedPlaylistId,
+            String selectedSceneItem,
+            boolean triggerRandomPose,
+            boolean resetParametersToDefault,
+            boolean undo,
+            boolean redo,
+            boolean copyOutputRows,
+            boolean pasteOutputRows) {
+
+        /** Normalizes optional playback action. */
+        public WindowControlRequest {
+            playbackAction = playbackAction == null ? PlaybackAction.NONE : playbackAction;
+        }
+    }
+
+    /** Fail-closed sentinel returned when no native Physics Simulator provider is installed. */
+    enum Unavailable implements PhysicsSimulatorService {
+        /** Singleton unavailable instance. */
+        INSTANCE;
+
+        @Override
+        public PresetCatalog listPresets() {
+            return new PresetCatalog(false, List.of(), List.of());
+        }
+
+        @Override
+        public PresetEntry createPreset(final CreatePresetRequest request) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public PresetEntry updatePreset(final CreatePresetRequest request) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public PresetEntry renamePreset(final PresetKind kind, final String currentName, final String newName) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public boolean deletePreset(final PresetKind kind, final String name) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public PresetCatalog importPresetsXml(final byte[] xmlBytes) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public byte[] exportPresetsXml() {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public PresetCatalog resetPresets(final PresetKind kind) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public PhysicsSettings applyPreset(final ApplyPresetRequest request) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public SimulationResult simulate(final SimulationRequest request) {
+            return new SimulationResult(false, 0, 0, List.of());
+        }
+
+        @Override
+        public OutputAdjustmentResult adjustOutputScale(final OutputAdjustmentRequest request) {
+            return new OutputAdjustmentResult(
+                    false, request == null ? OutputAdjustmentAction.BOOST : request.action(), List.of());
+        }
+
+        @Override
+        public PhysicsJsonImportResult importPhysicsJson(final byte[] jsonBytes) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public PhysicsJsonExportResult exportPhysicsJson(final boolean includeFps) {
+            return new PhysicsJsonExportResult(false, "", List.of());
+        }
+
+        @Override
+        public int resetCalculationFps() {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public List<CursorTrackingBinding> cursorTrackingSettings() {
+            return List.of();
+        }
+
+        @Override
+        public List<CursorTrackingBinding> replaceCursorTrackingSettings(final List<CursorTrackingBinding> bindings) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public void resetParametersToDefault() {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public int cleanInvalidParameters() {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public SimulatorWindowState windowState() {
+            return SimulatorWindowState.closed(false);
+        }
+
+        @Override
+        public SimulatorWindowState openWindow() {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public boolean closeWindow() {
+            return false;
+        }
+
+        @Override
+        public SimulatorWindowState configureWindow(final WindowControlRequest request) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public PlaylistCatalog playlists() {
+            return new PlaylistCatalog(false, false, "", "", List.of(), List.of());
+        }
+
+        @Override
+        public PlaylistCatalog managePlaylists(final PlaylistMutationRequest request) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+    }
+}

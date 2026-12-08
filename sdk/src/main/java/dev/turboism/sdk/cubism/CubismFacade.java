@@ -20,6 +20,11 @@ public interface CubismFacade {
         return dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
     }
 
+    /** Returns the optional native Physics Simulator service. */
+    default dev.turboism.sdk.cubism.physics.PhysicsSimulatorService physicsSimulator() {
+        return dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.unavailable();
+    }
+
     /** Returns the host runtime identity and version snapshot. */
     CubismRuntimeSnapshot runtime();
 

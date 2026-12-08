@@ -75,6 +75,18 @@ public interface PhysicsSettings {
                 throw new IllegalArgumentException("Invalid physics output binding.");
             }
         }
+
+        /** Returns the active output multiplier matching Cubism's Scale column for this output type. */
+        public float effectiveScale() {
+            final String normalized = type.strip().toUpperCase(java.util.Locale.ROOT);
+            if ("X".equals(normalized) || "SRC_TO_X".equals(normalized)) {
+                return translationScaleX;
+            }
+            if ("Y".equals(normalized) || "SRC_TO_Y".equals(normalized)) {
+                return translationScaleY;
+            }
+            return angleScale;
+        }
     }
 
     /** Single node inside a chained physics pendulum. */
@@ -91,6 +103,11 @@ public interface PhysicsSettings {
                     || radius < 0f) {
                 throw new IllegalArgumentException("Invalid physics pendulum vertex.");
             }
+        }
+
+        /** Returns the pendulum segment length, which Cubism stores in {@link #radius()}. */
+        public float length() {
+            return radius;
         }
     }
 
