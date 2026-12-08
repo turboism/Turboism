@@ -1168,6 +1168,61 @@ class ProtectedExportOrchestratorTest {
     }
 
     // ------------------------------------------------------------------
+    // Hybrid deformer mode & hardening fail-closed contract
+    // ------------------------------------------------------------------
+
+    @Test
+    void hybridModeAdmitsExtendedInterpolationDeformersAndPublishesWithSurvivingDeformers() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        fixture.host.extendedInterpolation = true;
+        fixture.host.stagedMocBytes = Moc3HardeningAndWatermarkTest.buildMinimalValidMoc3();
+        final ProtectedExportHardeningPolicy hybridOnly = new ProtectedExportHardeningPolicy(
+                false,
+                false,
+                ProtectedExportHardeningPolicy.CdiMode.KEEP,
+                false,
+                false,
+                false,
+                false,
+                ProtectedExportHardeningPolicy.DeformerMode.HYBRID_OBFUSCATE,
+                128,
+                false,
+                "",
+                "",
+                java.util.Set.of(),
+                java.util.Set.of());
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator(() -> hybridOnly);
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+        assertNull(
+                report.failureKey(),
+                "expected hybrid mode publish: " + report.failureKey() + " " + report.failureDetail());
+        assertTrue(report.published());
+        assertFalse(fixture.host.copy.model.deformers.isEmpty(), "over-budget deformers should remain unflattened");
+        assertTrue(report.originalRestored());
+        orchestrator.close();
+    }
+
+    @Test
+    void hardeningFailureFailsClosedWithoutPublishingOrMutatingOriginal() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        // Default full hardening parses the real binary .moc3; fake host emits a text stub, so hardening must fail
+        // closed.
+        final ProtectedExportOrchestrator orchestrator =
+                fixture.orchestrator(() -> ProtectedExportHardeningPolicy.DEFAULTS);
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+        assertEquals(ProtectedExportOrchestrator.HARDEN_FAILED_KEY, report.failureKey());
+        assertFalse(report.published());
+        assertFalse(fixture.host.original.modified, "original document must stay untouched");
+        assertTrue(report.originalRestored());
+        assertTrue(fixture.destinationFiles().isEmpty());
+        orchestrator.close();
+    }
+
+    // ------------------------------------------------------------------
     // Fixture: fake host, inline EDT, blocking report queue
     // ------------------------------------------------------------------
 

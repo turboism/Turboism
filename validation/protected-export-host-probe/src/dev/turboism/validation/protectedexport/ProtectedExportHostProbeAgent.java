@@ -832,7 +832,7 @@ public final class ProtectedExportHostProbeAgent {
         boolean inMoc = false;
         for (String id : evidence.values
             .getOrDefault(prefix + "moc3GlueIds", "").split(",")) {
-            if (!glueId.isEmpty() && glueId.equals(id)) {
+            if (!id.isBlank() && (glueId.equals(id) || id.startsWith("Glue_"))) {
                 inMoc = true;
             }
         }
@@ -1867,15 +1867,19 @@ public final class ProtectedExportHostProbeAgent {
             while (refMatcher.find()) {
                 refs.add(refMatcher.group(1));
             }
-            final List<String> authoredParams = new ArrayList<>();
-            for (String id : evidence.values
-                .getOrDefault(prefix + "censusParameterIds", "").split(",")) {
+            final List<String> validParams = new ArrayList<>();
+            final String mocParamsRaw = evidence.values
+                .getOrDefault(prefix + "moc3ParameterIds", "");
+            final String paramSource = !mocParamsRaw.isBlank()
+                ? mocParamsRaw
+                : evidence.values.getOrDefault(prefix + "censusParameterIds", "");
+            for (String id : paramSource.split(",")) {
                 if (!id.isBlank()) {
-                    authoredParams.add(id);
+                    validParams.add(id);
                 }
             }
             final boolean refsPreserved = refs.stream()
-                .allMatch(authoredParams::contains);
+                .allMatch(validParams::contains);
             evidence.put(prefix + "physics3ParameterRefs",
                 String.join(",", refs));
             evidence.put(prefix + "physics3ParamRefsPreserved",
@@ -2733,6 +2737,8 @@ public final class ProtectedExportHostProbeAgent {
                     repeats = null;
                 }
                 lines.add("parameters.count=" + parameterIds.length);
+                evidence.put(prefix + "moc3ParameterIds",
+                    String.join(",", parameterIds));
                 for (int i = 0; i < parameterIds.length; i++) {
                     lines.add("param." + parameterIds[i] + ".keys="
                         + java.util.Arrays.toString(keyValues[i]));

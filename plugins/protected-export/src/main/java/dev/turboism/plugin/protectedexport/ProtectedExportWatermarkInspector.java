@@ -1,0 +1,364 @@
+package dev.turboism.plugin.protectedexport;
+
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.HexFormat;
+import javax.imageio.ImageIO;
+
+/**
+ * Self-contained read-only forensic watermark inspector for the Protected Export plugin.
+ *
+ * <p>Implements the exact dual-channel 96-bit authenticated frame format emitted by the runtime
+ * hardener without depending on runtime internals, allowing creators to inspect any exported
+ * {@code .moc3} or texture {@code .png} file directly inside Cubism Editor.</p>
+ */
+final class ProtectedExportWatermarkInspector {
+
+    static final int FRAME_BITS = 96;
+    static final int FRAME_BYTES = 12;
+    static final int FLAG_AUTHORSHIP = 0x01;
+    static final int FLAG_RECIPIENT = 0x02;
+
+    private static final byte MOC3_MAGIC_0 = 'M';
+    private static final byte MOC3_MAGIC_1 = 'O';
+    private static final byte MOC3_MAGIC_2 = 'C';
+    private static final byte MOC3_MAGIC_3 = '3';
+    private static final int HEADER_SIZE_BYTES = 64;
+    private static final int HEADER_VERSION_OFFSET = 4;
+    private static final int HEADER_BIG_ENDIAN_OFFSET = 5;
+    private static final int MIN_MOC_VERSION = 3;
+    private static final int MAX_MOC_VERSION = 6;
+    private static final int INT_BYTES = 4;
+    private static final int COUNT_ART_MESHES = 4;
+    private static final int COUNT_ART_MESH_KEYFORMS = 9;
+    private static final int COUNT_KEYFORM_POSITIONS = 10;
+    private static final int SEC_CANVAS_INFO = 1;
+    private static final int SEC_ART_MESHES_KEYFORM_BEGIN = 35;
+    private static final int SEC_ART_MESHES_KEYFORM_COUNTS = 36;
+    private static final int SEC_ART_MESHES_PARENT_DEFORMERS = 40;
+    private static final int SEC_ART_MESHES_VERTEX_COUNTS = 43;
+    private static final int SEC_ART_MESH_KEYFORMS_POS_BEGIN = 70;
+    private static final int SEC_KEYFORM_POSITIONS = 71;
+    private static final int FLOATS_PER_VERTEX = 2;
+
+    private static final int MAGIC_HI = 0x54;
+    private static final int MAGIC_LO = 0x57;
+    private static final int TAG_OFFSET = 3;
+    private static final int TAG_BYTES = 6;
+    private static final int CRC_INPUT_LENGTH = 9;
+    private static final int CRC24_POLY = 0x1864CFB;
+    private static final int CRC24_INIT = 0xB704CE;
+    private static final int CRC24_MASK = 0xFFFFFF;
+    private static final int CRC_OVERFLOW_BIT = 0x1000000;
+    private static final int BYTE_MASK = 0xFF;
+    private static final int ALPHA_SHIFT = 24;
+    private static final int OPAQUE_ALPHA = 255;
+
+    private static final double QIM_STEP_PIXELS = 5.5e-4;
+    private static final double SPATIAL_CELL_PIXELS = 2.0;
+    private static final double CELL_GUARD_PIXELS = 0.05;
+    private static final double MAX_MOC_ULP_PIXELS = 1.8e-4;
+    private static final double MAX_CANVAS_ULP_PIXELS = 2.5e-4;
+    private static final double MIN_CONFIDENCE = 0.65;
+    private static final int TEXTURE_TILE_SIZE = 16;
+    private static final int TEXTURE_SLOT_STRIDE = 37;
+    private static final int TEXTURE_SLOT_OFFSET = 11;
+    private static final long HASH_MIX_X = 0x9E3779B97F4A7C15L;
+    private static final long HASH_MIX_Y = 0xBF58476D1CE4E5B9L;
+    private static final long HASH_MIX_AXIS = 0x94D049BB133111EBL;
+    private static final int AXIS_X = 0;
+    private static final int AXIS_Y = 1;
+    private static final String TAG_DOMAIN = "turboism-watermark-v1:";
+
+    private ProtectedExportWatermarkInspector() {}
+
+    /** Inspection result for a single `.moc3` or `.png` byte payload. */
+    record Inspection(
+            String channel,
+            boolean detected,
+            int flags,
+            String tagHex,
+            int coveredBits,
+            int totalVotes,
+            double confidence,
+            String reason) {
+
+        boolean matches(final String payload, final String secret) {
+            if (!detected || payload == null || payload.isBlank()) {
+                return false;
+            }
+            return tagHex.equalsIgnoreCase(computeTagHex(payload, secret));
+        }
+    }
+
+    /** Auto-detects whether {@code bytes} is a `.moc3` or `.png` payload and inspects its watermark channel. */
+    static Inspection inspectBytes(final byte[] bytes) {
+        if (bytes == null || bytes.length < 8) {
+            return notDetected("unknown", "empty-or-truncated");
+        }
+        if (bytes[0] == MOC3_MAGIC_0
+                && bytes[1] == MOC3_MAGIC_1
+                && bytes[2] == MOC3_MAGIC_2
+                && bytes[3] == MOC3_MAGIC_3) {
+            return inspectMoc3(bytes);
+        }
+        return inspectPng(bytes);
+    }
+
+    /** Extracts the geometric spatial-cell QIM watermark from raw `.moc3` bytes. */
+    static Inspection inspectMoc3(final byte[] bytes) {
+        if (bytes.length < HEADER_SIZE_BYTES + INT_BYTES) {
+            return notDetected("moc3", "truncated-header");
+        }
+        final int version = bytes[HEADER_VERSION_OFFSET] & BYTE_MASK;
+        if (version < MIN_MOC_VERSION || version > MAX_MOC_VERSION) {
+            return notDetected("moc3", "unsupported-version");
+        }
+        final ByteOrder order = bytes[HEADER_BIG_ENDIAN_OFFSET] != 0 ? ByteOrder.BIG_ENDIAN : ByteOrder.LITTLE_ENDIAN;
+        final ByteBuffer view = ByteBuffer.wrap(bytes).order(order);
+        final int countInfoOffset = view.getInt(HEADER_SIZE_BYTES);
+        if (countInfoOffset <= HEADER_SIZE_BYTES || countInfoOffset > bytes.length) {
+            return notDetected("moc3", "invalid-offset-table");
+        }
+        final int slots = (countInfoOffset - HEADER_SIZE_BYTES) / INT_BYTES;
+        if (slots <= SEC_KEYFORM_POSITIONS) {
+            return notDetected("moc3", "missing-keyform-section");
+        }
+        final int canvasOffset = view.getInt(HEADER_SIZE_BYTES + SEC_CANVAS_INFO * INT_BYTES);
+        final int kfBeginOffset = view.getInt(HEADER_SIZE_BYTES + SEC_ART_MESHES_KEYFORM_BEGIN * INT_BYTES);
+        final int kfCountOffset = view.getInt(HEADER_SIZE_BYTES + SEC_ART_MESHES_KEYFORM_COUNTS * INT_BYTES);
+        final int parentDefOffset = view.getInt(HEADER_SIZE_BYTES + SEC_ART_MESHES_PARENT_DEFORMERS * INT_BYTES);
+        final int vcOffset = view.getInt(HEADER_SIZE_BYTES + SEC_ART_MESHES_VERTEX_COUNTS * INT_BYTES);
+        final int kfPosBeginOffset = view.getInt(HEADER_SIZE_BYTES + SEC_ART_MESH_KEYFORMS_POS_BEGIN * INT_BYTES);
+        final int kfPosOffset = view.getInt(HEADER_SIZE_BYTES + SEC_KEYFORM_POSITIONS * INT_BYTES);
+        if (canvasOffset <= 0
+                || kfBeginOffset <= 0
+                || kfCountOffset <= 0
+                || parentDefOffset <= 0
+                || vcOffset <= 0
+                || kfPosBeginOffset <= 0
+                || kfPosOffset <= 0
+                || canvasOffset + 20 > bytes.length) {
+            return notDetected("moc3", "missing-canvas-or-positions");
+        }
+        final int meshCount = view.getInt(countInfoOffset + COUNT_ART_MESHES * INT_BYTES);
+        final int kfTotal = view.getInt(countInfoOffset + COUNT_ART_MESH_KEYFORMS * INT_BYTES);
+        final int floatCount = view.getInt(countInfoOffset + COUNT_KEYFORM_POSITIONS * INT_BYTES);
+        if (meshCount <= 0
+                || kfTotal <= 0
+                || floatCount < FLOATS_PER_VERTEX
+                || (long) kfBeginOffset + (long) meshCount * INT_BYTES > bytes.length
+                || (long) kfCountOffset + (long) meshCount * INT_BYTES > bytes.length
+                || (long) parentDefOffset + (long) meshCount * INT_BYTES > bytes.length
+                || (long) vcOffset + (long) meshCount * INT_BYTES > bytes.length
+                || (long) kfPosBeginOffset + (long) kfTotal * INT_BYTES > bytes.length
+                || (long) kfPosOffset + (long) floatCount * INT_BYTES > bytes.length) {
+            return notDetected("moc3", "insufficient-geometry");
+        }
+        final double ppu = view.getFloat(canvasOffset);
+        final double originX = view.getFloat(canvasOffset + INT_BYTES);
+        final double originY = view.getFloat(canvasOffset + 2 * INT_BYTES);
+        if (!Double.isFinite(ppu) || ppu <= 0.0) {
+            return notDetected("moc3", "invalid-canvas");
+        }
+
+        final int[] votesZero = new int[FRAME_BITS];
+        final int[] votesOne = new int[FRAME_BITS];
+        for (int m = 0; m < meshCount; m++) {
+            if (view.getInt(parentDefOffset + m * INT_BYTES) >= 0) {
+                continue;
+            }
+            final int vc = view.getInt(vcOffset + m * INT_BYTES);
+            final int kfBegin = view.getInt(kfBeginOffset + m * INT_BYTES);
+            final int kfCount = view.getInt(kfCountOffset + m * INT_BYTES);
+            if (vc <= 0 || kfBegin < 0 || kfCount <= 0 || kfBegin + kfCount > kfTotal) {
+                continue;
+            }
+            for (int k = 0; k < kfCount; k++) {
+                final int posBegin = view.getInt(kfPosBeginOffset + (kfBegin + k) * INT_BYTES);
+                if (posBegin < 0 || posBegin + vc * FLOATS_PER_VERTEX > floatCount) {
+                    continue;
+                }
+                for (int v = 0; v < vc; v++) {
+                    final int i = posBegin + v * FLOATS_PER_VERTEX;
+                    final float mocX = view.getFloat(kfPosOffset + i * INT_BYTES);
+                    final float mocY = view.getFloat(kfPosOffset + (i + 1) * INT_BYTES);
+                    if (!Float.isFinite(mocX) || !Float.isFinite(mocY)) {
+                        continue;
+                    }
+                    final double rx = mocX * ppu;
+                    final double ry = -mocY * ppu;
+                    final double cx = rx + originX;
+                    final double cy = ry + originY;
+                    if (!isSafeCellCoordinate(rx) || !isSafeCellCoordinate(ry)) {
+                        continue;
+                    }
+                    final int cellX = (int) Math.floor(rx / SPATIAL_CELL_PIXELS);
+                    final int cellY = (int) Math.floor(ry / SPATIAL_CELL_PIXELS);
+                    if (isPrecisionSufficient(mocX, cx, ppu)) {
+                        final int slotX = spatialBitSlot(cellX, cellY, AXIS_X);
+                        if (decodeParity(rx) == 0) {
+                            votesZero[slotX]++;
+                        } else {
+                            votesOne[slotX]++;
+                        }
+                    }
+                    if (isPrecisionSufficient(mocY, cy, ppu)) {
+                        final int slotY = spatialBitSlot(cellX, cellY, AXIS_Y);
+                        if (decodeParity(ry) == 0) {
+                            votesZero[slotY]++;
+                        } else {
+                            votesOne[slotY]++;
+                        }
+                    }
+                }
+            }
+        }
+        return decodeVotes("moc3", votesZero, votesOne);
+    }
+
+    /** Extracts the tiled Blue-LSB texture watermark from raw `.png` bytes. */
+    static Inspection inspectPng(final byte[] bytes) {
+        final BufferedImage image;
+        try {
+            image = ImageIO.read(new ByteArrayInputStream(bytes));
+        } catch (IOException failure) {
+            return notDetected("png", "unreadable-image");
+        }
+        if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
+            return notDetected("png", "not-png-or-moc3");
+        }
+        final int w = image.getWidth();
+        final int h = image.getHeight();
+        final int[] pixels = image.getRGB(0, 0, w, h, null, 0, w);
+        final int[] votesZero = new int[FRAME_BITS];
+        final int[] votesOne = new int[FRAME_BITS];
+        for (int y = 0; y < h; y++) {
+            final int tileY = y % TEXTURE_TILE_SIZE;
+            final int row = y * w;
+            for (int x = 0; x < w; x++) {
+                final int argb = pixels[row + x];
+                if (((argb >>> ALPHA_SHIFT) & BYTE_MASK) != OPAQUE_ALPHA) {
+                    continue;
+                }
+                final int slot = ((tileY * TEXTURE_TILE_SIZE + (x % TEXTURE_TILE_SIZE)) * TEXTURE_SLOT_STRIDE
+                                + TEXTURE_SLOT_OFFSET)
+                        % FRAME_BITS;
+                if ((argb & 1) == 0) {
+                    votesZero[slot]++;
+                } else {
+                    votesOne[slot]++;
+                }
+            }
+        }
+        return decodeVotes("png", votesZero, votesOne);
+    }
+
+    /** Computes the canonical 48-bit tag matching {@code ProtectedExportWatermark.computeTagHex}. */
+    static String computeTagHex(final String payload, final String secret) {
+        final String cleanPayload = payload == null ? "" : payload.strip();
+        final String cleanSecret = secret == null ? "" : secret.strip();
+        final MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        final byte[] hash =
+                digest.digest((TAG_DOMAIN + cleanSecret + ":" + cleanPayload).getBytes(StandardCharsets.UTF_8));
+        return HexFormat.of().formatHex(hash, 0, TAG_BYTES);
+    }
+
+    private static Inspection decodeVotes(final String channel, final int[] votesZero, final int[] votesOne) {
+        final byte[] frame = new byte[FRAME_BYTES];
+        int covered = 0;
+        int totalVotes = 0;
+        int winningVotes = 0;
+        for (int bit = 0; bit < FRAME_BITS; bit++) {
+            final int z = votesZero[bit];
+            final int o = votesOne[bit];
+            final int sum = z + o;
+            if (sum == 0) {
+                continue;
+            }
+            covered++;
+            totalVotes += sum;
+            if (o > z) {
+                frame[bit >>> 3] |= (byte) (1 << (7 - (bit & 7)));
+                winningVotes += o;
+            } else {
+                winningVotes += z;
+            }
+        }
+        final double confidence = totalVotes == 0 ? 0.0 : (double) winningVotes / totalVotes;
+        if (covered < FRAME_BITS) {
+            return new Inspection(channel, false, 0, "", covered, totalVotes, confidence, "incomplete-bit-coverage");
+        }
+        if ((frame[0] & BYTE_MASK) != MAGIC_HI || (frame[1] & BYTE_MASK) != MAGIC_LO) {
+            return new Inspection(channel, false, 0, "", covered, totalVotes, confidence, "magic-mismatch");
+        }
+        final int expectedCrc = crc24(frame, 0, CRC_INPUT_LENGTH);
+        final int actualCrc = ((frame[CRC_INPUT_LENGTH] & BYTE_MASK) << 16)
+                | ((frame[CRC_INPUT_LENGTH + 1] & BYTE_MASK) << 8)
+                | (frame[CRC_INPUT_LENGTH + 2] & BYTE_MASK);
+        if (expectedCrc != actualCrc) {
+            return new Inspection(channel, false, 0, "", covered, totalVotes, confidence, "crc-mismatch");
+        }
+        if (confidence < MIN_CONFIDENCE) {
+            return new Inspection(channel, false, 0, "", covered, totalVotes, confidence, "low-confidence");
+        }
+        final int flags = frame[2] & BYTE_MASK;
+        final String tagHex = HexFormat.of().formatHex(Arrays.copyOfRange(frame, TAG_OFFSET, TAG_OFFSET + TAG_BYTES));
+        return new Inspection(channel, true, flags, tagHex, covered, totalVotes, confidence, null);
+    }
+
+    private static boolean isSafeCellCoordinate(final double relPx) {
+        final double offset = relPx - Math.floor(relPx / SPATIAL_CELL_PIXELS) * SPATIAL_CELL_PIXELS;
+        return offset >= CELL_GUARD_PIXELS && offset <= (SPATIAL_CELL_PIXELS - CELL_GUARD_PIXELS);
+    }
+
+    private static boolean isPrecisionSufficient(final float mocCoord, final double canvasPx, final double ppu) {
+        final double mocUlpPx = Math.ulp(Math.abs(mocCoord)) * ppu;
+        final double canvasUlpPx = Math.ulp((float) Math.abs(canvasPx));
+        return mocUlpPx <= MAX_MOC_ULP_PIXELS && canvasUlpPx <= MAX_CANVAS_ULP_PIXELS;
+    }
+
+    private static int decodeParity(final double relPx) {
+        return (int) (Math.round(relPx / QIM_STEP_PIXELS) & 1L);
+    }
+
+    private static int spatialBitSlot(final int cellX, final int cellY, final int axis) {
+        long h = ((long) cellX * HASH_MIX_X) ^ ((long) cellY * HASH_MIX_Y) ^ ((long) axis * HASH_MIX_AXIS);
+        h ^= (h >>> 30);
+        h *= HASH_MIX_Y;
+        h ^= (h >>> 27);
+        h *= HASH_MIX_AXIS;
+        h ^= (h >>> 31);
+        return (int) Long.remainderUnsigned(h, FRAME_BITS);
+    }
+
+    private static int crc24(final byte[] data, final int offset, final int length) {
+        int crc = CRC24_INIT;
+        for (int i = 0; i < length; i++) {
+            crc ^= (data[offset + i] & BYTE_MASK) << 16;
+            for (int bit = 0; bit < 8; bit++) {
+                crc <<= 1;
+                if ((crc & CRC_OVERFLOW_BIT) != 0) {
+                    crc ^= CRC24_POLY;
+                }
+            }
+        }
+        return crc & CRC24_MASK;
+    }
+
+    private static Inspection notDetected(final String channel, final String reason) {
+        return new Inspection(channel, false, 0, "", 0, 0, 0.0, reason);
+    }
+}

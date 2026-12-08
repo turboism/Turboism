@@ -72,6 +72,9 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     public static final String EXPORT_FAILED_KEY = "protected-export.export-failed";
     public static final String REVOKED_KEY = "protected-export.revoked";
     public static final String EXPORT_TIMEOUT_KEY = "protected-export.export-timeout";
+    /** Post-export artifact hardening or watermarking failed before validation. */
+    public static final String HARDEN_FAILED_KEY = "protected-export.hardening-failed";
+
     public static final String VALIDATION_FAILED_KEY = "protected-export.validation-failed";
     public static final String RESTORE_FAILED_KEY = "protected-export.restore-failed";
     public static final String PUBLISH_FAILED_KEY = "protected-export.publish-failed";
@@ -97,6 +100,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         BEHAVIOR_COMPARED,
         EXPORT_DRIVEN,
         STAGED,
+        HARDENED,
         VALIDATED,
         RESTORED,
         PUBLISHED,
@@ -141,6 +145,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     private final LongSupplier hostGeneration;
     private final EdtDispatcher edt;
     private final Consumer<Report> reporter;
+    private final Supplier<ProtectedExportHardeningPolicy> hardeningPolicySupplier;
     /**
      * User-visible sink for pre-arm refusals. A refused {@link #requestExport} names the
      * bounded gate it stopped at; the default sink is a no-op so the orchestrator stays
@@ -158,6 +163,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     private final AtomicBoolean closed = new AtomicBoolean();
 
+    /** Constructs an orchestrator using the baseline (pre-hardening) policy. */
     public ProtectedExportOrchestrator(
             final ProtectedExportHostOperations host,
             final ProtectedExportStaging staging,
@@ -171,6 +177,37 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             final Consumer<Report> reporter,
             final long bindTimeoutMillis,
             final long exportCallbackTimeoutMillis) {
+        this(
+                host,
+                staging,
+                stagingRoot,
+                orchestrationOwner,
+                orchestratedOptionId,
+                redirectSeamInstalled,
+                optionBindingLive,
+                hostGeneration,
+                edt,
+                reporter,
+                bindTimeoutMillis,
+                exportCallbackTimeoutMillis,
+                () -> ProtectedExportHardeningPolicy.BASELINE);
+    }
+
+    /** Constructs an orchestrator that reads live hardening and watermarking policy per export session. */
+    public ProtectedExportOrchestrator(
+            final ProtectedExportHostOperations host,
+            final ProtectedExportStaging staging,
+            final Path stagingRoot,
+            final Supplier<Optional<String>> orchestrationOwner,
+            final String orchestratedOptionId,
+            final BooleanSupplier redirectSeamInstalled,
+            final BooleanSupplier optionBindingLive,
+            final LongSupplier hostGeneration,
+            final EdtDispatcher edt,
+            final Consumer<Report> reporter,
+            final long bindTimeoutMillis,
+            final long exportCallbackTimeoutMillis,
+            final Supplier<ProtectedExportHardeningPolicy> hardeningPolicySupplier) {
         this.host = Objects.requireNonNull(host, "host");
         this.modelCensus = new ProtectedExportModelCensus(this.host);
         this.staging = Objects.requireNonNull(staging, "staging");
@@ -182,6 +219,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         this.hostGeneration = Objects.requireNonNull(hostGeneration, "hostGeneration");
         this.edt = Objects.requireNonNull(edt, "edt");
         this.reporter = Objects.requireNonNull(reporter, "reporter");
+        this.hardeningPolicySupplier = Objects.requireNonNull(hardeningPolicySupplier, "hardeningPolicySupplier");
         this.bindTimeoutMillis = bindTimeoutMillis;
         this.exportCallbackTimeoutMillis = exportCallbackTimeoutMillis;
         this.worker = RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-protected-export"));
@@ -350,6 +388,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             compareBehavior(session);
             driveExport(session);
             awaitCompletion(session);
+            hardenStagedArtifacts(session);
             validate(session);
             restore(session);
             publish(session);
@@ -384,13 +423,19 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     private void preflight(final Session session) throws Exception {
         final long generation = session.hostGeneration;
+        final ProtectedExportHardeningPolicy policy =
+                Objects.requireNonNullElse(hardeningPolicySupplier.get(), ProtectedExportHardeningPolicy.BASELINE);
+        session.hardeningPolicy = policy;
         onEdt(() -> {
             requireGeneration(session, generation);
             requireLiveDocument(session);
             snapshotInvariants(session);
-            if (host.usesExtendedInterpolation(session.modelSource)) {
+            final boolean usesExtended = host.usesExtendedInterpolation(session.modelSource);
+            session.usesExtendedInterpolation = usesExtended;
+            if (usesExtended && policy.deformerMode() == ProtectedExportHardeningPolicy.DeformerMode.STRICT_FLATTEN) {
                 throw new SessionRejection(PREFLIGHT_FAILED_KEY, "extended-interpolation");
             }
+            session.modelGuid = host.modelSourceGuid(session.modelSource);
             // Identity census on the authoring source before any copy exists —
             // the bound copy must reproduce it exactly.
             session.originalCensus = modelCensus.censusModel(session.modelSource, PREFLIGHT_FAILED_KEY);
@@ -534,65 +579,132 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     }
 
     private void flatten(final Session session) throws Exception {
-        for (String guid : session.plan.deformerOrderLeafToRoot()) {
-            final boolean applied = onEdt(() -> {
-                // The apply command mutates whatever the selector and active
-                // document hold, and every selection-mutating call can reenter
-                // host code — so the whole context is re-read and re-verified
-                // after each of them, never trusted across a callback.
-                FlattenContext context = requireFlattenContext(session, null);
-                final Object source = resolveDeformer(context.liveSource(), guid);
-                if (source == null) {
-                    return Boolean.FALSE;
+        final boolean hybridMode =
+                session.hardeningPolicy.deformerMode() == ProtectedExportHardeningPolicy.DeformerMode.HYBRID_OBFUSCATE;
+        final List<String> flattened = new ArrayList<>();
+        final Set<String> retained = new LinkedHashSet<>();
+
+        if (hybridMode && session.usesExtendedInterpolation) {
+            retained.addAll(session.plan.deformerOrderLeafToRoot());
+        } else {
+            final int keyformBudget = session.hardeningPolicy.maxKeyformsPerMesh();
+            for (String guid : session.plan.deformerOrderLeafToRoot()) {
+                if (hybridMode && hasRetainedChildDeformer(guid, session.census.deformerParentGuids(), retained)) {
+                    retained.add(guid);
+                    continue;
                 }
-                host.clearSelection(context.selector());
-                context = requireFlattenContext(session, context);
-                host.selectSource(context.selector(), source);
-                context = requireFlattenContext(session, context);
-                // Exactly one selected deformer, the very source object resolved
-                // for this plan step — a switched document or a foreign
-                // selection entry rejects before any apply can run.
-                final List<?> selected = host.selectedDeformers(context.selector());
-                context = requireFlattenContext(session, context);
-                if (selected.size() != 1
-                        || selected.get(0) != source
-                        || !guid.equals(host.deformerGuid(selected.get(0)))
-                        || host.selectedCount(context.selector()) != 1) {
+                final Boolean applied = onEdt(() -> {
+                    // The apply command mutates whatever the selector and active
+                    // document hold, and every selection-mutating call can reenter
+                    // host code — so the whole context is re-read and re-verified
+                    // after each of them, never trusted across a callback.
+                    FlattenContext context = requireFlattenContext(session, null);
+                    final Object source = resolveDeformer(context.liveSource(), guid);
+                    if (source == null) {
+                        return Boolean.FALSE;
+                    }
+                    if (hybridMode && exceedsHybridKeyformBudget(source, keyformBudget)) {
+                        diag(session, "retain-budget d=" + guid);
+                        return null;
+                    }
+                    host.clearSelection(context.selector());
+                    context = requireFlattenContext(session, context);
+                    host.selectSource(context.selector(), source);
+                    context = requireFlattenContext(session, context);
+                    // Exactly one selected deformer, the very source object resolved
+                    // for this plan step — a switched document or a foreign
+                    // selection entry rejects before any apply can run.
+                    final List<?> selected = host.selectedDeformers(context.selector());
+                    context = requireFlattenContext(session, context);
+                    if (selected.size() != 1
+                            || selected.get(0) != source
+                            || !guid.equals(host.deformerGuid(selected.get(0)))
+                            || host.selectedCount(context.selector()) != 1) {
+                        throw new SessionRejection(FLATTEN_FAILED_KEY);
+                    }
+                    diag(
+                            session,
+                            "deformer d=" + guid
+                                    + " bindings="
+                                    + host.keyformBindings(source).size()
+                                    + " children="
+                                    + host.deformerChildren(source).size());
+                    host.applyDeformerToParameters(context.editMode());
+                    return resolveDeformer(context.liveSource(), guid) == null ? Boolean.TRUE : Boolean.FALSE;
+                });
+                if (applied == null && hybridMode) {
+                    retained.add(guid);
+                    continue;
+                }
+                if (!Boolean.TRUE.equals(applied)) {
                     throw new SessionRejection(FLATTEN_FAILED_KEY);
                 }
-                // A deformer with no keyform bindings contributes nothing the
-                // apply can drop: the host's delete-and-reflect command copies
-                // bindings at bound keys only, and an unbound deformer at rest
-                // deforms nothing (verified r30 — evaluation stays invariant
-                // without a bake). A genuinely deformed unbound deformer would
-                // be caught by the post-flatten behavior oracle — there is no
-                // correct position-rewrite primitive for it (the deformer
-                // transform operates in grid-local space, not canvas space).
-                diag(
-                        session,
-                        "deformer d=" + guid
-                                + " bindings=" + host.keyformBindings(source).size()
-                                + " children=" + host.deformerChildren(source).size());
-                host.applyDeformerToParameters(context.editMode());
-                return resolveDeformer(context.liveSource(), guid) == null ? Boolean.TRUE : Boolean.FALSE;
+                flattened.add(guid);
+            }
+        }
+        session.flattenedDeformerGuids = List.copyOf(flattened);
+        session.allowSurvivingDeformers = hybridMode && !retained.isEmpty();
+
+        if (!session.allowSurvivingDeformers) {
+            final boolean clean = onEdt(() -> {
+                requireLiveCopy(session);
+                for (Object deformer : host.allDeformers(requireCopyModelSource(session))) {
+                    if (host.isWarpDeformer(deformer) || host.isRotationDeformer(deformer)) {
+                        return Boolean.FALSE;
+                    }
+                }
+                return Boolean.TRUE;
             });
-            if (!Boolean.TRUE.equals(applied)) {
+            if (!clean) {
                 throw new SessionRejection(FLATTEN_FAILED_KEY);
             }
         }
-        final boolean clean = onEdt(() -> {
-            requireLiveCopy(session);
-            for (Object deformer : host.allDeformers(requireCopyModelSource(session))) {
-                if (host.isWarpDeformer(deformer) || host.isRotationDeformer(deformer)) {
-                    return Boolean.FALSE;
+        session.phase = Phase.FLATTENED;
+    }
+
+    private static boolean hasRetainedChildDeformer(
+            final String parentGuid, final Map<String, String> childToParent, final Set<String> retained) {
+        for (Map.Entry<String, String> edge : childToParent.entrySet()) {
+            if (parentGuid.equals(edge.getValue()) && retained.contains(edge.getKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean exceedsHybridKeyformBudget(final Object deformerSource, final int budget) {
+        final Map<String, Set<Float>> deformerKeys = collectBoundKeys(deformerSource);
+        if (deformerKeys.isEmpty()) {
+            return false;
+        }
+        for (Object child : host.deformerChildren(deformerSource)) {
+            final Map<String, Set<Float>> merged = collectBoundKeys(child);
+            for (Map.Entry<String, Set<Float>> entry : deformerKeys.entrySet()) {
+                merged.computeIfAbsent(entry.getKey(), ignored -> new LinkedHashSet<>())
+                        .addAll(entry.getValue());
+            }
+            long product = 1L;
+            for (Set<Float> keys : merged.values()) {
+                final int factor = Math.max(1, keys.size());
+                product *= factor;
+                if (product > budget) {
+                    return true;
                 }
             }
-            return Boolean.TRUE;
-        });
-        if (!clean) {
-            throw new SessionRejection(FLATTEN_FAILED_KEY);
         }
-        session.phase = Phase.FLATTENED;
+        return false;
+    }
+
+    private Map<String, Set<Float>> collectBoundKeys(final Object controllableSource) {
+        final Map<String, Set<Float>> byParam = new LinkedHashMap<>();
+        for (Object binding : host.keyformBindings(controllableSource)) {
+            final String paramId = host.keyformBindingParameterId(binding);
+            if (paramId == null || paramId.isBlank()) {
+                continue;
+            }
+            byParam.computeIfAbsent(paramId, ignored -> new LinkedHashSet<>()).addAll(host.keyformBindingKeys(binding));
+        }
+        return byParam;
     }
 
     private static void diag(final Session session, final String message) {
@@ -660,7 +772,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             // planned obfuscated identity with an unchanged behavior signature.
             final ProtectedExportModelCensus.ModelCensus after =
                     modelCensus.censusModel(liveSource, OBFUSCATE_FAILED_KEY);
-            modelCensus.verifyPostMutationCensus(session.censusBefore, after, plan);
+            modelCensus.verifyPostMutationCensus(session.censusBefore, after, plan, session.flattenedDeformerGuids);
             // The staged key contract reads the post-mutation census: binding
             // keys legitimately rewrite under flatten (consumed deformers,
             // non-serializing carriers), so staged key positions are asserted
@@ -982,6 +1094,50 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         }
     }
 
+    private void hardenStagedArtifacts(final Session session) throws Exception {
+        requireSessionAdmittedOnEdt(session, true);
+        if (!session.hardeningPolicy.requiresPostExportHardening()) {
+            return;
+        }
+        final Path stagedParent =
+                session.stagedPick.toPath().toAbsolutePath().normalize().getParent();
+        if (stagedParent == null) {
+            throw new SessionRejection(HARDEN_FAILED_KEY, "staging-root-missing");
+        }
+        final String seed =
+                (session.modelGuid != null && !session.modelGuid.isBlank()) ? session.modelGuid : session.sourceSha256;
+        final ProtectedExportHardener.HardenedOutcome outcome;
+        try {
+            outcome = ProtectedExportHardener.harden(
+                    session.hardeningPolicy,
+                    stagedParent,
+                    session.stagedPaths,
+                    seed,
+                    session.expectedDrawableIds,
+                    session.stagedParameters,
+                    session.expectedPartIds,
+                    session.expectedGlueIds,
+                    session.allowSurvivingDeformers);
+        } catch (IOException | RuntimeException failure) {
+            throw new SessionRejection(HARDEN_FAILED_KEY, describe(failure));
+        }
+        session.stagedPaths = outcome.stagedPaths();
+        session.expectedDrawableIds = outcome.expectedDrawableIds();
+        session.stagedParameters = outcome.expectedParameters();
+        session.expectedPartIds = outcome.expectedPartIds();
+        session.expectedGlueIds = outcome.expectedGlueIds();
+        session.hardeningValidation = new ProtectedExportStaging.HardeningValidation(
+                outcome.parameterIdRemap(),
+                outcome.allowSurvivingDeformers(),
+                outcome.expectedDeformerIds(),
+                outcome.mergeProvenance(),
+                outcome.verifyGeometricWatermark(),
+                outcome.verifyTextureWatermark(),
+                outcome.expectedWatermarkTagHex(),
+                outcome.expectedWatermarkFlags());
+        session.phase = Phase.HARDENED;
+    }
+
     private void validate(final Session session) throws Exception {
         requireSessionAdmittedOnEdt(session, true);
         final ProtectedExportStaging.Validation validation = staging.validate(
@@ -993,7 +1149,8 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 session.expectedGlueIds,
                 session.expectedPhysicsSettings,
                 session.expectedPhysicsSet,
-                session.behavior);
+                session.behavior,
+                session.hardeningValidation);
         if (!validation.valid()) {
             throw new SessionRejection(
                     VALIDATION_FAILED_KEY + ":" + validation.failureKey(), validation.failureDetail());
@@ -1607,6 +1764,13 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         volatile ProtectedExportPlan plan;
 
         volatile String sourceSha256;
+        volatile String modelGuid;
+        volatile ProtectedExportHardeningPolicy hardeningPolicy = ProtectedExportHardeningPolicy.BASELINE;
+        volatile boolean usesExtendedInterpolation;
+        volatile List<String> flattenedDeformerGuids = List.of();
+        volatile boolean allowSurvivingDeformers;
+        volatile ProtectedExportStaging.HardeningValidation hardeningValidation =
+                ProtectedExportStaging.HardeningValidation.NONE;
         volatile boolean originalModified;
         volatile String originalUndoSignature;
         volatile String originalSelectionSignature;

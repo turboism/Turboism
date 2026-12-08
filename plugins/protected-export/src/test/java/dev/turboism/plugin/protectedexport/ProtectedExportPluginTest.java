@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.config.ConfigSchema;
+import dev.turboism.sdk.config.ConfigSchemaEditor;
+import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
@@ -23,10 +27,13 @@ import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.Stubs;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -34,7 +41,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 class ProtectedExportPluginTest {
@@ -282,6 +291,128 @@ class ProtectedExportPluginTest {
         assertUnavailable(service.protectedContributions.get(0).callback().decide(true, DOCUMENT_ID, MODEL_ID));
         assertEquals(0, cubism.modelAccessReads);
         assertEquals(0, model.partsReads);
+    }
+
+    @Test
+    void enableRegistersHardeningSettingsSchemaAndInspectWatermarkAction() {
+        final RecordingService service = new RecordingService();
+        final List<ConfigSchema> registeredSchemas = new ArrayList<>();
+        final List<ConfigSchemaEditor> registeredEditors = new ArrayList<>();
+        final List<String> registeredActions = new ArrayList<>();
+        final AtomicInteger closedActions = new AtomicInteger();
+
+        final PluginConfigRegistry config = proxy(PluginConfigRegistry.class, (p, m, args) -> switch (m.getName()) {
+            case "isAvailable" -> true;
+            case "registerUserEditableSchema" -> {
+                registeredSchemas.add((ConfigSchema) args[0]);
+                registeredEditors.add((ConfigSchemaEditor) args[2]);
+                yield CompletableFuture.completedFuture(null);
+            }
+            default -> defaultValue(m.getReturnType());
+        });
+        final ActionRegistry actions = proxy(ActionRegistry.class, (p, m, args) -> switch (m.getName()) {
+            case "register" -> {
+                registeredActions.add((String) args[0]);
+                yield (Registration) closedActions::incrementAndGet;
+            }
+            default -> defaultValue(m.getReturnType());
+        });
+        final PluginLocalization i18n = proxy(PluginLocalization.class, (p, m, args) -> switch (m.getName()) {
+            case "text" -> String.valueOf(args[0]);
+            default -> defaultValue(m.getReturnType());
+        });
+        final RecordingCubism cubism =
+                RecordingCubism.withDocument(RecordingModel.empty(MODEL_ID), document(DOCUMENT_ID, MODEL_ID.value()));
+        final PluginContext base = pluginContext(service, cubism, new RecordingLogger());
+        final PluginContext fullContext = proxy(PluginContext.class, (p, m, args) -> switch (m.getName()) {
+            case "config" -> config;
+            case "actions" -> actions;
+            case "localization" -> i18n;
+            default -> m.invoke(base, args);
+        });
+
+        final ProtectedExportPlugin plugin = new ProtectedExportPlugin();
+        plugin.init(fullContext);
+        plugin.enable();
+
+        assertEquals(1, registeredSchemas.size());
+        assertEquals(ProtectedExportSettings.CONFIG_ID, registeredSchemas.get(0).configId());
+        assertEquals(14, registeredSchemas.get(0).keys().size());
+        assertEquals(14, registeredEditors.get(0).fields().size());
+        assertEquals(List.of(ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID), registeredActions);
+
+        plugin.disable();
+        assertEquals(1, closedActions.get());
+    }
+
+    @Test
+    void watermarkInspectorDetectsValidPngWatermarkAndRejectsCleanImage() throws Exception {
+        final int size = 64;
+        final BufferedImage clean = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                clean.setRGB(x, y, 0xFF204060);
+            }
+        }
+        final ByteArrayOutputStream cleanOut = new ByteArrayOutputStream();
+        ImageIO.write(clean, "png", cleanOut);
+        assertFalse(ProtectedExportWatermarkInspector.inspectBytes(cleanOut.toByteArray())
+                .detected());
+
+        // Embed the exact 96-bit frame (magic 0x5457 | FLAG_RECIPIENT | 48-bit tag | CRC-24) in tiled Blue LSB.
+        final String payload = "buyer:bob";
+        final String secret = "key-1";
+        final String expectedTag = ProtectedExportWatermarkInspector.computeTagHex(payload, secret);
+        assertEquals(12, expectedTag.length());
+        final byte[] frame = new byte[12];
+        frame[0] = 0x54;
+        frame[1] = 0x57;
+        frame[2] = (byte) ProtectedExportWatermarkInspector.FLAG_RECIPIENT;
+        for (int i = 0; i < 6; i++) {
+            frame[3 + i] = (byte) Integer.parseInt(expectedTag.substring(i * 2, i * 2 + 2), 16);
+        }
+        int crc = 0xB704CE;
+        for (int i = 0; i < 9; i++) {
+            crc ^= (frame[i] & 0xFF) << 16;
+            for (int b = 0; b < 8; b++) {
+                crc <<= 1;
+                if ((crc & 0x1000000) != 0) {
+                    crc ^= 0x1864CFB;
+                }
+            }
+        }
+        crc &= 0xFFFFFF;
+        frame[9] = (byte) ((crc >>> 16) & 0xFF);
+        frame[10] = (byte) ((crc >>> 8) & 0xFF);
+        frame[11] = (byte) (crc & 0xFF);
+
+        final BufferedImage marked = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                final int slot = (((y % 16) * 16 + (x % 16)) * 37 + 11) % 96;
+                final int bit = (frame[slot >>> 3] >>> (7 - (slot & 7))) & 1;
+                marked.setRGB(x, y, (0xFF204060 & ~1) | bit);
+            }
+        }
+        final ByteArrayOutputStream markedOut = new ByteArrayOutputStream();
+        ImageIO.write(marked, "png", markedOut);
+
+        final ProtectedExportWatermarkInspector.Inspection inspection =
+                ProtectedExportWatermarkInspector.inspectBytes(markedOut.toByteArray());
+        assertTrue(inspection.detected());
+        assertEquals("png", inspection.channel());
+        assertEquals(expectedTag, inspection.tagHex());
+        assertTrue(inspection.matches(payload, secret));
+        assertFalse(inspection.matches(payload, "wrong"));
+
+        final PluginLocalization i18n = proxy(PluginLocalization.class, (p, m, args) -> switch (m.getName()) {
+            case "text" -> String.valueOf(args[0]);
+            default -> defaultValue(m.getReturnType());
+        });
+        assertTrue(ProtectedExportPlugin.formatInspectionReport(i18n, inspection, payload, secret)
+                .contains("inspect.watermark.payload-match"));
+        assertTrue(ProtectedExportPlugin.formatInspectionReport(i18n, inspection, payload, "wrong")
+                .contains("inspect.watermark.payload-mismatch"));
     }
 
     @Test

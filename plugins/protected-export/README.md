@@ -16,7 +16,7 @@ interface: none
 
 > **Official Turboism plugin** · **Status: Preview**
 
-Runs a protected runtime-model export on a task-owned copy of the active model, flattening deformers and obfuscating ArtMesh identifiers.
+Runs a protected runtime-model export on a task-owned copy of the active model: flattens deformers, hardens runtime identifiers and geometry/atlas layout with zero SDK compatibility loss, embeds invisible dual-channel forensic watermarks, and verifies the staged output before atomic publication.
 
 | Detail | Value |
 |---|---|
@@ -31,9 +31,10 @@ Runs a protected runtime-model export on a task-owned copy of the active model, 
 ## What it does
 
 - Runs a protected runtime-model export on a task-owned copy of the active model: the authoring document is never written.
-- Flattens Warp and Rotation deformer state into the staged copy, then obfuscates ArtMesh identities so the published artifact does not leak authoring identifiers.
-- Captures the source model's behavior as deterministic parameter samples and verifies the complete staged output against that capture before anything is published.
-- Publishes the validated artifact atomically, reports veto and failure diagnostics with a stable reason, and restores the working state when any stage is cancelled or rejected.
+- Flattens Warp and Rotation deformer state into the staged copy (or selectively obfuscates over-budget deformers in Hybrid mode), then obfuscates ArtMesh, non-preserved Part, internal physics-only Parameter, and Glue identities while keeping external tracking parameters and Cubism Core compatibility intact.
+- Hardens the staged runtime artifacts by flattening pure-folder Part hierarchies, stripping or filtering `.cdi3.json`, conservatively merging contiguous draw-order-compatible ArtMeshes, and losslessly scrambling texture atlas islands with 90-degree rotations.
+- Embeds a blind-detectable 96-bit authenticated invisible forensic watermark across both `.moc3` geometry (spatial-cell QIM) and texture `.png` pixels (tiled Blue-channel LSB), paired with an offline **Inspect Protected Export Watermark** action.
+- Captures the source model's behavior as deterministic parameter samples, verifies `hasMocConsistency`, behavior equivalence (including merged ArtMesh provenance slices), physics/expression references, and watermark readback before publishing atomically.
 
 ## Requirements and compatibility
 
@@ -57,9 +58,10 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 ## How to use
 
 1. Enable the plugin on a reviewed exact Cubism host.
-2. Open a model, trigger the protected export action, and wait for the staged pipeline to finish: copy binding, source behavior capture, flatten, obfuscation, and validation.
-3. Confirm the published artifact, or read the reported blocker/veto reason when the pipeline fails closed.
-4. Inspect the plugin log for the session-phase trace when diagnosing a rejected export.
+2. Optionally configure hardening toggles (Part flattening/obfuscation, `.cdi3.json` policy, ArtMesh merging, texture atlas scrambling, strict vs. hybrid deformer mode, preserve allowlists) and forensic watermark payload/secret in **Plugin Settings -> Protected Export**.
+3. Open a model, check **Protected export** in the Export Settings dialog, and wait for the staged pipeline to finish: copy binding, source behavior capture, flatten, obfuscation, post-export hardening/watermarking, and validation.
+4. Confirm the published artifact, or read the reported blocker/veto reason when the pipeline fails closed.
+5. Run the **Inspect Protected Export Watermark** action to verify invisible watermarks inside any `.moc3` or texture `.png` file offline.
 
 ## Capabilities
 
@@ -72,6 +74,13 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 | Permission | Scope | Why it is requested |
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | Reads the active Cubism model for protected-export preflight and the runtime orchestration's model census; the authoring document is never written. |
+| `turboism.config.plugin.read` | `application` | Reads saved protected-export hardening and forensic watermark settings. |
+| `turboism.config.plugin.write` | `application` | Persists user-configured protected-export hardening and forensic watermark settings. |
+| `turboism.ui.settings.contribute` | `application` | Exposes hardening toggles, deformer mode, allowlists, and watermark controls in Plugin Settings. |
+| `turboism.action.register` | `application` | Registers the read-only forensic watermark inspection action. |
+| `turboism.ui.file-chooser.request` | `application` | Prompts the user to select an exported `.moc3` or `.png` file for read-only watermark inspection. |
+| `turboism.file.read` | `application` | Reads the user-selected `.moc3` or `.png` file to inspect embedded forensic watermarks. |
+| `turboism.ui.dialog.contribute` | `application` | Displays the forensic watermark inspection result dialog. |
 
 ## Privacy and data
 
@@ -94,6 +103,8 @@ The plugin reads the active model in memory and writes export artifacts only to 
 ### 0.68.3
 
 - Update the Cubism 5.3.05 compatibility declaration.
+- Add zero-compatibility-loss runtime hardening (Part hierarchy flattening and ID obfuscation, `.cdi3.json` stripping/filtering, internal physics Parameter and Glue ID obfuscation, draw-order-safe ArtMesh merging, lossless 90-degree texture atlas scrambling, and optional hybrid deformer fallback).
+- Add dual-channel invisible forensic watermarking (`.moc3` spatial-cell QIM + texture `.png` tiled LSB), typed Plugin Settings controls, and the offline watermark inspection action.
 
 ### 0.68.0
 

@@ -449,6 +449,18 @@ final class ProtectedExportModelCensus {
      * flatten legitimately consumes, so a flag may legitimately disappear here.
      */
     void verifyPostMutationCensus(final ModelCensus before, final ModelCensus after, final ProtectedExportPlan plan) {
+        verifyPostMutationCensus(before, after, plan, plan.deformerOrderLeafToRoot());
+    }
+
+    /**
+     * Post-mutation census enforcement allowing hybrid deformer mode to specify the exact
+     * subset of deformer GUIDs actually flattened during this session.
+     */
+    void verifyPostMutationCensus(
+            final ModelCensus before,
+            final ModelCensus after,
+            final ProtectedExportPlan plan,
+            final List<String> flattenedDeformerGuids) {
         if (before == null) {
             throw new SessionRejection(OBFUSCATE_FAILED_KEY);
         }
@@ -474,7 +486,7 @@ final class ProtectedExportModelCensus {
         if (!before.parts().keySet().equals(after.parts().keySet())) {
             throw new SessionRejection(OBFUSCATE_FAILED_KEY, "part-identity-drift");
         }
-        final Set<String> flattened = new LinkedHashSet<>(plan.deformerOrderLeafToRoot());
+        final Set<String> flattened = new LinkedHashSet<>(flattenedDeformerGuids);
         for (Map.Entry<String, PartIdentity> entry : before.parts().entrySet()) {
             final PartIdentity prior = entry.getValue();
             final PartIdentity current = after.parts().get(entry.getKey());

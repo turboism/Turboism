@@ -72,6 +72,13 @@ interface: none
 | 権限 | スコープ | 理由 |
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | 保護付きエクスポートのプリフライトとランタイムオーケストレーションのモデル検査のため、アクティブな Cubism モデルを読み取ります。作成中のドキュメントは書き換えません。 |
+| `turboism.config.plugin.read` | `application` | 保存された保護付きエクスポート強化およびフォレンジック透かし設定を読み取ります。 |
+| `turboism.config.plugin.write` | `application` | ユーザーが構成した保護付きエクスポート強化およびフォレンジック透かし設定を保存します。 |
+| `turboism.ui.settings.contribute` | `application` | プラグイン設定に強化トグル、デフォーマモード、許可リスト、透かし設定を表示します。 |
+| `turboism.action.register` | `application` | 読み取り専用のオフライン透かし検査アクションを登録します。 |
+| `turboism.ui.file-chooser.request` | `application` | 透かし検査対象の `.moc3` または `.png` ファイル選択を促します。 |
+| `turboism.file.read` | `application` | 埋め込みフォレンジック透かしを検査するため、選択された `.moc3` または `.png` ファイルを読み取ります。 |
+| `turboism.ui.dialog.contribute` | `application` | フォレンジック透かし検査結果ダイアログを表示します。 |
 
 ## プライバシーとデータ
 

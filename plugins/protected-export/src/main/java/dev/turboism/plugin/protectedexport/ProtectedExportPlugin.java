@@ -1,5 +1,7 @@
 package dev.turboism.plugin.protectedexport;
 
+import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
@@ -7,33 +9,49 @@ import dev.turboism.sdk.cubism.export.ExportSettingsDecision;
 import dev.turboism.sdk.cubism.export.ProtectedExportContribution;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.sdk.ui.DialogRequest;
+import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.UserFileLifetime;
+import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.sdk.ui.UserFileRequest;
+import dev.turboism.sdk.ui.UserFileRequestStatus;
+import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Registers the default-off protected-export option and the planner that rewrites the
- * staged copy.
+ * Registers the default-off protected-export option, the deterministic planner, the hardening
+ * settings schema, and the read-only forensic watermark inspector action.
  *
- * <p>The option is deliberately a narrow SDK-only seam. An unchecked export is a native
- * passthrough. A checked export vetoes the plain native flow; when the runtime authority
- * has armed the protected orchestrator for this plugin's option, that veto is what hands
- * control to the orchestrated copy/flatten/obfuscate/validate/publish pipeline. The
- * {@link ProtectedExportPlanner} contributed here is the single planner of the slice: the
- * runtime censuses the staging copy, calls it, and verifies the returned plan before it
- * rewrites anything. This class never names a path, mutates a model, or performs an
- * export.</p>
+ * <p>The export option stays a narrow SDK-only seam: an unchecked export is a native passthrough,
+ * while a checked export hands control to the runtime orchestrator. Hardening toggles and
+ * forensic watermark configuration are persisted through typed plugin config and read live by
+ * the runtime orchestrator on each export session.</p>
  */
 public final class ProtectedExportPlugin implements TurboismPlugin {
 
     static final String OPTION_ID = "protected-export";
     static final String OPTION_LABEL_KEY = "protected-export.option";
     static final String UNAVAILABLE_KEY = "protected-export.unavailable";
+    static final String INSPECT_WATERMARK_ACTION_ID = "protected-export.inspect-watermark";
+
+    private static final int MAX_INSPECT_BYTES = 128 * 1024 * 1024;
+    private static final double PERCENT_SCALE = 100.0;
+    private static final String INSPECT_REQUEST_ID = "protected-export.inspect-watermark.file";
+    private static final String INSPECT_DIALOG_ID = "protected-export.inspect-watermark.result";
+    private static final List<String> INSPECT_EXTENSIONS = List.of("moc3", "png");
 
     private volatile PluginContext context;
     private volatile Registration registration;
+    private volatile Registration inspectActionRegistration;
+    private volatile ProtectedExportSettings settings;
     private volatile boolean enabled;
     private volatile Object registrationToken;
 
@@ -45,6 +63,7 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
         }
         this.context = context;
         this.registrationToken = null;
+        this.settings = null;
         this.enabled = false;
     }
 
@@ -70,6 +89,8 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             registrationToken = callbackToken;
             registration = candidate;
             enabled = true;
+            registerHardeningSettings(activeContext);
+            registerInspectAction(activeContext);
         } catch (RuntimeException unavailable) {
             registrationToken = null;
             registration = null;
@@ -83,16 +104,14 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
     @Override
     public synchronized void disable() {
         final Registration activeRegistration = registration;
+        final Registration activeInspect = inspectActionRegistration;
         registrationToken = null;
         registration = null;
+        inspectActionRegistration = null;
+        settings = null;
         enabled = false;
-        if (activeRegistration != null) {
-            try {
-                activeRegistration.close();
-            } catch (RuntimeException failure) {
-                warnSafely(context, "Protected export option registration teardown failed safely.");
-            }
-        }
+        closeSafely(activeInspect, "Protected export watermark-inspector action teardown failed safely.");
+        closeSafely(activeRegistration, "Protected export option registration teardown failed safely.");
     }
 
     @Override
@@ -102,6 +121,8 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
         } finally {
             registrationToken = null;
             registration = null;
+            inspectActionRegistration = null;
+            settings = null;
             enabled = false;
             context = null;
         }
@@ -109,6 +130,128 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
 
     boolean enabled() {
         return enabled;
+    }
+
+    private void registerHardeningSettings(final PluginContext activeContext) {
+        try {
+            final PluginConfigRegistry config = activeContext.config();
+            final PluginLocalization localization = activeContext.localization();
+            if (config == null || !config.isAvailable() || localization == null) {
+                return;
+            }
+            final ProtectedExportSettings binding = new ProtectedExportSettings(config);
+            binding.register(localization);
+            this.settings = binding;
+        } catch (RuntimeException unavailable) {
+            warnSafely(activeContext, "Protected export hardening settings UI is unavailable; defaults will apply.");
+        }
+    }
+
+    private void registerInspectAction(final PluginContext activeContext) {
+        try {
+            final ActionRegistry actions = activeContext.actions();
+            final PluginLocalization localization = activeContext.localization();
+            if (actions == null || localization == null) {
+                return;
+            }
+            final String label = localization.text("action.inspect-watermark");
+            inspectActionRegistration = actions.register(
+                    INSPECT_WATERMARK_ACTION_ID,
+                    ActionRegistry.Action.of(
+                            INSPECT_WATERMARK_ACTION_ID, label, ignored -> launchWatermarkInspection(activeContext)));
+        } catch (RuntimeException unavailable) {
+            warnSafely(activeContext, "Protected export watermark-inspector action registration is unavailable.");
+        }
+    }
+
+    private void launchWatermarkInspection(final PluginContext activeContext) {
+        final PluginLocalization localization = activeContext.localization();
+        final UserFileAccessService userFiles = activeContext.userFiles();
+        final UiHostCapabilityService ui =
+                activeContext.services().find(UiHostCapabilityService.class).orElse(null);
+        if (localization == null || userFiles == null || !userFiles.isAvailable() || ui == null) {
+            return;
+        }
+        final String title = localization.text("action.inspect-watermark.title");
+        final UserFileRequest request = new UserFileRequest(
+                INSPECT_REQUEST_ID, title, INSPECT_EXTENSIONS, UserFileMode.READ, UserFileLifetime.ONE_OPERATION);
+        userFiles.request(request).whenComplete((grant, requestFailure) -> {
+            if (requestFailure != null
+                    || grant == null
+                    || grant.status() != UserFileRequestStatus.GRANTED
+                    || grant.handle().isEmpty()) {
+                return;
+            }
+            final UserFileHandle handle = grant.handle().orElseThrow();
+            userFiles.readBytesBounded(handle, MAX_INSPECT_BYTES).whenComplete((readResult, readFailure) -> {
+                if (readFailure != null
+                        || readResult == null
+                        || readResult.value().isEmpty()) {
+                    openResultDialog(ui, title, localization.text("inspect.watermark.read-failed"));
+                    return;
+                }
+                final byte[] data = readResult.value().orElseThrow();
+                final ProtectedExportWatermarkInspector.Inspection inspection =
+                        ProtectedExportWatermarkInspector.inspectBytes(data);
+                final ProtectedExportSettings currentSettings = settings;
+                final String configuredPayload = currentSettings == null ? "" : currentSettings.readWatermarkPayload();
+                final String configuredSecret = currentSettings == null ? "" : currentSettings.readWatermarkSecret();
+                final String body =
+                        formatInspectionReport(localization, inspection, configuredPayload, configuredSecret);
+                openResultDialog(ui, title, body);
+            });
+        });
+    }
+
+    static String formatInspectionReport(
+            final PluginLocalization localization,
+            final ProtectedExportWatermarkInspector.Inspection inspection,
+            final String configuredPayload,
+            final String configuredSecret) {
+        if (!inspection.detected()) {
+            return localization.text("inspect.watermark.not-found")
+                    + "\n"
+                    + "channel=" + inspection.channel()
+                    + " reason=" + inspection.reason()
+                    + " bits=" + inspection.coveredBits() + "/" + ProtectedExportWatermarkInspector.FRAME_BITS;
+        }
+        final String kind = inspection.flags() == ProtectedExportWatermarkInspector.FLAG_RECIPIENT
+                ? localization.text("inspect.watermark.kind.recipient")
+                : localization.text("inspect.watermark.kind.authorship");
+        final StringBuilder report = new StringBuilder();
+        report.append(localization.text("inspect.watermark.detected"))
+                .append('\n')
+                .append("channel=")
+                .append(inspection.channel())
+                .append('\n')
+                .append("kind=")
+                .append(kind)
+                .append('\n')
+                .append("tag=")
+                .append(inspection.tagHex())
+                .append('\n')
+                .append("confidence=")
+                .append(String.format(Locale.ROOT, "%.1f%%", inspection.confidence() * PERCENT_SCALE))
+                .append(" (votes=")
+                .append(inspection.totalVotes())
+                .append(')');
+        if (configuredPayload != null && !configuredPayload.isBlank()) {
+            final boolean matched = inspection.matches(configuredPayload, configuredSecret);
+            report.append('\n')
+                    .append(
+                            matched
+                                    ? localization.text("inspect.watermark.payload-match")
+                                    : localization.text("inspect.watermark.payload-mismatch"));
+        }
+        return report.toString();
+    }
+
+    private static void openResultDialog(final UiHostCapabilityService ui, final String title, final String body) {
+        try {
+            ui.openDialog(new DialogRequest(INSPECT_DIALOG_ID, title, body));
+        } catch (RuntimeException ignored) {
+            // Host dialog unavailability must not surface an unhandled async failure.
+        }
     }
 
     private ExportSettingsDecision decide(
@@ -179,6 +322,17 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
 
     private static ExportSettingsDecision unavailable() {
         return ExportSettingsDecision.reject(UNAVAILABLE_KEY);
+    }
+
+    private void closeSafely(final Registration handle, final String warning) {
+        if (handle == null) {
+            return;
+        }
+        try {
+            handle.close();
+        } catch (RuntimeException failure) {
+            warnSafely(context, warning);
+        }
     }
 
     private static void warnSafely(final PluginContext context, final String message) {
