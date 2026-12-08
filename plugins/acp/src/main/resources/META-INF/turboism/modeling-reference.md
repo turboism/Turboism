@@ -32,6 +32,21 @@ Cubism native canvas coordinates are **Y-down** (`+X` right, `+Y` down; head nea
 - `ParamMouthOpenY` (0..1, default 0) and `ParamMouthForm` (-1..1, default 0 or 1): mouth opening and smile/frown width.
 - `ParamBreath` (0..1, default 0): subtle chest/shoulder rise and breathing expansion.
 
+## Mandatory Display Naming Standard (Parameters, Parameter Groups, Deformers)
+Use one hyphen-delimited naming pattern for all created or renamed display `name` fields:
+- **Parameter display name**: `<Object>[-Physics]-<Action>[-<Index>]`
+  - Include `-Physics` only when physics simulation drives the parameter; omit it for non-physics parameters.
+  - Append a 1-based index (`-1`, `-2`, `-3`) only when the parameter belongs to a multi-stage or multi-channel group; omit it for standalone parameters.
+  - Examples: `Skirt-Physics-HorizontalSway-1`, `FrontHair-Physics-HorizontalSway-2`, `Chest-Physics-HorizontalSway`, `Head-Yaw`, `LeftEye-Open`.
+  - Keep canonical Live2D SDK ASCII parameter IDs (`ParamAngleX`, `ParamEyeLOpen`, `ParamMouthOpenY`, `ParamBodyAngleX`, `ParamBreath`) intact; apply this standard to display `name` fields and use clean ASCII IDs for custom parameters.
+- **Parameter group (folder) display name**: `<Object>[-Physics]-<Action>`
+  - Treat each parameter group as the folder that stores related parameters under their shared prefix without the trailing index.
+  - Examples: `Skirt-Physics-HorizontalSway` (holds `-1`, `-2`, `-3`), `FrontHair-Physics-HorizontalSway`, `Head-Rotation`, `Eyes-Expression`.
+- **Deformer display name (WarpDeformer and RotationDeformer)**: `<Object>[-Physics]-<Action>[-<Index>]`
+  - Follow the same pattern as parameters: omit `-Physics` on structural deformers and omit `-<Index>` on single deformers.
+  - Examples: `Skirt-HorizontalSway`, `Face-TurnXY`, `Head-RollZ`, `Body-TurnXY`, `BackHair-Physics-HorizontalSway-1`.
+- **Language & consistency**: Match `<Object>`, the physics tag, and `<Action>` to the user's language and the active Cubism Editor UI locale (check built-in parameter display names in `turboism.parameters.structure.read` or built-in presets in `turboism.physics.presets`). Use English display names when Cubism Editor runs in English (`Skirt-Physics-HorizontalSway-1`, `Skirt-Physics-HorizontalSway`, `Skirt-HorizontalSway`), and use the matching localized terms for other Editor locales while keeping the single hyphen (`-`) separator. Never leave default names such as `Param1` or `WarpDeformer1`.
+
 ## High-Velocity Turboism MCP Workflow
 1. **Import PSD, Clipping Masks, and Auto-Mesh**:
    - Call `turboism.documents.read` to inspect open documents.
@@ -41,6 +56,7 @@ Cubism native canvas coordinates are **Y-down** (`+X` right, `+Y` down; head nea
 2. **Spatial Discovery (1 Call)**:
    - Call `turboism.authoring.spatial_summary.read({})` (or pass `partIds` / `nameContains` / `includeArtMeshes: true` / `includeBindings: true`) to get canvas dimensions, exact canvas-space bounding boxes for every Part and Deformer, and active state in one call.
 3. **Create Deformer Tree & Reparent in One Batch**:
+   - Name every created WarpDeformer and RotationDeformer with the `<Object>[-Physics]-<Action>[-<Index>]` display naming standard (for example `Face-TurnXY`, `Head-RollZ`, `Skirt-HorizontalSway`).
    - Use `turboism.model_objects.apply` with `tempId` aliases and `fitPartIds` so an entire deformer hierarchy and `reparent_part_meshes` execute in a single tool call:
      - `warp_deformer` with `fitPartIds: [...]`, `paddingRatio: 0.15`, `quadTransform: true`, `tempId: "$head"`. Use **high-density conversion grids (`16×16`–`24×24`)** on head, face, features, front/side hair dome, back hair, and neck warps (coarse `3×3`/`4×4` `quadTransform` grids create flat polygonal jaw ledges and mid-hair shelf kinks). Use `4×4`–`8×8` for small rigid accessories/eyes.
      - `rotation_deformer` with `fitPartIds: [...]`, `pivotAnchorX: 0.5`, `pivotAnchorY: 0.1`, `tempId: "$neckRot"`.
@@ -48,6 +64,7 @@ Cubism native canvas coordinates are **Y-down** (`+X` right, `+Y` down; head nea
 4. **Create Parameters & Parameter Groups**:
    - Inspect existing groups/parameters with `turboism.parameters.structure.read({})` or resource `turboism://active/model/parameters`.
    - Use `turboism.parameters.apply` for `create_group`, `rename_group`, `delete_group`, `move_to_group`, `combine`, `uncombine`, and `create` / `create_many` (with optional `groupId`, `type: "normal" | "blend_shape"`, `repeat: true|false`).
+   - Enforce the display naming standard on every parameter (`<Object>[-Physics]-<Action>[-<Index>]`) and enclosing parameter group folder (`<Object>[-Physics]-<Action>`), placing multi-stage parameters inside their matching group folder.
 5. **Bind & Author Ordinary Keyforms in Batches (`keyforms.manage`)**:
    - Use `turboism.authoring.keyforms.manage` (up to 256 operations in one Undo transaction; consecutive edits on the same object are auto-batched into one native write):
      - `create_points`: binds parameter keys (e.g. `[-30, 0, 30]`).
