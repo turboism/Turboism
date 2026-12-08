@@ -154,6 +154,61 @@ release-derived fixtures with provenance, the legacy global `config.json` path
 (it has no read-time migration yet), plugin install/enable journals, launcher
 state and signed update receipts.
 
+## Self-update maintenance red line
+
+Self-update is the recovery channel for every shipped build. A defect in this
+surface strands installed users on an old version and forces manual reinstalls.
+Concrete incidents that justify this red line:
+
+- `2026-12-07` (`#442`) and `2026-12-08` (`#462`): Windows UAC split-token ACL
+  and owner-equality checks blocked non-elevated installs and receipt loads
+  under `BUILTIN\Administrators`-owned roots (such as `G:\Turboism`).
+- `2026-12-07` (`#451`): Expired dead `LAUNCHING` leases were not reaped,
+  stalling subsequent self-update launches.
+- `2026-12-08` (`#461`): Passing bundled plugin IDs through NSIS string
+  variables exceeded `NSIS_MAX_STRLEN=1024`, aborting full-installer recovery
+  before payload writes.
+
+### Protected self-update surface
+
+Treat the following paths as a frozen core:
+
+- `runtime/src/main/java/dev/turboism/update/**`
+- `runtime/src/main/java/dev/turboism/core/io/PrivateAclSupport.java`
+- `packaging/windows-installer/bootstrap-receipt.ps1`
+- `packaging/windows-installer/launch-cubism-turboism.ps1`
+- `packaging/windows-installer/cubism-launch-common.ps1`
+- `packaging/windows-installer/configure_turboism.ps1`
+- `packaging/windows-installer/installer.nsi`
+- `packaging/windows-installer/assemble-release.sh`
+- `packaging/framework-update-layout.json`
+- `scripts/release/**`
+
+### Mandatory rules
+
+1. **No drive-by refactors.** Do not edit protected self-update files inside
+   unrelated feature, style, or cleanup pull requests. Isolate every
+   self-update change in its own focused pull request.
+2. **Preserve backward compatibility on all persisted contracts.** Never
+   rename, remove, or narrow schema versions, fields, enum values, or file
+   layouts for `update-state.json`, `update-preferences.json`,
+   `installed-receipt.json`, `installed-build.json`, or `LAUNCHING` leases
+   without keeping read and recovery compatibility for previously shipped
+   releases.
+3. **Preserve Windows UAC and NSIS boundaries.** Never tighten Windows ACL or
+   owner checks to reject UAC split-token pairs (`BUILTIN\Administrators` root
+   with active interactive user child, or vice versa). Never pass unbounded
+   lists through NSIS string variables or `nsExec` command lines.
+4. **Declare compatibility, rollback, and verification in every PR.** Any pull
+   request that modifies the protected surface must state:
+   - backward-compatibility impact on older installed builds;
+   - rollback or recovery behavior when apply or startup fails;
+   - verification evidence covering `GoldenUpdateStateSnapshotsTest`,
+     `SignedReceiptAndUpdateJournalCompatibilityTest`,
+     `FrameworkInstallationReceiptLoaderTest`, `FrameworkUpdateApplierTest`,
+     `FrameworkUpdateNextLaunchTest`, `PrivateAclSupportTest`, and affected
+     Windows installer or receipt checks.
+
 ## Delivery and merge policy
 
 `devCheck` runs `checkArchitectureRules`, `checkGoldenSnapshotManifest` and the
