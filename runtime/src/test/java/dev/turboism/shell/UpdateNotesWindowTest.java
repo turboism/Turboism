@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.internal.core.UpdateNotesService.ReleaseNotes;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.awt.GraphicsEnvironment;
 import java.util.ArrayList;
@@ -47,7 +48,7 @@ class UpdateNotesWindowTest {
         final ReleaseNotes notes = new ReleaseNotes("0.70.3", Optional.of("0.70.2"), Map.of("en", markdown));
         final List<String> opened = new ArrayList<>();
 
-        final List<CardPageView> pages = UpdateNotesWindow.buildPages(I18N, notes, opened::add);
+        final List<TurboismCardPageView> pages = UpdateNotesWindow.buildPages(I18N, notes, opened::add);
 
         assertEquals(3, pages.size());
         assertEquals("Added", pages.get(0).title());
@@ -67,7 +68,7 @@ class UpdateNotesWindowTest {
     void emptyNotesProduceSingleFallbackPageWithReleasesLink() {
         final ReleaseNotes notes = new ReleaseNotes("0.70.3", Optional.empty(), Map.of());
 
-        final List<CardPageView> pages = UpdateNotesWindow.buildPages(I18N, notes, ignored -> {});
+        final List<TurboismCardPageView> pages = UpdateNotesWindow.buildPages(I18N, notes, ignored -> {});
 
         assertEquals(1, pages.size());
         assertTrue(pages.get(0).bullets().isEmpty());

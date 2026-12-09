@@ -14,6 +14,7 @@ import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.InputMethodEvent;
@@ -114,12 +115,18 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final float TIMESTAMP_MIN_FONT_SIZE = 11.0F;
     private static final float TIMESTAMP_FONT_DELTA = 1.5F;
     private static final String MESSAGE_TIMESTAMP_PATTERN = "yyyy/M/d HH:mm";
+    private static final String NAME_OPEN_GUIDE = "turboism-acp.open-guide";
+    private static final String NAME_SETTINGS_GUIDE = "turboism-acp.settings-guide";
+    private static final String BUTTON_GUIDE_KEY = "button.guide";
+    private static final String GUIDE_WINDOW_TITLE_KEY = "guide.window.title";
     private static final AgentItem CUSTOM_ITEM = new AgentItem(AgentCatalog.CUSTOM_AGENT_ID, null);
 
     private final PluginLocalization localization;
     private final JFrame agentFrame;
     private final JFrame settingsFrame;
     private JDialog activePermissionDialog;
+    private AcpGuideWindow guideWindow;
+    private Window guideOwner;
     private final JComboBox<AgentItem> agentSelector = new JComboBox<>();
     private final JTextField customCommand = new JTextField(30);
     private final JButton connect = new JButton();
@@ -132,12 +139,14 @@ final class AcpChatWindow implements AcpChatController.View {
     private final StatusDotLabel settingsConnectionDot = new StatusDotLabel();
     private final JLabel settingsStatus = new JLabel();
     private final JTextArea initialPrompt = new AcpComposerPanel.PromptArea();
+    private final JButton settingsGuide = new JButton();
     private final JButton saveSettings = new JButton();
     private final JButton authenticate = new JButton();
     private final DefaultListModel<SessionItem> sessions = new DefaultListModel<>();
     private final AnimatedSessionList sessionList = new AnimatedSessionList(sessions);
     private final JButton newSession = new JButton();
     private final JButton refreshSessions = new JButton();
+    private final JButton openGuide = new JButton();
     private final JButton openSettings = new JButton();
     private final Map<String, SessionItem> sessionDisplay = new LinkedHashMap<>();
     private final AnimatedTranscriptPane transcript = new AnimatedTranscriptPane();
@@ -215,6 +224,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private Runnable onSaveSettings = () -> {};
     private Consumer<AcpChatController.PermissionMode> onSelectPermissionMode = ignored -> {};
     private Consumer<AcpTargetSdk> onSelectTargetSdk = ignored -> {};
+    private Runnable onGuideDismissed = () -> {};
     private AcpTargetSdk targetSdk = AcpTargetSdk.AUTO;
     private boolean targetSdkControlBound;
 
@@ -312,6 +322,39 @@ final class AcpChatWindow implements AcpChatController.View {
         rebuildComposerOptions(currentConfigOptions);
     }
 
+    void bindGuideDismissed(final Runnable dismissedAction) {
+        onGuideDismissed = Objects.requireNonNull(dismissedAction, "dismissedAction");
+    }
+
+    /** Opens or focuses the ACP onboarding guide relative to the visible ACP frame. */
+    void showGuide() {
+        final Window anchor =
+                agentFrame.isVisible() ? agentFrame : (settingsFrame.isVisible() ? settingsFrame : agentFrame);
+        showGuide(anchor);
+    }
+
+    void showGuide(final Window anchor) {
+        if (!acceptingEvents.get()) return;
+        if (guideWindow != null && guideWindow.isShowing()) {
+            guideWindow.focus();
+            return;
+        }
+        if (guideWindow != null && guideOwner != anchor) {
+            guideWindow.dispose();
+            guideWindow = null;
+        }
+        if (guideWindow == null) {
+            guideOwner = anchor;
+            guideWindow = new AcpGuideWindow(anchor, localization, onGuideDismissed);
+        }
+        guideWindow.show();
+    }
+
+    /** Test seam: exposes the lazily created onboarding guide window. */
+    AcpGuideWindow guideWindowForTesting() {
+        return guideWindow;
+    }
+
     JComboBox<AgentItem> agentSelector() {
         return agentSelector;
     }
@@ -358,6 +401,11 @@ final class AcpChatWindow implements AcpChatController.View {
         composerTrack.stopAnimations();
         scrollTrack.stop();
         if (composerCard != null) composerCard.stopAnimations();
+        if (guideWindow != null) {
+            guideWindow.dispose();
+            guideWindow = null;
+            guideOwner = null;
+        }
         agentFrame.dispose();
         settingsFrame.dispose();
         if (activePermissionDialog != null) activePermissionDialog.dispose();
@@ -889,11 +937,13 @@ final class AcpChatWindow implements AcpChatController.View {
         agentHint.setName("turboism-acp.agent-hint");
         authenticate.setName("turboism-acp.authenticate");
         initialPrompt.setName("turboism-acp.initial-prompt");
+        settingsGuide.setName(NAME_SETTINGS_GUIDE);
         saveSettings.setName("turboism-acp.save-settings");
         settingsStatus.setName("turboism-acp.settings-status");
         sessionList.setName("turboism-acp.sessions");
         newSession.setName("turboism-acp.new-session");
         refreshSessions.setName("turboism-acp.refresh-sessions");
+        openGuide.setName(NAME_OPEN_GUIDE);
         openSettings.setName("turboism-acp.open-settings");
         transcript.setName("turboism-acp.transcript");
         prompt.setName("turboism-acp.prompt");
@@ -1014,18 +1064,25 @@ final class AcpChatWindow implements AcpChatController.View {
         newSession.setToolTipText(localization.text("button.new-session"));
         refreshSessions.setText(localization.text("button.refresh-short"));
         refreshSessions.setToolTipText(localization.text("button.refresh-sessions"));
+        openGuide.setText(localization.text(BUTTON_GUIDE_KEY));
+        openGuide.setForeground(AcpChatTheme.muted());
+        openGuide.setToolTipText(localization.text(GUIDE_WINDOW_TITLE_KEY));
+        openGuide.getAccessibleContext().setAccessibleName(localization.text(GUIDE_WINDOW_TITLE_KEY));
         openSettings.setText("");
         openSettings.setIcon(AcpIcons.icon(AcpIcons.Kind.SETTINGS));
         openSettings.setForeground(AcpChatTheme.muted());
         openSettings.setToolTipText(localization.text("button.settings"));
         openSettings.getAccessibleContext().setAccessibleName(localization.text("button.settings"));
+        settingsGuide.setText(localization.text(BUTTON_GUIDE_KEY));
+        settingsGuide.setToolTipText(localization.text(GUIDE_WINDOW_TITLE_KEY));
+        settingsGuide.getAccessibleContext().setAccessibleName(localization.text(GUIDE_WINDOW_TITLE_KEY));
         saveSettings.setText(localization.text("button.save-settings"));
         AcpThemeControls.styleButton(connect, AcpThemeControls.ButtonVariant.PRIMARY);
-        for (JButton secondary :
-                List.of(saveSettings, quickConnect, detectAgents, agentLogin, agentLogout, authenticate)) {
+        for (JButton secondary : List.of(
+                settingsGuide, saveSettings, quickConnect, detectAgents, agentLogin, agentLogout, authenticate)) {
             AcpThemeControls.styleButton(secondary, AcpThemeControls.ButtonVariant.SECONDARY);
         }
-        for (JButton ghost : List.of(newSession, refreshSessions, openSettings)) {
+        for (JButton ghost : List.of(newSession, refreshSessions, openGuide, openSettings)) {
             AcpThemeControls.styleButton(ghost, AcpThemeControls.ButtonVariant.GHOST);
         }
         AcpThemeControls.styleMutedLabel(agentDetection);
@@ -1091,6 +1148,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private void bindComponentEvents() {
         connect.addActionListener(ignored -> onConnect.run());
         quickConnect.addActionListener(ignored -> triggerConnect());
+        settingsGuide.addActionListener(ignored -> showGuide(settingsFrame));
         saveSettings.addActionListener(ignored -> onSaveSettings.run());
         detectAgents.addActionListener(ignored -> {
             detectAgents.setEnabled(false);
@@ -1155,6 +1213,7 @@ final class AcpChatWindow implements AcpChatController.View {
         cancel.addActionListener(ignored -> onCancel.run());
         newSession.addActionListener(ignored -> onNewSession.run());
         refreshSessions.addActionListener(ignored -> onRefreshSessions.run());
+        openGuide.addActionListener(ignored -> showGuide(agentFrame));
         openSettings.addActionListener(ignored -> showSettingsAndFront());
         sessionList.addListSelectionListener(ignored -> {
             if (ignored.getValueIsAdjusting() || applyingSessions) return;
@@ -1360,6 +1419,7 @@ final class AcpChatWindow implements AcpChatController.View {
         final JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         actions.add(authenticate);
         actions.add(quickConnect);
+        actions.add(openGuide);
         actions.add(openSettings);
         strip.add(state, BorderLayout.CENTER);
         strip.add(actions, BorderLayout.EAST);
@@ -1424,6 +1484,7 @@ final class AcpChatWindow implements AcpChatController.View {
         statusPanel.add(settingsConnectionDot, BorderLayout.WEST);
         statusPanel.add(settingsStatus, BorderLayout.CENTER);
         final JPanel footerActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        footerActions.add(settingsGuide);
         footerActions.add(saveSettings);
         footerActions.add(connect);
         footer.add(statusPanel, BorderLayout.CENTER);
@@ -3799,6 +3860,7 @@ final class AcpChatWindow implements AcpChatController.View {
         transcriptScroll.setBackground(AcpChatTheme.background());
         transcriptScroll.getViewport().setBackground(AcpChatTheme.background());
         prompt.setOpaque(false);
+        openGuide.setForeground(AcpChatTheme.muted());
         openSettings.setForeground(AcpChatTheme.muted());
         agentStatus.setForeground(AcpChatTheme.muted());
         composerAgent.setForeground(AcpChatTheme.foreground());

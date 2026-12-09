@@ -4,6 +4,7 @@ import dev.turboism.core.net.HttpLinks;
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.internal.core.UpdateNotesService.ReleaseNotes;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,7 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Post-update release-notes dialog built on {@link FramelessCardWindow} and {@link CardPageView}.
+ * Post-update release-notes dialog built on {@link FramelessCardWindow} and {@link TurboismCardPageView}.
  *
  * <p>Splits localized Markdown release notes by {@code ###} section headings into pages so users
  * browse changes using the same controls and appearance as the startup product guide.</p>
@@ -76,7 +77,7 @@ final class UpdateNotesWindow {
     }
 
     /** Test seam: rendered card views exposed for verification without requiring a live frame. */
-    List<CardPageView> pages() {
+    List<TurboismCardPageView> pages() {
         return window.pages();
     }
 
@@ -86,7 +87,7 @@ final class UpdateNotesWindow {
     }
 
     /** Builds page views from the localized release notes, falling back cleanly when notes are empty. */
-    static List<CardPageView> buildPages(
+    static List<TurboismCardPageView> buildPages(
             final PluginLocalization i18n, final ReleaseNotes releaseNotes, final Consumer<String> linkOpener) {
         final String markdown = releaseNotes.notesFor(i18n.locale());
         final String upgradeIntro = releaseNotes
@@ -95,12 +96,12 @@ final class UpdateNotesWindow {
                 .orElse("");
         final String defaultHeading = i18n.format("update-notes.page.title", releaseNotes.version());
         final ParsedNotes parsed = parseMarkdown(markdown, defaultHeading);
-        final List<CardPageView.Link> links = mergeLinks(i18n, parsed.links());
-        final CardPageView.ClosingSection authorSupport = FramelessCardWindow.authorSupport(i18n);
+        final List<TurboismCardPageView.Link> links = mergeLinks(i18n, parsed.links());
+        final TurboismCardPageView.ClosingSection authorSupport = FramelessCardWindow.authorSupport(i18n);
         if (parsed.sections().isEmpty()) {
             final String fallbackIntro =
                     upgradeIntro.isBlank() ? i18n.text("update-notes.fallback.intro") : upgradeIntro;
-            return List.of(CardPageView.markdown(
+            return List.of(TurboismCardPageView.markdown(
                     defaultHeading,
                     fallbackIntro,
                     List.of(i18n.text("update-notes.fallback.detail")),
@@ -109,12 +110,13 @@ final class UpdateNotesWindow {
                     linkOpener,
                     authorSupport));
         }
-        final List<CardPageView> views = new ArrayList<>(parsed.sections().size());
+        final List<TurboismCardPageView> views =
+                new ArrayList<>(parsed.sections().size());
         for (int index = 0; index < parsed.sections().size(); index++) {
             final Section section = parsed.sections().get(index);
             final String pageIntro = index == 0 ? upgradeIntro : "";
             final boolean lastPage = index == parsed.sections().size() - 1;
-            views.add(CardPageView.markdown(
+            views.add(TurboismCardPageView.markdown(
                     section.heading(),
                     pageIntro,
                     section.paragraphs(),
@@ -212,27 +214,28 @@ final class UpdateNotesWindow {
                             first.heading(), concatParagraphs(introParagraphs, first.paragraphs()), first.bullets()));
         }
 
-        final List<CardPageView.Link> links = new ArrayList<>();
+        final List<TurboismCardPageView.Link> links = new ArrayList<>();
         for (final String linkLine : standaloneLinks) {
             final Matcher matcher = STANDALONE_LINK.matcher(linkLine);
             if (matcher.matches() && HttpLinks.isAllowed(matcher.group(2))) {
-                links.add(new CardPageView.Link(matcher.group(1), matcher.group(2)));
+                links.add(new TurboismCardPageView.Link(matcher.group(1), matcher.group(2)));
             }
         }
         return new ParsedNotes(List.copyOf(sections), List.copyOf(links));
     }
 
-    private static List<CardPageView.Link> mergeLinks(
-            final PluginLocalization i18n, final List<CardPageView.Link> extractedLinks) {
-        final Map<String, CardPageView.Link> byUrl = new LinkedHashMap<>();
-        for (final CardPageView.Link link : extractedLinks) {
+    private static List<TurboismCardPageView.Link> mergeLinks(
+            final PluginLocalization i18n, final List<TurboismCardPageView.Link> extractedLinks) {
+        final Map<String, TurboismCardPageView.Link> byUrl = new LinkedHashMap<>();
+        for (final TurboismCardPageView.Link link : extractedLinks) {
             if (HttpLinks.isAllowed(link.url())) {
                 byUrl.putIfAbsent(link.url(), link);
             }
         }
         byUrl.putIfAbsent(
                 TurboismEndpoints.GITHUB_RELEASES_URL,
-                new CardPageView.Link(i18n.text("update-notes.link.releases"), TurboismEndpoints.GITHUB_RELEASES_URL));
+                new TurboismCardPageView.Link(
+                        i18n.text("update-notes.link.releases"), TurboismEndpoints.GITHUB_RELEASES_URL));
         return List.copyOf(byUrl.values());
     }
 
@@ -266,7 +269,7 @@ final class UpdateNotesWindow {
     }
 
     /** Parsed release-notes structure ready to render as one or more card pages. */
-    record ParsedNotes(List<Section> sections, List<CardPageView.Link> links) {
+    record ParsedNotes(List<Section> sections, List<TurboismCardPageView.Link> links) {
         ParsedNotes {
             sections = List.copyOf(sections);
             links = List.copyOf(links);

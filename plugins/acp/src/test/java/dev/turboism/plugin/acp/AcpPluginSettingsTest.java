@@ -58,6 +58,23 @@ final class AcpPluginSettingsTest {
     }
 
     @Test
+    void guideShownDefaultsToFalseAndPersistsAcrossReopen() {
+        final MemoryConfig config = new MemoryConfig();
+        try (AcpPluginSettings first = new AcpPluginSettings(config, logger())) {
+            assertFalse(first.guideShown());
+            config.failKey = "guideShown";
+            assertFalse(first.markGuideShown());
+            assertFalse(first.guideShown());
+            config.failKey = null;
+            assertTrue(first.markGuideShown());
+            assertTrue(first.guideShown());
+        }
+        try (AcpPluginSettings reopened = new AcpPluginSettings(config, logger())) {
+            assertTrue(reopened.guideShown());
+        }
+    }
+
+    @Test
     void changingAgentsDropsTheDurableSession() {
         final MemoryConfig config = new MemoryConfig();
         try (AcpPluginSettings settings = new AcpPluginSettings(config, logger())) {

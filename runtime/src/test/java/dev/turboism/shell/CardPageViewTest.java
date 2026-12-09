@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.internal.core.UpdateNotesService.ReleaseNotes;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -27,7 +28,7 @@ class CardPageViewTest {
 
     @Test
     void htmlEscapesTitleAndContentAndOmitsBlankIntro() {
-        final String html = CardPageView.html("<b>x</b>&", "  ", List.of("a & b", "<i>"));
+        final String html = TurboismCardPageView.html("<b>x</b>&", "  ", List.of("a & b", "<i>"));
 
         assertTrue(html.contains("&lt;b&gt;x&lt;/b&gt;&amp;"));
         assertFalse(html.contains("<b>x</b>"), "title text must never inject markup");
@@ -39,15 +40,15 @@ class CardPageViewTest {
     @Test
     void linksAreFocusableControlsThatReportTheirUrl() throws Exception {
         final AtomicReference<String> opened = new AtomicReference<>();
-        final CardPageView[] created = new CardPageView[1];
-        SwingUtilities.invokeAndWait(() -> created[0] = new CardPageView(
+        final TurboismCardPageView[] created = new TurboismCardPageView[1];
+        SwingUtilities.invokeAndWait(() -> created[0] = TurboismCardPageView.plain(
                 "Title",
                 "Intro",
                 List.of("line"),
-                List.of(new CardPageView.Link("Docs", "https://docs.turboism.dev")),
+                List.of(new TurboismCardPageView.Link("Docs", "https://docs.turboism.dev")),
                 opened::set));
 
-        final CardPageView view = created[0];
+        final TurboismCardPageView view = created[0];
         final JButton link = findLink(view);
         assertNotNull(link, "a supplied link renders as one control");
         assertEquals("Docs", link.getText());
@@ -61,8 +62,8 @@ class CardPageViewTest {
 
     @Test
     void titleAndContentAloneProduceAView() throws Exception {
-        final CardPageView[] created = new CardPageView[1];
-        SwingUtilities.invokeAndWait(() -> created[0] = new CardPageView("Title", List.of("line one")));
+        final TurboismCardPageView[] created = new TurboismCardPageView[1];
+        SwingUtilities.invokeAndWait(() -> created[0] = TurboismCardPageView.plain("Title", List.of("line one")));
 
         assertEquals("Title", created[0].title());
         assertEquals(List.of("line one"), created[0].bullets());
@@ -71,7 +72,7 @@ class CardPageViewTest {
 
     @Test
     void markdownEscapesRawHtmlFormatsInlineTokensAndFiltersUnsafeLinks() {
-        final String html = CardPageView.markdownHtml(
+        final String html = TurboismCardPageView.markdownHtml(
                 "Added <script>",
                 "Updated **bold** and `raw_*code*`",
                 List.of("See [docs](https://docs.turboism.dev) and [local](sdk/review.md)"),
@@ -95,13 +96,13 @@ class CardPageViewTest {
         final var emptyNotes = new ReleaseNotes("0.70.3", Optional.empty(), Map.of());
 
         SwingUtilities.invokeAndWait(() -> {
-            for (final List<CardPageView> pages : List.of(
+            for (final List<TurboismCardPageView> pages : List.of(
                     GuideWindow.buildPages(i18n, ignored -> {}),
                     UpdateNotesWindow.buildPages(i18n, notes, ignored -> {}),
                     UpdateNotesWindow.buildPages(i18n, emptyNotes, ignored -> {}))) {
                 final int lastPage = pages.size() - 1;
                 for (int index = 0; index < pages.size(); index++) {
-                    final CardPageView page = pages.get(index);
+                    final TurboismCardPageView page = pages.get(index);
                     final BorderLayout layout = (BorderLayout) page.getLayout();
                     final JScrollPane scroll = (JScrollPane) layout.getLayoutComponent(BorderLayout.CENTER);
                     final String html = ((JEditorPane) scroll.getViewport().getView()).getText();
