@@ -10,8 +10,10 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.TexturePixels;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;
+import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -22,24 +24,36 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Provides ArtMesh topology authoring: LLM custom meshing (replace_geometry) and one-click batch auto-mesh.
+ * Provides ArtMesh topology authoring: texture inspection, constrained custom meshing, and batch auto-mesh.
  */
 final class McpArtMeshGeometryDomain {
 
+    static final String INSPECT_TEXTURE = "turboism.authoring.meshes.inspect_texture";
     static final String REPLACE_GEOMETRY = "turboism.authoring.meshes.replace_geometry";
     static final String AUTO_MESH = "turboism.authoring.meshes.auto_mesh";
 
     private static final int MIN_VERTICES = 3;
     private static final int MAX_VERTICES = 4096;
     private static final int MAX_TRIANGLES_INDICES = 24576;
+    private static final int MAX_CONSTRAINED_EDGES = 8192;
+    private static final int MAX_POLYLINES = 512;
+    private static final int MAX_DOMAIN_RINGS = 128;
+    private static final int EDGE_ENDPOINT_COUNT = 2;
+    private static final int MIN_POLYLINE_VERTICES = 2;
+    private static final int MIN_RING_VERTICES = 3;
     private static final int MAX_EXPLICIT_TARGETS = 256;
     private static final int AUTO_MESH_BATCH_SIZE = 32;
-    private static final double MIN_AFFINE_DETERMINANT = 1e-6;
     private static final int MAX_REPORTED_MESH_ROWS = 64;
+    private static final int AFFINE_ELEMENTS = 6;
+    private static final int MAX_ID_LENGTH = 4096;
+    private static final int MAX_ERROR_LENGTH = 128;
+    private static final int MAX_PRESET_LENGTH = 32;
+    private static final int TRIANGLE_STRIDE = 3;
 
     private static final String PRESET_LIGHT = "light";
     private static final String PRESET_STANDARD = "standard";
@@ -47,6 +61,19 @@ final class McpArtMeshGeometryDomain {
     private static final String PRESET_DEFORMATION = "deformation";
     private static final List<String> SUPPORTED_PRESETS =
             List.of(PRESET_LIGHT, PRESET_STANDARD, PRESET_HEAVY, PRESET_DEFORMATION);
+    private static final Set<String> INSPECT_TEXTURE_ARGS = Set.of(
+            "artMeshId",
+            "maxDimension",
+            "paddingPixels",
+            "fullTexture",
+            "overlayMesh",
+            "includeContours",
+            "alphaThreshold",
+            "contourTolerancePx");
+    private static final Set<String> REPLACE_GEOMETRY_ARGS =
+            Set.of("artMeshId", "positions", "uvs", "triangleIndices", "constrainedEdges", "polylines", "domainRings");
+    private static final Set<String> AUTO_MESH_ARGS =
+            Set.of("preset", "artMeshIds", "partIds", "includeDescendantParts", "applyToAll");
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
@@ -65,6 +92,24 @@ final class McpArtMeshGeometryDomain {
         final List<String> versions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
+                McpRegisteredTool.typed(
+                        inspectTextureDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "inspect_artmesh_texture",
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Reads one ArtMesh texture raster, exact pixel-to-canvas affines, and simplified alpha contours."))),
+                        execution,
+                        this::inspectTexture),
                 McpRegisteredTool.typed(
                         replaceGeometryDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
@@ -103,15 +148,126 @@ final class McpArtMeshGeometryDomain {
                         this::autoMesh)));
     }
 
-    private Map<String, Object> replaceGeometry(final Map<String, Object> args) {
+    private Map<String, Object> inspectTexture(final Map<String, Object> args) {
         try {
             for (String key : args.keySet()) {
-                if (!Set.of("artMeshId", "positions", "uvs", "triangleIndices").contains(key)) {
+                if (!INSPECT_TEXTURE_ARGS.contains(key)) {
                     throw new IllegalArgumentException("Unexpected argument: " + key);
                 }
             }
-            final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), 4096);
+            final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
+            final int maxDimension = parseOptionalInt(
+                    args.get("maxDimension"),
+                    McpArtMeshTextureInspector.DEFAULT_IMAGE_DIMENSION,
+                    McpArtMeshTextureInspector.MIN_IMAGE_DIMENSION,
+                    McpArtMeshTextureInspector.MAX_IMAGE_DIMENSION,
+                    "maxDimension");
+            final int paddingPixels = parseOptionalInt(
+                    args.get("paddingPixels"),
+                    McpArtMeshTextureInspector.DEFAULT_PADDING_PIXELS,
+                    0,
+                    McpArtMeshTextureInspector.MAX_PADDING_PIXELS,
+                    "paddingPixels");
+            final boolean fullTexture = parseOptionalBoolean(args.get("fullTexture"), false, "fullTexture");
+            final boolean overlayMesh = parseOptionalBoolean(args.get("overlayMesh"), false, "overlayMesh");
+            final boolean includeContours = parseOptionalBoolean(args.get("includeContours"), true, "includeContours");
+            final int alphaThreshold = parseOptionalInt(
+                    args.get("alphaThreshold"),
+                    McpArtMeshTextureInspector.DEFAULT_ALPHA_THRESHOLD,
+                    McpArtMeshTextureInspector.MIN_ALPHA_THRESHOLD,
+                    McpArtMeshTextureInspector.MAX_ALPHA_THRESHOLD,
+                    "alphaThreshold");
+            final double contourTolerancePx = parseOptionalDouble(
+                    args.get("contourTolerancePx"),
+                    McpArtMeshTextureInspector.DEFAULT_CONTOUR_TOLERANCE_PX,
+                    McpArtMeshTextureInspector.MIN_CONTOUR_TOLERANCE_PX,
+                    McpArtMeshTextureInspector.MAX_CONTOUR_TOLERANCE_PX,
+                    "contourTolerancePx");
+
+            final var current = context.get();
+            final Drawable drawable = current.model().drawables().find(new ArtMeshId(artMeshId));
+            final Optional<TexturePixels> maybeTexture = drawable.texturePixels();
+            if (maybeTexture.isEmpty()) {
+                return envelope(Map.of("ok", false, "error", "TEXTURE_UNAVAILABLE"));
+            }
+            final ArtMeshGeometry existing = drawable.geometry();
+            final var options = new McpArtMeshTextureInspector.Options(
+                    maxDimension,
+                    paddingPixels,
+                    fullTexture,
+                    overlayMesh,
+                    includeContours,
+                    alphaThreshold,
+                    contourTolerancePx);
+            final McpArtMeshTextureInspector.InspectionResult result =
+                    McpArtMeshTextureInspector.inspect(existing, maybeTexture.orElseThrow(), options);
+
+            final var transforms = new LinkedHashMap<String, Object>();
+            transforms.put("imagePixelToCanvas", result.imagePixelToCanvas().asList());
+            transforms.put("canvasToImagePixel", result.canvasToImagePixel().asList());
+            transforms.put("canvasToUv", result.canvasToUv().asList());
+            transforms.put("uvToCanvas", result.uvToCanvas().asList());
+
+            final var currentMesh = new LinkedHashMap<String, Object>();
+            currentMesh.put("vertexCount", result.vertexCount());
+            currentMesh.put("triangleCount", result.triangleCount());
+
+            final var contourRows =
+                    new ArrayList<Map<String, Object>>(result.contours().size());
+            for (McpArtMeshTextureInspector.Contour contour : result.contours()) {
+                contourRows.add(contour.toMap());
+            }
+
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("artMeshId", artMeshId);
+            out.put("textureWidth", result.textureWidth());
+            out.put("textureHeight", result.textureHeight());
+            out.put("imageWidth", result.imageWidth());
+            out.put("imageHeight", result.imageHeight());
+            out.put("crop", result.crop().toMap());
+            out.put("scale", result.scale());
+            out.put("overlayMesh", result.overlayMesh());
+            out.put("meshBoundsCanvas", result.meshBoundsCanvas().toMap());
+            out.put(
+                    "opaqueBoundsCanvas",
+                    result.opaqueBoundsCanvas() == null
+                            ? null
+                            : result.opaqueBoundsCanvas().toMap());
+            out.put(
+                    "opaqueBoundsImage",
+                    result.opaqueBoundsImage() == null
+                            ? null
+                            : result.opaqueBoundsImage().toMap());
+            out.put("transforms", Collections.unmodifiableMap(transforms));
+            out.put("currentMesh", Collections.unmodifiableMap(currentMesh));
+            out.put("contours", Collections.unmodifiableList(contourRows));
+            return imageEnvelope(out, result.pngBase64());
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private Map<String, Object> replaceGeometry(final Map<String, Object> args) {
+        try {
+            for (String key : args.keySet()) {
+                if (!REPLACE_GEOMETRY_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
             final List<Point2> positions = parsePoints(args.get("positions"));
+            final boolean hasExplicitIndices =
+                    args.containsKey("triangleIndices") && args.get("triangleIndices") != null;
+            final boolean hasConstrainedEdges =
+                    args.containsKey("constrainedEdges") && args.get("constrainedEdges") != null;
+            final boolean hasPolylines = args.containsKey("polylines") && args.get("polylines") != null;
+            final boolean hasDomainRings = args.containsKey("domainRings") && args.get("domainRings") != null;
+            if (hasExplicitIndices && (hasConstrainedEdges || hasPolylines || hasDomainRings)) {
+                throw new IllegalArgumentException(
+                        "Cannot combine triangleIndices with constrainedEdges, polylines, or domainRings");
+            }
+
             final var current = context.get();
             final CubismModel model = current.model();
             final Drawable drawable = model.drawables().find(new ArtMeshId(artMeshId));
@@ -130,16 +286,42 @@ final class McpArtMeshGeometryDomain {
             }
             final List<Integer> indices;
             final boolean autoTriangulated;
-            if (args.containsKey("triangleIndices") && args.get("triangleIndices") != null) {
+            final int constrainedEdgeCount;
+            final int domainRingCount;
+            if (hasExplicitIndices) {
                 indices = parseIndices(args.get("triangleIndices"), positions.size());
                 autoTriangulated = false;
+                constrainedEdgeCount = 0;
+                domainRingCount = 0;
             } else {
-                final ConstrainedDelaunay.Result triangulated = ConstrainedDelaunay.triangulate(positions);
+                final List<int[]> constraints = new ArrayList<>();
+                if (hasConstrainedEdges) {
+                    constraints.addAll(parseConstrainedEdges(args.get("constrainedEdges"), positions.size()));
+                }
+                if (hasPolylines) {
+                    constraints.addAll(parsePolylinesAsEdges(args.get("polylines"), positions.size()));
+                }
+                final List<int[]> domainRings =
+                        hasDomainRings ? parseDomainRings(args.get("domainRings"), positions.size()) : List.of();
+                // Enforce every domain-ring boundary edge before domain clipping removes outside triangles.
+                for (int[] ring : domainRings) {
+                    for (int i = 0; i < ring.length; i++) {
+                        constraints.add(new int[] {ring[i], ring[(i + 1) % ring.length]});
+                    }
+                }
+                if (constraints.size() > MAX_CONSTRAINED_EDGES) {
+                    throw new IllegalArgumentException(
+                            "Total constrained edges exceed limit of " + MAX_CONSTRAINED_EDGES);
+                }
+                final ConstrainedDelaunay.Result triangulated =
+                        ConstrainedDelaunay.triangulate(positions, constraints, null, domainRings);
                 if (triangulated.triangleIndices().isEmpty()) {
                     throw new IllegalArgumentException("Points are collinear or degenerate and produced no triangles");
                 }
                 indices = triangulated.triangleIndices();
                 autoTriangulated = true;
+                constrainedEdgeCount = constraints.size();
+                domainRingCount = domainRings.size();
             }
             final ArtMeshGeometry nextGeometry = new ArtMeshGeometry(positions, uvs, indices);
             drawable.replaceGeometry(nextGeometry);
@@ -147,9 +329,11 @@ final class McpArtMeshGeometryDomain {
             out.put("ok", true);
             out.put("artMeshId", artMeshId);
             out.put("vertexCount", positions.size());
-            out.put("triangleCount", indices.size() / 3);
+            out.put("triangleCount", indices.size() / TRIANGLE_STRIDE);
             out.put("uvProjected", uvProjected);
             out.put("autoTriangulated", autoTriangulated);
+            out.put("constrainedEdgeCount", constrainedEdgeCount);
+            out.put("domainRingCount", domainRingCount);
             return envelope(out);
         } catch (RuntimeException failure) {
             return envelope(Map.of("ok", false, "error", errorCode(failure)));
@@ -159,13 +343,13 @@ final class McpArtMeshGeometryDomain {
     private Map<String, Object> autoMesh(final Map<String, Object> args) {
         try {
             for (String key : args.keySet()) {
-                if (!Set.of("preset", "artMeshIds", "partIds", "includeDescendantParts", "applyToAll")
-                        .contains(key)) {
+                if (!AUTO_MESH_ARGS.contains(key)) {
                     throw new IllegalArgumentException("Unexpected argument: " + key);
                 }
             }
-            final String preset =
-                    args.containsKey("preset") ? McpDomainSupport.text(args.get("preset"), 32) : PRESET_STANDARD;
+            final String preset = args.containsKey("preset")
+                    ? McpDomainSupport.text(args.get("preset"), MAX_PRESET_LENGTH)
+                    : PRESET_STANDARD;
             if (!SUPPORTED_PRESETS.contains(preset)) {
                 throw new IllegalArgumentException("Unsupported preset: " + preset);
             }
@@ -308,60 +492,10 @@ final class McpArtMeshGeometryDomain {
 
     /** Fits an affine (x, y) -> (u, v) mapping from three non-collinear source vertices. */
     static List<Point2> projectUvsFromExisting(final ArtMeshGeometry existing, final List<Point2> targetPositions) {
-        final List<Point2> srcPos = existing.positions();
-        final List<Point2> srcUvs = existing.uvs();
-        if (srcPos.size() < MIN_VERTICES || srcPos.size() != srcUvs.size()) {
-            throw new IllegalStateException("Existing ArtMesh geometry lacks valid UV basis");
-        }
-        int i0 = 0;
-        int i1 = -1;
-        int i2 = -1;
-        double bestArea = 0.0;
-        final Point2 p0 = srcPos.get(0);
-        for (int a = 1; a < srcPos.size(); a++) {
-            final double dx1 = srcPos.get(a).x() - p0.x();
-            final double dy1 = srcPos.get(a).y() - p0.y();
-            for (int b = a + 1; b < srcPos.size(); b++) {
-                final double dx2 = srcPos.get(b).x() - p0.x();
-                final double dy2 = srcPos.get(b).y() - p0.y();
-                final double det = Math.abs(dx1 * dy2 - dy1 * dx2);
-                if (det > bestArea) {
-                    bestArea = det;
-                    i1 = a;
-                    i2 = b;
-                }
-            }
-        }
-        if (bestArea < MIN_AFFINE_DETERMINANT || i1 < 0 || i2 < 0) {
-            throw new IllegalStateException("Existing ArtMesh vertices are collinear; supply explicit uvs");
-        }
-        final Point2 a = srcPos.get(i0);
-        final Point2 b = srcPos.get(i1);
-        final Point2 c = srcPos.get(i2);
-        final Point2 ua = srcUvs.get(i0);
-        final Point2 ub = srcUvs.get(i1);
-        final Point2 uc = srcUvs.get(i2);
-        final double x1 = b.x() - a.x();
-        final double y1 = b.y() - a.y();
-        final double x2 = c.x() - a.x();
-        final double y2 = c.y() - a.y();
-        final double det = x1 * y2 - y1 * x2;
-        final double du1 = ub.x() - ua.x();
-        final double du2 = uc.x() - ua.x();
-        final double dv1 = ub.y() - ua.y();
-        final double dv2 = uc.y() - ua.y();
-        final double au = (du1 * y2 - du2 * y1) / det;
-        final double bu = (x1 * du2 - x2 * du1) / det;
-        final double av = (dv1 * y2 - dv2 * y1) / det;
-        final double bv = (x1 * dv2 - x2 * dv1) / det;
-
+        final McpArtMeshTextureInspector.Affine2x3 canvasToUv = McpArtMeshTextureInspector.fitCanvasToUv(existing);
         final var result = new ArrayList<Point2>(targetPositions.size());
         for (Point2 p : targetPositions) {
-            final double dx = p.x() - a.x();
-            final double dy = p.y() - a.y();
-            final float u = (float) (ua.x() + au * dx + bu * dy);
-            final float v = (float) (ua.y() + av * dx + bv * dy);
-            result.add(new Point2(u, v));
+            result.add(canvasToUv.map(p.x(), p.y()));
         }
         return Collections.unmodifiableList(result);
     }
@@ -394,21 +528,157 @@ final class McpArtMeshGeometryDomain {
         if (!(raw instanceof List<?> list)
                 || list.isEmpty()
                 || list.size() > MAX_TRIANGLES_INDICES
-                || list.size() % 3 != 0) {
+                || list.size() % TRIANGLE_STRIDE != 0) {
             throw new IllegalArgumentException("triangleIndices must be a non-empty multiple of 3");
         }
         final var indices = new ArrayList<Integer>(list.size());
         for (Object item : list) {
-            if (!(item instanceof Number n)) {
-                throw new IllegalArgumentException("Triangle index must be an integer");
-            }
-            final int idx = n.intValue();
-            if (idx < 0 || idx >= vertexCount) {
-                throw new IllegalArgumentException("Triangle index out of bounds: " + idx);
-            }
-            indices.add(idx);
+            indices.add(parseVertexIndex(item, vertexCount, "Triangle index"));
         }
         return indices;
+    }
+
+    private static List<int[]> parseConstrainedEdges(final Object raw, final int vertexCount) {
+        if (!(raw instanceof List<?> list) || list.size() > MAX_CONSTRAINED_EDGES) {
+            throw new IllegalArgumentException("constrainedEdges must be a list of [u, v] index pairs");
+        }
+        final var edges = new ArrayList<int[]>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof List<?> pair) || pair.size() != EDGE_ENDPOINT_COUNT) {
+                throw new IllegalArgumentException("Each constrained edge must contain exactly 2 vertex indices");
+            }
+            final int u = parseVertexIndex(pair.get(0), vertexCount, "Constrained edge index");
+            final int v = parseVertexIndex(pair.get(1), vertexCount, "Constrained edge index");
+            if (u == v) {
+                throw new IllegalArgumentException("Constrained edge endpoints must be distinct");
+            }
+            edges.add(new int[] {u, v});
+        }
+        return edges;
+    }
+
+    private static List<int[]> parsePolylinesAsEdges(final Object raw, final int vertexCount) {
+        if (!(raw instanceof List<?> list) || list.size() > MAX_POLYLINES) {
+            throw new IllegalArgumentException("polylines must be a list of vertex index chains");
+        }
+        final var edges = new ArrayList<int[]>();
+        for (Object item : list) {
+            if (!(item instanceof List<?> chain)
+                    || chain.size() < MIN_POLYLINE_VERTICES
+                    || chain.size() > MAX_VERTICES) {
+                throw new IllegalArgumentException("Each polyline must contain at least 2 vertex indices");
+            }
+            int prev = parseVertexIndex(chain.get(0), vertexCount, "Polyline index");
+            for (int i = 1; i < chain.size(); i++) {
+                final int cur = parseVertexIndex(chain.get(i), vertexCount, "Polyline index");
+                if (cur == prev) {
+                    throw new IllegalArgumentException("Consecutive polyline indices must be distinct");
+                }
+                edges.add(new int[] {prev, cur});
+                prev = cur;
+            }
+        }
+        return edges;
+    }
+
+    private static List<int[]> parseDomainRings(final Object raw, final int vertexCount) {
+        if (!(raw instanceof List<?> list) || list.size() > MAX_DOMAIN_RINGS) {
+            throw new IllegalArgumentException("domainRings must be a list of closed vertex index loops");
+        }
+        final var rings = new ArrayList<int[]>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof List<?> loop) || loop.size() < MIN_RING_VERTICES || loop.size() > MAX_VERTICES) {
+                throw new IllegalArgumentException("Each domainRing must contain at least 3 vertex indices");
+            }
+            final int[] ring = new int[loop.size()];
+            for (int i = 0; i < loop.size(); i++) {
+                ring[i] = parseVertexIndex(loop.get(i), vertexCount, "Domain ring index");
+            }
+            for (int i = 0; i < ring.length; i++) {
+                if (ring[i] == ring[(i + 1) % ring.length]) {
+                    throw new IllegalArgumentException("Consecutive domainRing indices must be distinct");
+                }
+            }
+            rings.add(ring);
+        }
+        return rings;
+    }
+
+    private static int parseVertexIndex(final Object raw, final int vertexCount, final String label) {
+        if (!(raw instanceof Number n)) {
+            throw new IllegalArgumentException(label + " must be an integer");
+        }
+        final int idx;
+        try {
+            idx = new java.math.BigDecimal(n.toString()).intValueExact();
+        } catch (NumberFormatException | ArithmeticException failure) {
+            throw new IllegalArgumentException(label + " must be an exact integer", failure);
+        }
+        if (idx < 0 || idx >= vertexCount) {
+            throw new IllegalArgumentException(label + " out of bounds: " + idx);
+        }
+        return idx;
+    }
+
+    private static int parseOptionalInt(
+            final Object raw, final int defaultValue, final int min, final int max, final String name) {
+        if (raw == null) {
+            return defaultValue;
+        }
+        if (!(raw instanceof Number n)) {
+            throw new IllegalArgumentException(name + " must be an integer");
+        }
+        final int value;
+        try {
+            value = new java.math.BigDecimal(n.toString()).intValueExact();
+        } catch (NumberFormatException | ArithmeticException failure) {
+            throw new IllegalArgumentException(name + " must be an exact integer", failure);
+        }
+        if (value < min || value > max) {
+            throw new IllegalArgumentException(name + " must be between " + min + " and " + max);
+        }
+        return value;
+    }
+
+    private static boolean parseOptionalBoolean(final Object raw, final boolean defaultValue, final String name) {
+        if (raw == null) {
+            return defaultValue;
+        }
+        if (!(raw instanceof Boolean b)) {
+            throw new IllegalArgumentException(name + " must be a boolean");
+        }
+        return b;
+    }
+
+    private static double parseOptionalDouble(
+            final Object raw, final double defaultValue, final double min, final double max, final String name) {
+        if (raw == null) {
+            return defaultValue;
+        }
+        if (!(raw instanceof Number n)) {
+            throw new IllegalArgumentException(name + " must be a finite number");
+        }
+        final double value = n.doubleValue();
+        if (!Double.isFinite(value) || value < min || value > max) {
+            throw new IllegalArgumentException(name + " must be between " + min + " and " + max);
+        }
+        return value;
+    }
+
+    private static Map<String, Object> imageEnvelope(final Map<String, Object> output, final String pngBase64) {
+        final Map<String, Object> safe = McpJsonSupport.encodable(output);
+        final var content = new ArrayList<Map<String, Object>>();
+        content.add(Map.of("type", "text", "text", Json.stringify(safe)));
+        if (pngBase64 != null) {
+            content.add(Map.of("type", "image", "mimeType", "image/png", "data", pngBase64));
+        }
+        return Map.of(
+                "content",
+                List.copyOf(content),
+                "structuredContent",
+                safe,
+                "isError",
+                !Boolean.TRUE.equals(output.get("ok")));
     }
 
     private static List<String> parseStringList(final Object raw, final int maxItems) {
@@ -417,7 +687,7 @@ final class McpArtMeshGeometryDomain {
         }
         final var result = new ArrayList<String>(list.size());
         for (Object item : list) {
-            result.add(McpDomainSupport.text(item, 4096));
+            result.add(McpDomainSupport.text(item, MAX_ID_LENGTH));
         }
         return result;
     }
@@ -433,14 +703,143 @@ final class McpArtMeshGeometryDomain {
         return "WRITE_FAILED";
     }
 
+    private static Map<String, Object> inspectTextureDefinition() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        props.put(
+                "maxDimension",
+                Map.of(
+                        "type",
+                        "integer",
+                        "minimum",
+                        McpArtMeshTextureInspector.MIN_IMAGE_DIMENSION,
+                        "maximum",
+                        McpArtMeshTextureInspector.MAX_IMAGE_DIMENSION));
+        props.put(
+                "paddingPixels",
+                Map.of("type", "integer", "minimum", 0, "maximum", McpArtMeshTextureInspector.MAX_PADDING_PIXELS));
+        props.put("fullTexture", Map.of("type", "boolean"));
+        props.put("overlayMesh", Map.of("type", "boolean"));
+        props.put("includeContours", Map.of("type", "boolean"));
+        props.put(
+                "alphaThreshold",
+                Map.of(
+                        "type",
+                        "integer",
+                        "minimum",
+                        McpArtMeshTextureInspector.MIN_ALPHA_THRESHOLD,
+                        "maximum",
+                        McpArtMeshTextureInspector.MAX_ALPHA_THRESHOLD));
+        props.put(
+                "contourTolerancePx",
+                Map.of(
+                        "type",
+                        "number",
+                        "minimum",
+                        McpArtMeshTextureInspector.MIN_CONTOUR_TOLERANCE_PX,
+                        "maximum",
+                        McpArtMeshTextureInspector.MAX_CONTOUR_TOLERANCE_PX));
+        final var input = Map.of(
+                "type", "object", "properties", props, "required", List.of("artMeshId"), "additionalProperties", false);
+
+        final var point = object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")));
+        final var bounds = object(Map.of(
+                "minX",
+                Map.of("type", "number"),
+                "minY",
+                Map.of("type", "number"),
+                "maxX",
+                Map.of("type", "number"),
+                "maxY",
+                Map.of("type", "number")));
+        final var nullableBounds = Map.of("oneOf", List.of(bounds, Map.of("type", "null")));
+        final var affine = array(Map.of("type", "number"), AFFINE_ELEMENTS, AFFINE_ELEMENTS);
+        final var crop = object(Map.of(
+                "x",
+                Map.of("type", "integer", "minimum", 0),
+                "y",
+                Map.of("type", "integer", "minimum", 0),
+                "width",
+                Map.of("type", "integer", "minimum", 1),
+                "height",
+                Map.of("type", "integer", "minimum", 1)));
+        final var transforms = object(Map.of(
+                "imagePixelToCanvas",
+                affine,
+                "canvasToImagePixel",
+                affine,
+                "canvasToUv",
+                affine,
+                "uvToCanvas",
+                affine));
+        final var currentMesh = object(Map.of(
+                "vertexCount",
+                Map.of("type", "integer", "minimum", 0),
+                "triangleCount",
+                Map.of("type", "integer", "minimum", 0)));
+        final var contour = object(Map.of(
+                "kind",
+                Map.of("enum", List.of("outer", "hole")),
+                "canvasPoints",
+                array(point, MIN_RING_VERTICES, McpArtMeshTextureInspector.MAX_TOTAL_CONTOUR_POINTS),
+                "imagePoints",
+                array(point, MIN_RING_VERTICES, McpArtMeshTextureInspector.MAX_TOTAL_CONTOUR_POINTS)));
+
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
+        okFields.put("textureWidth", Map.of("type", "integer", "minimum", 1));
+        okFields.put("textureHeight", Map.of("type", "integer", "minimum", 1));
+        okFields.put("imageWidth", Map.of("type", "integer", "minimum", 1));
+        okFields.put("imageHeight", Map.of("type", "integer", "minimum", 1));
+        okFields.put("crop", crop);
+        okFields.put("scale", Map.of("type", "number"));
+        okFields.put("overlayMesh", Map.of("type", "boolean"));
+        okFields.put("meshBoundsCanvas", bounds);
+        okFields.put("opaqueBoundsCanvas", nullableBounds);
+        okFields.put("opaqueBoundsImage", nullableBounds);
+        okFields.put("transforms", transforms);
+        okFields.put("currentMesh", currentMesh);
+        okFields.put("contours", array(contour, 0, McpArtMeshTextureInspector.MAX_CONTOURS));
+
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                INSPECT_TEXTURE,
+                "title",
+                "Inspect ArtMesh texture, coordinates, and alpha contours",
+                "description",
+                "Returns the ArtMesh's cropped PNG texture (optional wireframe overlay via overlayMesh=true), exact 2x3 coordinate affines (imagePixelToCanvas, canvasToImagePixel, canvasToUv, uvToCanvas), opaque bounds, and simplified alpha-silhouette contours in canvas and image pixel space for custom vertex and edge placement.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+    }
+
     private static Map<String, Object> replaceGeometryDefinition() {
         final var point = object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")));
+        final var nonNegInt = Map.<String, Object>of("type", "integer", "minimum", 0);
+        final var edgePair = array(nonNegInt, EDGE_ENDPOINT_COUNT, EDGE_ENDPOINT_COUNT);
+        final var polyline = array(nonNegInt, MIN_POLYLINE_VERTICES, MAX_VERTICES);
+        final var ring = array(nonNegInt, MIN_RING_VERTICES, MAX_VERTICES);
         final var props = new LinkedHashMap<String, Object>();
-        props.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", 4096));
+        props.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
         props.put("positions", array(point, MIN_VERTICES, MAX_VERTICES));
         props.put("uvs", array(point, MIN_VERTICES, MAX_VERTICES));
-        props.put(
-                "triangleIndices", array(Map.of("type", "integer", "minimum", 0), MIN_VERTICES, MAX_TRIANGLES_INDICES));
+        props.put("triangleIndices", array(nonNegInt, MIN_VERTICES, MAX_TRIANGLES_INDICES));
+        props.put("constrainedEdges", array(edgePair, 0, MAX_CONSTRAINED_EDGES));
+        props.put("polylines", array(polyline, 0, MAX_POLYLINES));
+        props.put("domainRings", array(ring, 0, MAX_DOMAIN_RINGS));
         final var input = Map.of(
                 "type",
                 "object",
@@ -452,11 +851,13 @@ final class McpArtMeshGeometryDomain {
                 false);
         final var okFields = new LinkedHashMap<String, Object>();
         okFields.put("ok", Map.of("const", true));
-        okFields.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", 4096));
+        okFields.put("artMeshId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
         okFields.put("vertexCount", Map.of("type", "integer", "minimum", 0));
         okFields.put("triangleCount", Map.of("type", "integer", "minimum", 0));
         okFields.put("uvProjected", Map.of("type", "boolean"));
         okFields.put("autoTriangulated", Map.of("type", "boolean"));
+        okFields.put("constrainedEdgeCount", Map.of("type", "integer", "minimum", 0));
+        okFields.put("domainRingCount", Map.of("type", "integer", "minimum", 0));
         final var output = Map.of(
                 "oneOf",
                 List.of(
@@ -465,14 +866,14 @@ final class McpArtMeshGeometryDomain {
                                 "ok",
                                 Map.of("const", false),
                                 "error",
-                                Map.of("type", "string", "minLength", 1, "maxLength", 128)))));
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
         return Map.of(
                 "name",
                 REPLACE_GEOMETRY,
                 "title",
                 "Replace existing ArtMesh geometry (LLM self-meshing)",
                 "description",
-                "Replace an existing ArtMesh's vertex positions, UVs, and triangle topology in one Undo step. Omit uvs to project UVs automatically from the existing mesh's affine transform; omit triangleIndices to run Cubism's native Delaunay triangulator automatically.",
+                "Replace an existing ArtMesh's vertex positions, UVs, and triangle topology in one Undo step. Omit uvs to project UVs automatically from the existing mesh's affine transform. Omit triangleIndices to run Constrained Delaunay Triangulation automatically, optionally enforcing constrainedEdges ([u,v] pairs), polylines (ordered vertex chains), and domainRings (closed outer/hole boundary loops that clip outside triangles).",
                 "inputSchema",
                 input,
                 "outputSchema",
@@ -494,16 +895,17 @@ final class McpArtMeshGeometryDomain {
         props.put("preset", Map.of("enum", SUPPORTED_PRESETS));
         props.put(
                 "artMeshIds",
-                array(Map.of("type", "string", "minLength", 1, "maxLength", 4096), 1, MAX_EXPLICIT_TARGETS));
+                array(Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH), 1, MAX_EXPLICIT_TARGETS));
         props.put(
-                "partIds", array(Map.of("type", "string", "minLength", 1, "maxLength", 4096), 1, MAX_EXPLICIT_TARGETS));
+                "partIds",
+                array(Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH), 1, MAX_EXPLICIT_TARGETS));
         props.put("includeDescendantParts", Map.of("type", "boolean"));
         props.put("applyToAll", Map.of("type", "boolean"));
         final var input =
                 Map.of("type", "object", "properties", props, "required", List.of(), "additionalProperties", false);
         final var meshRow = object(Map.of(
                 "artMeshId",
-                Map.of("type", "string", "minLength", 1, "maxLength", 4096),
+                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH),
                 "vertexCount",
                 Map.of("type", "integer", "minimum", 0),
                 "triangleCount",
@@ -522,7 +924,7 @@ final class McpArtMeshGeometryDomain {
                                 "ok",
                                 Map.of("const", false),
                                 "error",
-                                Map.of("type", "string", "minLength", 1, "maxLength", 128)))));
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
         return Map.of(
                 "name",
                 AUTO_MESH,
