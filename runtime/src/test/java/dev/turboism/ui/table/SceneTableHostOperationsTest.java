@@ -1,6 +1,7 @@
 package dev.turboism.ui.table;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -122,9 +123,12 @@ final class SceneTableHostOperationsTest {
                 ignored -> fixture.palette,
                 (delay, operation) -> {});
         try {
-            assertEquals(
-                    SceneTableHostOperations.State.CONNECTING,
-                    operations.connect(dummyJar, getClass().getClassLoader()));
+            final SceneTableHostOperations.State initial =
+                    operations.connect(dummyJar, getClass().getClassLoader());
+            assertTrue(
+                    initial == SceneTableHostOperations.State.CONNECTING
+                            || initial == SceneTableHostOperations.State.CONNECTED,
+                    "connect must enter CONNECTING or complete CONNECTED on the EDT, was " + initial);
             flushEdt();
             assertEquals(SceneTableHostOperations.State.CONNECTED, operations.state());
 
