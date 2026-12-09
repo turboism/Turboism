@@ -246,7 +246,8 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                         request.initialAuthor(),
                         request.initialRecipient(),
                         request.initialNote(),
-                        request.initialTemplate())),
+                        request.initialTemplate(),
+                        request.initialVisibleWatermarkText())),
                 entry -> {},
                 Locale.ENGLISH);
     }
@@ -530,7 +531,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     private void promptWatermarkIfEnabled(final Session session) throws Exception {
         final ProtectedExportHardeningPolicy policy = session.hardeningPolicy;
-        if (!policy.watermarkEnabled() || !policy.watermarkPromptOnExport()) {
+        if ((!policy.watermarkEnabled() && !policy.visibleWatermarkEnabled()) || !policy.watermarkPromptOnExport()) {
             return;
         }
         final String seed =
@@ -546,7 +547,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                         policy.watermarkNote(),
                         policy.watermarkPayload(),
                         policy.watermarkSecret(),
-                        locale);
+                        locale,
+                        policy.watermarkEnabled(),
+                        policy.visibleWatermarkEnabled(),
+                        policy.visibleWatermarkText());
         final Optional<ProtectedExportWatermarkPromptDialog.WatermarkInput> response = watermarkPrompt.prompt(request);
         if (response == null || response.isEmpty()) {
             throw new SessionRejection(EXPORT_CANCELLED_KEY);
@@ -554,8 +558,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         // Re-verify document and plugin admission after the modal prompt unwinds.
         requireSessionAdmittedOnEdt(session, false);
         final ProtectedExportWatermarkPromptDialog.WatermarkInput input = response.orElseThrow();
-        session.hardeningPolicy =
-                policy.withWatermarkOverride(input.author(), input.recipient(), input.note(), input.payloadTemplate());
+        final String effectiveVisibleText =
+                input.visibleWatermarkText().isBlank() ? policy.visibleWatermarkText() : input.visibleWatermarkText();
+        session.hardeningPolicy = policy.withWatermarkOverride(
+                input.author(), input.recipient(), input.note(), input.payloadTemplate(), effectiveVisibleText);
     }
 
     private void bindCopy(final Session session) throws Exception {

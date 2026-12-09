@@ -4,6 +4,7 @@ import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsSnapshot;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
@@ -13,6 +14,10 @@ import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
+import java.awt.Window;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
@@ -32,7 +38,10 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
+import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import javax.swing.WindowConstants;
 
 /**
  * Dedicated window providing a unified space for all plugin-contributed settings,
@@ -45,8 +54,15 @@ final class PluginSettingsWindow {
         BooleanSupplier render(JDialog owner, JPanel panel, int row, SettingsControl control);
     }
 
+    static final String SINGLE_PLUGIN_DIALOG_NAME = "turboism.plugin-settings.single-plugin";
+
     private static final String SECTION_ID_PREFIX = "section.";
     private static final String SECTION_ID_INFIX = ".section.";
+    private static final String MODAL_CANCEL_ACTION = "plugin-settings.modal.cancel";
+    private static final String TITLE_SEPARATOR = " — ";
+    private static final int MODAL_DIALOG_WIDTH = 760;
+    private static final int MODAL_DIALOG_HEIGHT = 620;
+    private static final int LAYOUT_GAP = 8;
     private static final int SCROLL_BORDER_PADDING = 4;
 
     private final PluginLocalization i18n;
@@ -74,6 +90,136 @@ final class PluginSettingsWindow {
             dialog = createDialog(initialPluginId);
             CoreDialogs.show(dialog);
         });
+    }
+
+    /**
+     * Opens a modal single-plugin settings dialog parented to {@code owner}, rendering the same
+     * sections, controls, and save bindings as the unified Plugin Settings window.
+     */
+    boolean showModalForPlugin(final Window owner, final String pluginId) {
+        if (pluginId == null || pluginId.isBlank() || settingsStore == null) {
+            return false;
+        }
+        if (settingsStore.snapshotForPlugin(pluginId).isEmpty()) {
+            return false;
+        }
+        if (SwingUtilities.isEventDispatchThread()) {
+            return showModalOnEdt(owner, pluginId);
+        }
+        CoreDialogs.onEdt(() -> showModalOnEdt(owner, pluginId));
+        return true;
+    }
+
+    private boolean showModalOnEdt(final Window owner, final String pluginId) {
+        final JDialog modal = createModalDialogForPlugin(owner, pluginId);
+        if (modal == null) {
+            return false;
+        }
+        modal.setLocationRelativeTo(owner != null ? owner : modal.getOwner());
+        CoreDialogs.fitIntoUsableArea(modal);
+        modal.setVisible(true);
+        modal.dispose();
+        return true;
+    }
+
+    /** Builds a modal single-plugin settings dialog without showing it, allowing offscreen tests. */
+    JDialog createModalDialogForPlugin(final Window owner, final String pluginId) {
+        if (pluginId == null || pluginId.isBlank() || settingsStore == null) {
+            return null;
+        }
+        final List<SettingsSnapshot.Tab> tabs = settingsStore.snapshotForPlugin(pluginId);
+        if (tabs.isEmpty()) {
+            return null;
+        }
+        final String displayName =
+                resolvePluginDisplayName(pluginId, tabs.get(0).title());
+        final String title = displayName + TITLE_SEPARATOR + i18n.text("plugin-settings.title");
+        final Window effectiveOwner = owner != null ? owner : CoreDialogs.owner();
+        final JDialog modal = TurboismWindowFactory.dialog(effectiveOwner, title, true);
+        if (modal == null) {
+            return null;
+        }
+        modal.setName(SINGLE_PLUGIN_DIALOG_NAME);
+        modal.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        modal.setLayout(new BorderLayout(LAYOUT_GAP, LAYOUT_GAP));
+
+        final List<BooleanSupplier> allSaves = new ArrayList<>();
+        final JPanel pluginPanel = renderPluginTabs(modal, tabs, allSaves);
+        pluginPanel.setBorder(BorderFactory.createEmptyBorder(LAYOUT_GAP, LAYOUT_GAP, 0, LAYOUT_GAP));
+
+        final JPanel buttonPanel = createActionButtons(modal, allSaves, true);
+        modal.getRootPane()
+                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), MODAL_CANCEL_ACTION);
+        modal.getRootPane().getActionMap().put(MODAL_CANCEL_ACTION, new AbstractAction() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void actionPerformed(final ActionEvent e) {
+                modal.dispose();
+            }
+        });
+
+        modal.add(pluginPanel, BorderLayout.CENTER);
+        modal.add(buttonPanel, BorderLayout.SOUTH);
+
+        final Rectangle usable = CoreDialogs.usableBounds();
+        final int fittedWidth = Math.min(MODAL_DIALOG_WIDTH, usable.width);
+        final int fittedHeight = Math.min(MODAL_DIALOG_HEIGHT, usable.height);
+        modal.setSize(fittedWidth, fittedHeight);
+        return modal;
+    }
+
+    private String resolvePluginDisplayName(final String pluginId, final String fallbackTitle) {
+        try {
+            for (CorePluginManagement.PluginInfo info : plugins.plugins()) {
+                if (pluginId.equals(info.id())
+                        && info.name() != null
+                        && !info.name().isBlank()) {
+                    return info.name();
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to the tab title when plugin metadata is unavailable.
+        }
+        return (fallbackTitle != null && !fallbackTitle.isBlank()) ? fallbackTitle : pluginId;
+    }
+
+    private JPanel createActionButtons(
+            final JDialog target, final List<BooleanSupplier> saves, final boolean disposeOnClose) {
+        final JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        final JButton okButton = new JButton(i18n.text("common.ok"));
+        final JButton cancelButton = new JButton(i18n.text("common.cancel"));
+        final JButton applyButton = new JButton(i18n.text("common.apply"));
+
+        final BooleanSupplier saveAction = () -> {
+            for (BooleanSupplier save : saves) {
+                if (!save.getAsBoolean()) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        final Runnable dismiss = () -> {
+            if (disposeOnClose) {
+                target.dispose();
+            } else {
+                target.setVisible(false);
+            }
+        };
+
+        okButton.addActionListener(e -> {
+            if (saveAction.getAsBoolean()) {
+                dismiss.run();
+            }
+        });
+        cancelButton.addActionListener(e -> dismiss.run());
+        applyButton.addActionListener(e -> saveAction.getAsBoolean());
+
+        buttonPanel.add(okButton);
+        buttonPanel.add(cancelButton);
+        buttonPanel.add(applyButton);
+        return buttonPanel;
     }
 
     void close() {
@@ -176,31 +322,7 @@ final class PluginSettingsWindow {
         splitPane.setDividerLocation(240);
         splitPane.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
 
-        final JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        final JButton okButton = new JButton(i18n.text("common.ok"));
-        final JButton cancelButton = new JButton(i18n.text("common.cancel"));
-        final JButton applyButton = new JButton(i18n.text("common.apply"));
-
-        final BooleanSupplier saveAction = () -> {
-            for (BooleanSupplier save : allSaves) {
-                if (!save.getAsBoolean()) {
-                    return false;
-                }
-            }
-            return true;
-        };
-
-        okButton.addActionListener(e -> {
-            if (saveAction.getAsBoolean()) {
-                win.setVisible(false);
-            }
-        });
-        cancelButton.addActionListener(e -> win.setVisible(false));
-        applyButton.addActionListener(e -> saveAction.getAsBoolean());
-
-        buttonPanel.add(okButton);
-        buttonPanel.add(cancelButton);
-        buttonPanel.add(applyButton);
+        final JPanel buttonPanel = createActionButtons(win, allSaves, false);
 
         win.add(splitPane, BorderLayout.CENTER);
         win.add(buttonPanel, BorderLayout.SOUTH);

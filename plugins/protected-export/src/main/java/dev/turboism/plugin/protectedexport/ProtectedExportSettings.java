@@ -39,23 +39,31 @@ final class ProtectedExportSettings {
     static final String CONFIG_PATH = "protected-export/hardening.cfg";
     static final String SETTINGS_TAB_ID = "protected-export";
     static final String SECTION_HARDENING_ID = "protected-export.section.hardening";
+    static final String SECTION_VISIBLE_WATERMARK_ID = "protected-export.section.visible-watermark";
     static final String SECTION_WATERMARK_ID = "protected-export.section.watermark";
     static final String SECTION_ALLOWLIST_ID = "protected-export.section.allowlist";
+    static final String VISIBLE_WATERMARK_HINT_NOTE_ID = "protected-export.visible-watermark-hint-note";
     static final String WATERMARK_HINT_NOTE_ID = "protected-export.watermark-placeholders-note";
 
     private static final int SCHEMA_VERSION = 1;
     private static final int MAX_WATERMARK_TEXT_LEN = 256;
     private static final int MAX_ALLOWLIST_LEN = 1024;
     private static final int MAX_MODE_LEN = 32;
+    private static final int MAX_COLOR_LEN = 16;
+    private static final int HEX_COLOR_DIGITS = 6;
     private static final int MIN_KEYFORMS_BUDGET = 1;
     private static final int MAX_KEYFORMS_BUDGET = 4096;
     private static final int DEFAULT_KEYFORMS_BUDGET = 128;
+    private static final int MIN_VISIBLE_OPACITY = 1;
+    private static final int MAX_VISIBLE_OPACITY = 100;
+    private static final int DEFAULT_VISIBLE_OPACITY = 85;
     private static final int TEXT_COLUMNS_SHORT = 10;
     private static final int TEXT_COLUMNS_MEDIUM = 28;
     private static final int TEXT_COLUMNS_WIDE = 36;
     private static final int ORDER_STEP = 10;
     private static final long IO_TIMEOUT_MILLIS = 1_500L;
     private static final String CONTROL_ID_PREFIX = "protected-export.";
+    private static final String HASH_PREFIX = "#";
 
     static final String CDI_STRIP = "STRIP";
     static final String CDI_FILTER_EXTERNAL = "FILTER_EXTERNAL";
@@ -63,6 +71,8 @@ final class ProtectedExportSettings {
     static final String DEFORMER_STRICT_FLATTEN = "STRICT_FLATTEN";
     static final String DEFORMER_HYBRID_OBFUSCATE = "HYBRID_OBFUSCATE";
     static final String DEFAULT_WATERMARK_PAYLOAD = "%time%-%guid%";
+    static final String DEFAULT_VISIBLE_WATERMARK_TEXT = "PROTECTED - %time%";
+    static final String DEFAULT_VISIBLE_WATERMARK_COLOR = "#E02424";
 
     static final ConfigKey<Boolean> OBFUSCATE_PARTS =
             new ConfigKey<>(CONFIG_ID, "obfuscate-parts", true, ConfigCodecs.booleanValue());
@@ -85,6 +95,23 @@ final class ProtectedExportSettings {
             "max-keyforms-per-mesh",
             DEFAULT_KEYFORMS_BUDGET,
             ConfigCodecs.boundedInt(MIN_KEYFORMS_BUDGET, MAX_KEYFORMS_BUDGET));
+    static final ConfigKey<Boolean> VISIBLE_WATERMARK_ENABLED =
+            new ConfigKey<>(CONFIG_ID, "visible-watermark-enabled", false, ConfigCodecs.booleanValue());
+    static final ConfigKey<String> VISIBLE_WATERMARK_TEXT = new ConfigKey<>(
+            CONFIG_ID,
+            "visible-watermark-text",
+            DEFAULT_VISIBLE_WATERMARK_TEXT,
+            ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    static final ConfigKey<String> VISIBLE_WATERMARK_COLOR = new ConfigKey<>(
+            CONFIG_ID,
+            "visible-watermark-color",
+            DEFAULT_VISIBLE_WATERMARK_COLOR,
+            ConfigCodecs.stringValue(MAX_COLOR_LEN));
+    static final ConfigKey<Integer> VISIBLE_WATERMARK_OPACITY = new ConfigKey<>(
+            CONFIG_ID,
+            "visible-watermark-opacity",
+            DEFAULT_VISIBLE_OPACITY,
+            ConfigCodecs.boundedInt(MIN_VISIBLE_OPACITY, MAX_VISIBLE_OPACITY));
     static final ConfigKey<Boolean> WATERMARK_ENABLED =
             new ConfigKey<>(CONFIG_ID, "watermark-enabled", false, ConfigCodecs.booleanValue());
     static final ConfigKey<Boolean> WATERMARK_PROMPT_ON_EXPORT =
@@ -121,6 +148,10 @@ final class ProtectedExportSettings {
                     SCRAMBLE_TEXTURE_ATLAS,
                     DEFORMER_MODE,
                     MAX_KEYFORMS_PER_MESH,
+                    VISIBLE_WATERMARK_ENABLED,
+                    VISIBLE_WATERMARK_TEXT,
+                    VISIBLE_WATERMARK_COLOR,
+                    VISIBLE_WATERMARK_OPACITY,
                     WATERMARK_ENABLED,
                     WATERMARK_PROMPT_ON_EXPORT,
                     WATERMARK_AUTHOR,
@@ -226,12 +257,58 @@ final class ProtectedExportSettings {
                 tab,
                 order += ORDER_STEP,
                 MAX_KEYFORMS_PER_MESH,
+                MIN_KEYFORMS_BUDGET,
+                MAX_KEYFORMS_BUDGET,
                 localization.text("settings.max-keyforms-per-mesh"),
                 localization.text("plugin.name"),
                 localization.text("settings.max-keyforms-per-mesh.invalid"),
                 bridge));
 
-        // Section 2: Forensic watermark — toggles grouped together, then text inputs, then helper hint.
+        // Section 2: Visible texture-gutter watermark — toggle first, then text/color/opacity inputs and hint.
+        out.add(section(
+                tab,
+                order += ORDER_STEP,
+                SECTION_VISIBLE_WATERMARK_ID,
+                localization.text("settings.section.visible-watermark")));
+        out.add(toggle(
+                tab,
+                order += ORDER_STEP,
+                VISIBLE_WATERMARK_ENABLED,
+                localization.text("settings.visible-watermark-enabled"),
+                bridge));
+        out.add(text(
+                tab,
+                order += ORDER_STEP,
+                VISIBLE_WATERMARK_TEXT,
+                localization.text("settings.visible-watermark-text"),
+                TEXT_COLUMNS_WIDE,
+                MAX_WATERMARK_TEXT_LEN,
+                bridge));
+        out.add(hexColorText(
+                tab,
+                order += ORDER_STEP,
+                VISIBLE_WATERMARK_COLOR,
+                localization.text("settings.visible-watermark-color"),
+                localization.text("plugin.name"),
+                localization.text("settings.visible-watermark-color.invalid"),
+                bridge));
+        out.add(boundedIntText(
+                tab,
+                order += ORDER_STEP,
+                VISIBLE_WATERMARK_OPACITY,
+                MIN_VISIBLE_OPACITY,
+                MAX_VISIBLE_OPACITY,
+                localization.text("settings.visible-watermark-opacity"),
+                localization.text("plugin.name"),
+                localization.text("settings.visible-watermark-opacity.invalid"),
+                bridge));
+        out.add(note(
+                tab,
+                order += ORDER_STEP,
+                VISIBLE_WATERMARK_HINT_NOTE_ID,
+                localization.text("settings.visible-watermark.hint")));
+
+        // Section 3: Invisible forensic watermark — toggles grouped together, then text inputs, then helper hint.
         out.add(section(
                 tab, order += ORDER_STEP, SECTION_WATERMARK_ID, localization.text("settings.section.watermark")));
         out.add(toggle(
@@ -416,13 +493,15 @@ final class ProtectedExportSettings {
             final SettingsTab tab,
             final int order,
             final ConfigKey<Integer> key,
+            final int min,
+            final int max,
             final String label,
             final String errorTitle,
             final String errorMessage,
             final RevisionBridge bridge) {
         final String id = controlId(key);
         final SettingsChangeValidator<String> validator = (previous, proposed) -> {
-            final Integer parsed = parseBoundedIntOrNull(proposed);
+            final Integer parsed = parseBoundedIntOrNull(proposed, min, max);
             return parsed != null
                     ? SettingsChangeDecision.allow()
                     : SettingsChangeDecision.rejected(errorTitle, errorMessage);
@@ -440,22 +519,71 @@ final class ProtectedExportSettings {
                                 bridge,
                                 value -> Integer.toString(value == null ? key.defaultValue() : value),
                                 value -> {
-                                    final Integer parsed = parseBoundedIntOrNull(value);
+                                    final Integer parsed = parseBoundedIntOrNull(value, min, max);
                                     return parsed != null ? parsed : key.defaultValue();
                                 }),
                         validator));
     }
 
-    private static Integer parseBoundedIntOrNull(final String raw) {
+    private static SettingsContribution hexColorText(
+            final SettingsTab tab,
+            final int order,
+            final ConfigKey<String> key,
+            final String label,
+            final String errorTitle,
+            final String errorMessage,
+            final RevisionBridge bridge) {
+        final String id = controlId(key);
+        final SettingsChangeValidator<String> validator = (previous, proposed) -> {
+            final String parsed = parseValidHexOrNull(proposed);
+            return parsed != null
+                    ? SettingsChangeDecision.allow()
+                    : SettingsChangeDecision.rejected(errorTitle, errorMessage);
+        };
+        return new SettingsContribution(
+                id,
+                tab,
+                OptionalInt.of(order),
+                new SettingsControl.Text(
+                        id,
+                        label,
+                        TEXT_COLUMNS_SHORT,
+                        new KeyBinding<>(key, bridge, value -> value == null ? key.defaultValue() : value, value -> {
+                            final String parsed = parseValidHexOrNull(value);
+                            return parsed != null ? parsed : key.defaultValue();
+                        }),
+                        validator));
+    }
+
+    private static Integer parseBoundedIntOrNull(final String raw, final int min, final int max) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
         try {
             final int parsed = Integer.parseInt(raw.strip());
-            return (parsed >= MIN_KEYFORMS_BUDGET && parsed <= MAX_KEYFORMS_BUDGET) ? parsed : null;
+            return (parsed >= min && parsed <= max) ? parsed : null;
         } catch (NumberFormatException invalid) {
             return null;
         }
+    }
+
+    static String parseValidHexOrNull(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        final String trimmed = raw.strip();
+        final String digits = trimmed.startsWith(HASH_PREFIX) ? trimmed.substring(1) : trimmed;
+        if (digits.length() != HEX_COLOR_DIGITS) {
+            return null;
+        }
+        for (int i = 0; i < digits.length(); i++) {
+            final char c = digits.charAt(i);
+            final boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!hex) {
+                return null;
+            }
+        }
+        return HASH_PREFIX + digits.toUpperCase(java.util.Locale.ROOT);
     }
 
     private static String clampString(final String raw, final int maxLength) {

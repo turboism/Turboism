@@ -6,17 +6,23 @@ import dev.turboism.sdk.cubism.export.ExportSettingsContribution;
 import dev.turboism.sdk.cubism.export.ExportSettingsDecision;
 import dev.turboism.sdk.plugin.Registration;
 import java.awt.Container;
+import java.awt.Window;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.MissingResourceException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.ResourceBundle;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -44,6 +50,10 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     /** A dialog whose decision was already consumed must never be confirmed again. */
     public static final String DIALOG_CONSUMED_KEY = "export-settings.dialog-consumed";
 
+    private static final String MESSAGES_BUNDLE = "dev.turboism.exportsettings.messages";
+    private static final String EDIT_SETTINGS_LABEL_KEY = "export-settings.edit-settings";
+    private static final String EDIT_SETTINGS_FALLBACK_LABEL = "Edit Protected Export Settings...";
+
     private final Object bindingsLock = new Object();
     private final Map<String, Binding> bindings = new LinkedHashMap<>();
     private final Object dialogsLock = new Object();
@@ -70,6 +80,12 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
      * without a product surface.
      */
     private volatile Consumer<ExportSettingsVetoDiagnostic> vetoReporter = diagnostic -> {};
+    /** Optional predicate reporting whether a plugin has contributed editable Plugin Settings. */
+    private volatile Predicate<String> pluginSettingsAvailable = pluginId -> false;
+    /** Optional modal opener displaying a plugin's settings parented to the native export dialog. */
+    private volatile BiConsumer<Window, String> pluginSettingsOpener;
+    /** Effective UI locale for inline runtime-owned controls inside the native export dialog. */
+    private volatile Locale locale = Locale.ENGLISH;
 
     public RuntimeExportSettingsAuthority(final Supplier<Optional<ExportSettingsIdentity>> identitySource) {
         this(identitySource, ExportSettingsAttachBackend::new);
@@ -160,6 +176,54 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
      */
     public void vetoReporter(final Consumer<ExportSettingsVetoDiagnostic> reporter) {
         vetoReporter = Objects.requireNonNull(reporter, "reporter");
+    }
+
+    /** Sets the UI locale used for runtime-owned controls attached to the native export dialog. */
+    public void locale(final Locale locale) {
+        this.locale = locale == null ? Locale.ENGLISH : locale;
+    }
+
+    /**
+     * Installs the optional bridge allowing contributed export options to open their owning
+     * plugin's settings modal directly from the native Export Settings dialog.
+     */
+    public void pluginSettingsBridge(final Predicate<String> available, final BiConsumer<Window, String> opener) {
+        pluginSettingsAvailable = Objects.requireNonNull(available, "available");
+        pluginSettingsOpener = Objects.requireNonNull(opener, "opener");
+    }
+
+    private ExportSettingsOptionSnapshot toOptionSnapshot(final ResolvedOption option) {
+        final BiConsumer<Window, String> opener = pluginSettingsOpener;
+        final ExportSettingsOptionSnapshot.SettingsAction settingsAction =
+                opener != null && hasPluginSettings(option.pluginId())
+                        ? new ExportSettingsOptionSnapshot.SettingsAction(
+                                resolveEditSettingsLabel(), owner -> opener.accept(owner, option.pluginId()))
+                        : null;
+        return new ExportSettingsOptionSnapshot(
+                option.identity().selectionKey(),
+                option.label(),
+                option.pluginId(),
+                option.pluginGeneration(),
+                settingsAction);
+    }
+
+    private boolean hasPluginSettings(final String pluginId) {
+        try {
+            return pluginSettingsAvailable.test(pluginId);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
+        }
+    }
+
+    private String resolveEditSettingsLabel() {
+        try {
+            final ResourceBundle bundle = ResourceBundle.getBundle(MESSAGES_BUNDLE, locale);
+            final String resolved = bundle.getString(EDIT_SETTINGS_LABEL_KEY);
+            return (resolved == null || resolved.isBlank()) ? EDIT_SETTINGS_FALLBACK_LABEL : resolved;
+        } catch (MissingResourceException ignored) {
+            return EDIT_SETTINGS_FALLBACK_LABEL;
+        }
     }
 
     private void reportVeto(final String key, final String detail) {
@@ -312,11 +376,8 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
         Registration attachment = null;
         try {
             backend = Objects.requireNonNull(backendFactory.get(), "backendFactory result");
-            final List<ExportSettingsOptionSnapshot> options = snapshot.options().stream()
-                    .map(option -> new ExportSettingsOptionSnapshot(
-                            option.identity().selectionKey(), option.label(),
-                            option.pluginId(), option.pluginGeneration()))
-                    .toList();
+            final List<ExportSettingsOptionSnapshot> options =
+                    snapshot.options().stream().map(this::toOptionSnapshot).toList();
             attachment = backend.attachResolved(target, options);
             final boolean accepted;
             synchronized (dialogsLock) {

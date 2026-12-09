@@ -115,6 +115,8 @@ final class ProtectedExportHardener {
             int atlasPagesScrambled,
             int artMeshesBefore,
             int artMeshesAfter,
+            int visibleWatermarkPages,
+            int visibleWatermarkPlacements,
             int geometricWatermarkBits,
             int textureWatermarkPages,
             String cdiDisposition) {}
@@ -187,7 +189,19 @@ final class ProtectedExportHardener {
                     0,
                     null,
                     new Summary(
-                            0, 0, 0, 0, 0, 0, expectedDrawableIds.size(), expectedDrawableIds.size(), 0, 0, "keep"));
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            expectedDrawableIds.size(),
+                            expectedDrawableIds.size(),
+                            0,
+                            0,
+                            0,
+                            0,
+                            "keep"));
         }
 
         final Path normalizedRoot = stagedDir.toAbsolutePath().normalize();
@@ -375,6 +389,31 @@ final class ProtectedExportHardener {
             }
         }
 
+        final Instant effectiveExportedAt = exportedAt == null ? Instant.now() : exportedAt;
+        final ProtectedExportWatermarkTemplate.Context templateContext = new ProtectedExportWatermarkTemplate.Context(
+                effectiveExportedAt,
+                effectiveSeed,
+                modelName,
+                policy.watermarkAuthor(),
+                policy.watermarkRecipient(),
+                policy.watermarkNote());
+
+        // Step 6.5: Stamp visible gap-adaptive text inside empty texture gutters before invisible PNG embedding.
+        int visibleWatermarkPages = 0;
+        int visibleWatermarkPlacements = 0;
+        if (policy.visibleWatermarkEnabled() && !texturePaths.isEmpty()) {
+            final String resolvedVisibleText = ProtectedExportWatermarkTemplate.expandPlaceholdersOnly(
+                    policy.visibleWatermarkText(), templateContext, ProtectedExportVisibleWatermark.DEFAULT_TEXT);
+            final ProtectedExportVisibleWatermark.ApplyResult visibleResult = ProtectedExportVisibleWatermark.apply(
+                    moc,
+                    texturePaths,
+                    resolvedVisibleText,
+                    policy.visibleWatermarkColor(),
+                    policy.visibleWatermarkOpacity());
+            visibleWatermarkPages = visibleResult.pagesWatermarked();
+            visibleWatermarkPlacements = visibleResult.totalPlacements();
+        }
+
         // Step 7: Embed dual-channel invisible forensic watermark (.moc3 spatial-cell QIM + texture PNG tiled LSB).
         boolean verifyGeoWatermark = false;
         boolean verifyTexWatermark = false;
@@ -384,15 +423,6 @@ final class ProtectedExportHardener {
         int texWatermarkedPages = 0;
         ProtectedExportWatermarkLedger.Entry watermarkLedgerEntry = null;
         if (policy.watermarkEnabled()) {
-            final Instant effectiveExportedAt = exportedAt == null ? Instant.now() : exportedAt;
-            final ProtectedExportWatermarkTemplate.Context templateContext =
-                    new ProtectedExportWatermarkTemplate.Context(
-                            effectiveExportedAt,
-                            effectiveSeed,
-                            modelName,
-                            policy.watermarkAuthor(),
-                            policy.watermarkRecipient(),
-                            policy.watermarkNote());
             final ProtectedExportWatermarkTemplate.ResolvedPayload resolvedPayload =
                     ProtectedExportWatermarkTemplate.resolve(policy.watermarkPayload(), templateContext);
             expectedWatermarkFlags = resolvedPayload.flags();
@@ -483,6 +513,8 @@ final class ProtectedExportHardener {
                         atlasPagesScrambled,
                         artMeshesBefore,
                         artMeshesAfter,
+                        visibleWatermarkPages,
+                        visibleWatermarkPlacements,
                         geoCoveredBits,
                         texWatermarkedPages,
                         cdiDisposition));

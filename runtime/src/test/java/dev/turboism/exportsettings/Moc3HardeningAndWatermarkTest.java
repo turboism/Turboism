@@ -461,6 +461,10 @@ final class Moc3HardeningAndWatermarkTest {
         values.put("watermark-recipient", "Buyer42");
         values.put("watermark-note", "beta");
         values.put("watermark-prompt-on-export", "true");
+        values.put("visible-watermark-enabled", "true");
+        values.put("visible-watermark-text", "DO NOT STEAL %author%");
+        values.put("visible-watermark-color", "2255ee");
+        values.put("visible-watermark-opacity", "65");
         values.put("preserve-part-ids", "PartHead, PartFace");
         values.put("preserve-parameter-ids", "ParamCustom1;ParamCustom2");
         Files.writeString(
@@ -484,6 +488,10 @@ final class Moc3HardeningAndWatermarkTest {
         assertEquals("Buyer42", loaded.watermarkRecipient());
         assertEquals("beta", loaded.watermarkNote());
         assertTrue(loaded.watermarkPromptOnExport());
+        assertTrue(loaded.visibleWatermarkEnabled());
+        assertEquals("DO NOT STEAL %author%", loaded.visibleWatermarkText());
+        assertEquals("#2255EE", loaded.visibleWatermarkColor());
+        assertEquals(65, loaded.visibleWatermarkOpacity());
         assertEquals(Set.of("PartHead", "PartFace"), loaded.preservePartIds());
         assertEquals(Set.of("ParamCustom1", "ParamCustom2"), loaded.preserveParameterIds());
         assertEquals(
@@ -491,6 +499,13 @@ final class Moc3HardeningAndWatermarkTest {
                 ProtectedExportHardeningPolicy.DEFAULTS.watermarkPayload());
         assertFalse(ProtectedExportHardeningPolicy.DEFAULTS.watermarkEnabled());
         assertFalse(ProtectedExportHardeningPolicy.DEFAULTS.watermarkPromptOnExport());
+        assertFalse(ProtectedExportHardeningPolicy.DEFAULTS.visibleWatermarkEnabled());
+        assertEquals(
+                ProtectedExportHardeningPolicy.DEFAULT_VISIBLE_WATERMARK_COLOR,
+                ProtectedExportHardeningPolicy.DEFAULTS.visibleWatermarkColor());
+        assertEquals(
+                ProtectedExportHardeningPolicy.DEFAULT_VISIBLE_WATERMARK_OPACITY,
+                ProtectedExportHardeningPolicy.DEFAULTS.visibleWatermarkOpacity());
 
         // Malformed config falls back safely to DEFAULTS.
         final Path brokenDir = tempDir.resolve("broken-config");
@@ -560,6 +575,160 @@ final class Moc3HardeningAndWatermarkTest {
         final String rawLedger = Files.readString(
                 dataDir.resolve(ProtectedExportWatermarkLedger.LEDGER_FILE_NAME), StandardCharsets.UTF_8);
         assertFalse(rawLedger.contains(secret), "watermark secret must never be written to the ledger");
+    }
+
+    @Test
+    void visibleTextureGutterWatermarkFillsEmptyGapsWithoutTouchingArtMeshesOrInvisibleWatermark() throws Exception {
+        final int atlasSize = 512;
+        final SyntheticSpec spec = new SyntheticSpec(
+                List.of("PartRoot"),
+                new int[] {-1},
+                List.of("Mesh_Left", "Mesh_Right"),
+                new int[] {0, 0},
+                List.of("ParamAngleX"),
+                List.of(),
+                new int[0],
+                new int[0],
+                false,
+                new float[][] {
+                    // Left island with transparent interior corners so UV-triangle masking is exercised directly.
+                    {0.05f, 0.05f, 0.30f, 0.35f},
+                    {0.50f, 0.05f, 0.75f, 0.35f}
+                },
+                null,
+                null);
+        final Path stage = tempDir.resolve("stage-visible-wm");
+        Files.createDirectories(stage);
+        final Path mocPath = stage.resolve("model.moc3");
+        Files.write(mocPath, buildSyntheticMoc3(spec));
+        final Path modelJson = stage.resolve("model.model3.json");
+        Files.writeString(modelJson, """
+                {
+                  "Version": 3,
+                  "FileReferences": {
+                    "Moc": "model.moc3",
+                    "Textures": ["texture_00.png"]
+                  }
+                }
+                """);
+        final Path texPath = stage.resolve("texture_00.png");
+        // Leave half of Mesh_Left transparent inside its UV rectangle to verify triangles themselves stay protected.
+        final BufferedImage initialAtlas = new BufferedImage(atlasSize, atlasSize, BufferedImage.TYPE_INT_ARGB);
+        for (int y = (int) (0.05f * atlasSize); y < (int) (0.20f * atlasSize); y++) {
+            for (int x = (int) (0.05f * atlasSize); x < (int) (0.30f * atlasSize); x++) {
+                initialAtlas.setRGB(x, y, 0xFF30A040);
+            }
+        }
+        for (int y = (int) (0.05f * atlasSize); y < (int) (0.35f * atlasSize); y++) {
+            for (int x = (int) (0.50f * atlasSize); x < (int) (0.75f * atlasSize); x++) {
+                initialAtlas.setRGB(x, y, 0xFF40B060);
+            }
+        }
+        ImageIO.write(initialAtlas, "png", texPath.toFile());
+
+        final Instant exportedAt = Instant.parse("2026-12-10T02:30:00Z");
+        final ProtectedExportWatermarkTemplate.Context ctx = new ProtectedExportWatermarkTemplate.Context(
+                exportedAt, "guid-vis", "DemoModel", "StudioX", "Buyer7", "note");
+        assertEquals(
+                "DO NOT STEAL StudioX",
+                ProtectedExportWatermarkTemplate.expandPlaceholdersOnly(
+                        "DO NOT STEAL %author%", ctx, ProtectedExportVisibleWatermark.DEFAULT_TEXT));
+
+        final ProtectedExportHardeningPolicy policy = new ProtectedExportHardeningPolicy(
+                false,
+                false,
+                ProtectedExportHardeningPolicy.CdiMode.KEEP,
+                false,
+                false,
+                false,
+                false,
+                ProtectedExportHardeningPolicy.DeformerMode.STRICT_FLATTEN,
+                ProtectedExportHardeningPolicy.DEFAULT_MAX_KEYFORMS_PER_MESH,
+                true,
+                "%time%-%guid%",
+                "sec-key",
+                "StudioX",
+                "Buyer7",
+                "note",
+                false,
+                true,
+                "PROTECTED %author%",
+                "#2255EE",
+                70,
+                Set.of(),
+                Set.of());
+
+        final ProtectedExportHardener.HardenedOutcome outcome = ProtectedExportHardener.harden(
+                policy,
+                stage,
+                List.of(mocPath.toString(), modelJson.toString(), texPath.toString()),
+                "guid-vis",
+                Set.copyOf(spec.meshIds),
+                buildParamExpectations(spec.paramIds),
+                Set.copyOf(spec.partIds),
+                Set.of(),
+                false,
+                exportedAt,
+                "DemoModel");
+
+        assertEquals(1, outcome.summary().visibleWatermarkPages());
+        assertTrue(outcome.summary().visibleWatermarkPlacements() > 0, "expected visible watermark stamps");
+        assertTrue(outcome.verifyTextureWatermark(), "invisible PNG watermark must remain intact after visible stamps");
+
+        final BufferedImage result = ImageIO.read(texPath.toFile());
+        final int[] resultPixels = result.getRGB(0, 0, atlasSize, atlasSize, null, 0, atlasSize);
+        final int expectedMaxAlpha = Math.round(70 * 255f / 100f);
+
+        // Verify zero pixels were written inside either ArtMesh UV rectangle (including transparent triangle areas)
+        // and inside a strict safety margin around them.
+        final int safeMargin = ProtectedExportVisibleWatermark.SAFE_MARGIN_PX;
+        for (float[] rect : spec.meshUvRects) {
+            final int x0 = Math.max(0, (int) Math.floor(rect[0] * atlasSize) - (safeMargin - 1));
+            final int y0 = Math.max(0, (int) Math.floor(rect[1] * atlasSize) - (safeMargin - 1));
+            final int x1 = Math.min(atlasSize - 1, (int) Math.ceil(rect[2] * atlasSize) + (safeMargin - 1));
+            final int y1 = Math.min(atlasSize - 1, (int) Math.ceil(rect[3] * atlasSize) + (safeMargin - 1));
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    final int beforeAlpha = (initialAtlas.getRGB(x, y) >>> 24) & 0xFF;
+                    if (beforeAlpha == 0) {
+                        assertEquals(
+                                0,
+                                (resultPixels[y * atlasSize + x] >>> 24) & 0xFF,
+                                "transparent pixel inside ArtMesh or safety margin must stay untouched at (" + x + ","
+                                        + y + ")");
+                    }
+                }
+            }
+        }
+
+        // Verify visible stamps exist in the empty bottom half with configured #2255EE hue and bounded opacity.
+        int stampedPixels = 0;
+        int maxObservedAlpha = 0;
+        for (int y = atlasSize / 2; y < atlasSize; y++) {
+            for (int x = 0; x < atlasSize; x++) {
+                final int argb = resultPixels[y * atlasSize + x];
+                final int a = (argb >>> 24) & 0xFF;
+                if (a > 0) {
+                    stampedPixels++;
+                    maxObservedAlpha = Math.max(maxObservedAlpha, a);
+                    final int r = (argb >>> 16) & 0xFF;
+                    final int g = (argb >>> 8) & 0xFF;
+                    final int b = argb & 0xFF;
+                    assertEquals(0x22, r, "stamped red channel must match #2255EE");
+                    assertEquals(0x55, g, "stamped green channel must match #2255EE");
+                    // Invisible LSB watermark may flip only the lowest bit of the blue channel.
+                    assertTrue(Math.abs(b - 0xEE) <= 1, "stamped blue channel must match #2255EE within LSB");
+                }
+            }
+        }
+        assertTrue(stampedPixels > 200, "expected substantial visible watermark coverage in open gutter");
+        assertTrue(maxObservedAlpha <= expectedMaxAlpha + 1, "opacity must respect configured 70% cap");
+
+        // Invisible PNG forensic watermark must still decode cleanly with exact tag match.
+        final ProtectedExportWatermark.ExtractionResult pngInspection =
+                ProtectedExportWatermark.extractFromPng(texPath);
+        assertTrue(pngInspection.detected(), "invisible PNG watermark must decode alongside visible watermark");
+        assertEquals(outcome.expectedWatermarkTagHex(), pngInspection.tagHex());
     }
 
     // ------------------------------------------------------------------

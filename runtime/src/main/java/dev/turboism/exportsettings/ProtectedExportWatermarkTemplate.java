@@ -160,6 +160,50 @@ public final class ProtectedExportWatermarkTemplate {
         return new ResolvedPayload(effectiveTemplate, resolved, flags, timestamp);
     }
 
+    /**
+     * Expands supported placeholders in {@code rawTemplate} without appending unreferenced
+     * structured fields, keeping visible texture-watermark labels concise.
+     */
+    public static String expandPlaceholdersOnly(
+            final String rawTemplate, final Context context, final String fallbackTemplate) {
+        Objects.requireNonNull(context, "context");
+        final String fallback =
+                (fallbackTemplate == null || fallbackTemplate.isBlank()) ? DEFAULT_TEMPLATE : fallbackTemplate.strip();
+        final String effectiveTemplate =
+                (rawTemplate == null || rawTemplate.isBlank()) ? fallback : rawTemplate.strip();
+        final String timestamp = UTC_TIMESTAMP.format(context.exportedAt());
+        final String date = UTC_DATE.format(context.exportedAt());
+        final String expanded = substitutePlaceholders(effectiveTemplate, context, timestamp, date)
+                .strip();
+        if (!expanded.isEmpty()) {
+            return expanded;
+        }
+        return substitutePlaceholders(fallback, context, timestamp, date).strip();
+    }
+
+    private static String substitutePlaceholders(
+            final String template, final Context context, final String timestamp, final String date) {
+        final Matcher matcher = PLACEHOLDER_PATTERN.matcher(template);
+        final StringBuilder out = new StringBuilder(template.length() + BUFFER_HEADROOM);
+        while (matcher.find()) {
+            final String tokenName = matcher.group(1).toLowerCase(Locale.ROOT);
+            final String replacement =
+                    switch (tokenName) {
+                        case KEY_TIME -> timestamp;
+                        case KEY_DATE -> date;
+                        case KEY_GUID -> context.modelGuid();
+                        case KEY_MODEL -> context.modelName();
+                        case KEY_AUTHOR -> context.author();
+                        case KEY_RECIPIENT -> context.recipient();
+                        case KEY_NOTE -> context.note();
+                        default -> matcher.group(0);
+                    };
+            matcher.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(out);
+        return out.toString();
+    }
+
     /** Strips a trailing {@code .cmo3} extension from a filename for {@link #TOKEN_MODEL}. */
     public static String modelStem(final String fileName) {
         final String clean = sanitize(fileName);

@@ -366,8 +366,8 @@ class ProtectedExportPluginTest {
 
         assertEquals(1, registeredSchemas.size());
         assertEquals(ProtectedExportSettings.CONFIG_ID, registeredSchemas.get(0).configId());
-        assertEquals(18, registeredSchemas.get(0).keys().size());
-        assertEquals(22, contributedSettings.size());
+        assertEquals(22, registeredSchemas.get(0).keys().size());
+        assertEquals(28, contributedSettings.size());
         assertEquals(
                 List.of(
                         ProtectedExportSettings.SECTION_HARDENING_ID,
@@ -380,6 +380,12 @@ class ProtectedExportPluginTest {
                         "protected-export.cdi-mode",
                         "protected-export.deformer-mode",
                         "protected-export.max-keyforms-per-mesh",
+                        ProtectedExportSettings.SECTION_VISIBLE_WATERMARK_ID,
+                        "protected-export.visible-watermark-enabled",
+                        "protected-export.visible-watermark-text",
+                        "protected-export.visible-watermark-color",
+                        "protected-export.visible-watermark-opacity",
+                        ProtectedExportSettings.VISIBLE_WATERMARK_HINT_NOTE_ID,
                         ProtectedExportSettings.SECTION_WATERMARK_ID,
                         "protected-export.watermark-enabled",
                         "protected-export.watermark-prompt-on-export",
@@ -398,9 +404,26 @@ class ProtectedExportPluginTest {
         assertTrue(budgetControl.validator().validate("128", "256").accepted());
         assertFalse(budgetControl.validator().validate("128", "0").accepted());
         assertFalse(budgetControl.validator().validate("128", "not-a-number").accepted());
+        final SettingsControl.Text colorControl =
+                (SettingsControl.Text) contributedSettings.get(13).control();
+        assertTrue(colorControl.validator().validate("#E02424", "#2255EE").accepted());
+        assertTrue(colorControl.validator().validate("#E02424", "2255ee").accepted());
+        assertFalse(colorControl.validator().validate("#E02424", "#ZZZZZZ").accepted());
+        assertFalse(colorControl.validator().validate("#E02424", "red").accepted());
+        final SettingsControl.Text opacityControl =
+                (SettingsControl.Text) contributedSettings.get(14).control();
+        assertTrue(opacityControl.validator().validate("85", "1").accepted());
+        assertTrue(opacityControl.validator().validate("85", "100").accepted());
+        assertFalse(opacityControl.validator().validate("85", "0").accepted());
+        assertFalse(opacityControl.validator().validate("85", "101").accepted());
         assertEquals(
                 ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD,
                 ProtectedExportSettings.WATERMARK_PAYLOAD.defaultValue());
+        assertEquals(Boolean.FALSE, ProtectedExportSettings.VISIBLE_WATERMARK_ENABLED.defaultValue());
+        assertEquals(
+                ProtectedExportSettings.DEFAULT_VISIBLE_WATERMARK_COLOR,
+                ProtectedExportSettings.VISIBLE_WATERMARK_COLOR.defaultValue());
+        assertEquals(85, ProtectedExportSettings.VISIBLE_WATERMARK_OPACITY.defaultValue());
         assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_ENABLED.defaultValue());
         assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_PROMPT_ON_EXPORT.defaultValue());
         assertEquals(List.of(ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID), registeredActions);
@@ -413,7 +436,7 @@ class ProtectedExportPluginTest {
         plugin.disable();
         assertEquals(1, closedActions.get());
         assertEquals(1, closedMenus.get());
-        assertEquals(22, closedSettings.get());
+        assertEquals(28, closedSettings.get());
     }
 
     @Test

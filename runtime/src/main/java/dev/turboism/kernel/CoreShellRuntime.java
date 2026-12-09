@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class CoreShellRuntime implements AutoCloseable {
 
     private final AdmittedGeneration.Handle admitted;
+    private final ShellGenerationContent content;
     private final PluginLifecyclePolicy policy;
     private final RetainedPluginGenerations retention;
     private final KernelLog log;
@@ -37,10 +38,12 @@ final class CoreShellRuntime implements AutoCloseable {
 
     private CoreShellRuntime(
             final AdmittedGeneration.Handle admitted,
+            final ShellGenerationContent content,
             final PluginLifecyclePolicy policy,
             final RetainedPluginGenerations retention,
             final KernelLog log) {
         this.admitted = admitted;
+        this.content = content;
         this.policy = policy;
         this.retention = retention;
         this.log = log;
@@ -91,7 +94,7 @@ final class CoreShellRuntime implements AutoCloseable {
                     retainFenced(admitted, submission.workerDone());
                     throw startupDeadline(policy);
                 }
-                yield new CoreShellRuntime(admitted, policy, retention, log);
+                yield new CoreShellRuntime(admitted, outcome.value(), policy, retention, log);
             }
             case FAILED -> throw propagate(outcome.failure());
             case REJECTED ->
@@ -135,6 +138,15 @@ final class CoreShellRuntime implements AutoCloseable {
      * {@link KernelPluginContextFactory}. A pass that cannot complete leaves the generation
      * retained for a re-drive rather than silently released.
      */
+    /** Opens a modal single-plugin settings dialog through the live shell handle when active. */
+    boolean showPluginSettingsModal(final Object ownerWindow, final String pluginId) {
+        if (closed.get() || content == null) {
+            return false;
+        }
+        final dev.turboism.internal.core.ShellHandle shell = content.shell();
+        return shell != null && shell.showPluginSettingsModal(ownerWindow, pluginId);
+    }
+
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) {

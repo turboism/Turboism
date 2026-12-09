@@ -410,6 +410,16 @@ public final class CoreShell implements ShellHandle {
         logger.info("Turboism core shutdown");
     }
 
+    @Override
+    public boolean showPluginSettingsModal(final Object ownerWindow, final String pluginId) {
+        final PluginManagementWindows windows = pluginWindows;
+        if (closed || windows == null) {
+            return false;
+        }
+        final java.awt.Window owner = ownerWindow instanceof java.awt.Window window ? window : null;
+        return windows.showPluginSettingsModal(owner, pluginId);
+    }
+
     /** Test seam: returns the shared shell window lifecycle host, or {@code null} before {@link #start}. */
     ShellWindowHost windowHost() {
         return windowHost;
