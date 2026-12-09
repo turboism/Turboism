@@ -6,7 +6,7 @@ Section "-PluginPayload" SecPluginPayload
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\install-jar-payload.ps1" -ManifestPath "$PLUGINSDIR\Turboism-payload-manifests\payload-plugins.sha256" -DestinationRoot "$INSTDIR" -PlanRoot "$PLUGINSDIR\Turboism-plugin-plan" -PlanOnly'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP "$(PayloadInstallError)"
+    MessageBox MB_ICONSTOP "$(PayloadInstallError)" /SD IDOK
     Abort
   ${EndIf}
   ${If} ${FileExists} "$PLUGINSDIR\Turboism-plugin-plan\0000.need"
@@ -164,7 +164,7 @@ Section "-PluginPayload" SecPluginPayload
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\install-jar-payload.ps1" -SourceRoot "$PLUGINSDIR\Turboism-plugin-payload" -ManifestPath "$PLUGINSDIR\Turboism-payload-manifests\payload-plugins.sha256" -DestinationRoot "$INSTDIR" -PlanRoot "$PLUGINSDIR\Turboism-plugin-plan"'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP "$(PayloadInstallError)"
+    MessageBox MB_ICONSTOP "$(PayloadInstallError)" /SD IDOK
     Abort
   ${EndIf}
   RMDir /r "$PLUGINSDIR\Turboism-plugin-payload"

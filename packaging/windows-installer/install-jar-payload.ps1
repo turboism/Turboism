@@ -75,7 +75,21 @@ function Read-PayloadManifest {
 function Get-PayloadFileHash {
     param([string]$Path)
 
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    # Use .NET SHA256 directly so inherited PowerShell 7 PSModulePath cannot break Windows PowerShell 5.1.
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::OpenRead($Path)
+        try {
+            $bytes = $sha.ComputeHash($stream)
+            return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+        }
+        finally {
+            $stream.Dispose()
+        }
+    }
+    finally {
+        $sha.Dispose()
+    }
 }
 
 function Test-PayloadFileUnchanged {
