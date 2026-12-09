@@ -385,132 +385,131 @@ class WarpDeformEditAccelerationTest {
                 lineNormalField,
                 null,
                 null);
-        final EditSubtreeCompiledAccessors.OverlayOps unusedOverlayOps =
-                new EditSubtreeCompiledAccessors.OverlayOps() {
-                    @Override
-                    public Object entityGetTransform(final Object entity) {
-                        return null;
-                    }
+        final EditSubtreeCompiledAccessors.OverlayOps unusedOverlayOps = new EditSubtreeCompiledAccessors.OverlayOps() {
+            @Override
+            public Object entityGetTransform(final Object entity) {
+                return null;
+            }
 
-                    @Override
-                    public Object transformGetPosition(final Object transform) {
-                        return null;
-                    }
+            @Override
+            public Object transformGetPosition(final Object transform) {
+                return null;
+            }
 
-                    @Override
-                    public void vec3SetZ(final Object vec3, final float z) {}
+            @Override
+            public void vec3SetZ(final Object vec3, final float z) {}
 
-                    @Override
-                    public Object simpleMeshEntityGetContainer(final Object entity) {
-                        return null;
-                    }
+            @Override
+            public Object simpleMeshEntityGetContainer(final Object entity) {
+                return null;
+            }
 
-                    @Override
-                    public Object simpleMeshEntityGetRenderer(final Object entity) {
-                        return null;
-                    }
+            @Override
+            public Object simpleMeshEntityGetRenderer(final Object entity) {
+                return null;
+            }
 
-                    @Override
-                    public Object meshContainerGetMesh(final Object container) {
-                        return null;
-                    }
+            @Override
+            public Object meshContainerGetMesh(final Object container) {
+                return null;
+            }
 
-                    @Override
-                    public Object rendererGetMaterial(final Object renderer) {
-                        return null;
-                    }
+            @Override
+            public Object rendererGetMaterial(final Object renderer) {
+                return null;
+            }
 
-                    @Override
-                    public Object simpleLinesEntityGetRenderer(final Object entity) {
-                        return null;
-                    }
+            @Override
+            public Object simpleLinesEntityGetRenderer(final Object entity) {
+                return null;
+            }
 
-                    @Override
-                    public void rendererSetSortingLayer(final Object renderer, final Object layer) {}
+            @Override
+            public void rendererSetSortingLayer(final Object renderer, final Object layer) {}
 
-                    @Override
-                    public int lineRendererGetStep(final Object renderer) {
-                        return 0;
-                    }
+            @Override
+            public int lineRendererGetStep(final Object renderer) {
+                return 0;
+            }
 
-                    @Override
-                    public void lineRendererSetStep(final Object renderer, final int step) {}
+            @Override
+            public void lineRendererSetStep(final Object renderer, final int step) {}
 
-                    @Override
-                    public float[] lineRendererGetPositions(final Object renderer) {
-                        return null;
-                    }
+            @Override
+            public float[] lineRendererGetPositions(final Object renderer) {
+                return null;
+            }
 
-                    @Override
-                    public void lineRendererSetPositions(final Object renderer, final float[] positions) {}
+            @Override
+            public void lineRendererSetPositions(final Object renderer, final float[] positions) {}
 
-                    @Override
-                    public int[] lineRendererGetIndices(final Object renderer) {
-                        return null;
-                    }
+            @Override
+            public int[] lineRendererGetIndices(final Object renderer) {
+                return null;
+            }
 
-                    @Override
-                    public void lineRendererSetIndices(final Object renderer, final int[] indices) {}
+            @Override
+            public void lineRendererSetIndices(final Object renderer, final int[] indices) {}
 
-                    @Override
-                    public void lineRendererUpdateMeshData(final Object renderer) {}
+            @Override
+            public void lineRendererUpdateMeshData(final Object renderer) {}
 
-                    @Override
-                    public Object lineRendererGetPositionsBuffer(final Object renderer) {
-                        return null;
-                    }
+            @Override
+            public Object lineRendererGetPositionsBuffer(final Object renderer) {
+                return null;
+            }
 
-                    @Override
-                    public float[] meshGetPositions(final Object mesh) {
-                        return null;
-                    }
+            @Override
+            public float[] meshGetPositions(final Object mesh) {
+                return null;
+            }
 
-                    @Override
-                    public int[] meshGetIndices(final Object mesh) {
-                        return null;
-                    }
+            @Override
+            public int[] meshGetIndices(final Object mesh) {
+                return null;
+            }
 
-                    @Override
-                    public Object meshGetPositionsBuffer(final Object mesh) {
-                        return null;
-                    }
+            @Override
+            public Object meshGetPositionsBuffer(final Object mesh) {
+                return null;
+            }
 
-                    @Override
-                    public Object meshGetIndicesBuffer(final Object mesh) {
-                        return null;
-                    }
+            @Override
+            public Object meshGetIndicesBuffer(final Object mesh) {
+                return null;
+            }
 
-                    @Override
-                    public void floatBufferUpload(final Object buffer) {}
+            @Override
+            public void floatBufferUpload(final Object buffer) {}
 
-                    @Override
-                    public void intBufferUpload(final Object buffer) {}
+            @Override
+            public void intBufferUpload(final Object buffer) {}
 
-                    @Override
-                    public float colorGetRed(final Object color) {
-                        return 0.0f;
-                    }
+            @Override
+            public float colorGetRed(final Object color) {
+                return 0.0f;
+            }
 
-                    @Override
-                    public float colorGetGreen(final Object color) {
-                        return 0.0f;
-                    }
+            @Override
+            public float colorGetGreen(final Object color) {
+                return 0.0f;
+            }
 
-                    @Override
-                    public float colorGetBlue(final Object color) {
-                        return 0.0f;
-                    }
+            @Override
+            public float colorGetBlue(final Object color) {
+                return 0.0f;
+            }
 
-                    @Override
-                    public float colorGetAlpha(final Object color) {
-                        return 0.0f;
-                    }
-                };
+            @Override
+            public float colorGetAlpha(final Object color) {
+                return 0.0f;
+            }
+        };
 
         try (EditOverlayBridge bridge = new EditOverlayBridge(drawHandles, unusedOverlayOps, null)) {
             bridge.install();
-            final MethodHandle uploadSlot = (MethodHandle)
-                    System.getProperties().get(EditOverlayBridge.DRAW_SELECTED_POINT_UPLOAD_PROPERTY);
+            final MethodHandle uploadSlot =
+                    (MethodHandle) System.getProperties().get(EditOverlayBridge.DRAW_SELECTED_POINT_UPLOAD_PROPERTY);
             final MethodHandle majorLinesSlot =
                     (MethodHandle) System.getProperties().get(EditOverlayBridge.DRAW_MAJOR_LINES_PROPERTY);
             assertNotNull(uploadSlot);
@@ -695,7 +694,10 @@ class WarpDeformEditAccelerationTest {
                         .asType(floatUnary),
                 lookup.findVirtual(StubRect.class, "getHeight", MethodType.methodType(float.class))
                         .asType(floatUnary),
-                lookup.findVirtual(StubRect.class, "contains", MethodType.methodType(boolean.class, float.class, float.class))
+                lookup.findVirtual(
+                                StubRect.class,
+                                "contains",
+                                MethodType.methodType(boolean.class, float.class, float.class))
                         .asType(MethodType.methodType(boolean.class, Object.class, float.class, float.class)),
                 MethodHandles.insertArguments(
                                 lookup.findConstructor(
@@ -738,9 +740,8 @@ class WarpDeformEditAccelerationTest {
 
             final StubTransform transform = new StubTransform();
             final StubVec2 out = new StubVec2();
-            assertSame(
-                    out,
-                    (Object) inverseSlot.invokeExact((Object) transform, (Object) new StubVec2(0.25f, 0.75f), (Object) out));
+            assertSame(out, (Object)
+                    inverseSlot.invokeExact((Object) transform, (Object) new StubVec2(0.25f, 0.75f), (Object) out));
             assertEquals(35.0f, out.x, 1e-4f);
             assertEquals(170.0f, out.y, 1e-4f);
             assertEquals(1L, bridge.snapshot().get("get01ExQuadCalls"));
@@ -750,10 +751,10 @@ class WarpDeformEditAccelerationTest {
             assertFalse(BezierGridBridge.enabledByPreference());
             assertTrue(EditSubtreeBridge.enabledByPreference());
             assertTrue(EditOverlayBridge.enabledByPreference());
-            assertEquals(
-                    Boolean.FALSE,
-                    (Object) get01Slot.invokeExact((Object) simpleGrid, 0.25f, 0.75f, (Object) null, dst));
-            assertNull((Object) inverseSlot.invokeExact((Object) transform, (Object) new StubVec2(0.25f, 0.75f), (Object) out));
+            assertEquals(Boolean.FALSE, (Object)
+                    get01Slot.invokeExact((Object) simpleGrid, 0.25f, 0.75f, (Object) null, dst));
+            assertNull((Object)
+                    inverseSlot.invokeExact((Object) transform, (Object) new StubVec2(0.25f, 0.75f), (Object) out));
         } finally {
             BezierGridBridge.setConfiguredDefault(true);
             restoreProperty(BezierGridBridge.ENABLE_PROPERTY, prevBezier);

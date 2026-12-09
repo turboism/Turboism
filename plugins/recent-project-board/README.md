@@ -83,6 +83,7 @@ Projects without a cached thumbnail still appear as placeholders, so the board r
 | `turboism.cubism.recent-file.read` | `application` | List recent projects and dispatch the selected recent file for opening. |
 | `turboism.ui.panel.contribute` | `application` | Contribute the board to the empty viewport placement. |
 | `turboism.cubism.model.observe` | `application` | Refresh the recent-project list after a project is opened, created, or closed. |
+| `turboism.cubism.project.read` | `application` | Receive project-document lifecycle events so opening, saving, or closing an animation project refreshes the board. |
 | `turboism.cubism.model.write` | `application` | Create a new model through `NEW_MODEL` and open the native New Animation flow when a header create control or an empty-state link is clicked. |
 | `turboism.event.subscribe` | `application` | Receive live and replayed `thumbnail.captured` events and `thumbnail.deleted` events from the provider. |
 | `turboism.action.register` | `application` | Register the double-click open action, the header create actions, and the per-card delete action used by board cards. |

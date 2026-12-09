@@ -1818,8 +1818,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final Label fallback = new Label();
             mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
             mv.visitLabel(tryStart);
-            SlotBridgeEmitter.emitMethodHandleConsult(
-                    mv, BezierGridBridge.CREATE_POINTS_ON_BEZIER_PROPERTY, notHandle);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, BezierGridBridge.CREATE_POINTS_ON_BEZIER_PROPERTY, notHandle);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitVarInsn(Opcodes.ILOAD, 1);
             mv.visitVarInsn(Opcodes.ILOAD, 2);

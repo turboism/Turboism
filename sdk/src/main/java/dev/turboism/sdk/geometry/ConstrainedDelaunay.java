@@ -320,8 +320,8 @@ public final class ConstrainedDelaunay {
         }
         final int u = triangle[best];
         final int v = triangle[(best + 1) % TRIANGLE_VERTEX_COUNT];
-        final double doubledArea = Math.abs(
-                orient(pts.get(u), pts.get(v), pts.get(triangle[(best + 2) % TRIANGLE_VERTEX_COUNT])));
+        final double doubledArea =
+                Math.abs(orient(pts.get(u), pts.get(v), pts.get(triangle[(best + 2) % TRIANGLE_VERTEX_COUNT])));
         return doubledArea / Math.sqrt(bestLengthSq) <= COLLAPSED_HEIGHT ? new int[] {u, v} : null;
     }
 
@@ -347,7 +347,8 @@ public final class ConstrainedDelaunay {
         }
         final double ex = pts.get(v).x() - pts.get(u).x();
         final double ey = pts.get(v).y() - pts.get(u).y();
-        final double t = ((pts.get(site).x() - pts.get(u).x()) * ex + (pts.get(site).y() - pts.get(u).y()) * ey)
+        final double t = ((pts.get(site).x() - pts.get(u).x()) * ex
+                        + (pts.get(site).y() - pts.get(u).y()) * ey)
                 / lengthSq;
         return t > 0.0 && t < 1.0;
     }
@@ -477,8 +478,7 @@ public final class ConstrainedDelaunay {
         final Point2 b = pts.get(triangle[1]);
         final Point2 c = pts.get(triangle[2]);
         return new Centroid(
-                (a.x() + b.x() + c.x()) / VERTEX_AVERAGE_DIVISOR,
-                (a.y() + b.y() + c.y()) / VERTEX_AVERAGE_DIVISOR);
+                (a.x() + b.x() + c.x()) / VERTEX_AVERAGE_DIVISOR, (a.y() + b.y() + c.y()) / VERTEX_AVERAGE_DIVISOR);
     }
 
     private static boolean ringContainsRing(final List<Point2> pts, final int[] ring, final int[] inner) {

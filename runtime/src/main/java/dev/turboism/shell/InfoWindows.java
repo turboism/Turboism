@@ -86,7 +86,8 @@ final class InfoWindows {
 
     private JDialog createAboutDialog() {
         ShellWindowHost.ensureSwingUis();
-        final JDialog dialog = CoreDialogs.create(i18n.text(WINDOW_ABOUT_TITLE_KEY), ABOUT_DIALOG_WIDTH, ABOUT_DIALOG_HEIGHT);
+        final JDialog dialog =
+                CoreDialogs.create(i18n.text(WINDOW_ABOUT_TITLE_KEY), ABOUT_DIALOG_WIDTH, ABOUT_DIALOG_HEIGHT);
         dialog.setLayout(new BorderLayout(0, ABOUT_LAYOUT_VGAP));
 
         final JEditorPane content = new JEditorPane(HTML_CONTENT_TYPE, aboutHtml(i18n, frameworkDisplayVersion()));

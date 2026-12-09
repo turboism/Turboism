@@ -54,10 +54,7 @@ final class EditSubtreeMethodWeavers {
     /** Creates the {@code updater.updateArtMeshAppearance} entry skip adapter for clean ArtMeshes. */
     static MethodVisitor artMeshAppearanceAdapter(final MethodVisitor out) {
         return new HeadGateOnlyAdapter(
-                out,
-                EditSubtreeBridge.EDIT_SUBTREE_SKIP_MESH_APPEARANCE_PROPERTY,
-                MH_SKIP_MESH_APPEARANCE_DESC,
-                mv -> {
+                out, EditSubtreeBridge.EDIT_SUBTREE_SKIP_MESH_APPEARANCE_PROPERTY, MH_SKIP_MESH_APPEARANCE_DESC, mv -> {
                     mv.visitVarInsn(Opcodes.ALOAD, 1);
                     mv.visitVarInsn(Opcodes.ALOAD, 2);
                 });

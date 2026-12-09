@@ -18,7 +18,8 @@ final class MeshRefinerTest {
                 List.of(new Point2(-10f, -10f), new Point2(10f, -10f), new Point2(10f, 10f), new Point2(-10f, 10f));
         final List<Integer> tris = List.of(0, 1, 2, 0, 2, 3);
 
-        final MeshRefiner.Result result = MeshRefiner.refine(uvs, positions, tris, null, MeshRefiner.Options.defaults());
+        final MeshRefiner.Result result =
+                MeshRefiner.refine(uvs, positions, tris, null, MeshRefiner.Options.defaults());
 
         assertEquals(4, result.originalVertexCount());
         assertTrue(result.addedPoints() > 0);
@@ -38,8 +39,7 @@ final class MeshRefinerTest {
                 List.of(new Point2(0f, 0f), new Point2(1f, 0f), new Point2(1f, 1f), new Point2(0f, 1f));
         final List<Integer> tris = List.of(0, 1, 2, 0, 2, 3);
 
-        final MeshRefiner.Result result =
-                MeshRefiner.refine(uvs, uvs, tris, Set.of(0), MeshRefiner.Options.defaults());
+        final MeshRefiner.Result result = MeshRefiner.refine(uvs, uvs, tris, Set.of(0), MeshRefiner.Options.defaults());
 
         assertEquals(1, result.addedPoints());
         assertEquals(2, result.addedTriangles());

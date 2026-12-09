@@ -266,8 +266,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
 
     private BooleanSupplier renderFilePathControl(
             final JPanel panel, final int row, final SettingsControl.FilePath path) {
-        final JTextField field =
-                new JTextField(Objects.toString(path.binding().read(), ""), path.columns());
+        final JTextField field = new JTextField(Objects.toString(path.binding().read(), ""), path.columns());
         final JButton browse = new JButton(path.browseLabel());
         browse.addActionListener(ignored -> path.browse().get().ifPresent(field::setText));
         final JPanel input = new JPanel(new BorderLayout(FILE_PATH_GAP, 0));
@@ -464,7 +463,8 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             handle.cancel();
             return;
         }
-        final JDialog progressDialog = CoreDialogs.create(action.label(), PROGRESS_DIALOG_WIDTH, PROGRESS_DIALOG_HEIGHT);
+        final JDialog progressDialog =
+                CoreDialogs.create(action.label(), PROGRESS_DIALOG_WIDTH, PROGRESS_DIALOG_HEIGHT);
         if (progressDialog == null) {
             handle.cancel();
             return;

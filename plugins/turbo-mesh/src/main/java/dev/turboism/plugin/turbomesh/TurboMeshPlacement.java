@@ -94,8 +94,8 @@ final class TurboMeshPlacement {
         }
         final MeshRefiner.Options options = MeshRefiner.Options.defaults();
         final Runnable workflow = () -> {
-            final MeshRefiner.Result result = MeshRefiner.refine(
-                    source.uvs(), source.positions(), source.triangleIndices(), null, options);
+            final MeshRefiner.Result result =
+                    MeshRefiner.refine(source.uvs(), source.positions(), source.triangleIndices(), null, options);
             context.uiScheduler().runOnUiThread(() -> commitRefinement(target, source, result));
         };
         if (context.tasks().isAvailable()) {
@@ -126,8 +126,7 @@ final class TurboMeshPlacement {
             return;
         }
         try {
-            drawable.replaceGeometry(
-                    new ArtMeshGeometry(result.positions(), result.uvs(), result.triangleIndices()));
+            drawable.replaceGeometry(new ArtMeshGeometry(result.positions(), result.uvs(), result.triangleIndices()));
         } catch (UnsupportedOperationException e) {
             notify("WARNING", text("turbo-mesh.status.write-unavailable"));
             return;

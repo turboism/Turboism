@@ -58,10 +58,7 @@ public final class MeshRefiner {
         /** Returns balanced default thresholds for interactive mesh refinement. */
         public static Options defaults() {
             return new Options(
-                    DEFAULT_AREA_FRACTION,
-                    DEFAULT_MAX_ASPECT_RATIO,
-                    DEFAULT_MIN_SPACING,
-                    DEFAULT_MAX_ADDED_POINTS);
+                    DEFAULT_AREA_FRACTION, DEFAULT_MAX_ASPECT_RATIO, DEFAULT_MIN_SPACING, DEFAULT_MAX_ADDED_POINTS);
         }
     }
 
@@ -88,9 +85,8 @@ public final class MeshRefiner {
             final Point2 pa = positions.get(vertexA);
             final Point2 pb = positions.get(vertexB);
             final Point2 pc = positions.get(vertexC);
-            return new Point2(
-                    (float) (weightA * pa.x() + weightB * pb.x() + weightC * pc.x()),
-                    (float) (weightA * pa.y() + weightB * pb.y() + weightC * pc.y()));
+            return new Point2((float) (weightA * pa.x() + weightB * pb.x() + weightC * pc.x()), (float)
+                    (weightA * pa.y() + weightB * pb.y() + weightC * pc.y()));
         }
     }
 
@@ -227,8 +223,7 @@ public final class MeshRefiner {
                     || bary[1] < MIN_BARYCENTRIC_MARGIN
                     || bary[2] < MIN_BARYCENTRIC_MARGIN) {
                 uvP = new double[] {
-                    (pa.x() + pb.x() + pc.x()) / CENTROID_DIVISOR,
-                    (pa.y() + pb.y() + pc.y()) / CENTROID_DIVISOR
+                    (pa.x() + pb.x() + pc.x()) / CENTROID_DIVISOR, (pa.y() + pb.y() + pc.y()) / CENTROID_DIVISOR
                 };
                 bary = new double[] {1.0 / CENTROID_DIVISOR, 1.0 / CENTROID_DIVISOR, 1.0 / CENTROID_DIVISOR};
             }
@@ -414,7 +409,8 @@ public final class MeshRefiner {
 
     private static void linkEdge(
             final Map<Long, List<Integer>> edgeToTris, final int a, final int b, final int triIdx) {
-        edgeToTris.computeIfAbsent(DelaunayKernel.edgeKey(a, b), k -> new ArrayList<>(SHARED_EDGE_TRIANGLE_COUNT))
+        edgeToTris
+                .computeIfAbsent(DelaunayKernel.edgeKey(a, b), k -> new ArrayList<>(SHARED_EDGE_TRIANGLE_COUNT))
                 .add(triIdx);
     }
 

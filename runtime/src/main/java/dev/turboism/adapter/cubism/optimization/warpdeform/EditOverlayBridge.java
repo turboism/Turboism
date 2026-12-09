@@ -278,8 +278,12 @@ public final class EditOverlayBridge implements AutoCloseable {
     }
 
     void appendOverlayElisionSnapshot(final Map<String, Long> counters) {
-        counters.put(STAT_OVERLAY_ELISIONS, editOverlayCoordinator == null ? 0L : editOverlayCoordinator.overlayElisions.sum());
-        counters.put(STAT_OVERLAY_UPDATES, editOverlayCoordinator == null ? 0L : editOverlayCoordinator.overlayUpdates.sum());
+        counters.put(
+                STAT_OVERLAY_ELISIONS,
+                editOverlayCoordinator == null ? 0L : editOverlayCoordinator.overlayElisions.sum());
+        counters.put(
+                STAT_OVERLAY_UPDATES,
+                editOverlayCoordinator == null ? 0L : editOverlayCoordinator.overlayUpdates.sum());
     }
 
     void appendSelectionElisionSnapshot(final Map<String, Long> counters) {
@@ -1285,8 +1289,8 @@ public final class EditOverlayBridge implements AutoCloseable {
                 objUnary);
         final MethodHandle pointRendererGetPositions = HostHandles.virtual(
                 pointRendererClass, GET_POSITIONS_METHOD, "()" + FLOAT_ARRAY_DESCRIPTOR, floatArrUnary);
-        final MethodHandle pointRendererGetColors =
-                HostHandles.virtual(pointRendererClass, GET_COLORS_METHOD, "()" + FLOAT_ARRAY_DESCRIPTOR, floatArrUnary);
+        final MethodHandle pointRendererGetColors = HostHandles.virtual(
+                pointRendererClass, GET_COLORS_METHOD, "()" + FLOAT_ARRAY_DESCRIPTOR, floatArrUnary);
         final MethodHandle meshGetPositions =
                 HostHandles.virtual(meshBaseClass, GET_POSITIONS_METHOD, "()" + FLOAT_ARRAY_DESCRIPTOR, floatArrUnary);
         final MethodHandle meshSetPositions = HostHandles.virtual(

@@ -262,7 +262,9 @@ public final class EditSubtreeBridge implements AutoCloseable {
     }
 
     void appendSnapshot(final Map<String, Long> counters) {
-        counters.put(STAT_FAST_MODEL_UPDATES, editSubtreeCoordinator == null ? 0L : editSubtreeCoordinator.fastModelUpdates.sum());
+        counters.put(
+                STAT_FAST_MODEL_UPDATES,
+                editSubtreeCoordinator == null ? 0L : editSubtreeCoordinator.fastModelUpdates.sum());
         counters.put(
                 STAT_FALLBACK_MODEL_UPDATES,
                 editSubtreeCoordinator == null ? 0L : editSubtreeCoordinator.fallbackModelUpdates.sum());
@@ -276,8 +278,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
                 STAT_DIRTY_MESHES,
                 editSubtreeCoordinator == null ? 0L : editSubtreeCoordinator.dirtyMeshesProcessed.sum());
         counters.put(
-                STAT_SKIPPED_MESHES,
-                editSubtreeCoordinator == null ? 0L : editSubtreeCoordinator.skippedMeshes.sum());
+                STAT_SKIPPED_MESHES, editSubtreeCoordinator == null ? 0L : editSubtreeCoordinator.skippedMeshes.sum());
         counters.put(
                 STAT_APPEARANCE_SKIPPED,
                 editSubtreeCoordinator == null ? 0L : editSubtreeCoordinator.appearanceSkipped.sum());
@@ -857,7 +858,8 @@ public final class EditSubtreeBridge implements AutoCloseable {
                     "()L" + paramSrcClass.getName().replace('.', '/') + ";",
                     objUnary);
             final MethodHandle bindKeys = HostHandles.virtual(bindingClass, "getKeys", GET_LIST_DESCRIPTOR, objUnary);
-            final MethodHandle srcRepeat = HostHandles.virtual(paramSrcClass, "isRepeat", BOOLEAN_DESCRIPTOR, boolUnary);
+            final MethodHandle srcRepeat =
+                    HostHandles.virtual(paramSrcClass, "isRepeat", BOOLEAN_DESCRIPTOR, boolUnary);
             final MethodHandle srcMin = HostHandles.virtual(paramSrcClass, "getRangeMin", FLOAT_DESCRIPTOR, floatUnary);
             final MethodHandle srcMax = HostHandles.virtual(paramSrcClass, "getRangeMax", FLOAT_DESCRIPTOR, floatUnary);
             final MethodHandle srcSnap =
