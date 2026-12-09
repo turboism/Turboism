@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.11` |
+| Version | `0.68.12` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 16 resources · 2 templates · 9 prompts |
 | Requires Cubism | Yes |
@@ -381,12 +381,17 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.11
+### 0.68.12
 
-- Raise the API floor to 0.70.6, switch auto-mesh to native topology write, fix topology sync, support single-sided parameter axes and partial keyform writes, and add 503 grace waiting.
+- Raise the API floor to `0.70.7`, expose Cubism native Model Template management and application, and streamline the MCP modeling surface.
+- Add 3D anime head 9-axis reference solver, `pose_grid` overlay, 2.5D sculpt transforms, nested warp compensation, wave physics calibration, lossless warp subdivision, and cohesive 3D hair dome kinematics.
 - Expose pendulum segment length, output scale and weight, preset-first physics authoring, output-scale calibration, `.physics3.json` exchange, cursor tracking, playlists, and live Physics Simulator window control.
 - Expose native `labelColor` and optional palette `labelTextColor` styling for ParameterGroups, Parameters, Parts, Deformers, and ArtMeshes.
 - Expose the bundled read-only Live2D modeling guide resource (`turboism://guides/modeling-reference`) and the `rig_live2d_model` workflow prompt for standalone MCP clients.
+
+### 0.68.11
+
+- Raise the API floor to 0.70.6, switch auto-mesh to native topology write, fix topology sync, support single-sided parameter axes and partial keyform writes, and add 503 grace waiting.
 
 ### 0.68.10
 

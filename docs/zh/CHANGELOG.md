@@ -25,19 +25,26 @@ Turboism 的所有重要变更都记录在本文件中。
 - 修复外部工具改写官方 BAT 后安装升级报错、卸载被 `ShortcutCleanupFailure` 中止的问题。
 - 卸载在状态文件损坏时仍能完成：宽松读取取回安装根目录并清理可识别的注入块；快捷方式无法还原时只告警，不再中止卸载。README 新增「最终保底：卸载并重装」步骤。
 
-## [0.70.7] - 2026-12-08
+## [0.70.7] - 2026-12-09
 
 ### 新增
 
-- 在 SDK、运行时与 MCP 插件中开放 Cubism 原生模型模板管理与应用能力。
-- MCP 新增 3D 动漫头部九轴参考求解器、`pose_grid` 叠加预览、2.5D 雕刻变换、嵌套弯曲补偿与波浪物理校准。
+- 新增双向 **镜像关系（Mirror Relations）** 插件及 SDK/运行时 API（`ObjectMirrorRelationService`），并支持部件树自定义对象（`PartsTreeCustomObjectRegistry`）。
+- 新增可复用 SDK 卡片窗口（`TurboismCardWindow`）、三页式 **ACP** 引导指南、扩展的 Live2D 绑定/VBridger/眨眼/偏好提取技能，以及 MCP 建模参考资源。
+- **受保护导出（Protected Export）** 新增零兼容性损失的 `.moc3` 运行时加固、双通道不可见取证水印、水印载荷模板、本地台账查询与可选导出提示。
+- 在 **MCP** 中开放 Cubism 原生模型模板管理与应用、完整物理模拟器 API（含预设增删改查与输出校准）、3D 动漫头部九轴参考求解器、`pose_grid` 叠加预览、2.5D 雕刻变换、嵌套弯曲补偿、无损弯曲细分、整体 3D 头发穹顶运动学，以及原生 `labelColor` 与面板 `labelTextColor` 样式。
+- **参数批量转移（Parameter Batch Transfer）** 新增原生风格的相似参数自动替换确认。
+- Windows 安装器新增自动集成新安装 Cubism 版本、启动器界面，以及 Cubism BAT 路径可写时的免 UAC 提权安装。
 
 ### 变更
 
-- 精简 MCP 与 ACP 建模接口，并扩展 `0.70.7` 的 SDK 物理与混合变形 API。
+- 精简 MCP 与 ACP 建模接口，将网格三角化与细化统一至 `dev.turboism.sdk.geometry`，并扩展 `0.70.7` 的 SDK 物理、混合变形、镜像关系与卡片窗口 API。
+- 移除 **最近项目看板（Recent Project Board）** 的卡片边框，并为 **最近项目看板** 与 **最近预览（Recent Preview）** 新增动画项目与原生图标支持。
 
 ### 修复
 
+- 修复 Cubism 5.3 之前版本复用面板时变形器与部件选择不同步的问题，并组合 `DerivedCacheSerializationPatch` 与 `StreamingXmlArchivePatcher`。
+- 修复 **参数批量转移** 的对话框对齐、重名配对保护，并将批量转移合并为单一撤销事务。
 - 修复 Windows 安装器因 NSIS 1024 字节字符串上限截断插件 ID 列表导致安装中止（`BundledPluginIds contains an invalid plugin id`）的问题，改为通过临时文件传递插件 ID 列表。
 - 修复 Windows UAC 拆分令牌下，管理员拥有的安装根目录与普通用户新建的 `state`、收据及缓存路径所有者不一致导致初始化或校验失败的问题。
 

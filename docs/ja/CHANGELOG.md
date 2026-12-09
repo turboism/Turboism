@@ -8,19 +8,26 @@ Turboism のすべての重要な変更はこのファイルに記録されて�
 
 ## [Unreleased]
 
-## [0.70.7] - 2026-12-08
+## [0.70.7] - 2026-12-09
 
 ### 追加
 
-- SDK、ランタイム、MCP プラグインで Cubism ネイティブのモデルテンプレート管理および適用を公開しました。
-- MCP に 3D アニメ頭部 9 軸リファレンスソルバー、`pose_grid` オーバーレイ、2.5D スカルプト変換、ネストワープ補正、および波動物理キャリブレーションを追加しました。
+- 双方向 **Mirror Relations** プラグインおよび SDK/ランタイム API（`ObjectMirrorRelationService`）、さらにパーツツリーカスタムオブジェクト対応（`PartsTreeCustomObjectRegistry`）を追加しました。
+- 再利用可能な SDK カードウィンドウ（`TurboismCardWindow`）、3 ページの **ACP** オンボーディングガイド、拡張された Live2D リギング/VBridger/まばたき/設定抽出スキル、および MCP モデリングリファレンスを追加しました。
+- **Protected Export** に互換性損失ゼロの `.moc3` ランタイム強化、デュアルチャネル不可視透かし、透かしペイロードテンプレート、ローカル台帳検索、オプトインのエクスポート確認を追加しました。
+- **MCP** に Cubism ネイティブのモデルテンプレート管理・適用、プリセット CRUD と出力キャリブレーションを備えた物理シミュレーター完全 API、3D アニメ頭部 9 軸リファレンスソルバー、`pose_grid` オーバーレイ、2.5D スカルプト変換、ネストワープ補正、可逆ワープ細分割、3D ヘアードーム連動運動学、およびネイティブ `labelColor` / パレット `labelTextColor` を公開しました。
+- **Parameter Batch Transfer** にネイティブ風の類似パラメータ自動置換確認を追加しました。
+- Windows インストーラーに新規 Cubism インストール自動統合、ランチャー UI、および Cubism BAT パスが書き込み可能な場合の非昇格インストールを追加しました。
 
 ### 変更
 
-- MCP および ACP のモデリングインターフェースを整理し、`0.70.7` 向けに SDK の物理演算およびブレンドシェイプ API を拡張しました。
+- MCP および ACP のモデリングインターフェースを整理し、メッシュ三角形分割・細分化を `dev.turboism.sdk.geometry` に統合、`0.70.7` 向けの SDK 物理・ブレンドシェイプ・ミラー関係・カードウィンドウ API を拡張しました。
+- **Recent Project Board** のカード枠を削除し、**Recent Project Board** と **Recent Preview** にアニメーションプロジェクトおよびネイティブアイコン対応を追加しました。
 
 ### 修正
 
+- 5.3 未満の環境でパレット再利用時にデフォーマとパーツの選択同期が外れる問題を修正し、`DerivedCacheSerializationPatch` と `StreamingXmlArchivePatcher` を合成しました。
+- **Parameter Batch Transfer** のダイアログ整列、同名ペアリング保護、および単一アンドゥトランザクションへの統合を修正しました。
 - NSIS の 1024 バイト文字列上限によりプラグイン ID リストが切り詰められて Windows インストーラーが中断する問題（`BundledPluginIds contains an invalid plugin id`）を、一時ファイル経由での受け渡しにより修正しました。
 - Windows の UAC 分割トークン環境で、`Administrators` 所有のインストールルート配下に作成された `state`、レシート、キャッシュパスの所有者不一致により初期化や検証が失敗する問題を修正しました。
 

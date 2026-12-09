@@ -25,19 +25,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
-## [0.70.7] - 2026-12-08
+## [0.70.7] - 2026-12-09
 
 ### Added
 
-- Exposed Cubism native Model Template management and application in the SDK, runtime, and MCP plugin.
-- Added 3D anime head 9-axis reference solver, `pose_grid` visual overlay, 2.5D sculpt transforms, nested warp compensation, and wave physics calibration to MCP.
+- Added bidirectional **Mirror Relations** plugin and SDK/runtime APIs (`ObjectMirrorRelationService`), plus Parts tree custom object support (`PartsTreeCustomObjectRegistry`).
+- Added reusable SDK card window (`TurboismCardWindow`), a three-page **ACP** onboarding guide, expanded Live2D rigging/VBridger/eye-blink/preference-extractor skills, and the MCP modeling reference resource.
+- Added zero-compatibility-loss `.moc3` runtime hardening, dual-channel invisible forensic watermarking, watermark payload templates, local ledger lookup, and an opt-in export prompt to **Protected Export**.
+- Exposed Cubism native Model Template management/application, full Physics Simulator API with preset CRUD and output calibration, 3D anime head 9-axis reference solver, `pose_grid` visual overlay, 2.5D sculpt transforms, nested warp compensation, lossless warp subdivision, cohesive 3D hair dome kinematics, and native `labelColor`/palette `labelTextColor` in **MCP**.
+- Added native-style similar parameter auto-replace confirmation to **Parameter Batch Transfer**.
+- Added automatic integration for newly installed Cubism versions, a launcher UI, and non-elevated installation when Cubism BAT paths are writable in the Windows installer.
 
 ### Changed
 
-- Streamlined the MCP and ACP modeling surfaces and expanded SDK physics/blend-shape APIs for `0.70.7`.
+- Streamlined the MCP and ACP modeling surfaces, unified mesh triangulation and refinement into `dev.turboism.sdk.geometry`, and expanded `0.70.7` SDK physics, blend-shape, mirror-relation, and card-window APIs.
+- Removed card borders in **Recent Project Board** and added animation project support with native icons to **Recent Project Board** and **Recent Preview**.
 
 ### Fixed
 
+- Fixed pre-5.3 deformer and parts selection sync on palette reuse, and composed `DerivedCacheSerializationPatch` with `StreamingXmlArchivePatcher`.
+- Fixed **Parameter Batch Transfer** dialog alignment, duplicate-name pairing guards, and single-transaction batch transfer coalescing.
 - Fixed Windows installer aborts (`BundledPluginIds contains an invalid plugin id`) caused by NSIS's 1024-byte string limit by passing bundled and disabled plugin ID lists through temporary files.
 - Fixed Windows UAC split-token owner mismatches when initializing or verifying private state, receipt, and cache paths under an `Administrators`-owned installation root.
 
