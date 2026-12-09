@@ -42,9 +42,9 @@ final class MeshInterpolationHookContributor implements ReportedHookContributor 
             return false;
         }
         final boolean requested = NativeOptimizationPolicy.meshInterpolationEnabled(environment);
-        final boolean interpolation = TurboismAgent.meshInterpolationEnabled(policy, requested);
-        final boolean serialization = TurboismAgent.modelSerializationEnabled(
-                policy, Boolean.parseBoolean(System.getProperty("turboism.modelSerialization.enabled", "false")));
+        final boolean interpolation = NativeOptimizationPolicy.meshInterpolationAdmitted(policy, requested);
+        final boolean serialization = NativeOptimizationPolicy.modelSerializationAdmitted(
+                policy, NativeOptimizationPolicy.modelSerializationRequested());
         final boolean admitted = interpolation || serialization;
         if (!interpolation) {
             dev.turboism.config.NativeOptimizationDiagnostics.installed(
@@ -57,9 +57,9 @@ final class MeshInterpolationHookContributor implements ReportedHookContributor 
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
         final dev.turboism.config.RuntimeStartupConfig policy = environment.startupPolicy();
         final boolean requested = NativeOptimizationPolicy.meshInterpolationEnabled(environment);
-        final boolean interpolation = TurboismAgent.meshInterpolationEnabled(policy, requested);
-        final boolean serialization = TurboismAgent.modelSerializationEnabled(
-                policy, Boolean.parseBoolean(System.getProperty("turboism.modelSerialization.enabled", "false")));
+        final boolean interpolation = NativeOptimizationPolicy.meshInterpolationAdmitted(policy, requested);
+        final boolean serialization = NativeOptimizationPolicy.modelSerializationAdmitted(
+                policy, NativeOptimizationPolicy.modelSerializationRequested());
 
         if (interpolation) {
             dev.turboism.config.NativeOptimizationDiagnostics.installed(id(), "pending", "waiting-class-load");

@@ -11,7 +11,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * The agent's central startup-policy gate ({@link TurboismAgent#startupPolicyRefusal})
+ * The agent's central startup-policy gate ({@link NativeOptimizationPolicy#startupPolicyRefusal})
  * covers every contributor the manifest registers: the {@code hooks.disabledIds}
  * kill switch always skips installation, and safe mode skips every contributor
  * not marked {@link HookContributor#requiredInSafeMode()}.
@@ -43,7 +43,7 @@ final class TurboismAgentHookKillSwitchTest {
         for (final HookContributor contributor : manifestContributors()) {
             final HookEnvironment environment = environment(policy(false, Set.of(contributor.policyId())));
             assertNotNull(
-                    TurboismAgent.startupPolicyRefusal(contributor, environment),
+                    NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment),
                     contributor.id() + " must honour hooks.disabledIds=" + contributor.policyId());
         }
     }
@@ -76,11 +76,11 @@ final class TurboismAgentHookKillSwitchTest {
             final HookEnvironment environment = environment(policy(true, Set.of()));
             if (contributor.requiredInSafeMode()) {
                 assertNull(
-                        TurboismAgent.startupPolicyRefusal(contributor, environment),
+                        NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment),
                         contributor.id() + " is required in safe mode");
             } else {
                 assertNotNull(
-                        TurboismAgent.startupPolicyRefusal(contributor, environment),
+                        NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment),
                         contributor.id() + " must be skipped in safe mode");
             }
         }
@@ -93,11 +93,11 @@ final class TurboismAgentHookKillSwitchTest {
                     HookEnvironment.builder().safeMode(true).build();
             if (contributor.requiredInSafeMode()) {
                 assertNull(
-                        TurboismAgent.startupPolicyRefusal(contributor, environment),
+                        NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment),
                         contributor.id() + " is required in safe mode");
             } else {
                 assertNotNull(
-                        TurboismAgent.startupPolicyRefusal(contributor, environment),
+                        NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment),
                         contributor.id() + " must be skipped in safe mode");
             }
         }
@@ -111,7 +111,7 @@ final class TurboismAgentHookKillSwitchTest {
             }
             final HookEnvironment environment = environment(policy(true, Set.of(contributor.policyId())));
             assertNotNull(
-                    TurboismAgent.startupPolicyRefusal(contributor, environment),
+                    NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment),
                     contributor.id() + " must honour hooks.disabledIds even in safe mode");
         }
     }
@@ -120,7 +120,7 @@ final class TurboismAgentHookKillSwitchTest {
     void enabledPolicyPermitsEveryContributor() throws Exception {
         for (final HookContributor contributor : manifestContributors()) {
             assertNull(
-                    TurboismAgent.startupPolicyRefusal(contributor, environment(policy(false, Set.of()))),
+                    NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment(policy(false, Set.of()))),
                     contributor.id() + " must not be refused by an enabled policy");
         }
     }

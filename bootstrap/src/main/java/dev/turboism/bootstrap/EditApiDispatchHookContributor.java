@@ -159,7 +159,7 @@ final class EditApiDispatchHookContributor implements HookContributor {
             final HookEnvironment environment,
             final HostClassLocator.LocatedHost host,
             final java.util.List<AutoCloseable> toggleResources) {
-        if ("false".equalsIgnoreCase(System.getProperty(NativeEditToggleInjector.ENABLED_PROPERTY))) {
+        if (NativeOptimizationPolicy.nativeEditToggleWithdrawn()) {
             return Optional.empty();
         }
         final var resolver = environment.runtime().orElseThrow().editorModelResolver();
