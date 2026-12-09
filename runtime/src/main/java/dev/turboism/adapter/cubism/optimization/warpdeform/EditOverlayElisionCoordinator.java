@@ -8,6 +8,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Supplier;
 
 /**
  * Unchanged-deformer overlay elision coordinator for Cubism {@code K$b.a} (5.1+) and {@code J.E/F} (5.0.x).
@@ -26,7 +27,8 @@ final class EditOverlayElisionCoordinator {
     private static final String SELECTION_DRAW_KEY = WarpDeformEditTarget.SELECTION_DRAW_KEY;
 
     private final EditSubtreeHandles h;
-    private final EditSubtreeCoordinator subtreeCoordinator;
+    private final Supplier<EditModelTopologyCache> latestCacheSupplier;
+    private final Runnable fullArrayHashRecorder;
     private final WeakIdentityCache<Object, OverlayEntry> entries = new WeakIdentityCache<>();
     private final WeakIdentityCache<Object, SelectionDrawState> selectionDrawStates = new WeakIdentityCache<>();
     private final WeakIdentityCache<Object, ArtMeshSelectionState> artMeshSelectionStates = new WeakIdentityCache<>();
@@ -70,8 +72,19 @@ final class EditOverlayElisionCoordinator {
     private FrameGlobalState memoFrameGlobalState;
 
     EditOverlayElisionCoordinator(final EditSubtreeHandles handles, final EditSubtreeCoordinator subtreeCoordinator) {
+        this(
+                handles,
+                subtreeCoordinator == null ? () -> null : subtreeCoordinator::latestCacheSnapshot,
+                subtreeCoordinator == null ? () -> {} : subtreeCoordinator.fullArrayHashes::increment);
+    }
+
+    EditOverlayElisionCoordinator(
+            final EditSubtreeHandles handles,
+            final Supplier<EditModelTopologyCache> latestCacheSupplier,
+            final Runnable fullArrayHashRecorder) {
         this.h = handles;
-        this.subtreeCoordinator = subtreeCoordinator;
+        this.latestCacheSupplier = latestCacheSupplier;
+        this.fullArrayHashRecorder = fullArrayHashRecorder;
     }
 
     void clearCaches() {
@@ -792,7 +805,7 @@ final class EditOverlayElisionCoordinator {
         final Object paramSet = h.acc.modelGetParameterSet(model);
         long sig = h.acc.modelGetLastUpdatedTime(model);
         sig = sig * HASH_PRIME + (paramSet == null ? 0 : h.acc.paramSetGetUpdateVersion(paramSet));
-        final EditModelTopologyCache subtreeCache = subtreeCoordinator.latestCacheSnapshot();
+        final EditModelTopologyCache subtreeCache = latestCacheSupplier.get();
         sig = sig * HASH_PRIME + (subtreeCache == null ? 0L : subtreeCache.nextEpoch);
         sig = sig * HASH_PRIME
                 + ((Object) h.completePackGetCurrentViewContext.invokeExact(completePack) == modelingView
@@ -954,7 +967,7 @@ final class EditOverlayElisionCoordinator {
     }
 
     private float resolveCameraScale() throws Throwable {
-        final EditModelTopologyCache recent = subtreeCoordinator.latestCacheSnapshot();
+        final EditModelTopologyCache recent = latestCacheSupplier.get();
         if (recent != null && h.modelingViewClass.isInstance(recent.viewContext)) {
             final Object camMgr = (Object) h.modelingViewGetCameraManager.invokeExact(recent.viewContext);
             if (camMgr != null) {
@@ -995,7 +1008,7 @@ final class EditOverlayElisionCoordinator {
         if ((boolean) h.deformerGetDirtyDeformedForm.invokeExact(deformer)) {
             return false;
         }
-        final EditModelTopologyCache recent = subtreeCoordinator.latestCacheSnapshot();
+        final EditModelTopologyCache recent = latestCacheSupplier.get();
         if (recent != null && recent.validBaseline) {
             final Long epoch = recent.deformerEpochs.get(deformer);
             if (epoch != null) {
@@ -1050,7 +1063,7 @@ final class EditOverlayElisionCoordinator {
         entry.lastSourceUpdateVersion = source == null ? -1 : (int) h.sourceGetUpdateVersion.invokeExact(source);
         entry.lastGeomFormsKnown = true;
 
-        final EditModelTopologyCache recent = subtreeCoordinator.latestCacheSnapshot();
+        final EditModelTopologyCache recent = latestCacheSupplier.get();
         final Long epoch = recent != null && recent.validBaseline ? recent.deformerEpochs.get(deformer) : null;
         if (epoch != null) {
             entry.lastSubtreeCache = recent;
@@ -1087,7 +1100,7 @@ final class EditOverlayElisionCoordinator {
                 sig = sig * HASH_PRIME
                         + (source == null ? NULL_SENTINEL_HASH : (int) h.sourceGetUpdateVersion.invokeExact(source));
                 final float[] pos = (float[]) h.warpFormGetPositions.invokeExact(calcForm);
-                subtreeCoordinator.fullArrayHashes.increment();
+                fullArrayHashRecorder.run();
                 sig = sig * HASH_PRIME + (pos == null ? NULL_SENTINEL_HASH : Arrays.hashCode(pos));
             } else {
                 sig = sig * HASH_PRIME + Float.floatToRawIntBits((float) h.rotFormGetOriginX.invokeExact(calcForm));

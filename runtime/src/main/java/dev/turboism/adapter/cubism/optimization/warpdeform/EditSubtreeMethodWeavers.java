@@ -43,9 +43,9 @@ final class EditSubtreeMethodWeavers {
     static MethodVisitor coreUpdateAdapter(final MethodVisitor out) {
         return new HeadGateAndReturnTailAdapter(
                 out,
-                WarpDeformEditBridge.EDIT_SUBTREE_UPDATE_MODEL_PROPERTY,
+                EditSubtreeBridge.EDIT_SUBTREE_UPDATE_MODEL_PROPERTY,
                 MH_UPDATE_CORE_DESC,
-                WarpDeformEditBridge.EDIT_SUBTREE_END_MODEL_PROPERTY,
+                EditSubtreeBridge.EDIT_SUBTREE_END_MODEL_PROPERTY,
                 MH_END_CORE_DESC,
                 EditSubtreeMethodWeavers::pushCoreUpdateArgs,
                 EditSubtreeMethodWeavers::pushCoreUpdateArgs);
@@ -55,7 +55,7 @@ final class EditSubtreeMethodWeavers {
     static MethodVisitor artMeshAppearanceAdapter(final MethodVisitor out) {
         return new HeadGateOnlyAdapter(
                 out,
-                WarpDeformEditBridge.EDIT_SUBTREE_SKIP_MESH_APPEARANCE_PROPERTY,
+                EditSubtreeBridge.EDIT_SUBTREE_SKIP_MESH_APPEARANCE_PROPERTY,
                 MH_SKIP_MESH_APPEARANCE_DESC,
                 mv -> {
                     mv.visitVarInsn(Opcodes.ALOAD, 1);
@@ -67,9 +67,9 @@ final class EditSubtreeMethodWeavers {
     static MethodVisitor overlayHelperAdapter(final MethodVisitor out) {
         return new HeadGateAndReturnTailAdapter(
                 out,
-                WarpDeformEditBridge.EDIT_OVERLAY_ELIDE_PROPERTY,
+                EditOverlayBridge.EDIT_OVERLAY_ELIDE_PROPERTY,
                 MH_OVERLAY_ELIDE_DESC,
-                WarpDeformEditBridge.EDIT_OVERLAY_RECORD_PROPERTY,
+                EditOverlayBridge.EDIT_OVERLAY_RECORD_PROPERTY,
                 MH_OVERLAY_RECORD_DESC,
                 EditSubtreeMethodWeavers::pushOverlayElideArgs,
                 EditSubtreeMethodWeavers::pushOverlayRecordArgs);
@@ -79,9 +79,9 @@ final class EditSubtreeMethodWeavers {
     static MethodVisitor legacyOverlayViewAdapter(final MethodVisitor out) {
         return new HeadGateAndReturnTailAdapter(
                 out,
-                WarpDeformEditBridge.EDIT_LEGACY_OVERLAY_ELIDE_PROPERTY,
+                EditOverlayBridge.EDIT_LEGACY_OVERLAY_ELIDE_PROPERTY,
                 MH_LEGACY_OVERLAY_ELIDE_DESC,
-                WarpDeformEditBridge.EDIT_LEGACY_OVERLAY_RECORD_PROPERTY,
+                EditOverlayBridge.EDIT_LEGACY_OVERLAY_RECORD_PROPERTY,
                 MH_LEGACY_OVERLAY_RECORD_DESC,
                 mv -> mv.visitVarInsn(Opcodes.ALOAD, 0),
                 mv -> mv.visitVarInsn(Opcodes.ALOAD, 0));
@@ -107,9 +107,9 @@ final class EditSubtreeMethodWeavers {
             final int nextFreeLocal) {
         final MethodVisitor headTail = new HeadGateAndReturnTailAdapter(
                 out,
-                WarpDeformEditBridge.EDIT_SELECTION_DRAW_ELIDE_PROPERTY,
+                EditOverlayBridge.EDIT_SELECTION_DRAW_ELIDE_PROPERTY,
                 MH_SELECTION_DRAW_ELIDE_DESC,
-                WarpDeformEditBridge.EDIT_SELECTION_DRAW_RECORD_PROPERTY,
+                EditOverlayBridge.EDIT_SELECTION_DRAW_RECORD_PROPERTY,
                 MH_SELECTION_DRAW_RECORD_DESC,
                 mv -> mv.visitVarInsn(Opcodes.ALOAD, 0),
                 mv -> mv.visitVarInsn(Opcodes.ALOAD, 0));
@@ -299,7 +299,7 @@ final class EditSubtreeMethodWeavers {
 
                 mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
                 mv.visitLabel(tryStart);
-                SlotBridgeEmitter.emitMethodHandleConsult(mv, WarpDeformEditBridge.WARP_REINIT_POS_PROPERTY, notHandle);
+                SlotBridgeEmitter.emitMethodHandleConsult(mv, EditSubtreeBridge.WARP_REINIT_POS_PROPERTY, notHandle);
                 mv.visitVarInsn(Opcodes.ALOAD, srcLocal);
                 mv.visitVarInsn(Opcodes.ALOAD, 1);
                 mv.visitVarInsn(Opcodes.ILOAD, lenLocal);
@@ -388,7 +388,7 @@ final class EditSubtreeMethodWeavers {
                 mv.visitVarInsn(Opcodes.ASTORE, tmpLocal);
                 mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
                 mv.visitLabel(tryStart);
-                SlotBridgeEmitter.emitMethodHandleConsult(mv, WarpDeformEditBridge.ROT_SCRATCH_PROPERTY, notHandle);
+                SlotBridgeEmitter.emitMethodHandleConsult(mv, EditSubtreeBridge.ROT_SCRATCH_PROPERTY, notHandle);
                 mv.visitIntInsn(Opcodes.BIPUSH, scratchSlot);
                 mv.visitMethodInsn(
                         Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, MH_ROT_SCRATCH_DESC, false);
@@ -542,11 +542,11 @@ final class EditSubtreeMethodWeavers {
         @Override
         public void visitCode() {
             super.visitCode();
-            emitConsultOptionalHandle(mv, WarpDeformEditBridge.EDIT_SELECTION_MESH_ELIDE_PROPERTY, meshElideMhLocal);
+            emitConsultOptionalHandle(mv, EditOverlayBridge.EDIT_SELECTION_MESH_ELIDE_PROPERTY, meshElideMhLocal);
             emitConsultOptionalHandle(
-                    mv, WarpDeformEditBridge.EDIT_SELECTION_MESH_CREATE_ELIDE_PROPERTY, createElideMhLocal);
+                    mv, EditOverlayBridge.EDIT_SELECTION_MESH_CREATE_ELIDE_PROPERTY, createElideMhLocal);
             emitConsultOptionalHandle(
-                    mv, WarpDeformEditBridge.EDIT_SELECTION_SET_VOLATILE_ELIDE_PROPERTY, setVolElideMhLocal);
+                    mv, EditOverlayBridge.EDIT_SELECTION_SET_VOLATILE_ELIDE_PROPERTY, setVolElideMhLocal);
         }
 
         @Override
@@ -830,11 +830,11 @@ final class EditSubtreeMethodWeavers {
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.CART_MESH_FORM_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, deformerKeyform);
-            emitAtomicSlotIncrement(mv, WarpDeformEditBridge.MESH_KEYFORM_EPOCH_PROPERTY);
+            emitAtomicSlotIncrement(mv, EditSubtreeBridge.MESH_KEYFORM_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(deformerKeyform);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, WarpDeformEditBridge.DEFORMER_MUTATION_PROPERTY, popSkip);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, EditSubtreeBridge.DEFORMER_MUTATION_PROPERTY, popSkip);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
@@ -852,7 +852,7 @@ final class EditSubtreeMethodWeavers {
             mv.visitJumpInsn(Opcodes.IFEQ, done);
             emitActiveGuard(mv, done);
             emitNotFastMeshTransformGuard(mv, done);
-            emitAtomicSlotIncrement(mv, WarpDeformEditBridge.LOCAL_MESH_EPOCH_PROPERTY);
+            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_MESH_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(popSkip);
@@ -863,7 +863,7 @@ final class EditSubtreeMethodWeavers {
         static void emitNotFastMeshTransformGuard(final MethodVisitor mv, final Label skipLabel) {
             final Label popProceed = new Label();
             final Label proceed = new Label();
-            SlotBridgeEmitter.emitGetSlot(mv, WarpDeformEditBridge.FAST_MESH_TRANSFORM_THREAD_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(mv, EditSubtreeBridge.FAST_MESH_TRANSFORM_THREAD_PROPERTY);
             mv.visitInsn(Opcodes.DUP);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, THREAD_LOCAL_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, popProceed);
@@ -907,12 +907,12 @@ final class EditSubtreeMethodWeavers {
             if (guardFastMeshTransform) {
                 AcFormMutationAdapter.emitNotFastMeshTransformGuard(mv, done);
             }
-            emitAtomicSlotIncrement(mv, WarpDeformEditBridge.LOCAL_MESH_EPOCH_PROPERTY);
+            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_MESH_EPOCH_PROPERTY);
             if (alsoMeshKeyformEpoch) {
-                emitAtomicSlotIncrement(mv, WarpDeformEditBridge.MESH_KEYFORM_EPOCH_PROPERTY);
+                emitAtomicSlotIncrement(mv, EditSubtreeBridge.MESH_KEYFORM_EPOCH_PROPERTY);
             }
             if (alsoDirectMeshEpoch) {
-                emitAtomicSlotIncrement(mv, WarpDeformEditBridge.DIRECT_LOCAL_MESH_EPOCH_PROPERTY);
+                emitAtomicSlotIncrement(mv, EditSubtreeBridge.DIRECT_LOCAL_MESH_EPOCH_PROPERTY);
             }
             mv.visitLabel(done);
         }
@@ -935,7 +935,7 @@ final class EditSubtreeMethodWeavers {
             final Label done = new Label();
             final Label popSkip = new Label();
             emitActiveGuard(mv, done);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, WarpDeformEditBridge.DEFORMER_MUTATION_PROPERTY, popSkip);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, EditSubtreeBridge.DEFORMER_MUTATION_PROPERTY, popSkip);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, DEFORMER_MUTATION_MH_DESC, false);
@@ -964,7 +964,7 @@ final class EditSubtreeMethodWeavers {
             final Label popOriginal = new Label();
             emitActiveGuard(mv, original);
             SlotBridgeEmitter.emitMethodHandleConsult(
-                    mv, WarpDeformEditBridge.KEYFORM_INDICES_IN_RANGE_PROPERTY, popOriginal);
+                    mv, EditSubtreeBridge.KEYFORM_INDICES_IN_RANGE_PROPERTY, popOriginal);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, MH_DESC, false);
             mv.visitInsn(Opcodes.DUP);
@@ -1004,7 +1004,7 @@ final class EditSubtreeMethodWeavers {
                 mv.visitVarInsn(Opcodes.ALOAD, 2);
                 mv.visitJumpInsn(Opcodes.IFNULL, original);
             }
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, WarpDeformEditBridge.KEYFORM_FIND_PROPERTY, popOriginal);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, EditSubtreeBridge.KEYFORM_FIND_PROPERTY, popOriginal);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             if (hasSearchType) {
@@ -1020,7 +1020,7 @@ final class EditSubtreeMethodWeavers {
             }
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, MH_DESC, false);
             mv.visitInsn(Opcodes.DUP);
-            SlotBridgeEmitter.emitGetSlot(mv, WarpDeformEditBridge.KEYFORM_UNHANDLED_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(mv, EditSubtreeBridge.KEYFORM_UNHANDLED_PROPERTY);
             mv.visitJumpInsn(Opcodes.IF_ACMPEQ, popOriginal);
             mv.visitTypeInsn(Opcodes.CHECKCAST, WarpDeformEditTarget.KEYFORM_ON_GRID_OWNER);
             mv.visitInsn(Opcodes.ARETURN);
