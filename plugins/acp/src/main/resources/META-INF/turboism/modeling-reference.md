@@ -5,19 +5,24 @@ Organize character layers under a clean parent-child deformer tree so body motio
 
 ```text
 Body_Rot_Z (RotationDeformer, pivot at pelvis/waist center)
-└── Body_Warp_XY (WarpDeformer 4x4, bounds around full torso + hips + shoulders)
+└── Body_Warp_XY (WarpDeformer 4x4, quadTransform=true, bounds around full torso + hips + shoulders)
     ├── Skirt_Legs_Warp (skirt/lower body follow-through + physics BlendShapes)
     ├── Neck_Rot_Z (RotationDeformer, pivot at neck base)
     │   └── Head_Rot_Z (RotationDeformer, pivot at mid-neck / jaw base)
-    │       └── Head_Warp_XY (WarpDeformer 4x4, bounds around full head + hair)
-    │           ├── Face_Warp_XY (WarpDeformer 3x3, face base + blush + nose + ears)
-    │           ├── Eyes_Warp_XY (WarpDeformer 3x3, left/right eyes + brows)
-    │           ├── Mouth_Warp_XY (WarpDeformer 3x3, mouth + oral cavity)
-    │           ├── Hair_Front_Warp_XY (WarpDeformer 3x3, bangs + ahoge)
-    │           ├── Hair_Side_Warp_XY (WarpDeformer 3x3, side hair locks)
-    │           └── Hair_Back_Warp_XY (WarpDeformer 3x3, back hair — moves opposite to face on X/Y)
-    └── UpperBody_Warp (torso, chest, collar, ribbons, arms, sleeves)
+    │       └── Head_Warp_XY (WarpDeformer 4x4, quadTransform=true, bounds around full head + hair)
+    │           ├── Hair_Back_Warp_XY (WarpDeformer, crown locked + lower back hair moves opposite on X/Y)
+    │           ├── Ears_Warp_XY (WarpDeformer, behind jaw pivot — negative parallax + far-ear inward tuck)
+    │           ├── Face_Warp_XY (WarpDeformer 4x4, quadTransform=true, face skin + blush + jaw shadow)
+    │           ├── Eyes_Warp_XY (WarpDeformer, left/right eyes + brows — or combined Features_Warp_XY)
+    │           ├── Mouth_Warp_XY (WarpDeformer, mouth + oral cavity)
+    │           ├── Nose_Warp_XY (WarpDeformer, front-most apex — strongest forward X/Y parallax)
+    │           ├── Hair_Side_Warp_XY (WarpDeformer, cheek-framing side hair locks)
+    │           └── Hair_Front_Warp_XY (WarpDeformer, bangs + ahoge — spherical forehead wrap)
+    └── UpperBody_Warp (torso, chest, collar, ribbons, breath, and child arm RotationDeformers)
 ```
+
+- **Strict Depth Separation**: Never merge `Nose` and `Ears` into `Face_Warp_XY`. The nose sits in front of the head sphere (strongest forward parallax), while ears sit behind the jaw pivot (negative parallax + far-ear tuck).
+- **Motion-Parent / Physics-Child & Padding**: Keep angle-tracking (`XY`) deformers above secondary physics deformers (or layer physics via `Blend Shape`), keep arms inside child `RotationDeformer` nodes under `Breath_Warp` so breathing lifts shoulders without stretching arm proportions, and pad every `WarpDeformer` `6%–15%` beyond its children (`paddingRatio: 0.08..0.15`).
 
 ## Standard Parameter Sign Conventions
 Cubism native canvas coordinates are **Y-down** (`+X` right, `+Y` down; head near smaller `Y`, feet near larger `Y`):
@@ -95,15 +100,30 @@ Use one hyphen-delimited naming pattern for all created or renamed display `name
      - **Jelly Eyes L/R (`3-node`, `y: 0/10/18`, `mobility: 0.95/0.94`, `delay: 0.80`, `accel: 1.5`)**: input `ParamEyeLOpen`/`ParamEyeROpen` (`X`, 100, `reverse: true`) -> outputs `ParamEyeJellyPhyXL/YL`, `ParamEyeHighlightPhyXL/YL` (`vertexIndex: 1/2`, `scale: 14/10`).
      - **Chest V/H (`4-node` V + `2-node` H, `delay: 0.80`, `accel: 1.5`)**: inputs `ParamBodyAngleX` (`X`, 70), `ParamBodyAngleZ` (`X`, 30), `ParamBreath` (`ANGLE`, 100) -> outputs `ParamBreastV/2/3` (`scale: 40/40/30`), `ParamBreastH` (`scale: 40`).
      - **Skirt/Ribbons/Sleeves (`4-node`, `mobility: 0.87`, `delay: 0.93/0.93/0.90`)**: inputs `ParamBodyAngleX` (`X`, 100), `ParamBodyAngleZ` (`ANGLE`, 100) -> outputs `ParamSkirtXPhy/2/3` (`scale: 42/54/45`).
+     - **Augmented Physics (Elastic Follow-Through)**: optionally drive subtle secondary torso counter-twist, ear flutter, hat inertia, or cheek bounce with damped pendulums taking `ParamAngleX/Y/Z` so rapid head stops settle organically.
    - **Pendulum segment length (mandatory)**: set a positive `length` (`> 0`) on every moving node (`index >= 1`). Never pass `radius: 0` or `length: 0`.
    - **Output weight and boosted scale (mandatory)**: set output `weight` to `100` for primary physics channels. Never leave `scale` at the raw `1.0`. Set `autoBoostOutput: true` on `turboism.physics.apply`, or run `turboism.physics.simulate({action: "boost_output"})` (Cubism Increase Output / `导出调整(提升)`). Verify that peak `maxOutputPercent` reaches about 80–100%; run `reduce_output` when it exceeds 115%.
    - Inspect and tune the live simulator with `turboism.physics.simulate` (sweeps, output calibration, `.physics3.json` export and import) and `turboism.physics.window` (preview toggles, playback, cursor tracking, playlists, and scene groups).
 8. **Visual QA Loop (`render.pose_grid`) & Export**:
    - Call `turboism.render.pose_grid` with `width`, `height`, optional `crop` (**in output pixel coordinates `[0..width-1]`, NOT canvas pixels**; keep `width * height * poses.length <= 4,194,304`, e.g., 3–4 poses per `1024×1024` call or 9 poses at `640×640`), and up to 9 `poses` (up to 24 axes, e.g. `{label: "default", values: {}}` or `{label: "HeadR", values: {"ParamAngleX": 30}}`). Omit `expectedState` unless strict CAS is needed (each scan updates `historyRevision` when setting/restoring parameters). Parameters restore automatically and image buffers auto-release after returning the PNG blocks.
    - **3D Head Reference Visual Overlay**: Pass `headReference: {preset: "anime_standard" | referenceId, mode: "overlay" | "side_by_side" | "reference_only", landmarks: {centerX, faceHalfWidth, eyeY, chinY, neckBaseY?}}` to `render.pose_grid` to superimpose or display side-by-side the shaded 3D anime head silhouette, facial midline, eye-line, mouth-line, and collar anchor directly over every pose frame, plus numeric landmark diagnostics (`farToNearHalfRatio`, `chinCanvas`, `noseCanvas`) on each frame.
-   - Inspect renders for seams, clipping, folds, detached hair/neck, cheek flatness, or inverted signs; iterate with `project_head_3d` (`strength`/`yawDeg`/`pitchDeg`) or stacked `adjust_warp` (`fromDefault: false`, `sculpt`) until every pose is clean.
+   - Inspect renders for seams, clipping, folds, detached hair/neck, cheek flatness, or inverted signs—always include composite stress poses (**half-blink `ParamEyeLOpen/ROpen = 0.3`** and **diagonal wide-open mouth `ParamAngleX/Y = ±30` + `ParamMouthOpenY = 1.0`**); iterate with `project_head_3d` (`strength`/`yawDeg`/`pitchDeg`) or stacked `adjust_warp` (`fromDefault: false`, `sculpt`) until every pose is clean.
    - Inspect or pack texture atlases via `turboism.atlas.read` -> `plan` -> `apply` -> `result`, save the open project with `turboism.editor_commands.execute({kind: "direct", commandId: "save"})`, or save to a new path with `turboism.documents.save_as`.
    - Continue executing tool calls until the requested milestone is fully verified; avoid stopping mid-workflow with narration-only responses.
+
+## Fine Facial Rigging & Production Guardrails
+Author local facial expressions before Head XYZ turns, and enforce these high-value Cubism invariants:
+- **Eyes (`2×2` Open × Smile + Anti-Sclera-Bleed)**: Couple `ParamEyeLOpen/ROpen` (`0..1`, optional `1.2..1.5`) with `ParamEyeLSmile/RSmile` (`0..1`); author `0` closure first with sclera tucked fully inside the lash line, and add a **`0.2–0.35` mid-blink keyform**. On `SDK 4.0+`, bond lash inner edges to the sclera with **Glue** (`turboism.glues.write`) or use **Reversed Masks** (`invertedMask: true`) instead of flat skin patches. Add subtle eyelid follow-through on `ParamEyeBallX/Y`.
+- **Eyebrows**: Separate `ParamBrowLY/RY` + `LX/RX` (outer displacement deformer) from `ParamBrowLAngle/RAngle` + `LForm/RForm` (inner bend deformer or ArtMesh).
+- **Mouths (`3×3`/`3×4` Chart, Blend Shape `AIUEO`, or VBridger)**:
+  - General VTS: combine `ParamMouthForm` (`-1, 0, +1`) × `ParamMouthOpenY` (`0, 0.5, 1.0`; optional `0.15`) covering smile/neutral/frown closed, `I/E`, `U`, `O`, and `A`.
+  - Cubism 5 Vowels: author `A/I/U/E/O` as `Blend Shape` parameters with **`weightLimits`** (`blend_shapes.apply`).
+  - VBridger ARKit: layer `JawOpen`, `MouthFunnel`, `MouthPressLipOpen`, `MouthPuckerWiden`, `MouthX`, `MouthShrug`, `CheekPuffL/R`, and `TongueOut` (drive additive offsets with `Blend Shape` + damped follow-through physics).
+- **Mesh, Glue, Mask & Expression Rules**:
+  - **Double-row sandwich meshing**: Place two parallel vertex rows hugging both sides of thin dark strokes (lashes, lips, jawlines); avoid single-row centerlines and sliver triangles.
+  - **Dual-track lip anchoring**: Lock outer lip-cover skin with a stationary boundary anchor when bending lip lines, and match hidden closed lower-lip arcs to the upper lip.
+  - **Rigid rotation & Glue safety**: Use `RotationDeformer` for rigid arcs (keep Extended Interpolation `<= 10` points, spacing `>= 0.03`). Always unbind **Glue** before adding or deleting vertices. Keep unique mask combinations `<= 36` (Web/Native) and never mask with full-body textures.
+  - **Profile line fading & `.exp3.json` blink rule**: Fade front chin/nostril accents via `Opacity` as `|ParamAngleX| -> 30`. In `.exp3.json`, always use **`Multiply`** (never positive `Add`) on `ParamEyeLOpen/ROpen` so tracked blinks close cleanly, and keep `ParamMouthOpenY` and `ParamEyeBallX/Y` at `0`.
 
 ## Eye Blink Secondary Motion & Polish
 Layer secondary blink micro-motions on **Blend Shape parameters** (`type: "blend_shape"`, SDK `5.0+`) on top of base `ParamEyeLOpen/ROpen` and `ParamEyeLSmile/RSmile` so orbital follow-through and lash rebound never pollute `ParamAngleX/Y` Cartesian keyforms:

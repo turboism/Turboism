@@ -22,14 +22,14 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.11` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 83 tools · 15 resources · 2 templates · 8 prompts |
+| Public catalog | 83 tools · 16 resources · 2 templates · 9 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
 ## What it does
 
 - Exposes typed, domain-level model-object, parameter, binding, history, and Editor-command tools.
-- Exposes active-document, model, workspace, Cubism Core, and sanitized runtime diagnostics as JSON resources.
+- Exposes active-document, model, workspace, Cubism Core, and sanitized runtime diagnostics as JSON resources, plus the bundled Live2D modeling reference as a Markdown resource.
 - Provides workflow prompts for inspection, diagnostics, editing, recovery, and bounded Editor automation.
 - Serves only loopback clients and enforces origin, body-size, protocol, session, and rate limits.
 - Gates mutating tool calls and session close behind a per-user bearer token that the stdio bridge supplies automatically.
@@ -278,6 +278,7 @@ and must not be inferred from a capability row or from synthetic tests alone.
 | `turboism://environment/diagnostics` | Bounded, path-redacted Turboism startup diagnostic problems. |
 | `turboism://environment/runtime-diagnostics` | Recent bounded and sanitized MCP runtime outcomes. |
 | `turboism://host/editor-commands` | Currently available supported Editor commands and typed request schemas. |
+| `turboism://guides/modeling-reference` | Bundled Live2D Cubism rigging hierarchy, naming standard, facial/head/body workflow, physics rules, and MCP execution guide (`text/markdown`). |
 
 Resources are point-in-time snapshots. The server does not currently declare subscriptions or resource-update notifications.
 
@@ -298,6 +299,7 @@ Workspace and layout resources may successfully return `availability: "UNAVAILAB
 - `run_editor_command`
 - `diagnose_environment`
 - `inspect_model_diagnostics`
+- `rig_live2d_model`
 
 Prompts accept no arguments. The two diagnostic prompts explicitly prohibit mutations.
 
@@ -384,6 +386,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 - Raise the API floor to 0.70.6, switch auto-mesh to native topology write, fix topology sync, support single-sided parameter axes and partial keyform writes, and add 503 grace waiting.
 - Expose pendulum segment length, output scale and weight, preset-first physics authoring, output-scale calibration, `.physics3.json` exchange, cursor tracking, playlists, and live Physics Simulator window control.
 - Expose native `labelColor` and optional palette `labelTextColor` styling for ParameterGroups, Parameters, Parts, Deformers, and ArtMeshes.
+- Expose the bundled read-only Live2D modeling guide resource (`turboism://guides/modeling-reference`) and the `rig_live2d_model` workflow prompt for standalone MCP clients.
 
 ### 0.68.10
 

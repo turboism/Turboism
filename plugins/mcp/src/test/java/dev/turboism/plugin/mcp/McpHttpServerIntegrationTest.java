@@ -363,7 +363,27 @@ final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 4, "method", "resources/list"));
-            assertEquals(15, array(result(resources).get("resources")).size());
+            assertEquals(16, array(result(resources).get("resources")).size());
+            final HttpResponse<byte[]> guide = request(
+                    server.endpoint(),
+                    bearer(),
+                    null,
+                    true,
+                    sessionId,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            41,
+                            "method",
+                            "resources/read",
+                            "params",
+                            Map.of("uri", McpGuideResources.MODELING_REFERENCE)));
+            final Map<String, Object> guideContent =
+                    object(array(result(guide).get("contents")).get(0));
+            assertEquals(McpGuideResources.MODELING_REFERENCE, guideContent.get("uri"));
+            assertEquals("text/markdown", guideContent.get("mimeType"));
+            assertTrue(((String) guideContent.get("text")).contains("Nose_Warp_XY"));
             final HttpResponse<byte[]> document = request(
                     server.endpoint(),
                     bearer(),
@@ -1326,7 +1346,7 @@ final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 10, "method", "resources/list"));
-            assertEquals(15, array(result(listed).get("resources")).size());
+            assertEquals(16, array(result(listed).get("resources")).size());
 
             final Map<String, Object> workspaceResource =
                     readResourceJson(server, sessionId, 100, McpDiagnosticsDomain.WORKSPACE);

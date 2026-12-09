@@ -40,6 +40,7 @@ final class McpParameterDomain {
     static final String PARAMETERS_APPLY = "turboism.parameters.apply";
     static final String BINDINGS_APPLY = "turboism.parameter_bindings.apply";
     static final String PARAMETERS_URI = "turboism://active/model/parameters";
+    private static final String PARAMETER_URI_PREFIX = "turboism://active/model/parameters/";
     static final String PARAMETER_URI_TEMPLATE = "turboism://active/model/parameters/{parameterId}";
     static final String BINDINGS_URI_TEMPLATE = "turboism://active/model/parameters/{parameterId}/bindings";
 
@@ -64,6 +65,10 @@ final class McpParameterDomain {
 
     McpResourceCatalog resourceCatalog() {
         return new McpResourceCatalog(resources(), resourceTemplates(), uri -> {
+            // Reject foreign URIs before touching activeModel() so downstream catalogs work even with no open model.
+            if (!PARAMETERS_URI.equals(uri) && (uri == null || !uri.startsWith(PARAMETER_URI_PREFIX))) {
+                throw new McpResourceCatalog.ResourceNotFound(uri);
+            }
             final Map<String, Object> content;
             try {
                 content = read(uri);
@@ -141,27 +146,25 @@ final class McpParameterDomain {
 
     private Map<String, Object> readOnUi(final String uri) {
         final String checked = requireText(uri, "uri", 512);
-        final CubismModel model = activeModel();
         if (PARAMETERS_URI.equals(checked)) {
-            return linked(entry("parameters", parameters(model)));
+            return linked(entry("parameters", parameters(activeModel())));
         }
-        final String parameterPrefix = "turboism://active/model/parameters/";
-        if (!checked.startsWith(parameterPrefix)) {
+        if (!checked.startsWith(PARAMETER_URI_PREFIX)) {
             throw new InputException("Unknown MCP parameter resource: " + checked);
         }
-        final String suffix = checked.substring(parameterPrefix.length());
+        final String suffix = checked.substring(PARAMETER_URI_PREFIX.length());
         final int bindingsMarker = suffix.indexOf("/bindings");
         if (bindingsMarker >= 0) {
             if (!suffix.endsWith("/bindings") || bindingsMarker != suffix.length() - "/bindings".length()) {
                 throw new InputException("Invalid parameter bindings resource URI");
             }
             final ParameterId id = parameterId(decodeUriSegment(suffix.substring(0, bindingsMarker)));
-            return linked(entry("parameterId", id.value()), entry("bindings", bindings(model, id)));
+            return linked(entry("parameterId", id.value()), entry("bindings", bindings(activeModel(), id)));
         }
         if (suffix.isBlank() || suffix.contains("/")) {
             throw new InputException("Invalid parameter resource URI");
         }
-        return parameter(model, parameterId(decodeUriSegment(suffix)));
+        return parameter(activeModel(), parameterId(decodeUriSegment(suffix)));
     }
 
     private static String decodeUriSegment(final String value) {

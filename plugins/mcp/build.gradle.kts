@@ -15,4 +15,7 @@ tasks.named<ProcessResources>("processResources") {
         into("META-INF/turboism/mcp")
         filter { line: String -> if (line.startsWith("package ")) "" else line }
     }
+    from(rootProject.file("plugins/acp/src/main/resources/META-INF/turboism/modeling-reference.md")) {
+        into("META-INF/turboism")
+    }
 }

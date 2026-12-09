@@ -554,7 +554,8 @@ final class McpHttpServer implements AutoCloseable {
                 production.resourceCatalog(),
                 diagnostics.resourceCatalog(),
                 parameterResources,
-                historyCommands.resources()));
+                historyCommands.resources(),
+                McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();
         final List<Consumer<String>> sessionCleanups = List.of(
                 fileGrants::dropSession,

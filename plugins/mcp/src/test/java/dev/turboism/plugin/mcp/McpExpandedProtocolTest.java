@@ -40,6 +40,7 @@ final class McpExpandedProtocolTest {
         assertTrue(instructions.contains("resources/list"));
         assertTrue(instructions.contains("turboism://active/document"));
         assertTrue(instructions.contains("turboism://active/model/overview"));
+        assertTrue(instructions.contains(McpGuideResources.MODELING_REFERENCE));
     }
 
     @Test
@@ -319,13 +320,33 @@ final class McpExpandedProtocolTest {
                 object(list(read.get("contents")).get(0)).get("uri"));
 
         final Map<String, Object> listedPrompts = result(protocol.handle(request(3, "prompts/list", Map.of())));
-        assertEquals(8, list(listedPrompts.get("prompts")).size());
+        assertEquals(9, list(listedPrompts.get("prompts")).size());
         final java.util.Set<Object> promptNames = list(listedPrompts.get("prompts")).stream()
                 .map(McpExpandedProtocolTest::object)
                 .map(definition -> definition.get("name"))
                 .collect(java.util.stream.Collectors.toSet());
         assertTrue(promptNames.contains("diagnose_environment"));
         assertTrue(promptNames.contains("inspect_model_diagnostics"));
+        assertTrue(promptNames.contains("rig_live2d_model"));
+
+        final Map<String, Object> rigPrompt =
+                result(protocol.handle(request(61, "prompts/get", Map.of("name", "rig_live2d_model"))));
+        final String rigText =
+                (String) object(object(list(rigPrompt.get("messages")).get(0)).get("content"))
+                        .get("text");
+        assertTrue(rigText.contains(McpGuideResources.MODELING_REFERENCE));
+
+        final McpProtocol guideProtocol = McpProtocol.forCatalogs(
+                McpToolCatalog.empty(), McpGuideResources.catalog(), McpPromptCatalog.defaults());
+        final Map<String, Object> guideRead = result(guideProtocol.handle(
+                request(62, "resources/read", Map.of("uri", McpGuideResources.MODELING_REFERENCE))));
+        final Map<String, Object> guideContent =
+                object(list(guideRead.get("contents")).get(0));
+        assertEquals("text/markdown", guideContent.get("mimeType"));
+        final String guideText = (String) guideContent.get("text");
+        assertTrue(guideText.contains("Nose_Warp_XY"));
+        assertTrue(guideText.contains("Ears_Warp_XY"));
+        assertTrue(guideText.contains("<Object>[-Physics]-<Action>"));
 
         final Map<String, Object> prompt =
                 result(protocol.handle(request(4, "prompts/get", Map.of("name", "inspect_active_document"))));

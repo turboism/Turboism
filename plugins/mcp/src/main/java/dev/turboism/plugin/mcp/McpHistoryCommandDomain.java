@@ -138,7 +138,10 @@ final class McpHistoryCommandDomain {
     }
 
     McpResourceCatalog resources() {
-        final List<Map<String, Object>> definitions = resourceDefinitions().stream()
+        final List<ResourceDefinition> resourceList = resourceDefinitions();
+        final Set<String> knownUris =
+                Set.copyOf(resourceList.stream().map(ResourceDefinition::uri).toList());
+        final List<Map<String, Object>> definitions = resourceList.stream()
                 .map(definition -> immutableMap(
                         entry("uri", definition.uri()),
                         entry(
@@ -151,21 +154,24 @@ final class McpHistoryCommandDomain {
                         entry("description", definition.description()),
                         entry("mimeType", definition.mimeType())))
                 .toList();
-        return new McpResourceCatalog(
-                definitions,
-                List.of(),
-                uri -> execution.ui(() -> {
-                    final ResourceReadResult result;
-                    try {
-                        result = read(uri);
-                    } catch (IllegalArgumentException failure) {
-                        throw new McpResourceCatalog.ResourceNotFound(uri);
-                    }
-                    return List.of(immutableMap(
-                            entry("uri", result.uri()),
-                            entry("mimeType", result.mimeType()),
-                            entry("text", McpJsonSupport.stringify(result.content()))));
-                }));
+        return new McpResourceCatalog(definitions, List.of(), uri -> {
+            // Reject foreign URIs before entering the UI bridge so combined catalogs can fall through.
+            if (!knownUris.contains(uri)) {
+                throw new McpResourceCatalog.ResourceNotFound(uri);
+            }
+            return execution.ui(() -> {
+                final ResourceReadResult result;
+                try {
+                    result = read(uri);
+                } catch (IllegalArgumentException failure) {
+                    throw new McpResourceCatalog.ResourceNotFound(uri);
+                }
+                return List.of(immutableMap(
+                        entry("uri", result.uri()),
+                        entry("mimeType", result.mimeType()),
+                        entry("text", McpJsonSupport.stringify(result.content()))));
+            });
+        });
     }
 
     List<ToolDefinition> toolDefinitions() {

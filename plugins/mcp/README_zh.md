@@ -22,14 +22,14 @@ interface: swing
 |---|---|
 | 版本 | `0.68.11` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 80 个工具 · 15 个资源 · 2 个模板 · 8 个提示词 |
+| 公开目录 | 83 个工具 · 16 个资源 · 2 个模板 · 9 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
 ## 功能概述
 
 - 公开类型化、领域级的模型对象、参数、绑定、历史记录和 Editor 命令工具。
-- 将活动文档、模型、工作区、Cubism Core 和经净化的运行时诊断公开为 JSON 资源。
+- 将活动文档、模型、工作区、Cubism Core 和经净化的运行时诊断公开为 JSON 资源，并将内置 Live2D 建模参考指南公开为 Markdown 资源。
 - 为检查、诊断、编辑、恢复和有界的 Editor 自动化提供工作流提示词。
 - 仅服务回环客户端，并强制实施来源、正文大小、协议、会话和速率限制。
 - 通过运行时连接边界发布免凭据 stdio 启动描述符（当前 JVM 启动器、插件 classpath、桥接主类、状态目录），使 ACP 等捆绑消费方无需接触令牌即可将 Agent 挂接到预编译桥接。
@@ -245,6 +245,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://environment/diagnostics` | 有界且路径已脱敏的 Turboism 启动诊断问题。 |
 | `turboism://environment/runtime-diagnostics` | 最近的、有界且已净化的 MCP 运行时结果。 |
 | `turboism://host/editor-commands` | 当前可用的受支持 Editor 命令和类型化请求架构。 |
+| `turboism://guides/modeling-reference` | 内置 Live2D Cubism 建模层级、命名规范、五官/头体绑定、物理模拟与 MCP 执行指南（`text/markdown`）。 |
 
 资源是某一时刻的快照。服务器当前不声明订阅或资源更新通知。
 
@@ -265,6 +266,7 @@ url = "http://127.0.0.1:43123/mcp"
 - `run_editor_command`
 - `diagnose_environment`
 - `inspect_model_diagnostics`
+- `rig_live2d_model`
 
 提示词不接受参数。两个诊断提示词明确禁止变更操作。
 
