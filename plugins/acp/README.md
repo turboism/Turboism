@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: automation, acp, agent
-turboismApi: "[0.68.1,)"
+turboismApi: "[0.70.7,)"
 requiresCubism: true
 interface: swing
 ---
@@ -48,7 +48,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 ## Requirements and compatibility
 
-- Turboism SDK API range `[0.68.1,)`.
+- Turboism SDK API range `[0.70.7,)`.
 - A user-installed ACP v1 compatible agent executable, reachable from PATH or configured as a custom command in **Manage agents…**.
 - The bundled `dev.turboism.plugin.mcp` plugin provides the Turboism MCP server when MCP tool access is wanted.
 - Requires an installed Cubism Editor host; the plugin does not run inside the standalone preview.
@@ -70,7 +70,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 2. Choose an Agent in the composer; choosing one connects it. Use **Manage agents…** in that menu for executable detection, login/logout, custom commands, or reconnecting.
 3. Use the composer selectors for the model, reasoning effort, permissions, and supported modes.
 4. Use **+** to select files or images, or paste clipboard images/files with Ctrl/Cmd+V. Plain text paste and copy/cut keep their normal behavior. Review or remove attachment chips before sending; attachment-only prompts are supported.
-5. The gear opens a compact Settings window containing only the initial instruction prompt and its Save button.
+5. The gear opens the Settings window for agent detection, custom commands, sign-in, and initial instructions. On the first open of the Agent window, a three-page onboarding guide introduces ACP capabilities, the local credential boundary, and preference extraction from existing `.cmo3` projects; reopen it anytime via **Guide** in the Agent status bar or Settings footer.
 
 ### Images and files
 
@@ -138,6 +138,7 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 ### 0.68.13
 
 - Allow changing model, thinking level, and permissions while an agent turn is in progress.
+- Add a three-page onboarding guide built on the shared Turboism card window covering ACP capabilities, local credential boundaries, and read-only preference extraction from existing `.cmo3` projects.
 
 ### 0.68.12
 

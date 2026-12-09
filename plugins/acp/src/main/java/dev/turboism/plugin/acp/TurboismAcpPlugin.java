@@ -244,6 +244,13 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                         () -> next.saveSettings(created.agentId(), created.customCommand(), created.initialPrompt()));
                 created.bindExtendedControls(next::setPermissionMode);
                 created.bindTargetSdkControl(next::setTargetSdk);
+                created.bindGuideDismissed(() -> {
+                    synchronized (TurboismAcpPlugin.this) {
+                        if (enabled && settings == currentSettings) {
+                            currentSettings.markGuideShown();
+                        }
+                    }
+                });
                 created.showTargetSdk(currentSettings.targetSdk());
                 window = created;
                 controller = next;
@@ -261,7 +268,11 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                 return;
             }
             final AcpChatController connection = autoConnect;
+            final boolean showGuideOnOpen = !settings.guideShown();
             presentAgentWindow(connection == null ? null : connection::connect, toShow::showAgentAndFront);
+            if (showGuideOnOpen) {
+                toShow.showGuide();
+            }
             if (createdController != null) createdController.detectAgentsIfNeeded();
         }
     }

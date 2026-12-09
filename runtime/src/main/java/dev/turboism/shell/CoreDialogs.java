@@ -108,7 +108,7 @@ final class CoreDialogs {
         EdtDispatch.post("core shell dialog", action);
     }
 
-    private static Frame owner() {
+    static Frame owner() {
         for (Frame frame : Frame.getFrames()) {
             if (frame.isVisible() && CubismEditorReleaseDetector.matchesHostProductTitle(frame.getTitle()))
                 return frame;

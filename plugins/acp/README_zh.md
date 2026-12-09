@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: automation, acp, agent
-turboismApi: "[0.68.1,)"
+turboismApi: "[0.70.7,)"
 requiresCubism: true
 interface: swing
 ---
@@ -50,7 +50,7 @@ interface: swing
 
 ## 要求与兼容性
 
-- SDK API 范围 `[0.68.1,)`。
+- SDK API 范围 `[0.70.7,)`。
 - 用户安装并已配置登录／模型的原版 CLI，或 ACP v1 兼容 Agent 可执行文件，可从 PATH 访问或在 **管理 Agent…** 中配置为自定义命令。
 - 需要 MCP 工具访问时，由捆绑的 `dev.turboism.plugin.mcp` 插件提供 Turboism MCP 服务器。
 - 需要已安装的 Cubism Editor 宿主；插件不在独立预览中运行。
@@ -72,7 +72,7 @@ interface: swing
 2. 在输入框中选择 Agent，选择后自动连接。下拉菜单中的 **管理 Agent…** 集中提供可执行文件检测、登录／退出、自定义命令与重新连接。
 3. 在输入框中选择模型、思考程度、权限和 Agent 支持的模式。
 4. 点击 **＋** 选择文件或图片，也可用 Ctrl/Cmd+V 粘贴剪贴板图片与文件。普通文字复制、剪切与粘贴保持原有行为。附件先显示为可移除的草稿标签，也支持不输入文字、直接发送附件。
-5. 齿轮按钮打开精简设置页，仅包含初始提示词和保存按钮。
+5. 齿轮按钮打开设置窗口（包含 Agent 检测、自定义命令、登录与初始提示词）。首次打开 Agent 窗口时会自动弹出三页新手教程卡片，介绍 ACP 能力、不获取模型凭据的隐私边界以及如何从已有 `.cmo3` 工程提取个人偏好；后续可随时在 Agent 状态栏或设置页底部点击 **新手教程** 重新打开。
 
 ### 图片与文件
 

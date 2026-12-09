@@ -25,6 +25,7 @@ final class AcpPluginSettings implements AutoCloseable {
     private static final String SESSION_ID = "acpSessionId";
     private static final String INITIAL_PROMPT = "initialPrompt";
     private static final String TARGET_SDK = "targetSdk";
+    private static final String GUIDE_SHOWN = "guideShown";
     private static final int MAX_STORED_CHARS = 8192;
     private static final int MAX_INITIAL_PROMPT_CHARS = 64 * 1024;
 
@@ -37,6 +38,7 @@ final class AcpPluginSettings implements AutoCloseable {
     private String sessionIdSnapshot;
     private String initialPromptSnapshot = "";
     private AcpTargetSdk targetSdkSnapshot = AcpTargetSdk.AUTO;
+    private boolean guideShownSnapshot;
     private String inferredAgentId;
 
     /** Loads persisted settings, dropping values that no longer decode to sane shapes. */
@@ -67,6 +69,7 @@ final class AcpPluginSettings implements AutoCloseable {
             sessionIdSnapshot = normalizeStored(read(SESSION_ID, null));
             initialPromptSnapshot = boundedPrompt(read(INITIAL_PROMPT, ""));
             targetSdkSnapshot = AcpTargetSdk.fromId(read(TARGET_SDK, null));
+            guideShownSnapshot = Boolean.parseBoolean(read(GUIDE_SHOWN, null));
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: DisposableScope closes write and read before rethrow with fatal prioritized
             try (DisposableScope rollback = new DisposableScope()) {
@@ -137,6 +140,24 @@ final class AcpPluginSettings implements AutoCloseable {
     /** Returns the selected Live2D Cubism target SDK compatibility profile. */
     synchronized AcpTargetSdk targetSdk() {
         return targetSdkSnapshot;
+    }
+
+    /** Reports whether the user has already dismissed the ACP onboarding guide. */
+    synchronized boolean guideShown() {
+        return guideShownSnapshot;
+    }
+
+    /** Persists that the user has dismissed the ACP onboarding guide. */
+    synchronized boolean markGuideShown() {
+        if (guideShownSnapshot) return true;
+        try {
+            write(GUIDE_SHOWN, Boolean.TRUE.toString());
+        } catch (PluginConfigException failure) {
+            logger.warn("Turboism ACP guide completion could not be persisted");
+            return false;
+        }
+        guideShownSnapshot = true;
+        return true;
     }
 
     /** Persists the selected Live2D Cubism target SDK compatibility profile. */

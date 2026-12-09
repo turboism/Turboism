@@ -2,6 +2,7 @@ package dev.turboism.shell;
 
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -99,26 +100,26 @@ final class GuideWindow {
         return PAGES;
     }
 
-    static List<CardPageView> buildPages(final PluginLocalization i18n, final Consumer<String> linkOpener) {
-        final List<CardPageView> views = new ArrayList<>(PAGES.size());
+    static List<TurboismCardPageView> buildPages(final PluginLocalization i18n, final Consumer<String> linkOpener) {
+        final List<TurboismCardPageView> views = new ArrayList<>(PAGES.size());
         final int lastPage = PAGES.size() - 1;
-        final CardPageView.ClosingSection authorSupport = FramelessCardWindow.authorSupport(i18n);
+        final TurboismCardPageView.ClosingSection authorSupport = FramelessCardWindow.authorSupport(i18n);
         for (int index = 0; index < PAGES.size(); index++) {
             views.add(createPage(i18n, PAGES.get(index), linkOpener, index == lastPage ? authorSupport : null));
         }
         return List.copyOf(views);
     }
 
-    private static CardPageView createPage(
+    private static TurboismCardPageView createPage(
             final PluginLocalization i18n,
             final Page page,
             final Consumer<String> linkOpener,
-            final CardPageView.ClosingSection closingSection) {
+            final TurboismCardPageView.ClosingSection closingSection) {
         final List<String> bullets = page.bulletKeys().stream().map(i18n::text).toList();
-        final List<CardPageView.Link> links = page.links().stream()
-                .map(link -> new CardPageView.Link(i18n.text(link.labelKey()), link.url()))
+        final List<TurboismCardPageView.Link> links = page.links().stream()
+                .map(link -> new TurboismCardPageView.Link(i18n.text(link.labelKey()), link.url()))
                 .toList();
-        return new CardPageView(
+        return TurboismCardPageView.plain(
                 i18n.text(page.titleKey()), i18n.text(page.introKey()), bullets, links, linkOpener, closingSection);
     }
 
