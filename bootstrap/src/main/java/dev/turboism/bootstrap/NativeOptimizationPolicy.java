@@ -1,17 +1,196 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransformer;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
+import dev.turboism.adapter.cubism.performance.ClipMaskProbeMethodTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;
+import dev.turboism.core.runtime.work.FatalErrors;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
-/** Invalid configuration must not accidentally enable an opt-in native optimization. */
+/**
+ * Resolves the launch gate of every native optimization hook from one launch snapshot.
+ *
+ * <p>A hook gate has three inputs. All three resolve here, so no contributor and no declarative
+ * entry reads a preference of its own. The persisted preference comes from {@link OptimizationPlan}.
+ * That plan folds the {@code -D} override and the declared relations. The second input is the
+ * validation switch a harness forces for one exercise leg. The third input is the carrier a
+ * diagnostic probe is started from. Invalid configuration must not accidentally enable an opt-in
+ * native optimization, so every input fails closed.</p>
+ *
+ * <p>Each resolver keeps the evaluation order the hand-written contributors used. That order decides
+ * whether an adapter bridge is armed before the weave runs. A gate therefore always evaluates its
+ * persisted preference, even when the validation switch already forces the hook on.</p>
+ */
 final class NativeOptimizationPolicy {
+
+    /** Home-relative marker file that starts the clipping-mask probe without a JVM property. */
+    static final String CLIP_MASK_PROBE_FLAG = "state/dev.turboism.validation.clip-mask-probe/enabled.flag";
+
+    /** Carrier name the probe reports when a JVM property started it. */
+    static final String PROBE_CHANNEL_PROPERTY = "property";
+
+    /** Carrier name the probe reports when the operator staged the home marker file. */
+    static final String PROBE_CHANNEL_HOME_FLAG = "home-flag";
+
+    /**
+     * Validation switch of the mesh-setup elision. No adapter owns this name because the switch only
+     * reaches the contributor's gate.
+     */
+    static final String MESH_SETUP_ELISION_OVERRIDE = "turboism.validation.meshSetupElision";
+
+    /**
+     * Validation switch of the line-renderer upload split. No adapter owns this name because the
+     * switch only reaches the contributor's gate.
+     */
+    static final String LINE_RENDERER_UPLOAD_SPLIT_OVERRIDE = "turboism.validation.lineRendererUploadSplit";
+
+    /** Refusal code of a published uniform seam that lacks a slot or carries the wrong type. */
+    static final String SEAM_UNAVAILABLE = "uniform-seam-unavailable";
+
+    /** Refusal code of a published uniform seam whose counters are not deferred-ready. */
+    static final String SEAM_NOT_READY = "uniform-seam-not-ready";
+
+    /**
+     * The uniform-lifecycle slots the shader-uniform and uniform-location hooks publish before the
+     * deferred error check binds. A requested {@code mesaGlThread} that lacks a ready seam would
+     * report nothing, so the deferred check reads its mode from them.
+     */
+    private static final Map<String, MethodType> UNIFORM_SEAM = Map.of(
+            UniformLocationHookBridge.BEGIN_PROPERTY, MethodType.methodType(long.class, Object.class),
+            UniformLocationHookBridge.END_PROPERTY, MethodType.methodType(void.class, long.class),
+            UniformLocationHookBridge.ERROR_PROPERTY, MethodType.methodType(void.class, Object.class, int.class),
+            UniformLocationHookBridge.DEFER_QUERY_PROPERTY,
+                    MethodType.methodType(int.class, Object.class, String.class, boolean.class),
+            UniformLocationHookBridge.DEFER_REPORT_PROPERTY, MethodType.methodType(Object.class));
+
+    /** Counter value that proves the uniform lifecycle publishes a deferred-ready seam. */
+    private static final long DEFERRED_READY = 1L;
+
     private NativeOptimizationPolicy() {}
+
+    /**
+     * @return whether the uniform lifecycle of this launch published any seam slot, which decides
+     *     whether the deferred error check composes with it or runs standalone
+     */
+    static boolean uniformSeamPublished() {
+        final var properties = System.getProperties();
+        if (properties.containsKey(UniformLocationHookBridge.STATS_PROPERTY)) return true;
+        for (final String key : UNIFORM_SEAM.keySet()) {
+            if (properties.containsKey(key)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * @return the refusal code a published but unusable uniform seam causes, or {@code null} when
+     *     every slot carries its reviewed type and the counters are deferred-ready
+     */
+    static String uniformSeamFailure() {
+        for (final var slot : UNIFORM_SEAM.entrySet()) {
+            final Object published = System.getProperties().get(slot.getKey());
+            if (!(published instanceof MethodHandle handle) || !handle.type().equals(slot.getValue())) {
+                return SEAM_UNAVAILABLE;
+            }
+        }
+        try {
+            final Object statistics = System.getProperties().get(UniformLocationHookBridge.STATS_PROPERTY);
+            if (statistics instanceof Supplier<?> supplier
+                    && supplier.get() instanceof Map<?, ?> values
+                    && Long.valueOf(DEFERRED_READY).equals(values.get("active"))
+                    && Long.valueOf(DEFERRED_READY).equals(values.get("deferredReady"))
+                    && Long.valueOf(DEFERRED_READY).equals(values.get("mutationCoverage"))) {
+                return null;
+            }
+        } catch (final RuntimeException | Error unavailable) {
+            FatalErrors.rethrowIfFatal(unavailable);
+            // A broken observer must not turn an unknown seam into a ready one.
+        }
+        return SEAM_NOT_READY;
+    }
+
+    /**
+     * A gate whose validation switch overrides the persisted preference in both directions. A set
+     * switch starts or stops the hook. An unset switch leaves the persisted decision.
+     *
+     * @param validationProperty the switch that overrides the persisted decision
+     * @param persisted the persisted decision of this launch
+     * @return the gate every hook of that preference reads
+     */
+    static Predicate<HookEnvironment> overridden(
+            final String validationProperty, final Predicate<HookEnvironment> persisted) {
+        return environment -> {
+            final boolean production = persisted.test(environment);
+            final String override = System.getProperty(validationProperty);
+            return override == null ? production : Boolean.parseBoolean(override);
+        };
+    }
+
+    /**
+     * A gate a validation switch can only force on. An exercise leg therefore runs the hook on a host
+     * whose persisted preference is off.
+     *
+     * @param validationProperty the switch that forces the hook on for one leg
+     * @param persisted the persisted decision of this launch
+     * @return the gate every hook of that preference reads
+     */
+    static Predicate<HookEnvironment> validated(
+            final String validationProperty, final Predicate<HookEnvironment> persisted) {
+        return environment -> {
+            final boolean validation = validationMode(validationProperty);
+            final boolean production = persisted.test(environment);
+            return validation || production;
+        };
+    }
+
+    /**
+     * Publishes the switch the woven matrix-scratch site reads as its own gate. The weave therefore
+     * takes effect only while the hook of this launch is installed.
+     *
+     * @return whether this launch owns the switch, i.e. whether it must withdraw it on close
+     */
+    static boolean publishMatrixScratchSwitch() {
+        if (System.getProperty(MatrixScratchTransformer.ENABLE_PROPERTY) != null) return false;
+        System.setProperty(MatrixScratchTransformer.ENABLE_PROPERTY, "true");
+        return true;
+    }
+
+    /** Withdraws the matrix-scratch switch this launch published. */
+    static void withdrawMatrixScratchSwitch() {
+        System.clearProperty(MatrixScratchTransformer.ENABLE_PROPERTY);
+    }
+
+    /**
+     * @param validationProperty the switch a harness sets for one exercise leg
+     * @return whether that leg forces the hook on
+     */
+    static boolean validationMode(final String validationProperty) {
+        return Boolean.parseBoolean(System.getProperty(validationProperty));
+    }
+
+    /**
+     * Resolves the carrier that starts the measurement-only clipping-mask probe. The native-Windows
+     * harness cannot forward inherited Java options through its managed launcher. The operator can
+     * therefore stage a marker inside the isolated home instead of setting a property.
+     *
+     * @param home the isolated Turboism home of this launch, or {@code null} when unknown
+     * @return the carrier that started the probe, or {@code null} when neither did
+     */
+    static String clipMaskProbeChannel(final Path home) {
+        if (validationMode(ClipMaskProbeMethodTransformer.ENABLE_PROPERTY)) return PROBE_CHANNEL_PROPERTY;
+        if (home != null && Files.isRegularFile(home.resolve(CLIP_MASK_PROBE_FLAG))) return PROBE_CHANNEL_HOME_FLAG;
+        return null;
+    }
 
     /**
      * Reads the fail-closed startup subset of one launch. Called once, by

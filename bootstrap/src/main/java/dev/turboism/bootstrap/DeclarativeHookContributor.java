@@ -1,14 +1,17 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.runtime.log.RuntimeDiagnostics;
+import java.util.function.Supplier;
+
 /**
- * The contributor the agent synthesizes for one {@link DeclarativeHooks.DeclarativeHook} entry, so a declarative hook
- * runs through the same install, bind, report and cleanup protocol as a hand-written contributor.
+ * The contributor the agent synthesizes for one {@link DeclarativeHooks.DeclarativeHook} entry, so a
+ * declarative hook runs through the same install, bind, report and cleanup protocol as a
+ * hand-written contributor.
  *
  * <p>Only {@link #installAdmitted} differs from the hand-written family it replaces: the persisted
- * preference and the installer's own {@code admitted(...)} gate are read from the entry, and the
- * installer is created from the launch facts. Reporting, refusal codes and failure containment stay
- * in {@link NativeOptimizationHookContributor}, so a declarative hook cannot drift from a
- * class-declared one.</p>
+ * preference is read from the entry, and the entry's own install step owns its admission gate.
+ * Reporting, refusal codes and failure containment stay in {@link NativeOptimizationHookContributor},
+ * so a declarative hook cannot drift from a class-declared one.</p>
  */
 final class DeclarativeHookContributor extends NativeOptimizationHookContributor {
 
@@ -33,23 +36,56 @@ final class DeclarativeHookContributor extends NativeOptimizationHookContributor
         final boolean preferred = entry.preference().test(environment);
         HookInstallCostProbe.recordStep("preferenceMs", System.nanoTime() - preferenceStartedAt);
         if (!preferred) {
-            debug(environment, id() + " installation=NOT_ADMITTED");
+            debug(environment, id() + " " + entry.preferenceRefusalDetail());
             return refused(REFUSED_PREFERENCE_DISABLED);
         }
-        final long contextStartedAt = System.nanoTime();
-        final InstallContext context = InstallContext.of(environment);
-        HookInstallCostProbe.recordStep("contextMs", System.nanoTime() - contextStartedAt);
-        final long admitStartedAt = System.nanoTime();
-        final VerifiedHookInstaller installer = entry.installer().apply(context);
-        final boolean admitted = installer.admits(context);
-        HookInstallCostProbe.recordStep("admitMs", System.nanoTime() - admitStartedAt);
-        if (!admitted) {
-            debug(environment, id() + " installation=NOT_ADMITTED");
-            return refused(VerifiedInstall.ADMISSION_REFUSED);
+        final long protocolStartedAt = System.nanoTime();
+        final DeclarativeHooks.Outcome outcome = entry.installation().install(environment, reporter(environment));
+        HookInstallCostProbe.recordStep("protocolMs", System.nanoTime() - protocolStartedAt);
+        if (outcome instanceof DeclarativeHooks.Outcome.Refused refusal) {
+            debug(environment, id() + " installation=NOT_ADMITTED" + refusalReason(refusal.code()));
+            return refused(refusal.code());
         }
-        final long installStartedAt = System.nanoTime();
-        installer.install();
-        HookInstallCostProbe.recordStep("protocolMs", System.nanoTime() - installStartedAt);
-        return installer;
+        return ((DeclarativeHooks.Outcome.Installed) outcome).handle();
+    }
+
+    /**
+     * States the refusal a reader can act on. A host that fails its own reviewed contract is the
+     * ordinary refusal, so it adds nothing to the line. A declared relation or a missing seam names the
+     * cause.
+     *
+     * @param code the refusal the entry reported
+     * @return the suffix that completes the refusal line
+     */
+    private static String refusalReason(final String code) {
+        return VerifiedInstall.ADMISSION_REFUSED.equals(code) ? "" : " reason=" + code;
+    }
+
+    /**
+     * @param environment the environment of this install attempt
+     * @return the evidence channel every line of this entry reports through
+     */
+    private DeclarativeHooks.Reporter reporter(final HookEnvironment environment) {
+        return new DeclarativeHooks.Reporter() {
+            @Override
+            public void info(final String detail) {
+                log(environment, id() + " " + detail);
+            }
+
+            @Override
+            public void infoAfterWeave(final Supplier<String> detail) {
+                WeaveDeferral.afterWeave(() -> log(environment, id() + " " + detail.get()));
+            }
+
+            @Override
+            public void warn(final String detail) {
+                final String line = id() + " " + detail;
+                if (environment.runtime().isPresent()) {
+                    environment.runtime().get().warn("bootstrap", line);
+                } else {
+                    RuntimeDiagnostics.warn("bootstrap", line);
+                }
+            }
+        };
     }
 }

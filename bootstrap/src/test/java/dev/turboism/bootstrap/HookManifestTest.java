@@ -45,7 +45,8 @@ final class HookManifestTest {
                         ModelOpenAccelerationHookContributor.class,
                         RuntimeExportAccelerationHookContributor.class,
                         MeshInterpolationHookContributor.class,
-                        AsyncReadbackHookContributor.class,
+                        // Declarative: opt-in pipelined canvas readback.
+                        DeclarativeHookContributor.class,
                         ShaderUniformHookContributor.class,
                         FpsHookContributor.class,
                         ParameterHookContributor.class,
@@ -60,20 +61,27 @@ final class HookManifestTest {
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
-                        ModelInstanceCoalesceHookContributor.class,
+                        // Declarative: duplicate model-instance update coalescing.
                         DeclarativeHookContributor.class,
-                        GlGetErrorElisionHookContributor.class,
-                        SkippedFrameUploadElisionHookContributor.class,
-                        LineRendererUploadSplitHookContributor.class,
-                        SkippedFrameMeshSetupElisionHookContributor.class,
-                        InputPathElisionHookContributor.class,
-                        CanvasCompositeElisionHookContributor.class,
-                        UniformLocationCacheHookContributor.class,
+                        DeclarativeHookContributor.class,
+                        // Declarative: test-only glGetError elision.
+                        DeclarativeHookContributor.class,
+                        // Declarative: skipped-frame upload elision, in two modes.
+                        DeclarativeHookContributor.class,
+                        // Declarative: line-renderer dirty-buffer split.
+                        DeclarativeHookContributor.class,
+                        // Declarative: skipped-frame GMesh2.setup elision.
+                        DeclarativeHookContributor.class,
+                        // Declarative: input-path elision, in two modes.
+                        DeclarativeHookContributor.class,
+                        // Declarative: test-only canvas-composite elision.
+                        DeclarativeHookContributor.class,
+                        DeclarativeHookContributor.class,
                         // Order-sensitive: must follow the uniform lifecycle transform
                         // (see META-INF/turboism/hooks).
-                        DeferredGlErrorCheckHookContributor.class,
-                        RedundantStateElisionHookContributor.class,
-                        MatrixScratchHookContributor.class,
+                        DeclarativeHookContributor.class,
+                        DeclarativeHookContributor.class,
+                        DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         NativeEditBeginHookContributor.class,
                         EditApiDispatchHookContributor.class,
@@ -88,14 +96,15 @@ final class HookManifestTest {
                         BoundingBoxOverlayHookContributor.class,
                         ControlAppearanceHookContributor.class,
                         // Measurement-only: no behaviour, no ordering constraints.
-                        ClipMaskProbeHookContributor.class,
-                        ClipMaskDeduplicationHookContributor.class,
+                        DeclarativeHookContributor.class,
+                        // Declarative: zero-quality-loss clipping-mask deduplication.
+                        DeclarativeHookContributor.class,
                         // Hierarchy-only incremental CModelSource.setup() form rebuilds.
-                        ExtendedInterpolationSetupHookContributor.class,
+                        DeclarativeHookContributor.class,
                         // Inspector shader-only property changes skip the full rebuild.
-                        InspectorPropertyBypassHookContributor.class,
+                        DeclarativeHookContributor.class,
                         // Skipped-frame sorting-info reuse and indexed GMeshContainer lookup.
-                        SortingInfoCacheHookContributor.class,
+                        DeclarativeHookContributor.class,
                         // Declarative hot-path family: one token per install.
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
@@ -107,9 +116,11 @@ final class HookManifestTest {
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
-                        EditDragResponsivenessHookContributor.class,
-                        AnimationAccelerationHookContributor.class,
-                        PhysicsAccelerationHookContributor.class,
+                        // Declarative: warp-deform edit acceleration, one token per weave.
+                        DeclarativeHookContributor.class,
+                        DeclarativeHookContributor.class,
+                        DeclarativeHookContributor.class,
+                        // Declarative hot-path family continued: atlas, leak, PSD and picker weaves.
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
@@ -207,7 +218,7 @@ final class HookManifestTest {
 
         final IllegalArgumentException refused = assertThrows(
                 IllegalArgumentException.class,
-                () -> DeclarativeHooks.DeclarativeHook.of(multiIdRow, VerifiedModelUpdateSkipInstaller::new));
+                () -> DeclarativeHooks.DeclarativeHook.verified(multiIdRow, VerifiedModelUpdateSkipInstaller::new));
         assertTrue(refused.getMessage().contains("must declare exactly one hook id"), refused.getMessage());
     }
 
@@ -258,7 +269,7 @@ final class HookManifestTest {
 
     @Test
     void duplicateEntryFailsClosed() {
-        final String entry = "dev.turboism.bootstrap.AsyncReadbackHookContributor";
+        final String entry = "dev.turboism.bootstrap.FpsHookContributor";
         final HookManifest.HookManifestException failure = assertThrows(
                 HookManifest.HookManifestException.class, () -> HookManifest.load(manifest(entry + "\n" + entry)));
         assertTrue(failure.getMessage().contains("duplicate entry"), failure.getMessage());
