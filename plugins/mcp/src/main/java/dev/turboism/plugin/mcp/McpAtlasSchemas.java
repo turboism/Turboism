@@ -7,22 +7,63 @@ import java.util.*;
 /** Closed wire contracts; native atlas targets never leave the server. */
 final class McpAtlasSchemas {
     static Map<String, Object> definition(String name) {
+        if (name.equals(McpAtlasDomain.WINDOW)) {
+            return windowDefinition();
+        }
         boolean read = name.equals(McpAtlasDomain.READ),
                 plan = name.equals(McpAtlasDomain.PLAN),
                 apply = name.equals(McpAtlasDomain.APPLY),
                 cancel = name.equals(McpAtlasDomain.CANCEL);
         var input = new LinkedHashMap<String, Object>();
+        var requiredInput = new ArrayList<String>();
         if (read || plan || apply) {
             input.put("documentId", text(4096));
             input.put("modelId", text(4096));
+            requiredInput.add("documentId");
+            requiredInput.add("modelId");
         }
-        if (read) input.put("maxTotalPixels", integer(1, McpAtlasLayout.MAX_PIXELS));
-        else {
+        if (read) {
+            input.put("maxTotalPixels", integer(1, McpAtlasLayout.MAX_PIXELS));
+            requiredInput.add("maxTotalPixels");
+        } else {
             input.put("operationId", text(128));
-            if (plan || apply) input.put("snapshotId", text(128));
+            requiredInput.add("operationId");
+            if (plan || apply) {
+                input.put("snapshotId", text(128));
+                requiredInput.add("snapshotId");
+            }
         }
-        if (plan) input.put("policy", Map.of("const", "SHELF_HEIGHT_DESCENDING"));
-        if (apply) input.put("layout", layout(true));
+        if (plan) {
+            input.put("policy", Map.of("enum", List.of("SHELF_HEIGHT_DESCENDING", "ALGORITHM", "EDIT")));
+            requiredInput.add("policy");
+            input.put("algorithmId", text(128));
+            input.put("parallel", Map.of("type", "boolean"));
+            input.put("pageWidth", integer(1, McpAtlasLayout.MAX_DIMENSION));
+            input.put("pageHeight", integer(1, McpAtlasLayout.MAX_DIMENSION));
+            input.put("edgeMargin", integer(0, McpAtlasLayout.MAX_DIMENSION));
+            input.put("itemPadding", integer(0, McpAtlasLayout.MAX_DIMENSION));
+            input.put("maxPages", integer(1, McpAtlasLayout.MAX_PAGES));
+            input.put("pageNames", array(text(128), 1, McpAtlasLayout.MAX_PAGES));
+            input.put(
+                    "pageSizes",
+                    array(
+                            object(Map.of(
+                                    "width", integer(1, McpAtlasLayout.MAX_DIMENSION),
+                                    "height", integer(1, McpAtlasLayout.MAX_DIMENSION))),
+                            1,
+                            McpAtlasLayout.MAX_PAGES));
+            var updateProps = new LinkedHashMap<String, Object>();
+            updateProps.put("textureId", text(4096));
+            updateProps.put("pageIndex", integer(0, McpAtlasLayout.MAX_PAGES - 1));
+            updateProps.put("x", integer(0, McpAtlasLayout.MAX_DIMENSION));
+            updateProps.put("y", integer(0, McpAtlasLayout.MAX_DIMENSION));
+            input.put(
+                    "placementUpdates", array(object(updateProps, List.of("textureId")), 1, McpAtlasLayout.MAX_ITEMS));
+        }
+        if (apply) {
+            input.put("layout", layout(true));
+            requiredInput.add("layout");
+        }
         Map<String, Object> success;
         if (read) {
             var item = object(Map.of(
@@ -78,8 +119,11 @@ final class McpAtlasSchemas {
                     "outlinesUsedForPacking",
                     Map.of("const", false)));
         } else if (plan) {
-            var request = new LinkedHashMap<>(input);
-            request.remove("policy");
+            var request = new LinkedHashMap<String, Object>();
+            request.put("documentId", text(4096));
+            request.put("modelId", text(4096));
+            request.put("operationId", text(128));
+            request.put("snapshotId", text(128));
             request.put("layout", layout(true));
             success = object(Map.of(
                     "ok",
@@ -157,7 +201,7 @@ final class McpAtlasSchemas {
                 "description",
                 "Bounded complete rectangle atlas workflow. Read retains the opaque native target for five minutes in this MCP session (max 16 snapshots), including full native constraints, images/outlines and history CAS; no UI selection, parameters or render changes. Rejects transient native packing invocation targets and polygon plans. Plan uses deterministic height-descending shelves, no rotation/scaling or optimality claim; returns an exact applyRequest without reserving an operation or checking write admission. Apply rechecks full scope/history/native state and complete image coverage, dimensions, margins, padding, page names/sizes and pixel budget. Limits: 2048 items, 32 pages, dimensions 8192, 65536 outline vertices, 2MiB projection/request, explicit maxTotalPixels<=67108864. Native apply owns standalone atlas Undo, not SDK authoring transaction/rollback; not transactionEligible, no native Undo receipt. One in-flight job and 256 retained identities; poll result. Exact operation replay never rereads/reapplies; conflicting requests reject. Cancel only prevents pre-host admission, never claims host cancellation/rollback after admission. Session close drops access, not admitted host work. Runtime exact-version/permission/target admission remains authoritative. Provider failures/rejections or lost host response conservatively return OUTCOME_UNKNOWN; failed successful-apply readback warns. Semantic layout readback does not prove ArtMesh binding, GPU pixels, Undo, save/reopen or real-host acceptance. No arbitrary paths, targets, code, polygons or append API.",
                 "inputSchema",
-                object(input),
+                object(input, requiredInput),
                 "outputSchema",
                 Map.of("oneOf", List.of(success, object(Map.of("ok", Map.of("const", false), "error", text(128))))),
                 "annotations",
@@ -221,5 +265,59 @@ final class McpAtlasSchemas {
                 text(4096),
                 "historyManagerBinding",
                 text(4096)));
+    }
+
+    private static Map<String, Object> windowDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("action", Map.of("enum", List.of("status", "select_algorithm")));
+        input.put("algorithmId", nullable(text(128)));
+        input.put("parallel", Map.of("type", "boolean"));
+        var bucket = object(Map.of(
+                "width", integer(1, Integer.MAX_VALUE),
+                "height", integer(1, Integer.MAX_VALUE),
+                "count", integer(0, Integer.MAX_VALUE)));
+        var summary = object(Map.of(
+                "modelImageCount", integer(0, Integer.MAX_VALUE),
+                "atlasCount", integer(0, Integer.MAX_VALUE),
+                "sizeDistribution", array(bucket, 0, 1024)));
+        var selection = object(Map.of(
+                "algorithmId", nullable(text(128)),
+                "isNative", Map.of("type", "boolean"),
+                "parallel", Map.of("type", "boolean")));
+        var algorithm = object(Map.of(
+                "id", text(128),
+                "displayName", text(256),
+                "isNative", Map.of("type", "boolean"),
+                "supportsParallel", Map.of("type", "boolean"),
+                "supportsPolygonOptions", Map.of("type", "boolean"),
+                "supportsCompleteAtlas", Map.of("type", "boolean")));
+        var output = new LinkedHashMap<String, Object>();
+        output.put("ok", Map.of("const", true));
+        output.put("action", Map.of("enum", List.of("status", "select_algorithm")));
+        output.put("editorSessionAvailable", Map.of("type", "boolean"));
+        output.put("summary", nullable(summary));
+        output.put("selectedTexture", nullable(summary));
+        output.put("algorithmRegistryAvailable", Map.of("type", "boolean"));
+        output.put("selection", selection);
+        output.put("algorithms", array(algorithm, 1, 128));
+        return Map.of(
+                "name",
+                McpAtlasDomain.WINDOW,
+                "title",
+                "Inspect Texture Atlas window and select layout algorithm",
+                "description",
+                "Reads the active Texture Atlas editor session summary, lists Cubism native and all plugin-registered third-party texture-atlas packing algorithms, and selects the active auto-layout algorithm (including native or third-party plugins and parallel search) for the Texture Atlas window.",
+                "inputSchema",
+                object(input, List.of("action")),
+                "outputSchema",
+                Map.of(
+                        "oneOf",
+                        List.of(object(output), object(Map.of("ok", Map.of("const", false), "error", text(128))))),
+                "annotations",
+                Map.of(
+                        "readOnlyHint", false,
+                        "destructiveHint", false,
+                        "idempotentHint", true,
+                        "openWorldHint", false));
     }
 }

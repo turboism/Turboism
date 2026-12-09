@@ -433,10 +433,13 @@ class McpMocExportDomainTest {
                 };
             }
         };
+        dev.turboism.sdk.cubism.physics.PhysicsSimulatorService physicsSimulator =
+                dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.unavailable();
         final CubismFacade facade = proxy(CubismFacade.class, (name, args) -> {
             check();
-            assertEquals("coreRuntime", name);
-            return core;
+            if (name.equals("coreRuntime")) return core;
+            if (name.equals("physicsSimulator")) return physicsSimulator;
+            throw new AssertionError(name);
         });
         final UserFileAccessService files = proxy(UserFileAccessService.class, (name, args) -> {
             assertEquals("writeBytesAtomicBounded", name);
@@ -527,5 +530,35 @@ class McpMocExportDomainTest {
                             ? Optional.empty()
                             : Optional.of(new UserFileError(UserFileErrorCode.IO_FAILURE, "secret"))));
         }
+    }
+
+    @Test
+    void exportBundlesPhysicsJsonWhenRequestedAndFailsClosedWhenUnavailable() throws Exception {
+        var unavailable = new Fixture();
+        var unavailableArgs = unavailable.args("no-physics", unavailable.grant("WRITE", List.of("zip")));
+        unavailableArgs.put("includePhysics", true);
+        assertEquals(
+                false,
+                unavailable.call(McpMocExportDomain.PLAN, unavailableArgs).get("ok"));
+
+        var f = new Fixture();
+        f.physicsSimulator = proxy(dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.class, (name, args) -> {
+            assertEquals("exportPhysicsJson", name);
+            return new dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PhysicsJsonExportResult(
+                    true, "{\"Version\":3,\"PhysicsSettings\":[]}", List.of());
+        });
+        var planArgs = f.args("with-physics", f.grant("WRITE", List.of("zip")));
+        planArgs.put("includePhysics", true);
+        planArgs.put("includePhysicsFps", true);
+        var plan = f.call(McpMocExportDomain.PLAN, planArgs);
+        assertEquals(true, plan.get("ok"), plan.toString());
+        f.start(new LinkedHashMap<>(map(plan.get("executeRequest"))));
+        f.worker.runNext();
+        f.complete(true);
+        var result = f.result("with-physics");
+        assertEquals("WRITTEN", result.get("outcome"), result.toString());
+        var zip = McpMocPackageTest.unzip(f.written);
+        assertTrue(zip.containsKey("model.physics3.json"));
+        assertTrue(zip.containsKey("model.model3.json"));
     }
 }

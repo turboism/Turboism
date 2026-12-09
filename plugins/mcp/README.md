@@ -48,6 +48,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 Full feature set (reviewed versions): 5.3.00–5.3.05.
 - Part clipping mask IDs only on 5.3.00–5.3.05（[Cubism 5.3.00 added Part offscreen drawing (part opacity and clipping masks)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - Part opacity writes only on 5.3.00–5.3.05（[Cubism 5.3.00 added Part offscreen drawing (part opacity and clipping masks)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- Native atlas editor session access only on 5.2.00–5.3.05（5.0.00–5.1.03 unconfirmed）
 - External edit-session API (edit()) not on 5.0.00–5.1.01（[Cubism 5.1.00 added External application integration (WebSocket API)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP editor command execution not on 5.0.00–5.0.06
 - MCP editor-command listing not on 5.0.00–5.0.06
@@ -159,11 +160,12 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.assets.images.result` | Read registration phase, content hash and historical native transaction/binding result without host reads. |
 | `turboism.assets.images.cancel` | Request cooperative cancellation before native transaction admission; never interrupt admitted host work. |
 | `turboism.atlas.read` | Read a bounded session-retained complete atlas snapshot. |
-| `turboism.atlas.plan` | Build a deterministic inspectable shelf plan without writes. |
+| `turboism.atlas.plan` | Build a deterministic shelf plan, invoke a registered third-party packing algorithm (`ALGORITHM`), or patch placements/pages (`EDIT`) without writes. |
 | `turboism.atlas.apply` | Start a complete rectangle apply job with standalone native Undo. |
 | `turboism.atlas.result` | Read retained atlas job outcome without host access. |
 | `turboism.atlas.cancel` | Request cancellation before native admission. |
-| `turboism.export.moc.plan` | Inspect export settings/source metadata and issue an immutable session plan without exporting or consuming a grant. |
+| `turboism.atlas.window` | Inspect live Texture Atlas editor session summary, list native and third-party packing algorithms, and select the active auto-layout algorithm. |
+| `turboism.export.moc.plan` | Inspect export settings/source metadata and issue an immutable session plan (with optional `includePhysics` and `settings.includeArtMeshDisplayInfo`) without exporting or consuming a grant. |
 | `turboism.export.moc.execute` | Start official MOC/Core validation, PNG/static model3/manifest ZIP encoding and an authorized atomic file write. |
 | `turboism.export.moc.result` | Read retained export/file outcome and artifact hashes without host reads. |
 | `turboism.export.moc.cancel` | Request cancellation before file-write admission. |
@@ -201,7 +203,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.grant_status` | Poll authorization without waiting for the native chooser. |
 | `turboism.files.revoke_grant` | Withdraw a grant and discard any late native authorization. |
 | `turboism.documents.open` | Dispatch authorized CMO3 OPEN on reviewed exact 5.3.03; rediscover readiness. |
-| `turboism.documents.save_as` | Save the expected active model to a user-authorized new destination. |
+| `turboism.documents.save` | Save the expected active model in place with CAS verification. |
+| `turboism.documents.save_as` | Save the expected active model to a user-authorized destination (`REJECT_EXISTING` or `REPLACE_EXISTING`). |
 | `turboism.documents.file_result` | Read a retained native file-command outcome without waiting for UI. |
 | `turboism.files.inspect` | Asynchronously observe byte count and SHA-256 through a one-use READ grant. |
 | `turboism.files.inspect_result` | Read the retained bounded file observation without waiting for I/O. |

@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 
 /** Authorized native file dispatch, explicitly distinct from durable/reopen verification. */
 final class McpDocumentFileDomain {
+    static final String SAVE = "turboism.documents.save";
     static final String SAVE_AS = "turboism.documents.save_as";
     static final String OPEN = "turboism.documents.open";
     static final String IMPORT_PSD = "turboism.documents.import_psd";
@@ -45,14 +46,22 @@ final class McpDocumentFileDomain {
     }
 
     McpToolCatalog tools() {
-        var save = McpRegisteredTool.typed(
+        var saveAs = McpRegisteredTool.typed(
                 McpDocumentFileSchemas.definition(SAVE_AS),
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.UI_THREAD,
                 false,
                 execution,
                 this::rawSave);
-        save = save.withPublicHandler(this::save);
+        saveAs = saveAs.withPublicHandler(this::save);
+        var saveInPlace = McpRegisteredTool.typed(
+                McpDocumentFileSchemas.definition(SAVE),
+                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                McpExecutionAffinity.UI_THREAD,
+                false,
+                execution,
+                this::rawSaveInPlace);
+        saveInPlace = saveInPlace.withPublicHandler(this::saveInPlace);
         var result = McpRegisteredTool.typed(
                 McpDocumentFileSchemas.definition(RESULT),
                 McpOperationEffect.READ,
@@ -88,7 +97,7 @@ final class McpDocumentFileDomain {
                 execution,
                 args -> rawOpen(args, PSD_EXTENSIONS));
         importPsd = importPsd.withPublicHandler(args -> save(args, EditorFileCommand.OPEN, PSD_EXTENSIONS));
-        return McpToolCatalog.of(List.of(save, open, importPsd));
+        return McpToolCatalog.of(List.of(saveAs, saveInPlace, open, importPsd, result));
     }
 
     private Map<String, Object> rawSave(Map<String, Object> args) {
@@ -100,6 +109,19 @@ final class McpDocumentFileDomain {
 
     private Map<String, Object> save(Map<String, Object> args) {
         return save(args, EditorFileCommand.SAVE_AS, SAVE_AS_EXTENSIONS);
+    }
+
+    private Map<String, Object> rawSaveInPlace(Map<String, Object> args) {
+        var job = admitInPlaceSave(args);
+        if (job == null) return conflictOrError(args);
+        run(job);
+        return output(job);
+    }
+
+    private Map<String, Object> saveInPlace(Map<String, Object> args) {
+        var job = admitInPlaceSave(args);
+        if (job == null) return conflictOrError(args);
+        return dispatchJob(job);
     }
 
     private Map<String, Object> rawOpen(Map<String, Object> args) {
@@ -117,6 +139,10 @@ final class McpDocumentFileDomain {
             Map<String, Object> args, EditorFileCommand command, Set<String> allowedExtensions) {
         var job = admit(args, command, allowedExtensions);
         if (job == null) return conflictOrError(args);
+        return dispatchJob(job);
+    }
+
+    private Map<String, Object> dispatchJob(Job job) {
         synchronized (jobs) {
             if (job.claimed) return output(job);
             job.claimed = true;
@@ -134,6 +160,23 @@ final class McpDocumentFileDomain {
                 else if (job.outcome.equals("RUNNING")) finish(job, "OUTCOME_UNKNOWN", "EXECUTION_LOST", null, null);
                 return output(job);
             }
+        }
+    }
+
+    private Job admitInPlaceSave(Map<String, Object> args) {
+        String session = McpRequestRegistry.currentSessionId();
+        if (session.isBlank()) return null;
+        var key = new Key(session, (String) args.get("operationId"));
+        String fingerprint = McpWriteResults.digest(Map.of("command", EditorCommand.SAVE.id(), "arguments", args));
+        synchronized (jobs) {
+            var old = jobs.get(key);
+            if (old != null) return old.fingerprint.equals(fingerprint) ? old : null;
+            if (jobs.size() >= MAX_OPERATIONS) return null;
+            var snapshot = new LinkedHashMap<String, Object>(args);
+            snapshot.put("expectedState", expected(args));
+            var job = new Job(key, fingerprint, Map.copyOf(snapshot), null, Set.of());
+            jobs.put(key, job);
+            return job;
         }
     }
 
@@ -179,6 +222,10 @@ final class McpDocumentFileDomain {
         }
         boolean nativeStarted = false;
         try {
+            if (job.command == null) {
+                runInPlaceSave(job);
+                return;
+            }
             boolean open = job.command == EditorFileCommand.OPEN;
             if (open && documents == null) {
                 finish(job, "NOT_APPLIED", "UNAVAILABLE", null, null);
@@ -251,6 +298,65 @@ final class McpDocumentFileDomain {
                             result.status().name(),
                             result.status().name(),
                             after);
+            }
+        } catch (CancellationException canceled) {
+            finish(job, nativeStarted ? "OUTCOME_UNKNOWN" : "NOT_APPLIED", "CANCELED", null, null);
+        } catch (RuntimeException failure) {
+            finish(
+                    job,
+                    nativeStarted ? "OUTCOME_UNKNOWN" : "NOT_APPLIED",
+                    nativeStarted ? "NATIVE_EXCEPTION" : "ADMISSION_REJECTED",
+                    null,
+                    null);
+        }
+    }
+
+    private void runInPlaceSave(Job job) {
+        boolean nativeStarted = false;
+        try {
+            var expected = expected(job.args);
+            var before = state.get();
+            if (!before.equals(expected)) {
+                finish(job, "NOT_APPLIED", "STALE_STATE", null, null);
+                return;
+            }
+            var available = commands.isAvailable() ? commands.available() : null;
+            if (available == null || !available.contains(EditorCommand.SAVE)) {
+                finish(job, "NOT_APPLIED", "UNAVAILABLE", null, null);
+                return;
+            }
+            if (!state.get().equals(expected)) {
+                finish(job, "NOT_APPLIED", "STALE_STATE", null, null);
+                return;
+            }
+            McpRequestRegistry.throwIfCancelled();
+            nativeStarted = true;
+            var result = commands.execute(EditorCommand.SAVE);
+            if (result == null || !EditorCommand.SAVE.id().equals(result.commandId())) {
+                finish(job, "OUTCOME_UNKNOWN", "RESULT_COMMAND_MISMATCH", null, null);
+                return;
+            }
+            Map<String, Object> after = null;
+            try {
+                after = Map.copyOf(state.get());
+            } catch (RuntimeException ignored) {
+            }
+            if (result.executed()) {
+                finish(
+                        job,
+                        "EXECUTED",
+                        after == null || !after.equals(expected) ? "STATE_READBACK_WARNING" : "NATIVE_SAVE_REPORTED",
+                        result.status().name(),
+                        after);
+            } else if (result.status() == EditorCommandResult.Status.FAILED) {
+                finish(job, "OUTCOME_UNKNOWN", "NATIVE_FAILED", result.status().name(), after);
+            } else {
+                finish(
+                        job,
+                        "NOT_APPLIED",
+                        result.status().name(),
+                        result.status().name(),
+                        after);
             }
         } catch (CancellationException canceled) {
             finish(job, nativeStarted ? "OUTCOME_UNKNOWN" : "NOT_APPLIED", "CANCELED", null, null);

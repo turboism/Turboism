@@ -19,17 +19,42 @@ final class McpMocPackage {
 
     record Archive(byte[] bytes, Map<String, Object> manifest, String sha256) {}
 
+    private static final String PATH_MOC = "model.moc3";
+    private static final String PATH_MODEL_JSON = "model.model3.json";
+    private static final String PATH_DISPLAY_INFO = "model.cdi3.json";
+    private static final String PATH_PHYSICS = "model.physics3.json";
+    private static final String PATH_MANIFEST = "export-manifest.json";
+    private static final String MIME_OCTET_STREAM = "application/octet-stream";
+    private static final String MIME_PNG = "image/png";
+    private static final String MIME_JSON = "application/json";
+    private static final Set<String> REQUIRED_SETTINGS_KEYS = Set.of(
+            "originX",
+            "originY",
+            "pixelsPerUnit",
+            "includeInvisibleParts",
+            "includeSketchParts",
+            "includeInvisibleMeshes",
+            "includeInvisibleAliases",
+            "extendEdgeColors");
+    private static final Set<String> ALLOWED_SETTINGS_KEYS = Set.of(
+            "originX",
+            "originY",
+            "pixelsPerUnit",
+            "includeInvisibleParts",
+            "includeSketchParts",
+            "includeInvisibleMeshes",
+            "includeInvisibleAliases",
+            "extendEdgeColors",
+            "includeArtMeshDisplayInfo");
+
     static CubismMocExportSettings settings(Object raw) {
-        var row = McpAtlasLayout.fields(
-                raw,
-                "originX",
-                "originY",
-                "pixelsPerUnit",
-                "includeInvisibleParts",
-                "includeSketchParts",
-                "includeInvisibleMeshes",
-                "includeInvisibleAliases",
-                "extendEdgeColors");
+        if (!(raw instanceof Map<?, ?> row)
+                || !row.keySet().containsAll(REQUIRED_SETTINGS_KEYS)
+                || !ALLOWED_SETTINGS_KEYS.containsAll(row.keySet())) {
+            throw new IllegalArgumentException();
+        }
+        boolean includeDisplayInfo =
+                row.containsKey("includeArtMeshDisplayInfo") && bool(row.get("includeArtMeshDisplayInfo"));
         return new CubismMocExportSettings(
                 number(row.get("originX")),
                 number(row.get("originY")),
@@ -38,30 +63,31 @@ final class McpMocPackage {
                 bool(row.get("includeSketchParts")),
                 bool(row.get("includeInvisibleMeshes")),
                 bool(row.get("includeInvisibleAliases")),
-                bool(row.get("extendEdgeColors")));
+                bool(row.get("extendEdgeColors")),
+                includeDisplayInfo);
     }
 
     static Map<String, Object> project(CubismMocExportSettings s) {
-        return Map.of(
-                "originX",
-                s.originX(),
-                "originY",
-                s.originY(),
-                "pixelsPerUnit",
-                s.pixelsPerUnit(),
-                "includeInvisibleParts",
-                s.includeInvisibleParts(),
-                "includeSketchParts",
-                s.includeSketchParts(),
-                "includeInvisibleMeshes",
-                s.includeInvisibleMeshes(),
-                "includeInvisibleAliases",
-                s.includeInvisibleAliases(),
-                "extendEdgeColors",
-                s.extendEdgeColors());
+        var result = new LinkedHashMap<String, Object>();
+        result.put("originX", s.originX());
+        result.put("originY", s.originY());
+        result.put("pixelsPerUnit", s.pixelsPerUnit());
+        result.put("includeInvisibleParts", s.includeInvisibleParts());
+        result.put("includeSketchParts", s.includeSketchParts());
+        result.put("includeInvisibleMeshes", s.includeInvisibleMeshes());
+        result.put("includeInvisibleAliases", s.includeInvisibleAliases());
+        result.put("extendEdgeColors", s.extendEdgeColors());
+        result.put("includeArtMeshDisplayInfo", s.includeArtMeshDisplayInfo());
+        return Collections.unmodifiableMap(result);
     }
 
     static Archive build(CubismMocExport export, Budgets budgets, Map<String, Object> state, String sourceHash)
+            throws IOException {
+        return build(export, budgets, state, sourceHash, null);
+    }
+
+    static Archive build(
+            CubismMocExport export, Budgets budgets, Map<String, Object> state, String sourceHash, String physicsJson)
             throws IOException {
         byte[] moc = export.moc3();
         if (moc.length > budgets.mocBytes()
@@ -73,22 +99,40 @@ final class McpMocPackage {
         var out = new Bounded(budgets.archiveBytes());
         var entries = new ArrayList<Map<String, Object>>();
         var references = new ArrayList<String>();
+        var fileRefs = new LinkedHashMap<String, Object>();
+        var omitted = new ArrayList<>(
+                List.of("physics", "motions", "expressions", "pose", "displayInfo", "eyeBlink/lipSyncGroups"));
         try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
-            entry(zip, "model.moc3", moc);
-            entries.add(metadata("model.moc3", "application/octet-stream", moc, null, null, null));
+            entry(zip, PATH_MOC, moc);
+            entries.add(metadata(PATH_MOC, MIME_OCTET_STREAM, moc, null, null, null));
             for (int i = 0; i < export.textures().size(); i++) {
                 var texture = export.textures().get(i);
                 String path = String.format(Locale.ROOT, "textures/texture_%02d.png", i);
                 byte[] png = png(texture, budgets.archiveBytes());
                 entry(zip, path, png);
                 references.add(path);
-                entries.add(metadata(path, "image/png", png, i, texture.width(), texture.height()));
+                entries.add(metadata(path, MIME_PNG, png, i, texture.width(), texture.height()));
             }
-            var model = Map.<String, Object>of(
-                    "Version", 3, "FileReferences", Map.of("Moc", "model.moc3", "Textures", List.copyOf(references)));
+            fileRefs.put("Moc", PATH_MOC);
+            fileRefs.put("Textures", List.copyOf(references));
+            if (export.displayInfoJson().isPresent()) {
+                byte[] cdiBytes = export.displayInfoJson().get().getBytes(StandardCharsets.UTF_8);
+                entry(zip, PATH_DISPLAY_INFO, cdiBytes);
+                entries.add(metadata(PATH_DISPLAY_INFO, MIME_JSON, cdiBytes, null, null, null));
+                fileRefs.put("DisplayInfo", PATH_DISPLAY_INFO);
+                omitted.remove("displayInfo");
+            }
+            if (physicsJson != null && !physicsJson.isBlank()) {
+                byte[] physicsBytes = physicsJson.getBytes(StandardCharsets.UTF_8);
+                entry(zip, PATH_PHYSICS, physicsBytes);
+                entries.add(metadata(PATH_PHYSICS, MIME_JSON, physicsBytes, null, null, null));
+                fileRefs.put("Physics", PATH_PHYSICS);
+                omitted.remove("physics");
+            }
+            var model = Map.<String, Object>of("Version", 3, "FileReferences", Collections.unmodifiableMap(fileRefs));
             byte[] modelBytes = json(model);
-            entry(zip, "model.model3.json", modelBytes);
-            entries.add(metadata("model.model3.json", "application/json", modelBytes, null, null, null));
+            entry(zip, PATH_MODEL_JSON, modelBytes);
+            entries.add(metadata(PATH_MODEL_JSON, MIME_JSON, modelBytes, null, null, null));
             var manifest = Map.<String, Object>of(
                     "schemaVersion",
                     1,
@@ -107,8 +151,8 @@ final class McpMocPackage {
                     "fullCharacterDelivery",
                     false,
                     "omittedAssets",
-                    List.of("physics", "motions", "expressions", "pose", "displayInfo", "eyeBlink/lipSyncGroups"));
-            entry(zip, "export-manifest.json", json(manifest));
+                    List.copyOf(omitted));
+            entry(zip, PATH_MANIFEST, json(manifest));
             zip.finish();
             byte[] bytes = out.toByteArray();
             return new Archive(bytes, manifest, hash(bytes));

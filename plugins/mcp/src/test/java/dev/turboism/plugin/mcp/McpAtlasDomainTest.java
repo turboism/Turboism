@@ -284,11 +284,50 @@ class McpAtlasDomainTest {
                 return noChange ? TextureAtlasLayoutApplyResult.noChange() : TextureAtlasLayoutApplyResult.applied();
             }
         };
+        TextureAtlasLayoutSelection currentSelection = TextureAtlasLayoutSelection.nativeDefault();
+        final List<TextureAtlasLayoutAlgorithm> registeredAlgorithms = new ArrayList<>();
+        final TextureAtlasLayoutAlgorithmRegistry algorithmRegistry = new TextureAtlasLayoutAlgorithmRegistry() {
+            public dev.turboism.sdk.plugin.Registration register(TextureAtlasLayoutAlgorithm algorithm) {
+                registeredAlgorithms.add(algorithm);
+                return () -> registeredAlgorithms.remove(algorithm);
+            }
+
+            public Optional<TextureAtlasLayoutAlgorithm> find(String id) {
+                return registeredAlgorithms.stream()
+                        .filter(a -> a.id().equals(id))
+                        .findFirst();
+            }
+
+            public List<TextureAtlasLayoutAlgorithm> algorithms() {
+                return List.copyOf(registeredAlgorithms);
+            }
+
+            public TextureAtlasLayoutSelection selection() {
+                return currentSelection;
+            }
+
+            public void select(TextureAtlasLayoutSelection selection) {
+                currentSelection = selection;
+            }
+        };
+        final TextureAtlasEditorSession editorSession = new TextureAtlasEditorSession() {
+            public Optional<TextureAtlasSummary> summary() {
+                return Optional.of(new TextureAtlasSummary(2, 1, List.of(new TextureAtlasSizeBucket(4, 4, 2))));
+            }
+
+            public Optional<TextureAtlasSummary> selectedTexture() {
+                return Optional.of(new TextureAtlasSummary(2, 1, List.of(new TextureAtlasSizeBucket(4, 4, 2))));
+            }
+        };
         final CubismFacade facade = (CubismFacade) Proxy.newProxyInstance(
                 CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (p, m, a) -> {
                     check();
-                    assertEquals("textureAtlasLayouts", m.getName());
-                    return service;
+                    return switch (m.getName()) {
+                        case "textureAtlasLayouts" -> service;
+                        case "textureAtlasAlgorithms" -> algorithmRegistry;
+                        case "textureAtlasEditorSession" -> editorSession;
+                        default -> throw new AssertionError(m.getName());
+                    };
                 });
         final McpAtlasDomain domain = new McpAtlasDomain(
                 facade,
@@ -341,5 +380,92 @@ class McpAtlasDomainTest {
             return map(McpRequestRegistry.inSession(session, () -> tools.call(name, args))
                     .get("structuredContent"));
         }
+    }
+
+    @Test
+    void windowListsNativeAndThirdPartyAlgorithmsAndPersistsSelection() {
+        var f = new Fixture();
+        f.algorithmRegistry.register(new TextureAtlasLayoutAlgorithm(
+                "maxrects",
+                "MaxRects BSSF",
+                true,
+                false,
+                (items, c) -> McpAtlasLayout.shelf(f.service.current().orElseThrow(), c, 4096)));
+
+        var status = f.call(McpAtlasDomain.WINDOW, Map.of("action", "status"));
+        assertEquals(true, status.get("ok"), status.toString());
+        assertEquals(true, status.get("editorSessionAvailable"));
+        assertEquals(true, status.get("algorithmRegistryAvailable"));
+        var algorithms = (List<?>) status.get("algorithms");
+        assertEquals(2, algorithms.size());
+        assertEquals("native", ((Map<?, ?>) algorithms.get(0)).get("id"));
+        assertEquals("maxrects", ((Map<?, ?>) algorithms.get(1)).get("id"));
+
+        var selected = f.call(
+                McpAtlasDomain.WINDOW,
+                Map.of("action", "select_algorithm", "algorithmId", "maxrects", "parallel", true));
+        assertEquals(true, selected.get("ok"), selected.toString());
+        var sel = (Map<?, ?>) selected.get("selection");
+        assertEquals("maxrects", sel.get("algorithmId"));
+        assertEquals(true, sel.get("parallel"));
+        assertEquals(false, sel.get("isNative"));
+
+        var missing =
+                f.call(McpAtlasDomain.WINDOW, Map.of("action", "select_algorithm", "algorithmId", "unknown-algo"));
+        assertEquals(false, missing.get("ok"));
+        assertEquals("NOT_FOUND", missing.get("error"));
+    }
+
+    @Test
+    void planInvokesRegisteredThirdPartyAlgorithmAndSupportsDirectEdit() {
+        var f = new Fixture();
+        f.algorithmRegistry.register(new TextureAtlasLayoutAlgorithm(
+                "maxrects",
+                "MaxRects BSSF",
+                true,
+                false,
+                (items, c) -> new TextureAtlasLayoutPlan(
+                        c.pageWidth(),
+                        c.pageHeight(),
+                        1,
+                        List.of(),
+                        List.of(
+                                new TextureAtlasPlacement("a", 0, c.edgeMargin(), c.edgeMargin(), 3, 3, false),
+                                new TextureAtlasPlacement(
+                                        "b", 0, c.edgeMargin() + 3 + c.itemPadding(), c.edgeMargin(), 4, 4, false)))));
+
+        var snapshot = f.read();
+        var algoPlan = f.call(
+                McpAtlasDomain.PLAN,
+                Map.of(
+                        "documentId", "doc",
+                        "modelId", "model",
+                        "snapshotId", snapshot.get("snapshotId"),
+                        "operationId", "algo-op",
+                        "policy", "ALGORITHM",
+                        "algorithmId", "maxrects",
+                        "parallel", true));
+        assertEquals(true, algoPlan.get("ok"), algoPlan.toString());
+        var applyReq = map(algoPlan.get("applyRequest"));
+        f.call(McpAtlasDomain.APPLY, applyReq);
+        f.worker.runNext();
+        assertEquals("APPLIED", f.result("algo-op").get("outcome"));
+
+        var snapshot2 = f.read();
+        var editPlan = f.call(
+                McpAtlasDomain.PLAN,
+                Map.of(
+                        "documentId", "doc",
+                        "modelId", "model",
+                        "snapshotId", snapshot2.get("snapshotId"),
+                        "operationId", "edit-op",
+                        "policy", "EDIT",
+                        "pageNames", List.of("Custom Page 1"),
+                        "placementUpdates", List.of(Map.of("textureId", "a", "x", 1, "y", 10))));
+        assertEquals(true, editPlan.get("ok"), editPlan.toString());
+        f.call(McpAtlasDomain.APPLY, map(editPlan.get("applyRequest")));
+        f.worker.runNext();
+        assertEquals("APPLIED", f.result("edit-op").get("outcome"));
+        assertEquals(List.of("Custom Page 1"), f.layout.pageNames());
     }
 }
