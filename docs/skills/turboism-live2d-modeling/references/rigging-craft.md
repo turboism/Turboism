@@ -97,9 +97,8 @@ When sculpting lip curves with Deform Paths or local deformers, pulling only the
      - `(-1, 0.0)` frown closed; `(-1, 0.5)` narrow trapezoid open; `(-1, 1.0)` downturned wide open.
 2. **Cubism 5 Blend Shape Vowels (`A / I / U / E / O`)**:
    - Author each vowel as an additive `Blend Shape` parameter (`0..1`) and configure **`weightLimits`** (`turboism.authoring.blend_shapes.apply`) so simultaneous visemes never tear lip corners.
-3. **Extended Facial-Capture Mouth Channels (ARKit-Style Blendshapes)**:
-   - For high-precision facial capture runtimes that expose fine jaw and lip channels beyond `ParamMouthForm × ParamMouthOpenY`, layer independent channels for jaw opening (`0..1`), funnel rounding (`0..1`), lip press-to-open (`-1..1`), lip pucker-to-widen (`-1..1`), lateral mouth shift (`-1..1`), upper-lip shrug (`0..1`), left/right cheek puff (`0..1`), and tongue extension (`0..1`).
-   - Drive primary jaw/funnel deformation on the base mouth grid and offload additive lateral, pucker/widen, shrug, and cheek-puff offsets onto **`Blend Shape` parameters** (optionally smoothed with damped follow-through physics) to prevent Cartesian keyform explosion.
+3. **VBridger (VB) Parameters (Optional)**:
+   - When the user requests **VBridger / VB parameters**, consult [vbridger-parameters.md](vbridger-parameters.md) for the exact case-sensitive parameter IDs, value ranges, Blend Shape layering rules, and official VBridger tutorials.
 
 ---
 

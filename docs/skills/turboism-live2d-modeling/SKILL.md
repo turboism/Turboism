@@ -11,13 +11,15 @@ Use this skill to rig a Live2D character model in Cubism Editor through Turboism
 
 ## 1. Knowledge Map & Reference Routing
 
-This skill separates actionable MCP orchestration (this file) from three orthogonal domain manuals with zero duplicated specifications:
+This skill separates actionable MCP orchestration (this file) from four focused domain manuals with zero duplicated specifications:
 
 | Reference Manual | Scope | When to Load |
 | :--- | :--- | :--- |
 | [Live2D Official Modeling Reference](references/live2d-official-modeling.md) | Cubism 5 modeling mechanics, file extensions, Target SDK matrix, PSD import specs, Parts/DrawOrder/Masks/Offscreen, Deformer combinations, Official Standard Parameter List, Extended Interpolation, Repeat, Glue, Skinning, Blend Shape limits, Texture Atlas, and SDK performance rules. | Whenever verifying Target SDK constraints, standard parameter IDs, mask limits, or Cubism Editor limits. |
-| [Live2D Rigging Craft & Secondary Motion Reference](references/rigging-craft.md) | Non-destructive rigging order, overpaint checklist, double-row stroke meshing, concentric iris rings, `2×2` eyes + reversed-mask/Glue sealing, 7-stage additive eye-blink polish, `3×3`/`3×4` & extended facial-capture mouths, dual-track lip skin anchoring, 2.5D sculpting, damped follow-through physics, trilingual glossary, and vendor-neutral search keywords. | Whenever authoring facial expressions, eye-blink micro-motion, lip topology, custom meshes, or looking up trilingual search queries. |
+| [Live2D Rigging Craft & Secondary Motion Reference](references/rigging-craft.md) | Non-destructive rigging order, overpaint checklist, double-row stroke meshing, concentric iris rings, `2×2` eyes + reversed-mask/Glue sealing, 7-stage additive eye-blink polish, `3×3`/`3×4` mouths, dual-track lip skin anchoring, 2.5D sculpting, damped follow-through physics, trilingual glossary, and search keywords. | Whenever authoring facial expressions, eye-blink micro-motion, lip topology, custom meshes, or looking up trilingual search queries. |
+| [VBridger (VB) Parameter Reference](references/vbridger-parameters.md) | Exact case-sensitive VBridger / VB parameter IDs (`JawOpen`, `MouthFunnel`, `MouthPressLipOpen`, `MouthPuckerWiden`, `MouthX`, `MouthShrug`, `CheekPuff`, `TongueOut`), ranges, Blend Shape layering, MCP setup, and official VBridger tutorials. | Whenever the user requests VBridger / VB facial-capture parameters. |
 | [Live2D Official Animation & Export Reference](references/live2d-official-animation.md) | Pre-animation ID freeze contract, `.can3` scenes & tracks, Dope Sheet/Graph Editor, Fading, Lip-sync, Motion-sync, Physics baking, `.pose3.json`, `.exp3.json` (`Add` vs. `Multiply` blink-lock rules), Form Animation, and embedded SDK export checklist. | Whenever preparing models for `.can3` timelines, authoring `.exp3.json` / `.pose3.json`, or exporting runtime assets. |
+| [Live2D Preference Extractor Skill](../turboism-live2d-preference-extractor/SKILL.md) | Read-only extraction of a user's personal naming habits, label colors, deformer topology, Bezier grid sizes, parameter habits, physics settings, head 9-axis amplitudes, and 9-grid visual references from an existing `.cmo3` model. | Whenever the user wants to extract, update, or inspect their reusable rigging preferences from an existing project. |
 
 ---
 
@@ -92,15 +94,16 @@ Enforce three naming invariants:
    - **Chin Meridian & Pitch U/V**: Soft U-chin on `(0, +30)`, crisp V-chin on `(0, -30)`, and smooth glabella -> nose -> philtrum -> chin alignment across all four diagonals `(±30, ±30)`.
    - **Feature Wrap & Ear Tuck**: Compress far eye width to `62%–75%` of near eye, arch brows/eyes/mouth concentrically on pitch, and tuck `40%–60%` of the far ear behind the far cheek.
 2. **Fine Facial Rigging & Production Guardrails** (full SOP in `references/rigging-craft.md` Sections 2, 4, 5):
-   - Author local facial expressions before Head XYZ turns (`2×2` `EyeOpen × EyeSmile` with `0.2–0.35` mid-blink key, Reversed Mask / Glue anti-sclera-bleed, separated brow layers, 7-stage additive Blend Shape blink polish, `3×3`/`3×4` or Blend Shape `AIUEO` `weightLimits` or extended facial-capture mouth channels).
+   - Author local facial expressions before Head XYZ turns (`2×2` `EyeOpen × EyeSmile` with `0.2–0.35` mid-blink key, Reversed Mask / Glue anti-sclera-bleed, separated brow layers, 7-stage additive Blend Shape blink polish, `3×3`/`3×4` or Blend Shape `AIUEO` `weightLimits` mouths). When the user requests **VBridger / VB parameters**, consult `references/vbridger-parameters.md`.
    - Enforce double-row sandwich meshing along thin dark strokes, dual-track boundary anchoring on lip-cover skin, Glue unbinding before mesh edits, `RotationDeformer` for rigid arcs, mask caps (`<= 36` Web/Native), and `.exp3.json` **`Multiply`** (never positive `Add`) on `ParamEyeLOpen/ROpen`.
 
 ---
 
-## 4. Reference Intake & Vendor-Neutral Aesthetic Search
+## 4. Saved User Preferences, Reference Intake & Aesthetic Search
 
-### 4.1 Mandatory User Reference Intake
-Whenever the user requests a **complete head**, **complete body**, or **full character rig**, ask for a reference video URL or reference model before authoring keyforms so silhouette curves, turn amplitude, parallax, and physics timing align with expectations. Proceed without one only if the user explicitly declines or asks for a default style.
+### 4.1 Auto-Load Saved User Preferences & Mandatory Reference Intake
+1. **Check Saved Preference Profile First**: Before applying generic defaults, check whether the user has an active preference profile (for example `.turboism/live2d-preferences/active.json` -> `<profile>/preference.md` and `preference.json`, or a user-specified profile path extracted via `turboism-live2d-preference-extractor`). When found, automatically adopt its naming patterns, label colors, deformer hierarchy, Bezier/conversion grid sizes, parameter architecture (including VBridger / VB if configured), physics profiles, and Head 9-axis amplitudes + 9-grid visual reference sheets—while preserving core topological safety (`local_fold == 0`).
+2. **Mandatory Reference Intake (When No Preference Profile Covers the Scope)**: Whenever the user requests a **complete head**, **complete body**, or **full character rig** without an active preference profile or reference, ask for a reference video URL, reference `.cmo3` model (which can also be extracted into a reusable preference profile), or explicit permission to use default style targets before authoring keyforms.
 
 ### 4.2 Real-Time Aesthetic Search Fallback
 When no user reference is supplied, proportions are unusual (chibi, sharp mature, heavy headgear, `±45°` wide turns), or visual QA looks flat:
@@ -157,7 +160,7 @@ Size WarpDeformer conversion divisions at `6×6`–`10×10` for localized eye/br
 
 ### Phase 4: Batched Facial Rigging, 3D Projection, Blend Shapes & Physics
 Use `turboism.authoring.keyforms.manage` (up to 256 operations per Undo transaction):
-1. Author local facial expressions first (`ParamEyeLOpen/ROpen × ParamEyeLSmile/RSmile`, gaze, brows, mouth chart) per `references/rigging-craft.md` Sections 4–5.
+1. Author local facial expressions first (`ParamEyeLOpen/ROpen × ParamEyeLSmile/RSmile`, gaze, brows, mouth chart) per `references/rigging-craft.md` Sections 4–5 (and `references/vbridger-parameters.md` when the user requests VBridger / VB parameters).
 2. Bind head/body XY (`3×3`) and Z (`3-cell`) grids via `action: "create_points"`.
 3. **3D Anime Head 9-Axis Solver (`project_head_3d`, preferred)**:
    - Measure landmarks (`centerX`, `faceHalfWidth`, `eyeY`, `chinY`, `neckBaseY`) from `spatial_summary.read` (`includeArtMeshes: true`).
