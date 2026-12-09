@@ -63,7 +63,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
      */
     private final dev.turboism.keybinding.RuntimeKeybindingService keybindingService;
 
-    private CoreShellRuntime coreShell;
+    private volatile CoreShellRuntime coreShell;
     /** Last completed load pass; the market reads it lazily to report failed plugins. */
     private volatile LoadReport lastLoadReport;
 
@@ -415,6 +415,25 @@ public final class LocalPluginRuntime implements AutoCloseable {
      */
     void bindExportSettingsAuthority(final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority) {
         contextFactory.bindExportSettingsAuthority(authority);
+    }
+
+    /** Returns true when the live shell is active and the plugin has contributed settings controls. */
+    boolean hasPluginSettings(final String pluginId) {
+        if (closed.get() || coreShell == null || pluginId == null || pluginId.isBlank()) {
+            return false;
+        }
+        return !dev.turboism.ui.settings.ProcessSettingsContributions.forHost(contextFactory.hostAccessIdentity())
+                .snapshotForPlugin(pluginId)
+                .isEmpty();
+    }
+
+    /** Opens a modal settings dialog for {@code pluginId} parented to {@code ownerWindow}. */
+    boolean showPluginSettingsModal(final Object ownerWindow, final String pluginId) {
+        final CoreShellRuntime shell = coreShell;
+        if (closed.get() || shell == null) {
+            return false;
+        }
+        return shell.showPluginSettingsModal(ownerWindow, pluginId);
     }
 
     /**

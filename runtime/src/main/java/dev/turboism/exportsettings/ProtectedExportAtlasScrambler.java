@@ -36,8 +36,7 @@ final class ProtectedExportAtlasScrambler {
     private static final int ROT_90 = 1;
     private static final int ROT_180 = 2;
     private static final int ROT_270 = 3;
-    private static final int FLOATS_PER_UV = 2;
-    private static final int INDICES_PER_TRIANGLE = 3;
+    private static final int FLOATS_PER_UV = Moc3UvMaskUtils.FLOATS_PER_UV;
     private static final int ALPHA_SHIFT = 24;
     private static final int BYTE_MASK = 0xFF;
     private static final int RGB_MASK = 0x00FFFFFF;
@@ -234,79 +233,10 @@ final class ProtectedExportAtlasScrambler {
             final int sw,
             final int sh) {
         final boolean[] raw = new boolean[sw * sh];
-        for (int t = 0; t + INDICES_PER_TRIANGLE - 1 < idxCount; t += INDICES_PER_TRIANGLE) {
-            final int i0 = indices[idxBegin + t];
-            final int i1 = indices[idxBegin + t + 1];
-            final int i2 = indices[idxBegin + t + 2];
-            final float x0 = uvs[uvBegin + i0 * FLOATS_PER_UV] * srcW - sx0;
-            final float y0 = uvs[uvBegin + i0 * FLOATS_PER_UV + 1] * srcH - sy0;
-            final float x1 = uvs[uvBegin + i1 * FLOATS_PER_UV] * srcW - sx0;
-            final float y1 = uvs[uvBegin + i1 * FLOATS_PER_UV + 1] * srcH - sy0;
-            final float x2 = uvs[uvBegin + i2 * FLOATS_PER_UV] * srcW - sx0;
-            final float y2 = uvs[uvBegin + i2 * FLOATS_PER_UV + 1] * srcH - sy0;
-
-            final int minX = Math.max(0, (int) Math.floor(Math.min(x0, Math.min(x1, x2))));
-            final int maxX = Math.min(sw - 1, (int) Math.ceil(Math.max(x0, Math.max(x1, x2))));
-            final int minY = Math.max(0, (int) Math.floor(Math.min(y0, Math.min(y1, y2))));
-            final int maxY = Math.min(sh - 1, (int) Math.ceil(Math.max(y0, Math.max(y1, y2))));
-
-            for (int y = minY; y <= maxY; y++) {
-                final float py = y + 0.5f;
-                for (int x = minX; x <= maxX; x++) {
-                    final float px = x + 0.5f;
-                    if (pointInTriangleOrEdge(px, py, x0, y0, x1, y1, x2, y2)) {
-                        raw[y * sw + x] = true;
-                    }
-                }
-            }
-        }
+        Moc3UvMaskUtils.rasterizeMeshTriangles(
+                raw, sw, sh, sx0, sy0, uvBegin, idxBegin, idxCount, uvs, indices, srcW, srcH);
         // Dilate mask by SOURCE_MARGIN_PX so 1-pixel antialiased fringes and bilinear filter taps are kept verbatim.
-        return dilateMask(raw, sw, sh, SOURCE_MARGIN_PX);
-    }
-
-    private static boolean pointInTriangleOrEdge(
-            final float px,
-            final float py,
-            final float x0,
-            final float y0,
-            final float x1,
-            final float y1,
-            final float x2,
-            final float y2) {
-        final float d1 = edgeCross(px, py, x0, y0, x1, y1);
-        final float d2 = edgeCross(px, py, x1, y1, x2, y2);
-        final float d3 = edgeCross(px, py, x2, y2, x0, y0);
-        final boolean hasNeg = (d1 < -1e-4f) || (d2 < -1e-4f) || (d3 < -1e-4f);
-        final boolean hasPos = (d1 > 1e-4f) || (d2 > 1e-4f) || (d3 > 1e-4f);
-        return !(hasNeg && hasPos);
-    }
-
-    private static float edgeCross(
-            final float px, final float py, final float ax, final float ay, final float bx, final float by) {
-        return (px - bx) * (ay - by) - (ax - bx) * (py - by);
-    }
-
-    private static boolean[] dilateMask(final boolean[] mask, final int w, final int h, final int radius) {
-        boolean[] current = mask;
-        for (int step = 0; step < radius; step++) {
-            final boolean[] next = Arrays.copyOf(current, current.length);
-            for (int y = 0; y < h; y++) {
-                final int row = y * w;
-                for (int x = 0; x < w; x++) {
-                    if (current[row + x]) {
-                        continue;
-                    }
-                    if ((x > 0 && current[row + x - 1])
-                            || (x + 1 < w && current[row + x + 1])
-                            || (y > 0 && current[row - w + x])
-                            || (y + 1 < h && current[row + w + x])) {
-                        next[row + x] = true;
-                    }
-                }
-            }
-            current = next;
-        }
-        return current;
+        return Moc3UvMaskUtils.dilateMask(raw, sw, sh, SOURCE_MARGIN_PX);
     }
 
     private static PackingPlan packIslands(final List<Island> islands, final int srcW, final int srcH) {

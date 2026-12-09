@@ -361,10 +361,13 @@ final class KernelStartupSequence {
                                     dev.turboism.adapter.host.HostSessionSnapshotSource.forSession(
                                             ingress.adapterAccess().adapters().projectWorkspace())));
             plugins.bindExportSettingsAuthority(exportSettings);
+            exportSettings.locale(effectiveLocale.get());
+            exportSettings.pluginSettingsBridge(plugins::hasPluginSettings, plugins::showPluginSettingsModal);
             // The user-visible veto surface: every rejected/failed protected-export
-            // confirmation names its bounded reason instead of dying silently.
+            // confirmation names its localized reason and remediation instead of dying silently.
             final java.util.function.Consumer<dev.turboism.exportsettings.ExportSettingsVetoDiagnostic> vetoSurface =
-                    dev.turboism.exportsettings.ExportSettingsVetoDialog::present;
+                    diagnostic -> dev.turboism.exportsettings.ExportSettingsVetoDialog.present(
+                            diagnostic, effectiveLocale.get());
             exportSettings.vetoReporter(vetoSurface);
             final KernelReportWriter reportWriter = new KernelReportWriter(
                     layout.runtimeStateDir(),

@@ -8,6 +8,8 @@ import dev.turboism.ui.host.EdtDispatchException;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Window;
 import java.awt.event.HierarchyEvent;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -22,7 +24,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -52,8 +56,14 @@ public final class ExportSettingsAttachBackend {
     public static final String BOUNDARY_FAILURE_KEY = "export-settings.attach.boundary-failure";
     public static final String OPTIONS_CONTAINER_KEY = "export-settings.attach.options-container";
 
+    /** Component-name prefix assigned to inline plugin-settings buttons for deterministic lookup. */
+    public static final String SETTINGS_BUTTON_NAME_PREFIX = "turboism.export-settings.edit-settings.";
+
     private static final long EDT_TIMEOUT_MILLIS = 5_000L;
     private static final int MAX_TREE_NODES = 1024;
+    private static final int SETTINGS_BUTTON_TOP_GAP_PX = 2;
+    private static final int SETTINGS_BUTTON_INDENT_PX = 20;
+    private static final int SETTINGS_BUTTON_BOTTOM_GAP_PX = 4;
 
     private final Object lifecycleLock = new Object();
     private final Function<String, JCheckBox> checkboxFactory;
@@ -205,8 +215,13 @@ public final class ExportSettingsAttachBackend {
             for (ExportSettingsOptionSnapshot option : requested) {
                 final JCheckBox box =
                         Objects.requireNonNull(checkboxFactory.apply(option.label()), "checkboxFactory result");
+                box.setAlignmentX(Component.LEFT_ALIGNMENT);
                 panel.add(box);
                 boxes.put(option.optionId(), box);
+                final ExportSettingsOptionSnapshot.SettingsAction settingsAction = option.settingsAction();
+                if (settingsAction != null) {
+                    panel.add(createSettingsButtonRow(option.pluginId(), settingsAction));
+                }
             }
             final Container mount = commitOrRollback(target, panel);
             dialogGrowth = new DialogGrowth(topLevelResolver, mount, panel);
@@ -219,6 +234,33 @@ public final class ExportSettingsAttachBackend {
             }
             rollback(target, panel, failure);
             throw failure;
+        }
+    }
+
+    private JPanel createSettingsButtonRow(
+            final String pluginId, final ExportSettingsOptionSnapshot.SettingsAction action) {
+        final JButton button = new JButton(action.label());
+        button.setName(SETTINGS_BUTTON_NAME_PREFIX + pluginId);
+        button.addActionListener(ignored -> invokeSettingsAction(button, action));
+        final JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setBorder(BorderFactory.createEmptyBorder(
+                SETTINGS_BUTTON_TOP_GAP_PX, SETTINGS_BUTTON_INDENT_PX, SETTINGS_BUTTON_BOTTOM_GAP_PX, 0));
+        row.add(button);
+        final Dimension preferred = row.getPreferredSize();
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, preferred.height));
+        return row;
+    }
+
+    private void invokeSettingsAction(final JButton source, final ExportSettingsOptionSnapshot.SettingsAction action) {
+        try {
+            final Component resolved = topLevelResolver.apply(source);
+            final Window owner = resolved instanceof Window window ? window : SwingUtilities.getWindowAncestor(source);
+            action.onOpen().accept(owner);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            // Keep the host Export Settings dialog responsive when a settings callback fails.
         }
     }
 

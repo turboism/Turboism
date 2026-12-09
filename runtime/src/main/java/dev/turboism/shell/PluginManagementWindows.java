@@ -178,6 +178,11 @@ final class PluginManagementWindows {
         pluginSettingsWindow.show(initialPluginId);
     }
 
+    /** Opens a modal single-plugin settings dialog parented to {@code owner}. */
+    boolean showPluginSettingsModal(final java.awt.Window owner, final String pluginId) {
+        return pluginSettingsWindow.showModalForPlugin(owner, pluginId);
+    }
+
     /** Reports whether the background plugin-details executor has been shut down. */
     boolean executorShutdown() {
         return pluginDetailsExecutor.isShutdown();

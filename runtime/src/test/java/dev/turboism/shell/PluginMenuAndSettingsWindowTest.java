@@ -188,6 +188,118 @@ class PluginMenuAndSettingsWindowTest {
         });
     }
 
+    @Test
+    void singlePluginModalDialogRendersIdenticalSectionsAndSavesBindings() throws Exception {
+        final SettingsContributionStore store = new SettingsContributionStore();
+        final SettingsTab tab = new SettingsTab("protected-export", "Protected Export");
+        final AtomicBoolean savedToggle = new AtomicBoolean(false);
+        store.register(
+                "dev.turboism.plugin.protected-export",
+                new SettingsContribution(
+                        "protected-export.section.first",
+                        tab,
+                        OptionalInt.of(10),
+                        new SettingsControl.Note("protected-export.section.first", "Section One")));
+        store.register(
+                "dev.turboism.plugin.protected-export",
+                new SettingsContribution(
+                        "protected-export.visible-watermark-enabled",
+                        tab,
+                        OptionalInt.of(20),
+                        new SettingsControl.Toggle(
+                                "protected-export.visible-watermark-enabled",
+                                "Visible Watermark",
+                                SettingsBinding.of(() -> false, savedToggle::set))));
+        store.register(
+                "dev.turboism.plugin.protected-export",
+                new SettingsContribution(
+                        "protected-export.section.second",
+                        tab,
+                        OptionalInt.of(30),
+                        new SettingsControl.Note("protected-export.section.second", "Section Two")));
+        store.register(
+                "dev.turboism.plugin.protected-export",
+                new SettingsContribution(
+                        "protected-export.visible-watermark-color",
+                        tab,
+                        OptionalInt.of(40),
+                        new SettingsControl.Text(
+                                "protected-export.visible-watermark-color",
+                                "Color",
+                                10,
+                                SettingsBinding.of(() -> "#E02424", ignored -> {}))));
+
+        final CorePluginManagement mgmt = (CorePluginManagement) Proxy.newProxyInstance(
+                CorePluginManagement.class.getClassLoader(),
+                new Class<?>[] {CorePluginManagement.class},
+                (proxy, method, args) -> List.of());
+        final PluginSettingsWindow.ControlRenderer renderer = (owner, panel, row, control) -> {
+            if (control instanceof SettingsControl.Toggle toggle) {
+                final JCheckBox box = new JCheckBox(
+                        toggle.label(), Boolean.TRUE.equals(toggle.binding().read()));
+                box.setName(toggle.id());
+                ShellWindowHost.addFormRow(panel, row, box, new JLabel());
+                return () -> {
+                    toggle.binding().write(box.isSelected());
+                    return true;
+                };
+            }
+            ShellWindowHost.addFormRow(panel, row, new JLabel(control.label()), new JLabel());
+            return () -> true;
+        };
+        final PluginSettingsWindow window = new PluginSettingsWindow(stubLocalization(), store, mgmt, renderer);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog modal = window.createModalDialogForPlugin(null, "dev.turboism.plugin.protected-export");
+            if (modal == null) {
+                return; // Headless JVM returns null from TurboismWindowFactory.
+            }
+            try {
+                assertTrue(modal.isModal(), "single-plugin settings popup must be modal");
+                assertEquals(PluginSettingsWindow.SINGLE_PLUGIN_DIALOG_NAME, modal.getName());
+                final JCheckBox toggleBox = findCheckBoxByName(modal, "protected-export.visible-watermark-enabled");
+                assertTrue(toggleBox != null, "rendered toggle must appear inside single-plugin modal");
+                toggleBox.setSelected(true);
+                final javax.swing.JButton okButton = findButtonByText(modal, "common.ok");
+                assertTrue(okButton != null, "OK button must exist in modal footer");
+                okButton.doClick();
+                assertTrue(savedToggle.get(), "clicking OK must persist updated plugin settings");
+            } finally {
+                modal.dispose();
+            }
+        });
+    }
+
+    private static JCheckBox findCheckBoxByName(final Container root, final String name) {
+        for (var component : root.getComponents()) {
+            if (component instanceof JCheckBox box && name.equals(box.getName())) {
+                return box;
+            }
+            if (component instanceof Container nested) {
+                final JCheckBox found = findCheckBoxByName(nested, name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static javax.swing.JButton findButtonByText(final Container root, final String text) {
+        for (var component : root.getComponents()) {
+            if (component instanceof javax.swing.JButton button && text.equals(button.getText())) {
+                return button;
+            }
+            if (component instanceof Container nested) {
+                final javax.swing.JButton found = findButtonByText(nested, text);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
     private static PluginLocalization stubLocalization() {
         return new PluginLocalization() {
             @Override

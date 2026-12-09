@@ -36,6 +36,10 @@ public record ProtectedExportHardeningPolicy(
         String watermarkRecipient,
         String watermarkNote,
         boolean watermarkPromptOnExport,
+        boolean visibleWatermarkEnabled,
+        String visibleWatermarkText,
+        String visibleWatermarkColor,
+        int visibleWatermarkOpacity,
         Set<String> preservePartIds,
         Set<String> preserveParameterIds) {
 
@@ -90,6 +94,33 @@ public record ProtectedExportHardeningPolicy(
     /** Config key controlling whether protected export opens a per-export watermark input dialog. */
     public static final String KEY_WATERMARK_PROMPT_ON_EXPORT = "watermark-prompt-on-export";
 
+    /** Config key for visible gap-adaptive texture-gutter watermarking (opt-in, off by default). */
+    public static final String KEY_VISIBLE_WATERMARK_ENABLED = "visible-watermark-enabled";
+
+    /** Config key for visible texture-gutter watermark text template. */
+    public static final String KEY_VISIBLE_WATERMARK_TEXT = "visible-watermark-text";
+
+    /** Config key for visible texture-gutter watermark hex color ({@code #RRGGBB}). */
+    public static final String KEY_VISIBLE_WATERMARK_COLOR = "visible-watermark-color";
+
+    /** Config key for visible texture-gutter watermark opacity percentage ({@code 1..100}). */
+    public static final String KEY_VISIBLE_WATERMARK_OPACITY = "visible-watermark-opacity";
+
+    /** Default visible texture-gutter watermark text template. */
+    public static final String DEFAULT_VISIBLE_WATERMARK_TEXT = ProtectedExportVisibleWatermark.DEFAULT_TEXT;
+
+    /** Default visible texture-gutter watermark hex color. */
+    public static final String DEFAULT_VISIBLE_WATERMARK_COLOR = ProtectedExportVisibleWatermark.DEFAULT_COLOR_HEX;
+
+    /** Default visible texture-gutter watermark opacity percentage. */
+    public static final int DEFAULT_VISIBLE_WATERMARK_OPACITY = ProtectedExportVisibleWatermark.DEFAULT_OPACITY_PERCENT;
+
+    /** Minimum allowed visible texture-gutter watermark opacity percentage. */
+    public static final int MIN_VISIBLE_WATERMARK_OPACITY = ProtectedExportVisibleWatermark.MIN_OPACITY_PERCENT;
+
+    /** Maximum allowed visible texture-gutter watermark opacity percentage. */
+    public static final int MAX_VISIBLE_WATERMARK_OPACITY = ProtectedExportVisibleWatermark.MAX_OPACITY_PERCENT;
+
     /** Config key for comma-separated Part IDs excluded from flattening and obfuscation. */
     public static final String KEY_PRESERVE_PART_IDS = "preserve-part-ids";
 
@@ -123,10 +154,14 @@ public record ProtectedExportHardeningPolicy(
             "",
             "",
             false,
+            false,
+            "",
+            DEFAULT_VISIBLE_WATERMARK_COLOR,
+            DEFAULT_VISIBLE_WATERMARK_OPACITY,
             Set.of(),
             Set.of());
 
-    /** Default production hardening policy with deep obfuscation, ArtMesh merging, and opt-in watermarking disabled. */
+    /** Default production hardening policy with deep obfuscation, hybrid deformer fallback, and opt-in watermarks off. */
     public static final ProtectedExportHardeningPolicy DEFAULTS = new ProtectedExportHardeningPolicy(
             true,
             true,
@@ -135,7 +170,7 @@ public record ProtectedExportHardeningPolicy(
             true,
             true,
             true,
-            DeformerMode.STRICT_FLATTEN,
+            DeformerMode.HYBRID_OBFUSCATE,
             DEFAULT_MAX_KEYFORMS_PER_MESH,
             false,
             ProtectedExportWatermarkTemplate.DEFAULT_TEMPLATE,
@@ -144,6 +179,10 @@ public record ProtectedExportHardeningPolicy(
             "",
             "",
             false,
+            false,
+            DEFAULT_VISIBLE_WATERMARK_TEXT,
+            DEFAULT_VISIBLE_WATERMARK_COLOR,
+            DEFAULT_VISIBLE_WATERMARK_OPACITY,
             Set.of(),
             Set.of());
 
@@ -206,8 +245,58 @@ public record ProtectedExportHardeningPolicy(
         watermarkAuthor = watermarkAuthor == null ? "" : watermarkAuthor.strip();
         watermarkRecipient = watermarkRecipient == null ? "" : watermarkRecipient.strip();
         watermarkNote = watermarkNote == null ? "" : watermarkNote.strip();
+        visibleWatermarkText = visibleWatermarkText == null ? "" : visibleWatermarkText.strip();
+        visibleWatermarkColor = ProtectedExportVisibleWatermark.normalizeHexColor(
+                visibleWatermarkColor, DEFAULT_VISIBLE_WATERMARK_COLOR);
+        visibleWatermarkOpacity = Math.max(
+                MIN_VISIBLE_WATERMARK_OPACITY, Math.min(MAX_VISIBLE_WATERMARK_OPACITY, visibleWatermarkOpacity));
         preservePartIds = sanitizeIdSet(preservePartIds);
         preserveParameterIds = sanitizeIdSet(preserveParameterIds);
+    }
+
+    /** Convenience constructor preserving the 18-parameter policy signature with visible watermarking disabled. */
+    public ProtectedExportHardeningPolicy(
+            final boolean obfuscateParts,
+            final boolean flattenPartHierarchy,
+            final CdiMode cdiMode,
+            final boolean obfuscateInternalParameters,
+            final boolean obfuscateGlueIds,
+            final boolean mergeArtMeshes,
+            final boolean scrambleTextureAtlas,
+            final DeformerMode deformerMode,
+            final int maxKeyformsPerMesh,
+            final boolean watermarkEnabled,
+            final String watermarkPayload,
+            final String watermarkSecret,
+            final String watermarkAuthor,
+            final String watermarkRecipient,
+            final String watermarkNote,
+            final boolean watermarkPromptOnExport,
+            final Set<String> preservePartIds,
+            final Set<String> preserveParameterIds) {
+        this(
+                obfuscateParts,
+                flattenPartHierarchy,
+                cdiMode,
+                obfuscateInternalParameters,
+                obfuscateGlueIds,
+                mergeArtMeshes,
+                scrambleTextureAtlas,
+                deformerMode,
+                maxKeyformsPerMesh,
+                watermarkEnabled,
+                watermarkPayload,
+                watermarkSecret,
+                watermarkAuthor,
+                watermarkRecipient,
+                watermarkNote,
+                watermarkPromptOnExport,
+                false,
+                DEFAULT_VISIBLE_WATERMARK_TEXT,
+                DEFAULT_VISIBLE_WATERMARK_COLOR,
+                DEFAULT_VISIBLE_WATERMARK_OPACITY,
+                preservePartIds,
+                preserveParameterIds);
     }
 
     /** Convenience constructor preserving the 14-parameter policy signature with empty structured fields. */
@@ -243,6 +332,10 @@ public record ProtectedExportHardeningPolicy(
                 "",
                 "",
                 false,
+                false,
+                DEFAULT_VISIBLE_WATERMARK_TEXT,
+                DEFAULT_VISIBLE_WATERMARK_COLOR,
+                DEFAULT_VISIBLE_WATERMARK_OPACITY,
                 preservePartIds,
                 preserveParameterIds);
     }
@@ -250,6 +343,16 @@ public record ProtectedExportHardeningPolicy(
     /** Returns a copy of this policy with per-export watermark overrides applied for a single session. */
     public ProtectedExportHardeningPolicy withWatermarkOverride(
             final String author, final String recipient, final String note, final String payloadTemplate) {
+        return withWatermarkOverride(author, recipient, note, payloadTemplate, visibleWatermarkText);
+    }
+
+    /** Returns a copy of this policy with per-export forensic and visible watermark overrides applied. */
+    public ProtectedExportHardeningPolicy withWatermarkOverride(
+            final String author,
+            final String recipient,
+            final String note,
+            final String payloadTemplate,
+            final String visibleText) {
         return new ProtectedExportHardeningPolicy(
                 obfuscateParts,
                 flattenPartHierarchy,
@@ -267,6 +370,10 @@ public record ProtectedExportHardeningPolicy(
                 recipient,
                 note,
                 watermarkPromptOnExport,
+                visibleWatermarkEnabled,
+                visibleText,
+                visibleWatermarkColor,
+                visibleWatermarkOpacity,
                 preservePartIds,
                 preserveParameterIds);
     }
@@ -281,7 +388,8 @@ public record ProtectedExportHardeningPolicy(
                 || mergeArtMeshes
                 || scrambleTextureAtlas
                 || deformerMode == DeformerMode.HYBRID_OBFUSCATE
-                || watermarkEnabled;
+                || watermarkEnabled
+                || visibleWatermarkEnabled;
     }
 
     private static final long MAX_CONFIG_DOCUMENT_BYTES = 1024L * 1024L;
@@ -337,6 +445,14 @@ public record ProtectedExportHardeningPolicy(
                 values.getOrDefault(KEY_WATERMARK_RECIPIENT, DEFAULTS.watermarkRecipient),
                 values.getOrDefault(KEY_WATERMARK_NOTE, DEFAULTS.watermarkNote),
                 parseBoolean(values.get(KEY_WATERMARK_PROMPT_ON_EXPORT), DEFAULTS.watermarkPromptOnExport),
+                parseBoolean(values.get(KEY_VISIBLE_WATERMARK_ENABLED), DEFAULTS.visibleWatermarkEnabled),
+                values.getOrDefault(KEY_VISIBLE_WATERMARK_TEXT, DEFAULTS.visibleWatermarkText),
+                values.getOrDefault(KEY_VISIBLE_WATERMARK_COLOR, DEFAULTS.visibleWatermarkColor),
+                parseBoundedInt(
+                        values.get(KEY_VISIBLE_WATERMARK_OPACITY),
+                        DEFAULTS.visibleWatermarkOpacity,
+                        MIN_VISIBLE_WATERMARK_OPACITY,
+                        MAX_VISIBLE_WATERMARK_OPACITY),
                 parseCsvIds(values.get(KEY_PRESERVE_PART_IDS)),
                 parseCsvIds(values.get(KEY_PRESERVE_PARAMETER_IDS)));
     }

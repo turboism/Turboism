@@ -59,6 +59,8 @@ public final class ProtectedExportWatermarkPromptDialog {
     private static final String KEY_PLACEHOLDERS = "watermark.prompt.placeholders";
     private static final String KEY_PREVIEW = "watermark.prompt.preview";
     private static final String KEY_TAG = "watermark.prompt.tag";
+    private static final String KEY_VISIBLE_TEXT = "watermark.prompt.visible-text";
+    private static final String KEY_VISIBLE_PREVIEW = "watermark.prompt.visible-preview";
     private static final String KEY_CONFIRM = "watermark.prompt.confirm";
     private static final String KEY_CANCEL = "watermark.prompt.cancel";
     private static final String FALLBACK_TITLE = "Protected Export Watermark";
@@ -72,6 +74,8 @@ public final class ProtectedExportWatermarkPromptDialog {
             "Placeholders: " + ProtectedExportWatermarkTemplate.PLACEHOLDER_SUMMARY;
     private static final String FALLBACK_PREVIEW = "Resolved Payload";
     private static final String FALLBACK_TAG = "Watermark Tag";
+    private static final String FALLBACK_VISIBLE_TEXT = "Visible Texture Text";
+    private static final String FALLBACK_VISIBLE_PREVIEW = "Resolved Visible Text";
     private static final String FALLBACK_CONFIRM = "Continue Export";
     private static final String FALLBACK_CANCEL = "Cancel";
     private static final int CONTENT_GAP = 10;
@@ -94,7 +98,10 @@ public final class ProtectedExportWatermarkPromptDialog {
             String initialNote,
             String initialTemplate,
             String watermarkSecret,
-            Locale locale) {
+            Locale locale,
+            boolean invisibleWatermarkEnabled,
+            boolean visibleWatermarkEnabled,
+            String initialVisibleWatermarkText) {
 
         /** Normalizes null inputs so dialog rendering and preview stay safe. */
         public PromptRequest {
@@ -109,17 +116,54 @@ public final class ProtectedExportWatermarkPromptDialog {
                     : initialTemplate.strip();
             watermarkSecret = watermarkSecret == null ? "" : watermarkSecret.strip();
             locale = locale == null ? Locale.ENGLISH : locale;
+            initialVisibleWatermarkText = (initialVisibleWatermarkText == null || initialVisibleWatermarkText.isBlank())
+                    ? ProtectedExportVisibleWatermark.DEFAULT_TEXT
+                    : initialVisibleWatermarkText.strip();
+        }
+
+        /** Convenience constructor preserving the 9-parameter signature for invisible-watermark callers. */
+        public PromptRequest(
+                final Instant exportedAt,
+                final String modelGuid,
+                final String modelName,
+                final String initialAuthor,
+                final String initialRecipient,
+                final String initialNote,
+                final String initialTemplate,
+                final String watermarkSecret,
+                final Locale locale) {
+            this(
+                    exportedAt,
+                    modelGuid,
+                    modelName,
+                    initialAuthor,
+                    initialRecipient,
+                    initialNote,
+                    initialTemplate,
+                    watermarkSecret,
+                    locale,
+                    true,
+                    false,
+                    ProtectedExportVisibleWatermark.DEFAULT_TEXT);
         }
     }
 
     /** Confirmed per-export watermark field values returned to the orchestrator. */
-    public record WatermarkInput(String author, String recipient, String note, String payloadTemplate) {
+    public record WatermarkInput(
+            String author, String recipient, String note, String payloadTemplate, String visibleWatermarkText) {
         /** Normalizes confirmed text fields. */
         public WatermarkInput {
             author = author == null ? "" : author.strip();
             recipient = recipient == null ? "" : recipient.strip();
             note = note == null ? "" : note.strip();
             payloadTemplate = payloadTemplate == null ? "" : payloadTemplate.strip();
+            visibleWatermarkText = visibleWatermarkText == null ? "" : visibleWatermarkText.strip();
+        }
+
+        /** Convenience constructor preserving the 4-parameter signature when visible text is unchanged. */
+        public WatermarkInput(
+                final String author, final String recipient, final String note, final String payloadTemplate) {
+            this(author, recipient, note, payloadTemplate, "");
         }
     }
 
@@ -136,7 +180,8 @@ public final class ProtectedExportWatermarkPromptDialog {
                     request.initialAuthor(),
                     request.initialRecipient(),
                     request.initialNote(),
-                    request.initialTemplate()));
+                    request.initialTemplate(),
+                    request.initialVisibleWatermarkText()));
         }
         final AtomicReference<JDialog> active = new AtomicReference<>();
         try {
@@ -179,17 +224,30 @@ public final class ProtectedExportWatermarkPromptDialog {
         previewField.setEditable(false);
         final JTextField tagField = new JTextField(TEXT_COLUMNS);
         tagField.setEditable(false);
+        final JTextField visibleTextField = new JTextField(request.initialVisibleWatermarkText(), TEXT_COLUMNS);
+        final JTextField visiblePreviewField = new JTextField(TEXT_COLUMNS);
+        visiblePreviewField.setEditable(false);
 
         int row = 0;
         addRow(form, row++, text(bundle, KEY_AUTHOR, FALLBACK_AUTHOR), authorField);
         addRow(form, row++, text(bundle, KEY_RECIPIENT, FALLBACK_RECIPIENT), recipientField);
         addRow(form, row++, text(bundle, KEY_NOTE, FALLBACK_NOTE), noteField);
-        addRow(form, row++, text(bundle, KEY_TEMPLATE, FALLBACK_TEMPLATE), templateField);
+        if (request.invisibleWatermarkEnabled()) {
+            addRow(form, row++, text(bundle, KEY_TEMPLATE, FALLBACK_TEMPLATE), templateField);
+        }
+        if (request.visibleWatermarkEnabled()) {
+            addRow(form, row++, text(bundle, KEY_VISIBLE_TEXT, FALLBACK_VISIBLE_TEXT), visibleTextField);
+        }
 
         final JLabel hintLabel = new JLabel(text(bundle, KEY_PLACEHOLDERS, FALLBACK_PLACEHOLDERS));
         addFullWidthRow(form, row++, hintLabel);
-        addRow(form, row++, text(bundle, KEY_PREVIEW, FALLBACK_PREVIEW), previewField);
-        addRow(form, row, text(bundle, KEY_TAG, FALLBACK_TAG), tagField);
+        if (request.invisibleWatermarkEnabled()) {
+            addRow(form, row++, text(bundle, KEY_PREVIEW, FALLBACK_PREVIEW), previewField);
+            addRow(form, row++, text(bundle, KEY_TAG, FALLBACK_TAG), tagField);
+        }
+        if (request.visibleWatermarkEnabled()) {
+            addRow(form, row, text(bundle, KEY_VISIBLE_PREVIEW, FALLBACK_VISIBLE_PREVIEW), visiblePreviewField);
+        }
         content.add(form, BorderLayout.CENTER);
 
         final Runnable updatePreview = () -> {
@@ -200,12 +258,20 @@ public final class ProtectedExportWatermarkPromptDialog {
                     authorField.getText(),
                     recipientField.getText(),
                     noteField.getText());
-            final ProtectedExportWatermarkTemplate.ResolvedPayload resolved =
-                    ProtectedExportWatermarkTemplate.resolve(templateField.getText(), context);
-            previewField.setText(resolved.resolvedText());
-            previewField.setCaretPosition(0);
-            tagField.setText(
-                    ProtectedExportWatermark.computeTagHex(resolved.resolvedText(), request.watermarkSecret()));
+            if (request.invisibleWatermarkEnabled()) {
+                final ProtectedExportWatermarkTemplate.ResolvedPayload resolved =
+                        ProtectedExportWatermarkTemplate.resolve(templateField.getText(), context);
+                previewField.setText(resolved.resolvedText());
+                previewField.setCaretPosition(0);
+                tagField.setText(
+                        ProtectedExportWatermark.computeTagHex(resolved.resolvedText(), request.watermarkSecret()));
+            }
+            if (request.visibleWatermarkEnabled()) {
+                final String visibleResolved = ProtectedExportWatermarkTemplate.expandPlaceholdersOnly(
+                        visibleTextField.getText(), context, ProtectedExportVisibleWatermark.DEFAULT_TEXT);
+                visiblePreviewField.setText(visibleResolved);
+                visiblePreviewField.setCaretPosition(0);
+            }
         };
         final DocumentListener livePreview = new DocumentListener() {
             @Override
@@ -227,6 +293,7 @@ public final class ProtectedExportWatermarkPromptDialog {
         recipientField.getDocument().addDocumentListener(livePreview);
         noteField.getDocument().addDocumentListener(livePreview);
         templateField.getDocument().addDocumentListener(livePreview);
+        visibleTextField.getDocument().addDocumentListener(livePreview);
         updatePreview.run();
 
         final AtomicReference<WatermarkInput> confirmed = new AtomicReference<>();
@@ -235,7 +302,11 @@ public final class ProtectedExportWatermarkPromptDialog {
         final JButton cancelButton = new JButton(text(bundle, KEY_CANCEL, FALLBACK_CANCEL));
         confirmButton.addActionListener(ignored -> {
             confirmed.set(new WatermarkInput(
-                    authorField.getText(), recipientField.getText(), noteField.getText(), templateField.getText()));
+                    authorField.getText(),
+                    recipientField.getText(),
+                    noteField.getText(),
+                    templateField.getText(),
+                    visibleTextField.getText()));
             modal.dispose();
         });
         cancelButton.addActionListener(ignored -> {

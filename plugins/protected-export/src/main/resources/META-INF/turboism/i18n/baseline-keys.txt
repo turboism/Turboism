@@ -34,7 +34,15 @@ settings.preserve-part-ids
 settings.scramble-texture-atlas
 settings.section.allowlist
 settings.section.hardening
+settings.section.visible-watermark
 settings.section.watermark
+settings.visible-watermark-color
+settings.visible-watermark-color.invalid
+settings.visible-watermark-enabled
+settings.visible-watermark-opacity
+settings.visible-watermark-opacity.invalid
+settings.visible-watermark-text
+settings.visible-watermark.hint
 settings.watermark-author
 settings.watermark-enabled
 settings.watermark-note

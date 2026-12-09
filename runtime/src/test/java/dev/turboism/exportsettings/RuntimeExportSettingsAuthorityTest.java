@@ -704,6 +704,53 @@ class RuntimeExportSettingsAuthorityTest {
         throw new AssertionError("owned checkbox not found: " + label);
     }
 
+    @Test
+    void attachesEditSettingsButtonBelowOptionWhenSettingsBridgeIsWiredAndRemovesOnCancel() throws Exception {
+        final TestContext context = new TestContext();
+        final RuntimeExportSettingsAuthority authority = context.authority();
+        authority.hostGeneration(7L);
+        final AtomicReference<String> openedPlugin = new AtomicReference<>();
+        authority.pluginSettingsBridge("plugin-a"::equals, (ownerWindow, pluginId) -> openedPlugin.set(pluginId));
+
+        final JPanel container = dialogContent();
+        final Object owner = new Object();
+        assertNullResult(authority.attach(owner, container));
+
+        final JPanel ownedPanel = (JPanel) optionsOf(container).getComponent(2);
+        assertEquals(
+                2, ownedPanel.getComponentCount(), "owned panel must hold checkbox followed by settings button row");
+        assertTrue(ownedPanel.getComponent(0) instanceof JCheckBox);
+        final JButton editButton =
+                findButtonByName(ownedPanel, ExportSettingsAttachBackend.SETTINGS_BUTTON_NAME_PREFIX + "plugin-a");
+        assertNotNull(editButton, "settings button must appear below the option checkbox");
+
+        SwingUtilities.invokeAndWait(editButton::doClick);
+        assertEquals("plugin-a", openedPlugin.get(), "clicking the settings button must open that plugin's settings");
+
+        // Unselected confirm still proceeds cleanly (button does not affect checkbox selection state).
+        authority.cancel(owner);
+        flushEdt();
+        assertEquals(
+                2,
+                optionsOf(container).getComponentCount(),
+                "cancel must remove both checkbox and settings button cleanly");
+    }
+
+    private static JButton findButtonByName(final Container container, final String name) {
+        for (Component component : container.getComponents()) {
+            if (component instanceof JButton button && name.equals(button.getName())) {
+                return button;
+            }
+            if (component instanceof Container nested) {
+                final JButton found = findButtonByName(nested, name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
     private static JCheckBox findCheckbox(final Container container, final String label) {
         for (Component component : container.getComponents()) {
             if (component instanceof JCheckBox box && label.equals(box.getText())) {

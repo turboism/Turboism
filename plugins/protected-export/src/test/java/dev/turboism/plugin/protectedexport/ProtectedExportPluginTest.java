@@ -366,8 +366,8 @@ class ProtectedExportPluginTest {
 
         assertEquals(1, registeredSchemas.size());
         assertEquals(ProtectedExportSettings.CONFIG_ID, registeredSchemas.get(0).configId());
-        assertEquals(18, registeredSchemas.get(0).keys().size());
-        assertEquals(22, contributedSettings.size());
+        assertEquals(22, registeredSchemas.get(0).keys().size());
+        assertEquals(28, contributedSettings.size());
         assertEquals(
                 List.of(
                         ProtectedExportSettings.SECTION_HARDENING_ID,
@@ -380,6 +380,12 @@ class ProtectedExportPluginTest {
                         "protected-export.cdi-mode",
                         "protected-export.deformer-mode",
                         "protected-export.max-keyforms-per-mesh",
+                        ProtectedExportSettings.SECTION_VISIBLE_WATERMARK_ID,
+                        "protected-export.visible-watermark-enabled",
+                        "protected-export.visible-watermark-text",
+                        "protected-export.visible-watermark-color",
+                        "protected-export.visible-watermark-opacity",
+                        ProtectedExportSettings.VISIBLE_WATERMARK_HINT_NOTE_ID,
                         ProtectedExportSettings.SECTION_WATERMARK_ID,
                         "protected-export.watermark-enabled",
                         "protected-export.watermark-prompt-on-export",
@@ -398,9 +404,29 @@ class ProtectedExportPluginTest {
         assertTrue(budgetControl.validator().validate("128", "256").accepted());
         assertFalse(budgetControl.validator().validate("128", "0").accepted());
         assertFalse(budgetControl.validator().validate("128", "not-a-number").accepted());
+        final SettingsControl.Text colorControl =
+                (SettingsControl.Text) contributedSettings.get(13).control();
+        assertTrue(colorControl.validator().validate("#E02424", "#2255EE").accepted());
+        assertTrue(colorControl.validator().validate("#E02424", "2255ee").accepted());
+        assertFalse(colorControl.validator().validate("#E02424", "#ZZZZZZ").accepted());
+        assertFalse(colorControl.validator().validate("#E02424", "red").accepted());
+        final SettingsControl.Text opacityControl =
+                (SettingsControl.Text) contributedSettings.get(14).control();
+        assertTrue(opacityControl.validator().validate("85", "1").accepted());
+        assertTrue(opacityControl.validator().validate("85", "100").accepted());
+        assertFalse(opacityControl.validator().validate("85", "0").accepted());
+        assertFalse(opacityControl.validator().validate("85", "101").accepted());
+        assertEquals(
+                ProtectedExportSettings.DEFORMER_HYBRID_OBFUSCATE,
+                ProtectedExportSettings.DEFORMER_MODE.defaultValue());
         assertEquals(
                 ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD,
                 ProtectedExportSettings.WATERMARK_PAYLOAD.defaultValue());
+        assertEquals(Boolean.FALSE, ProtectedExportSettings.VISIBLE_WATERMARK_ENABLED.defaultValue());
+        assertEquals(
+                ProtectedExportSettings.DEFAULT_VISIBLE_WATERMARK_COLOR,
+                ProtectedExportSettings.VISIBLE_WATERMARK_COLOR.defaultValue());
+        assertEquals(85, ProtectedExportSettings.VISIBLE_WATERMARK_OPACITY.defaultValue());
         assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_ENABLED.defaultValue());
         assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_PROMPT_ON_EXPORT.defaultValue());
         assertEquals(List.of(ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID), registeredActions);
@@ -413,7 +439,86 @@ class ProtectedExportPluginTest {
         plugin.disable();
         assertEquals(1, closedActions.get());
         assertEquals(1, closedMenus.get());
-        assertEquals(22, closedSettings.get());
+        assertEquals(28, closedSettings.get());
+    }
+
+    @Test
+    void multiControlSettingsSaveAdvancesRevisionAndPersistsAllModifiedKeys() {
+        final java.util.Map<String, Object> stored = new java.util.LinkedHashMap<>();
+        final long[] revision = {0L};
+        final PluginConfigRegistry statefulConfig =
+                proxy(PluginConfigRegistry.class, (p, m, args) -> switch (m.getName()) {
+                    case "isAvailable" -> true;
+                    case "registerSchema" -> CompletableFuture.completedFuture(null);
+                    case "read" -> {
+                        @SuppressWarnings("unchecked")
+                        final dev.turboism.sdk.config.ConfigKey<Object> key =
+                                (dev.turboism.sdk.config.ConfigKey<Object>) args[0];
+                        final Object val = stored.getOrDefault(key.name(), key.defaultValue());
+                        yield CompletableFuture.completedFuture(new dev.turboism.sdk.config.ConfigReadResult<>(
+                                new dev.turboism.sdk.config.ConfigValue<>(
+                                        val, dev.turboism.sdk.config.ConfigValueSource.STORED, revision[0]),
+                                Optional.empty()));
+                    }
+                    case "write" -> {
+                        final dev.turboism.sdk.config.ConfigKey<?> key = (dev.turboism.sdk.config.ConfigKey<?>) args[0];
+                        final Object val = args[1];
+                        final long expectedRev = (Long) args[2];
+                        if (expectedRev != revision[0]) {
+                            yield CompletableFuture.completedFuture(new dev.turboism.sdk.config.ConfigWriteResult(
+                                    false,
+                                    revision[0],
+                                    Optional.of(new dev.turboism.sdk.config.ConfigError(
+                                            dev.turboism.sdk.config.ConfigErrorCode.REVISION_CONFLICT,
+                                            key.name(),
+                                            "conflict"))));
+                        }
+                        stored.put(key.name(), val);
+                        revision[0]++;
+                        yield CompletableFuture.completedFuture(
+                                new dev.turboism.sdk.config.ConfigWriteResult(true, revision[0], Optional.empty()));
+                    }
+                    default -> defaultValue(m.getReturnType());
+                });
+        final PluginLocalization i18n = proxy(PluginLocalization.class, (p, m, args) -> switch (m.getName()) {
+            case "text" -> String.valueOf(args[0]);
+            default -> defaultValue(m.getReturnType());
+        });
+        final ProtectedExportSettings settings = new ProtectedExportSettings(statefulConfig);
+        final List<SettingsContribution> contributions = settings.buildContributions(i18n);
+        final SettingsControl.Choice deformerControl = (SettingsControl.Choice) contributions.stream()
+                .filter(c -> "protected-export.deformer-mode".equals(c.id()))
+                .findFirst()
+                .orElseThrow()
+                .control();
+        final SettingsControl.Toggle visibleToggle = (SettingsControl.Toggle) contributions.stream()
+                .filter(c -> "protected-export.visible-watermark-enabled".equals(c.id()))
+                .findFirst()
+                .orElseThrow()
+                .control();
+        final SettingsControl.Text visibleText = (SettingsControl.Text) contributions.stream()
+                .filter(c -> "protected-export.visible-watermark-text".equals(c.id()))
+                .findFirst()
+                .orElseThrow()
+                .control();
+
+        // Simulate dialog load (reads all initial values at revision 0), then single-click OK saving three controls.
+        assertEquals(
+                ProtectedExportSettings.DEFORMER_HYBRID_OBFUSCATE,
+                deformerControl.binding().read());
+        assertEquals(Boolean.FALSE, visibleToggle.binding().read());
+        assertEquals(
+                ProtectedExportSettings.DEFAULT_VISIBLE_WATERMARK_TEXT,
+                visibleText.binding().read());
+
+        deformerControl.binding().write(ProtectedExportSettings.DEFORMER_STRICT_FLATTEN);
+        visibleToggle.binding().write(Boolean.TRUE);
+        visibleText.binding().write("DO NOT STEAL");
+
+        assertEquals(3L, revision[0], "each modified setting must advance document revision cleanly");
+        assertEquals(ProtectedExportSettings.DEFORMER_STRICT_FLATTEN, stored.get("deformer-mode"));
+        assertEquals(Boolean.TRUE, stored.get("visible-watermark-enabled"));
+        assertEquals("DO NOT STEAL", stored.get("visible-watermark-text"));
     }
 
     @Test

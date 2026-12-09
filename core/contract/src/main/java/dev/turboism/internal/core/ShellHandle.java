@@ -25,4 +25,15 @@ public interface ShellHandle extends AutoCloseable {
     /** Releases the shell's contributed surfaces; safe to call once from runtime teardown. */
     @Override
     void close();
+
+    /**
+     * Opens a modal settings dialog for a single plugin parented to {@code ownerWindow}.
+     *
+     * @param ownerWindow optional AWT window owner, or {@code null} for the default host frame
+     * @param pluginId target plugin identifier
+     * @return {@code true} when settings were opened, or {@code false} when unavailable
+     */
+    default boolean showPluginSettingsModal(final Object ownerWindow, final String pluginId) {
+        return false;
+    }
 }

@@ -56,7 +56,7 @@ final class ShellGenerationContent implements AdmittedGeneration.Content<ShellGe
     private final KernelLog log;
     private URLClassLoader resources;
     private PluginContextBundle context;
-    private ShellHandle shell;
+    private volatile ShellHandle shell;
 
     ShellGenerationContent(
             final KernelPluginContextFactory contexts,
@@ -76,6 +76,11 @@ final class ShellGenerationContent implements AdmittedGeneration.Content<ShellGe
     @Override
     public String id() {
         return ShellManifest.ID;
+    }
+
+    /** Returns the admitted shell handle, or {@code null} before start completes. */
+    ShellHandle shell() {
+        return shell;
     }
 
     /** The shell owns no subscriber-derived plugin executor surface, so nothing is ever claimed. */
