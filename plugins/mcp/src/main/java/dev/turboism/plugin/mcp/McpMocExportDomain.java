@@ -103,7 +103,14 @@ final class McpMocExportDomain implements AutoCloseable {
                         McpExecutionAffinity.DIRECT,
                         false,
                         execution,
-                        this::result)));
+                        this::result),
+                McpRegisteredTool.typed(
+                        McpMocExportSchemas.definition(CANCEL),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.DIRECT,
+                        false,
+                        execution,
+                        this::cancel)));
     }
 
     private Map<String, Object> plan(Map<String, Object> args) {
@@ -116,6 +123,8 @@ final class McpMocExportDomain implements AutoCloseable {
             String operation = McpDomainSupport.text(args.get("operationId"), 128),
                     grant = McpDomainSupport.text(args.get("grantId"), 128);
             var settings = McpMocPackage.settings(args.get("settings"));
+            boolean includePhysics = Boolean.TRUE.equals(args.get("includePhysics"));
+            boolean includePhysicsFps = !Boolean.FALSE.equals(args.get("includePhysicsFps"));
             var raw = (Map<?, ?>) args.get("budgets");
             var budget = new McpMocPackage.Budgets(
                     ((Number) raw.get("maxMocBytes")).intValue(),
@@ -124,6 +133,13 @@ final class McpMocExportDomain implements AutoCloseable {
             var source = source(current, budget);
             var core = cubism.coreRuntime();
             if (!core.isAvailable() || !core.capabilities().mocInspection()) throw new UnsupportedOperationException();
+            if (includePhysics) {
+                var simulator = cubism.physicsSimulator();
+                if (simulator == null
+                        || simulator == dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.unavailable()) {
+                    throw new UnsupportedOperationException();
+                }
+            }
             verify(current.binding(), source, budget);
             String id = UUID.randomUUID().toString();
             var request = Map.<String, Object>of(
@@ -135,7 +151,16 @@ final class McpMocExportDomain implements AutoCloseable {
                     grant,
                     "writePolicy",
                     "REPLACE_AUTHORIZED_FILE");
-            var value = new Plan(session, current.binding(), source, settings, budget, request, clock.getAsLong());
+            var value = new Plan(
+                    session,
+                    current.binding(),
+                    source,
+                    settings,
+                    includePhysics,
+                    includePhysicsFps,
+                    budget,
+                    request,
+                    clock.getAsLong());
             var output = Map.<String, Object>of(
                     "ok",
                     true,
@@ -215,19 +240,33 @@ final class McpMocExportDomain implements AutoCloseable {
                         var info = core.mocInspector().inspect(MocData.copyOf(moc));
                         if (info.version() != MocVersion.V5_3 || info.consistency() != MocConsistency.CONSISTENT)
                             throw new InvalidMoc();
+                        String physicsJson = null;
+                        if (plan.includePhysics) {
+                            var simulator = cubism.physicsSimulator();
+                            if (simulator == null
+                                    || simulator
+                                            == dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.unavailable()) {
+                                throw new UnsupportedOperationException();
+                            }
+                            var exportedPhysics = simulator.exportPhysicsJson(plan.includePhysicsFps);
+                            if (exportedPhysics == null || !exportedPhysics.available())
+                                throw new UnsupportedOperationException();
+                            physicsJson = exportedPhysics.jsonContent();
+                        }
                         verify(plan.binding, plan.source, plan.budget);
                         synchronized (this) {
                             job.sourceVerified = true;
                             job.phase = "ENCODING";
                         }
-                        return new Exported(plan, export);
+                        return new Exported(plan, export, physicsJson);
                     }));
             check(job);
             var archive = McpMocPackage.build(
                     exported.export,
                     exported.plan.budget,
                     exported.plan.binding,
-                    McpWriteResults.digest(exported.plan.source));
+                    McpWriteResults.digest(exported.plan.source),
+                    exported.physicsJson);
             check(job);
             McpRequestRegistry.inSession(
                     job.key.session,
@@ -457,11 +496,13 @@ final class McpMocExportDomain implements AutoCloseable {
             Map<String, Object> binding,
             Map<String, Object> source,
             CubismMocExportSettings settings,
+            boolean includePhysics,
+            boolean includePhysicsFps,
             McpMocPackage.Budgets budget,
             Map<String, Object> request,
             long created) {}
 
-    private record Exported(Plan plan, CubismMocExport export) {}
+    private record Exported(Plan plan, CubismMocExport export, String physicsJson) {}
 
     private record Key(String session, String id) {}
 

@@ -98,6 +98,32 @@ class McpMocPackageTest {
         assertThrows(IllegalArgumentException.class, () -> McpMocPackage.settings(map));
     }
 
+    @Test
+    void archiveIncludesOptionalDisplayInfoAndPhysicsInZipAndModelReferences() throws Exception {
+        var settingsWithDisplay = new CubismMocExportSettings(0, 0, 100, false, false, false, false, true, true);
+        var exportWithDisplay = new CubismMocExport(
+                moc(),
+                List.of(new CubismExportTexture(2, 1, new int[] {0xff123456, 0x80765432})),
+                settingsWithDisplay,
+                Optional.of("{\"Version\":3,\"Parameters\":[]}"));
+        var archive = McpMocPackage.build(
+                exportWithDisplay,
+                new McpMocPackage.Budgets(1024, 8192, 4),
+                Map.of(),
+                "source",
+                "{\"Version\":3,\"PhysicsSettings\":[]}");
+        var entries = unzip(archive.bytes());
+        assertTrue(entries.containsKey("model.cdi3.json"));
+        assertTrue(entries.containsKey("model.physics3.json"));
+        var model = Json.parseObject(entries.get("model.model3.json"));
+        var refs = (Map<?, ?>) model.get("FileReferences");
+        assertEquals("model.cdi3.json", refs.get("DisplayInfo"));
+        assertEquals("model.physics3.json", refs.get("Physics"));
+        var omitted = (List<?>) archive.manifest().get("omittedAssets");
+        assertFalse(omitted.contains("displayInfo"));
+        assertFalse(omitted.contains("physics"));
+    }
+
     static Map<String, byte[]> unzip(byte[] bytes) throws IOException {
         var result = new LinkedHashMap<String, byte[]>();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {

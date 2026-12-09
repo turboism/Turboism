@@ -219,7 +219,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(64, toolDefinitions.size());
+            assertEquals(69, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -242,7 +242,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(64, toolDefinitions.size());
+            assertEquals(69, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.APPLY,
                     object(toolDefinitions.get(0)).get("name"));
@@ -257,8 +257,13 @@ final class McpHttpServerIntegrationTest {
                     McpParameterStructureDomain.READ,
                     McpDocumentLifecycleDomain.READ,
                     McpDocumentFileDomain.SAVE_AS,
+                    McpDocumentFileDomain.SAVE,
+                    McpDocumentFileDomain.RESULT,
                     McpDocumentFileDomain.OPEN,
                     McpDocumentFileDomain.IMPORT_PSD,
+                    McpAtlasDomain.WINDOW,
+                    McpAtlasDomain.CANCEL,
+                    McpMocExportDomain.CANCEL,
                     McpFileGrantDomain.REQUEST,
                     McpFileGrantDomain.STATUS,
                     McpFileGrantDomain.REVOKE,
@@ -1158,9 +1163,11 @@ final class McpHttpServerIntegrationTest {
                     McpMaskDomain.WRITE,
                     McpSourcePropertiesDomain.WRITE,
                     McpAtlasDomain.APPLY,
+                    McpAtlasDomain.WINDOW,
                     McpMocExportDomain.EXECUTE,
                     McpFileGrantDomain.REQUEST,
                     McpFileGrantDomain.REVOKE,
+                    McpDocumentFileDomain.SAVE,
                     McpDocumentFileDomain.SAVE_AS)) {
                 var mutating = Map.of(
                         "jsonrpc",

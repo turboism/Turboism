@@ -10,10 +10,14 @@ final class McpMocExportSchemas {
                 execute = name.equals(McpMocExportDomain.EXECUTE),
                 cancel = name.equals(McpMocExportDomain.CANCEL);
         var input = new LinkedHashMap<String, Object>();
+        var requiredInput = new ArrayList<String>();
         input.put("operationId", text(128));
+        requiredInput.add("operationId");
         if (plan || execute) {
             input.put("grantId", text(128));
             input.put("writePolicy", Map.of("const", "REPLACE_AUTHORIZED_FILE"));
+            requiredInput.add("grantId");
+            requiredInput.add("writePolicy");
         }
         if (plan) {
             input.put("documentId", text(4096));
@@ -28,8 +32,14 @@ final class McpMocExportSchemas {
                             integer(1, McpMocPackage.MAX_ARCHIVE),
                             "maxTotalPixels",
                             integer(1, McpMocPackage.MAX_PIXELS))));
+            input.put("includePhysics", Map.of("type", "boolean"));
+            input.put("includePhysicsFps", Map.of("type", "boolean"));
+            requiredInput.addAll(List.of("documentId", "modelId", "settings", "budgets"));
         }
-        if (execute) input.put("snapshotId", text(128));
+        if (execute) {
+            input.put("snapshotId", text(128));
+            requiredInput.add("snapshotId");
+        }
         Map<String, Object> success;
         if (plan) {
             success = object(Map.of(
@@ -94,9 +104,9 @@ final class McpMocExportSchemas {
                                 ? "Export authorized MOC package"
                                 : cancel ? "Request MOC export cancellation" : "Read MOC export result",
                 "description",
-                "Official MOC5.3 plus PNG atlas/static model3/manifest ZIP, not full character delivery. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and retains a same-session immutable plan for5minutes (16plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job,128retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC,128MiB archive,33554432 total texture pixels; per page8192 and16777216pixels). Checks settings/texture count/index dimensions and Core MOC V5_3 CONSISTENT before encoding; unknown/inconsistent/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Fixed static model3 refs and per-artifact size/SHA metadata; no physics/motion/expression/pose/display/group inference. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+                "Official MOC5.3 plus PNG atlas, model3.json, optional physics3.json (includePhysics) and cdi3.json (settings.includeArtMeshDisplayInfo), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC V5_3 CONSISTENT before encoding; unknown/inconsistent/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json and model.physics3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
                 "inputSchema",
-                object(input),
+                object(input, requiredInput),
                 "outputSchema",
                 Map.of("oneOf", List.of(success, object(Map.of("ok", Map.of("const", false), "error", text(128))))),
                 "annotations",
@@ -113,16 +123,24 @@ final class McpMocExportSchemas {
 
     static Map<String, Object> settings() {
         var fields = new LinkedHashMap<String, Object>();
-        for (String key : List.of("originX", "originY"))
+        var required = new ArrayList<String>();
+        for (String key : List.of("originX", "originY")) {
             fields.put(key, Map.of("type", "number", "minimum", -Float.MAX_VALUE, "maximum", Float.MAX_VALUE));
+            required.add(key);
+        }
         fields.put("pixelsPerUnit", Map.of("type", "number", "exclusiveMinimum", 0, "maximum", Float.MAX_VALUE));
+        required.add("pixelsPerUnit");
         for (String key : List.of(
                 "includeInvisibleParts",
                 "includeSketchParts",
                 "includeInvisibleMeshes",
                 "includeInvisibleAliases",
-                "extendEdgeColors")) fields.put(key, Map.of("type", "boolean"));
-        return object(fields);
+                "extendEdgeColors")) {
+            fields.put(key, Map.of("type", "boolean"));
+            required.add(key);
+        }
+        fields.put("includeArtMeshDisplayInfo", Map.of("type", "boolean"));
+        return object(fields, required);
     }
 
     private static Map<String, Object> source() {
@@ -176,12 +194,12 @@ final class McpMocExportSchemas {
                 "settings",
                 settings(),
                 "artifacts",
-                array(artifact, 3, 34),
+                array(artifact, 3, 36),
                 "mocValidation",
                 object(Map.of("version", Map.of("const", "V5_3"), "consistency", Map.of("const", "CONSISTENT"))),
                 "fullCharacterDelivery",
                 Map.of("const", false),
                 "omittedAssets",
-                array(text(64), 6, 6)));
+                array(text(64), 4, 6)));
     }
 }

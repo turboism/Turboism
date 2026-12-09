@@ -157,7 +157,7 @@ class McpDocumentFileDomainTest {
     }
 
     @Test
-    void closedSchemaRejectsPathsOpenAndUnapprovedOverwrite() {
+    void closedSchemaRejectsPathsOpenAndUnknownOverwritePolicy() {
         var f = new Fixture();
         var args = f.request("schema", f.grant(UserFileMode.WRITE));
         for (String field : List.of("path", "command", "fileHandle")) {
@@ -165,10 +165,45 @@ class McpDocumentFileDomainTest {
             modified.put(field, "open");
             assertThrows(IllegalArgumentException.class, () -> f.save(modified));
         }
-        var overwrite = new LinkedHashMap<>(args);
-        overwrite.put("overwritePolicy", "REPLACE_EXISTING");
-        assertThrows(IllegalArgumentException.class, () -> f.save(overwrite));
+        var invalidOverwrite = new LinkedHashMap<>(args);
+        invalidOverwrite.put("overwritePolicy", "OVERWRITE_ANYTHING");
+        assertThrows(IllegalArgumentException.class, () -> f.save(invalidOverwrite));
         assertEquals(0, f.saves);
+    }
+
+    @Test
+    void saveAsAcceptsExplicitReplaceExistingPolicy() {
+        var f = new Fixture();
+        f.expectedOverwritePolicy = EditorOverwritePolicy.REPLACE_EXISTING;
+        var args = new LinkedHashMap<>(f.request("replace-save", f.grant(UserFileMode.WRITE)));
+        args.put("overwritePolicy", "REPLACE_EXISTING");
+        var output = f.save(args);
+        assertEquals("EXECUTED", output.get("outcome"), output.toString());
+        assertEquals(1, f.saves);
+        assertEquals(output, f.result("replace-save"));
+    }
+
+    @Test
+    void guardedInPlaceSaveValidatesStateAndReplaysViaFileResult() {
+        var f = new Fixture();
+        f.commandId = EditorCommand.SAVE.id();
+        var args =
+                Map.<String, Object>of("operationId", "save-in-place", "expectedState", new LinkedHashMap<>(f.state));
+        var output = f.call(McpDocumentFileDomain.SAVE, args);
+        assertEquals("EXECUTED", output.get("outcome"), output.toString());
+        assertEquals("NATIVE_SAVE_REPORTED", output.get("code"));
+        assertEquals(1, f.directSaves);
+        assertEquals(output, f.call(McpDocumentFileDomain.SAVE, args));
+        assertEquals(output, f.result("save-in-place"));
+        assertEquals(1, f.directSaves);
+
+        var staleState = new LinkedHashMap<>(f.state);
+        staleState.put("historyRevision", 99L);
+        var stale =
+                f.call(McpDocumentFileDomain.SAVE, Map.of("operationId", "save-stale", "expectedState", staleState));
+        assertEquals("NOT_APPLIED", stale.get("outcome"));
+        assertEquals("STALE_STATE", stale.get("code"));
+        assertEquals(1, f.directSaves);
     }
 
     @Test
@@ -357,6 +392,7 @@ class McpDocumentFileDomainTest {
         final McpFileGrantDomainTest.Fixture grants = new McpFileGrantDomainTest.Fixture();
         String session = "session", commandId = "save.as";
         EditorFileCommand command = EditorFileCommand.SAVE_AS;
+        EditorOverwritePolicy expectedOverwritePolicy = EditorOverwritePolicy.REJECT_EXISTING;
         Runnable onAvailable = () -> {};
         final McpDocumentLifecycleDomainTest.Fixture inventory = new McpDocumentLifecycleDomainTest.Fixture();
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
@@ -364,7 +400,7 @@ class McpDocumentFileDomainTest {
         final McpToolCatalog documentTools = documents.tools();
         Map<String, Object> state = fstate();
         boolean available = true, throwNative, cancelUi, failState;
-        int saves, reads, changeAtRead, grantCount;
+        int saves, directSaves, reads, changeAtRead, grantCount;
         Runnable onNative = () -> {};
         Runnable beforeUi = () -> {};
         EditorCommandResult.Status status = EditorCommandResult.Status.EXECUTED;
@@ -375,13 +411,22 @@ class McpDocumentFileDomainTest {
                         onAvailable.run();
                         return available;
                     }
+                    if (m.getName().equals("available")) {
+                        return available ? Set.of(EditorCommand.SAVE) : Set.of();
+                    }
+                    if (m.getName().equals("execute") && a[0] == EditorCommand.SAVE) {
+                        directSaves++;
+                        onNative.run();
+                        if (throwNative) throw new IllegalStateException("secret path");
+                        return new EditorCommandResult(status, commandId);
+                    }
                     if (!m.getName().equals("execute") || !(a[0] instanceof EditorFileCommandRequest request))
                         throw new AssertionError(m.getName());
                     assertEquals(command, request.command());
                     assertEquals(
                             command == EditorFileCommand.OPEN ? UserFileMode.READ : UserFileMode.WRITE,
                             request.file().mode());
-                    assertEquals(EditorOverwritePolicy.REJECT_EXISTING, request.overwritePolicy());
+                    assertEquals(expectedOverwritePolicy, request.overwritePolicy());
                     saves++;
                     onNative.run();
                     if (throwNative) throw new IllegalStateException("secret path");

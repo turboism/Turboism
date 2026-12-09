@@ -217,9 +217,91 @@ final class McpAtlasLayout {
         budget(project(plan));
     }
 
-    static TextureAtlasLayoutPlan shelf(TextureAtlasLayoutSnapshot source, long maxPixels) {
+    static TextureAtlasLayoutPlan edit(TextureAtlasLayoutSnapshot source, Map<String, Object> args, long maxPixels) {
         project(source);
-        var c = source.constraints();
+        var current = source.currentPlan();
+        var placementsById = new LinkedHashMap<String, TextureAtlasPlacement>();
+        for (var placement : current.placements()) {
+            placementsById.put(placement.textureId(), placement);
+        }
+        if (args.get("placementUpdates") instanceof List<?> updates) {
+            for (Object rawUpdate : updates) {
+                if (!(rawUpdate instanceof Map<?, ?> row)) throw new IllegalArgumentException();
+                String textureId = McpDomainSupport.text(row.get("textureId"), 4096);
+                var existing = placementsById.get(textureId);
+                if (existing == null) throw new IllegalArgumentException();
+                int pageIndex = row.containsKey("pageIndex") ? integer(row.get("pageIndex")) : existing.pageIndex();
+                int x = row.containsKey("x") ? integer(row.get("x")) : existing.x();
+                int y = row.containsKey("y") ? integer(row.get("y")) : existing.y();
+                placementsById.put(
+                        textureId,
+                        new TextureAtlasPlacement(
+                                textureId, pageIndex, x, y, existing.width(), existing.height(), false));
+            }
+        }
+        List<TextureAtlasPageSize> sizes;
+        if (args.get("pageSizes") instanceof List<?> rawSizes) {
+            sizes = rawSizes.stream()
+                    .map(v -> {
+                        var row = fields(v, "width", "height");
+                        return new TextureAtlasPageSize(integer(row.get("width")), integer(row.get("height")));
+                    })
+                    .toList();
+        } else {
+            sizes = java.util.stream.IntStream.range(0, current.pageCount())
+                    .mapToObj(current::pageSize)
+                    .toList();
+        }
+        int pageCount = sizes.size();
+        List<String> names;
+        if (args.get("pageNames") instanceof List<?> rawNames) {
+            names = rawNames.stream().map(v -> McpDomainSupport.text(v, 128)).toList();
+        } else if (current.pageNames().size() == pageCount) {
+            names = current.pageNames();
+        } else {
+            names = java.util.stream.IntStream.range(0, pageCount)
+                    .mapToObj(i -> "MCP Atlas " + (i + 1))
+                    .toList();
+        }
+        int maxWidth =
+                sizes.stream().mapToInt(TextureAtlasPageSize::width).max().orElse(current.pageWidth());
+        int maxHeight =
+                sizes.stream().mapToInt(TextureAtlasPageSize::height).max().orElse(current.pageHeight());
+        var edited = new TextureAtlasLayoutPlan(
+                maxWidth, maxHeight, pageCount, names, List.copyOf(placementsById.values()), 1D, sizes);
+        validate(source, edited, maxPixels);
+        return edited;
+    }
+
+    static TextureAtlasLayoutPlan normalizePlan(
+            TextureAtlasLayoutPlan plan, TextureAtlasLayoutSnapshot source, long maxPixels) {
+        if (plan == null) throw new DoesNotFit();
+        int count = plan.pageCount();
+        var names = plan.pageNames().isEmpty()
+                ? java.util.stream.IntStream.range(0, count)
+                        .mapToObj(i -> "MCP Atlas " + (i + 1))
+                        .toList()
+                : plan.pageNames();
+        var sizes = plan.pageSizes().isEmpty()
+                ? Collections.nCopies(count, new TextureAtlasPageSize(plan.pageWidth(), plan.pageHeight()))
+                : plan.pageSizes();
+        int maxWidth =
+                sizes.stream().mapToInt(TextureAtlasPageSize::width).max().orElse(plan.pageWidth());
+        int maxHeight =
+                sizes.stream().mapToInt(TextureAtlasPageSize::height).max().orElse(plan.pageHeight());
+        var normalized = new TextureAtlasLayoutPlan(
+                maxWidth, maxHeight, count, names, plan.placements(), plan.scale(), sizes, plan.polygonPages());
+        validate(source, normalized, maxPixels);
+        return normalized;
+    }
+
+    static TextureAtlasLayoutPlan shelf(TextureAtlasLayoutSnapshot source, long maxPixels) {
+        return shelf(source, source.constraints(), maxPixels);
+    }
+
+    static TextureAtlasLayoutPlan shelf(
+            TextureAtlasLayoutSnapshot source, TextureAtlasLayoutConstraints c, long maxPixels) {
+        project(source);
         var items = new ArrayList<>(source.items());
         items.sort(Comparator.comparingInt(TextureAtlasLayoutItem::height)
                 .reversed()

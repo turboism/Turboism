@@ -13,7 +13,14 @@ final class McpAtlasDomain implements AutoCloseable {
             PLAN = "turboism.atlas.plan",
             APPLY = "turboism.atlas.apply",
             RESULT = "turboism.atlas.result",
-            CANCEL = "turboism.atlas.cancel";
+            CANCEL = "turboism.atlas.cancel",
+            WINDOW = "turboism.atlas.window";
+    private static final String POLICY_SHELF = "SHELF_HEIGHT_DESCENDING";
+    private static final String POLICY_ALGORITHM = "ALGORITHM";
+    private static final String POLICY_EDIT = "EDIT";
+    private static final String ACTION_STATUS = "status";
+    private static final String ACTION_SELECT_ALGORITHM = "select_algorithm";
+    private static final String NATIVE_DISPLAY_NAME = "Cubism Native";
     static final long TTL = java.time.Duration.ofMinutes(5).toNanos();
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
@@ -110,7 +117,21 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpExecutionAffinity.DIRECT,
                         false,
                         execution,
-                        this::result)));
+                        this::result),
+                McpRegisteredTool.typed(
+                        McpAtlasSchemas.definition(CANCEL),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.DIRECT,
+                        false,
+                        execution,
+                        this::cancel),
+                McpRegisteredTool.typed(
+                        McpAtlasSchemas.definition(WINDOW),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        execution,
+                        this::window)));
     }
 
     private Map<String, Object> read(Map<String, Object> args) {
@@ -167,7 +188,18 @@ final class McpAtlasDomain implements AutoCloseable {
             var snapshot = get(args);
             verify(snapshot.binding, snapshot.nativeState);
             String operation = McpDomainSupport.text(args.get("operationId"), 128);
-            var layout = McpAtlasLayout.shelf(snapshot.nativeState, snapshot.pixels);
+            String policy = McpDomainSupport.text(args.get("policy"), 64);
+            var effectiveConstraints = effectiveConstraints(snapshot.nativeState.constraints(), args);
+            final TextureAtlasLayoutPlan layout;
+            if (POLICY_SHELF.equals(policy)) {
+                layout = McpAtlasLayout.shelf(snapshot.nativeState, effectiveConstraints, snapshot.pixels);
+            } else if (POLICY_ALGORITHM.equals(policy)) {
+                layout = planWithRegisteredAlgorithm(snapshot, effectiveConstraints, args);
+            } else if (POLICY_EDIT.equals(policy)) {
+                layout = McpAtlasLayout.edit(snapshot.nativeState, args, snapshot.pixels);
+            } else {
+                throw new IllegalArgumentException();
+            }
             var request = Map.<String, Object>of(
                     "documentId",
                     snapshot.binding.get("documentId"),
@@ -202,6 +234,130 @@ final class McpAtlasDomain implements AutoCloseable {
         } catch (RuntimeException failure) {
             return error(code(failure));
         }
+    }
+
+    private TextureAtlasLayoutConstraints effectiveConstraints(
+            TextureAtlasLayoutConstraints base, Map<String, Object> args) {
+        int pageWidth = optionalInt(args, "pageWidth", base.pageWidth());
+        int pageHeight = optionalInt(args, "pageHeight", base.pageHeight());
+        int edgeMargin = optionalInt(args, "edgeMargin", base.edgeMargin());
+        int itemPadding = optionalInt(args, "itemPadding", base.itemPadding());
+        int maxPages = optionalInt(args, "maxPages", base.maxPages());
+        if (edgeMargin < base.edgeMargin() || itemPadding < base.itemPadding() || maxPages > base.maxPages()) {
+            throw new IllegalArgumentException();
+        }
+        return new TextureAtlasLayoutConstraints(
+                pageWidth, pageHeight, edgeMargin, itemPadding, maxPages, false, false);
+    }
+
+    private TextureAtlasLayoutPlan planWithRegisteredAlgorithm(
+            Snapshot snapshot, TextureAtlasLayoutConstraints constraints, Map<String, Object> args) {
+        String algorithmId = McpDomainSupport.text(args.get("algorithmId"), 128);
+        boolean parallel = Boolean.TRUE.equals(args.get("parallel"));
+        var registry = cubism.textureAtlasAlgorithms();
+        if (!registry.isAvailable()) throw new UnsupportedOperationException();
+        var algorithm = registry.find(algorithmId).orElseThrow(NoSuchElementException::new);
+        if (algorithm.isNative()
+                || algorithm.planner() == null
+                || !algorithm.planner().supportsCompleteAtlas()) {
+            throw new AlgorithmUnsupported();
+        }
+        final TextureAtlasLayoutPlan rawPlan;
+        try {
+            rawPlan = algorithm.planner().plan(snapshot.nativeState.items(), constraints, parallel);
+        } catch (TextureAtlasPackingException packingFailure) {
+            throw new McpAtlasLayout.DoesNotFit();
+        }
+        return McpAtlasLayout.normalizePlan(rawPlan, snapshot.nativeState, snapshot.pixels);
+    }
+
+    private Map<String, Object> window(Map<String, Object> args) {
+        try {
+            String action = McpDomainSupport.text(args.get("action"), 64);
+            var registry = cubism.textureAtlasAlgorithms();
+            if (ACTION_SELECT_ALGORITHM.equals(action)) {
+                if (!registry.isAvailable()) return error("UNAVAILABLE");
+                Object rawId = args.get("algorithmId");
+                String algorithmId = rawId == null ? null : McpDomainSupport.text(rawId, 128);
+                boolean parallel = Boolean.TRUE.equals(args.get("parallel"));
+                if (algorithmId != null && !TextureAtlasLayoutSelection.NATIVE_ALGORITHM_ID.equals(algorithmId)) {
+                    if (registry.find(algorithmId).isEmpty()) return error("NOT_FOUND");
+                }
+                registry.select(new TextureAtlasLayoutSelection(algorithmId, parallel));
+            } else if (!ACTION_STATUS.equals(action)) {
+                return error("INVALID_ARGUMENT");
+            }
+            return McpWriteResults.envelope(windowSnapshot(action, registry));
+        } catch (RuntimeException failure) {
+            return error(code(failure));
+        }
+    }
+
+    private Map<String, Object> windowSnapshot(String action, TextureAtlasLayoutAlgorithmRegistry registry) {
+        var editor = cubism.textureAtlasEditorSession();
+        boolean editorAvailable = editor.isAvailable();
+        Map<String, Object> summary = editorAvailable
+                ? editor.summary().map(McpAtlasDomain::projectSummary).orElse(null)
+                : null;
+        Map<String, Object> selectedTexture = editorAvailable
+                ? editor.selectedTexture().map(McpAtlasDomain::projectSummary).orElse(null)
+                : null;
+        boolean registryAvailable = registry.isAvailable();
+        var selection = registryAvailable ? registry.selection() : TextureAtlasLayoutSelection.nativeDefault();
+        var algorithms = new ArrayList<Map<String, Object>>();
+        algorithms.add(Map.of(
+                "id", TextureAtlasLayoutSelection.NATIVE_ALGORITHM_ID,
+                "displayName", NATIVE_DISPLAY_NAME,
+                "isNative", true,
+                "supportsParallel", false,
+                "supportsPolygonOptions", false,
+                "supportsCompleteAtlas", false));
+        if (registryAvailable) {
+            for (var algorithm : registry.algorithms()) {
+                algorithms.add(Map.of(
+                        "id", algorithm.id(),
+                        "displayName", algorithm.displayName(),
+                        "isNative", algorithm.isNative(),
+                        "supportsParallel", algorithm.supportsParallel(),
+                        "supportsPolygonOptions", algorithm.supportsPolygonOptions(),
+                        "supportsCompleteAtlas",
+                                !algorithm.isNative()
+                                        && algorithm.planner() != null
+                                        && algorithm.planner().supportsCompleteAtlas()));
+            }
+        }
+        var selectionMap = new LinkedHashMap<String, Object>();
+        selectionMap.put("algorithmId", selection.algorithmId());
+        selectionMap.put("isNative", selection.isNative());
+        selectionMap.put("parallel", selection.parallel());
+        var out = new LinkedHashMap<String, Object>();
+        out.put("ok", true);
+        out.put("action", action);
+        out.put("editorSessionAvailable", editorAvailable);
+        out.put("summary", summary);
+        out.put("selectedTexture", selectedTexture);
+        out.put("algorithmRegistryAvailable", registryAvailable);
+        out.put("selection", Collections.unmodifiableMap(selectionMap));
+        out.put("algorithms", List.copyOf(algorithms));
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static Map<String, Object> projectSummary(TextureAtlasSummary summary) {
+        var buckets = summary.sizeDistribution().stream()
+                .map(bucket -> Map.<String, Object>of(
+                        "width", bucket.width(),
+                        "height", bucket.height(),
+                        "count", bucket.count()))
+                .toList();
+        return Map.of(
+                "modelImageCount", summary.imageCount(),
+                "atlasCount", summary.pageCount(),
+                "sizeDistribution", buckets);
+    }
+
+    private static int optionalInt(Map<String, Object> args, String key, int fallback) {
+        Object value = args.get(key);
+        return value == null ? fallback : McpAtlasLayout.integer(value);
     }
 
     private synchronized Map<String, Object> apply(Map<String, Object> args) {
@@ -449,6 +605,7 @@ final class McpAtlasDomain implements AutoCloseable {
 
     private static String code(RuntimeException e) {
         if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
+        if (e instanceof AlgorithmUnsupported) return "ALGORITHM_UNSUPPORTED";
         if (e instanceof McpAtlasLayout.Budget) return "BUDGET_EXCEEDED";
         if (e instanceof McpAtlasLayout.DoesNotFit) return "SHELF_DID_NOT_FIT";
         if (e instanceof NoSuchElementException) return "NOT_FOUND";
@@ -472,6 +629,8 @@ final class McpAtlasDomain implements AutoCloseable {
     private record Key(String session, String id) {}
 
     private static final class Stale extends RuntimeException {}
+
+    private static final class AlgorithmUnsupported extends RuntimeException {}
 
     private static final class Job {
         final Key key;
