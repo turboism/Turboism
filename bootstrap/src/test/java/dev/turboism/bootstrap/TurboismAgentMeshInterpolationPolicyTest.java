@@ -35,32 +35,26 @@ final class TurboismAgentMeshInterpolationPolicyTest {
 
     @Test
     void candidateRequiresExplicitRequest() {
-        assertFalse(TurboismAgent.meshInterpolationEnabled(policy(false, Set.of()), false));
-        assertTrue(TurboismAgent.meshInterpolationEnabled(policy(false, Set.of()), true));
-    }
-
-    @Test
-    void verifiedProductInterpolationDefaultsOffWithExplicitOptIn() {
-        assertFalse(TurboismAgent.meshInterpolationRequested(null));
-        assertTrue(TurboismAgent.meshInterpolationRequested("true"));
-        assertFalse(TurboismAgent.meshInterpolationRequested("false"));
-        assertFalse(TurboismAgent.meshInterpolationRequested("invalid"));
+        assertFalse(NativeOptimizationPolicy.meshInterpolationAdmitted(policy(false, Set.of()), false));
+        assertTrue(NativeOptimizationPolicy.meshInterpolationAdmitted(policy(false, Set.of()), true));
     }
 
     @Test
     void modelSerializationHasIndependentPolicyAndExplicitDisable() {
-        assertTrue(TurboismAgent.modelSerializationEnabled(policy(false, Set.of()), true));
-        assertFalse(TurboismAgent.modelSerializationEnabled(policy(true, Set.of()), true));
-        assertFalse(TurboismAgent.modelSerializationEnabled(policy(false, Set.of("cubism.model.serialization")), true));
-        assertFalse(TurboismAgent.modelSerializationEnabled(policy(false, Set.of()), false));
-        assertFalse(TurboismAgent.modelSerializationEnabled(null, true));
+        assertTrue(NativeOptimizationPolicy.modelSerializationAdmitted(policy(false, Set.of()), true));
+        assertFalse(NativeOptimizationPolicy.modelSerializationAdmitted(policy(true, Set.of()), true));
+        assertFalse(NativeOptimizationPolicy.modelSerializationAdmitted(
+                policy(false, Set.of("cubism.model.serialization")), true));
+        assertFalse(NativeOptimizationPolicy.modelSerializationAdmitted(policy(false, Set.of()), false));
+        assertFalse(NativeOptimizationPolicy.modelSerializationAdmitted(null, true));
     }
 
     @Test
     void safeModeDisabledHookAndMissingPolicyDecline() {
-        assertFalse(TurboismAgent.meshInterpolationEnabled(policy(true, Set.of()), true));
-        assertFalse(TurboismAgent.meshInterpolationEnabled(policy(false, Set.of("cubism.mesh.interpolation")), true));
-        assertFalse(TurboismAgent.meshInterpolationEnabled(null, true));
+        assertFalse(NativeOptimizationPolicy.meshInterpolationAdmitted(policy(true, Set.of()), true));
+        assertFalse(NativeOptimizationPolicy.meshInterpolationAdmitted(
+                policy(false, Set.of("cubism.mesh.interpolation")), true));
+        assertFalse(NativeOptimizationPolicy.meshInterpolationAdmitted(null, true));
     }
 
     @Test

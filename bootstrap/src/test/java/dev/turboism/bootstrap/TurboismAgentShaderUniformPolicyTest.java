@@ -13,22 +13,15 @@ final class TurboismAgentShaderUniformPolicyTest {
 
     @Test
     void candidateRequiresExplicitRequest() {
-        assertFalse(TurboismAgent.shaderUniformEnabled(policy(false, Set.of()), false));
-        assertTrue(TurboismAgent.shaderUniformEnabled(policy(false, Set.of()), true));
-    }
-
-    @Test
-    void verifiedProductShaderUniformDefaultsOffWithExplicitOptIn() {
-        assertFalse(TurboismAgent.shaderUniformRequested(null));
-        assertTrue(TurboismAgent.shaderUniformRequested("true"));
-        assertFalse(TurboismAgent.shaderUniformRequested("false"));
-        assertFalse(TurboismAgent.shaderUniformRequested("invalid"));
+        assertFalse(NativeOptimizationPolicy.shaderUniformAdmitted(policy(false, Set.of()), false));
+        assertTrue(NativeOptimizationPolicy.shaderUniformAdmitted(policy(false, Set.of()), true));
     }
 
     @Test
     void safeModeDisabledHookAndMissingPolicyDecline() {
-        assertFalse(TurboismAgent.shaderUniformEnabled(policy(true, Set.of()), true));
-        assertFalse(TurboismAgent.shaderUniformEnabled(policy(false, Set.of("cubism.shader.uniform")), true));
-        assertFalse(TurboismAgent.shaderUniformEnabled(null, true));
+        assertFalse(NativeOptimizationPolicy.shaderUniformAdmitted(policy(true, Set.of()), true));
+        assertFalse(
+                NativeOptimizationPolicy.shaderUniformAdmitted(policy(false, Set.of("cubism.shader.uniform")), true));
+        assertFalse(NativeOptimizationPolicy.shaderUniformAdmitted(null, true));
     }
 }

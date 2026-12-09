@@ -362,55 +362,6 @@ public final class TurboismAgent {
         }
     }
 
-    /**
-     * Central startup-policy gate applied to every hook before {@code admitted}
-     * runs: the operator's {@code hooks.disabledIds} kill switch always wins,
-     * and safe mode skips every contributor that is not marked
-     * {@link HookContributor#requiredInSafeMode()}. A {@code null} policy (a
-     * test environment without the suppression shim) only honours the
-     * environment's own safe-mode flag.
-     *
-     * @return a short refusal reason, or {@code null} when installation may proceed
-     */
-    static String startupPolicyRefusal(final HookContributor contributor, final HookEnvironment environment) {
-        final dev.turboism.config.RuntimeStartupConfig policy = environment.startupPolicy();
-        if (policy != null && policy.disabledHookIds().contains(contributor.policyId())) {
-            return "hooks.disabledIds contains " + contributor.policyId();
-        }
-        final boolean safeMode = environment.safeMode() || (policy != null && policy.safeMode());
-        if (safeMode && !contributor.requiredInSafeMode()) {
-            return "safe mode";
-        }
-        return null;
-    }
-
-    static boolean meshInterpolationEnabled(
-            final dev.turboism.config.RuntimeStartupConfig policy, final boolean requested) {
-        return requested
-                && policy != null
-                && policy.hookEnabled(MeshInterpolationHookContributor.INTERPOLATION_POLICY_ID);
-    }
-
-    static boolean meshInterpolationRequested(final String option) {
-        return Boolean.parseBoolean(option);
-    }
-
-    static boolean modelSerializationEnabled(
-            final dev.turboism.config.RuntimeStartupConfig policy, final boolean requested) {
-        return requested
-                && policy != null
-                && policy.hookEnabled(MeshInterpolationHookContributor.SERIALIZATION_POLICY_ID);
-    }
-
-    static boolean shaderUniformEnabled(
-            final dev.turboism.config.RuntimeStartupConfig policy, final boolean requested) {
-        return requested && policy != null && policy.hookEnabled(ShaderUniformHookContributor.HOOK_POLICY_ID);
-    }
-
-    static boolean shaderUniformRequested(final String option) {
-        return Boolean.parseBoolean(option);
-    }
-
     private static HookEnvironment environment(
             final Instrumentation instrumentation,
             final StartupSuppressionInstaller.AttachmentMode attachmentMode,

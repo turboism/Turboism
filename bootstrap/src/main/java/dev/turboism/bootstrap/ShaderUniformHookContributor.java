@@ -39,7 +39,7 @@ final class ShaderUniformHookContributor implements ReportedHookContributor {
             return false;
         }
         final boolean requested = NativeOptimizationPolicy.shaderUniformEnabled(environment);
-        final boolean admitted = TurboismAgent.shaderUniformEnabled(policy, requested);
+        final boolean admitted = NativeOptimizationPolicy.shaderUniformAdmitted(policy, requested);
         if (!admitted) {
             dev.turboism.config.NativeOptimizationDiagnostics.installed(
                     id(), "not-installed", requested ? "policy-disabled" : "preference-disabled");

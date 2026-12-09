@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.integration.NativeEditToggleInjector;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransformer;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateBridge;
@@ -33,6 +34,15 @@ import java.util.function.Supplier;
  * persisted preference, even when the validation switch already forces the hook on.</p>
  */
 final class NativeOptimizationPolicy {
+
+    /** JVM switch that opts in to model serialization acceleration. */
+    static final String MODEL_SERIALIZATION_PROPERTY = "turboism.modelSerialization.enabled";
+
+    /** Startup-log prefix for a hook that the kill-switch list names. */
+    static final String DISABLED_HOOK_REFUSAL_PREFIX = "hooks.disabledIds contains ";
+
+    /** Startup-log reason for a hook that safe mode withholds. */
+    static final String SAFE_MODE_REFUSAL = "safe mode";
 
     /** Home-relative marker file that starts the clipping-mask probe without a JVM property. */
     static final String CLIP_MASK_PROBE_FLAG = "state/dev.turboism.validation.clip-mask-probe/enabled.flag";
@@ -277,6 +287,87 @@ final class NativeOptimizationPolicy {
 
     static boolean shaderUniformEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.SHADER_UNIFORM);
+    }
+
+    /**
+     * Names the startup-policy rule that refuses a hook before any of its own gates run.
+     *
+     * <p>The kill-switch list and safe mode apply to every contributor, so this gate stays separate
+     * from the per-hook preference resolvers. A {@code null} result admits the hook.</p>
+     *
+     * @param contributor the hook under admission
+     * @param environment the phase environment that carries the launch startup policy
+     * @return the refusal reason for the startup log, or {@code null} when the policy admits the hook
+     */
+    static String startupPolicyRefusal(final HookContributor contributor, final HookEnvironment environment) {
+        final RuntimeStartupConfig policy = environment.startupPolicy();
+        if (policy != null && policy.disabledHookIds().contains(contributor.policyId())) {
+            return DISABLED_HOOK_REFUSAL_PREFIX + contributor.policyId();
+        }
+        final boolean safeMode = environment.safeMode() || (policy != null && policy.safeMode());
+        if (safeMode && !contributor.requiredInSafeMode()) {
+            return SAFE_MODE_REFUSAL;
+        }
+        return null;
+    }
+
+    /**
+     * Combines the mesh-interpolation request with its startup-policy row.
+     *
+     * @param policy the launch startup policy; {@code null} refuses
+     * @param requested whether the persisted preference requests the hook
+     * @return whether the interpolation half of the hook may install
+     */
+    static boolean meshInterpolationAdmitted(final RuntimeStartupConfig policy, final boolean requested) {
+        return policyAdmits(policy, requested, MeshInterpolationHookContributor.INTERPOLATION_POLICY_ID);
+    }
+
+    /**
+     * Combines the model-serialization request with its own startup-policy row.
+     *
+     * <p>Serialization shares the mesh-interpolation contributor but keeps an independent kill
+     * switch, so either half can install alone.</p>
+     *
+     * @param policy the launch startup policy; {@code null} refuses
+     * @param requested whether {@link #modelSerializationRequested()} requests the hook
+     * @return whether the serialization half of the hook may install
+     */
+    static boolean modelSerializationAdmitted(final RuntimeStartupConfig policy, final boolean requested) {
+        return policyAdmits(policy, requested, MeshInterpolationHookContributor.SERIALIZATION_POLICY_ID);
+    }
+
+    /**
+     * Reads the opt-in JVM switch for model serialization; the switch defaults off.
+     *
+     * @return whether the launch requests model serialization
+     */
+    static boolean modelSerializationRequested() {
+        return Boolean.parseBoolean(System.getProperty(MODEL_SERIALIZATION_PROPERTY, Boolean.FALSE.toString()));
+    }
+
+    /**
+     * Combines the shader-uniform request with its startup-policy row.
+     *
+     * @param policy the launch startup policy; {@code null} refuses
+     * @param requested whether the persisted preference requests the hook
+     * @return whether the shader-uniform hook may install
+     */
+    static boolean shaderUniformAdmitted(final RuntimeStartupConfig policy, final boolean requested) {
+        return policyAdmits(policy, requested, ShaderUniformHookContributor.HOOK_POLICY_ID);
+    }
+
+    /**
+     * Reads the kill switch of the native edit toggle; only an explicit {@code false} disables it.
+     *
+     * @return whether the launch withdraws the native edit toggle
+     */
+    static boolean nativeEditToggleWithdrawn() {
+        return Boolean.FALSE.toString().equalsIgnoreCase(System.getProperty(NativeEditToggleInjector.ENABLED_PROPERTY));
+    }
+
+    private static boolean policyAdmits(
+            final RuntimeStartupConfig policy, final boolean requested, final String policyId) {
+        return requested && policy != null && policy.hookEnabled(policyId);
     }
 
     static boolean matrixScratchEnabled(final HookEnvironment environment) {

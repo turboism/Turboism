@@ -28,8 +28,8 @@ import java.util.function.Supplier;
  * callbacks, and per-hook containment. JVM retransformation enters through {@link WeaveRetransform},
  * so the schedule runs against a fake gateway in tests.</p>
  *
- * <p>The startup-policy gate still lives on {@link TurboismAgent#startupPolicyRefusal}, together with
- * the per-feature preference predicates; both move in a follow-up that owns those decisions.</p>
+ * <p>{@link NativeOptimizationPolicy#startupPolicyRefusal} decides the startup-policy gate, so this
+ * class schedules hooks and never interprets the kill-switch list or safe mode itself.</p>
  */
 final class HookInstallPipeline {
 
@@ -440,7 +440,7 @@ final class HookInstallPipeline {
     boolean installPhaseHook(final HookContributor contributor, final HookEnvironment environment) {
         boolean installed = false;
         try {
-            final String refusal = TurboismAgent.startupPolicyRefusal(contributor, environment);
+            final String refusal = NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment);
             if (refusal != null) {
                 warn.accept("Turboism hook disabled by startup policy: " + contributor.id() + " (" + refusal + ")");
                 return false;

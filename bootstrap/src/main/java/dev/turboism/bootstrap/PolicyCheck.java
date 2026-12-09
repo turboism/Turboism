@@ -17,7 +17,7 @@ enum PolicyCheck {
     /**
      * The hook deliberately never consults the startup policy: its only switch is a system property or
      * a persisted preference, so production is gated by
-     * {@code TurboismAgent.startupPolicyRefusal} and by the preference gate instead. Preserved exactly
+     * {@code NativeOptimizationPolicy.startupPolicyRefusal} and by the preference gate instead. Preserved exactly
      * for {@code inspectorPropertyBypass}, {@code modelInstanceCoalesce} and the test-only glGetError
      * experiment so a refactor cannot silently widen the kill switch.
      */
