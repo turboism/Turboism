@@ -198,4 +198,129 @@ final class DerivedCacheSerializationTest {
         assertEquals(java.util.List.of("MESH_INTERPOLATION_DECLINED_SHAPE_OR_SOURCE"), reports);
         assertFalse(optedIn.serializationPatched());
     }
+
+    @Test
+    void serializerComposesWithStreamingXmlArchivePatcherWithoutUnboundJump() {
+        final byte[] base = syntheticSerializerWithSerializeExe(true);
+        final byte[] afterStreaming = dev.turboism.adapter.cubism.optimization.save.StreamingXmlArchivePatcher.tryPatch(
+                DerivedCacheSerializationPatch.OWNER, getClass().getClassLoader(), base);
+        assertNotNull(afterStreaming);
+
+        final byte[] composed = DerivedCacheSerializationPatch.serializer(afterStreaming);
+
+        final var serializeExeCalls = new ArrayList<String>();
+        final var serializeToDocCalls = new ArrayList<String>();
+        new ClassReader(composed)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    int access, String name, String desc, String signature, String[] exceptions) {
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            int opcode, String owner, String method, String descriptor, boolean iface) {
+                                        if ("serialize_exe".equals(name)) {
+                                            serializeExeCalls.add(owner + "." + method);
+                                        } else if ("serializeToDoc_exe".equals(name)) {
+                                            serializeToDocCalls.add(method);
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        assertTrue(
+                serializeExeCalls.stream().anyMatch(call -> call.contains("StreamingXmlArchiveBridge.addMainXmlEntry")),
+                "StreamingXmlArchivePatcher weave must stay intact");
+        assertTrue(
+                serializeExeCalls.stream().noneMatch(call -> call.contains("NativeXmlStreamingBridge.archive")),
+                "DerivedCacheSerializationPatch must skip duplicate XML streaming when already streamed");
+        assertEquals(
+                java.util.List.of("enter", "turboism$serializeToDoc_original", "documentResult", "exit", "exit"),
+                serializeToDocCalls);
+    }
+
+    @Test
+    void streamArchiveFailsClosedWhenJoinSiteMissing() {
+        final byte[] missingAddFileEntry = syntheticSerializerWithSerializeExe(false);
+        assertThrows(
+                IllegalArgumentException.class, () -> DerivedCacheSerializationPatch.serializer(missingAddFileEntry));
+    }
+
+    private static byte[] syntheticSerializerWithSerializeExe(final boolean includeAddFileEntry) {
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(
+                Opcodes.V17, Opcodes.ACC_PUBLIC, DerivedCacheSerializationPatch.OWNER, null, "java/lang/Object", null);
+
+        final MethodVisitor docMethod = writer.visitMethod(
+                Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL,
+                "serializeToDoc_exe",
+                "(Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Document;",
+                null,
+                null);
+        docMethod.visitCode();
+        docMethod.visitInsn(Opcodes.ACONST_NULL);
+        docMethod.visitInsn(Opcodes.ARETURN);
+        docMethod.visitMaxs(0, 0);
+        docMethod.visitEnd();
+
+        final MethodVisitor exe = writer.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "serialize_exe",
+                "(Ljava/lang/Object;ZLcom/live2d/serialize/CompressOption;"
+                        + "Lcom/live2d/graphics/CWritableImage;Ljava/util/HashMap;ZI)"
+                        + "Lcom/live2d/serialize/XmlWriter;",
+                null,
+                null);
+        exe.visitCode();
+        exe.visitInsn(Opcodes.ACONST_NULL);
+        exe.visitVarInsn(Opcodes.ASTORE, 8);
+        exe.visitInsn(Opcodes.ACONST_NULL);
+        exe.visitVarInsn(Opcodes.ASTORE, 9);
+        exe.visitFieldInsn(Opcodes.GETSTATIC, "com/live2d/util/aL", "a", "Lcom/live2d/util/aL;");
+        exe.visitVarInsn(Opcodes.ALOAD, 9);
+        exe.visitLdcInsn("UTF-8");
+        exe.visitInsn(Opcodes.ICONST_1);
+        exe.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "com/live2d/util/aL",
+                "a",
+                "(Lorg/jdom/Document;Ljava/lang/String;Z)Ljava/lang/String;",
+                false);
+        exe.visitInsn(Opcodes.POP);
+        exe.visitFieldInsn(Opcodes.GETSTATIC, "com/live2d/util/aL", "a", "Lcom/live2d/util/aL;");
+        exe.visitVarInsn(Opcodes.ALOAD, 9);
+        exe.visitLdcInsn("UTF-8");
+        exe.visitInsn(Opcodes.ICONST_1);
+        exe.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "com/live2d/util/aL",
+                "a",
+                "(Lorg/jdom/Document;Ljava/lang/String;Z)Ljava/lang/String;",
+                false);
+        exe.visitVarInsn(Opcodes.ASTORE, 10);
+        if (includeAddFileEntry) {
+            exe.visitInsn(Opcodes.ACONST_NULL);
+            exe.visitLdcInsn("main.xml");
+            exe.visitVarInsn(Opcodes.ALOAD, 10);
+            exe.visitVarInsn(Opcodes.ALOAD, 3);
+            exe.visitInsn(Opcodes.ACONST_NULL);
+            exe.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    "com/live2d/serialize/archiver/ArchiveWriter",
+                    "addFileEntry",
+                    "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;"
+                            + "Lkotlin/jvm/functions/Function2;)Ljava/lang/String;",
+                    false);
+            exe.visitInsn(Opcodes.POP);
+        }
+        exe.visitVarInsn(Opcodes.ALOAD, 8);
+        exe.visitInsn(Opcodes.ARETURN);
+        exe.visitMaxs(0, 0);
+        exe.visitEnd();
+
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
 }
