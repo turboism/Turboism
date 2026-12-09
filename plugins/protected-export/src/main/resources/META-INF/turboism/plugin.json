@@ -47,14 +47,19 @@
       "reason": "Register the read-only forensic watermark inspection action."
     },
     {
+      "id": "turboism.ui.menu.contribute",
+      "scope": "application",
+      "reason": "Expose the forensic watermark inspection action in the Turboism menu."
+    },
+    {
       "id": "turboism.ui.file-chooser.request",
       "scope": "application",
-      "reason": "Prompt the user to select an exported .moc3 or .png file for read-only watermark inspection."
+      "reason": "Prompt the user to select an exported .moc3, .png, or .zip file for read-only watermark inspection."
     },
     {
       "id": "turboism.file.read",
       "scope": "application",
-      "reason": "Read the user-selected .moc3 or .png file to inspect embedded forensic watermarks."
+      "reason": "Read the user-selected .moc3, .png, or .zip file to inspect embedded forensic watermarks."
     },
     {
       "id": "turboism.ui.dialog.contribute",

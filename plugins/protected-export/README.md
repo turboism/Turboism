@@ -62,7 +62,7 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 2. Optionally configure hardening toggles (Part flattening/obfuscation, `.cdi3.json` policy, ArtMesh merging, texture atlas scrambling, strict vs. hybrid deformer mode, preserve allowlists) and forensic watermark defaults (default author/recipient/note, payload template such as `%time%-%guid%` or `%author%-%time%`, optional verification secret, and the **Prompt for per-export watermark metadata when exporting** toggle) in **Plugin Settings -> Protected Export**.
 3. Open a model, check **Protected export** in the Export Settings dialog, fill in session-only watermark details if the export-time prompt is enabled, and wait for the staged pipeline to finish: copy binding, source behavior capture, flatten, obfuscation, post-export hardening/watermarking, and validation.
 4. Confirm the published artifact, or read the reported blocker/veto reason when the pipeline fails closed.
-5. Run the **Inspect Protected Export Watermark** action to verify invisible watermarks inside any `.moc3` or texture `.png` file offline and resolve matching entries from the local watermark ledger.
+5. Click **Turboism -> Inspect Protected Export Watermark...** to verify invisible watermarks inside any exported `.moc3`, texture `.png`, or zipped runtime archive (`.zip`) offline and resolve matching entries from the local watermark ledger.
 
 ## Capabilities
 
@@ -79,8 +79,9 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 | `turboism.config.plugin.write` | `application` | Persists user-configured protected-export hardening and forensic watermark settings. |
 | `turboism.ui.settings.contribute` | `application` | Exposes hardening toggles, deformer mode, allowlists, and watermark controls in Plugin Settings. |
 | `turboism.action.register` | `application` | Registers the read-only forensic watermark inspection action. |
-| `turboism.ui.file-chooser.request` | `application` | Prompts the user to select an exported `.moc3` or `.png` file for read-only watermark inspection. |
-| `turboism.file.read` | `application` | Reads the user-selected `.moc3` or `.png` file to inspect embedded forensic watermarks. |
+| `turboism.ui.menu.contribute` | `application` | Exposes the forensic watermark inspection action in the Turboism menu. |
+| `turboism.ui.file-chooser.request` | `application` | Prompts the user to select an exported `.moc3`, `.png`, or `.zip` file for read-only watermark inspection. |
+| `turboism.file.read` | `application` | Reads the user-selected `.moc3`, `.png`, or `.zip` file to inspect embedded forensic watermarks. |
 | `turboism.ui.dialog.contribute` | `application` | Displays the forensic watermark inspection result dialog. |
 
 ## Privacy and data

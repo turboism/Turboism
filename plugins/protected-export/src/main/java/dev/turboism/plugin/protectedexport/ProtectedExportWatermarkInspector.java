@@ -2,6 +2,7 @@ package dev.turboism.plugin.protectedexport;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -12,10 +13,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
 
 /**
@@ -38,6 +43,17 @@ final class ProtectedExportWatermarkInspector {
     private static final byte MOC3_MAGIC_1 = 'O';
     private static final byte MOC3_MAGIC_2 = 'C';
     private static final byte MOC3_MAGIC_3 = '3';
+    private static final byte ZIP_MAGIC_0 = 'P';
+    private static final byte ZIP_MAGIC_1 = 'K';
+    private static final byte ZIP_MAGIC_2 = 0x03;
+    private static final byte ZIP_MAGIC_3 = 0x04;
+    private static final int MAX_ZIP_ENTRIES = 256;
+    private static final int MAX_ZIP_ENTRY_BYTES = 64 * 1024 * 1024;
+    private static final long MAX_ZIP_TOTAL_BYTES = 128L * 1024L * 1024L;
+    private static final int ZIP_BUFFER_BYTES = 8192;
+    private static final String MOC3_EXTENSION = ".moc3";
+    private static final String PNG_EXTENSION = ".png";
+    static final String REASON_INCOMPLETE_BITS = "incomplete-bit-coverage";
     private static final int HEADER_SIZE_BYTES = 64;
     private static final int HEADER_VERSION_OFFSET = 4;
     private static final int HEADER_BIG_ENDIAN_OFFSET = 5;
@@ -132,6 +148,102 @@ final class ProtectedExportWatermarkInspector {
             String note,
             String template,
             String resolvedPayload) {}
+
+    /** Inspection result for a single entry inside a packaged runtime `.zip` archive. */
+    record NamedInspection(String entryName, Inspection inspection) {}
+
+    /** Aggregated dual-channel inspection result for a runtime `.zip` archive. */
+    record ArchiveInspection(
+            List<NamedInspection> entries, Inspection primaryMatch, boolean channelsAgree, String failureReason) {
+
+        boolean detected() {
+            return primaryMatch != null && primaryMatch.detected();
+        }
+    }
+
+    /** Returns true when {@code bytes} begins with a standard ZIP local-file-header signature. */
+    static boolean isZipArchive(final byte[] bytes) {
+        return bytes != null
+                && bytes.length >= 4
+                && bytes[0] == ZIP_MAGIC_0
+                && bytes[1] == ZIP_MAGIC_1
+                && bytes[2] == ZIP_MAGIC_2
+                && bytes[3] == ZIP_MAGIC_3;
+    }
+
+    /**
+     * Scans a packaged runtime `.zip` archive in memory under strict entry and byte ceilings,
+     * inspecting every `.moc3` and `.png` entry across both watermark channels.
+     */
+    static ArchiveInspection inspectZipArchive(final byte[] zipBytes) {
+        if (!isZipArchive(zipBytes)) {
+            return new ArchiveInspection(List.of(), null, true, "not-a-zip-archive");
+        }
+        final List<NamedInspection> entries = new ArrayList<>();
+        final Set<String> detectedTags = new LinkedHashSet<>();
+        Inspection primary = null;
+        int scannedEntries = 0;
+        long totalReadBytes = 0L;
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                scannedEntries++;
+                if (scannedEntries > MAX_ZIP_ENTRIES) {
+                    return new ArchiveInspection(
+                            List.copyOf(entries), primary, detectedTags.size() <= 1, "zip-entry-limit");
+                }
+                if (entry.isDirectory()) {
+                    continue;
+                }
+                final String name = entry.getName();
+                final String lower = name.toLowerCase(Locale.ROOT);
+                if (!lower.endsWith(MOC3_EXTENSION) && !lower.endsWith(PNG_EXTENSION)) {
+                    continue;
+                }
+                final byte[] payload =
+                        readBoundedZipEntry(zis, MAX_ZIP_ENTRY_BYTES, MAX_ZIP_TOTAL_BYTES - totalReadBytes);
+                if (payload == null) {
+                    return new ArchiveInspection(
+                            List.copyOf(entries), primary, detectedTags.size() <= 1, "zip-size-limit");
+                }
+                totalReadBytes += payload.length;
+                final Inspection result = lower.endsWith(MOC3_EXTENSION) ? inspectMoc3(payload) : inspectPng(payload);
+                entries.add(new NamedInspection(name, result));
+                if (result.detected()) {
+                    detectedTags.add(result.tagHex().toLowerCase(Locale.ROOT));
+                    if (primary == null || result.confidence() > primary.confidence()) {
+                        primary = result;
+                    }
+                }
+            }
+        } catch (IOException failure) {
+            return new ArchiveInspection(List.copyOf(entries), primary, detectedTags.size() <= 1, "unreadable-zip");
+        }
+        if (entries.isEmpty()) {
+            return new ArchiveInspection(List.of(), null, true, "no-moc3-or-png-entries");
+        }
+        return new ArchiveInspection(List.copyOf(entries), primary, detectedTags.size() <= 1, null);
+    }
+
+    private static byte[] readBoundedZipEntry(final ZipInputStream zis, final int entryLimit, final long remainingTotal)
+            throws IOException {
+        final long effectiveLimit = Math.min(entryLimit, remainingTotal);
+        if (effectiveLimit <= 0L) {
+            return null;
+        }
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        final byte[] buf = new byte[ZIP_BUFFER_BYTES];
+        long total = 0L;
+        int read;
+        while ((read = zis.read(buf)) >= 0) {
+            total += read;
+            if (total > effectiveLimit) {
+                return null;
+            }
+            out.write(buf, 0, read);
+        }
+        return out.toByteArray();
+    }
 
     /** Returns true when {@code payload} contains a template placeholder expanded at export time. */
     static boolean containsDynamicPlaceholder(final String payload) {

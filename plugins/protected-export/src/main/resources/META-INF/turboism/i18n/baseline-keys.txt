@@ -1,10 +1,12 @@
 action.inspect-watermark
 action.inspect-watermark.title
+inspect.watermark.archive-tag-conflict
 inspect.watermark.detected
 inspect.watermark.kind.authorship
 inspect.watermark.kind.recipient
 inspect.watermark.ledger-matched
 inspect.watermark.ledger-not-found
+inspect.watermark.moc3-incomplete-hint
 inspect.watermark.not-found
 inspect.watermark.payload-match
 inspect.watermark.payload-mismatch
