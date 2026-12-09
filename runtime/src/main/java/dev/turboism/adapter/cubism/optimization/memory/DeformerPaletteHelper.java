@@ -7,10 +7,12 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import javax.swing.JTable;
+import javax.swing.JTree;
 
 /**
  * Eliminates Deformer palette {@code CDeformerTreeTable} retention leaks and skips redundant
@@ -34,7 +36,9 @@ final class DeformerPaletteHelper {
     private static final String GET_SOURCE_METHOD = "get_source";
     private static final String GET_SOURCE_FALLBACK_METHOD = "getSource";
     private static final String EXPAND_DEFORMER_METHOD = "expandByObjectGuidDeformerPalette";
-    private static final String HANDLER_SYNC_METHOD = "h";
+    private static final String HANDLER_FULL_SYNC_METHOD = "h";
+    private static final String HANDLER_TREE_SYNC_METHOD = "g";
+    private static final String DEFORMER_NODE_CLASS = "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/a";
     private static final String REPAINT_FLAG_DEFAULT_FIELD = "a";
     private static final String REPAINT_FLAG_ERROR = "Cannot read CEUpdateManager$b.a";
 
@@ -53,6 +57,9 @@ final class DeformerPaletteHelper {
     private final MethodHandle panelGetModelSource;
     private final MethodHandle panelGetViewContext;
     private final MethodHandle handlerSyncSelection;
+    private final MethodHandle handlerSyncTreeSelection;
+    private final HostHandles.HostField handlerSelectionListField;
+    private final Class<?> deformerNodeClass;
     private final List<HostHandles.HostField> handlerClearFields;
 
     private final MethodHandle packGetUpdateManager;
@@ -131,10 +138,26 @@ final class DeformerPaletteHelper {
                         TreeTableSupport.findSingleMethodByReturn(panelClass, viewContextClass))
                 .asType(MethodType.methodType(Object.class, Object.class));
 
-        final Method syncMethod = TreeTableSupport.findOptionalNoArgMethod(handlerClass, HANDLER_SYNC_METHOD);
-        handlerSyncSelection = syncMethod == null
-                ? null
-                : HostHandles.unreflect(syncMethod).asType(MethodType.methodType(void.class, Object.class));
+        final Method fullSyncMethod =
+                TreeTableSupport.findOptionalPublicNoArgVoidMethod(handlerClass, HANDLER_FULL_SYNC_METHOD);
+        if (fullSyncMethod != null) {
+            handlerSyncSelection =
+                    HostHandles.unreflect(fullSyncMethod).asType(MethodType.methodType(void.class, Object.class));
+            handlerSyncTreeSelection = null;
+            handlerSelectionListField = null;
+            deformerNodeClass = null;
+        } else {
+            // Cubism 5.0-5.2 declares private h() for button state; public g() updates JTree paths only.
+            handlerSyncSelection = null;
+            final Method treeSyncMethod =
+                    TreeTableSupport.findOptionalPublicNoArgVoidMethod(handlerClass, HANDLER_TREE_SYNC_METHOD);
+            handlerSyncTreeSelection = treeSyncMethod == null
+                    ? null
+                    : HostHandles.unreflect(treeSyncMethod).asType(MethodType.methodType(void.class, Object.class));
+            handlerSelectionListField =
+                    TreeTableSupport.findOptionalUniqueFieldByAssignableType(handlerClass, ArrayList.class);
+            deformerNodeClass = loadOptionalClass(loader, DEFORMER_NODE_CLASS);
+        }
         final List<HostHandles.HostField> clearables = new java.util.ArrayList<>();
         for (final Field f : handlerClass.getDeclaredFields()) {
             if (!Modifier.isStatic(f.getModifiers())
@@ -313,6 +336,13 @@ final class DeformerPaletteHelper {
             }
             if (handlerSyncSelection != null) {
                 handlerSyncSelection.invokeExact(handler);
+            } else if (handlerSyncTreeSelection != null) {
+                handlerSyncTreeSelection.invokeExact(handler);
+                final Object rawTree = detacher.treeTableJTreeField().get(currentTree);
+                if (rawTree instanceof JTree jTree) {
+                    TreeTableSupport.syncSelectionListFromTree(
+                            handler, handlerSelectionListField, jTree, deformerNodeClass);
+                }
             }
             if (pack != null && repaintCanvasDefaultFlag != null) {
                 packRepaintCanvas.invokeExact(pack, repaintCanvasDefaultFlag);
@@ -436,6 +466,14 @@ final class DeformerPaletteHelper {
         try {
             return owner.getMethod(name, paramType);
         } catch (final NoSuchMethodException missing) {
+            return null;
+        }
+    }
+
+    private static Class<?> loadOptionalClass(final ClassLoader loader, final String internalName) {
+        try {
+            return HostHandles.load(loader, internalName);
+        } catch (final ReflectiveOperationException ignored) {
             return null;
         }
     }
