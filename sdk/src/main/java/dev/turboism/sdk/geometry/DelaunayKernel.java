@@ -70,7 +70,8 @@ final class DelaunayKernel {
         this.vertexTri = new int[inputCount + SUPER_VERTEX_COUNT];
         Arrays.fill(this.vertexTri, NO_NEIGHBOR);
 
-        final int capacity = Math.max(INITIAL_CAPACITY_SLACK, inputCount * INITIAL_CAPACITY_MULTIPLIER + INITIAL_CAPACITY_SLACK);
+        final int capacity =
+                Math.max(INITIAL_CAPACITY_SLACK, inputCount * INITIAL_CAPACITY_MULTIPLIER + INITIAL_CAPACITY_SLACK);
         this.v0 = new int[capacity];
         this.v1 = new int[capacity];
         this.v2 = new int[capacity];
@@ -692,8 +693,7 @@ final class DelaunayKernel {
         return new Output(out, constrainedEdges);
     }
 
-    private int allocTri(
-            final int a, final int b, final int c, final int ab, final int bc, final int ca) {
+    private int allocTri(final int a, final int b, final int c, final int ab, final int bc, final int ca) {
         if (triCount == v0.length) {
             grow();
         }
@@ -702,8 +702,7 @@ final class DelaunayKernel {
         return id;
     }
 
-    private void setTri(
-            final int id, final int a, final int b, final int c, final int ab, final int bc, final int ca) {
+    private void setTri(final int id, final int a, final int b, final int c, final int ab, final int bc, final int ca) {
         v0[id] = a;
         v1[id] = b;
         v2[id] = c;

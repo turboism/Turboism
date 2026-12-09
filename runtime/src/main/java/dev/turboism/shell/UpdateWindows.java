@@ -20,10 +20,7 @@ final class UpdateWindows {
     private final ShellWindowHost.WindowSlot<FrameworkUpdatesWindow> updatesSlot;
     private final ShellWindowHost.WindowSlot<UpdateNotesWindow> updateNotesSlot;
 
-    UpdateWindows(
-            final ShellWindowHost windowHost,
-            final PluginLocalization i18n,
-            final CorePluginManagement plugins) {
+    UpdateWindows(final ShellWindowHost windowHost, final PluginLocalization i18n, final CorePluginManagement plugins) {
         Objects.requireNonNull(windowHost, "windowHost");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.plugins = Objects.requireNonNull(plugins, "plugins");
@@ -38,8 +35,7 @@ final class UpdateWindows {
             observer.run();
             return;
         }
-        updatesSlot.openOrFocus(
-                () -> new FrameworkUpdatesWindow(i18n, updates, plugins), FrameworkUpdatesWindow::show);
+        updatesSlot.openOrFocus(() -> new FrameworkUpdatesWindow(i18n, updates, plugins), FrameworkUpdatesWindow::show);
     }
 
     /**
@@ -51,8 +47,7 @@ final class UpdateWindows {
     void showUpdateNotes(final UpdateNotesService.ReleaseNotes notes, final Runnable dismissed) {
         Objects.requireNonNull(notes, "notes");
         Objects.requireNonNull(dismissed, "dismissed");
-        updateNotesSlot.replaceAndShow(
-                () -> new UpdateNotesWindow(i18n, notes, dismissed), UpdateNotesWindow::show);
+        updateNotesSlot.replaceAndShow(() -> new UpdateNotesWindow(i18n, notes, dismissed), UpdateNotesWindow::show);
     }
 
     /** Test seam: returns the active release-notes window, or {@code null} before first open. */

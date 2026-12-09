@@ -402,7 +402,8 @@ class CoreShellTest {
 
         context.actions().execute("turboism.core.logs.open");
         SwingUtilities.invokeAndWait(() -> {});
-        assertTrue(plugin.infoWindows().refreshTimerRunning(), "the opened logs window schedules the one-second refresh");
+        assertTrue(
+                plugin.infoWindows().refreshTimerRunning(), "the opened logs window schedules the one-second refresh");
 
         plugin.close();
 

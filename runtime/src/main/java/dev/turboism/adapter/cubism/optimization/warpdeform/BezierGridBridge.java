@@ -87,7 +87,8 @@ public final class BezierGridBridge implements AutoCloseable {
     private static final String STAT_EXT_BICUBIC_EVAL_CALLS = "extBicubicEvalCalls";
     private static final String STAT_FAILURES = "failures";
 
-    private static final ThreadLocal<double[]> DOUBLE2_SCRATCH = ThreadLocal.withInitial(() -> new double[COORD_STRIDE]);
+    private static final ThreadLocal<double[]> DOUBLE2_SCRATCH =
+            ThreadLocal.withInitial(() -> new double[COORD_STRIDE]);
     private static final ThreadLocal<float[]> FLOAT2_SCRATCH = ThreadLocal.withInitial(() -> new float[COORD_STRIDE]);
 
     private static final AtomicLong PREF_EPOCH = new AtomicLong();
@@ -245,9 +246,12 @@ public final class BezierGridBridge implements AutoCloseable {
         final int bezierMinDiv;
         final int bezierMaxDiv;
         try {
-            bezierOffsetPow = (int) HostHandles.field(bezierGridClass, FIELD_OFF_SET).get(null);
-            bezierMinDiv = (int) HostHandles.field(bezierGridClass, FIELD_MIN_DIV).get(null);
-            bezierMaxDiv = (int) HostHandles.field(bezierGridClass, FIELD_MAX_DIV).get(null);
+            bezierOffsetPow =
+                    (int) HostHandles.field(bezierGridClass, FIELD_OFF_SET).get(null);
+            bezierMinDiv =
+                    (int) HostHandles.field(bezierGridClass, FIELD_MIN_DIV).get(null);
+            bezierMaxDiv =
+                    (int) HostHandles.field(bezierGridClass, FIELD_MAX_DIV).get(null);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new ReflectiveOperationException("Failed reading Bezier grid static constants", failure);

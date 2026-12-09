@@ -9,7 +9,6 @@ dev.turboism.sdk.appearance.AppearanceStatus
 dev.turboism.sdk.config.ConfigCodec
 dev.turboism.sdk.config.ConfigError
 dev.turboism.sdk.config.ConfigMigrationException
-dev.turboism.sdk.config.ConfigSchemaEditor
 dev.turboism.sdk.config.ConfigSchemaValidationError
 dev.turboism.sdk.config.ConfigSchemaValidationException
 dev.turboism.sdk.config.ConfigValue
@@ -221,8 +220,6 @@ dev.turboism.sdk.ui.SelectionTableDialogResultListener
 dev.turboism.sdk.ui.UserFileError
 dev.turboism.sdk.ui.UserFileErrorCode
 dev.turboism.sdk.ui.ViewportSnapshot
-dev.turboism.sdk.ui.appearance.NativeLabelColorState
-dev.turboism.sdk.ui.appearance.PaletteEntryState
 dev.turboism.sdk.ui.context.PanelTabSelection
 dev.turboism.sdk.ui.dialog.HostDialogAction
 dev.turboism.sdk.ui.dialog.HostDialogAutomationService

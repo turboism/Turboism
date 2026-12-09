@@ -120,8 +120,8 @@ final class SettingsWindows {
         this.settingsSlot = windowHost.dialogSlot();
         this.keybindingsWindow = new KeybindingsWindow(i18n, Objects.requireNonNull(keybindings, "keybindings"));
         windowHost.onCloseEdt(keybindingsWindow::close);
-        this.controlRenderer = new SettingsControlRenderer(
-                windowHost, i18n, settingsSlot::current, this::reloadSettingsDialogIfOwner);
+        this.controlRenderer =
+                new SettingsControlRenderer(windowHost, i18n, settingsSlot::current, this::reloadSettingsDialogIfOwner);
     }
 
     /** Exposes the control renderer so plugin settings pages reuse identical control semantics. */
@@ -140,8 +140,8 @@ final class SettingsWindows {
     }
 
     JDialog createSettingsDialog() {
-        final JDialog dialog = CoreDialogs.create(
-                text(WINDOW_SETTINGS_TITLE_KEY), SETTINGS_DIALOG_WIDTH, SETTINGS_DIALOG_HEIGHT);
+        final JDialog dialog =
+                CoreDialogs.create(text(WINDOW_SETTINGS_TITLE_KEY), SETTINGS_DIALOG_WIDTH, SETTINGS_DIALOG_HEIGHT);
         dialog.setLayout(new BorderLayout());
 
         final RenderedSettings rendered = createSettingsContent(dialog);
@@ -223,7 +223,8 @@ final class SettingsWindows {
         ShellWindowHost.addFormRow(startup, startupRow, skipInformation, new JLabel());
         builtins.put(STARTUP_TAB_ID, new BuiltinTab(text(SETTINGS_TAB_STARTUP_KEY), STARTUP_TAB_INDEX, startup));
 
-        final JPanel maintenance = new JPanel(new FlowLayout(FlowLayout.LEFT, MAINTENANCE_FLOW_GAP, MAINTENANCE_FLOW_GAP));
+        final JPanel maintenance =
+                new JPanel(new FlowLayout(FlowLayout.LEFT, MAINTENANCE_FLOW_GAP, MAINTENANCE_FLOW_GAP));
         final JButton clean = new JButton(text(SETTINGS_CLEAN_EMPTY_DOCKS_KEY));
         clean.addActionListener(ignored -> CoreDialogs.message(
                 owner, text(COMMON_TURBOISM_KEY), settings.cleanEmptyDocks().message()));
@@ -296,10 +297,9 @@ final class SettingsWindows {
                     entry.getValue().panel()));
         }
         final List<BooleanSupplier> saves = new ArrayList<>();
-        final List<SettingsSnapshot.Tab> tabsToRender =
-                settingsContributions instanceof SettingsContributionStore store
-                        ? store.snapshotFramework()
-                        : settingsContributions.snapshot();
+        final List<SettingsSnapshot.Tab> tabsToRender = settingsContributions instanceof SettingsContributionStore store
+                ? store.snapshotFramework()
+                : settingsContributions.snapshot();
         for (SettingsSnapshot.Tab tab : tabsToRender) {
             final RenderedTab rendered = renderedTabs.stream()
                     .filter(candidate -> candidate.id().equals(tab.id()))

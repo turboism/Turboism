@@ -15,11 +15,7 @@ final class ConstrainedDelaunayTest {
     @Test
     void triangulatesPointCloudIntoValidCcwTriangles() {
         final List<Point2> points = List.of(
-                new Point2(0f, 0f),
-                new Point2(10f, 0f),
-                new Point2(10f, 10f),
-                new Point2(0f, 10f),
-                new Point2(5f, 5f));
+                new Point2(0f, 0f), new Point2(10f, 0f), new Point2(10f, 10f), new Point2(0f, 10f), new Point2(5f, 5f));
 
         final ConstrainedDelaunay.Result result = ConstrainedDelaunay.triangulate(points);
 
@@ -44,11 +40,7 @@ final class ConstrainedDelaunayTest {
     @Test
     void splitsConstraintThroughIntermediateCollinearSite() {
         final List<Point2> pts = List.of(
-                new Point2(0f, 0f),
-                new Point2(1f, 0f),
-                new Point2(1f, 1f),
-                new Point2(0f, 1f),
-                new Point2(0.5f, 0.5f));
+                new Point2(0f, 0f), new Point2(1f, 0f), new Point2(1f, 1f), new Point2(0f, 1f), new Point2(0.5f, 0.5f));
 
         final ConstrainedDelaunay.Result result = ConstrainedDelaunay.triangulate(pts, List.of(new int[] {0, 2}));
 
@@ -91,7 +83,8 @@ final class ConstrainedDelaunayTest {
         final ConstrainedDelaunay.Result filtered =
                 ConstrainedDelaunay.triangulate(pts, List.of(), (x, y) -> x < 0.5, List.of());
         assertFalse(filtered.triangleIndices().isEmpty());
-        assertTrue(filtered.triangleIndices().size() < ConstrainedDelaunay.triangulate(pts).triangleIndices().size());
+        assertTrue(filtered.triangleIndices().size()
+                < ConstrainedDelaunay.triangulate(pts).triangleIndices().size());
     }
 
     @Test
@@ -219,8 +212,8 @@ final class ConstrainedDelaunayTest {
             final Point2 pa = pts.get(a);
             final Point2 pb = pts.get(b);
             final Point2 pc = pts.get(c);
-            final double orient = (double) (pb.x() - pa.x()) * (pc.y() - pa.y())
-                    - (double) (pb.y() - pa.y()) * (pc.x() - pa.x());
+            final double orient =
+                    (double) (pb.x() - pa.x()) * (pc.y() - pa.y()) - (double) (pb.y() - pa.y()) * (pc.x() - pa.x());
             assertTrue(orient > 0.0, "Triangle must have positive CCW orientation");
         }
     }

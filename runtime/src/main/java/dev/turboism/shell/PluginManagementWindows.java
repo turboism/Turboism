@@ -214,9 +214,7 @@ final class PluginManagementWindows {
     }
 
     static boolean pluginDetailsDoubleClick(final MouseEvent event) {
-        return event != null
-                && event.getClickCount() == DOUBLE_CLICK_COUNT
-                && SwingUtilities.isLeftMouseButton(event);
+        return event != null && event.getClickCount() == DOUBLE_CLICK_COUNT && SwingUtilities.isLeftMouseButton(event);
     }
 
     JDialog createPluginsDialog() {
@@ -284,7 +282,9 @@ final class PluginManagementWindows {
             private void filter() {
                 final String value = filter.getText().trim();
                 pluginSorter.setRowFilter(
-                        value.isEmpty() ? null : RowFilter.regexFilter(REGEX_CASE_INSENSITIVE_PREFIX + Pattern.quote(value)));
+                        value.isEmpty()
+                                ? null
+                                : RowFilter.regexFilter(REGEX_CASE_INSENSITIVE_PREFIX + Pattern.quote(value)));
             }
         });
 
@@ -445,8 +445,7 @@ final class PluginManagementWindows {
                 HTML_CONTENT_TYPE,
                 details.readme()
                         .map(PluginReadmeRenderer::render)
-                        .orElseGet(
-                                () -> PluginReadmeRenderer.render(text(PLUGINS_DETAILS_README_UNAVAILABLE_KEY))));
+                        .orElseGet(() -> PluginReadmeRenderer.render(text(PLUGINS_DETAILS_README_UNAVAILABLE_KEY))));
         readme.setEditable(false);
         readme.setCaretPosition(0);
         readme.addHyperlinkListener(event -> {
@@ -523,8 +522,8 @@ final class PluginManagementWindows {
         }
         final List<String> lines = new ArrayList<>();
         for (int start = 0; start < versions.size(); start += VERSION_GROUP_SIZE) {
-            lines.add(String.join(
-                    ", ", versions.subList(start, Math.min(start + VERSION_GROUP_SIZE, versions.size()))));
+            lines.add(
+                    String.join(", ", versions.subList(start, Math.min(start + VERSION_GROUP_SIZE, versions.size()))));
         }
         return String.join("\n", lines);
     }
