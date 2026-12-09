@@ -1,6 +1,8 @@
 package dev.turboism.shell;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -9,16 +11,27 @@ import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.settings.SettingsControl;
+import dev.turboism.sdk.ui.settings.SettingsSnapshot;
 import dev.turboism.sdk.ui.settings.SettingsTab;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.shell.service.MainToolbarHomeEntryService;
 import dev.turboism.ui.menu.TopMenuText;
 import dev.turboism.ui.settings.SettingsContributionStore;
+import java.awt.Container;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import javax.swing.JCheckBox;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -115,6 +128,64 @@ class PluginMenuAndSettingsWindowTest {
         final var frameworkTabs = store.snapshotFramework();
         assertEquals(1, frameworkTabs.size());
         assertEquals("startup", frameworkTabs.get(0).id());
+    }
+
+    @Test
+    void pluginSettingsWindowGroupsSectionNotesIntoCollapsibleSections() throws Exception {
+        final SettingsTab tab = new SettingsTab("demo", "Demo");
+        final List<SettingsControl> controls = List.of(
+                new SettingsControl.Note("demo.section.first", "First Section"),
+                new SettingsControl.Toggle("demo.toggle", "Toggle A", SettingsBinding.of(() -> true, ignored -> {})),
+                new SettingsControl.Note("demo.helper-note", "Helper caption"),
+                new SettingsControl.Note("demo.section.second", "Second Section"),
+                new SettingsControl.Text("demo.text", "Field B", 20, SettingsBinding.of(() -> "ok", ignored -> {})));
+        final SettingsSnapshot.Tab snapshot = new SettingsSnapshot.Tab(
+                tab.id(),
+                tab.title(),
+                OptionalInt.empty(),
+                controls.stream()
+                        .map(control -> new SettingsSnapshot.Entry(
+                                "dev.turboism.plugin.demo", new SettingsContribution(control.id(), tab, control)))
+                        .toList());
+        final CorePluginManagement mgmt = (CorePluginManagement) Proxy.newProxyInstance(
+                CorePluginManagement.class.getClassLoader(),
+                new Class<?>[] {CorePluginManagement.class},
+                (proxy, method, args) -> List.of());
+        final PluginSettingsWindow.ControlRenderer renderer = (owner, panel, row, control) -> {
+            if (control instanceof SettingsControl.Toggle toggle) {
+                ShellWindowHost.addFormRow(panel, row, new JCheckBox(toggle.label()), new JLabel());
+            } else {
+                ShellWindowHost.addFormRow(panel, row, new JLabel(control.label()), new JLabel());
+            }
+            return () -> true;
+        };
+        final PluginSettingsWindow window = new PluginSettingsWindow(stubLocalization(), null, mgmt, renderer);
+        final Method render =
+                PluginSettingsWindow.class.getDeclaredMethod("renderPluginTabs", JDialog.class, List.class, List.class);
+        render.setAccessible(true);
+
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                final List<BooleanSupplier> saves = new ArrayList<>();
+                final JPanel container = (JPanel) render.invoke(window, null, List.of(snapshot), saves);
+                assertEquals(3, saves.size(), "only non-section controls should register save callbacks");
+                final JScrollPane scroll = assertInstanceOf(JScrollPane.class, container.getComponent(0));
+                final JPanel form = (JPanel) ((Container) scroll.getViewport().getView()).getComponent(0);
+                final List<JPanel> sections = new ArrayList<>();
+                for (var child : form.getComponents()) {
+                    if (child instanceof JPanel panel && panel.getBorder() != null) {
+                        sections.add(panel);
+                    }
+                }
+                assertEquals(2, sections.size(), "expected two collapsible sections");
+                final JPanel firstContent = (JPanel) sections.get(0).getComponent(0);
+                assertTrue(firstContent.getComponentCount() >= 4, "first section should hold toggle + helper note");
+                final JPanel secondContent = (JPanel) sections.get(1).getComponent(0);
+                assertTrue(secondContent.getComponentCount() >= 2, "second section should hold text field");
+            } catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
+        });
     }
 
     private static PluginLocalization stubLocalization() {

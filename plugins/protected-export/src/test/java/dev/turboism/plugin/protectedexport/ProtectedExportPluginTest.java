@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.config.ConfigSchema;
-import dev.turboism.sdk.config.ConfigSchemaEditor;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -31,6 +30,9 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.settings.SettingsContribution;
+import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.test.Stubs;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -297,19 +299,27 @@ class ProtectedExportPluginTest {
     void enableRegistersHardeningSettingsSchemaAndInspectWatermarkAction() {
         final RecordingService service = new RecordingService();
         final List<ConfigSchema> registeredSchemas = new ArrayList<>();
-        final List<ConfigSchemaEditor> registeredEditors = new ArrayList<>();
+        final List<SettingsContribution> contributedSettings = new ArrayList<>();
+        final AtomicInteger closedSettings = new AtomicInteger();
         final List<String> registeredActions = new ArrayList<>();
         final AtomicInteger closedActions = new AtomicInteger();
 
         final PluginConfigRegistry config = proxy(PluginConfigRegistry.class, (p, m, args) -> switch (m.getName()) {
             case "isAvailable" -> true;
-            case "registerUserEditableSchema" -> {
+            case "registerSchema" -> {
                 registeredSchemas.add((ConfigSchema) args[0]);
-                registeredEditors.add((ConfigSchemaEditor) args[2]);
                 yield CompletableFuture.completedFuture(null);
             }
             default -> defaultValue(m.getReturnType());
         });
+        final UiHostCapabilityService uiHost =
+                proxy(UiHostCapabilityService.class, (p, m, args) -> switch (m.getName()) {
+                    case "contributeSettings" -> {
+                        contributedSettings.add((SettingsContribution) args[0]);
+                        yield (Registration) closedSettings::incrementAndGet;
+                    }
+                    default -> defaultValue(m.getReturnType());
+                });
         final ActionRegistry actions = proxy(ActionRegistry.class, (p, m, args) -> switch (m.getName()) {
             case "register" -> {
                 registeredActions.add((String) args[0]);
@@ -328,6 +338,12 @@ class ProtectedExportPluginTest {
             case "config" -> config;
             case "actions" -> actions;
             case "localization" -> i18n;
+            case "services" ->
+                dev.turboism.sdk.plugin.PluginServices.builder()
+                        .install(ExportSettingsContributionService.class, service)
+                        .install(UiHostCapabilityService.class, uiHost)
+                        .fallback(dev.turboism.sdk.plugin.PluginServices.of((PluginContext) p))
+                        .build();
             default -> m.invoke(base, args);
         });
 
@@ -338,7 +354,37 @@ class ProtectedExportPluginTest {
         assertEquals(1, registeredSchemas.size());
         assertEquals(ProtectedExportSettings.CONFIG_ID, registeredSchemas.get(0).configId());
         assertEquals(18, registeredSchemas.get(0).keys().size());
-        assertEquals(18, registeredEditors.get(0).fields().size());
+        assertEquals(22, contributedSettings.size());
+        assertEquals(
+                List.of(
+                        ProtectedExportSettings.SECTION_HARDENING_ID,
+                        "protected-export.obfuscate-parts",
+                        "protected-export.flatten-part-hierarchy",
+                        "protected-export.obfuscate-internal-parameters",
+                        "protected-export.obfuscate-glue-ids",
+                        "protected-export.merge-art-meshes",
+                        "protected-export.scramble-texture-atlas",
+                        "protected-export.cdi-mode",
+                        "protected-export.deformer-mode",
+                        "protected-export.max-keyforms-per-mesh",
+                        ProtectedExportSettings.SECTION_WATERMARK_ID,
+                        "protected-export.watermark-enabled",
+                        "protected-export.watermark-prompt-on-export",
+                        "protected-export.watermark-author",
+                        "protected-export.watermark-recipient",
+                        "protected-export.watermark-note",
+                        "protected-export.watermark-payload",
+                        "protected-export.watermark-secret",
+                        ProtectedExportSettings.WATERMARK_HINT_NOTE_ID,
+                        ProtectedExportSettings.SECTION_ALLOWLIST_ID,
+                        "protected-export.preserve-part-ids",
+                        "protected-export.preserve-parameter-ids"),
+                contributedSettings.stream().map(SettingsContribution::id).toList());
+        final SettingsControl.Text budgetControl =
+                (SettingsControl.Text) contributedSettings.get(9).control();
+        assertTrue(budgetControl.validator().validate("128", "256").accepted());
+        assertFalse(budgetControl.validator().validate("128", "0").accepted());
+        assertFalse(budgetControl.validator().validate("128", "not-a-number").accepted());
         assertEquals(
                 ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD,
                 ProtectedExportSettings.WATERMARK_PAYLOAD.defaultValue());
@@ -347,6 +393,7 @@ class ProtectedExportPluginTest {
 
         plugin.disable();
         assertEquals(1, closedActions.get());
+        assertEquals(22, closedSettings.get());
     }
 
     @Test

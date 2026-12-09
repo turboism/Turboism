@@ -22,6 +22,7 @@ settings.deformer-mode.hybrid
 settings.deformer-mode.strict
 settings.flatten-part-hierarchy
 settings.max-keyforms-per-mesh
+settings.max-keyforms-per-mesh.invalid
 settings.merge-art-meshes
 settings.obfuscate-glue-ids
 settings.obfuscate-internal-parameters
@@ -29,10 +30,14 @@ settings.obfuscate-parts
 settings.preserve-parameter-ids
 settings.preserve-part-ids
 settings.scramble-texture-atlas
+settings.section.allowlist
+settings.section.hardening
+settings.section.watermark
 settings.watermark-author
 settings.watermark-enabled
 settings.watermark-note
 settings.watermark-payload
+settings.watermark-payload.hint
 settings.watermark-prompt-on-export
 settings.watermark-recipient
 settings.watermark-secret

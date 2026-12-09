@@ -58,6 +58,7 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
 
     private volatile PluginContext context;
     private volatile Registration registration;
+    private volatile Registration settingsRegistration;
     private volatile Registration inspectActionRegistration;
     private volatile ProtectedExportSettings settings;
     private volatile boolean enabled;
@@ -112,13 +113,16 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
     @Override
     public synchronized void disable() {
         final Registration activeRegistration = registration;
+        final Registration activeSettings = settingsRegistration;
         final Registration activeInspect = inspectActionRegistration;
         registrationToken = null;
         registration = null;
+        settingsRegistration = null;
         inspectActionRegistration = null;
         settings = null;
         enabled = false;
         closeSafely(activeInspect, "Protected export watermark-inspector action teardown failed safely.");
+        closeSafely(activeSettings, "Protected export settings teardown failed safely.");
         closeSafely(activeRegistration, "Protected export option registration teardown failed safely.");
     }
 
@@ -129,6 +133,7 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
         } finally {
             registrationToken = null;
             registration = null;
+            settingsRegistration = null;
             inspectActionRegistration = null;
             settings = null;
             enabled = false;
@@ -147,8 +152,10 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             if (config == null || !config.isAvailable() || localization == null) {
                 return;
             }
+            final UiHostCapabilityService ui =
+                    activeContext.services().find(UiHostCapabilityService.class).orElse(null);
             final ProtectedExportSettings binding = new ProtectedExportSettings(config);
-            binding.register(localization);
+            settingsRegistration = binding.register(localization, ui);
             this.settings = binding;
         } catch (RuntimeException unavailable) {
             warnSafely(activeContext, "Protected export hardening settings UI is unavailable; defaults will apply.");
