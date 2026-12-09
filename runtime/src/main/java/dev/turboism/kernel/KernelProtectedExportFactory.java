@@ -8,7 +8,9 @@ import dev.turboism.mapping.verification.CompatibilityResolution;
 import dev.turboism.mapping.verification.SliceContract;
 import dev.turboism.mapping.verification.SliceRegistry;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -44,7 +46,8 @@ final class KernelProtectedExportFactory {
             final TurboismHomeLayout layout,
             final KernelLog log,
             final java.util.function.Consumer<dev.turboism.exportsettings.ExportSettingsVetoDiagnostic> vetoSurface,
-            final java.util.function.Supplier<LocalPluginRuntime.LoadReport> loadReport) {
+            final java.util.function.Supplier<LocalPluginRuntime.LoadReport> loadReport,
+            final Locale effectiveLocale) {
         if (protectedExportVerificationRecord.isEmpty()) {
             return null;
         }
@@ -125,7 +128,10 @@ final class KernelProtectedExportFactory {
                             },
                             10_000L,
                             600_000L,
-                            () -> loadHardeningPolicy(layout, orchestrationOwner));
+                            () -> loadHardeningPolicy(layout, orchestrationOwner),
+                            dev.turboism.exportsettings.ProtectedExportWatermarkPromptDialog::prompt,
+                            entry -> recordWatermarkLedger(layout, orchestrationOwner, entry, log),
+                            effectiveLocale);
             orchestrator.refusalReporter(vetoSurface);
             return orchestrator;
         } catch (Throwable failure) {
@@ -146,6 +152,23 @@ final class KernelProtectedExportFactory {
         }
         return dev.turboism.exportsettings.ProtectedExportHardeningPolicy.loadFromPluginConfig(
                 layout.home().resolve("config").resolve(owner.orElseThrow()));
+    }
+
+    private static void recordWatermarkLedger(
+            final TurboismHomeLayout layout,
+            final java.util.function.Supplier<Optional<String>> orchestrationOwner,
+            final dev.turboism.exportsettings.ProtectedExportWatermarkLedger.Entry entry,
+            final KernelLog log) {
+        final Optional<String> owner = orchestrationOwner.get();
+        if (owner.isEmpty()) {
+            return;
+        }
+        try {
+            dev.turboism.exportsettings.ProtectedExportWatermarkLedger.append(
+                    layout.plugin(owner.orElseThrow()).dataDir(), entry);
+        } catch (IOException failure) {
+            log.warn("protected-export", "Unable to persist watermark ledger entry: " + failure.getMessage());
+        }
     }
 
     /**

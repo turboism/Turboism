@@ -3,6 +3,8 @@ action.inspect-watermark.title
 inspect.watermark.detected
 inspect.watermark.kind.authorship
 inspect.watermark.kind.recipient
+inspect.watermark.ledger-matched
+inspect.watermark.ledger-not-found
 inspect.watermark.not-found
 inspect.watermark.payload-match
 inspect.watermark.payload-mismatch
@@ -27,6 +29,10 @@ settings.obfuscate-parts
 settings.preserve-parameter-ids
 settings.preserve-part-ids
 settings.scramble-texture-atlas
+settings.watermark-author
 settings.watermark-enabled
+settings.watermark-note
 settings.watermark-payload
+settings.watermark-prompt-on-export
+settings.watermark-recipient
 settings.watermark-secret

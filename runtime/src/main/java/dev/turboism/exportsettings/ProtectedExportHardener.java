@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -101,6 +102,7 @@ final class ProtectedExportHardener {
             boolean verifyTextureWatermark,
             String expectedWatermarkTagHex,
             int expectedWatermarkFlags,
+            ProtectedExportWatermarkLedger.Entry watermarkLedgerEntry,
             Summary summary) {}
 
     /** Compact counters recorded in diagnostics logs after hardening completes. */
@@ -118,6 +120,35 @@ final class ProtectedExportHardener {
             String cdiDisposition) {}
 
     /**
+     * Hardens the staged export directory according to {@code policy} using the current timestamp
+     * and an empty model name for watermark template expansion.
+     */
+    static HardenedOutcome harden(
+            final ProtectedExportHardeningPolicy policy,
+            final Path stagedDir,
+            final List<String> reportedPaths,
+            final String modelSeed,
+            final Set<String> expectedDrawableIds,
+            final Map<String, ProtectedExportStaging.ParameterExpectation> stagedParameters,
+            final Set<String> expectedPartIds,
+            final Set<String> expectedGlueIds,
+            final boolean allowSurvivingDeformers)
+            throws IOException {
+        return harden(
+                policy,
+                stagedDir,
+                reportedPaths,
+                modelSeed,
+                expectedDrawableIds,
+                stagedParameters,
+                expectedPartIds,
+                expectedGlueIds,
+                allowSurvivingDeformers,
+                Instant.now(),
+                "");
+    }
+
+    /**
      * Hardens the staged export directory according to {@code policy} and returns the updated
      * validation contract. Returns an unmodified pass-through outcome when {@code policy}
      * requests no post-export hardening.
@@ -131,7 +162,9 @@ final class ProtectedExportHardener {
             final Map<String, ProtectedExportStaging.ParameterExpectation> stagedParameters,
             final Set<String> expectedPartIds,
             final Set<String> expectedGlueIds,
-            final boolean allowSurvivingDeformers)
+            final boolean allowSurvivingDeformers,
+            final Instant exportedAt,
+            final String modelName)
             throws IOException {
         Objects.requireNonNull(policy, "policy");
         Objects.requireNonNull(stagedDir, "stagedDir");
@@ -152,6 +185,7 @@ final class ProtectedExportHardener {
                     false,
                     "",
                     0,
+                    null,
                     new Summary(
                             0, 0, 0, 0, 0, 0, expectedDrawableIds.size(), expectedDrawableIds.size(), 0, 0, "keep"));
         }
@@ -348,12 +382,21 @@ final class ProtectedExportHardener {
         int expectedWatermarkFlags = 0;
         int geoCoveredBits = 0;
         int texWatermarkedPages = 0;
+        ProtectedExportWatermarkLedger.Entry watermarkLedgerEntry = null;
         if (policy.watermarkEnabled()) {
-            final boolean hasExplicitPayload = !policy.watermarkPayload().isBlank();
-            expectedWatermarkFlags = hasExplicitPayload
-                    ? ProtectedExportWatermark.FLAG_RECIPIENT
-                    : ProtectedExportWatermark.FLAG_AUTHORSHIP;
-            final String watermarkMaterial = hasExplicitPayload ? policy.watermarkPayload() : effectiveSeed;
+            final Instant effectiveExportedAt = exportedAt == null ? Instant.now() : exportedAt;
+            final ProtectedExportWatermarkTemplate.Context templateContext =
+                    new ProtectedExportWatermarkTemplate.Context(
+                            effectiveExportedAt,
+                            effectiveSeed,
+                            modelName,
+                            policy.watermarkAuthor(),
+                            policy.watermarkRecipient(),
+                            policy.watermarkNote());
+            final ProtectedExportWatermarkTemplate.ResolvedPayload resolvedPayload =
+                    ProtectedExportWatermarkTemplate.resolve(policy.watermarkPayload(), templateContext);
+            expectedWatermarkFlags = resolvedPayload.flags();
+            final String watermarkMaterial = resolvedPayload.resolvedText();
             expectedWatermarkTagHex =
                     ProtectedExportWatermark.computeTagHex(watermarkMaterial, policy.watermarkSecret());
             final byte[] frame = ProtectedExportWatermark.buildFrame(
@@ -374,6 +417,19 @@ final class ProtectedExportHardener {
                     texWatermarkedPages++;
                     verifyTexWatermark = true;
                 }
+            }
+            if (verifyGeoWatermark || verifyTexWatermark) {
+                watermarkLedgerEntry = new ProtectedExportWatermarkLedger.Entry(
+                        expectedWatermarkTagHex,
+                        expectedWatermarkFlags,
+                        resolvedPayload.exportedAtIso(),
+                        templateContext.modelName(),
+                        effectiveSeed,
+                        templateContext.author(),
+                        templateContext.recipient(),
+                        templateContext.note(),
+                        resolvedPayload.template(),
+                        resolvedPayload.resolvedText());
             }
         }
 
@@ -417,6 +473,7 @@ final class ProtectedExportHardener {
                 verifyTexWatermark,
                 expectedWatermarkTagHex,
                 expectedWatermarkFlags,
+                watermarkLedgerEntry,
                 new Summary(
                         partsFlattened,
                         partsObfuscated,

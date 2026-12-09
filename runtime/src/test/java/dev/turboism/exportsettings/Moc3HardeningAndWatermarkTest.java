@@ -17,6 +17,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -454,8 +455,12 @@ final class Moc3HardeningAndWatermarkTest {
         values.put("deformer-mode", "HYBRID_OBFUSCATE");
         values.put("max-keyforms-per-mesh", "256");
         values.put("watermark-enabled", "true");
-        values.put("watermark-payload", "buyer:bob");
+        values.put("watermark-payload", "%author%-%time%");
         values.put("watermark-secret", "s3cr3t");
+        values.put("watermark-author", "StudioA");
+        values.put("watermark-recipient", "Buyer42");
+        values.put("watermark-note", "beta");
+        values.put("watermark-prompt-on-export", "true");
         values.put("preserve-part-ids", "PartHead, PartFace");
         values.put("preserve-parameter-ids", "ParamCustom1;ParamCustom2");
         Files.writeString(
@@ -473,10 +478,18 @@ final class Moc3HardeningAndWatermarkTest {
         assertEquals(ProtectedExportHardeningPolicy.DeformerMode.HYBRID_OBFUSCATE, loaded.deformerMode());
         assertEquals(256, loaded.maxKeyformsPerMesh());
         assertTrue(loaded.watermarkEnabled());
-        assertEquals("buyer:bob", loaded.watermarkPayload());
+        assertEquals("%author%-%time%", loaded.watermarkPayload());
         assertEquals("s3cr3t", loaded.watermarkSecret());
+        assertEquals("StudioA", loaded.watermarkAuthor());
+        assertEquals("Buyer42", loaded.watermarkRecipient());
+        assertEquals("beta", loaded.watermarkNote());
+        assertTrue(loaded.watermarkPromptOnExport());
         assertEquals(Set.of("PartHead", "PartFace"), loaded.preservePartIds());
         assertEquals(Set.of("ParamCustom1", "ParamCustom2"), loaded.preserveParameterIds());
+        assertEquals(
+                ProtectedExportWatermarkTemplate.DEFAULT_TEMPLATE,
+                ProtectedExportHardeningPolicy.DEFAULTS.watermarkPayload());
+        assertFalse(ProtectedExportHardeningPolicy.DEFAULTS.watermarkPromptOnExport());
 
         // Malformed config falls back safely to DEFAULTS.
         final Path brokenDir = tempDir.resolve("broken-config");
@@ -486,6 +499,66 @@ final class Moc3HardeningAndWatermarkTest {
         assertEquals(
                 ProtectedExportHardeningPolicy.DEFAULTS,
                 ProtectedExportHardeningPolicy.loadFromPluginConfig(brokenDir));
+    }
+
+    @Test
+    void resolvesWatermarkTemplatesAndPersistsSecretFreeLedger() throws Exception {
+        final Instant exportedAt = Instant.parse("2026-12-09T04:15:30Z");
+        final ProtectedExportWatermarkTemplate.Context baseCtx =
+                new ProtectedExportWatermarkTemplate.Context(exportedAt, "guid-1234", "HeroModel", "", "", "");
+
+        // Default/blank template resolves to UTC timestamp + model GUID with authorship flag.
+        final ProtectedExportWatermarkTemplate.ResolvedPayload defaultRes =
+                ProtectedExportWatermarkTemplate.resolve("", baseCtx);
+        assertEquals("2026-12-09T04:15:30Z-guid-1234", defaultRes.resolvedText());
+        assertEquals(ProtectedExportWatermark.FLAG_AUTHORSHIP, defaultRes.flags());
+
+        // Structured fields append deterministically when unreferenced, without duplicating referenced ones.
+        final ProtectedExportWatermarkTemplate.Context richCtx = new ProtectedExportWatermarkTemplate.Context(
+                exportedAt, "guid-1234", "HeroModel", "StudioA", "Order#99", "vip");
+        final ProtectedExportWatermarkTemplate.ResolvedPayload appended =
+                ProtectedExportWatermarkTemplate.resolve("%time%-%guid%", richCtx);
+        assertEquals(
+                "2026-12-09T04:15:30Z-guid-1234|author=StudioA|recipient=Order#99|note=vip", appended.resolvedText());
+        assertEquals(ProtectedExportWatermark.FLAG_RECIPIENT, appended.flags());
+
+        final ProtectedExportWatermarkTemplate.ResolvedPayload custom =
+                ProtectedExportWatermarkTemplate.resolve("%author%-%time%-%model%", richCtx);
+        assertEquals("StudioA-2026-12-09T04:15:30Z-HeroModel|recipient=Order#99|note=vip", custom.resolvedText());
+        assertEquals(ProtectedExportWatermark.FLAG_RECIPIENT, custom.flags());
+
+        // Legacy static literal payload resolves unchanged.
+        final ProtectedExportWatermarkTemplate.ResolvedPayload literal =
+                ProtectedExportWatermarkTemplate.resolve("order:buyer-42", baseCtx);
+        assertEquals("order:buyer-42", literal.resolvedText());
+        assertEquals(ProtectedExportWatermark.FLAG_RECIPIENT, literal.flags());
+
+        // Ledger append & lookup stays strictly secret-free on disk.
+        final String secret = "never-persist-this-secret";
+        final String tagHex = ProtectedExportWatermark.computeTagHex(custom.resolvedText(), secret);
+        final Path dataDir = tempDir.resolve("plugin-data");
+        ProtectedExportWatermarkLedger.append(
+                dataDir,
+                new ProtectedExportWatermarkLedger.Entry(
+                        tagHex,
+                        custom.flags(),
+                        custom.exportedAtIso(),
+                        richCtx.modelName(),
+                        richCtx.modelGuid(),
+                        richCtx.author(),
+                        richCtx.recipient(),
+                        richCtx.note(),
+                        custom.template(),
+                        custom.resolvedText()));
+        final List<ProtectedExportWatermarkLedger.Entry> found =
+                ProtectedExportWatermarkLedger.findByTag(dataDir, tagHex);
+        assertEquals(1, found.size());
+        assertEquals("StudioA", found.get(0).author());
+        assertEquals("Order#99", found.get(0).recipient());
+        assertEquals(custom.resolvedText(), found.get(0).resolvedPayload());
+        final String rawLedger = Files.readString(
+                dataDir.resolve(ProtectedExportWatermarkLedger.LEDGER_FILE_NAME), StandardCharsets.UTF_8);
+        assertFalse(rawLedger.contains(secret), "watermark secret must never be written to the ledger");
     }
 
     // ------------------------------------------------------------------
@@ -586,7 +659,7 @@ final class Moc3HardeningAndWatermarkTest {
                 null));
     }
 
-    private static byte[] buildDenseGeometryMoc3(final int meshCount, final int vertsPerMesh) {
+    static byte[] buildDenseGeometryMoc3(final int meshCount, final int vertsPerMesh) {
         final List<String> meshIds = new ArrayList<>();
         for (int m = 0; m < meshCount; m++) {
             meshIds.add("Dense_" + m);

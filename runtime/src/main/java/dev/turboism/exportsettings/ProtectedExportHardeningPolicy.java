@@ -32,6 +32,10 @@ public record ProtectedExportHardeningPolicy(
         boolean watermarkEnabled,
         String watermarkPayload,
         String watermarkSecret,
+        String watermarkAuthor,
+        String watermarkRecipient,
+        String watermarkNote,
+        boolean watermarkPromptOnExport,
         Set<String> preservePartIds,
         Set<String> preserveParameterIds) {
 
@@ -68,11 +72,23 @@ public record ProtectedExportHardeningPolicy(
     /** Config key for dual-channel invisible forensic watermarking. */
     public static final String KEY_WATERMARK_ENABLED = "watermark-enabled";
 
-    /** Config key for recipient or order watermark payload text. */
+    /** Config key for watermark payload template or custom text. */
     public static final String KEY_WATERMARK_PAYLOAD = "watermark-payload";
 
     /** Config key for creator-owned watermark secret salt. */
     public static final String KEY_WATERMARK_SECRET = "watermark-secret";
+
+    /** Config key for default author or studio identifier expanded into {@code %author%}. */
+    public static final String KEY_WATERMARK_AUTHOR = "watermark-author";
+
+    /** Config key for default recipient or order identifier expanded into {@code %recipient%}. */
+    public static final String KEY_WATERMARK_RECIPIENT = "watermark-recipient";
+
+    /** Config key for default extra watermark note expanded into {@code %note%}. */
+    public static final String KEY_WATERMARK_NOTE = "watermark-note";
+
+    /** Config key controlling whether protected export opens a per-export watermark input dialog. */
+    public static final String KEY_WATERMARK_PROMPT_ON_EXPORT = "watermark-prompt-on-export";
 
     /** Config key for comma-separated Part IDs excluded from flattening and obfuscation. */
     public static final String KEY_PRESERVE_PART_IDS = "preserve-part-ids";
@@ -103,6 +119,10 @@ public record ProtectedExportHardeningPolicy(
             false,
             "",
             "",
+            "",
+            "",
+            "",
+            false,
             Set.of(),
             Set.of());
 
@@ -118,8 +138,12 @@ public record ProtectedExportHardeningPolicy(
             DeformerMode.STRICT_FLATTEN,
             DEFAULT_MAX_KEYFORMS_PER_MESH,
             true,
+            ProtectedExportWatermarkTemplate.DEFAULT_TEMPLATE,
             "",
             "",
+            "",
+            "",
+            false,
             Set.of(),
             Set.of());
 
@@ -179,8 +203,72 @@ public record ProtectedExportHardeningPolicy(
         }
         watermarkPayload = watermarkPayload == null ? "" : watermarkPayload.strip();
         watermarkSecret = watermarkSecret == null ? "" : watermarkSecret.strip();
+        watermarkAuthor = watermarkAuthor == null ? "" : watermarkAuthor.strip();
+        watermarkRecipient = watermarkRecipient == null ? "" : watermarkRecipient.strip();
+        watermarkNote = watermarkNote == null ? "" : watermarkNote.strip();
         preservePartIds = sanitizeIdSet(preservePartIds);
         preserveParameterIds = sanitizeIdSet(preserveParameterIds);
+    }
+
+    /** Convenience constructor preserving the 14-parameter policy signature with empty structured fields. */
+    public ProtectedExportHardeningPolicy(
+            final boolean obfuscateParts,
+            final boolean flattenPartHierarchy,
+            final CdiMode cdiMode,
+            final boolean obfuscateInternalParameters,
+            final boolean obfuscateGlueIds,
+            final boolean mergeArtMeshes,
+            final boolean scrambleTextureAtlas,
+            final DeformerMode deformerMode,
+            final int maxKeyformsPerMesh,
+            final boolean watermarkEnabled,
+            final String watermarkPayload,
+            final String watermarkSecret,
+            final Set<String> preservePartIds,
+            final Set<String> preserveParameterIds) {
+        this(
+                obfuscateParts,
+                flattenPartHierarchy,
+                cdiMode,
+                obfuscateInternalParameters,
+                obfuscateGlueIds,
+                mergeArtMeshes,
+                scrambleTextureAtlas,
+                deformerMode,
+                maxKeyformsPerMesh,
+                watermarkEnabled,
+                watermarkPayload,
+                watermarkSecret,
+                "",
+                "",
+                "",
+                false,
+                preservePartIds,
+                preserveParameterIds);
+    }
+
+    /** Returns a copy of this policy with per-export watermark overrides applied for a single session. */
+    public ProtectedExportHardeningPolicy withWatermarkOverride(
+            final String author, final String recipient, final String note, final String payloadTemplate) {
+        return new ProtectedExportHardeningPolicy(
+                obfuscateParts,
+                flattenPartHierarchy,
+                cdiMode,
+                obfuscateInternalParameters,
+                obfuscateGlueIds,
+                mergeArtMeshes,
+                scrambleTextureAtlas,
+                deformerMode,
+                maxKeyformsPerMesh,
+                watermarkEnabled,
+                payloadTemplate,
+                watermarkSecret,
+                author,
+                recipient,
+                note,
+                watermarkPromptOnExport,
+                preservePartIds,
+                preserveParameterIds);
     }
 
     /** Returns true when any post-export artifact hardening or watermarking step is enabled. */
@@ -245,6 +333,10 @@ public record ProtectedExportHardeningPolicy(
                 parseBoolean(values.get(KEY_WATERMARK_ENABLED), DEFAULTS.watermarkEnabled),
                 values.getOrDefault(KEY_WATERMARK_PAYLOAD, DEFAULTS.watermarkPayload),
                 values.getOrDefault(KEY_WATERMARK_SECRET, DEFAULTS.watermarkSecret),
+                values.getOrDefault(KEY_WATERMARK_AUTHOR, DEFAULTS.watermarkAuthor),
+                values.getOrDefault(KEY_WATERMARK_RECIPIENT, DEFAULTS.watermarkRecipient),
+                values.getOrDefault(KEY_WATERMARK_NOTE, DEFAULTS.watermarkNote),
+                parseBoolean(values.get(KEY_WATERMARK_PROMPT_ON_EXPORT), DEFAULTS.watermarkPromptOnExport),
                 parseCsvIds(values.get(KEY_PRESERVE_PART_IDS)),
                 parseCsvIds(values.get(KEY_PRESERVE_PARAMETER_IDS)));
     }

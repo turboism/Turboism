@@ -8,8 +8,14 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 
 /**
@@ -25,6 +31,8 @@ final class ProtectedExportWatermarkInspector {
     static final int FRAME_BYTES = 12;
     static final int FLAG_AUTHORSHIP = 0x01;
     static final int FLAG_RECIPIENT = 0x02;
+    static final String LEDGER_FILE_NAME = "watermark-ledger.jsonl";
+    static final int MAX_LEDGER_BYTES = 2 * 1024 * 1024;
 
     private static final byte MOC3_MAGIC_0 = 'M';
     private static final byte MOC3_MAGIC_1 = 'O';
@@ -76,6 +84,20 @@ final class ProtectedExportWatermarkInspector {
     private static final int AXIS_X = 0;
     private static final int AXIS_Y = 1;
     private static final String TAG_DOMAIN = "turboism-watermark-v1:";
+    private static final Pattern DYNAMIC_PLACEHOLDER_PATTERN =
+            Pattern.compile("%(?:time|date|guid|model|author|recipient|note)%", Pattern.CASE_INSENSITIVE);
+    private static final String FIELD_TAG = "tag";
+    private static final String FIELD_FLAGS = "flags";
+    private static final String FIELD_EXPORTED_AT = "exportedAt";
+    private static final String FIELD_MODEL_NAME = "modelName";
+    private static final String FIELD_MODEL_GUID = "modelGuid";
+    private static final String FIELD_AUTHOR = "author";
+    private static final String FIELD_RECIPIENT = "recipient";
+    private static final String FIELD_NOTE = "note";
+    private static final String FIELD_TEMPLATE = "template";
+    private static final String FIELD_RESOLVED_PAYLOAD = "resolvedPayload";
+    private static final int UNICODE_ESCAPE_HEX_DIGITS = 4;
+    private static final int HEX_RADIX = 16;
 
     private ProtectedExportWatermarkInspector() {}
 
@@ -96,6 +118,43 @@ final class ProtectedExportWatermarkInspector {
             }
             return tagHex.equalsIgnoreCase(computeTagHex(payload, secret));
         }
+    }
+
+    /** Non-secret export metadata matched from the plugin's private local watermark ledger. */
+    record LedgerMatch(
+            String tagHex,
+            int flags,
+            String exportedAt,
+            String modelName,
+            String modelGuid,
+            String author,
+            String recipient,
+            String note,
+            String template,
+            String resolvedPayload) {}
+
+    /** Returns true when {@code payload} contains a template placeholder expanded at export time. */
+    static boolean containsDynamicPlaceholder(final String payload) {
+        return payload != null && DYNAMIC_PLACEHOLDER_PATTERN.matcher(payload).find();
+    }
+
+    /** Parses JSON-lines ledger text and returns every entry whose {@code tag} matches {@code tagHex}. */
+    static List<LedgerMatch> parseLedgerMatches(final String jsonlContent, final String tagHex) {
+        if (jsonlContent == null || jsonlContent.isBlank() || tagHex == null || tagHex.isBlank()) {
+            return List.of();
+        }
+        final String target = tagHex.strip().toLowerCase(Locale.ROOT);
+        final List<LedgerMatch> matches = new ArrayList<>();
+        for (String line : jsonlContent.split("\\R")) {
+            if (line.isBlank()) {
+                continue;
+            }
+            final LedgerMatch entry = parseLedgerLine(line);
+            if (entry != null && target.equalsIgnoreCase(entry.tagHex())) {
+                matches.add(entry);
+            }
+        }
+        return List.copyOf(matches);
     }
 
     /** Auto-detects whether {@code bytes} is a `.moc3` or `.png` payload and inspects its watermark channel. */
@@ -360,5 +419,138 @@ final class ProtectedExportWatermarkInspector {
 
     private static Inspection notDetected(final String channel, final String reason) {
         return new Inspection(channel, false, 0, "", 0, 0, 0.0, reason);
+    }
+
+    private static LedgerMatch parseLedgerLine(final String line) {
+        final Map<String, String> fields = parseFlatJsonObject(line);
+        if (fields.isEmpty()) {
+            return null;
+        }
+        final String tag = fields.getOrDefault(FIELD_TAG, "");
+        if (tag.isEmpty()) {
+            return null;
+        }
+        int flags = 0;
+        final String rawFlags = fields.get(FIELD_FLAGS);
+        if (rawFlags != null && !rawFlags.isEmpty()) {
+            try {
+                flags = Integer.parseInt(rawFlags);
+            } catch (NumberFormatException ignored) {
+                flags = 0;
+            }
+        }
+        return new LedgerMatch(
+                tag.toLowerCase(Locale.ROOT),
+                flags,
+                fields.getOrDefault(FIELD_EXPORTED_AT, ""),
+                fields.getOrDefault(FIELD_MODEL_NAME, ""),
+                fields.getOrDefault(FIELD_MODEL_GUID, ""),
+                fields.getOrDefault(FIELD_AUTHOR, ""),
+                fields.getOrDefault(FIELD_RECIPIENT, ""),
+                fields.getOrDefault(FIELD_NOTE, ""),
+                fields.getOrDefault(FIELD_TEMPLATE, ""),
+                fields.getOrDefault(FIELD_RESOLVED_PAYLOAD, ""));
+    }
+
+    private static Map<String, String> parseFlatJsonObject(final String json) {
+        final Map<String, String> out = new LinkedHashMap<>();
+        final int length = json.length();
+        int idx = skipWhitespace(json, 0, length);
+        if (idx >= length || json.charAt(idx) != '{') {
+            return out;
+        }
+        idx++;
+        while (idx < length) {
+            idx = skipWhitespace(json, idx, length);
+            if (idx >= length || json.charAt(idx) == '}') {
+                break;
+            }
+            if (json.charAt(idx) == ',') {
+                idx++;
+                continue;
+            }
+            if (json.charAt(idx) != '"') {
+                return Map.of();
+            }
+            final StringBuilder keyBuf = new StringBuilder();
+            idx = readJsonString(json, idx, length, keyBuf);
+            if (idx < 0) {
+                return Map.of();
+            }
+            idx = skipWhitespace(json, idx, length);
+            if (idx >= length || json.charAt(idx) != ':') {
+                return Map.of();
+            }
+            idx = skipWhitespace(json, idx + 1, length);
+            if (idx >= length) {
+                return Map.of();
+            }
+            final String value;
+            if (json.charAt(idx) == '"') {
+                final StringBuilder valBuf = new StringBuilder();
+                idx = readJsonString(json, idx, length, valBuf);
+                if (idx < 0) {
+                    return Map.of();
+                }
+                value = valBuf.toString();
+            } else {
+                final int start = idx;
+                while (idx < length && json.charAt(idx) != ',' && json.charAt(idx) != '}') {
+                    idx++;
+                }
+                value = json.substring(start, idx).strip();
+            }
+            out.put(keyBuf.toString(), value);
+        }
+        return out;
+    }
+
+    private static int skipWhitespace(final String text, final int start, final int length) {
+        int idx = start;
+        while (idx < length && Character.isWhitespace(text.charAt(idx))) {
+            idx++;
+        }
+        return idx;
+    }
+
+    private static int readJsonString(
+            final String text, final int openQuote, final int length, final StringBuilder out) {
+        int idx = openQuote + 1;
+        while (idx < length) {
+            final char c = text.charAt(idx++);
+            if (c == '"') {
+                return idx;
+            }
+            if (c == '\\') {
+                if (idx >= length) {
+                    return -1;
+                }
+                final char esc = text.charAt(idx++);
+                switch (esc) {
+                    case '"', '\\', '/' -> out.append(esc);
+                    case 'b' -> out.append('\b');
+                    case 'f' -> out.append('\f');
+                    case 'n' -> out.append('\n');
+                    case 'r' -> out.append('\r');
+                    case 't' -> out.append('\t');
+                    case 'u' -> {
+                        if (idx + UNICODE_ESCAPE_HEX_DIGITS > length) {
+                            return -1;
+                        }
+                        try {
+                            out.append((char)
+                                    Integer.parseInt(text.substring(idx, idx + UNICODE_ESCAPE_HEX_DIGITS), HEX_RADIX));
+                            idx += UNICODE_ESCAPE_HEX_DIGITS;
+                        } catch (NumberFormatException invalid) {
+                            return -1;
+                        }
+                    }
+                    default -> out.append(esc);
+                }
+            } else {
+                out.append(c);
+            }
+        }
+        return -1;
     }
 }

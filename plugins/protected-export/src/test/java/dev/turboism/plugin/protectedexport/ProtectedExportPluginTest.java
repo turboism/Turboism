@@ -337,8 +337,12 @@ class ProtectedExportPluginTest {
 
         assertEquals(1, registeredSchemas.size());
         assertEquals(ProtectedExportSettings.CONFIG_ID, registeredSchemas.get(0).configId());
-        assertEquals(14, registeredSchemas.get(0).keys().size());
-        assertEquals(14, registeredEditors.get(0).fields().size());
+        assertEquals(18, registeredSchemas.get(0).keys().size());
+        assertEquals(18, registeredEditors.get(0).fields().size());
+        assertEquals(
+                ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD,
+                ProtectedExportSettings.WATERMARK_PAYLOAD.defaultValue());
+        assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_PROMPT_ON_EXPORT.defaultValue());
         assertEquals(List.of(ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID), registeredActions);
 
         plugin.disable();
@@ -413,6 +417,31 @@ class ProtectedExportPluginTest {
                 .contains("inspect.watermark.payload-match"));
         assertTrue(ProtectedExportPlugin.formatInspectionReport(i18n, inspection, payload, "wrong")
                 .contains("inspect.watermark.payload-mismatch"));
+
+        // Local ledger parsing and report formatting resolve dynamic timestamped watermarks cleanly.
+        final String jsonl = "{\"tag\":\"" + expectedTag + "\",\"flags\":2,\"exportedAt\":\"2026-12-09T04:15:30Z\","
+                + "\"modelName\":\"Hero\",\"modelGuid\":\"guid-1\",\"author\":\"Studio \\\"A\\\"\","
+                + "\"recipient\":\"Order#77\",\"note\":\"release\",\"template\":\"%author%-%time%\","
+                + "\"resolvedPayload\":\"Studio \\\"A\\\"-2026-12-09T04:15:30Z\"}\n"
+                + "{\"tag\":\"000000000000\",\"flags\":1}\n";
+        final List<ProtectedExportWatermarkInspector.LedgerMatch> matches =
+                ProtectedExportWatermarkInspector.parseLedgerMatches(jsonl, expectedTag);
+        assertEquals(1, matches.size());
+        assertEquals("Studio \"A\"", matches.get(0).author());
+        assertEquals("Order#77", matches.get(0).recipient());
+
+        final String ledgerReport = ProtectedExportPlugin.formatInspectionReport(
+                i18n, inspection, ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD, secret, matches);
+        assertTrue(ledgerReport.contains("inspect.watermark.ledger-matched"));
+        assertTrue(ledgerReport.contains("exportedAt=2026-12-09T04:15:30Z"));
+        assertTrue(ledgerReport.contains("recipient=Order#77"));
+        assertFalse(ledgerReport.contains("inspect.watermark.payload-mismatch"));
+
+        // Dynamic template with no local ledger match reports ledger-not-found rather than false mismatch.
+        final String remoteReport = ProtectedExportPlugin.formatInspectionReport(
+                i18n, inspection, ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD, secret, List.of());
+        assertTrue(remoteReport.contains("inspect.watermark.ledger-not-found"));
+        assertFalse(remoteReport.contains("inspect.watermark.payload-mismatch"));
     }
 
     @Test

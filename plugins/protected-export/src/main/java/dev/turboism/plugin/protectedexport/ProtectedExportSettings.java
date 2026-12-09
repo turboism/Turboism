@@ -41,6 +41,7 @@ final class ProtectedExportSettings {
     static final String CDI_KEEP = "KEEP";
     static final String DEFORMER_STRICT_FLATTEN = "STRICT_FLATTEN";
     static final String DEFORMER_HYBRID_OBFUSCATE = "HYBRID_OBFUSCATE";
+    static final String DEFAULT_WATERMARK_PAYLOAD = "%time%-%guid%";
 
     static final ConfigKey<Boolean> OBFUSCATE_PARTS =
             new ConfigKey<>(CONFIG_ID, "obfuscate-parts", true, ConfigCodecs.booleanValue());
@@ -65,8 +66,19 @@ final class ProtectedExportSettings {
             ConfigCodecs.boundedInt(MIN_KEYFORMS_BUDGET, MAX_KEYFORMS_BUDGET));
     static final ConfigKey<Boolean> WATERMARK_ENABLED =
             new ConfigKey<>(CONFIG_ID, "watermark-enabled", true, ConfigCodecs.booleanValue());
-    static final ConfigKey<String> WATERMARK_PAYLOAD =
-            new ConfigKey<>(CONFIG_ID, "watermark-payload", "", ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    static final ConfigKey<Boolean> WATERMARK_PROMPT_ON_EXPORT =
+            new ConfigKey<>(CONFIG_ID, "watermark-prompt-on-export", false, ConfigCodecs.booleanValue());
+    static final ConfigKey<String> WATERMARK_AUTHOR =
+            new ConfigKey<>(CONFIG_ID, "watermark-author", "", ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    static final ConfigKey<String> WATERMARK_RECIPIENT =
+            new ConfigKey<>(CONFIG_ID, "watermark-recipient", "", ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    static final ConfigKey<String> WATERMARK_NOTE =
+            new ConfigKey<>(CONFIG_ID, "watermark-note", "", ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    static final ConfigKey<String> WATERMARK_PAYLOAD = new ConfigKey<>(
+            CONFIG_ID,
+            "watermark-payload",
+            DEFAULT_WATERMARK_PAYLOAD,
+            ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
     static final ConfigKey<String> WATERMARK_SECRET =
             new ConfigKey<>(CONFIG_ID, "watermark-secret", "", ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
     static final ConfigKey<String> PRESERVE_PART_IDS =
@@ -89,6 +101,10 @@ final class ProtectedExportSettings {
                     DEFORMER_MODE,
                     MAX_KEYFORMS_PER_MESH,
                     WATERMARK_ENABLED,
+                    WATERMARK_PROMPT_ON_EXPORT,
+                    WATERMARK_AUTHOR,
+                    WATERMARK_RECIPIENT,
+                    WATERMARK_NOTE,
                     WATERMARK_PAYLOAD,
                     WATERMARK_SECRET,
                     PRESERVE_PART_IDS,
@@ -155,10 +171,29 @@ final class ProtectedExportSettings {
                         WATERMARK_ENABLED.name(),
                         localization.text("settings.watermark-enabled"),
                         OptionalInt.of(order += ORDER_STEP)),
+                new ConfigSchemaEditor.Toggle(
+                        WATERMARK_PROMPT_ON_EXPORT.name(),
+                        localization.text("settings.watermark-prompt-on-export"),
+                        OptionalInt.of(order += ORDER_STEP)),
+                new ConfigSchemaEditor.Text(
+                        WATERMARK_AUTHOR.name(),
+                        localization.text("settings.watermark-author"),
+                        TEXT_COLUMNS_MEDIUM,
+                        OptionalInt.of(order += ORDER_STEP)),
+                new ConfigSchemaEditor.Text(
+                        WATERMARK_RECIPIENT.name(),
+                        localization.text("settings.watermark-recipient"),
+                        TEXT_COLUMNS_MEDIUM,
+                        OptionalInt.of(order += ORDER_STEP)),
+                new ConfigSchemaEditor.Text(
+                        WATERMARK_NOTE.name(),
+                        localization.text("settings.watermark-note"),
+                        TEXT_COLUMNS_MEDIUM,
+                        OptionalInt.of(order += ORDER_STEP)),
                 new ConfigSchemaEditor.Text(
                         WATERMARK_PAYLOAD.name(),
                         localization.text("settings.watermark-payload"),
-                        TEXT_COLUMNS_MEDIUM,
+                        TEXT_COLUMNS_WIDE,
                         OptionalInt.of(order += ORDER_STEP)),
                 new ConfigSchemaEditor.Text(
                         WATERMARK_SECRET.name(),
@@ -178,7 +213,7 @@ final class ProtectedExportSettings {
         config.registerUserEditableSchema(SCHEMA, List.of(), editor);
     }
 
-    /** Reads the currently configured watermark payload, returning an empty string on unavailability. */
+    /** Reads the currently configured watermark payload template, defaulting to {@link #DEFAULT_WATERMARK_PAYLOAD}. */
     String readWatermarkPayload() {
         return readStringKey(WATERMARK_PAYLOAD);
     }
@@ -197,10 +232,10 @@ final class ProtectedExportSettings {
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return "";
+            return key.defaultValue();
         } catch (Exception ignored) {
-            return "";
+            return key.defaultValue();
         }
-        return "";
+        return key.defaultValue();
     }
 }
