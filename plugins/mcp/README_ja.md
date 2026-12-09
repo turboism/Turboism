@@ -47,6 +47,7 @@ interface: swing
 全機能（審査済みバージョン）：5.3.00–5.3.05。
 - パーツクリッピングマスク ID のみ 5.3.00–5.3.05（[Cubism 5.3.00 でPart offscreen drawing (part opacity and clipping masks)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - パーツ不透明度書き込み のみ 5.3.00–5.3.05（[Cubism 5.3.00 でPart offscreen drawing (part opacity and clipping masks)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- ネイティブアトラスエディタセッションへのアクセス のみ 5.2.00–5.3.05（5.0.00–5.1.03 は未確認）
 - 外部編集セッション API（edit()） 対象外 5.0.00–5.1.01（[Cubism 5.1.00 でExternal application integration (WebSocket API)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP Editor コマンド実行 対象外 5.0.00–5.0.06
 - MCP Editor コマンド一覧 対象外 5.0.00–5.0.06

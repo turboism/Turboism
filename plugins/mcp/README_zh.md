@@ -47,6 +47,7 @@ interface: swing
 完整功能（审核版本）：5.3.00–5.3.05。
 - 部件剪贴蒙版 ID 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 部件不透明度写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- 原生纹理图集编辑器会话访问 仅 5.2.00–5.3.05（5.0.00–5.1.03 待确认）
 - 外部编辑会话 API（edit()） 不适用于 5.0.00–5.1.01（[Cubism 5.1.00 新增外部应用联动（WebSocket API）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP 编辑器命令执行 不适用于 5.0.00–5.0.06
 - MCP 编辑器命令清单 不适用于 5.0.00–5.0.06

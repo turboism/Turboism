@@ -46,6 +46,7 @@ interface: swing
 전체 기능(검토된 버전): 5.3.00–5.3.05.
 - 파트 클리핑 마스크 ID 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 파트 불투명도 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+- 네이티브 아틀라스 편집기 세션 액세스 에서만 5.2.00–5.3.05（5.0.00–5.1.03 미확인）
 - 외부 편집 세션 API(edit()) 제외 5.0.00–5.1.01（[Cubism 5.1.00에 External application integration (WebSocket API) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP Editor 명령 실행 제외 5.0.00–5.0.06
 - MCP Editor 명령 목록 제외 5.0.00–5.0.06
