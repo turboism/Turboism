@@ -7,8 +7,8 @@ dev.turboism.sdk.action.ActionInvocationEvent
 dev.turboism.sdk.appearance.AppearanceChangedEvent
 dev.turboism.sdk.appearance.AppearanceStatus
 dev.turboism.sdk.config.ConfigCodec
-dev.turboism.sdk.config.ConfigError
 dev.turboism.sdk.config.ConfigMigrationException
+dev.turboism.sdk.config.ConfigSchemaEditor
 dev.turboism.sdk.config.ConfigSchemaValidationError
 dev.turboism.sdk.config.ConfigSchemaValidationException
 dev.turboism.sdk.config.ConfigValue
@@ -230,8 +230,6 @@ dev.turboism.sdk.ui.settings.SettingsAction
 dev.turboism.sdk.ui.settings.SettingsActionHandle
 dev.turboism.sdk.ui.settings.SettingsActionProgress
 dev.turboism.sdk.ui.settings.SettingsActionResult
-dev.turboism.sdk.ui.settings.SettingsChangeDecision
-dev.turboism.sdk.ui.settings.SettingsChangeValidator
 dev.turboism.sdk.ui.settings.SettingsContributionSource
 dev.turboism.sdk.ui.settings.SettingsDecisionAction
 dev.turboism.sdk.ui.settings.SettingsLink
