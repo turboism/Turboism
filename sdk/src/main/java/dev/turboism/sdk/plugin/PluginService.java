@@ -171,7 +171,13 @@ public enum PluginService {
     /** {@link dev.turboism.sdk.cubism.export.ExportSettingsContributionService} */
     EXPORT_SETTINGS(dev.turboism.sdk.cubism.export.ExportSettingsContributionService.class),
     /** {@link dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService} */
-    PROJECT_WORK_TIME(dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService.class);
+    PROJECT_WORK_TIME(dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService.class),
+
+    /** {@link dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry} */
+    PARTS_TREE_CUSTOM_OBJECTS(dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry.class),
+
+    /** {@link dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService} */
+    OBJECT_MIRROR_RELATIONS(dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService.class);
 
     private final Class<?> type;
 

@@ -1,0 +1,107 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.mirror-relation",
+  "name": "Mirror Relation",
+  "version": "0.70.7",
+  "description": "Glue-inspired bidirectional Mirror Relations for ArtMeshes, Warp Deformers, and Rotation Deformers with real-time sync, topology verification, configurable parameter mapping, and Parts tree custom nodes.",
+  "entrypoints": [
+    "dev.turboism.plugin.mirrorrelation.MirrorRelationPlugin"
+  ],
+  "turboismApi": "[0.70.7,)",
+  "authors": [
+    {
+      "name": "Turboism Contributors"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [
+      "en",
+      "ja",
+      "ko",
+      "zh-Hans",
+      "zh-Hant"
+    ]
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.action.register",
+      "scope": "application",
+      "reason": "Register mirror relation creation, configuration, and unbind actions."
+    },
+    {
+      "id": "turboism.ui.context-menu.contribute",
+      "scope": "application",
+      "reason": "Add Mirror Relation entry points to Parts, Deformer, and Workspace object context menus."
+    },
+    {
+      "id": "turboism.ui.panel.contribute",
+      "scope": "application",
+      "reason": "Register synthetic Mirror Relation custom objects inside the Cubism Parts tree."
+    },
+    {
+      "id": "turboism.ui.dialog.contribute",
+      "scope": "application",
+      "reason": "Open the Mirror Relation configuration and simultaneous-edit conflict dialogs."
+    },
+    {
+      "id": "turboism.ui.status.notify",
+      "scope": "application",
+      "reason": "Report creation, synchronization, and unbind status feedback."
+    },
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Read object geometry, topology, Parts hierarchy, and bound parameters."
+    },
+    {
+      "id": "turboism.cubism.model.write",
+      "scope": "application",
+      "reason": "Create mirrored duplicates, create counterpart parameters, and apply real-time mirror synchronization inside native undo."
+    },
+    {
+      "id": "turboism.cubism.model.observe",
+      "scope": "application",
+      "reason": "Restore persisted Mirror Relations on model open and clean up on model close."
+    },
+    {
+      "id": "turboism.file.read",
+      "scope": "application",
+      "reason": "Load persisted per-model Mirror Relation configurations from plugin storage."
+    },
+    {
+      "id": "turboism.file.write",
+      "scope": "application",
+      "reason": "Persist per-model Mirror Relation configurations atomically in plugin storage."
+    }
+  ],
+  "capabilities": [
+    "ui.context-menu.contribute",
+    "ui.dialog.contribute",
+    "ui.status.notify",
+    "cubism.model.read",
+    "cubism.model.write",
+    "file.read",
+    "file.write"
+  ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "swing"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [
+    "mirror",
+    "symmetry",
+    "deformer",
+    "artmesh",
+    "parts-tree"
+  ],
+  "category": "modeling"
+}

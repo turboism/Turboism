@@ -249,7 +249,9 @@ public final class PluginServices {
                     VIEW_CONTEXT_MENU,
                     UI_RESOURCES,
                     EXPORT_SETTINGS,
-                    PROJECT_WORK_TIME -> null;
+                    PROJECT_WORK_TIME,
+                    PARTS_TREE_CUSTOM_OBJECTS,
+                    OBJECT_MIRROR_RELATIONS -> null;
         };
     }
 

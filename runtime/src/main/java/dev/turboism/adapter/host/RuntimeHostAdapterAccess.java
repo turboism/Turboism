@@ -248,6 +248,16 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     PaletteAppearanceCoordinator paletteAppearanceCoordinator();
 
     /**
+     * @return the session coordinator for synthetic Parts tree custom objects; never null
+     */
+    dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects();
+
+    /**
+     * @return the session coordinator for bidirectional object Mirror Relations; never null
+     */
+    dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations();
+
+    /**
      * @return the workspace coordinator; never null
      */
     dev.turboism.ui.workspace.WorkspaceCoordinator workspaceCoordinator();
@@ -307,6 +317,8 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.sdk.runtime.CubismLogService cubismLog;
     private final dev.turboism.ui.filter.PaletteFilterVisibilitySink paletteFilterSink;
     private final PaletteAppearanceCoordinator paletteAppearanceCoordinator;
+    private final dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects;
+    private final dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations;
     private final dev.turboism.ui.workspace.WorkspaceCoordinator workspaceCoordinator;
     private final dev.turboism.ui.workspace.layout.WorkspaceLayoutCoordinator workspaceLayoutCoordinator;
     private final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi textureAtlasEditorUi;
@@ -356,6 +368,8 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.sdk.runtime.CubismLogService cubismLog,
             final dev.turboism.ui.filter.PaletteFilterVisibilitySink paletteFilterSink,
             final PaletteAppearanceCoordinator paletteAppearanceCoordinator,
+            final dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects,
+            final dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations,
             final dev.turboism.ui.workspace.WorkspaceCoordinator workspaceCoordinator,
             final dev.turboism.ui.workspace.layout.WorkspaceLayoutCoordinator workspaceLayoutCoordinator,
             final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
@@ -411,6 +425,9 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
         this.paletteFilterSink = java.util.Objects.requireNonNull(paletteFilterSink, "paletteFilterSink");
         this.paletteAppearanceCoordinator =
                 java.util.Objects.requireNonNull(paletteAppearanceCoordinator, "paletteAppearanceCoordinator");
+        this.partsTreeCustomObjects =
+                java.util.Objects.requireNonNull(partsTreeCustomObjects, "partsTreeCustomObjects");
+        this.mirrorRelations = java.util.Objects.requireNonNull(mirrorRelations, "mirrorRelations");
         this.workspaceCoordinator = java.util.Objects.requireNonNull(workspaceCoordinator, "workspaceCoordinator");
         // The layout coordinator is per-connection and legitimately absent before the first
         // connection; CorePluginContext falls back to WorkspaceLayoutService.unavailable().
@@ -612,6 +629,16 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public PaletteAppearanceCoordinator paletteAppearanceCoordinator() {
         return paletteAppearanceCoordinator;
+    }
+
+    @Override
+    public dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects() {
+        return partsTreeCustomObjects;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations() {
+        return mirrorRelations;
     }
 
     @Override

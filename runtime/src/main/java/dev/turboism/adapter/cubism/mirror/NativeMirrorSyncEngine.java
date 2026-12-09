@@ -1,0 +1,860 @@
+package dev.turboism.adapter.cubism.mirror;
+
+import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorDirection;
+import dev.turboism.sdk.cubism.mirror.MirrorObjectKind;
+import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
+import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.SwingUtilities;
+
+/**
+ * Drives near-real-time (~60 FPS) bidirectional mirror synchronization during native Cubism edits,
+ * admits destination undoables into the active {@code GroupUndo}, blocks simultaneous edits on
+ * both endpoints, and revalidates relation health after undo/redo.
+ */
+final class NativeMirrorSyncEngine {
+
+    private static final float FLOAT_DIFF_EPSILON = 1.0E-5f;
+    private static final String DIAG_COMPONENT = "mirror-sync";
+
+    private final MirrorRelationCoordinator coordinator;
+    private final NativeMirrorOperations operations;
+    private final CubismMirrorHostHandles handles;
+
+    private final ThreadLocal<Integer> syncDepth = ThreadLocal.withInitial(() -> 0);
+    private final ThreadLocal<Integer> undoRedoDepth = ThreadLocal.withInitial(() -> 0);
+    private final Map<String, EditSessionState> editSessionsByModel = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, ObjectSnapshot>> latestBaselinesByModel = new ConcurrentHashMap<>();
+    private final AtomicBoolean uiRefreshQueued = new AtomicBoolean();
+
+    NativeMirrorSyncEngine(final MirrorRelationCoordinator coordinator, final NativeMirrorOperations operations) {
+        this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
+        this.operations = Objects.requireNonNull(operations, "operations");
+        this.handles = operations.handles();
+        this.operations.bindSuppressionHooks(this::enterSync, this::exitSync);
+    }
+
+    /** Captures pre-edit snapshots for all active relations on the editing model before mutations occur. */
+    void onAfterBeginEdit(final Object editMode, final Object groupUndo) {
+        if (isSuppressed() || editMode == null || groupUndo == null) {
+            return;
+        }
+        try {
+            final Object doc = handles.editModeGetDoc.invokeExact(editMode);
+            if (!handles.modelingDocumentClass.isInstance(doc)) {
+                return;
+            }
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            if (modelSource == null) {
+                return;
+            }
+            final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+            final List<MirrorRelationDefinition> relations = coordinator.enabledRelations(modelGuid);
+            if (relations.isEmpty()) {
+                return;
+            }
+            final Map<String, ObjectSnapshot> preEditSnapshots = captureSnapshotsForRelations(modelSource, relations);
+            final Map<String, NativeMirrorOperations.RelationBasis> frozenBases =
+                    captureFrozenBases(modelSource, relations);
+            latestBaselinesByModel.put(modelGuid, preEditSnapshots);
+            editSessionsByModel.put(modelGuid, new EditSessionState(groupUndo, preEditSnapshots, frozenBases));
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            RuntimeDiagnostics.error(DIAG_COMPONENT, "onAfterBeginEdit failed.", failure);
+        }
+    }
+
+    /**
+     * Synchronizes dirty endpoints during interactive drags and blocks simultaneous edits of both
+     * linked endpoints inside the same edit tick.
+     */
+    void onBeforeUpdate(final Object modelSource) {
+        if (isSuppressed() || modelSource == null) {
+            return;
+        }
+        try {
+            final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+            final List<MirrorRelationDefinition> relations = coordinator.enabledRelations(modelGuid);
+            if (relations.isEmpty()) {
+                return;
+            }
+            final Object doc = handles.modelSourceGetDocument.invokeExact(modelSource);
+            if (doc == null) {
+                return;
+            }
+            final Object editMode = handles.docGetCurrentEditMode.invokeExact(doc);
+            if (editMode == null || !(boolean) handles.editModeIsEditing.invokeExact(editMode)) {
+                return;
+            }
+            final Object groupUndo = handles.editModeGetCurrentUndo.invokeExact(editMode);
+            if (groupUndo == null) {
+                return;
+            }
+
+            final EditSessionState session = ensureEditSession(modelGuid, modelSource, relations, groupUndo);
+            final Set<String> selectedGuids = readSelectionGuidSet();
+
+            enterSync();
+            try {
+                boolean mutatedAny = false;
+                for (final MirrorRelationDefinition relation : relations) {
+                    final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
+                    final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());
+                    if (objA == null || objB == null) {
+                        continue;
+                    }
+                    final ObjectSnapshot lastA = session.lastSyncedSnapshots.get(relation.leftGuid());
+                    final ObjectSnapshot lastB = session.lastSyncedSnapshots.get(relation.rightGuid());
+                    final ObjectSnapshot curA = captureObjectSnapshot(objA, relation.kind());
+                    final ObjectSnapshot curB = captureObjectSnapshot(objB, relation.kind());
+
+                    final List<Object> dirtyFormsA = diffDirtyForms(lastA, curA);
+                    final List<Object> dirtyFormsB = diffDirtyForms(lastB, curB);
+                    final boolean structureChangedA = lastA != null && !lastA.structureKey.equals(curA.structureKey);
+                    final boolean structureChangedB = lastB != null && !lastB.structureKey.equals(curB.structureKey);
+                    final boolean mutatedA = !dirtyFormsA.isEmpty() || structureChangedA;
+                    final boolean mutatedB = !dirtyFormsB.isEmpty() || structureChangedB;
+
+                    if (!mutatedA && !mutatedB) {
+                        continue;
+                    }
+
+                    final boolean bothSelected =
+                            selectedGuids.contains(relation.leftGuid()) && selectedGuids.contains(relation.rightGuid());
+                    final boolean bothMutated = mutatedA && mutatedB;
+                    if (session.blocked || bothSelected || bothMutated) {
+                        blockSimultaneousEdit(session, relation, objA, objB, bothMutated);
+                        mutatedAny = true;
+                        continue;
+                    }
+
+                    final MirrorDirection direction =
+                            mutatedA ? MirrorDirection.LEFT_TO_RIGHT : MirrorDirection.RIGHT_TO_LEFT;
+                    final Object srcObj = mutatedA ? objA : objB;
+                    final Object dstObj = mutatedA ? objB : objA;
+                    final List<Object> dirtyForms = mutatedA ? dirtyFormsA : dirtyFormsB;
+                    final boolean structureChanged = mutatedA ? structureChangedA : structureChangedB;
+
+                    if (session.admittedDestinationGuids.add(dstGuid(relation, direction))) {
+                        operations.admitKeyformUndo(dstObj, groupUndo);
+                    }
+                    session.touchedDirections.put(relation.relationId(), direction);
+                    if (structureChanged) {
+                        session.structuralDirtyRelations.add(relation.relationId());
+                    }
+
+                    final NativeMirrorOperations.RelationBasis basis =
+                            resolveSessionBasis(session, modelSource, relation, objA, objB);
+                    for (final Object srcForm : dirtyForms) {
+                        if (operations.syncEditedFormFast(
+                                modelSource, relation, srcObj, dstObj, srcForm, direction, basis)) {
+                            mutatedAny = true;
+                        } else {
+                            session.structuralDirtyRelations.add(relation.relationId());
+                        }
+                    }
+                    session.lastSyncedSnapshots.put(relation.leftGuid(), captureObjectSnapshot(objA, relation.kind()));
+                    session.lastSyncedSnapshots.put(relation.rightGuid(), captureObjectSnapshot(objB, relation.kind()));
+                }
+                if (mutatedAny) {
+                    ModelInstanceCoalesceBridge.invalidateCurrentThread();
+                }
+            } finally {
+                exitSync();
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            RuntimeDiagnostics.error(DIAG_COMPONENT, "onBeforeUpdate failed.", failure);
+        }
+    }
+
+    /**
+     * Reconciles structural parameter/keyform edits into the active {@code GroupUndo} before
+     * commitment, or reverts and force-cancels the edit if simultaneous editing was detected.
+     *
+     * @return true when {@code ACEditMode.endEdit} must force {@code cancel = true}
+     */
+    boolean onBeforeEndEdit(final Object editMode, final boolean cancel) {
+        if (isSuppressed() || editMode == null) {
+            return false;
+        }
+        try {
+            final Object doc = handles.editModeGetDoc.invokeExact(editMode);
+            if (!handles.modelingDocumentClass.isInstance(doc)) {
+                return false;
+            }
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            if (modelSource == null) {
+                return false;
+            }
+            final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+            final List<MirrorRelationDefinition> relations = coordinator.enabledRelations(modelGuid);
+            if (cancel || relations.isEmpty()) {
+                return false;
+            }
+            final Object groupUndo = handles.editModeGetCurrentUndo.invokeExact(editMode);
+            if (groupUndo == null) {
+                return false;
+            }
+
+            final EditSessionState activeSession = ensureEditSession(modelGuid, modelSource, relations, groupUndo);
+            final Set<String> selectedGuids = readSelectionGuidSet();
+
+            enterSync();
+            try {
+                if (activeSession.blocked) {
+                    revertWholeEditGroup(modelSource, activeSession, groupUndo);
+                    return true;
+                }
+                boolean mutatedAny = false;
+                boolean createdParams = false;
+                for (final MirrorRelationDefinition relation : relations) {
+                    final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
+                    final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());
+                    if (objA == null || objB == null) {
+                        continue;
+                    }
+                    final ObjectSnapshot preA = activeSession.preEditSnapshots.get(relation.leftGuid());
+                    final ObjectSnapshot preB = activeSession.preEditSnapshots.get(relation.rightGuid());
+                    final ObjectSnapshot lastA = activeSession.lastSyncedSnapshots.get(relation.leftGuid());
+                    final ObjectSnapshot lastB = activeSession.lastSyncedSnapshots.get(relation.rightGuid());
+                    final ObjectSnapshot curA = captureObjectSnapshot(objA, relation.kind());
+                    final ObjectSnapshot curB = captureObjectSnapshot(objB, relation.kind());
+
+                    final boolean trailingA = hasFormOrStructureDiff(lastA, curA);
+                    final boolean trailingB = hasFormOrStructureDiff(lastB, curB);
+                    final boolean bothSelected =
+                            selectedGuids.contains(relation.leftGuid()) && selectedGuids.contains(relation.rightGuid());
+
+                    if ((trailingA && trailingB)
+                            || (bothSelected
+                                    && (trailingA
+                                            || trailingB
+                                            || hasFormOrStructureDiff(preA, curA)
+                                            || hasFormOrStructureDiff(preB, curB)))) {
+                        blockSimultaneousEdit(activeSession, relation, objA, objB, trailingA && trailingB);
+                        revertWholeEditGroup(modelSource, activeSession, groupUndo);
+                        return true;
+                    }
+
+                    final boolean structuralChangeA = preA != null && !preA.structureKey.equals(curA.structureKey);
+                    final boolean structuralChangeB = preB != null && !preB.structureKey.equals(curB.structureKey);
+                    final boolean needsFullReconcile =
+                            activeSession.structuralDirtyRelations.contains(relation.relationId())
+                                    || structuralChangeA
+                                    || structuralChangeB
+                                    || trailingA
+                                    || trailingB;
+                    if (!needsFullReconcile) {
+                        continue;
+                    }
+
+                    MirrorDirection direction = activeSession.touchedDirections.get(relation.relationId());
+                    if (direction == null) {
+                        if (trailingA || structuralChangeA) {
+                            direction = MirrorDirection.LEFT_TO_RIGHT;
+                        } else if (trailingB || structuralChangeB) {
+                            direction = MirrorDirection.RIGHT_TO_LEFT;
+                        } else {
+                            continue;
+                        }
+                    }
+
+                    final Object srcObj = direction == MirrorDirection.LEFT_TO_RIGHT ? objA : objB;
+                    final Object dstObj = direction == MirrorDirection.LEFT_TO_RIGHT ? objB : objA;
+                    if (structuralChangeA
+                            || structuralChangeB
+                            || activeSession.structuralDirtyRelations.contains(relation.relationId())) {
+                        operations.admitAllEditUndo(dstObj, groupUndo);
+                    } else if (activeSession.admittedDestinationGuids.add(dstGuid(relation, direction))) {
+                        operations.admitKeyformUndo(dstObj, groupUndo);
+                    }
+
+                    final NativeMirrorOperations.RelationBasis basis =
+                            resolveSessionBasis(activeSession, modelSource, relation, objA, objB);
+                    final List<MirrorParameterRule> autoAdded = new ArrayList<>();
+                    final NativeMirrorOperations.SyncCounts counts = operations.reconcileGridAndForms(
+                            modelSource, relation, srcObj, dstObj, direction, basis, groupUndo, autoAdded);
+                    if (!autoAdded.isEmpty()) {
+                        coordinator.appendAutoMappedRules(relation.modelGuid(), relation.relationId(), autoAdded);
+                    }
+                    if (counts.parametersCreated() > 0) {
+                        createdParams = true;
+                    }
+                    if (counts.formsUpdated() > 0 || counts.parametersCreated() > 0) {
+                        mutatedAny = true;
+                    }
+                }
+                if (mutatedAny) {
+                    ModelInstanceCoalesceBridge.invalidateCurrentThread();
+                    handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
+                    if (createdParams) {
+                        schedulePaletteRefresh(false, false, true);
+                    }
+                }
+                return false;
+            } finally {
+                exitSync();
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            RuntimeDiagnostics.error(DIAG_COMPONENT, "onBeforeEndEdit failed.", failure);
+            return false;
+        }
+    }
+
+    /** Clears per-edit state and refreshes post-edit baselines after an edit completes. */
+    void onAfterEndEdit(final Object editMode) {
+        if (editMode == null) {
+            return;
+        }
+        try {
+            final Object doc = handles.editModeGetDoc.invokeExact(editMode);
+            if (!handles.modelingDocumentClass.isInstance(doc)) {
+                return;
+            }
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            if (modelSource == null) {
+                return;
+            }
+            final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+            editSessionsByModel.remove(modelGuid);
+            refreshBaselines(modelGuid, modelSource);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            RuntimeDiagnostics.error(DIAG_COMPONENT, "onAfterEndEdit failed.", failure);
+        }
+    }
+
+    /** Suppresses re-entrant mirroring during undo/redo and revalidates relation health upon completion. */
+    void onUndoRedoScope(final Object undoManager, final boolean entering) {
+        if (entering) {
+            undoRedoDepth.set(undoRedoDepth.get() + 1);
+            return;
+        }
+        final int remaining = Math.max(0, undoRedoDepth.get() - 1);
+        undoRedoDepth.set(remaining);
+        if (remaining == 0) {
+            SwingUtilities.invokeLater(this::refreshAllOpenModelsAndHealth);
+        }
+    }
+
+    /** Refreshes cached baselines when a relation is newly registered or updated. */
+    void primeRelationBaselines(final String modelGuid) {
+        final Object doc = handles.findModelDocument(modelGuid);
+        if (doc == null) {
+            return;
+        }
+        try {
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            if (modelSource != null) {
+                refreshBaselines(modelGuid, modelSource);
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    void removeModel(final String modelGuid) {
+        editSessionsByModel.remove(modelGuid);
+        latestBaselinesByModel.remove(modelGuid);
+    }
+
+    private void refreshAllOpenModelsAndHealth() {
+        try {
+            final Object appCtrl = handles.appCtrlInstance.invokeExact();
+            if (appCtrl == null) {
+                return;
+            }
+            @SuppressWarnings("unchecked")
+            final List<Object> docs = (List<Object>) handles.appCtrlGetAllModelDocs.invokeExact(appCtrl);
+            if (docs == null) {
+                return;
+            }
+            for (final Object doc : docs) {
+                final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+                if (modelSource == null) {
+                    continue;
+                }
+                final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+                final List<MirrorRelationDefinition> relations = coordinator.listRelations(modelGuid);
+                if (relations.isEmpty()) {
+                    continue;
+                }
+                refreshBaselines(modelGuid, modelSource);
+                revalidateRelationHealth(modelGuid, modelSource, relations);
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private void revalidateRelationHealth(
+            final String modelGuid, final Object modelSource, final List<MirrorRelationDefinition> relations) {
+        for (final MirrorRelationDefinition relation : relations) {
+            final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
+            final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());
+            if (objA == null || objB == null) {
+                final MirrorRelationHealthStatus missingStatus = objA == null
+                        ? MirrorRelationHealthStatus.MISSING_LEFT
+                        : MirrorRelationHealthStatus.MISSING_RIGHT;
+                coordinator.notifyHealthChanged(new MirrorRelationHealthEvent(
+                        relation.relationId(),
+                        modelGuid,
+                        missingStatus,
+                        "One or both mirrored endpoints are missing."));
+                continue;
+            }
+            final TopologyCheckResult check =
+                    operations.validateTopologyObjects(modelSource, objA, objB, relation.axis());
+            if (!check.compatible()) {
+                coordinator.notifyHealthChanged(new MirrorRelationHealthEvent(
+                        relation.relationId(),
+                        modelGuid,
+                        MirrorRelationHealthStatus.TOPOLOGY_MISMATCH,
+                        check.summary()));
+            } else {
+                coordinator.notifyHealthChanged(new MirrorRelationHealthEvent(
+                        relation.relationId(),
+                        modelGuid,
+                        relation.enabled() ? MirrorRelationHealthStatus.HEALTHY : MirrorRelationHealthStatus.PAUSED,
+                        ""));
+            }
+        }
+    }
+
+    private void blockSimultaneousEdit(
+            final EditSessionState session,
+            final MirrorRelationDefinition relation,
+            final Object objA,
+            final Object objB,
+            final boolean bothMutated)
+            throws Throwable {
+        session.blocked = true;
+        restoreObjectSnapshot(objA, relation.kind(), session.preEditSnapshots.get(relation.leftGuid()));
+        restoreObjectSnapshot(objB, relation.kind(), session.preEditSnapshots.get(relation.rightGuid()));
+        session.lastSyncedSnapshots.put(relation.leftGuid(), captureObjectSnapshot(objA, relation.kind()));
+        session.lastSyncedSnapshots.put(relation.rightGuid(), captureObjectSnapshot(objB, relation.kind()));
+        if (session.notifiedConflictRelations.add(relation.relationId())) {
+            final String leftName = objectDisplayName(objA, relation.leftId());
+            final String rightName = objectDisplayName(objB, relation.rightId());
+            final String reason = bothMutated
+                    ? "Simultaneous mutation detected on both mirrored endpoints."
+                    : "Both mirrored endpoints are selected during an edit operation.";
+            coordinator.notifySimultaneousEditBlocked(
+                    new MirrorConflictEvent(relation.relationId(), relation.modelGuid(), leftName, rightName, reason));
+        }
+    }
+
+    private String objectDisplayName(final Object obj, final String fallback) throws Throwable {
+        final String name = (String) handles.controllableGetLocalName.invokeExact(obj);
+        if (name != null && !name.isBlank()) {
+            return name;
+        }
+        return fallback.isBlank() ? handles.idString(handles.controllableGetId.invokeExact(obj)) : fallback;
+    }
+
+    private void revertWholeEditGroup(final Object modelSource, final EditSessionState session, final Object groupUndo)
+            throws Throwable {
+        if ((int) handles.groupUndoGetEditCount.invokeExact(groupUndo) > 0) {
+            handles.groupUndoUndo.invokeExact(groupUndo);
+        }
+        final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+        for (final MirrorRelationDefinition relation : coordinator.enabledRelations(modelGuid)) {
+            final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
+            final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());
+            if (objA != null) {
+                restoreObjectSnapshot(objA, relation.kind(), session.preEditSnapshots.get(relation.leftGuid()));
+            }
+            if (objB != null) {
+                restoreObjectSnapshot(objB, relation.kind(), session.preEditSnapshots.get(relation.rightGuid()));
+            }
+        }
+        ModelInstanceCoalesceBridge.invalidateCurrentThread();
+        handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
+    }
+
+    private EditSessionState ensureEditSession(
+            final String modelGuid,
+            final Object modelSource,
+            final List<MirrorRelationDefinition> relations,
+            final Object groupUndo)
+            throws Throwable {
+        final EditSessionState existing = editSessionsByModel.get(modelGuid);
+        if (existing != null && existing.groupUndo == groupUndo) {
+            return existing;
+        }
+        final Map<String, ObjectSnapshot> baseline = latestBaselinesByModel.get(modelGuid);
+        final Map<String, ObjectSnapshot> preEdit =
+                baseline != null ? new HashMap<>(baseline) : captureSnapshotsForRelations(modelSource, relations);
+        final Map<String, NativeMirrorOperations.RelationBasis> frozenBases =
+                captureFrozenBases(modelSource, relations);
+        final EditSessionState created = new EditSessionState(groupUndo, preEdit, frozenBases);
+        editSessionsByModel.put(modelGuid, created);
+        return created;
+    }
+
+    private Map<String, NativeMirrorOperations.RelationBasis> captureFrozenBases(
+            final Object modelSource, final List<MirrorRelationDefinition> relations) {
+        final Map<String, NativeMirrorOperations.RelationBasis> frozen = new HashMap<>(relations.size());
+        for (final MirrorRelationDefinition relation : relations) {
+            final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
+            final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());
+            if (objA != null && objB != null) {
+                frozen.put(relation.relationId(), operations.resolveRelationBasis(modelSource, relation, objA, objB));
+            }
+        }
+        return frozen;
+    }
+
+    private NativeMirrorOperations.RelationBasis resolveSessionBasis(
+            final EditSessionState session,
+            final Object modelSource,
+            final MirrorRelationDefinition relation,
+            final Object objA,
+            final Object objB) {
+        return session.frozenBases.computeIfAbsent(
+                relation.relationId(), id -> operations.resolveRelationBasis(modelSource, relation, objA, objB));
+    }
+
+    private void refreshBaselines(final String modelGuid, final Object modelSource) throws Throwable {
+        final List<MirrorRelationDefinition> relations = coordinator.enabledRelations(modelGuid);
+        if (relations.isEmpty()) {
+            latestBaselinesByModel.remove(modelGuid);
+            return;
+        }
+        latestBaselinesByModel.put(modelGuid, captureSnapshotsForRelations(modelSource, relations));
+    }
+
+    private Map<String, ObjectSnapshot> captureSnapshotsForRelations(
+            final Object modelSource, final List<MirrorRelationDefinition> relations) throws Throwable {
+        final Map<String, ObjectSnapshot> map = new HashMap<>();
+        for (final MirrorRelationDefinition relation : relations) {
+            final String leftGuid = relation.leftGuid();
+            if (!map.containsKey(leftGuid)) {
+                final Object objA = handles.findObjectByGuid(modelSource, leftGuid);
+                if (objA != null) {
+                    map.put(leftGuid, captureObjectSnapshot(objA, relation.kind()));
+                }
+            }
+            final String rightGuid = relation.rightGuid();
+            if (!map.containsKey(rightGuid)) {
+                final Object objB = handles.findObjectByGuid(modelSource, rightGuid);
+                if (objB != null) {
+                    map.put(rightGuid, captureObjectSnapshot(objB, relation.kind()));
+                }
+            }
+        }
+        return map;
+    }
+
+    private ObjectSnapshot captureObjectSnapshot(final Object obj, final MirrorObjectKind kind) throws Throwable {
+        final Map<String, FormSnapshot> forms = new LinkedHashMap<>();
+        @SuppressWarnings("unchecked")
+        final List<Object> keyforms = (List<Object>) handles.controllableGetKeyforms.invokeExact(obj);
+        if (keyforms != null) {
+            for (final Object form : keyforms) {
+                if (form != null) {
+                    final FormSnapshot snap = captureFormSnapshot(form, kind);
+                    forms.put(snap.formGuid, snap);
+                }
+            }
+        }
+        final String structureKey = computeStructureKey(obj);
+        return new ObjectSnapshot(forms, structureKey);
+    }
+
+    private FormSnapshot captureFormSnapshot(final Object form, final MirrorObjectKind kind) throws Throwable {
+        final String formGuid = handles.uuidString(handles.formGetGuid.invokeExact(form));
+        final int editVersion = (int) handles.formGetEditVersion.invokeExact(form);
+        return switch (kind) {
+            case ART_MESH -> {
+                final float[] raw = (float[]) handles.artMeshFormGetPositions.invokeExact(form);
+                final float opacity = (float) handles.drawableFormGetOpacity.invokeExact(form);
+                final int drawOrder = (int) handles.drawableFormGetDrawOrder.invokeExact(form);
+                yield new FormSnapshot(
+                        formGuid,
+                        form,
+                        editVersion,
+                        raw == null ? null : raw.clone(),
+                        opacity,
+                        drawOrder,
+                        0f,
+                        0f,
+                        0f,
+                        1f,
+                        false,
+                        false);
+            }
+            case WARP_DEFORMER -> {
+                final float[] raw = (float[]) handles.warpFormGetPositions.invokeExact(form);
+                final float opacity = (float) handles.deformerFormGetOpacity.invokeExact(form);
+                yield new FormSnapshot(
+                        formGuid,
+                        form,
+                        editVersion,
+                        raw == null ? null : raw.clone(),
+                        opacity,
+                        0,
+                        0f,
+                        0f,
+                        0f,
+                        1f,
+                        false,
+                        false);
+            }
+            case ROTATION_DEFORMER ->
+                new FormSnapshot(
+                        formGuid,
+                        form,
+                        editVersion,
+                        null,
+                        (float) handles.deformerFormGetOpacity.invokeExact(form),
+                        0,
+                        (float) handles.rotationFormGetOriginX.invokeExact(form),
+                        (float) handles.rotationFormGetOriginY.invokeExact(form),
+                        (float) handles.rotationFormGetAngle.invokeExact(form),
+                        (float) handles.rotationFormGetScale.invokeExact(form),
+                        (boolean) handles.rotationFormIsReflectX.invokeExact(form),
+                        (boolean) handles.rotationFormIsReflectY.invokeExact(form));
+        };
+    }
+
+    private void restoreObjectSnapshot(final Object obj, final MirrorObjectKind kind, final ObjectSnapshot snapshot)
+            throws Throwable {
+        if (obj == null || snapshot == null) {
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        final List<Object> keyforms = (List<Object>) handles.controllableGetKeyforms.invokeExact(obj);
+        if (keyforms == null) {
+            return;
+        }
+        for (final Object form : keyforms) {
+            final String guid = handles.uuidString(handles.formGetGuid.invokeExact(form));
+            final FormSnapshot saved = snapshot.forms.get(guid);
+            if (saved == null) {
+                continue;
+            }
+            switch (kind) {
+                case ART_MESH -> {
+                    if (saved.positions != null) {
+                        handles.artMeshFormSetPositions.invokeExact(form, saved.positions.clone());
+                    }
+                    handles.drawableFormSetOpacity.invokeExact(form, saved.opacity);
+                    handles.drawableFormSetDrawOrder.invokeExact(form, saved.drawOrder);
+                }
+                case WARP_DEFORMER -> {
+                    if (saved.positions != null) {
+                        handles.warpFormSetPositions.invokeExact(form, saved.positions.clone());
+                    }
+                    handles.deformerFormSetOpacity.invokeExact(form, saved.opacity);
+                }
+                case ROTATION_DEFORMER -> {
+                    handles.rotationFormSetOriginX.invokeExact(form, saved.originX);
+                    handles.rotationFormSetOriginY.invokeExact(form, saved.originY);
+                    handles.rotationFormSetAngle.invokeExact(form, saved.angle);
+                    handles.rotationFormSetScale.invokeExact(form, saved.scale);
+                    handles.rotationFormSetReflectX.invokeExact(form, saved.reflectX);
+                    handles.rotationFormSetReflectY.invokeExact(form, saved.reflectY);
+                    handles.deformerFormSetOpacity.invokeExact(form, saved.opacity);
+                }
+            }
+            handles.formSetUpdated.invokeExact(form);
+        }
+        if (kind != MirrorObjectKind.ART_MESH) {
+            handles.deformerSetUpdatedFlag.invokeExact(obj);
+            handles.controllableSetChildrensDirtyFlags.invokeExact(obj);
+        }
+    }
+
+    private String computeStructureKey(final Object obj) throws Throwable {
+        final StringBuilder sb = new StringBuilder();
+        final Object grid = handles.controllableGetKeyformGridSource.invokeExact(obj);
+        if (grid != null) {
+            @SuppressWarnings("unchecked")
+            final List<Object> bindings = (List<Object>) handles.gridGetBindings.invokeExact(grid);
+            if (bindings != null) {
+                for (final Object binding : bindings) {
+                    sb.append(handles.uuidString(handles.bindingGetParamGuid.invokeExact(binding)))
+                            .append(':');
+                    @SuppressWarnings("unchecked")
+                    final List<Float> keys = (List<Float>) handles.bindingGetKeys.invokeExact(binding);
+                    if (keys != null) {
+                        for (final Float k : keys) {
+                            sb.append(k).append(',');
+                        }
+                    }
+                    sb.append(';');
+                }
+            }
+        }
+        final Object morphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(obj);
+        if (morphSet != null) {
+            sb.append('|');
+            @SuppressWarnings("unchecked")
+            final List<Object> targets = (List<Object>) handles.morphSetGetTargets.invokeExact(morphSet);
+            if (targets != null) {
+                for (final Object target : targets) {
+                    final Float keyVal = (Float) handles.morphTargetGetKeyValue.invokeExact(target);
+                    sb.append(handles.uuidString(handles.morphTargetGetParamGuid.invokeExact(target)))
+                            .append('=')
+                            .append(keyVal)
+                            .append(';');
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private static List<Object> diffDirtyForms(final ObjectSnapshot before, final ObjectSnapshot after) {
+        if (before == null || after == null) {
+            return List.of();
+        }
+        final List<Object> dirty = new ArrayList<>();
+        for (final Map.Entry<String, FormSnapshot> entry : after.forms.entrySet()) {
+            final FormSnapshot prev = before.forms.get(entry.getKey());
+            final FormSnapshot curr = entry.getValue();
+            if (prev == null || formsDiffer(prev, curr)) {
+                dirty.add(curr.formRef);
+            }
+        }
+        return dirty;
+    }
+
+    private static boolean hasFormOrStructureDiff(final ObjectSnapshot before, final ObjectSnapshot after) {
+        if (before == null || after == null) {
+            return false;
+        }
+        if (!before.structureKey.equals(after.structureKey)) {
+            return true;
+        }
+        return !diffDirtyForms(before, after).isEmpty();
+    }
+
+    private static boolean formsDiffer(final FormSnapshot a, final FormSnapshot b) {
+        if (a.drawOrder != b.drawOrder
+                || Math.abs(a.opacity - b.opacity) > FLOAT_DIFF_EPSILON
+                || Math.abs(a.originX - b.originX) > FLOAT_DIFF_EPSILON
+                || Math.abs(a.originY - b.originY) > FLOAT_DIFF_EPSILON
+                || Math.abs(a.angle - b.angle) > FLOAT_DIFF_EPSILON
+                || Math.abs(a.scale - b.scale) > FLOAT_DIFF_EPSILON
+                || a.reflectX != b.reflectX
+                || a.reflectY != b.reflectY) {
+            return true;
+        }
+        if (a.positions == null && b.positions == null) {
+            return false;
+        }
+        if (a.positions == null || b.positions == null || a.positions.length != b.positions.length) {
+            return true;
+        }
+        for (int i = 0; i < a.positions.length; i++) {
+            if (Math.abs(a.positions[i] - b.positions[i]) > FLOAT_DIFF_EPSILON) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Set<String> readSelectionGuidSet() throws Throwable {
+        final Object appCtrl = handles.appCtrlInstance.invokeExact();
+        if (appCtrl == null) {
+            return Set.of();
+        }
+        final Object updateManager = handles.appCtrlGetUpdateManager.invokeExact(appCtrl);
+        if (updateManager == null) {
+            return Set.of();
+        }
+        @SuppressWarnings("unchecked")
+        final List<Object> guids = (List<Object>) handles.updateManagerGetSelectionGuids.invokeExact(updateManager);
+        if (guids == null || guids.isEmpty()) {
+            return Set.of();
+        }
+        final Set<String> set = new HashSet<>(guids.size());
+        for (final Object g : guids) {
+            set.add(handles.uuidString(g));
+        }
+        return set;
+    }
+
+    private void schedulePaletteRefresh(final boolean parts, final boolean deformers, final boolean params) {
+        if (!uiRefreshQueued.compareAndSet(false, true)) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> {
+            uiRefreshQueued.set(false);
+            handles.refreshEditorUi(parts, deformers, params);
+        });
+    }
+
+    private static String dstGuid(final MirrorRelationDefinition relation, final MirrorDirection direction) {
+        return direction == MirrorDirection.LEFT_TO_RIGHT ? relation.rightGuid() : relation.leftGuid();
+    }
+
+    private boolean isSuppressed() {
+        return syncDepth.get() > 0 || undoRedoDepth.get() > 0;
+    }
+
+    private void enterSync() {
+        syncDepth.set(syncDepth.get() + 1);
+    }
+
+    private void exitSync() {
+        syncDepth.set(Math.max(0, syncDepth.get() - 1));
+    }
+
+    private static final class EditSessionState {
+        final Object groupUndo;
+        final Map<String, ObjectSnapshot> preEditSnapshots;
+        final Map<String, ObjectSnapshot> lastSyncedSnapshots;
+        final Map<String, NativeMirrorOperations.RelationBasis> frozenBases;
+        final Set<String> admittedDestinationGuids = new HashSet<>();
+        final Map<String, MirrorDirection> touchedDirections = new HashMap<>();
+        final Set<String> structuralDirtyRelations = new HashSet<>();
+        final Set<String> notifiedConflictRelations = new HashSet<>();
+        boolean blocked;
+
+        EditSessionState(
+                final Object groupUndo,
+                final Map<String, ObjectSnapshot> preEditSnapshots,
+                final Map<String, NativeMirrorOperations.RelationBasis> frozenBases) {
+            this.groupUndo = groupUndo;
+            this.preEditSnapshots = preEditSnapshots;
+            this.lastSyncedSnapshots = new HashMap<>(preEditSnapshots);
+            this.frozenBases = new HashMap<>(frozenBases);
+        }
+    }
+
+    private record ObjectSnapshot(Map<String, FormSnapshot> forms, String structureKey) {}
+
+    private record FormSnapshot(
+            String formGuid,
+            Object formRef,
+            int editVersion,
+            float[] positions,
+            float opacity,
+            int drawOrder,
+            float originX,
+            float originY,
+            float angle,
+            float scale,
+            boolean reflectX,
+            boolean reflectY) {}
+}

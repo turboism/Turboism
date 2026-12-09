@@ -50,6 +50,7 @@ include(
     "plugins:boundingbox-warp-mirror",
     "plugins:frame-animation-import",
     "plugins:main-view-ime-lock",
+    "plugins:mirror-relation",
     "testing:test-support",
     "testing:integration-tests"
 )

@@ -101,6 +101,8 @@ class HostSessionCompositionApiTest {
                         "modelingToolCoordinator():dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator",
                         "temporaryDeformCoordinator():dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator",
                         "paletteAppearanceCoordinator():dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator",
+                        "partsTreeCustomObjects():dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator",
+                        "mirrorRelations():dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator",
                         "editorUiLifecycle():dev.turboism.ui.host.EditorUiHostLifecycle",
                         "editorUiContributions():dev.turboism.ui.contribution.EditorUiContributionAuthority",
                         "embeddedPanelActivation():dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator",

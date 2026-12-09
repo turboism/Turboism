@@ -414,6 +414,16 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     }
 
     @Override
+    public dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects() {
+        return coordinators.partsTreeCustomObjects();
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations() {
+        return coordinators.mirrorRelations();
+    }
+
+    @Override
     public dev.turboism.ui.workspace.WorkspaceCoordinator workspaceCoordinator() {
         return coordinators.workspaceCoordinator();
     }
@@ -531,6 +541,8 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 cubismLog(),
                 paletteFilterSink(),
                 paletteAppearanceCoordinator(),
+                partsTreeCustomObjects(),
+                mirrorRelations(),
                 workspaceCoordinator(),
                 workspaceLayoutCoordinator(),
                 textureAtlasEditorUi(),

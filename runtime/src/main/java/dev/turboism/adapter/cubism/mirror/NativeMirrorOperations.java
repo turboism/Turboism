@@ -1,0 +1,1845 @@
+package dev.turboism.adapter.cubism.mirror;
+
+import dev.turboism.adapter.cubism.mesh.MeshMirrorGeometry;
+import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.mirror.DuplicateMirroredRequest;
+import dev.turboism.sdk.cubism.mirror.DuplicateMirroredResult;
+import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
+import dev.turboism.sdk.cubism.mirror.MirrorBoundParameterInfo;
+import dev.turboism.sdk.cubism.mirror.MirrorDefaultParamPolicy;
+import dev.turboism.sdk.cubism.mirror.MirrorDirection;
+import dev.turboism.sdk.cubism.mirror.MirrorObjectKind;
+import dev.turboism.sdk.cubism.mirror.MirrorParameterMode;
+import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationTarget;
+import dev.turboism.sdk.cubism.mirror.MirrorSyncChannels;
+import dev.turboism.sdk.cubism.mirror.MirrorSyncResult;
+import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
+import dev.turboism.sdk.cubism.model.PartId;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Executes native Cubism Mirror Relation reads, topology checks, mirrored duplication, parameter
+ * mapping, and full or single-form synchronization inside unified host undo envelopes.
+ */
+final class NativeMirrorOperations {
+
+    private static final float KEY_MATCH_EPSILON = 1.0E-3f;
+    private static final int APPEND_INDEX = -1;
+    private static final String UNDO_DUPLICATE_LABEL = "Mirror Duplicate";
+    private static final String UNDO_SYNC_LABEL = "Mirror Sync";
+    private static final String SELECTION_SOURCE_TOKEN = "turboism.mirror-relation";
+
+    private final CubismMirrorHostHandles handles;
+    private volatile Runnable suppressionEnter = () -> {};
+    private volatile Runnable suppressionExit = () -> {};
+
+    NativeMirrorOperations(final CubismMirrorHostHandles handles) {
+        this.handles = Objects.requireNonNull(handles, "handles");
+    }
+
+    void bindSuppressionHooks(final Runnable enter, final Runnable exit) {
+        this.suppressionEnter = Objects.requireNonNull(enter, "enter");
+        this.suppressionExit = Objects.requireNonNull(exit, "exit");
+    }
+
+    CubismMirrorHostHandles handles() {
+        return handles;
+    }
+
+    /** Resolves a live target descriptor by GUID or ID, returning null when absent or mismatched. */
+    MirrorRelationTarget resolveTarget(
+            final String modelGuid, final MirrorObjectKind expectedKind, final String objectIdOrGuid) {
+        final Object doc = handles.findModelDocument(modelGuid);
+        if (doc == null) {
+            return null;
+        }
+        try {
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            final Object obj = handles.findObjectByIdOrGuid(modelSource, objectIdOrGuid);
+            if (obj == null) {
+                return null;
+            }
+            final MirrorRelationTarget target = toTarget(obj);
+            if (target == null || (expectedKind != null && target.kind() != expectedKind)) {
+                return null;
+            }
+            return target;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to resolve mirror target.", failure);
+        }
+    }
+
+    /** Lists all parameters declared on the open model. */
+    List<MirrorBoundParameterInfo> listModelParameters(final String modelGuid) {
+        final Object doc = handles.findModelDocument(modelGuid);
+        if (doc == null) {
+            return List.of();
+        }
+        try {
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            return readAllParameters(modelSource);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to list model parameters.", failure);
+        }
+    }
+
+    /** Inspects all normal and BlendShape parameters bound to one target object. */
+    List<MirrorBoundParameterInfo> inspectBoundParameters(final String modelGuid, final String objectGuid) {
+        final Object doc = handles.findModelDocument(modelGuid);
+        if (doc == null) {
+            return List.of();
+        }
+        try {
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            final Object obj = handles.findObjectByGuid(modelSource, objectGuid);
+            if (obj == null) {
+                return List.of();
+            }
+            return readBoundParameters(modelSource, obj);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to inspect bound parameters.", failure);
+        }
+    }
+
+    /** Validates strict 1:1 point-line topology compatibility between two live objects. */
+    TopologyCheckResult validateTopology(
+            final String modelGuid,
+            final MirrorRelationTarget leftTarget,
+            final MirrorRelationTarget rightTarget,
+            final MirrorAxisSpec axis) {
+        if (leftTarget.objectGuid().equals(rightTarget.objectGuid())) {
+            return TopologyCheckResult.incompatible(
+                    "Cannot link an object to itself.",
+                    "Select two distinct Cubism objects to establish a Mirror Relation.",
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0);
+        }
+        if (leftTarget.kind() != rightTarget.kind()) {
+            return TopologyCheckResult.incompatible(
+                    "Object types do not match.",
+                    "Mirror Relations require two ArtMeshes, two Warp Deformers, or two Rotation Deformers.",
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0);
+        }
+        final Object doc = handles.findModelDocument(modelGuid);
+        if (doc == null) {
+            return TopologyCheckResult.incompatible(
+                    "Model document is not open.", "Open the model before checking topology.", 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+        try {
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            final Object left = handles.findObjectByGuid(modelSource, leftTarget.objectGuid());
+            final Object right = handles.findObjectByGuid(modelSource, rightTarget.objectGuid());
+            if (left == null || right == null) {
+                return TopologyCheckResult.incompatible(
+                        "One or both target objects no longer exist.",
+                        "Verify both objects are still present in the active model.",
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0);
+            }
+            return validateTopologyObjects(modelSource, left, right, axis);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to validate topology.", failure);
+        }
+    }
+
+    TopologyCheckResult validateTopologyObjects(
+            final Object modelSource, final Object left, final Object right, final MirrorAxisSpec axis) {
+        try {
+            final MirrorObjectKind leftKind = kindOf(left);
+            final MirrorObjectKind rightKind = kindOf(right);
+            if (leftKind == null || rightKind == null || leftKind != rightKind) {
+                return TopologyCheckResult.incompatible(
+                        "Object types do not match.",
+                        "Mirror Relations require two ArtMeshes, two Warp Deformers, or two Rotation Deformers.",
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0);
+            }
+            final float[] canvasCenter = handles.canvasCenter(modelSource);
+            return switch (leftKind) {
+                case ART_MESH -> {
+                    final float[] leftCanvas = canvasBasePositions(modelSource, left);
+                    final float[] rightCanvas = canvasBasePositions(modelSource, right);
+                    final int[] leftIdx = (int[]) handles.artMeshGetIndices.invokeExact(left);
+                    final int[] rightIdx = (int[]) handles.artMeshGetIndices.invokeExact(right);
+                    yield MirrorTopologyValidator.validateArtMesh(
+                            leftCanvas, leftIdx, rightCanvas, rightIdx, axis, canvasCenter[0], canvasCenter[1]);
+                }
+                case WARP_DEFORMER -> {
+                    final int leftRow = (int) handles.warpGetRow.invokeExact(left);
+                    final int leftCol = (int) handles.warpGetCol.invokeExact(left);
+                    final boolean leftQuad = (boolean) handles.warpIsQuadTransform.invokeExact(left);
+                    final float[] leftCanvas = canvasBasePositions(modelSource, left);
+                    final int rightRow = (int) handles.warpGetRow.invokeExact(right);
+                    final int rightCol = (int) handles.warpGetCol.invokeExact(right);
+                    final boolean rightQuad = (boolean) handles.warpIsQuadTransform.invokeExact(right);
+                    final float[] rightCanvas = canvasBasePositions(modelSource, right);
+                    yield MirrorTopologyValidator.validateWarpDeformer(
+                            leftRow,
+                            leftCol,
+                            leftQuad,
+                            leftCanvas.length / 2,
+                            leftCanvas,
+                            rightRow,
+                            rightCol,
+                            rightQuad,
+                            rightCanvas.length / 2,
+                            rightCanvas,
+                            axis,
+                            canvasCenter[0],
+                            canvasCenter[1]);
+                }
+                case ROTATION_DEFORMER -> MirrorTopologyValidator.validateRotationDeformer(true, true);
+            };
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to validate live object topology.", failure);
+        }
+    }
+
+    /** Entry 1: duplicates source A into mirrored object B with full native fidelity in one undo step. */
+    DuplicateMirroredResult duplicateMirrored(final DuplicateMirroredRequest request) {
+        final Object doc = handles.findModelDocument(request.modelGuid());
+        if (doc == null) {
+            return DuplicateMirroredResult.failed("Modeling document is not open.");
+        }
+        try {
+            suppressionEnter.run();
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            final Object sourceA = handles.findObjectByGuid(modelSource, request.sourceGuid());
+            if (sourceA == null) {
+                return DuplicateMirroredResult.failed("Source object not found.");
+            }
+            final MirrorObjectKind kind = kindOf(sourceA);
+            if (kind == null || kind != request.kind()) {
+                return DuplicateMirroredResult.failed("Unsupported or mismatched source object kind.");
+            }
+            final Object editMode = handles.docGetCurrentEditMode.invokeExact(doc);
+            final boolean openedEdit = editMode != null && !(boolean) handles.editModeIsEditing.invokeExact(editMode);
+            final Object groupUndo = openedEdit
+                    ? handles.editModeBeginEdit.invokeExact(editMode, UNDO_DUPLICATE_LABEL)
+                    : (editMode != null ? handles.editModeGetCurrentUndo.invokeExact(editMode) : null);
+
+            boolean committed = false;
+            try {
+                final List<String> createdParams = new ArrayList<>();
+                final List<MirrorParameterRule> resolvedRules = materializeCounterpartParameters(
+                        modelSource, request.parameterRules(), groupUndo, createdParams);
+
+                final Object copyB = handles.deepDuplicate(sourceA);
+                assignUniqueIdAndName(modelSource, copyB, kind, request.mirroredName());
+
+                final Object targetPart = resolveTargetPart(modelSource, sourceA, request.targetPartId());
+                if (targetPart != null) {
+                    // PartHandler.addPartChild registers and undoes both Part membership and CModelSource ownership.
+                    final Object partHandler = handles.partGetHandler.invokeExact(targetPart);
+                    final Object addPartUndo =
+                            handles.partHandlerAddChild.invokeExact(partHandler, copyB, APPEND_INDEX);
+                    appendUndo(groupUndo, addPartUndo);
+                } else {
+                    final Object modelHandler = handles.modelSourceGetHandler.invokeExact(modelSource);
+                    final Object addObjUndo =
+                            handles.modelHandlerAddControllable.invokeExact(modelHandler, copyB, APPEND_INDEX);
+                    appendUndo(groupUndo, addObjUndo);
+                }
+
+                final float[] sourceCanvasBase = canvasBasePositions(modelSource, sourceA);
+                final float[] canvasCenter = handles.canvasCenter(modelSource);
+                final MeshMirrorGeometry.Line axisLine = MirrorGeometryMath.resolveAxisLine(
+                        request.axis(), canvasCenter[0], canvasCenter[1], sourceCanvasBase, null);
+
+                mirrorSourceBaseGeometry(
+                        modelSource,
+                        sourceA,
+                        copyB,
+                        kind,
+                        axisLine,
+                        request.axis().mirrorPosition());
+                remapClonedBindings(modelSource, copyB, resolvedRules);
+
+                final TopologyCheckResult topology = buildDuplicateTopology(sourceA, kind, request.axis());
+                final MirrorRelationTarget targetA = toTarget(sourceA);
+                final MirrorRelationTarget targetB = toTarget(copyB);
+                final MirrorRelationDefinition tempDefinition = new MirrorRelationDefinition(
+                        "dup-init",
+                        request.modelGuid(),
+                        request.mirroredName(),
+                        kind,
+                        targetA.objectGuid(),
+                        targetB.objectGuid(),
+                        targetA.objectId(),
+                        targetB.objectId(),
+                        request.targetPartId(),
+                        request.axis(),
+                        topology.vertexMapAtoB(),
+                        resolvedRules,
+                        MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                        false,
+                        request.channels(),
+                        true);
+
+                final RelationBasis dupBasis = buildDuplicateBasis(
+                        modelSource,
+                        sourceA,
+                        copyB,
+                        kind,
+                        axisLine,
+                        sourceCanvasBase,
+                        request.axis().mirrorPosition());
+                reconcileGridAndForms(
+                        modelSource,
+                        tempDefinition,
+                        sourceA,
+                        copyB,
+                        MirrorDirection.LEFT_TO_RIGHT,
+                        dupBasis,
+                        groupUndo,
+                        new ArrayList<>());
+
+                ModelInstanceCoalesceBridge.invalidateCurrentThread();
+                handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
+                if (openedEdit) {
+                    endEdit(editMode, false);
+                }
+                committed = true;
+                handles.refreshEditorUi(true, true, !createdParams.isEmpty());
+                return new DuplicateMirroredResult(
+                        true,
+                        "Created mirrored partner " + targetB.displayName() + ".",
+                        targetB.objectGuid(),
+                        targetB.objectId(),
+                        targetB.displayName(),
+                        resolvedRules,
+                        topology.vertexMapAtoB());
+            } finally {
+                if (openedEdit && !committed) {
+                    try {
+                        if (groupUndo != null && (int) handles.groupUndoGetEditCount.invokeExact(groupUndo) > 0) {
+                            handles.groupUndoUndo.invokeExact(groupUndo);
+                        }
+                        endEdit(editMode, true);
+                    } catch (final Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                        // Best-effort rollback of abandoned edit group.
+                    }
+                }
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to create mirrored duplicate.", failure);
+        } finally {
+            suppressionExit.run();
+        }
+    }
+
+    /** Executes a full one-shot synchronization from one side to the other inside one undo step. */
+    MirrorSyncResult syncNow(final MirrorRelationDefinition definition, final MirrorDirection direction) {
+        final Object doc = handles.findModelDocument(definition.modelGuid());
+        if (doc == null) {
+            return MirrorSyncResult.failed("Modeling document is not open.");
+        }
+        try {
+            suppressionEnter.run();
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            final Object objA = handles.findObjectByGuid(modelSource, definition.leftGuid());
+            final Object objB = handles.findObjectByGuid(modelSource, definition.rightGuid());
+            if (objA == null || objB == null) {
+                return MirrorSyncResult.failed("One or both linked objects are missing.");
+            }
+            final Object srcObj = direction == MirrorDirection.LEFT_TO_RIGHT ? objA : objB;
+            final Object dstObj = direction == MirrorDirection.LEFT_TO_RIGHT ? objB : objA;
+
+            final Object editMode = handles.docGetCurrentEditMode.invokeExact(doc);
+            final boolean openedEdit = editMode != null && !(boolean) handles.editModeIsEditing.invokeExact(editMode);
+            final Object groupUndo = openedEdit
+                    ? handles.editModeBeginEdit.invokeExact(editMode, UNDO_SYNC_LABEL)
+                    : (editMode != null ? handles.editModeGetCurrentUndo.invokeExact(editMode) : null);
+
+            boolean committed = false;
+            try {
+                admitAllEditUndo(dstObj, groupUndo);
+                final RelationBasis basis = resolveRelationBasis(modelSource, definition, objA, objB);
+                final List<MirrorParameterRule> addedRules = new ArrayList<>();
+                final SyncCounts counts = reconcileGridAndForms(
+                        modelSource, definition, srcObj, dstObj, direction, basis, groupUndo, addedRules);
+                ModelInstanceCoalesceBridge.invalidateCurrentThread();
+                handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
+                if (openedEdit) {
+                    endEdit(editMode, false);
+                }
+                committed = true;
+                handles.refreshEditorUi(false, false, counts.parametersCreated > 0);
+                final List<MirrorParameterRule> mergedRules = mergeRules(definition.parameterRules(), addedRules);
+                return new MirrorSyncResult(
+                        true, "Synchronized " + counts.formsUpdated + " keyforms.", counts.formsUpdated, mergedRules);
+            } finally {
+                if (openedEdit && !committed) {
+                    try {
+                        if (groupUndo != null && (int) handles.groupUndoGetEditCount.invokeExact(groupUndo) > 0) {
+                            handles.groupUndoUndo.invokeExact(groupUndo);
+                        }
+                        endEdit(editMode, true);
+                    } catch (final Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                        // Best-effort rollback of abandoned sync group.
+                    }
+                }
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to execute full mirror sync.", failure);
+        } finally {
+            suppressionExit.run();
+        }
+    }
+
+    /** Selects the specified object GUIDs in Cubism's active editor selection. */
+    void selectTargets(final String modelGuid, final List<String> objectGuids) {
+        final Object doc = handles.findModelDocument(modelGuid);
+        if (doc == null) {
+            return;
+        }
+        try {
+            final Object appCtrl = handles.appCtrlInstance.invokeExact();
+            final Object modelSource = handles.docGetModelSource.invokeExact(doc);
+            if (appCtrl == null || modelSource == null) {
+                return;
+            }
+            final Object updateManager = handles.appCtrlGetUpdateManager.invokeExact(appCtrl);
+            if (updateManager == null) {
+                return;
+            }
+            final List<Object> guids = new ArrayList<>();
+            for (final String guidStr : objectGuids) {
+                final Object obj = handles.findObjectByGuid(modelSource, guidStr);
+                if (obj != null) {
+                    guids.add(handles.controllableGetGuid.invokeExact(obj));
+                }
+            }
+            handles.updateManagerSetSelection.invokeExact(
+                    updateManager, (Object) SELECTION_SOURCE_TOKEN, guids, true, true);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to select mirror targets.", failure);
+        }
+    }
+
+    /** Captures the live reflection axis and rest-pose canvas bases for a relation pair. */
+    RelationBasis resolveRelationBasis(
+            final Object modelSource, final MirrorRelationDefinition definition, final Object objA, final Object objB) {
+        final float[] canvasCenter = handles.canvasCenter(modelSource);
+        final float[] canvasA = canvasBasePositions(modelSource, objA);
+        final float[] canvasB = canvasBasePositions(modelSource, objB);
+        final MeshMirrorGeometry.Line axisLine = MirrorGeometryMath.resolveAxisLine(
+                definition.axis(), canvasCenter[0], canvasCenter[1], canvasA, canvasB);
+        final float baseAngleA = readBaseRotationFormAngle(objA, definition.kind());
+        final float baseAngleB = readBaseRotationFormAngle(objB, definition.kind());
+        return new RelationBasis(axisLine, canvasA, canvasB, baseAngleA, baseAngleB);
+    }
+
+    private RelationBasis buildDuplicateBasis(
+            final Object modelSource,
+            final Object sourceA,
+            final Object copyB,
+            final MirrorObjectKind kind,
+            final MeshMirrorGeometry.Line axisLine,
+            final float[] sourceCanvasBase,
+            final boolean mirrorPosition) {
+        final float baseAngleA = readBaseRotationFormAngle(sourceA, kind);
+        if (mirrorPosition) {
+            return new RelationBasis(
+                    axisLine, sourceCanvasBase, canvasBasePositions(modelSource, copyB), baseAngleA, baseAngleA);
+        }
+        final float[] shift = MirrorGeometryMath.reflectedCentroidShift(axisLine, sourceCanvasBase);
+        final float[] shiftedBaseB = MirrorGeometryMath.translatePoints(sourceCanvasBase, shift[0], shift[1]);
+        return new RelationBasis(axisLine, sourceCanvasBase, shiftedBaseB, baseAngleA, baseAngleA);
+    }
+
+    private float readBaseRotationFormAngle(final Object obj, final MirrorObjectKind kind) {
+        if (kind != MirrorObjectKind.ROTATION_DEFORMER || obj == null) {
+            return 0.0f;
+        }
+        try {
+            final Object form = resolveBaseKeyform(obj);
+            return form == null ? 0.0f : (float) handles.rotationFormGetAngle.invokeExact(form);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return 0.0f;
+        }
+    }
+
+    /**
+     * Reconciles bound parameters, grid keys, BlendShapes, and every keyform from {@code srcObj}
+     * to {@code dstObj}, admitting new parameter undoables into {@code groupUndo}.
+     */
+    SyncCounts reconcileGridAndForms(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final Object dstObj,
+            final MirrorDirection direction,
+            final RelationBasis basis,
+            final Object groupUndo,
+            final List<MirrorParameterRule> autoAddedRulesOut) {
+        try {
+            final Object srcGrid = handles.controllableGetKeyformGridSource.invokeExact(srcObj);
+            final Object dstGrid = handles.controllableGetKeyformGridSource.invokeExact(dstObj);
+            final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
+            final Object paramSet = model == null ? null : handles.modelGetParameterSet.invokeExact(model);
+
+            final Map<String, DirectedParamMapping> mappingBySrcGuid =
+                    buildDirectedParamMap(modelSource, definition, srcObj, direction, groupUndo, autoAddedRulesOut);
+
+            int createdParams = 0;
+            for (final MirrorParameterRule added : autoAddedRulesOut) {
+                if (added.mode() == MirrorParameterMode.CREATE_COUNTERPART) {
+                    createdParams++;
+                }
+            }
+
+            if (srcGrid != null && dstGrid != null) {
+                final Set<String> expectedDstParamGuids = new HashSet<>();
+                @SuppressWarnings("unchecked")
+                final List<Object> srcBindings = (List<Object>) handles.gridGetBindings.invokeExact(srcGrid);
+                if (srcBindings != null) {
+                    for (final Object binding : srcBindings) {
+                        final Object srcParamGuidObj = handles.bindingGetParamGuid.invokeExact(binding);
+                        final String srcParamGuid = handles.uuidString(srcParamGuidObj);
+                        final DirectedParamMapping mapping = mappingBySrcGuid.get(srcParamGuid);
+                        if (mapping == null || mapping.ignored) {
+                            continue;
+                        }
+                        expectedDstParamGuids.add(mapping.dstParamGuidStr);
+                        @SuppressWarnings("unchecked")
+                        final List<Float> srcKeys = (List<Float>) handles.bindingGetKeys.invokeExact(binding);
+                        final List<Float> targetKeys = mapSortedKeyList(srcKeys, mapping);
+                        syncBindingKeys(dstGrid, mapping.dstParamGuidObj, targetKeys);
+                    }
+                }
+                @SuppressWarnings("unchecked")
+                final List<Object> dstBindings =
+                        new ArrayList<>((List<Object>) handles.gridGetBindings.invokeExact(dstGrid));
+                for (final Object dstBinding : dstBindings) {
+                    final Object dstParamGuidObj = handles.bindingGetParamGuid.invokeExact(dstBinding);
+                    final String dstParamGuidStr = handles.uuidString(dstParamGuidObj);
+                    if (!expectedDstParamGuids.contains(dstParamGuidStr)
+                            && isManagedDestinationParam(mappingBySrcGuid, dstParamGuidStr)
+                            && paramSet != null) {
+                        handles.gridRemoveAllKey.invokeExact(dstGrid, paramSet, dstParamGuidObj);
+                    }
+                }
+                handles.gridSetDirtyFlag.invokeExact(dstGrid, true);
+            }
+
+            int updatedForms = 0;
+            if (srcGrid != null && dstGrid != null) {
+                final List<GridFormEntry> srcEntries = readGridEntries(srcObj, srcGrid);
+                final List<GridFormEntry> dstEntries = readGridEntries(dstObj, dstGrid);
+                if (srcEntries.isEmpty() && dstEntries.isEmpty()) {
+                    final Object srcDefault = handles.controllableGetDefaultKeyForm.invokeExact(srcObj);
+                    final Object dstDefault = handles.controllableGetDefaultKeyForm.invokeExact(dstObj);
+                    if (srcDefault != null && dstDefault != null) {
+                        mirrorSingleForm(
+                                modelSource, definition, srcObj, dstObj, srcDefault, dstDefault, direction, basis);
+                        updatedForms++;
+                    }
+                } else {
+                    for (final GridFormEntry srcEntry : srcEntries) {
+                        final Map<String, Float> mappedCoords = mapGridCoordinates(srcEntry.coords, mappingBySrcGuid);
+                        final Object dstForm = findMatchingGridForm(dstEntries, mappedCoords);
+                        if (dstForm != null) {
+                            mirrorSingleForm(
+                                    modelSource, definition, srcObj, dstObj, srcEntry.form, dstForm, direction, basis);
+                            updatedForms++;
+                        }
+                    }
+                }
+            }
+
+            if (definition.channels().blendShapes()) {
+                updatedForms += reconcileMorphTargets(
+                        modelSource, definition, srcObj, dstObj, direction, basis, mappingBySrcGuid);
+            }
+
+            return new SyncCounts(updatedForms, createdParams);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to reconcile mirrored keyforms.", failure);
+        }
+    }
+
+    /**
+     * Mirrors a single edited keyform (grid form or BlendShape form) from {@code srcObj} onto its
+     * counterpart form on {@code dstObj} for ~60 FPS interactive drags.
+     */
+    boolean syncEditedFormFast(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final Object dstObj,
+            final Object srcForm,
+            final MirrorDirection direction,
+            final RelationBasis basis) {
+        try {
+            final Map<String, DirectedParamMapping> mapping =
+                    buildFastDirectedParamMap(modelSource, definition, srcObj, direction);
+            final String srcFormGuid = handles.uuidString(handles.formGetGuid.invokeExact(srcForm));
+
+            if (definition.channels().blendShapes()) {
+                final Object srcMorphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(srcObj);
+                final Object dstMorphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(dstObj);
+                if (srcMorphSet != null && dstMorphSet != null) {
+                    @SuppressWarnings("unchecked")
+                    final List<Object> srcTargets = (List<Object>) handles.morphSetGetTargets.invokeExact(srcMorphSet);
+                    if (srcTargets != null) {
+                        for (final Object target : srcTargets) {
+                            final Object form = handles.morphTargetGetKeyform.invokeExact(target);
+                            if (form != null
+                                    && srcFormGuid.equals(handles.uuidString(handles.formGetGuid.invokeExact(form)))) {
+                                final String srcParamGuid =
+                                        handles.uuidString(handles.morphTargetGetParamGuid.invokeExact(target));
+                                final Float srcKey = (Float) handles.morphTargetGetKeyValue.invokeExact(target);
+                                final DirectedParamMapping pm = mapping.get(srcParamGuid);
+                                if (pm == null || pm.ignored || srcKey == null) {
+                                    return false;
+                                }
+                                final float dstKey = mapKey(srcKey, pm);
+                                final Object dstForm = handles.morphSetFindKeyform.invokeExact(
+                                        dstMorphSet, pm.dstParamGuidObj, dstKey);
+                                if (dstForm != null) {
+                                    mirrorSingleForm(
+                                            modelSource,
+                                            definition,
+                                            srcObj,
+                                            dstObj,
+                                            srcForm,
+                                            dstForm,
+                                            direction,
+                                            basis);
+                                    return true;
+                                }
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            final Object srcGrid = handles.controllableGetKeyformGridSource.invokeExact(srcObj);
+            final Object dstGrid = handles.controllableGetKeyformGridSource.invokeExact(dstObj);
+            if (srcGrid != null && dstGrid != null) {
+                final List<GridFormEntry> srcEntries = readGridEntries(srcObj, srcGrid);
+                final List<GridFormEntry> dstEntries = readGridEntries(dstObj, dstGrid);
+                for (final GridFormEntry entry : srcEntries) {
+                    if (srcFormGuid.equals(entry.formGuid)) {
+                        final Map<String, Float> mapped = mapGridCoordinates(entry.coords, mapping);
+                        final Object dstForm = findMatchingGridForm(dstEntries, mapped);
+                        if (dstForm != null) {
+                            mirrorSingleForm(
+                                    modelSource, definition, srcObj, dstObj, srcForm, dstForm, direction, basis);
+                            return true;
+                        }
+                        return false;
+                    }
+                }
+            }
+
+            final Object srcDefault = resolveBaseKeyform(srcObj);
+            final Object dstDefault = resolveBaseKeyform(dstObj);
+            if (srcDefault != null
+                    && dstDefault != null
+                    && srcFormGuid.equals(handles.uuidString(handles.formGetGuid.invokeExact(srcDefault)))) {
+                mirrorSingleForm(modelSource, definition, srcObj, dstObj, srcForm, dstDefault, direction, basis);
+                return true;
+            }
+            return false;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed fast form mirror sync.", failure);
+        }
+    }
+
+    /** Mirrors or translates geometry, opacity, and draw order from {@code srcForm} onto {@code dstForm}. */
+    void mirrorSingleForm(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final Object dstObj,
+            final Object srcForm,
+            final Object dstForm,
+            final MirrorDirection direction,
+            final RelationBasis basis) {
+        try {
+            final MirrorSyncChannels channels = definition.channels();
+            final boolean mirrorPosition = definition.axis().mirrorPosition();
+            final float[] srcBaseCanvas =
+                    direction == MirrorDirection.LEFT_TO_RIGHT ? basis.baseCanvasA() : basis.baseCanvasB();
+            final float[] dstBaseCanvas =
+                    direction == MirrorDirection.LEFT_TO_RIGHT ? basis.baseCanvasB() : basis.baseCanvasA();
+            final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
+            final Object srcTransform = resolveParentTransform(model, srcObj);
+            final Object dstTransform = resolveParentTransform(model, dstObj);
+
+            switch (definition.kind()) {
+                case ART_MESH -> {
+                    if (channels.geometry()) {
+                        final float[] srcLocal = (float[]) handles.artMeshFormGetPositions.invokeExact(srcForm);
+                        final float[] dstExisting = (float[]) handles.artMeshFormGetPositions.invokeExact(dstForm);
+                        if (srcLocal != null && dstExisting != null && srcLocal.length == dstExisting.length) {
+                            final int vertexCount = srcLocal.length / 2;
+                            final int[] map = resolveVertexMap(definition, direction, vertexCount);
+                            final float[] srcCanvas = handles.toCanvasPoints(srcTransform, srcLocal);
+                            final float[] dstCanvas = mirrorPosition
+                                    ? MirrorGeometryMath.reflectMappedPositions(basis.axisLine(), srcCanvas, map)
+                                    : MirrorGeometryMath.translateMappedPositions(
+                                            srcCanvas, srcBaseCanvas, dstBaseCanvas, map);
+                            final float[] dstLocal = handles.toLocalPoints(dstTransform, dstCanvas);
+                            handles.artMeshFormSetPositions.invokeExact(dstForm, dstLocal);
+                        }
+                    }
+                    if (channels.opacity()) {
+                        final float opacity = (float) handles.drawableFormGetOpacity.invokeExact(srcForm);
+                        handles.drawableFormSetOpacity.invokeExact(dstForm, opacity);
+                    }
+                    if (channels.drawOrder()) {
+                        final int drawOrder = (int) handles.drawableFormGetDrawOrder.invokeExact(srcForm);
+                        handles.drawableFormSetDrawOrder.invokeExact(dstForm, drawOrder);
+                    }
+                    handles.formSetUpdated.invokeExact(dstForm);
+                }
+                case WARP_DEFORMER -> {
+                    if (channels.geometry()) {
+                        final int rows = (int) handles.warpGetRow.invokeExact(srcObj);
+                        final int cols = (int) handles.warpGetCol.invokeExact(srcObj);
+                        final float[] srcLocal = (float[]) handles.warpFormGetPositions.invokeExact(srcForm);
+                        final float[] dstExisting = (float[]) handles.warpFormGetPositions.invokeExact(dstForm);
+                        if (srcLocal != null && dstExisting != null && srcLocal.length == dstExisting.length) {
+                            final int pointCount = srcLocal.length / 2;
+                            final int[] map = resolveWarpVertexMap(definition, direction, rows, cols, pointCount);
+                            final float[] srcCanvas = handles.toCanvasPoints(srcTransform, srcLocal);
+                            final float[] dstCanvas = mirrorPosition
+                                    ? MirrorGeometryMath.reflectMappedPositions(basis.axisLine(), srcCanvas, map)
+                                    : MirrorGeometryMath.translateMappedPositions(
+                                            srcCanvas, srcBaseCanvas, dstBaseCanvas, map);
+                            final float[] dstLocal = handles.toLocalPoints(dstTransform, dstCanvas);
+                            handles.warpFormSetPositions.invokeExact(dstForm, dstLocal);
+                        }
+                    }
+                    if (channels.opacity()) {
+                        final float opacity = (float) handles.deformerFormGetOpacity.invokeExact(srcForm);
+                        handles.deformerFormSetOpacity.invokeExact(dstForm, opacity);
+                    }
+                    handles.formSetUpdated.invokeExact(dstForm);
+                    handles.deformerSetUpdatedFlag.invokeExact(dstObj);
+                    handles.controllableSetChildrensDirtyFlags.invokeExact(dstObj);
+                }
+                case ROTATION_DEFORMER -> {
+                    if (channels.geometry()) {
+                        final float ox = (float) handles.rotationFormGetOriginX.invokeExact(srcForm);
+                        final float oy = (float) handles.rotationFormGetOriginY.invokeExact(srcForm);
+                        final float angle = (float) handles.rotationFormGetAngle.invokeExact(srcForm);
+                        final float scale = (float) handles.rotationFormGetScale.invokeExact(srcForm);
+                        final boolean rx = (boolean) handles.rotationFormIsReflectX.invokeExact(srcForm);
+                        final boolean ry = (boolean) handles.rotationFormIsReflectY.invokeExact(srcForm);
+                        final float srcBase = (float) handles.rotationGetBaseAngle.invokeExact(srcObj);
+                        final float dstBase = (float) handles.rotationGetBaseAngle.invokeExact(dstObj);
+
+                        final float[] originCanvas = handles.toCanvasPoints(srcTransform, new float[] {ox, oy});
+                        final MirrorGeometryMath.MirroredRotation synced;
+                        if (mirrorPosition) {
+                            synced = MirrorGeometryMath.reflectRotation(
+                                    basis.axisLine(),
+                                    originCanvas[0],
+                                    originCanvas[1],
+                                    angle,
+                                    srcBase,
+                                    dstBase,
+                                    scale,
+                                    rx,
+                                    ry);
+                        } else {
+                            final float srcBaseOX = srcBaseCanvas.length >= 2 ? srcBaseCanvas[0] : originCanvas[0];
+                            final float srcBaseOY = srcBaseCanvas.length >= 2 ? srcBaseCanvas[1] : originCanvas[1];
+                            final float dstBaseOX = dstBaseCanvas.length >= 2 ? dstBaseCanvas[0] : originCanvas[0];
+                            final float dstBaseOY = dstBaseCanvas.length >= 2 ? dstBaseCanvas[1] : originCanvas[1];
+                            final float srcFormBaseAngle = direction == MirrorDirection.LEFT_TO_RIGHT
+                                    ? basis.baseAngleA()
+                                    : basis.baseAngleB();
+                            final float dstFormBaseAngle = direction == MirrorDirection.LEFT_TO_RIGHT
+                                    ? basis.baseAngleB()
+                                    : basis.baseAngleA();
+                            synced = MirrorGeometryMath.translateRotation(
+                                    originCanvas[0],
+                                    originCanvas[1],
+                                    srcBaseOX,
+                                    srcBaseOY,
+                                    dstBaseOX,
+                                    dstBaseOY,
+                                    angle,
+                                    srcFormBaseAngle,
+                                    dstFormBaseAngle,
+                                    scale,
+                                    rx,
+                                    ry);
+                        }
+                        final float[] dstOriginLocal =
+                                handles.toLocalPoints(dstTransform, new float[] {synced.originX(), synced.originY()});
+                        handles.rotationFormSetOriginX.invokeExact(dstForm, dstOriginLocal[0]);
+                        handles.rotationFormSetOriginY.invokeExact(dstForm, dstOriginLocal[1]);
+                        handles.rotationFormSetAngle.invokeExact(dstForm, synced.angle());
+                        handles.rotationFormSetScale.invokeExact(dstForm, synced.scale());
+                        handles.rotationFormSetReflectX.invokeExact(dstForm, synced.reflectX());
+                        handles.rotationFormSetReflectY.invokeExact(dstForm, synced.reflectY());
+                    }
+                    if (channels.opacity()) {
+                        final float opacity = (float) handles.deformerFormGetOpacity.invokeExact(srcForm);
+                        handles.deformerFormSetOpacity.invokeExact(dstForm, opacity);
+                    }
+                    handles.formSetUpdated.invokeExact(dstForm);
+                    handles.deformerSetUpdatedFlag.invokeExact(dstObj);
+                    handles.controllableSetChildrensDirtyFlags.invokeExact(dstObj);
+                }
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to mirror single form.", failure);
+        }
+    }
+
+    /** Admits a destination keyform undo snapshot into an active native {@code GroupUndo}. */
+    void admitKeyformUndo(final Object dstObj, final Object groupUndo) {
+        if (dstObj == null || groupUndo == null) {
+            return;
+        }
+        try {
+            final Object handler = handles.controllableGetHandler.invokeExact(dstObj);
+            if (handler != null) {
+                final Object undoable = handles.handlerCreateUndoKeyform.invokeExact(handler, UNDO_SYNC_LABEL);
+                appendUndo(groupUndo, undoable);
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to admit destination keyform undo.", failure);
+        }
+    }
+
+    /** Admits a full destination edit undo snapshot (grid + keyforms + morph targets) into {@code GroupUndo}. */
+    void admitAllEditUndo(final Object dstObj, final Object groupUndo) {
+        if (dstObj == null || groupUndo == null) {
+            return;
+        }
+        try {
+            final Object handler = handles.controllableGetHandler.invokeExact(dstObj);
+            if (handler != null) {
+                final Object undoable = handles.handlerCreateUndoAll.invokeExact(handler, UNDO_SYNC_LABEL);
+                appendUndo(groupUndo, undoable);
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to admit full destination undo.", failure);
+        }
+    }
+
+    MirrorObjectKind kindOf(final Object controllableSource) {
+        if (controllableSource == null) {
+            return null;
+        }
+        if (handles.artMeshSourceClass.isInstance(controllableSource)) {
+            return MirrorObjectKind.ART_MESH;
+        }
+        if (handles.warpSourceClass.isInstance(controllableSource)) {
+            return MirrorObjectKind.WARP_DEFORMER;
+        }
+        if (handles.rotationSourceClass.isInstance(controllableSource)) {
+            return MirrorObjectKind.ROTATION_DEFORMER;
+        }
+        return null;
+    }
+
+    MirrorRelationTarget toTarget(final Object controllableSource) throws Throwable {
+        final MirrorObjectKind kind = kindOf(controllableSource);
+        if (kind == null) {
+            return null;
+        }
+        final String guid = handles.uuidString(handles.controllableGetGuid.invokeExact(controllableSource));
+        final String id = handles.idString(handles.controllableGetId.invokeExact(controllableSource));
+        final String localName = (String) handles.controllableGetLocalName.invokeExact(controllableSource);
+        final String name = (localName == null || localName.isBlank()) ? id : localName;
+        return new MirrorRelationTarget(kind, guid, id, name);
+    }
+
+    private int reconcileMorphTargets(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final Object dstObj,
+            final MirrorDirection direction,
+            final RelationBasis basis,
+            final Map<String, DirectedParamMapping> mappingBySrcGuid)
+            throws Throwable {
+        final Object srcMorphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(srcObj);
+        final Object dstMorphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(dstObj);
+        if (srcMorphSet == null || dstMorphSet == null) {
+            return 0;
+        }
+        @SuppressWarnings("unchecked")
+        final List<Object> srcTargets = (List<Object>) handles.morphSetGetTargets.invokeExact(srcMorphSet);
+        if (srcTargets == null || srcTargets.isEmpty()) {
+            return 0;
+        }
+        int updated = 0;
+        for (final Object target : srcTargets) {
+            final String srcParamGuid = handles.uuidString(handles.morphTargetGetParamGuid.invokeExact(target));
+            final Float srcKey = (Float) handles.morphTargetGetKeyValue.invokeExact(target);
+            final Object srcForm = handles.morphTargetGetKeyform.invokeExact(target);
+            final DirectedParamMapping mapping = mappingBySrcGuid.get(srcParamGuid);
+            if (mapping == null || mapping.ignored || srcKey == null || srcForm == null) {
+                continue;
+            }
+            final float dstKey = mapKey(srcKey, mapping);
+            final Object dstForm =
+                    handles.morphSetFindKeyform.invokeExact(dstMorphSet, mapping.dstParamGuidObj, dstKey);
+            if (dstForm != null) {
+                mirrorSingleForm(modelSource, definition, srcObj, dstObj, srcForm, dstForm, direction, basis);
+                updated++;
+            }
+        }
+        return updated;
+    }
+
+    private void mirrorSourceBaseGeometry(
+            final Object modelSource,
+            final Object sourceA,
+            final Object copyB,
+            final MirrorObjectKind kind,
+            final MeshMirrorGeometry.Line axisLine,
+            final boolean mirrorPosition)
+            throws Throwable {
+        final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
+        final Object srcTransform = resolveParentTransform(model, sourceA);
+        final Object dstTransform = resolveParentTransform(model, copyB);
+
+        if (kind == MirrorObjectKind.ART_MESH) {
+            final float[] baseLocal = (float[]) handles.artMeshGetPositions.invokeExact(sourceA);
+            final int[] indices = (int[]) handles.artMeshGetIndices.invokeExact(sourceA);
+            if (baseLocal != null) {
+                final float[] baseCanvas = handles.toCanvasPoints(srcTransform, baseLocal);
+                final float[] targetCanvas;
+                if (mirrorPosition) {
+                    targetCanvas = MirrorGeometryMath.reflectPoints(axisLine, baseCanvas);
+                } else {
+                    final float[] shift = MirrorGeometryMath.reflectedCentroidShift(axisLine, baseCanvas);
+                    targetCanvas = MirrorGeometryMath.translatePoints(baseCanvas, shift[0], shift[1]);
+                }
+                final float[] targetLocal = handles.toLocalPoints(dstTransform, targetCanvas);
+                handles.artMeshSetPositions.invokeExact(copyB, targetLocal);
+                final int[] nextIndices =
+                        indices == null ? null : (mirrorPosition ? flipTriangleWinding(indices) : indices.clone());
+                if (nextIndices != null) {
+                    handles.artMeshSetIndices.invokeExact(copyB, nextIndices);
+                }
+                final Object editable = handles.artMeshGetEditableMesh.invokeExact(copyB);
+                final Object coordType = handles.controllableGetCoordType.invokeExact(copyB);
+                if (editable != null && nextIndices != null && coordType != null) {
+                    handles.editableMeshInitByIndices.invokeExact(
+                            editable, targetLocal, nextIndices.clone(), coordType);
+                }
+            }
+        } else if (kind == MirrorObjectKind.ROTATION_DEFORMER && mirrorPosition) {
+            final float baseAngle = (float) handles.rotationGetBaseAngle.invokeExact(sourceA);
+            final float reflectedBase = MirrorGeometryMath.reflectBaseAngle(axisLine, baseAngle);
+            handles.rotationSetBaseAngle.invokeExact(copyB, reflectedBase);
+        }
+    }
+
+    /** Reverses triangle winding so mirrored ArtMeshes retain front-facing orientation under culling. */
+    private static int[] flipTriangleWinding(final int[] indices) {
+        final int[] flipped = indices.clone();
+        for (int i = 0; i + 2 < flipped.length; i += 3) {
+            final int tmp = flipped[i + 1];
+            flipped[i + 1] = flipped[i + 2];
+            flipped[i + 2] = tmp;
+        }
+        return flipped;
+    }
+
+    /** Remaps or strips cloned parameter bindings on a freshly duplicated object before form mirroring. */
+    private void remapClonedBindings(
+            final Object modelSource, final Object copyB, final List<MirrorParameterRule> rules) throws Throwable {
+        final Object grid = handles.controllableGetKeyformGridSource.invokeExact(copyB);
+        final Object morphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(copyB);
+        final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
+        final Object paramSet = model == null ? null : handles.modelGetParameterSet.invokeExact(model);
+
+        for (final MirrorParameterRule rule : rules) {
+            final Object srcParam = handles.findParameterById(modelSource, rule.sourceParameterId());
+            if (srcParam == null) {
+                continue;
+            }
+            final Object srcGuidObj = handles.paramSourceGetGuid.invokeExact(srcParam);
+            if (rule.mode() == MirrorParameterMode.UNMAPPED) {
+                if (grid != null && paramSet != null) {
+                    handles.gridRemoveAllKey.invokeExact(grid, paramSet, srcGuidObj);
+                }
+                removeMorphTargetsForParam(morphSet, handles.uuidString(srcGuidObj));
+                continue;
+            }
+            final String dstId = rule.mode() == MirrorParameterMode.SAME_PARAMETER
+                    ? rule.sourceParameterId()
+                    : rule.targetParameterId();
+            final Object dstParam = handles.findParameterById(modelSource, dstId);
+            if (dstParam == null) {
+                continue;
+            }
+            final Object dstGuidObj = handles.paramSourceGetGuid.invokeExact(dstParam);
+            final boolean changedParam = !handles.uuidString(srcGuidObj).equals(handles.uuidString(dstGuidObj));
+            if (changedParam) {
+                if (grid != null && handles.gridFindBinding.invokeExact(grid, srcGuidObj) != null) {
+                    handles.gridChangeParameter.invokeExact(grid, srcGuidObj, dstGuidObj);
+                }
+                if (morphSet != null) {
+                    handles.morphSetReplaceParameter.invokeExact(morphSet, srcGuidObj, dstGuidObj);
+                }
+            }
+            if (rule.invertValues() && morphSet != null) {
+                invertMorphTargetsForParam(morphSet, dstGuidObj, srcParam, dstParam);
+            }
+        }
+    }
+
+    private void removeMorphTargetsForParam(final Object morphSet, final String paramGuidStr) throws Throwable {
+        if (morphSet == null) {
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        final List<Object> existing = new ArrayList<>((List<Object>) handles.morphSetGetTargets.invokeExact(morphSet));
+        for (final Object target : existing) {
+            if (paramGuidStr.equals(handles.uuidString(handles.morphTargetGetParamGuid.invokeExact(target)))) {
+                handles.morphSetRemove.invokeExact(morphSet, target);
+            }
+        }
+    }
+
+    private void invertMorphTargetsForParam(
+            final Object morphSet, final Object dstGuidObj, final Object srcParam, final Object dstParam)
+            throws Throwable {
+        final String dstGuidStr = handles.uuidString(dstGuidObj);
+        final float srcMin = (float) handles.paramSourceGetMin.invokeExact(srcParam);
+        final float srcMax = (float) handles.paramSourceGetMax.invokeExact(srcParam);
+        final float dstMin = (float) handles.paramSourceGetMin.invokeExact(dstParam);
+        final float dstMax = (float) handles.paramSourceGetMax.invokeExact(dstParam);
+        @SuppressWarnings("unchecked")
+        final List<Object> targets = (List<Object>) handles.morphSetGetTargets.invokeExact(morphSet);
+        if (targets == null) {
+            return;
+        }
+        for (final Object target : targets) {
+            if (dstGuidStr.equals(handles.uuidString(handles.morphTargetGetParamGuid.invokeExact(target)))) {
+                final Float current = (Float) handles.morphTargetGetKeyValue.invokeExact(target);
+                if (current != null) {
+                    final float mapped =
+                            MirrorParameterMapper.mapKeyValue(current, srcMin, srcMax, dstMin, dstMax, true);
+                    handles.morphTargetSetParamAndKey.invokeExact(target, dstGuidObj, Float.valueOf(mapped));
+                }
+            }
+        }
+    }
+
+    private TopologyCheckResult buildDuplicateTopology(
+            final Object sourceA, final MirrorObjectKind kind, final MirrorAxisSpec axis) throws Throwable {
+        return switch (kind) {
+            case ART_MESH -> {
+                final float[] pos = (float[]) handles.artMeshGetPositions.invokeExact(sourceA);
+                final int[] idx = (int[]) handles.artMeshGetIndices.invokeExact(sourceA);
+                final int vertices = pos == null ? 0 : pos.length / 2;
+                final int triangles = idx == null ? 0 : idx.length / 3;
+                final List<Integer> identity = new ArrayList<>(vertices);
+                for (int i = 0; i < vertices; i++) {
+                    identity.add(i);
+                }
+                yield new TopologyCheckResult(
+                        true,
+                        "Mirrored ArtMesh duplicate verified (" + vertices + " vertices, " + triangles + " triangles).",
+                        "",
+                        vertices,
+                        vertices,
+                        0,
+                        0,
+                        triangles,
+                        triangles,
+                        0,
+                        0,
+                        List.copyOf(identity));
+            }
+            case WARP_DEFORMER -> {
+                final int rows = (int) handles.warpGetRow.invokeExact(sourceA);
+                final int cols = (int) handles.warpGetCol.invokeExact(sourceA);
+                final boolean quad = (boolean) handles.warpIsQuadTransform.invokeExact(sourceA);
+                final int points = (rows + 1) * (cols + 1);
+                yield MirrorTopologyValidator.validateWarpDeformer(
+                        rows, cols, quad, points, rows, cols, quad, points, axis);
+            }
+            case ROTATION_DEFORMER -> MirrorTopologyValidator.validateRotationDeformer(true, true);
+        };
+    }
+
+    private List<MirrorParameterRule> materializeCounterpartParameters(
+            final Object modelSource,
+            final List<MirrorParameterRule> requestedRules,
+            final Object groupUndo,
+            final List<String> createdParamsOut)
+            throws Throwable {
+        final List<MirrorParameterRule> resolved = new ArrayList<>(requestedRules.size());
+        boolean createdAny = false;
+        for (final MirrorParameterRule rule : requestedRules) {
+            if (rule.mode() != MirrorParameterMode.CREATE_COUNTERPART) {
+                resolved.add(rule);
+                continue;
+            }
+            final Object srcParam = handles.findParameterById(modelSource, rule.sourceParameterId());
+            if (srcParam == null) {
+                resolved.add(MirrorParameterRule.sameParameter(
+                        rule.sourceParameterId(), rule.invertValues(), rule.blendShape()));
+                continue;
+            }
+            final String desiredId = rule.targetParameterId().isBlank()
+                    ? MirrorParameterMapper.suggestCounterpart(rule.sourceParameterId())
+                            .orElse(rule.sourceParameterId() + "_Mirror")
+                    : rule.targetParameterId();
+            final Object existingTarget = handles.findParameterById(modelSource, desiredId);
+            if (existingTarget != null) {
+                resolved.add(MirrorParameterRule.existingCounterpart(
+                        rule.sourceParameterId(), desiredId, rule.invertValues(), rule.blendShape()));
+                continue;
+            }
+            final String uniqueId = uniqueParameterId(modelSource, desiredId);
+            final String newName = rule.newParameterName().isBlank()
+                    ? MirrorParameterMapper.suggestCounterpart(
+                                    (String) handles.paramSourceGetName.invokeExact(srcParam))
+                            .orElse(uniqueId)
+                    : rule.newParameterName();
+            createCounterpartParameter(modelSource, srcParam, uniqueId, newName, groupUndo);
+            createdParamsOut.add(uniqueId);
+            createdAny = true;
+            resolved.add(new MirrorParameterRule(
+                    rule.sourceParameterId(),
+                    uniqueId,
+                    MirrorParameterMode.EXISTING_COUNTERPART,
+                    rule.invertValues(),
+                    newName,
+                    rule.newMinValue(),
+                    rule.newDefaultValue(),
+                    rule.newMaxValue(),
+                    rule.blendShape()));
+        }
+        if (createdAny) {
+            handles.modelSourceUpdateParamInstanceKeepValue.invokeExact(modelSource);
+        }
+        return List.copyOf(resolved);
+    }
+
+    private Object createCounterpartParameter(
+            final Object modelSource,
+            final Object templateParam,
+            final String newId,
+            final String newName,
+            final Object groupUndo)
+            throws Throwable {
+        final Object newParam = handles.paramSourceCtor.newInstance();
+        handles.paramSourceSetId.invokeExact(newParam, handles.paramIdCtor.newInstance(newId));
+        handles.paramSourceSetGuid.invokeExact(newParam, handles.paramGuidCtor.newInstance(UUID.randomUUID()));
+        handles.paramSourceSetName.invokeExact(newParam, newName);
+        handles.paramSourceSetMin.invokeExact(newParam, (float) handles.paramSourceGetMin.invokeExact(templateParam));
+        handles.paramSourceSetMax.invokeExact(newParam, (float) handles.paramSourceGetMax.invokeExact(templateParam));
+        handles.paramSourceSetDefault.invokeExact(
+                newParam, (float) handles.paramSourceGetDefault.invokeExact(templateParam));
+        handles.paramSourceSetRepeat.invokeExact(
+                newParam, (boolean) handles.paramSourceIsRepeat.invokeExact(templateParam));
+        handles.paramSourceSetParamType.invokeExact(
+                newParam, handles.paramSourceGetParamType.invokeExact(templateParam));
+
+        Object group = handles.paramSourceGetParentGroup.invokeExact(templateParam);
+        if (group == null) {
+            group = handles.modelSourceGetRootParameterGroup.invokeExact(modelSource);
+        }
+        final Object modelHandler = handles.modelSourceGetHandler.invokeExact(modelSource);
+        final Object undoable =
+                handles.modelHandlerAddParameter.invokeExact(modelHandler, group, newParam, APPEND_INDEX);
+        appendUndo(groupUndo, undoable);
+        return newParam;
+    }
+
+    private void assignUniqueIdAndName(
+            final Object modelSource, final Object copyB, final MirrorObjectKind kind, final String mirroredName)
+            throws Throwable {
+        final String baseId = handles.idString(handles.controllableGetId.invokeExact(copyB));
+        final String suggested =
+                MirrorParameterMapper.suggestCounterpart(baseId).orElse(baseId + "_Mirror");
+        final String uniqueId = uniqueObjectId(modelSource, suggested);
+        if (kind == MirrorObjectKind.ART_MESH) {
+            handles.drawableSetId.invokeExact(copyB, handles.drawableIdCtor.newInstance(uniqueId));
+        } else {
+            handles.deformerSetId.invokeExact(copyB, handles.deformerIdCtor.newInstance(uniqueId));
+        }
+        handles.controllableSetLocalName.invokeExact(copyB, mirroredName);
+    }
+
+    private String uniqueObjectId(final Object modelSource, final String baseId) throws Throwable {
+        final Set<String> used = new HashSet<>();
+        @SuppressWarnings("unchecked")
+        final List<Object> objects = (List<Object>) handles.modelSourceGetAllObjects.invokeExact(modelSource);
+        if (objects != null) {
+            for (final Object obj : objects) {
+                used.add(handles.idString(handles.controllableGetId.invokeExact(obj)));
+            }
+        }
+        return makeUnique(baseId, used);
+    }
+
+    private String uniqueParameterId(final Object modelSource, final String baseId) throws Throwable {
+        final Set<String> used = new HashSet<>();
+        final Object paramSet = handles.modelSourceGetParameterSourceSet.invokeExact(modelSource);
+        if (paramSet != null) {
+            @SuppressWarnings("unchecked")
+            final List<Object> sources = (List<Object>) handles.paramSetGetSources.invokeExact(paramSet);
+            if (sources != null) {
+                for (final Object param : sources) {
+                    used.add(handles.idString(handles.paramSourceGetId.invokeExact(param)));
+                }
+            }
+        }
+        return makeUnique(baseId, used);
+    }
+
+    private static String makeUnique(final String candidate, final Set<String> used) {
+        final String sanitized = candidate.replaceAll("[^A-Za-z0-9_]", "_");
+        final String base = sanitized.isEmpty() ? "MirrorObj" : sanitized;
+        if (!used.contains(base)) {
+            return base;
+        }
+        int suffix = 2;
+        while (used.contains(base + "_" + suffix)) {
+            suffix++;
+        }
+        return base + "_" + suffix;
+    }
+
+    private Object resolveTargetPart(
+            final Object modelSource, final Object sourceA, final Optional<PartId> targetPartId) throws Throwable {
+        if (targetPartId != null && targetPartId.isPresent()) {
+            final Object found =
+                    handles.findPartById(modelSource, targetPartId.get().value());
+            if (found != null) {
+                return found;
+            }
+        }
+        final Object sourceParent = handles.controllableGetParent.invokeExact(sourceA);
+        if (sourceParent != null) {
+            return sourceParent;
+        }
+        return handles.modelSourceGetRootPart.invokeExact(modelSource);
+    }
+
+    private Map<String, DirectedParamMapping> buildDirectedParamMap(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final MirrorDirection direction,
+            final Object groupUndo,
+            final List<MirrorParameterRule> autoAddedOut)
+            throws Throwable {
+        final Map<String, DirectedParamMapping> map = buildExistingDirectedParamMap(modelSource, definition, direction);
+        final List<MirrorBoundParameterInfo> allParams = readAllParameters(modelSource);
+        final List<MirrorBoundParameterInfo> srcBound = readBoundParameters(modelSource, srcObj);
+        boolean createdAny = false;
+
+        for (final MirrorBoundParameterInfo bound : srcBound) {
+            if (map.containsKey(bound.parameterGuid())) {
+                continue;
+            }
+            final MirrorParameterRule autoRule = MirrorParameterMapper.buildDefaultRule(
+                    bound,
+                    allParams,
+                    definition.defaultParamPolicy(),
+                    definition.axis(),
+                    definition.defaultInvertNewParams());
+            final MirrorParameterRule materialized;
+            if (autoRule.mode() == MirrorParameterMode.CREATE_COUNTERPART) {
+                final Object srcParam = handles.findParameterById(modelSource, bound.parameterId());
+                if (srcParam != null) {
+                    final String uniqueId = uniqueParameterId(modelSource, autoRule.targetParameterId());
+                    final String name = autoRule.newParameterName().isBlank() ? uniqueId : autoRule.newParameterName();
+                    createCounterpartParameter(modelSource, srcParam, uniqueId, name, groupUndo);
+                    createdAny = true;
+                    materialized = new MirrorParameterRule(
+                            bound.parameterId(),
+                            uniqueId,
+                            MirrorParameterMode.CREATE_COUNTERPART,
+                            autoRule.invertValues(),
+                            name,
+                            bound.minValue(),
+                            bound.defaultValue(),
+                            bound.maxValue(),
+                            bound.blendShape());
+                } else {
+                    materialized = autoRule;
+                }
+            } else {
+                materialized = autoRule;
+            }
+
+            autoAddedOut.add(normalizeRuleToLeftToRight(materialized, direction));
+
+            final DirectedParamMapping entry = resolveSingleDirectedMapping(
+                    modelSource,
+                    bound.parameterId(),
+                    materialized.mode() == MirrorParameterMode.SAME_PARAMETER
+                            ? bound.parameterId()
+                            : materialized.targetParameterId(),
+                    materialized.mode() == MirrorParameterMode.UNMAPPED,
+                    materialized.invertValues());
+            if (entry != null) {
+                map.put(entry.srcParamGuidStr, entry);
+            }
+        }
+        if (createdAny) {
+            handles.modelSourceUpdateParamInstanceKeepValue.invokeExact(modelSource);
+        }
+        return map;
+    }
+
+    private static MirrorParameterRule normalizeRuleToLeftToRight(
+            final MirrorParameterRule directedRule, final MirrorDirection direction) {
+        if (direction == MirrorDirection.LEFT_TO_RIGHT
+                || directedRule.mode() == MirrorParameterMode.SAME_PARAMETER
+                || directedRule.mode() == MirrorParameterMode.UNMAPPED) {
+            return directedRule;
+        }
+        return new MirrorParameterRule(
+                directedRule.targetParameterId(),
+                directedRule.sourceParameterId(),
+                MirrorParameterMode.EXISTING_COUNTERPART,
+                directedRule.invertValues(),
+                directedRule.newParameterName(),
+                directedRule.newMinValue(),
+                directedRule.newDefaultValue(),
+                directedRule.newMaxValue(),
+                directedRule.blendShape());
+    }
+
+    private static List<MirrorParameterRule> mergeRules(
+            final List<MirrorParameterRule> base, final List<MirrorParameterRule> added) {
+        if (added.isEmpty()) {
+            return base;
+        }
+        final Map<String, MirrorParameterRule> merged = new LinkedHashMap<>();
+        for (final MirrorParameterRule r : base) {
+            merged.put(r.sourceParameterId(), r);
+        }
+        for (final MirrorParameterRule r : added) {
+            merged.putIfAbsent(r.sourceParameterId(), r);
+        }
+        return List.copyOf(merged.values());
+    }
+
+    private Map<String, DirectedParamMapping> buildFastDirectedParamMap(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final MirrorDirection direction)
+            throws Throwable {
+        final Map<String, DirectedParamMapping> map = buildExistingDirectedParamMap(modelSource, definition, direction);
+        final List<MirrorBoundParameterInfo> srcBound = readBoundParameters(modelSource, srcObj);
+        boolean needsAllParams = false;
+        for (final MirrorBoundParameterInfo bound : srcBound) {
+            if (!map.containsKey(bound.parameterGuid())) {
+                needsAllParams = true;
+                break;
+            }
+        }
+        if (!needsAllParams) {
+            return map;
+        }
+        final List<MirrorBoundParameterInfo> allParams = readAllParameters(modelSource);
+        for (final MirrorBoundParameterInfo bound : srcBound) {
+            if (map.containsKey(bound.parameterGuid())) {
+                continue;
+            }
+            final MirrorParameterRule inferred = MirrorParameterMapper.buildDefaultRule(
+                    bound,
+                    allParams,
+                    definition.defaultParamPolicy(),
+                    definition.axis(),
+                    definition.defaultInvertNewParams());
+            if (inferred.mode() == MirrorParameterMode.CREATE_COUNTERPART) {
+                continue;
+            }
+            final String dstId = inferred.mode() == MirrorParameterMode.SAME_PARAMETER
+                    ? bound.parameterId()
+                    : inferred.targetParameterId();
+            final DirectedParamMapping entry = resolveSingleDirectedMapping(
+                    modelSource,
+                    bound.parameterId(),
+                    dstId,
+                    inferred.mode() == MirrorParameterMode.UNMAPPED,
+                    inferred.invertValues());
+            if (entry != null) {
+                map.put(entry.srcParamGuidStr, entry);
+            }
+        }
+        return map;
+    }
+
+    private Map<String, DirectedParamMapping> buildExistingDirectedParamMap(
+            final Object modelSource, final MirrorRelationDefinition definition, final MirrorDirection direction)
+            throws Throwable {
+        final Map<String, DirectedParamMapping> map = new HashMap<>();
+        for (final MirrorParameterRule rule : definition.parameterRules()) {
+            final String srcId;
+            final String dstId;
+            final boolean ignored = rule.mode() == MirrorParameterMode.UNMAPPED;
+            if (direction == MirrorDirection.LEFT_TO_RIGHT) {
+                srcId = rule.sourceParameterId();
+                dstId = rule.mode() == MirrorParameterMode.SAME_PARAMETER ? srcId : rule.targetParameterId();
+            } else {
+                srcId = rule.mode() == MirrorParameterMode.SAME_PARAMETER
+                        ? rule.sourceParameterId()
+                        : rule.targetParameterId();
+                dstId = rule.sourceParameterId();
+            }
+            if (srcId == null || srcId.isBlank()) {
+                continue;
+            }
+            final DirectedParamMapping entry =
+                    resolveSingleDirectedMapping(modelSource, srcId, dstId, ignored, rule.invertValues());
+            if (entry != null) {
+                map.put(entry.srcParamGuidStr, entry);
+            }
+        }
+        return map;
+    }
+
+    private DirectedParamMapping resolveSingleDirectedMapping(
+            final Object modelSource,
+            final String srcParamId,
+            final String dstParamId,
+            final boolean ignored,
+            final boolean invert)
+            throws Throwable {
+        final Object srcParam = handles.findParameterById(modelSource, srcParamId);
+        if (srcParam == null) {
+            return null;
+        }
+        final Object srcGuidObj = handles.paramSourceGetGuid.invokeExact(srcParam);
+        final String srcGuidStr = handles.uuidString(srcGuidObj);
+        if (ignored) {
+            return new DirectedParamMapping(srcGuidStr, null, "", 0f, 1f, 0f, 1f, false, true);
+        }
+        final Object dstParam = handles.findParameterById(modelSource, dstParamId);
+        if (dstParam == null) {
+            return null;
+        }
+        final Object dstGuidObj = handles.paramSourceGetGuid.invokeExact(dstParam);
+        final String dstGuidStr = handles.uuidString(dstGuidObj);
+        return new DirectedParamMapping(
+                srcGuidStr,
+                dstGuidObj,
+                dstGuidStr,
+                (float) handles.paramSourceGetMin.invokeExact(srcParam),
+                (float) handles.paramSourceGetMax.invokeExact(srcParam),
+                (float) handles.paramSourceGetMin.invokeExact(dstParam),
+                (float) handles.paramSourceGetMax.invokeExact(dstParam),
+                invert,
+                false);
+    }
+
+    private static float mapKey(final float value, final DirectedParamMapping mapping) {
+        return MirrorParameterMapper.mapKeyValue(
+                value, mapping.srcMin, mapping.srcMax, mapping.dstMin, mapping.dstMax, mapping.invert);
+    }
+
+    private static List<Float> mapSortedKeyList(final List<Float> srcKeys, final DirectedParamMapping mapping) {
+        if (srcKeys == null || srcKeys.isEmpty()) {
+            return List.of();
+        }
+        final List<Float> mapped = new ArrayList<>(srcKeys.size());
+        for (final Float k : srcKeys) {
+            if (k != null) {
+                mapped.add(mapKey(k, mapping));
+            }
+        }
+        mapped.sort(Comparator.naturalOrder());
+        final List<Float> unique = new ArrayList<>(mapped.size());
+        for (final float val : mapped) {
+            if (unique.isEmpty() || Math.abs(unique.get(unique.size() - 1) - val) > KEY_MATCH_EPSILON) {
+                unique.add(val);
+            }
+        }
+        return unique;
+    }
+
+    private void syncBindingKeys(final Object dstGrid, final Object dstParamGuidObj, final List<Float> expectedKeys)
+            throws Throwable {
+        final Object existingBinding = handles.gridFindBinding.invokeExact(dstGrid, dstParamGuidObj);
+        final List<Float> existingKeys = new ArrayList<>();
+        if (existingBinding != null) {
+            @SuppressWarnings("unchecked")
+            final List<Float> raw = (List<Float>) handles.bindingGetKeys.invokeExact(existingBinding);
+            if (raw != null) {
+                existingKeys.addAll(raw);
+            }
+        }
+        for (final float targetKey : expectedKeys) {
+            if (!containsNear(existingKeys, targetKey)) {
+                handles.gridAddKey.invokeExact(dstGrid, targetKey, dstParamGuidObj);
+            }
+        }
+        for (final float currentKey : existingKeys) {
+            if (!containsNear(expectedKeys, currentKey)) {
+                handles.gridRemoveKey.invokeExact(dstGrid, currentKey, dstParamGuidObj);
+            }
+        }
+    }
+
+    private static boolean containsNear(final List<Float> values, final float target) {
+        for (final float v : values) {
+            if (Math.abs(v - target) <= KEY_MATCH_EPSILON) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isManagedDestinationParam(
+            final Map<String, DirectedParamMapping> mappings, final String dstGuidStr) {
+        for (final DirectedParamMapping mapping : mappings.values()) {
+            if (!mapping.ignored && dstGuidStr.equals(mapping.dstParamGuidStr)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<GridFormEntry> readGridEntries(final Object ownerObj, final Object gridSource) throws Throwable {
+        @SuppressWarnings("unchecked")
+        final List<Object> onGrid = (List<Object>) handles.gridGetKeyformsOnGrid.invokeExact(gridSource);
+        if (onGrid == null || onGrid.isEmpty()) {
+            return List.of();
+        }
+        final List<GridFormEntry> entries = new ArrayList<>(onGrid.size());
+        for (final Object item : onGrid) {
+            final Object accessKey = handles.keyformOnGridGetAccessKey.invokeExact(item);
+            final Object formGuidObj = handles.keyformOnGridGetFormGuid.invokeExact(item);
+            final Object form = handles.controllableGetKeyFormByGuid.invokeExact(ownerObj, formGuidObj);
+            if (form == null) {
+                continue;
+            }
+            final Map<String, Float> coords = new LinkedHashMap<>();
+            if (accessKey != null) {
+                @SuppressWarnings("unchecked")
+                final List<Object> keyList = (List<Object>) handles.accessKeyGetList.invokeExact(accessKey);
+                if (keyList != null) {
+                    for (final Object kop : keyList) {
+                        final String pGuid = handles.uuidString(handles.keyOnParamGetParamGuid.invokeExact(kop));
+                        final float val = (float) handles.keyOnParamGetValue.invokeExact(kop);
+                        coords.put(pGuid, val);
+                    }
+                }
+            }
+            entries.add(new GridFormEntry(handles.uuidString(formGuidObj), form, coords));
+        }
+        return entries;
+    }
+
+    private static Map<String, Float> mapGridCoordinates(
+            final Map<String, Float> srcCoords, final Map<String, DirectedParamMapping> mapping) {
+        final Map<String, Float> out = new LinkedHashMap<>();
+        for (final Map.Entry<String, Float> entry : srcCoords.entrySet()) {
+            final DirectedParamMapping pm = mapping.get(entry.getKey());
+            if (pm != null && !pm.ignored) {
+                out.put(pm.dstParamGuidStr, mapKey(entry.getValue(), pm));
+            }
+        }
+        return out;
+    }
+
+    private static Object findMatchingGridForm(
+            final List<GridFormEntry> dstEntries, final Map<String, Float> mappedCoords) {
+        for (final GridFormEntry candidate : dstEntries) {
+            if (coordinatesMatch(candidate.coords, mappedCoords)) {
+                return candidate.form;
+            }
+        }
+        return null;
+    }
+
+    private static boolean coordinatesMatch(final Map<String, Float> candidate, final Map<String, Float> target) {
+        if (candidate.size() != target.size()) {
+            return false;
+        }
+        for (final Map.Entry<String, Float> entry : target.entrySet()) {
+            final Float val = candidate.get(entry.getKey());
+            if (val == null || Math.abs(val - entry.getValue()) > KEY_MATCH_EPSILON) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private int[] resolveWarpVertexMap(
+            final MirrorRelationDefinition definition,
+            final MirrorDirection direction,
+            final int rows,
+            final int cols,
+            final int pointCount) {
+        final List<Integer> stored = definition.vertexMapAtoB();
+        if (stored.size() != pointCount) {
+            return definition.axis().mirrorPosition()
+                    ? MirrorGeometryMath.warpGridMirrorMap(
+                            rows, cols, definition.axis().isPrimarilyVertical())
+                    : MirrorGeometryMath.identityMap(pointCount);
+        }
+        return resolveVertexMap(definition, direction, pointCount);
+    }
+
+    private int[] resolveVertexMap(
+            final MirrorRelationDefinition definition, final MirrorDirection direction, final int vertexCount) {
+        final List<Integer> stored = definition.vertexMapAtoB();
+        if (stored.size() != vertexCount) {
+            final int[] identity = new int[vertexCount];
+            for (int i = 0; i < vertexCount; i++) {
+                identity[i] = i;
+            }
+            return identity;
+        }
+        final int[] map = new int[vertexCount];
+        for (int i = 0; i < vertexCount; i++) {
+            map[i] = stored.get(i);
+        }
+        return direction == MirrorDirection.LEFT_TO_RIGHT ? map : MirrorGeometryMath.invertBijection(map);
+    }
+
+    private Object resolveParentTransform(final Object model, final Object controllableSource) throws Throwable {
+        if (model == null || controllableSource == null) {
+            return null;
+        }
+        final Object parentDeformerGuid = handles.controllableGetTargetDeformerGuid.invokeExact(controllableSource);
+        if (parentDeformerGuid == null) {
+            return null;
+        }
+        return handles.modelGetDeformerTransform.invokeExact(model, parentDeformerGuid);
+    }
+
+    private float[] canvasBasePositions(final Object modelSource, final Object controllableSource) {
+        try {
+            final MirrorObjectKind kind = kindOf(controllableSource);
+            final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
+            final Object parentTransform = resolveParentTransform(model, controllableSource);
+            final float[] local =
+                    switch (kind) {
+                        case ART_MESH -> {
+                            final float[] raw = (float[]) handles.artMeshGetPositions.invokeExact(controllableSource);
+                            yield raw == null ? new float[0] : raw;
+                        }
+                        case WARP_DEFORMER -> formPositions(resolveBaseKeyform(controllableSource), kind);
+                        case ROTATION_DEFORMER -> {
+                            final Object form = resolveBaseKeyform(controllableSource);
+                            yield form == null
+                                    ? new float[0]
+                                    : new float[] {
+                                        (float) handles.rotationFormGetOriginX.invokeExact(form),
+                                        (float) handles.rotationFormGetOriginY.invokeExact(form)
+                                    };
+                        }
+                    };
+            return handles.toCanvasPoints(parentTransform, local);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw CubismMirrorHostHandles.rethrow("Failed to read canvas base positions.", failure);
+        }
+    }
+
+    /**
+     * Resolves the rest-pose base keyform on the parameter grid, avoiding BlendShape morph targets
+     * that {@code getDefaultKeyForm()} can return via {@code keyforms.get(size / 2)}.
+     */
+    private Object resolveBaseKeyform(final Object controllableSource) throws Throwable {
+        if (controllableSource == null) {
+            return null;
+        }
+        final Object grid = handles.controllableGetKeyformGridSource.invokeExact(controllableSource);
+        if (grid != null) {
+            final List<GridFormEntry> entries = readGridEntries(controllableSource, grid);
+            if (!entries.isEmpty()) {
+                for (final GridFormEntry entry : entries) {
+                    if (entry.coords.isEmpty()) {
+                        return entry.form;
+                    }
+                }
+                return entries.get(entries.size() / 2).form;
+            }
+        }
+        return handles.controllableGetDefaultKeyForm.invokeExact(controllableSource);
+    }
+
+    private float[] formPositions(final Object form, final MirrorObjectKind kind) throws Throwable {
+        if (form == null) {
+            return new float[0];
+        }
+        final float[] raw = kind == MirrorObjectKind.ART_MESH
+                ? (float[]) handles.artMeshFormGetPositions.invokeExact(form)
+                : (float[]) handles.warpFormGetPositions.invokeExact(form);
+        return raw == null ? new float[0] : raw;
+    }
+
+    private List<MirrorBoundParameterInfo> readAllParameters(final Object modelSource) throws Throwable {
+        final Object paramSet = handles.modelSourceGetParameterSourceSet.invokeExact(modelSource);
+        if (paramSet == null) {
+            return List.of();
+        }
+        @SuppressWarnings("unchecked")
+        final List<Object> sources = (List<Object>) handles.paramSetGetSources.invokeExact(paramSet);
+        if (sources == null) {
+            return List.of();
+        }
+        final List<MirrorBoundParameterInfo> result = new ArrayList<>(sources.size());
+        for (final Object p : sources) {
+            if (p != null) {
+                result.add(toParamInfo(p, List.of()));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private List<MirrorBoundParameterInfo> readBoundParameters(final Object modelSource, final Object obj)
+            throws Throwable {
+        final Map<String, List<Float>> keysByParamGuid = new LinkedHashMap<>();
+        final Object grid = handles.controllableGetKeyformGridSource.invokeExact(obj);
+        if (grid != null) {
+            @SuppressWarnings("unchecked")
+            final List<Object> bindings = (List<Object>) handles.gridGetBindings.invokeExact(grid);
+            if (bindings != null) {
+                for (final Object binding : bindings) {
+                    final String guid = handles.uuidString(handles.bindingGetParamGuid.invokeExact(binding));
+                    @SuppressWarnings("unchecked")
+                    final List<Float> keys = (List<Float>) handles.bindingGetKeys.invokeExact(binding);
+                    keysByParamGuid.put(guid, keys == null ? List.of() : List.copyOf(keys));
+                }
+            }
+        }
+        final Object morphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(obj);
+        if (morphSet != null) {
+            @SuppressWarnings("unchecked")
+            final List<Object> targets = (List<Object>) handles.morphSetGetTargets.invokeExact(morphSet);
+            if (targets != null) {
+                for (final Object target : targets) {
+                    final String guid = handles.uuidString(handles.morphTargetGetParamGuid.invokeExact(target));
+                    final Float key = (Float) handles.morphTargetGetKeyValue.invokeExact(target);
+                    final List<Float> list = new ArrayList<>(keysByParamGuid.getOrDefault(guid, List.of()));
+                    if (key != null && !containsNear(list, key)) {
+                        list.add(key);
+                        list.sort(Comparator.naturalOrder());
+                    }
+                    keysByParamGuid.put(guid, List.copyOf(list));
+                }
+            }
+        }
+
+        final List<MirrorBoundParameterInfo> out = new ArrayList<>(keysByParamGuid.size());
+        for (final Map.Entry<String, List<Float>> entry : keysByParamGuid.entrySet()) {
+            final Object p = handles.findParameterByGuidString(modelSource, entry.getKey());
+            if (p != null) {
+                out.add(toParamInfo(p, entry.getValue()));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private MirrorBoundParameterInfo toParamInfo(final Object paramSource, final List<Float> keys) throws Throwable {
+        return new MirrorBoundParameterInfo(
+                handles.idString(handles.paramSourceGetId.invokeExact(paramSource)),
+                handles.uuidString(handles.paramSourceGetGuid.invokeExact(paramSource)),
+                (String) handles.paramSourceGetName.invokeExact(paramSource),
+                (float) handles.paramSourceGetMin.invokeExact(paramSource),
+                (float) handles.paramSourceGetDefault.invokeExact(paramSource),
+                (float) handles.paramSourceGetMax.invokeExact(paramSource),
+                (boolean) handles.paramSourceIsMorphTarget.invokeExact(paramSource),
+                keys);
+    }
+
+    private void endEdit(final Object editMode, final boolean cancel) throws Throwable {
+        final boolean committed = (boolean) handles.editModeEndEdit.invokeExact(editMode, cancel, (Object) null);
+        if (!committed && !cancel) {
+            // Host may return false when the active undo group recorded zero mutations.
+        }
+    }
+
+    private void appendUndo(final Object groupUndo, final Object undoable) throws Throwable {
+        if (groupUndo != null && undoable != null) {
+            handles.groupUndoPlusAssign.invokeExact(groupUndo, undoable);
+        }
+    }
+
+    record RelationBasis(
+            MeshMirrorGeometry.Line axisLine,
+            float[] baseCanvasA,
+            float[] baseCanvasB,
+            float baseAngleA,
+            float baseAngleB) {}
+
+    record SyncCounts(int formsUpdated, int parametersCreated) {}
+
+    private record GridFormEntry(String formGuid, Object form, Map<String, Float> coords) {}
+
+    private record DirectedParamMapping(
+            String srcParamGuidStr,
+            Object dstParamGuidObj,
+            String dstParamGuidStr,
+            float srcMin,
+            float srcMax,
+            float dstMin,
+            float dstMax,
+            boolean invert,
+            boolean ignored) {}
+}

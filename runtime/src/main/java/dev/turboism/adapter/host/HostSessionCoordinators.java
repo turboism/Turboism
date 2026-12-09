@@ -106,6 +106,10 @@ final class HostSessionCoordinators {
             new dev.turboism.ui.table.SceneTableHostOperations();
     private final dev.turboism.ui.table.RuntimeSceneTableService sceneTable = sceneTableHost.service();
     private final PaletteAppearanceCoordinator paletteAppearanceCoordinator = new PaletteAppearanceCoordinator();
+    private final dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects =
+            new dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator();
+    private final dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations =
+            new dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator();
     private final dev.turboism.ui.palette.PaletteSurfaceCoordinator paletteSurfaceCoordinator =
             new dev.turboism.ui.palette.PaletteSurfaceCoordinator(editorUiPluginResources);
     private final dev.turboism.sdk.runtime.CubismLogService cubismLog =
@@ -277,6 +281,14 @@ final class HostSessionCoordinators {
         return paletteAppearanceCoordinator;
     }
 
+    dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects() {
+        return partsTreeCustomObjects;
+    }
+
+    dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations() {
+        return mirrorRelations;
+    }
+
     dev.turboism.ui.palette.PaletteSurfaceCoordinator paletteSurfaceCoordinator() {
         return paletteSurfaceCoordinator;
     }
@@ -303,6 +315,8 @@ final class HostSessionCoordinators {
         recordDetachStep(timeline, mark, "sceneTable");
         dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge.clearHostContext();
         recordDetachStep(timeline, mark, "meshMirror");
+        mirrorRelations.disconnectNative();
+        recordDetachStep(timeline, mark, "mirrorRelations");
         textureAtlasEditorUi.deactivate();
         recordDetachStep(timeline, mark, "textureAtlasUi");
         nativeEditIngress.deactivate();
@@ -380,6 +394,8 @@ final class HostSessionCoordinators {
         Outcome outcome = Outcome.success();
         outcome = outcome.combine(Outcome.attempt(appearanceCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(paletteAppearanceCoordinator::close));
+        outcome = outcome.combine(Outcome.attempt(partsTreeCustomObjects::close));
+        outcome = outcome.combine(Outcome.attempt(mirrorRelations::close));
         outcome = outcome.combine(Outcome.attempt(paletteSurfaceCoordinator::close));
         // Scene-table teardown runs exactly once, inside release().
         if (cubismLog instanceof dev.turboism.adapter.cubism.service.log.CubismLogServiceHost host) {
@@ -471,6 +487,8 @@ final class HostSessionCoordinators {
             result.content().ifPresent(content -> {
                 paletteAppearanceCoordinator.removeContent(content.contentId());
                 if (content.kind() == ProjectContentKind.MODEL) {
+                    partsTreeCustomObjects.removeModel(content.contentId());
+                    mirrorRelations.removeModel(content.contentId());
                     dynamicModelAccess.releaseUnboundBorrowedModel();
                     // The closed document's atlas pages are the only instances the retained
                     // page outputs could still serve; keep them no longer.
