@@ -45,6 +45,7 @@ final class ProtectedExportHardener {
     private static final String POSE3_SUFFIX = ".pose3.json";
     private static final String EXP3_SUFFIX = ".exp3.json";
     private static final String MOTION3_SUFFIX = ".motion3.json";
+    private static final String PNG_SUFFIX = ".png";
     private static final String FIELD_FILE_REFERENCES = "FileReferences";
     private static final String FIELD_DISPLAY_INFO = "DisplayInfo";
     private static final String FIELD_TEXTURES = "Textures";
@@ -266,6 +267,16 @@ final class ProtectedExportHardener {
                         modelGroupParts,
                         texturePaths);
             }
+        }
+        if (texturePaths.isEmpty()) {
+            // Fall back to staged PNG textures when native export omitted .model3.json.
+            stagedFiles.stream()
+                    .filter(path -> path.getFileName()
+                            .toString()
+                            .toLowerCase(Locale.ROOT)
+                            .endsWith(PNG_SUFFIX))
+                    .sorted()
+                    .forEach(texturePaths::add);
         }
 
         final Set<String> poseOrMotionParts = new LinkedHashSet<>();

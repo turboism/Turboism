@@ -161,7 +161,7 @@ public record ProtectedExportHardeningPolicy(
             Set.of(),
             Set.of());
 
-    /** Default production hardening policy with deep obfuscation, ArtMesh merging, and opt-in watermarking disabled. */
+    /** Default production hardening policy with deep obfuscation, hybrid deformer fallback, and opt-in watermarks off. */
     public static final ProtectedExportHardeningPolicy DEFAULTS = new ProtectedExportHardeningPolicy(
             true,
             true,
@@ -170,7 +170,7 @@ public record ProtectedExportHardeningPolicy(
             true,
             true,
             true,
-            DeformerMode.STRICT_FLATTEN,
+            DeformerMode.HYBRID_OBFUSCATE,
             DEFAULT_MAX_KEYFORMS_PER_MESH,
             false,
             ProtectedExportWatermarkTemplate.DEFAULT_TEMPLATE,

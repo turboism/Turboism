@@ -499,6 +499,9 @@ final class Moc3HardeningAndWatermarkTest {
                 ProtectedExportHardeningPolicy.DEFAULTS.watermarkPayload());
         assertFalse(ProtectedExportHardeningPolicy.DEFAULTS.watermarkEnabled());
         assertFalse(ProtectedExportHardeningPolicy.DEFAULTS.watermarkPromptOnExport());
+        assertEquals(
+                ProtectedExportHardeningPolicy.DeformerMode.HYBRID_OBFUSCATE,
+                ProtectedExportHardeningPolicy.DEFAULTS.deformerMode());
         assertFalse(ProtectedExportHardeningPolicy.DEFAULTS.visibleWatermarkEnabled());
         assertEquals(
                 ProtectedExportHardeningPolicy.DEFAULT_VISIBLE_WATERMARK_COLOR,
@@ -729,6 +732,47 @@ final class Moc3HardeningAndWatermarkTest {
                 ProtectedExportWatermark.extractFromPng(texPath);
         assertTrue(pngInspection.detected(), "invisible PNG watermark must decode alongside visible watermark");
         assertEquals(outcome.expectedWatermarkTagHex(), pngInspection.tagHex());
+
+        // Fallback texture discovery stamps staged .png files even when .model3.json is omitted.
+        final Path stageNoModelJson = tempDir.resolve("stage-visible-no-model-json");
+        Files.createDirectories(stageNoModelJson);
+        final Path mocNoJson = stageNoModelJson.resolve("model.moc3");
+        final Path texNoJson = stageNoModelJson.resolve("texture_00.png");
+        Files.write(mocNoJson, buildSyntheticMoc3(spec));
+        ImageIO.write(initialAtlas, "png", texNoJson.toFile());
+        final ProtectedExportHardener.HardenedOutcome noJsonOutcome = ProtectedExportHardener.harden(
+                policy,
+                stageNoModelJson,
+                List.of(mocNoJson.toString(), texNoJson.toString()),
+                "guid-vis",
+                Set.copyOf(spec.meshIds),
+                buildParamExpectations(spec.paramIds),
+                Set.copyOf(spec.partIds),
+                Set.of(),
+                false,
+                exportedAt,
+                "DemoModel");
+        assertEquals(1, noJsonOutcome.summary().visibleWatermarkPages());
+        assertTrue(noJsonOutcome.summary().visibleWatermarkPlacements() > 0);
+    }
+
+    @Test
+    void formatsLocalizedActionableVetoGuidanceAcrossLocales() {
+        final ExportSettingsVetoDiagnostic extInterp = new ExportSettingsVetoDiagnostic(
+                ProtectedExportOrchestrator.PREFLIGHT_FAILED_KEY, "extended-interpolation");
+        final String zh = ExportSettingsVetoDialog.formatMessage(extInterp, java.util.Locale.SIMPLIFIED_CHINESE);
+        assertTrue(zh.contains("扩展插值"), "Chinese veto must explain extended interpolation: " + zh);
+        assertTrue(zh.contains("混合回退"), "Chinese veto must tell user to switch to Hybrid fallback: " + zh);
+        assertTrue(zh.contains("protected-export.preflight-failed"), "must retain diagnostic code");
+
+        final String en = ExportSettingsVetoDialog.formatMessage(extInterp, java.util.Locale.ENGLISH);
+        assertTrue(en.contains("Extended Interpolation"));
+        assertTrue(en.contains("Hybrid fallback"));
+
+        final String staleZh = ExportSettingsVetoDialog.formatMessage(
+                new ExportSettingsVetoDiagnostic(RuntimeExportSettingsAuthority.STALE_PLUGIN_KEY, null),
+                java.util.Locale.SIMPLIFIED_CHINESE);
+        assertTrue(staleZh.contains("重新打开导出设置窗口"), "stale plugin hint must instruct user to reopen dialog");
     }
 
     // ------------------------------------------------------------------

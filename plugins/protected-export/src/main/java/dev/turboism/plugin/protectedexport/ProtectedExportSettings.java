@@ -89,7 +89,7 @@ final class ProtectedExportSettings {
     static final ConfigKey<Boolean> SCRAMBLE_TEXTURE_ATLAS =
             new ConfigKey<>(CONFIG_ID, "scramble-texture-atlas", true, ConfigCodecs.booleanValue());
     static final ConfigKey<String> DEFORMER_MODE = new ConfigKey<>(
-            CONFIG_ID, "deformer-mode", DEFORMER_STRICT_FLATTEN, ConfigCodecs.stringValue(MAX_MODE_LEN));
+            CONFIG_ID, "deformer-mode", DEFORMER_HYBRID_OBFUSCATE, ConfigCodecs.stringValue(MAX_MODE_LEN));
     static final ConfigKey<Integer> MAX_KEYFORMS_PER_MESH = new ConfigKey<>(
             CONFIG_ID,
             "max-keyforms-per-mesh",
@@ -249,9 +249,9 @@ final class ProtectedExportSettings {
                 localization.text("settings.deformer-mode"),
                 List.of(
                         new SettingsControl.Option(
-                                DEFORMER_STRICT_FLATTEN, localization.text("settings.deformer-mode.strict")),
+                                DEFORMER_HYBRID_OBFUSCATE, localization.text("settings.deformer-mode.hybrid")),
                         new SettingsControl.Option(
-                                DEFORMER_HYBRID_OBFUSCATE, localization.text("settings.deformer-mode.hybrid"))),
+                                DEFORMER_STRICT_FLATTEN, localization.text("settings.deformer-mode.strict"))),
                 bridge));
         out.add(boundedIntText(
                 tab,
