@@ -401,6 +401,7 @@ class ProtectedExportPluginTest {
         assertEquals(
                 ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD,
                 ProtectedExportSettings.WATERMARK_PAYLOAD.defaultValue());
+        assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_ENABLED.defaultValue());
         assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_PROMPT_ON_EXPORT.defaultValue());
         assertEquals(List.of(ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID), registeredActions);
         assertEquals(1, registeredMenus.size());

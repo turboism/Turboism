@@ -16,8 +16,8 @@ import java.util.Set;
  * Immutable hardening and forensic-watermark policy applied to a protected-export session.
  *
  * <p>{@link #BASELINE} preserves the pre-hardening orchestrator contract for backward-compatible
- * callers and legacy tests. {@link #DEFAULTS} enables all zero-compatibility-loss obfuscation,
- * safe ArtMesh merging, and dual-channel authorship watermarking.</p>
+ * callers and legacy tests. {@link #DEFAULTS} enables all zero-compatibility-loss obfuscation
+ * and safe ArtMesh merging while leaving invisible forensic watermarking opt-in (off by default).</p>
  */
 public record ProtectedExportHardeningPolicy(
         boolean obfuscateParts,
@@ -126,7 +126,7 @@ public record ProtectedExportHardeningPolicy(
             Set.of(),
             Set.of());
 
-    /** Default production hardening policy combining deep obfuscation, ArtMesh merging, and watermarking. */
+    /** Default production hardening policy with deep obfuscation, ArtMesh merging, and opt-in watermarking disabled. */
     public static final ProtectedExportHardeningPolicy DEFAULTS = new ProtectedExportHardeningPolicy(
             true,
             true,
@@ -137,7 +137,7 @@ public record ProtectedExportHardeningPolicy(
             true,
             DeformerMode.STRICT_FLATTEN,
             DEFAULT_MAX_KEYFORMS_PER_MESH,
-            true,
+            false,
             ProtectedExportWatermarkTemplate.DEFAULT_TEMPLATE,
             "",
             "",

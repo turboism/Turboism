@@ -86,7 +86,7 @@ final class ProtectedExportSettings {
             DEFAULT_KEYFORMS_BUDGET,
             ConfigCodecs.boundedInt(MIN_KEYFORMS_BUDGET, MAX_KEYFORMS_BUDGET));
     static final ConfigKey<Boolean> WATERMARK_ENABLED =
-            new ConfigKey<>(CONFIG_ID, "watermark-enabled", true, ConfigCodecs.booleanValue());
+            new ConfigKey<>(CONFIG_ID, "watermark-enabled", false, ConfigCodecs.booleanValue());
     static final ConfigKey<Boolean> WATERMARK_PROMPT_ON_EXPORT =
             new ConfigKey<>(CONFIG_ID, "watermark-prompt-on-export", false, ConfigCodecs.booleanValue());
     static final ConfigKey<String> WATERMARK_AUTHOR =
