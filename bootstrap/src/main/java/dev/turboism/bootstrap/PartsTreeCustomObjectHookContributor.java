@@ -1,0 +1,42 @@
+package dev.turboism.bootstrap;
+
+import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHookInstaller;
+import java.util.Set;
+
+/**
+ * Declarative contributor installing the Parts palette custom-object tree injection hook.
+ */
+final class PartsTreeCustomObjectHookContributor implements HookContributor {
+
+    @Override
+    public String id() {
+        return "TURBOISM_PARTS_TREE_CUSTOM_OBJECT_HOOK";
+    }
+
+    @Override
+    public Phase phase() {
+        return Phase.RUNTIME_STARTED;
+    }
+
+    @Override
+    public Set<String> runtimeHookIds() {
+        return Set.of("parts-tree-custom-objects");
+    }
+
+    @Override
+    public boolean admitted(final HookEnvironment environment) {
+        return environment.hookRuntimeAdmitted();
+    }
+
+    @Override
+    public AutoCloseable install(final HookEnvironment environment) throws Exception {
+        final var runtime = environment.runtime().orElseThrow();
+        final var host = environment.host().orElseThrow();
+        final PartsTreeCustomObjectHookInstaller installer = new PartsTreeCustomObjectHookInstaller(
+                environment.instrumentation(),
+                host.classLoader(),
+                runtime.hostAccess().partsTreeCustomObjects());
+        installer.install();
+        return installer;
+    }
+}

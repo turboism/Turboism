@@ -1,0 +1,93 @@
+package dev.turboism.adapter.cubism.mirror;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
+import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorDefaultParamPolicy;
+import dev.turboism.sdk.cubism.mirror.MirrorObjectKind;
+import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationListener;
+import dev.turboism.sdk.cubism.mirror.MirrorSyncChannels;
+import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+final class MirrorRelationCoordinatorTest {
+
+    @Test
+    void managesRelationLifecycleDebouncesConflictsAndMergesAutoRules() {
+        final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
+        final MirrorRelationDefinition def = new MirrorRelationDefinition(
+                "rel-1",
+                "model-1",
+                "Eye L <-> Eye R",
+                MirrorObjectKind.ART_MESH,
+                "guid-a",
+                "guid-b",
+                "ArtMesh_L",
+                "ArtMesh_R",
+                Optional.of(new PartId("Part_Eye")),
+                MirrorAxisSpec.canvasVertical(),
+                List.of(0, 1),
+                List.of(),
+                MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                false,
+                MirrorSyncChannels.all(),
+                true);
+
+        final List<MirrorConflictEvent> conflicts = new ArrayList<>();
+        final List<MirrorParameterRule> autoRules = new ArrayList<>();
+        final MirrorRelationListener listener = new MirrorRelationListener() {
+            @Override
+            public void onSimultaneousEditBlocked(final MirrorConflictEvent event) {
+                conflicts.add(event);
+            }
+
+            @Override
+            public void onParametersAutoMapped(final String relationId, final List<MirrorParameterRule> updatedRules) {
+                autoRules.addAll(updatedRules);
+            }
+        };
+
+        final Registration relReg = coordinator.activateRelation("dev.turboism.plugin.mirror-relation", def, listener);
+        assertEquals(1, coordinator.listRelations("model-1").size());
+        assertEquals(1, coordinator.enabledRelations("model-1").size());
+
+        // Second rapid conflict event for the same relation must be debounced.
+        final MirrorConflictEvent conflict =
+                new MirrorConflictEvent("rel-1", "model-1", "Eye L", "Eye R", "both selected");
+        coordinator.notifySimultaneousEditBlocked(conflict);
+        coordinator.notifySimultaneousEditBlocked(conflict);
+        assertEquals(1, conflicts.size());
+
+        // Auto-mapped rules merge into live relation definition and notify the relation listener.
+        final MirrorParameterRule rule =
+                MirrorParameterRule.existingCounterpart("ParamEyeLOpen", "ParamEyeROpen", false, false);
+        coordinator.appendAutoMappedRules("model-1", "rel-1", List.of(rule));
+        assertEquals(1, autoRules.size());
+        assertEquals(
+                1, coordinator.listRelations("model-1").get(0).parameterRules().size());
+
+        // Updating enabled=false pauses live sync without unbinding.
+        coordinator.updateRelation("dev.turboism.plugin.mirror-relation", def.withEnabled(false));
+        assertEquals(1, coordinator.listRelations("model-1").size());
+        assertTrue(coordinator.enabledRelations("model-1").isEmpty());
+
+        // Unbinding via registration removes only the relation.
+        relReg.close();
+        assertTrue(coordinator.listRelations("model-1").isEmpty());
+
+        // Plugin cleanup clears all remaining plugin-owned relations.
+        coordinator.activateRelation("dev.turboism.plugin.mirror-relation", def, listener);
+        coordinator.clearPlugin("dev.turboism.plugin.mirror-relation");
+        assertTrue(coordinator.listRelations("model-1").isEmpty());
+
+        coordinator.close();
+    }
+}

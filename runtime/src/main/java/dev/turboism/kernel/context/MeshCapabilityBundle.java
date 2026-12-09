@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditService;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditUiService;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorAxisService;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorControl;
+import dev.turboism.adapter.cubism.mirror.RuntimeObjectMirrorRelationService;
 import dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryBridge;
 import dev.turboism.adapter.cubism.warpalt.NativeWarpAltMirrorBridge;
 import dev.turboism.adapter.cubism.warpalt.RuntimeViewContextMenuRegistry;
@@ -17,6 +18,7 @@ import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
 import dev.turboism.sdk.cubism.mesh.MeshEditService;
 import dev.turboism.sdk.cubism.mesh.MeshMirrorControl;
+import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
 import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginService;
@@ -32,7 +34,8 @@ record MeshCapabilityBundle(
         MeshEditContributionSurface meshEditContributionSurfaceService,
         ArtMeshMirrorService artMeshMirrorService,
         WarpAltMirrorParticipation warpAltMirrorParticipationService,
-        ViewContextMenuRegistry viewContextMenuRegistry)
+        ViewContextMenuRegistry viewContextMenuRegistry,
+        ObjectMirrorRelationService objectMirrorRelationService)
         implements PluginCapabilityBundle {
 
     MeshCapabilityBundle {
@@ -42,6 +45,7 @@ record MeshCapabilityBundle(
         Objects.requireNonNull(artMeshMirrorService, "artMeshMirrorService");
         Objects.requireNonNull(warpAltMirrorParticipationService, "warpAltMirrorParticipationService");
         Objects.requireNonNull(viewContextMenuRegistry, "viewContextMenuRegistry");
+        Objects.requireNonNull(objectMirrorRelationService, "objectMirrorRelationService");
     }
 
     static MeshCapabilityBundle create(
@@ -80,13 +84,18 @@ record MeshCapabilityBundle(
                 new RuntimeMeshEditContributionSurface(NativeMeshMirrorBridge.participation(), sharedMeshEditUi),
                 meshPermissionChecker,
                 scope);
+        final ObjectMirrorRelationService objectMirrorRelationService = hostAccess == null
+                ? ObjectMirrorRelationService.unavailable()
+                : new RuntimeObjectMirrorRelationService(
+                        dependencies.descriptor().id(), meshPermissionChecker, hostAccess.mirrorRelations(), scope);
         return new MeshCapabilityBundle(
                 meshEditService,
                 meshMirrorControlService,
                 meshEditContributionSurfaceService,
                 artMeshMirrorService,
                 warpAltMirrorParticipationService,
-                viewContextMenuRegistry);
+                viewContextMenuRegistry,
+                objectMirrorRelationService);
     }
 
     /**
@@ -108,5 +117,9 @@ record MeshCapabilityBundle(
         directory.installWhenPresent(PluginService.ART_MESH_MIRROR, () -> artMeshMirrorService);
         directory.installWhenPresent(PluginService.MESH_MIRROR_CONTROL, () -> meshMirrorControlService);
         directory.installWhenPresent(PluginService.MESH_EDIT_CONTRIBUTION, () -> meshEditContributionSurfaceService);
+        directory.install(
+                PluginService.OBJECT_MIRROR_RELATIONS,
+                () -> objectMirrorRelationService,
+                ObjectMirrorRelationService::unavailable);
     }
 }

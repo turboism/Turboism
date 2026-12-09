@@ -408,6 +408,7 @@ final class PartsPaletteHelper {
         if (topParts != null && !topParts.isEmpty()) {
             h = mixNodeList(h, topParts, model);
         }
+        h = TreeTableSupport.mix(h, dev.turboism.ui.partstree.NativePartsTreeCustomObjectBridge.revision());
         return h;
     }
 

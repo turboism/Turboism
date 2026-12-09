@@ -1,0 +1,318 @@
+package dev.turboism.adapter.cubism.partstree;
+
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import java.lang.instrument.ClassFileTransformer;
+import java.security.ProtectionDomain;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+/**
+ * Instruments the Parts palette builder and optional extra-column tree-table model to attach
+ * synthetic custom object nodes without modifying native model sources.
+ *
+ * <p>Rewritten seams never conflict with {@code MemoryLeakMitigationTransformer}: it targets
+ * {@code H()} and {@code a(boolean, boolean)} on {@code parts.b}, plus the optional 5.3+
+ * {@code CPartsTreeTable/a.a(Object, int)} extra-column accessor.</p>
+ */
+public final class PartsTreeCustomObjectTransformer implements ClassFileTransformer {
+
+    /** Internal name of the Cubism Parts palette controller class. */
+    public static final String PARTS_PANEL_OWNER = "com/live2d/cubism/view/palette/parts/b";
+
+    /** Internal name of the Cubism 5.3+ Parts tree-table model class (5.2 uses this name for node). */
+    public static final String PARTS_TABLE_MODEL_OWNER = "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a";
+
+    /** Internal name of the Cubism Inspector palette internal controller class. */
+    public static final String INSPECTOR_CTRL_OWNER = "com/live2d/cubism/view/palette/inspector/d";
+
+    private static final String BUILD_TREE_METHOD = "H";
+    private static final String BUILD_TREE_DESC_PREFIX = "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/";
+    private static final String ATTACH_TABLE_METHOD = "a";
+    private static final String ATTACH_TABLE_DESC = "(ZZ)V";
+    private static final String TABLE_VALUE_METHOD = "a";
+    private static final String TABLE_VALUE_DESC = "(Ljava/lang/Object;I)Ljava/lang/Object;";
+    private static final String INSPECTOR_SET_SELECTION_METHOD = "a";
+    private static final String INSPECTOR_SET_SELECTION_DESC = "(Ljava/util/List;)V";
+    private static final int EXTRA_COLUMN_START_INDEX = 3;
+    private static final int SLOT_THIS = 0;
+    private static final int SLOT_NODE_ARG = 1;
+    private static final int SLOT_COL_ARG = 2;
+
+    private static final String BICONSUMER_OWNER = "java/util/function/BiConsumer";
+    private static final String BICONSUMER_ACCEPT = "accept";
+    private static final String BICONSUMER_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String CONSUMER_OWNER = "java/util/function/Consumer";
+    private static final String CONSUMER_ACCEPT = "accept";
+    private static final String CONSUMER_DESC = "(Ljava/lang/Object;)V";
+
+    private final ClassLoader hostLoader;
+    private final Set<String> wovenOwners = ConcurrentHashMap.newKeySet();
+    private volatile int panelSites;
+
+    /**
+     * Creates a transformer bound strictly to {@code hostLoader}.
+     *
+     * @param hostLoader admitted Cubism host class loader
+     */
+    public PartsTreeCustomObjectTransformer(final ClassLoader hostLoader) {
+        this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
+    }
+
+    /** Returns internal names of classes actually rewritten by this transformer. */
+    public Set<String> wovenOwners() {
+        return Set.copyOf(wovenOwners);
+    }
+
+    /** Returns the number of Parts panel hook sites instrumented. */
+    public int panelSites() {
+        return panelSites;
+    }
+
+    @Override
+    public byte[] transform(
+            final Module module,
+            final ClassLoader loader,
+            final String className,
+            final Class<?> classBeingRedefined,
+            final ProtectionDomain protectionDomain,
+            final byte[] bytes) {
+        if (loader != hostLoader || bytes == null || className == null) {
+            return null;
+        }
+        if (PARTS_PANEL_OWNER.equals(className)) {
+            return transformPartsPanel(bytes);
+        }
+        if (PARTS_TABLE_MODEL_OWNER.equals(className)) {
+            return transformTableModel(bytes);
+        }
+        if (INSPECTOR_CTRL_OWNER.equals(className)) {
+            return transformInspectorController(bytes);
+        }
+        return null;
+    }
+
+    private byte[] transformPartsPanel(final byte[] bytes) {
+        final ClassReader reader = new ClassReader(bytes);
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, hostLoader);
+        final int[] sites = {0};
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor delegate =
+                                super.visitMethod(access, name, descriptor, signature, exceptions);
+                        if (delegate == null) {
+                            return null;
+                        }
+                        if (BUILD_TREE_METHOD.equals(name) && descriptor.startsWith(BUILD_TREE_DESC_PREFIX)) {
+                            sites[0]++;
+                            return new AfterBuildTreeVisitor(delegate);
+                        }
+                        if (ATTACH_TABLE_METHOD.equals(name) && ATTACH_TABLE_DESC.equals(descriptor)) {
+                            sites[0]++;
+                            return new AfterAttachTableVisitor(delegate);
+                        }
+                        return delegate;
+                    }
+                },
+                ClassReader.EXPAND_FRAMES);
+        if (sites[0] != 2) {
+            return null;
+        }
+        panelSites = sites[0];
+        wovenOwners.add(PARTS_PANEL_OWNER);
+        return writer.toByteArray();
+    }
+
+    private byte[] transformTableModel(final byte[] bytes) {
+        final ClassReader reader = new ClassReader(bytes);
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, hostLoader);
+        final boolean[] matched = {false};
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor delegate =
+                                super.visitMethod(access, name, descriptor, signature, exceptions);
+                        if (delegate == null) {
+                            return null;
+                        }
+                        if (TABLE_VALUE_METHOD.equals(name) && TABLE_VALUE_DESC.equals(descriptor)) {
+                            matched[0] = true;
+                            return new ExtraColumnGuardVisitor(delegate);
+                        }
+                        return delegate;
+                    }
+                },
+                ClassReader.EXPAND_FRAMES);
+        if (!matched[0]) {
+            return null;
+        }
+        wovenOwners.add(PARTS_TABLE_MODEL_OWNER);
+        return writer.toByteArray();
+    }
+
+    private byte[] transformInspectorController(final byte[] bytes) {
+        final ClassReader reader = new ClassReader(bytes);
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, hostLoader);
+        final boolean[] matched = {false};
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor delegate =
+                                super.visitMethod(access, name, descriptor, signature, exceptions);
+                        if (delegate == null) {
+                            return null;
+                        }
+                        if (INSPECTOR_SET_SELECTION_METHOD.equals(name)
+                                && INSPECTOR_SET_SELECTION_DESC.equals(descriptor)) {
+                            matched[0] = true;
+                            return new BeforeInspectorUpdateVisitor(delegate);
+                        }
+                        return delegate;
+                    }
+                },
+                ClassReader.EXPAND_FRAMES);
+        if (!matched[0]) {
+            return null;
+        }
+        wovenOwners.add(INSPECTOR_CTRL_OWNER);
+        return writer.toByteArray();
+    }
+
+    private static final class AfterBuildTreeVisitor extends MethodVisitor {
+
+        private AfterBuildTreeVisitor(final MethodVisitor delegate) {
+            super(Opcodes.ASM9, delegate);
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (opcode == Opcodes.ARETURN) {
+                final Label fallback = new Label();
+                final Label done = new Label();
+                // Stack top holds the constructed root tree node; preserve it across slot dispatch.
+                mv.visitInsn(Opcodes.DUP);
+                SlotBridgeEmitter.emitGetSlot(mv, PartsTreeCustomObjectBridge.AFTER_BUILD_TREE_SLOT);
+                mv.visitInsn(Opcodes.DUP);
+                mv.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER_OWNER);
+                mv.visitJumpInsn(Opcodes.IFEQ, fallback);
+                mv.visitTypeInsn(Opcodes.CHECKCAST, BICONSUMER_OWNER);
+                // Stack: [root, root, biConsumer] -> reorder to [root, biConsumer, this, root]
+                mv.visitInsn(Opcodes.SWAP);
+                mv.visitVarInsn(Opcodes.ALOAD, SLOT_THIS);
+                mv.visitInsn(Opcodes.SWAP);
+                mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, BICONSUMER_OWNER, BICONSUMER_ACCEPT, BICONSUMER_DESC, true);
+                mv.visitJumpInsn(Opcodes.GOTO, done);
+                mv.visitLabel(fallback);
+                mv.visitInsn(Opcodes.POP);
+                mv.visitInsn(Opcodes.POP);
+                mv.visitLabel(done);
+            }
+            super.visitInsn(opcode);
+        }
+    }
+
+    private static final class AfterAttachTableVisitor extends MethodVisitor {
+
+        private AfterAttachTableVisitor(final MethodVisitor delegate) {
+            super(Opcodes.ASM9, delegate);
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (opcode == Opcodes.RETURN) {
+                final Label fallback = new Label();
+                final Label done = new Label();
+                SlotBridgeEmitter.emitGetSlot(mv, PartsTreeCustomObjectBridge.AFTER_ATTACH_TABLE_SLOT);
+                mv.visitInsn(Opcodes.DUP);
+                mv.visitTypeInsn(Opcodes.INSTANCEOF, CONSUMER_OWNER);
+                mv.visitJumpInsn(Opcodes.IFEQ, fallback);
+                mv.visitTypeInsn(Opcodes.CHECKCAST, CONSUMER_OWNER);
+                mv.visitVarInsn(Opcodes.ALOAD, SLOT_THIS);
+                mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, CONSUMER_OWNER, CONSUMER_ACCEPT, CONSUMER_DESC, true);
+                mv.visitJumpInsn(Opcodes.GOTO, done);
+                mv.visitLabel(fallback);
+                mv.visitInsn(Opcodes.POP);
+                mv.visitLabel(done);
+            }
+            super.visitInsn(opcode);
+        }
+    }
+
+    private static final class ExtraColumnGuardVisitor extends MethodVisitor {
+
+        private ExtraColumnGuardVisitor(final MethodVisitor delegate) {
+            super(Opcodes.ASM9, delegate);
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            final Label fallback = new Label();
+            final Label continueNative = new Label();
+            mv.visitVarInsn(Opcodes.ILOAD, SLOT_COL_ARG);
+            mv.visitIntInsn(Opcodes.BIPUSH, EXTRA_COLUMN_START_INDEX);
+            mv.visitJumpInsn(Opcodes.IF_ICMPLT, continueNative);
+            SlotBridgeEmitter.emitPredicateConsult(mv, PartsTreeCustomObjectBridge.IS_SYNTHETIC_NODE_SLOT, fallback);
+            mv.visitVarInsn(Opcodes.ALOAD, SLOT_NODE_ARG);
+            SlotBridgeEmitter.emitTest(mv);
+            mv.visitJumpInsn(Opcodes.IFEQ, continueNative);
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ARETURN);
+            mv.visitLabel(fallback);
+            mv.visitInsn(Opcodes.POP);
+            mv.visitLabel(continueNative);
+        }
+    }
+
+    private static final class BeforeInspectorUpdateVisitor extends MethodVisitor {
+
+        private BeforeInspectorUpdateVisitor(final MethodVisitor delegate) {
+            super(Opcodes.ASM9, delegate);
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            final Label fallback = new Label();
+            final Label done = new Label();
+            SlotBridgeEmitter.emitGetSlot(mv, PartsTreeCustomObjectBridge.BEFORE_INSPECTOR_UPDATE_SLOT);
+            mv.visitInsn(Opcodes.DUP);
+            mv.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER_OWNER);
+            mv.visitJumpInsn(Opcodes.IFEQ, fallback);
+            mv.visitTypeInsn(Opcodes.CHECKCAST, BICONSUMER_OWNER);
+            mv.visitVarInsn(Opcodes.ALOAD, SLOT_THIS);
+            mv.visitVarInsn(Opcodes.ALOAD, SLOT_NODE_ARG);
+            mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, BICONSUMER_OWNER, BICONSUMER_ACCEPT, BICONSUMER_DESC, true);
+            mv.visitJumpInsn(Opcodes.GOTO, done);
+            mv.visitLabel(fallback);
+            mv.visitInsn(Opcodes.POP);
+            mv.visitLabel(done);
+        }
+    }
+}

@@ -1,0 +1,296 @@
+package dev.turboism.ui.partstree;
+
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.ui.partstree.PartsTreeCustomObject;
+import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectType;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Session-scoped authority owning registered Parts tree custom object types and synthetic entries.
+ *
+ * <p>Mutations increment a monotonic revision counter so Parts palette tree-reuse fingerprints
+ * invalidate automatically and listeners request an immediate native tree refresh.</p>
+ */
+public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
+
+    private final Object lock = new Object();
+    private final Map<TypeKey, PartsTreeCustomObjectType> types = new LinkedHashMap<>();
+    private final Map<ObjectKey, StoredObject> objects = new LinkedHashMap<>();
+    private final AtomicLong revision = new AtomicLong();
+    private final CopyOnWriteArrayList<Runnable> refreshListeners = new CopyOnWriteArrayList<>();
+
+    private record TypeKey(String pluginId, String typeId) {}
+
+    private record ObjectKey(String pluginId, String modelGuid, String objectId) {}
+
+    private record StoredObject(String pluginId, PartsTreeCustomObject object) {}
+
+    /**
+     * Registers a custom object type owned by {@code pluginId}.
+     *
+     * @param pluginId owning plugin identifier
+     * @param type immutable custom object type descriptor
+     */
+    public void registerType(final String pluginId, final PartsTreeCustomObjectType type) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(type, "type");
+        synchronized (lock) {
+            final TypeKey key = new TypeKey(pluginId, type.typeId());
+            if (types.containsKey(key)) {
+                throw new IllegalStateException(
+                        "Parts tree custom object type is already registered: " + type.typeId());
+            }
+            types.put(key, type);
+        }
+        bumpRevisionAndNotify();
+    }
+
+    /**
+     * Unregisters a custom object type and removes every object bound to it.
+     *
+     * @param pluginId owning plugin identifier
+     * @param typeId type identifier to remove
+     */
+    public void unregisterType(final String pluginId, final String typeId) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(typeId, "typeId");
+        boolean changed;
+        synchronized (lock) {
+            changed = types.remove(new TypeKey(pluginId, typeId)) != null;
+            final boolean removedObjects = objects.entrySet()
+                    .removeIf(entry -> entry.getKey().pluginId().equals(pluginId)
+                            && entry.getValue().object().typeId().equals(typeId));
+            changed |= removedObjects;
+        }
+        if (changed) {
+            bumpRevisionAndNotify();
+        }
+    }
+
+    /**
+     * Inserts or replaces one custom object owned by {@code pluginId}.
+     *
+     * @param pluginId owning plugin identifier
+     * @param object immutable custom object snapshot
+     */
+    public void upsertObject(final String pluginId, final PartsTreeCustomObject object) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(object, "object");
+        synchronized (lock) {
+            if (!types.containsKey(new TypeKey(pluginId, object.typeId()))) {
+                throw new IllegalStateException(
+                        "Parts tree custom object type must be registered first: " + object.typeId());
+            }
+            objects.put(
+                    new ObjectKey(pluginId, object.modelGuid(), object.objectId()), new StoredObject(pluginId, object));
+        }
+        bumpRevisionAndNotify();
+    }
+
+    /**
+     * Removes one custom object owned by {@code pluginId}.
+     *
+     * @param pluginId owning plugin identifier
+     * @param modelGuid owning model GUID
+     * @param objectId object identifier within the model
+     * @return {@code true} when an entry existed and was removed
+     */
+    public boolean removeObject(final String pluginId, final String modelGuid, final String objectId) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(modelGuid, "modelGuid");
+        Objects.requireNonNull(objectId, "objectId");
+        final boolean removed;
+        synchronized (lock) {
+            removed = objects.remove(new ObjectKey(pluginId, modelGuid, objectId)) != null;
+        }
+        if (removed) {
+            bumpRevisionAndNotify();
+        }
+        return removed;
+    }
+
+    /**
+     * Removes every custom object owned by {@code pluginId} for a single model.
+     *
+     * @param pluginId owning plugin identifier
+     * @param modelGuid owning model GUID
+     */
+    public void removeAllForPluginModel(final String pluginId, final String modelGuid) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(modelGuid, "modelGuid");
+        final boolean changed;
+        synchronized (lock) {
+            changed = objects.keySet()
+                    .removeIf(key ->
+                            key.pluginId().equals(pluginId) && key.modelGuid().equals(modelGuid));
+        }
+        if (changed) {
+            bumpRevisionAndNotify();
+        }
+    }
+
+    /**
+     * Removes every custom object across all plugins for a closed model.
+     *
+     * @param modelGuid closed model GUID
+     */
+    public void removeModel(final String modelGuid) {
+        if (modelGuid == null || modelGuid.isBlank()) {
+            return;
+        }
+        final boolean changed;
+        synchronized (lock) {
+            changed = objects.keySet().removeIf(key -> key.modelGuid().equals(modelGuid));
+        }
+        if (changed) {
+            bumpRevisionAndNotify();
+        }
+    }
+
+    /**
+     * Removes every type and object contributed by an unloading plugin.
+     *
+     * @param pluginId unloading plugin identifier
+     */
+    public void removePlugin(final String pluginId) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        final boolean changed;
+        synchronized (lock) {
+            final boolean removedTypes =
+                    types.keySet().removeIf(key -> key.pluginId().equals(pluginId));
+            final boolean removedObjects =
+                    objects.keySet().removeIf(key -> key.pluginId().equals(pluginId));
+            changed = removedTypes || removedObjects;
+        }
+        if (changed) {
+            bumpRevisionAndNotify();
+        }
+    }
+
+    /**
+     * Lists all objects owned by {@code pluginId} for one model.
+     *
+     * @param pluginId owning plugin identifier
+     * @param modelGuid owning model GUID
+     * @return immutable snapshot list
+     */
+    public List<PartsTreeCustomObject> listObjectsForPlugin(final String pluginId, final String modelGuid) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(modelGuid, "modelGuid");
+        synchronized (lock) {
+            final List<PartsTreeCustomObject> result = new ArrayList<>();
+            for (final Map.Entry<ObjectKey, StoredObject> entry : objects.entrySet()) {
+                if (entry.getKey().pluginId().equals(pluginId)
+                        && entry.getKey().modelGuid().equals(modelGuid)) {
+                    result.add(entry.getValue().object());
+                }
+            }
+            return List.copyOf(result);
+        }
+    }
+
+    /**
+     * Resolves all renderable synthetic entries for one model across all plugins.
+     *
+     * @param modelGuid active model GUID
+     * @return immutable ordered entry snapshot
+     */
+    public List<PartsTreeSyntheticEntry> entriesForModel(final String modelGuid) {
+        if (modelGuid == null || modelGuid.isBlank()) {
+            return List.of();
+        }
+        synchronized (lock) {
+            final List<PartsTreeSyntheticEntry> result = new ArrayList<>();
+            for (final Map.Entry<ObjectKey, StoredObject> entry : objects.entrySet()) {
+                if (!entry.getKey().modelGuid().equals(modelGuid)) {
+                    continue;
+                }
+                final StoredObject stored = entry.getValue();
+                final PartsTreeCustomObjectType type =
+                        types.get(new TypeKey(stored.pluginId(), stored.object().typeId()));
+                if (type != null) {
+                    result.add(new PartsTreeSyntheticEntry(stored.pluginId(), stored.object(), type));
+                }
+            }
+            return List.copyOf(result);
+        }
+    }
+
+    /**
+     * Resolves one currently registered synthetic entry by plugin, model, and object identifier.
+     *
+     * @param pluginId owning plugin identifier
+     * @param modelGuid owning model GUID
+     * @param objectId custom object identifier within the model
+     * @return matching live entry when still registered
+     */
+    public Optional<PartsTreeSyntheticEntry> findEntry(
+            final String pluginId, final String modelGuid, final String objectId) {
+        if (pluginId == null || modelGuid == null || objectId == null) {
+            return Optional.empty();
+        }
+        synchronized (lock) {
+            final StoredObject stored = objects.get(new ObjectKey(pluginId, modelGuid, objectId));
+            if (stored == null) {
+                return Optional.empty();
+            }
+            final PartsTreeCustomObjectType type =
+                    types.get(new TypeKey(stored.pluginId(), stored.object().typeId()));
+            if (type == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new PartsTreeSyntheticEntry(stored.pluginId(), stored.object(), type));
+        }
+    }
+
+    /** Returns the monotonic mutation counter mixed into Parts palette reuse fingerprints. */
+    public long revision() {
+        return revision.get();
+    }
+
+    /**
+     * Registers a listener notified whenever synthetic Parts tree content changes.
+     *
+     * @param listener refresh callback
+     */
+    public void addRefreshListener(final Runnable listener) {
+        refreshListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /**
+     * Removes a previously registered refresh listener.
+     *
+     * @param listener refresh callback
+     */
+    public void removeRefreshListener(final Runnable listener) {
+        refreshListeners.remove(listener);
+    }
+
+    private void bumpRevisionAndNotify() {
+        revision.incrementAndGet();
+        for (final Runnable listener : refreshListeners) {
+            try {
+                listener.run();
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        synchronized (lock) {
+            types.clear();
+            objects.clear();
+        }
+        refreshListeners.clear();
+        revision.incrementAndGet();
+    }
+}

@@ -102,7 +102,9 @@ class CorePluginContextAvailableServicesTest {
                 PluginService.PROJECT_WORK_TIME,
                 PluginService.HOST_VIEW_PANEL,
                 PluginService.PREVIEW_FRAMES,
-                PluginService.RECENT_PREVIEW_CACHE);
+                PluginService.RECENT_PREVIEW_CACHE,
+                PluginService.PARTS_TREE_CUSTOM_OBJECTS,
+                PluginService.OBJECT_MIRROR_RELATIONS);
         final Set<PluginService> expectedPresent = Set.of(
                 PluginService.SELECTION_QUERY,
                 PluginService.MODEL_HIERARCHY_QUERY,

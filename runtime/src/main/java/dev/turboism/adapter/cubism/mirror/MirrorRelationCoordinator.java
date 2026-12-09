@@ -1,0 +1,306 @@
+package dev.turboism.adapter.cubism.mirror;
+
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.mirror.DuplicateMirroredRequest;
+import dev.turboism.sdk.cubism.mirror.DuplicateMirroredResult;
+import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
+import dev.turboism.sdk.cubism.mirror.MirrorBoundParameterInfo;
+import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorDirection;
+import dev.turboism.sdk.cubism.mirror.MirrorObjectKind;
+import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationListener;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationTarget;
+import dev.turboism.sdk.cubism.mirror.MirrorSyncResult;
+import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
+import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Session-scoped owner of active Mirror Relation registrations, per-relation listeners, conflict
+ * debouncing, and native Cubism mirror operations.
+ */
+public final class MirrorRelationCoordinator implements AutoCloseable {
+
+    private static final long CONFLICT_DEBOUNCE_MILLIS = 800L;
+
+    private final Map<String, Map<String, OwnedRelation>> relationsByModel = new ConcurrentHashMap<>();
+    private final Map<String, Long> lastConflictNotifyMs = new ConcurrentHashMap<>();
+    private final AtomicReference<NativeBinding> nativeBinding = new AtomicReference<>();
+
+    private record OwnedRelation(
+            String pluginId, MirrorRelationDefinition definition, MirrorRelationListener listener) {}
+
+    private record NativeBinding(NativeMirrorOperations operations, NativeMirrorSyncEngine syncEngine) {}
+
+    /** Binds the native host engine once the mirror sync hook installs. */
+    void bindNative(final NativeMirrorOperations operations, final NativeMirrorSyncEngine syncEngine) {
+        nativeBinding.set(new NativeBinding(
+                Objects.requireNonNull(operations, "operations"), Objects.requireNonNull(syncEngine, "syncEngine")));
+        for (final String modelGuid : relationsByModel.keySet()) {
+            syncEngine.primeRelationBaselines(modelGuid);
+        }
+    }
+
+    /** Detaches the native host engine when the host session disconnects. */
+    public void disconnectNative() {
+        nativeBinding.set(null);
+    }
+
+    /** Returns true when the native Cubism mirror engine is active. */
+    public boolean isAvailable() {
+        return nativeBinding.get() != null;
+    }
+
+    /** Validates strict 1:1 point-line topology between two objects on an open model. */
+    public TopologyCheckResult validateTopology(
+            final String modelGuid,
+            final MirrorRelationTarget left,
+            final MirrorRelationTarget right,
+            final MirrorAxisSpec axis) {
+        final NativeBinding binding = nativeBinding.get();
+        if (binding == null) {
+            return TopologyCheckResult.incompatible(
+                    "Mirror relation host service is unavailable.", "", 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+        return binding.operations().validateTopology(modelGuid, left, right, axis);
+    }
+
+    /** Duplicates one source object across the mirror axis inside one native undo step. */
+    public DuplicateMirroredResult duplicateMirrored(final DuplicateMirroredRequest request) {
+        final NativeBinding binding = nativeBinding.get();
+        if (binding == null) {
+            return DuplicateMirroredResult.failed("Mirror relation host service is unavailable.");
+        }
+        return binding.operations().duplicateMirrored(request);
+    }
+
+    /** Executes an explicit one-shot full synchronization for one relation definition. */
+    public MirrorSyncResult syncNow(final MirrorRelationDefinition relation, final MirrorDirection direction) {
+        final NativeBinding binding = nativeBinding.get();
+        if (binding == null) {
+            return MirrorSyncResult.failed("Mirror relation host service is unavailable.");
+        }
+        final MirrorSyncResult result = binding.operations().syncNow(relation, direction);
+        binding.syncEngine().primeRelationBaselines(relation.modelGuid());
+        return result;
+    }
+
+    /** Activates live bidirectional synchronization for one relation owned by {@code pluginId}. */
+    public Registration activateRelation(
+            final String pluginId, final MirrorRelationDefinition definition, final MirrorRelationListener listener) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(definition, "definition");
+        Objects.requireNonNull(listener, "listener");
+        final Map<String, OwnedRelation> perModel =
+                relationsByModel.computeIfAbsent(definition.modelGuid(), ignored -> new ConcurrentHashMap<>());
+        final OwnedRelation owned = new OwnedRelation(pluginId, definition, listener);
+        perModel.put(definition.relationId(), owned);
+
+        final NativeBinding binding = nativeBinding.get();
+        if (binding != null) {
+            binding.syncEngine().primeRelationBaselines(definition.modelGuid());
+        }
+
+        final AtomicBoolean released = new AtomicBoolean();
+        return () -> {
+            if (released.compareAndSet(false, true)) {
+                final Map<String, OwnedRelation> map = relationsByModel.get(definition.modelGuid());
+                if (map != null) {
+                    map.computeIfPresent(
+                            definition.relationId(),
+                            (k, existing) -> existing.pluginId().equals(pluginId) && existing.listener() == listener
+                                    ? null
+                                    : existing);
+                    if (map.isEmpty()) {
+                        relationsByModel.remove(definition.modelGuid(), map);
+                    }
+                }
+            }
+        };
+    }
+
+    /** Updates configuration of an already active Mirror Relation without interrupting its lifecycle. */
+    public void updateRelation(final String pluginId, final MirrorRelationDefinition definition) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(definition, "definition");
+        final Map<String, OwnedRelation> perModel = relationsByModel.get(definition.modelGuid());
+        if (perModel == null) {
+            return;
+        }
+        perModel.computeIfPresent(
+                definition.relationId(),
+                (id, existing) -> existing.pluginId().equals(pluginId)
+                        ? new OwnedRelation(pluginId, definition, existing.listener())
+                        : existing);
+        final NativeBinding binding = nativeBinding.get();
+        if (binding != null) {
+            binding.syncEngine().primeRelationBaselines(definition.modelGuid());
+        }
+    }
+
+    /** Returns all registered Mirror Relations for one model. */
+    public List<MirrorRelationDefinition> listRelations(final String modelGuid) {
+        final Map<String, OwnedRelation> map = relationsByModel.get(modelGuid);
+        if (map == null || map.isEmpty()) {
+            return List.of();
+        }
+        final List<MirrorRelationDefinition> list = new ArrayList<>(map.size());
+        for (final OwnedRelation owned : map.values()) {
+            list.add(owned.definition());
+        }
+        return List.copyOf(list);
+    }
+
+    /** Returns all currently enabled Mirror Relations for one model. */
+    List<MirrorRelationDefinition> enabledRelations(final String modelGuid) {
+        final Map<String, OwnedRelation> map = relationsByModel.get(modelGuid);
+        if (map == null || map.isEmpty()) {
+            return List.of();
+        }
+        final List<MirrorRelationDefinition> list = new ArrayList<>(map.size());
+        for (final OwnedRelation owned : map.values()) {
+            if (owned.definition().enabled()) {
+                list.add(owned.definition());
+            }
+        }
+        return list;
+    }
+
+    /** Appends auto-mapped parameter rules discovered during a live edit and notifies the relation listener. */
+    void appendAutoMappedRules(
+            final String modelGuid, final String relationId, final List<MirrorParameterRule> addedRules) {
+        if (addedRules.isEmpty()) {
+            return;
+        }
+        final Map<String, OwnedRelation> map = relationsByModel.get(modelGuid);
+        if (map == null) {
+            return;
+        }
+        final OwnedRelation current = map.get(relationId);
+        if (current == null) {
+            return;
+        }
+        final Map<String, MirrorParameterRule> merged = new LinkedHashMap<>();
+        for (final MirrorParameterRule existing : current.definition().parameterRules()) {
+            merged.put(existing.sourceParameterId(), existing);
+        }
+        for (final MirrorParameterRule added : addedRules) {
+            merged.putIfAbsent(added.sourceParameterId(), added);
+        }
+        final List<MirrorParameterRule> finalized = List.copyOf(merged.values());
+        final MirrorRelationDefinition updated = current.definition().withParameterRules(finalized);
+        map.replace(relationId, current, new OwnedRelation(current.pluginId(), updated, current.listener()));
+        try {
+            current.listener().onParametersAutoMapped(relationId, finalized);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    /** Inspects bound parameters on a live target object. */
+    public List<MirrorBoundParameterInfo> inspectBoundParameters(
+            final String modelGuid, final MirrorObjectKind kind, final String objectGuid) {
+        final NativeBinding binding = nativeBinding.get();
+        return binding == null ? List.of() : binding.operations().inspectBoundParameters(modelGuid, objectGuid);
+    }
+
+    /** Lists all parameters declared on an open model. */
+    public List<MirrorBoundParameterInfo> listModelParameters(final String modelGuid) {
+        final NativeBinding binding = nativeBinding.get();
+        return binding == null ? List.of() : binding.operations().listModelParameters(modelGuid);
+    }
+
+    /** Resolves a live target descriptor by GUID or ID. */
+    public MirrorRelationTarget resolveTarget(
+            final String modelGuid, final MirrorObjectKind kind, final String objectIdOrGuid) {
+        final NativeBinding binding = nativeBinding.get();
+        return binding == null ? null : binding.operations().resolveTarget(modelGuid, kind, objectIdOrGuid);
+    }
+
+    /** Selects object GUIDs in Cubism's active editor selection. */
+    public void selectTargets(final String modelGuid, final List<String> objectGuids) {
+        final NativeBinding binding = nativeBinding.get();
+        if (binding != null) {
+            binding.operations().selectTargets(modelGuid, objectGuids);
+        }
+    }
+
+    /** Notifies the owning relation listener of a blocked simultaneous edit with per-relation debouncing. */
+    void notifySimultaneousEditBlocked(final MirrorConflictEvent event) {
+        final String key = event.modelGuid() + ':' + event.relationId();
+        final long now = System.currentTimeMillis();
+        final Long previous = lastConflictNotifyMs.get(key);
+        if (previous != null && now - previous < CONFLICT_DEBOUNCE_MILLIS) {
+            return;
+        }
+        lastConflictNotifyMs.put(key, now);
+        final Map<String, OwnedRelation> map = relationsByModel.get(event.modelGuid());
+        final OwnedRelation owned = map == null ? null : map.get(event.relationId());
+        if (owned == null) {
+            return;
+        }
+        try {
+            owned.listener().onSimultaneousEditBlocked(event);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    /** Notifies the owning relation listener that a relation's health status changed. */
+    void notifyHealthChanged(final MirrorRelationHealthEvent event) {
+        final Map<String, OwnedRelation> map = relationsByModel.get(event.modelGuid());
+        final OwnedRelation owned = map == null ? null : map.get(event.relationId());
+        if (owned == null) {
+            return;
+        }
+        try {
+            owned.listener().onHealthChanged(event);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    /** Purges all relations and cached baselines associated with a closed model document. */
+    public void removeModel(final String modelGuid) {
+        if (modelGuid == null || modelGuid.isBlank()) {
+            return;
+        }
+        relationsByModel.remove(modelGuid);
+        lastConflictNotifyMs.keySet().removeIf(k -> k.startsWith(modelGuid + ':'));
+        final NativeBinding binding = nativeBinding.get();
+        if (binding != null) {
+            binding.syncEngine().removeModel(modelGuid);
+        }
+    }
+
+    /** Removes every relation registered by {@code pluginId} upon plugin unload. */
+    public void clearPlugin(final String pluginId) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return;
+        }
+        for (final Map.Entry<String, Map<String, OwnedRelation>> entry : relationsByModel.entrySet()) {
+            final Map<String, OwnedRelation> map = entry.getValue();
+            map.values().removeIf(owned -> pluginId.equals(owned.pluginId()));
+            if (map.isEmpty()) {
+                relationsByModel.remove(entry.getKey(), map);
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        nativeBinding.set(null);
+        relationsByModel.clear();
+        lastConflictNotifyMs.clear();
+    }
+}

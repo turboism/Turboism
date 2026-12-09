@@ -1,0 +1,42 @@
+package dev.turboism.bootstrap;
+
+import dev.turboism.adapter.cubism.mirror.MirrorSyncHookInstaller;
+import java.util.Set;
+
+/**
+ * Declarative contributor installing the real-time bidirectional Mirror Relation hook.
+ */
+final class MirrorSyncHookContributor implements HookContributor {
+
+    @Override
+    public String id() {
+        return "TURBOISM_OBJECT_MIRROR_RELATION_HOOK";
+    }
+
+    @Override
+    public Phase phase() {
+        return Phase.RUNTIME_STARTED;
+    }
+
+    @Override
+    public Set<String> runtimeHookIds() {
+        return Set.of("object-mirror-relations");
+    }
+
+    @Override
+    public boolean admitted(final HookEnvironment environment) {
+        return environment.hookRuntimeAdmitted();
+    }
+
+    @Override
+    public AutoCloseable install(final HookEnvironment environment) throws Exception {
+        final var runtime = environment.runtime().orElseThrow();
+        final var host = environment.host().orElseThrow();
+        final MirrorSyncHookInstaller installer = new MirrorSyncHookInstaller(
+                environment.instrumentation(),
+                host.classLoader(),
+                runtime.hostAccess().mirrorRelations());
+        installer.install();
+        return installer;
+    }
+}

@@ -159,3 +159,7 @@ dev.turboism.bootstrap.ControlAppearanceHookContributor
 @verified-psd-pass-through-blend
 # Accelerate Clipping Mask object-picker tree popup layout, leaf expansion, and async thumbnail loading.
 @verified-clip-mask-picker
+# Synthetic custom objects inside the Cubism Parts tree without mutating native model sources.
+dev.turboism.bootstrap.PartsTreeCustomObjectHookContributor
+# Near-real-time bidirectional object Mirror Relations with unified undo and conflict blocking.
+dev.turboism.bootstrap.MirrorSyncHookContributor

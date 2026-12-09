@@ -24,6 +24,7 @@ import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.dialog.HostDialogAutomationService;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
+import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
 import dev.turboism.sdk.ui.resource.UiResourceService;
 import dev.turboism.sdk.ui.table.SceneTableService;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
@@ -65,7 +66,8 @@ record UiCapabilityBundle(
         RecentPreviewContributionService recentPreviewContributionService,
         RecentPreviewCacheService recentPreviewCacheService,
         ActionCatalogService actionCatalogService,
-        PreviewFrameService previewFrameService)
+        PreviewFrameService previewFrameService,
+        PartsTreeCustomObjectRegistry partsTreeCustomObjectRegistry)
         implements PluginCapabilityBundle {
 
     UiCapabilityBundle {
@@ -87,6 +89,7 @@ record UiCapabilityBundle(
         Objects.requireNonNull(recentPreviewCacheService, "recentPreviewCacheService");
         Objects.requireNonNull(actionCatalogService, "actionCatalogService");
         Objects.requireNonNull(previewFrameService, "previewFrameService");
+        Objects.requireNonNull(partsTreeCustomObjectRegistry, "partsTreeCustomObjectRegistry");
     }
 
     static UiCapabilityBundle create(
@@ -269,6 +272,14 @@ record UiCapabilityBundle(
                                 dependencies.clock()),
                         dependencies.logger());
 
+        final PartsTreeCustomObjectRegistry partsTreeCustomObjectRegistry = hostAccess == null
+                ? PartsTreeCustomObjectRegistry.unavailable()
+                : new dev.turboism.ui.partstree.RuntimePartsTreeCustomObjectRegistry(
+                        dependencies.descriptor().id(),
+                        uiPermissionChecker,
+                        hostAccess.partsTreeCustomObjects(),
+                        dependencies.disposableScope());
+
         return new UiCapabilityBundle(
                 mainToolbar,
                 paletteToolbar,
@@ -287,7 +298,8 @@ record UiCapabilityBundle(
                 recentPreviewContributionService,
                 recentPreviewCacheService,
                 actionCatalogService,
-                previewFrameServiceView);
+                previewFrameServiceView,
+                partsTreeCustomObjectRegistry);
     }
 
     private static void bindContributionLocalization(
@@ -348,5 +360,9 @@ record UiCapabilityBundle(
                 () -> recentPreviewCacheService,
                 RecentPreviewCacheService::unavailable);
         directory.install(PluginService.PREVIEW_FRAMES, () -> previewFrameService, PreviewFrameService::unavailable);
+        directory.install(
+                PluginService.PARTS_TREE_CUSTOM_OBJECTS,
+                () -> partsTreeCustomObjectRegistry,
+                PartsTreeCustomObjectRegistry::unavailable);
     }
 }
