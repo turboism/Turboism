@@ -200,7 +200,7 @@ Agent icon sources, upstream revisions, modifications, and licenses are document
 
 ### Initial instructions and references
 
-The initial prompt field uses a role description as placeholder text; it is not saved as a user edit. Every request includes the bundled [modeling reference context](src/main/resources/context/modeling-reference.md): a short modeling workflow summary and verified Live2D official tutorial/manual and Turboism documentation links. This is an offline summary and index, not a full website snapshot. User-authored initial instructions are appended after the fixed context.
+The initial prompt field uses a role description as placeholder text; it is not saved as a user edit. Every request includes the bundled [modeling reference context](src/main/resources/META-INF/turboism/modeling-reference.md): a short modeling workflow summary and verified Live2D official tutorial/manual and Turboism documentation links. This is an offline summary and index, not a full website snapshot. User-authored initial instructions are appended after the fixed context.
 
 Functional icons use Lucide v0.468.0 consistently; provider marks retain their own branding. Draft images use cropped thumbnail cards. File cards show a middle-truncated filename, a file-type label, and the complete filename in the removal tooltip.
 

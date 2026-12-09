@@ -235,8 +235,10 @@ final class McpProtocol {
                 entry(
                         "instructions",
                         "Discover resource URIs with resources/list and resources/templates/list; do not guess URIs. "
-                                + "Read turboism://active/document for the current document and "
-                                + "turboism://active/model/overview for the model and current selection when advertised. "
+                                + "Read turboism://active/document for the current document, "
+                                + "turboism://active/model/overview for the model and current selection, and "
+                                + McpGuideResources.MODELING_REFERENCE
+                                + " for Live2D rigging rules when advertised. "
                                 + "Resource not found means the URI is unknown, not that Cubism is closed or disconnected. "
                                 + "Read resources before mutations. Use stable Cubism IDs, respect returned "
                                 + "generation/revision preconditions, and re-read resources after writes."));

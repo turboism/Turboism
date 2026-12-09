@@ -113,7 +113,20 @@ final class McpPromptCatalog {
                         "Read turboism://active/document, turboism://active/model/overview, "
                                 + "turboism://active/model/statistics, and turboism://active/model/textures. Summarize "
                                 + "model scale, texture organization, mask and offscreen risks, and unavailable data. "
-                                + "Do not call mutation tools.")));
+                                + "Do not call mutation tools."),
+                prompt(
+                        "rig_live2d_model",
+                        "Rig a Live2D model",
+                        "Follow the end-to-end Live2D Cubism rigging workflow using the bundled modeling reference.",
+                        "Read "
+                                + McpGuideResources.MODELING_REFERENCE
+                                + ", turboism://active/document, and turboism.authoring.spatial_summary.read before "
+                                + "mutating the model. Enforce the anatomical deformer hierarchy (separating nose and "
+                                + "ears for depth parallax), the hyphenated display naming standard matching Editor "
+                                + "locale, local facial rigging before Head XYZ, project_head_3d nine-axis turns, "
+                                + "preset-first multi-stage Blend Shape physics with boosted output scale, and verify "
+                                + "every milestone with turboism.validation.check and turboism.render.pose_grid "
+                                + "(including half-blink and diagonal wide-open mouth composite poses).")));
     }
 
     List<Map<String, Object>> definitions() {
