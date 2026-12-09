@@ -44,9 +44,9 @@ final class McpSourcePropertiesSchemas {
                 entry("title", "Read object properties"),
                 entry(
                         "description",
-                        "Reads visibility, lock, culling, opacity, drawOrder, invertedMask, blendMode, multiplyColor, "
-                                + "screenColor, native labelColor, and optional palette labelTextColor for one or up to "
-                                + "64 ArtMeshes, Deformers, Parts, ParameterGroups, or Parameters."),
+                        "Reads name, visibility, lock, culling, opacity, drawOrder, invertedMask, blendMode, "
+                                + "multiplyColor, screenColor, native labelColor, and optional palette labelTextColor "
+                                + "for one or up to 64 ArtMeshes, Deformers, Parts, ParameterGroups, or Parameters."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
@@ -68,6 +68,8 @@ final class McpSourcePropertiesSchemas {
                 List.of("red", "green", "blue", "alpha"));
         final Map<String, Object> propsPatch = object(
                 properties(
+                        entry("name", stringSchema()),
+                        entry("id", id()),
                         entry("visible", booleanSchema()),
                         entry("locked", booleanSchema()),
                         entry("culling", booleanSchema()),
@@ -109,9 +111,10 @@ final class McpSourcePropertiesSchemas {
                 entry("title", "Batch write object properties"),
                 entry(
                         "description",
-                        "Updates visibility, lock, culling, opacity, drawOrder, invertedMask, colorComposition, "
-                                + "multiplyColor, screenColor, native labelColor (ParameterGroup, Part, Deformer, ArtMesh), "
-                                + "or optional palette labelTextColor on up to 64 objects in one batch."),
+                        "Updates name, id (ArtMesh, Deformer, Part), visibility, lock, culling, opacity, drawOrder, "
+                                + "invertedMask, colorComposition, multiplyColor, screenColor, native labelColor "
+                                + "(ParameterGroup, Part, Deformer, ArtMesh), or optional palette labelTextColor on up "
+                                + "to 64 objects in one batch."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
