@@ -742,6 +742,76 @@ class MemoryLeakMitigationTest {
     }
 
     @Test
+    void legacyPre53PaletteSelectionSyncSkipsPrivateButtonMethodsAndRefreshesDeformerNodes() throws Throwable {
+        // Legacy 5.0-5.2 deformer handler declares private h() for button state and public g() for tree paths.
+        final class LegacyDeformerHandler {
+            final ArrayList<Object> j = new ArrayList<>();
+            boolean privateHCalled;
+            boolean publicGCalled;
+
+            @SuppressWarnings("unused")
+            private void h() {
+                privateHCalled = true;
+            }
+
+            @SuppressWarnings("unused")
+            public void g() {
+                publicGCalled = true;
+            }
+        }
+        // Legacy 5.0-5.2 parts handler declares private f() for button state and public e() for selection sync.
+        final class LegacyPartsHandler {
+            boolean privateFCalled;
+            boolean publicECalled;
+
+            @SuppressWarnings("unused")
+            private void f() {
+                privateFCalled = true;
+            }
+
+            @SuppressWarnings("unused")
+            public void e() {
+                publicECalled = true;
+            }
+        }
+
+        assertNull(TreeTableSupport.findOptionalPublicNoArgVoidMethod(LegacyDeformerHandler.class, "h"));
+        final Method deformerTreeSync =
+                TreeTableSupport.findOptionalPublicNoArgVoidMethod(LegacyDeformerHandler.class, "g");
+        assertNotNull(deformerTreeSync);
+
+        final LegacyDeformerHandler deformerHandler = new LegacyDeformerHandler();
+        final javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("root");
+        final javax.swing.tree.DefaultMutableTreeNode staleNode = new javax.swing.tree.DefaultMutableTreeNode("stale");
+        final javax.swing.tree.DefaultMutableTreeNode activeNode =
+                new javax.swing.tree.DefaultMutableTreeNode("active");
+        root.add(staleNode);
+        root.add(activeNode);
+        final javax.swing.JTree jTree = new javax.swing.JTree(root);
+        jTree.setSelectionPath(new javax.swing.tree.TreePath(new Object[] {root, activeNode}));
+        deformerHandler.j.add(staleNode);
+
+        deformerTreeSync.invoke(deformerHandler);
+        final dev.turboism.core.reflect.HostHandles.HostField listField =
+                TreeTableSupport.findOptionalUniqueFieldByAssignableType(LegacyDeformerHandler.class, ArrayList.class);
+        assertNotNull(listField);
+        TreeTableSupport.syncSelectionListFromTree(
+                deformerHandler, listField, jTree, javax.swing.tree.DefaultMutableTreeNode.class);
+
+        assertFalse(deformerHandler.privateHCalled);
+        assertTrue(deformerHandler.publicGCalled);
+        assertEquals(List.of(activeNode), deformerHandler.j);
+
+        assertNull(TreeTableSupport.findOptionalPublicNoArgVoidMethod(LegacyPartsHandler.class, "f"));
+        final Method partsSync = TreeTableSupport.findOptionalPublicNoArgVoidMethod(LegacyPartsHandler.class, "e");
+        assertNotNull(partsSync);
+        final LegacyPartsHandler partsHandler = new LegacyPartsHandler();
+        partsSync.invoke(partsHandler);
+        assertFalse(partsHandler.privateFCalled);
+        assertTrue(partsHandler.publicECalled);
+    }
+
+    @Test
     void vboReuseContextQueueDrainSubtreeReleaseAndContextPruningPreventGlLeaks() throws Exception {
         final Path fakeJar = Files.createTempFile("memory-leak-gl", ".jar");
         try {

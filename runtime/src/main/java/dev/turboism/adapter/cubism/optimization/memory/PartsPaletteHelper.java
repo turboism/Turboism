@@ -35,6 +35,8 @@ final class PartsPaletteHelper {
     private static final String TWO_STATE_BTN_CLASS = "com/live2d/ui/control/CTwoStateIconButton";
     private static final String CHECK_BOX_CLASS = "com/live2d/ui/control/CCheckBox";
     private static final String PARTS_INTERACTION_CLASS = "com/live2d/cubism/view/palette/parts/T";
+    private static final String INTERACTION_FULL_SYNC_METHOD = "f";
+    private static final String INTERACTION_LEGACY_SYNC_METHOD = "e";
 
     private final WeakIdentityMap<Object, TreeTableSupport.CachedPanelState> cachedStates = new WeakIdentityMap<>();
     private final Listener statsListener;
@@ -148,8 +150,16 @@ final class PartsPaletteHelper {
 
         if (partsInteractionField != null) {
             final Class<?> interactionClass = partsInteractionField.type();
-            interactionSync =
-                    HostHandles.virtual(interactionClass, "f", "()V", MethodType.methodType(void.class, Object.class));
+            // Cubism 5.3+ exposes public f() for selection sync; 5.0-5.2 uses public e() while f() is private.
+            Method syncMethod =
+                    TreeTableSupport.findOptionalPublicNoArgVoidMethod(interactionClass, INTERACTION_FULL_SYNC_METHOD);
+            if (syncMethod == null) {
+                syncMethod = TreeTableSupport.findOptionalPublicNoArgVoidMethod(
+                        interactionClass, INTERACTION_LEGACY_SYNC_METHOD);
+            }
+            interactionSync = syncMethod == null
+                    ? null
+                    : HostHandles.unreflect(syncMethod).asType(MethodType.methodType(void.class, Object.class));
             final List<HostHandles.HostField> icFields = new ArrayList<>();
             for (final Field f : interactionClass.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) {

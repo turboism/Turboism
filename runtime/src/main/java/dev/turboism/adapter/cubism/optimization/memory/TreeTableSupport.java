@@ -15,6 +15,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,6 +31,7 @@ import javax.swing.table.TableColumnModel;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.DefaultTreeSelectionModel;
+import javax.swing.tree.TreePath;
 
 /**
  * Provides shared {@code CTreeTable} listener/Swing detaching, FNV-1a hashing, and reflective host
@@ -283,6 +285,78 @@ final class TreeTableSupport {
             }
         }
         throw new NoSuchMethodException(owner.getName() + " zero-arg List method");
+    }
+
+    /** Searches the class hierarchy for a public, non-static, non-bridge zero-arg void method. */
+    static Method findOptionalPublicNoArgVoidMethod(final Class<?> owner, final String name) {
+        Method bridgeFallback = null;
+        for (Class<?> cur = owner; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            for (final Method m : cur.getDeclaredMethods()) {
+                if (m.getParameterCount() == 0
+                        && m.getReturnType() == void.class
+                        && !Modifier.isStatic(m.getModifiers())
+                        && Modifier.isPublic(m.getModifiers())
+                        && m.getName().equals(name)) {
+                    if (!m.isBridge()) {
+                        return m;
+                    }
+                    if (bridgeFallback == null) {
+                        bridgeFallback = m;
+                    }
+                }
+            }
+        }
+        return bridgeFallback;
+    }
+
+    /** Finds the unique non-static field assignable to {@code targetType}, or {@code null} when absent or ambiguous. */
+    static HostHandles.HostField findOptionalUniqueFieldByAssignableType(
+            final Class<?> owner, final Class<?> targetType) throws ReflectiveOperationException {
+        String match = null;
+        for (final Field f : owner.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) && targetType.isAssignableFrom(f.getType())) {
+                if (match != null) {
+                    return null;
+                }
+                match = f.getName();
+            }
+        }
+        return match == null ? null : HostHandles.field(owner, match);
+    }
+
+    /** Replaces the handler's cached selection list with nodes currently selected in {@code jTree}. */
+    static void syncSelectionListFromTree(
+            final Object handler,
+            final HostHandles.HostField selectionListField,
+            final JTree jTree,
+            final Class<?> nodeClass)
+            throws Throwable {
+        if (handler == null || selectionListField == null) {
+            return;
+        }
+        final Object rawList = selectionListField.get(handler);
+        if (!(rawList instanceof Collection<?>)) {
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        final Collection<Object> selectionList = (Collection<Object>) rawList;
+        selectionList.clear();
+        if (jTree == null) {
+            return;
+        }
+        final TreePath[] paths = jTree.getSelectionPaths();
+        if (paths == null) {
+            return;
+        }
+        for (final TreePath path : paths) {
+            if (path == null) {
+                continue;
+            }
+            final Object node = path.getLastPathComponent();
+            if (node != null && (nodeClass == null || nodeClass.isInstance(node))) {
+                selectionList.add(node);
+            }
+        }
     }
 
     /** Finds the unique non-static field assignable to {@code targetType}. */
