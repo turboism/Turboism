@@ -31,7 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Added bidirectional **Mirror Relations** plugin and SDK/runtime APIs (`ObjectMirrorRelationService`), plus Parts tree custom object support (`PartsTreeCustomObjectRegistry`).
 - Added reusable SDK card window (`TurboismCardWindow`), a three-page **ACP** onboarding guide, expanded Live2D rigging/VBridger/eye-blink/preference-extractor skills, and the MCP modeling reference resource.
-- Added zero-compatibility-loss `.moc3` runtime hardening, dual-channel invisible forensic watermarking, watermark payload templates, local ledger lookup, and an opt-in export prompt to **Protected Export**.
+- Added zero-compatibility-loss `.moc3` runtime hardening, hybrid deformer default with localized veto guidance, opt-in dual-channel invisible forensic watermarking with payload templates, local ledger lookup, and offline `.moc3`/`.png`/`.zip` inspection from the **Turboism** menu, opt-in visible texture-gutter watermarking, collapsible grouped settings, and an inline settings button in Cubism's Export Settings dialog to **Protected Export**.
 - Exposed Cubism native Model Template management/application, full Physics Simulator API with preset CRUD and output calibration, 3D anime head 9-axis reference solver, `pose_grid` visual overlay, 2.5D sculpt transforms, nested warp compensation, lossless warp subdivision, cohesive 3D hair dome kinematics, and native `labelColor`/palette `labelTextColor` in **MCP**.
 - Added native-style similar parameter auto-replace confirmation to **Parameter Batch Transfer**.
 - Added automatic integration for newly installed Cubism versions, a launcher UI, and non-elevated installation when Cubism BAT paths are writable in the Windows installer.
@@ -47,6 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed **Parameter Batch Transfer** dialog alignment, duplicate-name pairing guards, and single-transaction batch transfer coalescing.
 - Fixed Windows installer aborts (`BundledPluginIds contains an invalid plugin id`) caused by NSIS's 1024-byte string limit by passing bundled and disabled plugin ID lists through temporary files.
 - Fixed Windows UAC split-token owner mismatches when initializing or verifying private state, receipt, and cache paths under an `Administrators`-owned installation root.
+- Fixed Windows installer `Get-FileHash` failures under polluted `PSModulePath`, added silent-mode fallback `/SD IDOK`, and honored `/D=` custom installation paths.
 
 ## [0.70.6] - 2026-12-08
 

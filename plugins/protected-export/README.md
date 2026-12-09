@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a protected runtime-model export on a task-owned copy of the active model: 
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.4` |
+| Version | `0.68.5` |
 | Plugin ID | `dev.turboism.plugin.protected-export` |
 | Category | `workflow` |
 | Tags | export, protected, candidate |
@@ -102,6 +102,11 @@ The plugin reads the active model in memory and writes export artifacts only to 
 - **Restore failures and vetoes** are logged with their phase; review the plugin log lines around the failure for the failing stage.
 
 ## Changelog
+
+### 0.68.5
+
+- Group settings into collapsible sections by control type, add the inline **Edit Protected Export Settings...** button inside Cubism's Export Settings dialog, default deformer protection to Hybrid mode, and localize veto guidance.
+- Add the opt-in visible texture-gutter watermark (configurable text/placeholders, `#RRGGBB` color, and `1-100%` opacity with a 10 px UV/opaque safety margin), switch invisible forensic watermarking to opt-in (off by default), and expose **Turboism -> Inspect Protected Export Watermark...** with `.moc3`, `.png`, and `.zip` support.
 
 ### 0.68.4
 

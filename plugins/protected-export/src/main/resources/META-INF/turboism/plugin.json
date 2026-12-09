@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.protected-export",
   "name": "Protected Export",
-  "version": "0.68.4",
+  "version": "0.68.5",
   "description": "Optional protected runtime-model export: works on a task-owned copy, flattens Warp/Rotation deformers, obfuscates identities, merges compatible ArtMeshes, scrambles texture atlases, embeds dual-channel invisible forensic watermarks, validates the staged output, then publishes atomically. Includes an offline watermark inspector.",
   "entrypoints": [
     "dev.turboism.plugin.protectedexport.ProtectedExportPlugin"

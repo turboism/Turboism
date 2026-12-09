@@ -31,7 +31,7 @@ Turboism 的所有重要变更都记录在本文件中。
 
 - 新增双向 **镜像关系（Mirror Relations）** 插件及 SDK/运行时 API（`ObjectMirrorRelationService`），并支持部件树自定义对象（`PartsTreeCustomObjectRegistry`）。
 - 新增可复用 SDK 卡片窗口（`TurboismCardWindow`）、三页式 **ACP** 引导指南、扩展的 Live2D 绑定/VBridger/眨眼/偏好提取技能，以及 MCP 建模参考资源。
-- **受保护导出（Protected Export）** 新增零兼容性损失的 `.moc3` 运行时加固、双通道不可见取证水印、水印载荷模板、本地台账查询与可选导出提示。
+- **受保护导出（Protected Export）** 新增零兼容性损失的 `.moc3` 运行时加固、默认混合变形器保护与本地化失败引导、可选双通道不可见取证水印（支持载荷模板、本地台账查询及从 **Turboism** 顶部菜单离线检测 `.moc3`/`.png`/`.zip`）、可选显式贴图空隙水印、按控件类型折叠分组的设置界面，以及 Cubism 导出设置对话框内的快捷设置按钮。
 - 在 **MCP** 中开放 Cubism 原生模型模板管理与应用、完整物理模拟器 API（含预设增删改查与输出校准）、3D 动漫头部九轴参考求解器、`pose_grid` 叠加预览、2.5D 雕刻变换、嵌套弯曲补偿、无损弯曲细分、整体 3D 头发穹顶运动学，以及原生 `labelColor` 与面板 `labelTextColor` 样式。
 - **参数批量转移（Parameter Batch Transfer）** 新增原生风格的相似参数自动替换确认。
 - Windows 安装器新增自动集成新安装 Cubism 版本、启动器界面，以及 Cubism BAT 路径可写时的免 UAC 提权安装。
@@ -47,6 +47,7 @@ Turboism 的所有重要变更都记录在本文件中。
 - 修复 **参数批量转移** 的对话框对齐、重名配对保护，并将批量转移合并为单一撤销事务。
 - 修复 Windows 安装器因 NSIS 1024 字节字符串上限截断插件 ID 列表导致安装中止（`BundledPluginIds contains an invalid plugin id`）的问题，改为通过临时文件传递插件 ID 列表。
 - 修复 Windows UAC 拆分令牌下，管理员拥有的安装根目录与普通用户新建的 `state`、收据及缓存路径所有者不一致导致初始化或校验失败的问题。
+- 修复 Windows 安装器在 `PSModulePath` 被污染时 `Get-FileHash` 失败的问题，补充静默模式 `/SD IDOK` 回退并正确遵循 `/D=` 自定义安装路径。
 
 ## [0.70.6] - 2026-12-08
 
