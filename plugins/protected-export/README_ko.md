@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.3` |
+| 버전 | `0.68.4` |
 | 플러그인 ID | `dev.turboism.plugin.protected-export` |
 | 카테고리 | `workflow` |
 | 태그 | export, protected, candidate |

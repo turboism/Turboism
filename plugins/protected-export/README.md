@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a protected runtime-model export on a task-owned copy of the active model: 
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.3` |
+| Version | `0.68.4` |
 | Plugin ID | `dev.turboism.plugin.protected-export` |
 | Category | `workflow` |
 | Tags | export, protected, candidate |
@@ -101,11 +101,14 @@ The plugin reads the active model in memory and writes export artifacts only to 
 
 ## Changelog
 
+### 0.68.4
+
+- Add zero-compatibility-loss runtime hardening (Part hierarchy flattening and ID obfuscation, `.cdi3.json` stripping/filtering, internal physics Parameter and Glue ID obfuscation, draw-order-safe ArtMesh merging, lossless 90-degree texture atlas scrambling, and optional hybrid deformer fallback).
+- Add dual-channel invisible forensic watermarking (`.moc3` spatial-cell QIM + texture `.png` tiled LSB), watermark payload templates, local ledger lookup, opt-in export prompt, typed Plugin Settings controls, and the offline watermark inspection action.
+
 ### 0.68.3
 
 - Update the Cubism 5.3.05 compatibility declaration.
-- Add zero-compatibility-loss runtime hardening (Part hierarchy flattening and ID obfuscation, `.cdi3.json` stripping/filtering, internal physics Parameter and Glue ID obfuscation, draw-order-safe ArtMesh merging, lossless 90-degree texture atlas scrambling, and optional hybrid deformer fallback).
-- Add dual-channel invisible forensic watermarking (`.moc3` spatial-cell QIM + texture `.png` tiled LSB), typed Plugin Settings controls, and the offline watermark inspection action.
 
 ### 0.68.0
 

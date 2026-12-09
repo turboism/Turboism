@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.13
+version: 0.68.14
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.13` |
+| Version | `0.68.14` |
 | Plugin ID | `dev.turboism.plugin.acp` |
 | Category | `integration` |
 | Tags | automation, acp, agent |
@@ -135,10 +135,14 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 
 ## Changelog
 
+### 0.68.14
+
+- Raise the API floor to `0.70.7` and add a three-page onboarding guide built on the shared Turboism card window covering ACP capabilities, local credential boundaries, and read-only preference extraction from existing `.cmo3` projects.
+- Streamline the ACP modeling surface and expand the bundled Live2D rigging, VBridger, eye blink, and preference-extractor skills.
+
 ### 0.68.13
 
 - Allow changing model, thinking level, and permissions while an agent turn is in progress.
-- Add a three-page onboarding guide built on the shared Turboism card window covering ACP capabilities, local credential boundaries, and read-only preference extraction from existing `.cmo3` projects.
 
 ### 0.68.12
 
