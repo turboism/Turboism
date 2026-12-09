@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
+import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
@@ -27,11 +28,21 @@ import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterDefinitions;
+import dev.turboism.sdk.cubism.model.ParameterGroup;
+import dev.turboism.sdk.cubism.model.ParameterGroups;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.appearance.NativeLabelColor;
+import dev.turboism.sdk.ui.appearance.NativeLabelColorState;
+import dev.turboism.sdk.ui.appearance.PaletteEntry;
+import dev.turboism.sdk.ui.appearance.PaletteEntryState;
+import dev.turboism.sdk.ui.appearance.UiColor;
+import dev.turboism.sdk.ui.appearance.model.ParameterAppearance;
+import dev.turboism.sdk.ui.appearance.model.ParameterGroupAppearance;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -43,6 +54,101 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 final class McpParameterDomainTest {
+
+    @Test
+    void createsAndUpdatesParameterGroupLabelColorsAndParameterTextColors() {
+        final FakeModel model = new FakeModel();
+        model.add("ParamA", "A", 0, -30, 30, ParameterType.NORMAL);
+        final McpLabelStyleSupport labelStyles = new McpLabelStyleSupport();
+        final McpParameterDomain domain = new McpParameterDomain(
+                new FakeFacade(() -> model), new McpExecutionBridge(FakeDirectUiScheduler.direct()), labelStyles);
+
+        final Map<String, Object> created = domain.call(
+                McpParameterDomain.PARAMETERS_APPLY,
+                Map.of(
+                        "operations",
+                        List.of(
+                                Map.of(
+                                        "operation",
+                                        "create_group",
+                                        "name",
+                                        "Skirt-Physics-HorizontalSway",
+                                        "labelColor",
+                                        "purple",
+                                        "labelTextColor",
+                                        "#FFE082"),
+                                Map.of(
+                                        "operation",
+                                        "set_group_label_color",
+                                        "groupId",
+                                        "Group1",
+                                        "labelColor",
+                                        "#2E7D32",
+                                        "labelTextColor",
+                                        "yellow"),
+                                Map.of(
+                                        "operation",
+                                        "set_parameter_label_text_color",
+                                        "parameterId",
+                                        "ParamA",
+                                        "labelTextColor",
+                                        "blue"))));
+        assertEquals(Boolean.TRUE, created.get("ok"), created.toString());
+        final List<Object> results = list(created.get("results"));
+        assertEquals(3, results.size());
+
+        final Map<String, Object> createResult = object(object(results.get(0)).get("result"));
+        assertEquals("Group1", createResult.get("groupId"));
+        assertEquals("purple", object(createResult.get("labelColor")).get("preset"));
+        assertEquals("#FFE082", object(createResult.get("labelTextColor")).get("hex"));
+
+        final Map<String, Object> updateResult = object(object(results.get(1)).get("result"));
+        assertEquals("custom", object(updateResult.get("labelColor")).get("type"));
+        assertEquals("#2E7D32", object(updateResult.get("labelColor")).get("hex"));
+        assertEquals("#FDD835", object(updateResult.get("labelTextColor")).get("hex"));
+        assertEquals(1, model.groups.get("Group1").closedTextRegistrations);
+
+        final Map<String, Object> paramResult = object(object(results.get(2)).get("result"));
+        assertEquals("#2196F3", object(paramResult.get("labelTextColor")).get("hex"));
+
+        final Map<String, Object> cleared = domain.call(
+                McpParameterDomain.PARAMETERS_APPLY,
+                Map.of(
+                        "operations",
+                        List.of(
+                                Map.of(
+                                        "operation",
+                                        "set_group_label_color",
+                                        "groupId",
+                                        "Group1",
+                                        "labelColor",
+                                        "default",
+                                        "labelTextColor",
+                                        "none"),
+                                Map.of(
+                                        "operation",
+                                        "set_parameter_label_text_color",
+                                        "parameterId",
+                                        "ParamA",
+                                        "labelTextColor",
+                                        "none"))));
+        assertEquals(Boolean.TRUE, cleared.get("ok"), cleared.toString());
+        final List<Object> clearResults = list(cleared.get("results"));
+        assertEquals(
+                "default",
+                object(object(object(clearResults.get(0)).get("result")).get("labelColor"))
+                        .get("type"));
+        assertEquals(
+                Boolean.FALSE,
+                object(object(object(clearResults.get(0)).get("result")).get("labelTextColor"))
+                        .get("overridden"));
+        assertEquals(
+                Boolean.FALSE,
+                object(object(object(clearResults.get(1)).get("result")).get("labelTextColor"))
+                        .get("overridden"));
+
+        labelStyles.close();
+    }
 
     @Test
     void parameterOperationsRunSequentiallyReturnActualStateAndKeepNativeBatchAtomic() {
@@ -528,13 +634,21 @@ final class McpParameterDomainTest {
         final McpParameterDomain domain = domain(new FakeModel());
         final Map<String, Object> parameterSchema = inputSchema(domain, McpParameterDomain.PARAMETERS_APPLY);
         final List<Object> parameterAlternatives = operationAlternatives(parameterSchema);
-        assertEquals(14, parameterAlternatives.size());
+        assertEquals(16, parameterAlternatives.size());
         assertStrictAlternatives(parameterAlternatives);
         final Map<String, Object> copy = alternative(parameterAlternatives, "copy");
         assertEquals(List.of("operation", "parameterId"), copy.get("required"));
         assertEquals(
                 java.util.Set.of("operation", "parameterId"),
                 object(copy.get("properties")).keySet());
+        final Map<String, Object> setGroupLabelColor = alternative(parameterAlternatives, "set_group_label_color");
+        assertEquals(List.of("operation", "groupId"), setGroupLabelColor.get("required"));
+        assertEquals(
+                java.util.Set.of("operation", "groupId", "labelColor", "labelTextColor"),
+                object(setGroupLabelColor.get("properties")).keySet());
+        final Map<String, Object> setParamLabelText =
+                alternative(parameterAlternatives, "set_parameter_label_text_color");
+        assertEquals(List.of("operation", "parameterId", "labelTextColor"), setParamLabelText.get("required"));
 
         final Map<String, Object> bindingSchema = inputSchema(domain, McpParameterDomain.BINDINGS_APPLY);
         final List<Object> bindingAlternatives = operationAlternatives(bindingSchema);
@@ -944,6 +1058,7 @@ final class McpParameterDomainTest {
 
     private static final class FakeModel implements CubismModel {
         private final LinkedHashMap<String, FakeParameter> values = new LinkedHashMap<>();
+        private final LinkedHashMap<String, FakeParameterGroup> groups = new LinkedHashMap<>();
         private final List<String> order = new ArrayList<>();
         private int findCalls;
         private int definitionAllCalls;
@@ -1152,6 +1267,36 @@ final class McpParameterDomainTest {
         }
 
         @Override
+        public ParameterGroups parameterGroups() {
+            return new ParameterGroups() {
+                @Override
+                public List<ParameterGroup> all() {
+                    return List.copyOf(groups.values());
+                }
+
+                @Override
+                public ParameterGroup root() {
+                    return new FakeParameterGroup("Root", "Root");
+                }
+
+                @Override
+                public ParameterGroup find(final ParameterGroupId id) {
+                    final FakeParameterGroup found = groups.get(id.value());
+                    if (found == null) throw new NoSuchElementException(id.value());
+                    return found;
+                }
+
+                @Override
+                public ParameterGroup addGroup(final String name) {
+                    final String id = "Group" + (groups.size() + 1);
+                    final FakeParameterGroup group = new FakeParameterGroup(id, name);
+                    groups.put(id, group);
+                    return group;
+                }
+            };
+        }
+
+        @Override
         public Parts parts() {
             return null;
         }
@@ -1182,6 +1327,8 @@ final class McpParameterDomainTest {
         private RuntimeException setFailure;
         private RuntimeException bindingReadFailure;
         private final LinkedHashMap<ParameterBindingTarget, ParameterBinding> bindings = new LinkedHashMap<>();
+        private Optional<UiColor> textColor = Optional.empty();
+        private int closedTextRegistrations;
 
         private FakeParameter(final FakeModel owner, final ParameterDefinition definition, final float value) {
             this.owner = owner;
@@ -1231,6 +1378,14 @@ final class McpParameterDomainTest {
             return List.copyOf(bindings.values());
         }
 
+        private final FakePaletteEntry paletteEntry =
+                new FakePaletteEntry(() -> textColor, next -> textColor = next, () -> closedTextRegistrations++);
+
+        @Override
+        public ParameterAppearance ui() {
+            return () -> Optional.of(paletteEntry);
+        }
+
         @Override
         public void updateDefinition(final ParameterDefinition definition) {
             final String oldId = this.definition.id().value();
@@ -1242,6 +1397,131 @@ final class McpParameterDomainTest {
                 owner.values.put(newId, value);
                 owner.order.set(index, newId);
             }
+        }
+    }
+
+    private static final class FakeParameterGroup implements ParameterGroup {
+        private final ParameterGroupId id;
+        private String name;
+        private NativeLabelColor labelColor = new NativeLabelColor.Default();
+        private Optional<UiColor> textColor = Optional.empty();
+        private int closedTextRegistrations;
+        private final FakePaletteEntry paletteEntry =
+                new FakePaletteEntry(() -> textColor, next -> textColor = next, () -> closedTextRegistrations++);
+
+        private FakeParameterGroup(final String id, final String name) {
+            this.id = new ParameterGroupId(id);
+            this.name = name;
+        }
+
+        @Override
+        public ParameterGroupId id() {
+            return id;
+        }
+
+        @Override
+        public Optional<String> name() {
+            return Optional.ofNullable(name);
+        }
+
+        @Override
+        public Optional<ParameterGroupId> parentId() {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<ParameterGroupId> childGroupIds() {
+            return List.of();
+        }
+
+        @Override
+        public List<ParameterId> parameterIds() {
+            return List.of();
+        }
+
+        @Override
+        public void rename(final String next) {
+            this.name = next;
+        }
+
+        @Override
+        public ParameterGroupAppearance ui() {
+            return new ParameterGroupAppearance() {
+                @Override
+                public Optional<PaletteEntry> parameterPaletteEntry() {
+                    return Optional.of(paletteEntry);
+                }
+
+                @Override
+                public Optional<NativeLabelColorState> nativeLabelColor() {
+                    return Optional.of(new NativeLabelColorState(labelColor, Optional.empty()));
+                }
+
+                @Override
+                public void setNativeLabelColor(final NativeLabelColor color) {
+                    labelColor = color;
+                }
+            };
+        }
+    }
+
+    private static final class FakePaletteEntry implements PaletteEntry {
+        private final Supplier<Optional<UiColor>> getter;
+        private final java.util.function.Consumer<Optional<UiColor>> setter;
+        private final Runnable onClose;
+        private Object activeToken;
+
+        private FakePaletteEntry(
+                final Supplier<Optional<UiColor>> getter,
+                final java.util.function.Consumer<Optional<UiColor>> setter,
+                final Runnable onClose) {
+            this.getter = getter;
+            this.setter = setter;
+            this.onClose = onClose;
+        }
+
+        @Override
+        public Registration overrideFontSize(final float points) {
+            return () -> {};
+        }
+
+        @Override
+        public Registration overrideBold(final boolean bold) {
+            return () -> {};
+        }
+
+        @Override
+        public Registration overrideItalic(final boolean italic) {
+            return () -> {};
+        }
+
+        @Override
+        public Registration overrideTextColor(final UiColor color) {
+            final Object token = new Object();
+            activeToken = token;
+            setter.accept(Optional.of(color));
+            return () -> {
+                onClose.run();
+                if (activeToken == token) {
+                    setter.accept(Optional.empty());
+                }
+            };
+        }
+
+        @Override
+        public Registration overrideBackgroundColor(final UiColor color) {
+            return () -> {};
+        }
+
+        @Override
+        public PaletteEntryState resolved() {
+            return new PaletteEntryState(
+                    Optional.empty(), Optional.empty(), Optional.empty(), getter.get(), Optional.empty());
+        }
+
+        @Override
+        public Optional<PaletteEntryState> actual() {
+            return Optional.of(resolved());
         }
     }
 }

@@ -50,6 +50,11 @@
       "reason": "Adds the MCP Connection entry to the Turboism menu."
     },
     {
+      "id": "turboism.ui.appearance.modify",
+      "scope": "application",
+      "reason": "Applies optional palette label text-color overrides requested through MCP for parameters, parameter groups, parts, deformers, and ArtMeshes."
+    },
+    {
       "id": "turboism.cubism.model.read",
       "scope": "application",
       "reason": "Reads active model objects, stored authoring geometry, registered model-image/ArtMesh binding observations and native current-pose model renders requested through MCP. Reads bounded complete texture atlas planning snapshots without native targets or paths. Reads official MOC export bytes and owned atlas pixels and validates exported MOC consistency through admitted Core inspection. Reads bounded parameter folder mixed order, parameter definitions and Combined metadata for conditional organization plans."
@@ -104,7 +109,8 @@
     "cubism.parameter-bindings.write",
     "cubism.editor-history.read",
     "cubism.editor-history.move",
-    "cubism.editor-commands.execute"
+    "cubism.editor-commands.execute",
+    "ui.appearance.modify"
   ],
   "environment": {
     "requiresCubism": true,

@@ -61,9 +61,10 @@ Use one hyphen-delimited naming pattern for all created or renamed display `name
      - `warp_deformer` with `fitPartIds: [...]`, `paddingRatio: 0.15`, `quadTransform: true`, `tempId: "$head"`. Use **high-density conversion grids (`16×16`–`24×24`)** on head, face, features, front/side hair dome, back hair, and neck warps (coarse `3×3`/`4×4` `quadTransform` grids create flat polygonal jaw ledges and mid-hair shelf kinks). Use `4×4`–`8×8` for small rigid accessories/eyes.
      - `rotation_deformer` with `fitPartIds: [...]`, `pivotAnchorX: 0.5`, `pivotAnchorY: 0.1`, `tempId: "$neckRot"`.
      - Child operations reference `parent: { kind: "warp_deformer", id: "$head" }`.
-4. **Create Parameters & Parameter Groups**:
+4. **Create Parameters, Parameter Groups & Label Colors**:
    - Inspect existing groups/parameters with `turboism.parameters.structure.read({})` or resource `turboism://active/model/parameters`.
-   - Use `turboism.parameters.apply` for `create_group`, `rename_group`, `delete_group`, `move_to_group`, `combine`, `uncombine`, and `create` / `create_many` (with optional `groupId`, `type: "normal" | "blend_shape"`, `repeat: true|false`).
+   - Use `turboism.parameters.apply` for `create_group` (with optional native `labelColor` and optional palette `labelTextColor`), `rename_group`, `delete_group`, `move_to_group`, `set_group_label_color`, `set_parameter_label_text_color`, `combine`, `uncombine`, and `create` / `create_many` (with optional `groupId`, `type: "normal" | "blend_shape"`, `repeat: true|false`).
+   - Color values accept `"default"`/`"none"`, presets (`"red"`, `"orange"`, `"yellow"`, `"green"`, `"blue"`, `"purple"`, `"gray"`), `#RRGGBB[#AA]`, or `{type, preset|hex|red,green,blue,alpha?}`.
    - Enforce the display naming standard on every parameter (`<Object>[-Physics]-<Action>[-<Index>]`) and enclosing parameter group folder (`<Object>[-Physics]-<Action>`), placing multi-stage parameters inside their matching group folder.
 5. **Bind & Author Ordinary Keyforms in Batches (`keyforms.manage`)**:
    - Use `turboism.authoring.keyforms.manage` (up to 256 operations in one Undo transaction; consecutive edits on the same object are auto-batched into one native write):
@@ -83,7 +84,7 @@ Use one hyphen-delimited naming pattern for all created or renamed display `name
    - Blend Shapes coexist with ordinary Head/Body XYZ bindings on the same ArtMesh or WarpDeformer with zero Cartesian keyform explosion.
    - Read bound Blend Shapes with `turboism.authoring.blend_shapes.read` (`includeGeometry: false` for fast summary).
    - Batch-bind and edit up to 128 Blend Shape targets in one Undo transaction with `turboism.authoring.blend_shapes.apply`: auto-binds keys (use `[-30, 0, +30]` for studio physics outputs), supports `transform` including **`wave: {axis: "x"|"y"|"squash", anchor: "top"|"bottom"|"center", stage: 1|2|3, amplitude, flare?}`** (stage 1 = primary root-pinned swing, stage 2 = delayed S-wave follow-through, stage 3 = tip whip; `axis: "y"` with `flare` for vertical hair/chest bounce; `axis: "squash"` for jelly eyes/soft body), `sculpt`, `perspective`, `units: "relative"`, `pointDeltas`/`pointOverrides`, `opacity`, and `weightLimits`.
-   - Update static appearance (`visible`, `locked`, `culling`, `opacity`, `drawOrder`, `invertedMask`, `colorComposition`, `multiplyColor`, `screenColor`) via `turboism.authoring.properties.write`.
+   - Update static appearance (`visible`, `locked`, `culling`, `opacity`, `drawOrder`, `invertedMask`, `colorComposition`, `multiplyColor`, `screenColor`), native `labelColor` (`parameter_group`, `part`, `warp_deformer`, `rotation_deformer`, `art_mesh`), and optional palette `labelTextColor` (including `parameter`) via `turboism.authoring.properties.read` / `write`.
 7. **Configure Studio 120 FPS Physics Pendulums (`physics.apply`)**:
    - Inspect existing groups with `turboism.physics.read({})`.
    - **Preset-first policy (mandatory)**: call `turboism.physics.presets({action: "list"})` first. Prefer a built-in or saved `inputPreset` (Head, Body, Chest) with a `pendulumPreset` (2-stage Hair, 3-stage Hair, Light Cloth, Heavy Cloth, Small Chest, Large Chest). Create a custom preset only when the character design explicitly demands it.

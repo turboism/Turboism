@@ -6,6 +6,9 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.transaction.*;
+import dev.turboism.sdk.ui.appearance.NativeLabelColor;
+import dev.turboism.sdk.ui.appearance.PaletteEntry;
+import dev.turboism.sdk.ui.appearance.UiColor;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -21,20 +24,39 @@ final class McpSourcePropertiesDomain {
     private static final int MAX_DRAW_ORDER = 1000;
     private static final float MIN_OPACITY = 0.0F;
     private static final float MAX_OPACITY = 1.0F;
-    private static final Set<String> KINDS = Set.of("art_mesh", "warp_deformer", "rotation_deformer");
+    private static final String KIND_ART_MESH = "art_mesh";
+    private static final String KIND_WARP_DEFORMER = "warp_deformer";
+    private static final String KIND_ROTATION_DEFORMER = "rotation_deformer";
+    private static final String KIND_PART = "part";
+    private static final String KIND_PARAMETER_GROUP = "parameter_group";
+    private static final String KIND_PARAMETER = "parameter";
+    private static final String OUTCOME_UI_ONLY = "NOT_REQUIRED";
+    private static final Set<String> KINDS = Set.of(
+            KIND_ART_MESH, KIND_WARP_DEFORMER, KIND_ROTATION_DEFORMER, KIND_PART, KIND_PARAMETER_GROUP, KIND_PARAMETER);
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
+    private final McpLabelStyleSupport labelStyles;
 
     McpSourcePropertiesDomain(
             final CubismFacade cubism,
             final McpExecutionBridge execution,
             final McpAuthoringSnapshotStore ignoredSnapshots,
             final Supplier<McpStoredAuthoringDomain.Context> context) {
+        this(cubism, execution, ignoredSnapshots, context, new McpLabelStyleSupport());
+    }
+
+    McpSourcePropertiesDomain(
+            final CubismFacade cubism,
+            final McpExecutionBridge execution,
+            final McpAuthoringSnapshotStore ignoredSnapshots,
+            final Supplier<McpStoredAuthoringDomain.Context> context,
+            final McpLabelStyleSupport labelStyles) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.execution = Objects.requireNonNull(execution, "execution");
         this.context = Objects.requireNonNull(context, "context");
+        this.labelStyles = Objects.requireNonNull(labelStyles, "labelStyles");
     }
 
     McpToolCatalog tools() {
@@ -101,6 +123,7 @@ final class McpSourcePropertiesDomain {
                 throw new IllegalArgumentException("targets must contain 1.." + MAX_TARGETS + " items");
             }
             final List<WriteItem> items = new ArrayList<>(rawTargets.size());
+            boolean hasNativeWrites = false;
             for (Object raw : rawTargets) {
                 if (!(raw instanceof Map<?, ?> map)) throw new IllegalArgumentException("target must be an object");
                 final String kind = kind(map.get("kind"));
@@ -110,7 +133,25 @@ final class McpSourcePropertiesDomain {
                 }
                 @SuppressWarnings("unchecked")
                 final Map<String, Object> props = (Map<String, Object>) rawProps;
-                items.add(new WriteItem(kind, objectId, props));
+                final WriteItem parsed = parseWriteItem(kind, objectId, props);
+                if (!parsed.nativeProperties().isEmpty()) {
+                    hasNativeWrites = true;
+                }
+                items.add(parsed);
+            }
+            final CubismModel preflightModel = scope(args).model();
+            final List<ResolvedTextColor> textOverrides = resolveTextColorTargets(preflightModel, items);
+            if (!hasNativeWrites) {
+                for (ResolvedTextColor override : textOverrides) {
+                    labelStyles.applyTextColor(
+                            override.paletteKey(), override.objectId(), override.entry(), override.color());
+                }
+                final LinkedHashMap<String, Object> out = new LinkedHashMap<>();
+                out.put("ok", true);
+                out.put("appliedCount", items.size());
+                out.put("transactionOutcome", OUTCOME_UI_ONLY);
+                out.put("state", context.get().binding());
+                return envelope(out);
             }
             final int[] applied = new int[1];
             final RuntimeException[] innerFailure = new RuntimeException[1];
@@ -119,7 +160,9 @@ final class McpSourcePropertiesDomain {
                         try {
                             final CubismModel model = scope(args).model();
                             for (WriteItem item : items) {
-                                applyProperties(model, item);
+                                if (!item.nativeProperties().isEmpty()) {
+                                    applyNativeProperties(model, item);
+                                }
                                 applied[0]++;
                             }
                             return Boolean.TRUE;
@@ -128,6 +171,14 @@ final class McpSourcePropertiesDomain {
                             throw ex;
                         }
                     });
+            if (tx.successful()) {
+                final List<ResolvedTextColor> committedOverrides =
+                        resolveTextColorTargets(scope(args).model(), items);
+                for (ResolvedTextColor override : committedOverrides) {
+                    labelStyles.applyTextColor(
+                            override.paletteKey(), override.objectId(), override.entry(), override.color());
+                }
+            }
             final LinkedHashMap<String, Object> out = new LinkedHashMap<>();
             out.put("ok", tx.successful());
             out.put("appliedCount", applied[0]);
@@ -150,32 +201,74 @@ final class McpSourcePropertiesDomain {
 
     private static Map<String, Object> readProperties(final CubismModel model, final String kind, final String id) {
         final LinkedHashMap<String, Object> out = new LinkedHashMap<>();
-        if ("art_mesh".equals(kind)) {
-            final Drawable d = model.drawables().find(new ArtMeshId(id));
-            out.put("visible", safeCall(d::visible, true));
-            out.put("locked", safeCall(d::locked, false));
-            out.put("culling", safeCall(d::culling, false));
-            out.put("opacity", (double) safeCall(d::getOpacity, 1.0F));
-            out.put("drawOrder", safeDrawOrder(d));
-            out.put("invertedMask", safeCall(d::invertedMask, false));
-            final String blendMode = safeCall(() -> d.blendMode().name(), null);
-            if (blendMode != null) {
-                out.put("blendMode", blendMode);
+        switch (kind) {
+            case KIND_ART_MESH -> {
+                final Drawable d = model.drawables().find(new ArtMeshId(id));
+                out.put("visible", safeCall(d::visible, true));
+                out.put("locked", safeCall(d::locked, false));
+                out.put("culling", safeCall(d::culling, false));
+                out.put("opacity", (double) safeCall(d::getOpacity, 1.0F));
+                out.put("drawOrder", safeDrawOrder(d));
+                out.put("invertedMask", safeCall(d::invertedMask, false));
+                final String blendMode = safeCall(() -> d.blendMode().name(), null);
+                if (blendMode != null) {
+                    out.put("blendMode", blendMode);
+                }
+                safeColor(d::multiplyColor).ifPresent(c -> out.put("multiplyColor", c));
+                safeColor(d::screenColor).ifPresent(c -> out.put("screenColor", c));
+                putLabelStyles(out, () -> d.ui().nativeLabelColor(), () -> d.ui().partPaletteEntry());
             }
-            safeColor(d::multiplyColor).ifPresent(c -> out.put("multiplyColor", c));
-            safeColor(d::screenColor).ifPresent(c -> out.put("screenColor", c));
-            return Collections.unmodifiableMap(out);
+            case KIND_WARP_DEFORMER, KIND_ROTATION_DEFORMER -> {
+                final Deformer d = model.deformers().find(new DeformerId(id));
+                if (KIND_WARP_DEFORMER.equals(kind) ? !(d instanceof WarpDeformer) : !(d instanceof RotationDeformer)) {
+                    throw new IllegalArgumentException("Deformer kind mismatch for " + id);
+                }
+                out.put("visible", safeCall(d::visible, true));
+                out.put("locked", safeCall(d::locked, false));
+                out.put("opacity", (double) safeCall(d::getOpacity, 1.0F));
+                safeColor(d::multiplyColor).ifPresent(c -> out.put("multiplyColor", c));
+                safeColor(d::screenColor).ifPresent(c -> out.put("screenColor", c));
+                putLabelStyles(out, () -> d.ui().nativeLabelColor(), () -> d.ui().partPaletteEntry());
+            }
+            case KIND_PART -> {
+                final Part p = model.parts().find(new PartId(id));
+                out.put("name", safeCall(p::name, id));
+                out.put("visible", safeCall(p::visible, true));
+                out.put("locked", safeCall(p::locked, false));
+                out.put("opacity", (double) safeCall(p::getOpacity, 1.0F));
+                putLabelStyles(out, () -> p.ui().nativeLabelColor(), () -> p.ui().partPaletteEntry());
+            }
+            case KIND_PARAMETER_GROUP -> {
+                final ParameterGroup g = model.parameterGroups().find(new ParameterGroupId(id));
+                out.put("name", safeCall(() -> g.name().orElse(id), id));
+                putLabelStyles(out, () -> g.ui().nativeLabelColor(), () -> g.ui().parameterPaletteEntry());
+            }
+            case KIND_PARAMETER -> {
+                final Parameter p = model.parameters().find(new ParameterId(id));
+                out.put("name", safeCall(() -> p.name().orElse(id), id));
+                final Map<String, Object> textColor =
+                        McpLabelStyleSupport.safeReadTextColor(() -> p.ui().parameterPaletteEntry());
+                if (textColor != null) {
+                    out.put(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR, textColor);
+                }
+            }
+            default -> throw new IllegalArgumentException("Unsupported kind: " + kind);
         }
-        final Deformer d = model.deformers().find(new DeformerId(id));
-        if ("warp_deformer".equals(kind) ? !(d instanceof WarpDeformer) : !(d instanceof RotationDeformer)) {
-            throw new IllegalArgumentException("Deformer kind mismatch for " + id);
-        }
-        out.put("visible", safeCall(d::visible, true));
-        out.put("locked", safeCall(d::locked, false));
-        out.put("opacity", (double) safeCall(d::getOpacity, 1.0F));
-        safeColor(d::multiplyColor).ifPresent(c -> out.put("multiplyColor", c));
-        safeColor(d::screenColor).ifPresent(c -> out.put("screenColor", c));
         return Collections.unmodifiableMap(out);
+    }
+
+    private static void putLabelStyles(
+            final Map<String, Object> target,
+            final Supplier<Optional<dev.turboism.sdk.ui.appearance.NativeLabelColorState>> nativeColorReader,
+            final Supplier<Optional<PaletteEntry>> paletteEntryReader) {
+        final Map<String, Object> labelColor = McpLabelStyleSupport.safeReadNativeLabelColor(nativeColorReader);
+        if (labelColor != null) {
+            target.put(McpLabelStyleSupport.FIELD_LABEL_COLOR, labelColor);
+        }
+        final Map<String, Object> textColor = McpLabelStyleSupport.safeReadTextColor(paletteEntryReader);
+        if (textColor != null) {
+            target.put(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR, textColor);
+        }
     }
 
     /** Reads drawable drawOrder with a stored-keyform fallback when Core evaluated data is unavailable. */
@@ -192,40 +285,162 @@ final class McpSourcePropertiesDomain {
         }
     }
 
-    private static void applyProperties(final CubismModel model, final WriteItem item) {
-        if ("art_mesh".equals(item.kind())) {
-            final Drawable d = model.drawables().find(new ArtMeshId(item.objectId()));
-            for (Map.Entry<String, Object> entry : item.properties().entrySet()) {
-                switch (entry.getKey()) {
-                    case "visible" -> d.setVisible(requireBool(entry.getValue(), "visible"));
-                    case "locked" -> d.setLocked(requireBool(entry.getValue(), "locked"));
-                    case "culling" -> d.setCulling(requireBool(entry.getValue(), "culling"));
-                    case "opacity" -> d.setOpacity(requireOpacity(entry.getValue()));
-                    case "drawOrder" -> d.setDrawOrder(requireDrawOrder(entry.getValue()));
-                    case "invertedMask" -> d.setInvertedMask(requireBool(entry.getValue(), "invertedMask"));
-                    case "colorComposition" ->
-                        d.setColorComposition(ColorComposition.valueOf(McpDomainSupport.text(entry.getValue(), 64)));
-                    case "multiplyColor" -> d.setMultiplyColor(parseColor(entry.getValue()));
-                    case "screenColor" -> d.setScreenColor(parseColor(entry.getValue()));
-                    default -> throw new IllegalArgumentException("Unsupported ArtMesh property: " + entry.getKey());
+    private static WriteItem parseWriteItem(
+            final String kind, final String objectId, final Map<String, Object> rawProps) {
+        final LinkedHashMap<String, Object> nativeProps = new LinkedHashMap<>();
+        boolean hasTextColor = false;
+        Optional<UiColor> textColor = Optional.empty();
+        for (Map.Entry<String, Object> entry : rawProps.entrySet()) {
+            final String key = entry.getKey();
+            if (McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR.equals(key)) {
+                hasTextColor = true;
+                textColor = McpLabelStyleSupport.parseOptionalTextColor(entry.getValue());
+            } else if (McpLabelStyleSupport.FIELD_LABEL_COLOR.equals(key)) {
+                if (KIND_PARAMETER.equals(kind)) {
+                    throw new IllegalArgumentException(
+                            "Parameters do not support native labelColor; use labelTextColor");
+                }
+                nativeProps.put(key, McpLabelStyleSupport.parseNativeLabelColor(entry.getValue()));
+            } else {
+                nativeProps.put(key, entry.getValue());
+            }
+        }
+        return new WriteItem(kind, objectId, Collections.unmodifiableMap(nativeProps), hasTextColor, textColor);
+    }
+
+    private static void applyNativeProperties(final CubismModel model, final WriteItem item) {
+        switch (item.kind()) {
+            case KIND_ART_MESH -> {
+                final Drawable d = model.drawables().find(new ArtMeshId(item.objectId()));
+                for (Map.Entry<String, Object> entry : item.nativeProperties().entrySet()) {
+                    switch (entry.getKey()) {
+                        case "visible" -> d.setVisible(requireBool(entry.getValue(), "visible"));
+                        case "locked" -> d.setLocked(requireBool(entry.getValue(), "locked"));
+                        case "culling" -> d.setCulling(requireBool(entry.getValue(), "culling"));
+                        case "opacity" -> d.setOpacity(requireOpacity(entry.getValue()));
+                        case "drawOrder" -> d.setDrawOrder(requireDrawOrder(entry.getValue()));
+                        case "invertedMask" -> d.setInvertedMask(requireBool(entry.getValue(), "invertedMask"));
+                        case "colorComposition" ->
+                            d.setColorComposition(
+                                    ColorComposition.valueOf(McpDomainSupport.text(entry.getValue(), 64)));
+                        case "multiplyColor" -> d.setMultiplyColor(parseColor(entry.getValue()));
+                        case "screenColor" -> d.setScreenColor(parseColor(entry.getValue()));
+                        case McpLabelStyleSupport.FIELD_LABEL_COLOR ->
+                            d.ui().setNativeLabelColor((NativeLabelColor) entry.getValue());
+                        default ->
+                            throw new IllegalArgumentException("Unsupported ArtMesh property: " + entry.getKey());
+                    }
                 }
             }
-            return;
-        }
-        final Deformer d = model.deformers().find(new DeformerId(item.objectId()));
-        if ("warp_deformer".equals(item.kind()) ? !(d instanceof WarpDeformer) : !(d instanceof RotationDeformer)) {
-            throw new IllegalArgumentException("Deformer kind mismatch for " + item.objectId());
-        }
-        for (Map.Entry<String, Object> entry : item.properties().entrySet()) {
-            switch (entry.getKey()) {
-                case "visible" -> d.setVisible(requireBool(entry.getValue(), "visible"));
-                case "locked" -> d.setLocked(requireBool(entry.getValue(), "locked"));
-                case "opacity" -> d.setOpacity(requireOpacity(entry.getValue()));
-                case "multiplyColor" -> d.setMultiplyColor(parseColor(entry.getValue()));
-                case "screenColor" -> d.setScreenColor(parseColor(entry.getValue()));
-                default -> throw new IllegalArgumentException("Unsupported Deformer property: " + entry.getKey());
+            case KIND_WARP_DEFORMER, KIND_ROTATION_DEFORMER -> {
+                final Deformer d = model.deformers().find(new DeformerId(item.objectId()));
+                if (KIND_WARP_DEFORMER.equals(item.kind())
+                        ? !(d instanceof WarpDeformer)
+                        : !(d instanceof RotationDeformer)) {
+                    throw new IllegalArgumentException("Deformer kind mismatch for " + item.objectId());
+                }
+                for (Map.Entry<String, Object> entry : item.nativeProperties().entrySet()) {
+                    switch (entry.getKey()) {
+                        case "visible" -> d.setVisible(requireBool(entry.getValue(), "visible"));
+                        case "locked" -> d.setLocked(requireBool(entry.getValue(), "locked"));
+                        case "opacity" -> d.setOpacity(requireOpacity(entry.getValue()));
+                        case "multiplyColor" -> d.setMultiplyColor(parseColor(entry.getValue()));
+                        case "screenColor" -> d.setScreenColor(parseColor(entry.getValue()));
+                        case McpLabelStyleSupport.FIELD_LABEL_COLOR ->
+                            d.ui().setNativeLabelColor((NativeLabelColor) entry.getValue());
+                        default ->
+                            throw new IllegalArgumentException("Unsupported Deformer property: " + entry.getKey());
+                    }
+                }
             }
+            case KIND_PART -> {
+                final Part p = model.parts().find(new PartId(item.objectId()));
+                for (Map.Entry<String, Object> entry : item.nativeProperties().entrySet()) {
+                    switch (entry.getKey()) {
+                        case "visible" -> p.setVisible(requireBool(entry.getValue(), "visible"));
+                        case "locked" -> p.setLocked(requireBool(entry.getValue(), "locked"));
+                        case "opacity" -> p.setOpacity(requireOpacity(entry.getValue()));
+                        case McpLabelStyleSupport.FIELD_LABEL_COLOR ->
+                            p.ui().setNativeLabelColor((NativeLabelColor) entry.getValue());
+                        default -> throw new IllegalArgumentException("Unsupported Part property: " + entry.getKey());
+                    }
+                }
+            }
+            case KIND_PARAMETER_GROUP -> {
+                final ParameterGroup g = model.parameterGroups().find(new ParameterGroupId(item.objectId()));
+                for (Map.Entry<String, Object> entry : item.nativeProperties().entrySet()) {
+                    if (McpLabelStyleSupport.FIELD_LABEL_COLOR.equals(entry.getKey())) {
+                        g.ui().setNativeLabelColor((NativeLabelColor) entry.getValue());
+                    } else {
+                        throw new IllegalArgumentException("Unsupported ParameterGroup property: " + entry.getKey());
+                    }
+                }
+            }
+            case KIND_PARAMETER -> {
+                for (String key : item.nativeProperties().keySet()) {
+                    throw new IllegalArgumentException("Unsupported Parameter property: " + key);
+                }
+            }
+            default -> throw new IllegalArgumentException("Unsupported kind: " + item.kind());
         }
+    }
+
+    /** Validates all palette text-color targets before mutating any object or transaction. */
+    private static List<ResolvedTextColor> resolveTextColorTargets(
+            final CubismModel model, final List<WriteItem> items) {
+        final List<ResolvedTextColor> resolved = new ArrayList<>();
+        for (WriteItem item : items) {
+            if (!item.hasTextColor()) {
+                continue;
+            }
+            final ResolvedTextColor target = resolveTextColorTarget(model, item);
+            if (target.color().isPresent() && target.entry().isEmpty()) {
+                throw new UnsupportedOperationException(
+                        "Palette label text color is unavailable for " + target.paletteKey() + ":" + target.objectId());
+            }
+            resolved.add(target);
+        }
+        return resolved;
+    }
+
+    private static ResolvedTextColor resolveTextColorTarget(final CubismModel model, final WriteItem item) {
+        final String id = item.objectId();
+        return switch (item.kind()) {
+            case KIND_ART_MESH -> {
+                final Drawable d = model.drawables().find(new ArtMeshId(id));
+                yield new ResolvedTextColor(
+                        McpLabelStyleSupport.PALETTE_ART_MESH, id, d.ui().partPaletteEntry(), item.textColor());
+            }
+            case KIND_WARP_DEFORMER, KIND_ROTATION_DEFORMER -> {
+                final Deformer d = model.deformers().find(new DeformerId(id));
+                if (KIND_WARP_DEFORMER.equals(item.kind())
+                        ? !(d instanceof WarpDeformer)
+                        : !(d instanceof RotationDeformer)) {
+                    throw new IllegalArgumentException("Deformer kind mismatch for " + id);
+                }
+                yield new ResolvedTextColor(
+                        McpLabelStyleSupport.PALETTE_DEFORMER, id, d.ui().partPaletteEntry(), item.textColor());
+            }
+            case KIND_PART -> {
+                final Part p = model.parts().find(new PartId(id));
+                yield new ResolvedTextColor(
+                        McpLabelStyleSupport.PALETTE_PART, id, p.ui().partPaletteEntry(), item.textColor());
+            }
+            case KIND_PARAMETER_GROUP -> {
+                final ParameterGroup g = model.parameterGroups().find(new ParameterGroupId(id));
+                yield new ResolvedTextColor(
+                        McpLabelStyleSupport.PALETTE_PARAMETER_GROUP,
+                        id,
+                        g.ui().parameterPaletteEntry(),
+                        item.textColor());
+            }
+            case KIND_PARAMETER -> {
+                final Parameter p = model.parameters().find(new ParameterId(id));
+                yield new ResolvedTextColor(
+                        McpLabelStyleSupport.PALETTE_PARAMETER, id, p.ui().parameterPaletteEntry(), item.textColor());
+            }
+            default -> throw new IllegalArgumentException("Unsupported kind: " + item.kind());
+        };
     }
 
     private static List<TargetRef> resolveReadTargets(final Map<String, Object> args) {
@@ -354,7 +569,15 @@ final class McpSourcePropertiesDomain {
 
     private record TargetRef(String kind, String objectId) {}
 
-    private record WriteItem(String kind, String objectId, Map<String, Object> properties) {}
+    private record WriteItem(
+            String kind,
+            String objectId,
+            Map<String, Object> nativeProperties,
+            boolean hasTextColor,
+            Optional<UiColor> textColor) {}
+
+    private record ResolvedTextColor(
+            String paletteKey, String objectId, Optional<PaletteEntry> entry, Optional<UiColor> color) {}
 
     private static final class Stale extends IllegalStateException {}
 }
