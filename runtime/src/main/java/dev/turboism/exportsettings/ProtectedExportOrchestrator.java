@@ -12,11 +12,13 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -88,6 +90,21 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         void submit(Runnable task);
     }
 
+    /** Optional per-export prompt seam collecting session-scoped watermark metadata. */
+    @FunctionalInterface
+    public interface WatermarkPrompt {
+        /** Prompts the creator and returns confirmed metadata, or empty when cancelled. */
+        Optional<ProtectedExportWatermarkPromptDialog.WatermarkInput> prompt(
+                ProtectedExportWatermarkPromptDialog.PromptRequest request);
+    }
+
+    /** Private local sink recording non-secret forensic watermark metadata after publication. */
+    @FunctionalInterface
+    public interface WatermarkLedgerSink {
+        /** Persists one published watermark entry to the local plugin ledger. */
+        void record(ProtectedExportWatermarkLedger.Entry entry);
+    }
+
     /** Session-phase trace for diagnostics and the fault-injection matrix. */
     public enum Phase {
         ARMED,
@@ -146,6 +163,9 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     private final EdtDispatcher edt;
     private final Consumer<Report> reporter;
     private final Supplier<ProtectedExportHardeningPolicy> hardeningPolicySupplier;
+    private final WatermarkPrompt watermarkPrompt;
+    private final WatermarkLedgerSink watermarkLedgerSink;
+    private final Locale locale;
     /**
      * User-visible sink for pre-arm refusals. A refused {@link #requestExport} names the
      * bounded gate it stopped at; the default sink is a no-op so the orchestrator stays
@@ -208,6 +228,50 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             final long bindTimeoutMillis,
             final long exportCallbackTimeoutMillis,
             final Supplier<ProtectedExportHardeningPolicy> hardeningPolicySupplier) {
+        this(
+                host,
+                staging,
+                stagingRoot,
+                orchestrationOwner,
+                orchestratedOptionId,
+                redirectSeamInstalled,
+                optionBindingLive,
+                hostGeneration,
+                edt,
+                reporter,
+                bindTimeoutMillis,
+                exportCallbackTimeoutMillis,
+                hardeningPolicySupplier,
+                request -> Optional.of(new ProtectedExportWatermarkPromptDialog.WatermarkInput(
+                        request.initialAuthor(),
+                        request.initialRecipient(),
+                        request.initialNote(),
+                        request.initialTemplate())),
+                entry -> {},
+                Locale.ENGLISH);
+    }
+
+    /**
+     * Constructs an orchestrator with full hardening policy, opt-in per-export watermark prompt,
+     * and local watermark ledger persistence.
+     */
+    public ProtectedExportOrchestrator(
+            final ProtectedExportHostOperations host,
+            final ProtectedExportStaging staging,
+            final Path stagingRoot,
+            final Supplier<Optional<String>> orchestrationOwner,
+            final String orchestratedOptionId,
+            final BooleanSupplier redirectSeamInstalled,
+            final BooleanSupplier optionBindingLive,
+            final LongSupplier hostGeneration,
+            final EdtDispatcher edt,
+            final Consumer<Report> reporter,
+            final long bindTimeoutMillis,
+            final long exportCallbackTimeoutMillis,
+            final Supplier<ProtectedExportHardeningPolicy> hardeningPolicySupplier,
+            final WatermarkPrompt watermarkPrompt,
+            final WatermarkLedgerSink watermarkLedgerSink,
+            final Locale locale) {
         this.host = Objects.requireNonNull(host, "host");
         this.modelCensus = new ProtectedExportModelCensus(this.host);
         this.staging = Objects.requireNonNull(staging, "staging");
@@ -220,6 +284,9 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         this.edt = Objects.requireNonNull(edt, "edt");
         this.reporter = Objects.requireNonNull(reporter, "reporter");
         this.hardeningPolicySupplier = Objects.requireNonNull(hardeningPolicySupplier, "hardeningPolicySupplier");
+        this.watermarkPrompt = Objects.requireNonNull(watermarkPrompt, "watermarkPrompt");
+        this.watermarkLedgerSink = Objects.requireNonNull(watermarkLedgerSink, "watermarkLedgerSink");
+        this.locale = locale == null ? Locale.ENGLISH : locale;
         this.bindTimeoutMillis = bindTimeoutMillis;
         this.exportCallbackTimeoutMillis = exportCallbackTimeoutMillis;
         this.worker = RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-protected-export"));
@@ -380,6 +447,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     private void run(final Session session) {
         try {
             preflight(session);
+            promptWatermarkIfEnabled(session);
             bindCopy(session);
             captureOriginalBehavior(session);
             flatten(session);
@@ -426,6 +494,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         final ProtectedExportHardeningPolicy policy =
                 Objects.requireNonNullElse(hardeningPolicySupplier.get(), ProtectedExportHardeningPolicy.BASELINE);
         session.hardeningPolicy = policy;
+        session.exportedAt = Instant.now();
         onEdt(() -> {
             requireGeneration(session, generation);
             requireLiveDocument(session);
@@ -457,6 +526,36 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             throw new SessionRejection(PREFLIGHT_FAILED_KEY);
         }
         session.phase = Phase.PREFLIGHTED;
+    }
+
+    private void promptWatermarkIfEnabled(final Session session) throws Exception {
+        final ProtectedExportHardeningPolicy policy = session.hardeningPolicy;
+        if (!policy.watermarkEnabled() || !policy.watermarkPromptOnExport()) {
+            return;
+        }
+        final String seed =
+                (session.modelGuid != null && !session.modelGuid.isBlank()) ? session.modelGuid : session.sourceSha256;
+        final String modelName = ProtectedExportWatermarkTemplate.modelStem(session.sourceFile.getName());
+        final ProtectedExportWatermarkPromptDialog.PromptRequest request =
+                new ProtectedExportWatermarkPromptDialog.PromptRequest(
+                        session.exportedAt,
+                        seed,
+                        modelName,
+                        policy.watermarkAuthor(),
+                        policy.watermarkRecipient(),
+                        policy.watermarkNote(),
+                        policy.watermarkPayload(),
+                        policy.watermarkSecret(),
+                        locale);
+        final Optional<ProtectedExportWatermarkPromptDialog.WatermarkInput> response = watermarkPrompt.prompt(request);
+        if (response == null || response.isEmpty()) {
+            throw new SessionRejection(EXPORT_CANCELLED_KEY);
+        }
+        // Re-verify document and plugin admission after the modal prompt unwinds.
+        requireSessionAdmittedOnEdt(session, false);
+        final ProtectedExportWatermarkPromptDialog.WatermarkInput input = response.orElseThrow();
+        session.hardeningPolicy =
+                policy.withWatermarkOverride(input.author(), input.recipient(), input.note(), input.payloadTemplate());
     }
 
     private void bindCopy(final Session session) throws Exception {
@@ -1106,6 +1205,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         }
         final String seed =
                 (session.modelGuid != null && !session.modelGuid.isBlank()) ? session.modelGuid : session.sourceSha256;
+        final String modelName = ProtectedExportWatermarkTemplate.modelStem(session.sourceFile.getName());
         final ProtectedExportHardener.HardenedOutcome outcome;
         try {
             outcome = ProtectedExportHardener.harden(
@@ -1117,7 +1217,9 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                     session.stagedParameters,
                     session.expectedPartIds,
                     session.expectedGlueIds,
-                    session.allowSurvivingDeformers);
+                    session.allowSurvivingDeformers,
+                    session.exportedAt,
+                    modelName);
         } catch (IOException | RuntimeException failure) {
             throw new SessionRejection(HARDEN_FAILED_KEY, describe(failure));
         }
@@ -1126,6 +1228,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         session.stagedParameters = outcome.expectedParameters();
         session.expectedPartIds = outcome.expectedPartIds();
         session.expectedGlueIds = outcome.expectedGlueIds();
+        session.pendingWatermarkEntry = outcome.watermarkLedgerEntry();
         session.hardeningValidation = new ProtectedExportStaging.HardeningValidation(
                 outcome.parameterIdRemap(),
                 outcome.allowSurvivingDeformers(),
@@ -1213,7 +1316,20 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         } catch (IOException failure) {
             throw new SessionRejection(PUBLISH_FAILED_KEY, describePublishFailure(failure));
         }
+        recordWatermarkLedgerSafely(session.pendingWatermarkEntry);
         session.phase = Phase.PUBLISHED;
+    }
+
+    private void recordWatermarkLedgerSafely(final ProtectedExportWatermarkLedger.Entry entry) {
+        if (entry == null) {
+            return;
+        }
+        try {
+            watermarkLedgerSink.record(entry);
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+            // Local ledger persistence must never turn an already-published export into a failure.
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1765,6 +1881,8 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
         volatile String sourceSha256;
         volatile String modelGuid;
+        volatile Instant exportedAt;
+        volatile ProtectedExportWatermarkLedger.Entry pendingWatermarkEntry;
         volatile ProtectedExportHardeningPolicy hardeningPolicy = ProtectedExportHardeningPolicy.BASELINE;
         volatile boolean usesExtendedInterpolation;
         volatile List<String> flattenedDeformerGuids = List.of();

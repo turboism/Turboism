@@ -1222,6 +1222,147 @@ class ProtectedExportOrchestratorTest {
         orchestrator.close();
     }
 
+    @Test
+    void watermarkPromptOnExportAppliesSessionOverrideAndRecordsLedgerOnPublish() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        fixture.host.stagedMocBytes = Moc3HardeningAndWatermarkTest.buildDenseGeometryMoc3(6, 120);
+        final ProtectedExportHardeningPolicy promptPolicy = new ProtectedExportHardeningPolicy(
+                false,
+                false,
+                ProtectedExportHardeningPolicy.CdiMode.KEEP,
+                false,
+                false,
+                false,
+                false,
+                ProtectedExportHardeningPolicy.DeformerMode.STRICT_FLATTEN,
+                128,
+                true,
+                ProtectedExportWatermarkTemplate.DEFAULT_TEMPLATE,
+                "secret-k",
+                "DefaultStudio",
+                "",
+                "",
+                true,
+                java.util.Set.of(),
+                java.util.Set.of());
+        final java.util.List<ProtectedExportWatermarkPromptDialog.PromptRequest> seenRequests =
+                new java.util.ArrayList<>();
+        final java.util.List<ProtectedExportWatermarkLedger.Entry> ledgerEntries = new java.util.ArrayList<>();
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator(
+                () -> promptPolicy,
+                request -> {
+                    seenRequests.add(request);
+                    return java.util.Optional.of(new ProtectedExportWatermarkPromptDialog.WatermarkInput(
+                            "StudioOverride", "Order#88", "promo", "%author%-%recipient%-%time%"));
+                },
+                ledgerEntries::add);
+
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+
+        assertNull(report.failureKey(), "expected publish: " + report.failureKey() + " " + report.failureDetail());
+        assertTrue(report.published());
+        assertEquals(1, seenRequests.size());
+        assertEquals("DefaultStudio", seenRequests.get(0).initialAuthor());
+        assertEquals(1, ledgerEntries.size());
+        final ProtectedExportWatermarkLedger.Entry entry = ledgerEntries.get(0);
+        assertEquals("StudioOverride", entry.author());
+        assertEquals("Order#88", entry.recipient());
+        assertEquals("promo", entry.note());
+        assertTrue(entry.resolvedPayload().startsWith("StudioOverride-Order#88-"));
+        assertTrue(entry.resolvedPayload().endsWith("|note=promo"));
+
+        final Path publishedMoc = report.publishedFiles().stream()
+                .filter(p -> p.getFileName().toString().endsWith(".moc3"))
+                .findFirst()
+                .orElseThrow();
+        final ProtectedExportWatermark.ExtractionResult extracted =
+                ProtectedExportWatermark.extractFromMoc3(Files.readAllBytes(publishedMoc));
+        assertTrue(extracted.detected());
+        assertEquals(entry.tagHex(), extracted.tagHex());
+        orchestrator.close();
+    }
+
+    @Test
+    void watermarkPromptCancelAbortsCleanlyAndDisabledPromptSkipsDialog() throws Exception {
+        // When prompt-on-export is checked and user cancels, abort cleanly with EXPORT_CANCELLED_KEY.
+        final Fixture cancelFixture = new Fixture(tempDir.resolve("cancel-case"));
+        final ProtectedExportHardeningPolicy promptEnabled = new ProtectedExportHardeningPolicy(
+                false,
+                false,
+                ProtectedExportHardeningPolicy.CdiMode.KEEP,
+                false,
+                false,
+                false,
+                false,
+                ProtectedExportHardeningPolicy.DeformerMode.STRICT_FLATTEN,
+                128,
+                true,
+                ProtectedExportWatermarkTemplate.DEFAULT_TEMPLATE,
+                "",
+                "",
+                "",
+                "",
+                true,
+                java.util.Set.of(),
+                java.util.Set.of());
+        final java.util.List<ProtectedExportWatermarkLedger.Entry> cancelLedger = new java.util.ArrayList<>();
+        final ProtectedExportOrchestrator cancelOrch = cancelFixture.orchestrator(
+                () -> promptEnabled, request -> java.util.Optional.empty(), cancelLedger::add);
+
+        assertTrue(cancelOrch.requestExport(cancelFixture.outerDialog, cancelFixture.planner));
+        final ProtectedExportOrchestrator.Report cancelReport = cancelFixture.awaitReport();
+        assertEquals(ProtectedExportOrchestrator.Phase.CANCELLED, cancelReport.reached());
+        assertEquals(ProtectedExportOrchestrator.EXPORT_CANCELLED_KEY, cancelReport.failureKey());
+        assertFalse(cancelReport.published());
+        assertTrue(cancelReport.originalRestored());
+        assertTrue(cancelFixture.destinationFiles().isEmpty());
+        assertTrue(cancelLedger.isEmpty());
+        cancelOrch.close();
+
+        // When prompt-on-export is unchecked (default), prompt is never invoked and default %time%-%guid% embeds.
+        final Fixture silentFixture = new Fixture(tempDir.resolve("silent-case"));
+        silentFixture.host.stagedMocBytes = Moc3HardeningAndWatermarkTest.buildDenseGeometryMoc3(6, 120);
+        final ProtectedExportHardeningPolicy promptDisabled = new ProtectedExportHardeningPolicy(
+                false,
+                false,
+                ProtectedExportHardeningPolicy.CdiMode.KEEP,
+                false,
+                false,
+                false,
+                false,
+                ProtectedExportHardeningPolicy.DeformerMode.STRICT_FLATTEN,
+                128,
+                true,
+                ProtectedExportWatermarkTemplate.DEFAULT_TEMPLATE,
+                "",
+                "",
+                "",
+                "",
+                false,
+                java.util.Set.of(),
+                java.util.Set.of());
+        final java.util.concurrent.atomic.AtomicInteger promptCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.List<ProtectedExportWatermarkLedger.Entry> silentLedger = new java.util.ArrayList<>();
+        final ProtectedExportOrchestrator silentOrch = silentFixture.orchestrator(
+                () -> promptDisabled,
+                request -> {
+                    promptCalls.incrementAndGet();
+                    return java.util.Optional.empty();
+                },
+                silentLedger::add);
+
+        assertTrue(silentOrch.requestExport(silentFixture.outerDialog, silentFixture.planner));
+        final ProtectedExportOrchestrator.Report silentReport = silentFixture.awaitReport();
+        assertTrue(silentReport.published(), "expected silent publish: " + silentReport.failureDetail());
+        assertEquals(0, promptCalls.get(), "prompt must not open when watermark-prompt-on-export is false");
+        assertEquals(1, silentLedger.size());
+        assertEquals(
+                ProtectedExportWatermarkTemplate.DEFAULT_TEMPLATE,
+                silentLedger.get(0).template());
+        silentOrch.close();
+    }
+
     // ------------------------------------------------------------------
     // Fixture: fake host, inline EDT, blocking report queue
     // ------------------------------------------------------------------

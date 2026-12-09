@@ -399,7 +399,8 @@ final class KernelStartupSequence {
                             layout,
                             log,
                             vetoSurface,
-                            runtime::loadReport);
+                            runtime::loadReport,
+                            effectiveLocale.get());
             if (protectedExport != null) {
                 exportSettings.protectedExportOrchestrator(protectedExport);
             }

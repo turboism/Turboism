@@ -249,6 +249,20 @@ final class ProtectedExportTestFixtures {
         }
 
         ProtectedExportOrchestrator orchestrator(final Supplier<ProtectedExportHardeningPolicy> policySupplier) {
+            return orchestrator(
+                    policySupplier,
+                    request -> java.util.Optional.of(new ProtectedExportWatermarkPromptDialog.WatermarkInput(
+                            request.initialAuthor(),
+                            request.initialRecipient(),
+                            request.initialNote(),
+                            request.initialTemplate())),
+                    entry -> {});
+        }
+
+        ProtectedExportOrchestrator orchestrator(
+                final Supplier<ProtectedExportHardeningPolicy> policySupplier,
+                final ProtectedExportOrchestrator.WatermarkPrompt watermarkPrompt,
+                final ProtectedExportOrchestrator.WatermarkLedgerSink watermarkLedgerSink) {
             if (orchestrator == null) {
                 orchestrator = new ProtectedExportOrchestrator(
                         host,
@@ -269,7 +283,10 @@ final class ProtectedExportTestFixtures {
                         reports::add,
                         400L,
                         400L,
-                        policySupplier);
+                        policySupplier,
+                        watermarkPrompt,
+                        watermarkLedgerSink,
+                        java.util.Locale.ENGLISH);
             }
             return orchestrator;
         }

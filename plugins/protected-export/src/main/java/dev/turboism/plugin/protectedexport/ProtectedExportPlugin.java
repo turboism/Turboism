@@ -13,6 +13,10 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.sdk.storage.PluginStorage;
+import dev.turboism.sdk.storage.StoragePath;
+import dev.turboism.sdk.storage.StorageReadResult;
+import dev.turboism.sdk.storage.StorageRoot;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UserFileAccessService;
@@ -25,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Registers the default-off protected-export option, the deterministic planner, the hardening
@@ -43,10 +48,13 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
     static final String INSPECT_WATERMARK_ACTION_ID = "protected-export.inspect-watermark";
 
     private static final int MAX_INSPECT_BYTES = 128 * 1024 * 1024;
+    private static final long LEDGER_READ_TIMEOUT_MILLIS = 1_500L;
     private static final double PERCENT_SCALE = 100.0;
     private static final String INSPECT_REQUEST_ID = "protected-export.inspect-watermark.file";
     private static final String INSPECT_DIALOG_ID = "protected-export.inspect-watermark.result";
     private static final List<String> INSPECT_EXTENSIONS = List.of("moc3", "png");
+    private static final StoragePath LEDGER_STORAGE_PATH =
+            new StoragePath(StorageRoot.DATA, ProtectedExportWatermarkInspector.LEDGER_FILE_NAME);
 
     private volatile PluginContext context;
     private volatile Registration registration;
@@ -196,11 +204,37 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
                 final ProtectedExportSettings currentSettings = settings;
                 final String configuredPayload = currentSettings == null ? "" : currentSettings.readWatermarkPayload();
                 final String configuredSecret = currentSettings == null ? "" : currentSettings.readWatermarkSecret();
-                final String body =
-                        formatInspectionReport(localization, inspection, configuredPayload, configuredSecret);
+                final List<ProtectedExportWatermarkInspector.LedgerMatch> ledgerMatches =
+                        inspection.detected() ? readLedgerMatches(activeContext, inspection.tagHex()) : List.of();
+                final String body = formatInspectionReport(
+                        localization, inspection, configuredPayload, configuredSecret, ledgerMatches);
                 openResultDialog(ui, title, body);
             });
         });
+    }
+
+    private static List<ProtectedExportWatermarkInspector.LedgerMatch> readLedgerMatches(
+            final PluginContext activeContext, final String tagHex) {
+        final PluginStorage storage = activeContext.storage();
+        if (storage == null) {
+            return List.of();
+        }
+        try {
+            final StorageReadResult<String> result = storage.readUtf8(
+                            LEDGER_STORAGE_PATH, ProtectedExportWatermarkInspector.MAX_LEDGER_BYTES)
+                    .toCompletableFuture()
+                    .get(LEDGER_READ_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+            if (result == null || result.value().isEmpty()) {
+                return List.of();
+            }
+            return ProtectedExportWatermarkInspector.parseLedgerMatches(
+                    result.value().orElseThrow(), tagHex);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return List.of();
+        } catch (Exception ignored) {
+            return List.of();
+        }
     }
 
     static String formatInspectionReport(
@@ -208,6 +242,15 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             final ProtectedExportWatermarkInspector.Inspection inspection,
             final String configuredPayload,
             final String configuredSecret) {
+        return formatInspectionReport(localization, inspection, configuredPayload, configuredSecret, List.of());
+    }
+
+    static String formatInspectionReport(
+            final PluginLocalization localization,
+            final ProtectedExportWatermarkInspector.Inspection inspection,
+            final String configuredPayload,
+            final String configuredSecret,
+            final List<ProtectedExportWatermarkInspector.LedgerMatch> ledgerMatches) {
         if (!inspection.detected()) {
             return localization.text("inspect.watermark.not-found")
                     + "\n"
@@ -235,15 +278,39 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
                 .append(" (votes=")
                 .append(inspection.totalVotes())
                 .append(')');
-        if (configuredPayload != null && !configuredPayload.isBlank()) {
+
+        if (ledgerMatches != null && !ledgerMatches.isEmpty()) {
+            final ProtectedExportWatermarkInspector.LedgerMatch latest = ledgerMatches.get(ledgerMatches.size() - 1);
+            report.append('\n').append(localization.text("inspect.watermark.ledger-matched"));
+            appendIfPresent(report, "exportedAt", latest.exportedAt());
+            appendIfPresent(report, "model", latest.modelName());
+            appendIfPresent(report, "modelGuid", latest.modelGuid());
+            appendIfPresent(report, "author", latest.author());
+            appendIfPresent(report, "recipient", latest.recipient());
+            appendIfPresent(report, "note", latest.note());
+            appendIfPresent(report, "payload", latest.resolvedPayload());
+            if (ledgerMatches.size() > 1) {
+                report.append('\n').append("ledgerMatches=").append(ledgerMatches.size());
+            }
+        } else if (configuredPayload != null
+                && !configuredPayload.isBlank()
+                && !ProtectedExportWatermarkInspector.containsDynamicPlaceholder(configuredPayload)) {
             final boolean matched = inspection.matches(configuredPayload, configuredSecret);
             report.append('\n')
                     .append(
                             matched
                                     ? localization.text("inspect.watermark.payload-match")
                                     : localization.text("inspect.watermark.payload-mismatch"));
+        } else {
+            report.append('\n').append(localization.text("inspect.watermark.ledger-not-found"));
         }
         return report.toString();
+    }
+
+    private static void appendIfPresent(final StringBuilder out, final String key, final String value) {
+        if (value != null && !value.isBlank()) {
+            out.append('\n').append(key).append('=').append(value);
+        }
     }
 
     private static void openResultDialog(final UiHostCapabilityService ui, final String title, final String body) {
