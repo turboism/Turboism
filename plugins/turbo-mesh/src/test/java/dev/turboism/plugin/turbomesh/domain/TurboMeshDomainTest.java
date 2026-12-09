@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -441,13 +442,13 @@ class TurboMeshDomainTest {
         assertEquals(a, b);
     }
 
-    // ---------- ConstraintDelaunay ----------
+    // ---------- ConstrainedDelaunay ----------
 
     @Test
     void delaunayOfSquareGivesTwoTriangles() {
         final List<Point2> pts =
                 List.of(new Point2(0f, 0f), new Point2(1f, 0f), new Point2(1f, 1f), new Point2(0f, 1f));
-        final ConstraintDelaunay.Result r = ConstraintDelaunay.triangulate(pts, List.of(), null);
+        final ConstrainedDelaunay.Result r = ConstrainedDelaunay.triangulate(pts);
         assertEquals(6, r.triangleIndices().size());
     }
 
@@ -456,7 +457,7 @@ class TurboMeshDomainTest {
         // Force the "wrong" diagonal: points arranged so Delaunay picks (0,2) but we demand (1,3).
         final List<Point2> pts =
                 List.of(new Point2(0f, 0f), new Point2(0.6f, 0.4f), new Point2(1f, 1f), new Point2(0.4f, 0.6f));
-        final ConstraintDelaunay.Result r = ConstraintDelaunay.triangulate(pts, List.of(new int[] {1, 3}), null);
+        final ConstrainedDelaunay.Result r = ConstrainedDelaunay.triangulate(pts, List.of(new int[] {1, 3}));
         assertTrue(edgeCount(r.triangleIndices(), 1, 3) >= 1, "constraint edge must exist");
     }
 
@@ -468,7 +469,7 @@ class TurboMeshDomainTest {
                 pts.add(new Point2(x / 5f, y / 5f));
             }
         }
-        final ConstraintDelaunay.Result r = ConstraintDelaunay.triangulate(pts, List.of(), null);
+        final ConstrainedDelaunay.Result r = ConstrainedDelaunay.triangulate(pts);
         for (int i = 0; i < r.triangleIndices().size(); i++) {
             final int idx = r.triangleIndices().get(i);
             assertTrue(idx >= 0 && idx < r.points().size());
@@ -489,7 +490,7 @@ class TurboMeshDomainTest {
                 new Point2(1f, 0f),
                 new Point2(0.5f, 0.5f),
                 new Point2(0.5f, 0f)); // duplicate of index 1
-        final ConstraintDelaunay.Result r = ConstraintDelaunay.triangulate(pts, List.of(), null);
+        final ConstrainedDelaunay.Result r = ConstrainedDelaunay.triangulate(pts);
         for (int i = 0; i < r.triangleIndices().size(); i++) {
             assertTrue(r.triangleIndices().get(i) < r.points().size());
         }

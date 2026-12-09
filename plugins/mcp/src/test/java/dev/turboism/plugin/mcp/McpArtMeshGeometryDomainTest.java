@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
+import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiScheduler;
 import java.lang.reflect.Proxy;
@@ -38,7 +39,7 @@ final class McpArtMeshGeometryDomainTest {
                 new Point2(0.0F, 10.0F),
                 new Point2(5.0F, 5.0F));
 
-        final List<Integer> indices = DelaunayTriangulator.triangulate(points);
+        final List<Integer> indices = ConstrainedDelaunay.triangulate(points).triangleIndices();
 
         assertEquals(12, indices.size());
         for (int i = 0; i < indices.size(); i += 3) {
@@ -48,9 +49,9 @@ final class McpArtMeshGeometryDomainTest {
             final double cross = (b.x() - a.x()) * (c.y() - a.y()) - (b.y() - a.y()) * (c.x() - a.x());
             assertTrue(cross > 0.0, "Every Delaunay triangle must have positive CCW area");
         }
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> DelaunayTriangulator.triangulate(List.of(new Point2(0, 0), new Point2(1, 1), new Point2(2, 2))));
+        assertTrue(ConstrainedDelaunay.triangulate(List.of(new Point2(0, 0), new Point2(1, 1), new Point2(2, 2)))
+                .triangleIndices()
+                .isEmpty());
     }
 
     @Test

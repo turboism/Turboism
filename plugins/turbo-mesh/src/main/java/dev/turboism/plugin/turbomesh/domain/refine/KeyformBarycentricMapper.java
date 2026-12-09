@@ -1,6 +1,7 @@
 package dev.turboism.plugin.turbomesh.domain.refine;
 
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.geometry.MeshRefiner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -22,18 +23,18 @@ public final class KeyformBarycentricMapper {
      *
      * @param originalKeyformPositions vertex positions of the ArtMesh under a specific keyform
      *     before refinement; length must match the original vertex count
-     * @param weights barycentric weights produced by {@link IncrementalMeshRefiner}
+     * @param weights barycentric weights produced by {@link MeshRefiner}
      * @return extended position list containing original positions followed by interpolated positions
      */
     public static List<Point2> mapKeyform(
-            final List<Point2> originalKeyformPositions, final List<IncrementalMeshRefiner.BarycentricWeight> weights) {
+            final List<Point2> originalKeyformPositions, final List<MeshRefiner.BarycentricWeight> weights) {
         Objects.requireNonNull(originalKeyformPositions, "originalKeyformPositions");
         Objects.requireNonNull(weights, "weights");
 
         final List<Point2> mapped = new ArrayList<>(originalKeyformPositions.size() + weights.size());
         mapped.addAll(originalKeyformPositions);
 
-        for (final IncrementalMeshRefiner.BarycentricWeight weight : weights) {
+        for (final MeshRefiner.BarycentricWeight weight : weights) {
             mapped.add(weight.interpolate(originalKeyformPositions));
         }
 

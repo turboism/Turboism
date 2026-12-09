@@ -5,6 +5,7 @@ import dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.geometry.MeshRefiner;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.task.PluginTaskKind;
 import dev.turboism.sdk.task.PluginTaskPriority;
@@ -91,11 +92,10 @@ final class TurboMeshPlacement {
             notify("WARNING", text("turbo-mesh.status.geometry-unavailable"));
             return;
         }
-        final dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.RefinementOptions options =
-                dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.RefinementOptions.defaults();
+        final MeshRefiner.Options options = MeshRefiner.Options.defaults();
         final Runnable workflow = () -> {
-            final dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.RefinementResult result =
-                    dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.refine(source, null, options);
+            final MeshRefiner.Result result = MeshRefiner.refine(
+                    source.uvs(), source.positions(), source.triangleIndices(), null, options);
             context.uiScheduler().runOnUiThread(() -> commitRefinement(target, source, result));
         };
         if (context.tasks().isAvailable()) {
@@ -116,9 +116,7 @@ final class TurboMeshPlacement {
     }
 
     private void commitRefinement(
-            final ArtMeshId target,
-            final ArtMeshGeometry source,
-            final dev.turboism.plugin.turbomesh.domain.refine.IncrementalMeshRefiner.RefinementResult result) {
+            final ArtMeshId target, final ArtMeshGeometry source, final MeshRefiner.Result result) {
         if (result.addedPoints() == 0) {
             notify("INFO", text("turbo-mesh.status.already-refined"));
             return;
@@ -128,7 +126,8 @@ final class TurboMeshPlacement {
             return;
         }
         try {
-            drawable.replaceGeometry(result.geometry());
+            drawable.replaceGeometry(
+                    new ArtMeshGeometry(result.positions(), result.uvs(), result.triangleIndices()));
         } catch (UnsupportedOperationException e) {
             notify("WARNING", text("turbo-mesh.status.write-unavailable"));
             return;

@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -133,7 +134,11 @@ final class McpArtMeshGeometryDomain {
                 indices = parseIndices(args.get("triangleIndices"), positions.size());
                 autoTriangulated = false;
             } else {
-                indices = DelaunayTriangulator.triangulate(positions);
+                final ConstrainedDelaunay.Result triangulated = ConstrainedDelaunay.triangulate(positions);
+                if (triangulated.triangleIndices().isEmpty()) {
+                    throw new IllegalArgumentException("Points are collinear or degenerate and produced no triangles");
+                }
+                indices = triangulated.triangleIndices();
                 autoTriangulated = true;
             }
             final ArtMeshGeometry nextGeometry = new ArtMeshGeometry(positions, uvs, indices);
