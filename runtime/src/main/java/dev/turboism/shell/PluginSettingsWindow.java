@@ -4,6 +4,7 @@ import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsSnapshot;
+import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -43,6 +44,10 @@ final class PluginSettingsWindow {
     interface ControlRenderer {
         BooleanSupplier render(JDialog owner, JPanel panel, int row, SettingsControl control);
     }
+
+    private static final String SECTION_ID_PREFIX = "section.";
+    private static final String SECTION_ID_INFIX = ".section.";
+    private static final int SCROLL_BORDER_PADDING = 4;
 
     private final PluginLocalization i18n;
     private final SettingsContributionStore settingsStore;
@@ -176,18 +181,22 @@ final class PluginSettingsWindow {
         final JButton cancelButton = new JButton(i18n.text("common.cancel"));
         final JButton applyButton = new JButton(i18n.text("common.apply"));
 
-        final Runnable saveAction = () -> {
+        final BooleanSupplier saveAction = () -> {
             for (BooleanSupplier save : allSaves) {
-                save.getAsBoolean();
+                if (!save.getAsBoolean()) {
+                    return false;
+                }
             }
+            return true;
         };
 
         okButton.addActionListener(e -> {
-            saveAction.run();
-            win.setVisible(false);
+            if (saveAction.getAsBoolean()) {
+                win.setVisible(false);
+            }
         });
         cancelButton.addActionListener(e -> win.setVisible(false));
-        applyButton.addActionListener(e -> saveAction.run());
+        applyButton.addActionListener(e -> saveAction.getAsBoolean());
 
         buttonPanel.add(okButton);
         buttonPanel.add(cancelButton);
@@ -207,15 +216,7 @@ final class PluginSettingsWindow {
         }
 
         if (tabs.size() == 1) {
-            final SettingsSnapshot.Tab tab = tabs.get(0);
-            final JPanel form = form();
-            int row = 0;
-            for (SettingsSnapshot.Entry entry : tab.contributions()) {
-                saves.add(controlRenderer.render(
-                        owner, form, row++, entry.contribution().control()));
-            }
-            final JScrollPane scroll = new SettingsPageScrollPane(form);
-            scroll.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+            final JScrollPane scroll = renderTabScrollPane(owner, tabs.get(0), saves);
             final JPanel container = new JPanel(new BorderLayout());
             container.add(scroll, BorderLayout.CENTER);
             return container;
@@ -224,19 +225,48 @@ final class PluginSettingsWindow {
         final JTabbedPane tabbedPane = new JTabbedPane();
         tabbedPane.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         for (SettingsSnapshot.Tab tab : tabs) {
-            final JPanel form = form();
-            int row = 0;
-            for (SettingsSnapshot.Entry entry : tab.contributions()) {
-                saves.add(controlRenderer.render(
-                        owner, form, row++, entry.contribution().control()));
-            }
-            final JScrollPane scroll = new SettingsPageScrollPane(form);
-            scroll.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
-            tabbedPane.addTab(tab.title(), scroll);
+            tabbedPane.addTab(tab.title(), renderTabScrollPane(owner, tab, saves));
         }
         final JPanel container = new JPanel(new BorderLayout());
         container.add(tabbedPane, BorderLayout.CENTER);
         return container;
+    }
+
+    private JScrollPane renderTabScrollPane(
+            final JDialog owner, final SettingsSnapshot.Tab tab, final List<BooleanSupplier> saves) {
+        final JPanel outer = form();
+        JPanel content = outer;
+        PendingSection activeSection = null;
+        int row = 0;
+        for (SettingsSnapshot.Entry entry : tab.contributions()) {
+            final SettingsControl control = entry.contribution().control();
+            if (control instanceof SettingsControl.Note note && isSectionNote(note.id())) {
+                flushSection(outer, activeSection);
+                activeSection = new PendingSection(note.label(), new JPanel(new GridBagLayout()));
+                content = activeSection.content();
+                row = 0;
+            } else {
+                saves.add(controlRenderer.render(owner, content, row++, control));
+            }
+        }
+        flushSection(outer, activeSection);
+        ShellWindowHost.finishForm(outer);
+        final JScrollPane scroll = new SettingsPageScrollPane(outer);
+        scroll.setBorder(BorderFactory.createEmptyBorder(
+                SCROLL_BORDER_PADDING, SCROLL_BORDER_PADDING, SCROLL_BORDER_PADDING, SCROLL_BORDER_PADDING));
+        return scroll;
+    }
+
+    private void flushSection(final JPanel outer, final PendingSection pending) {
+        if (pending == null) {
+            return;
+        }
+        final JPanel section = CollapsibleSection.create(pending.title(), pending.content(), true, i18n.locale(), null);
+        ShellWindowHost.addFormSection(outer, ShellWindowHost.nextFormRow(outer), section);
+    }
+
+    private static boolean isSectionNote(final String id) {
+        return id != null && (id.startsWith(SECTION_ID_PREFIX) || id.contains(SECTION_ID_INFIX));
     }
 
     private static JPanel form() {
@@ -274,4 +304,6 @@ final class PluginSettingsWindow {
     }
 
     private record PluginEntry(String id, String name) {}
+
+    private record PendingSection(String title, JPanel content) {}
 }
