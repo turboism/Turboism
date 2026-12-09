@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import org.objectweb.asm.*;
 
 /** Used only after exact artifact admission and target-class scoping by MeshInterpolationTransformer. */
@@ -8,6 +9,9 @@ final class DerivedCacheSerializationPatch {
     static final String PROPERTY_OWNER = "com/live2d/serialize/impl/PropertySet";
     static final String BRIDGE =
             "dev/turboism/adapter/cubism/optimization/interpolation/DerivedCacheSerializationBridge";
+    private static final String STREAMING_XML_ARCHIVE_BRIDGE =
+            "dev/turboism/adapter/cubism/optimization/save/StreamingXmlArchiveBridge";
+    private static final String SERIALIZE_EXE = "serialize_exe";
     private static final String METHOD = "serializeToDoc_exe";
     private static final String ORIGINAL = "turboism$serializeToDoc_original";
     private static final String DESC = "(Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Document;";
@@ -80,7 +84,7 @@ final class DerivedCacheSerializationPatch {
     private static MethodVisitor streamArchive(MethodVisitor original) {
         return new MethodVisitor(Opcodes.ASM9, original) {
             int xmlCalls;
-            boolean guard, joinPending;
+            boolean guard, joinPending, joinVisited;
             final Label join = new Label();
             final Object[] locals = {
                 Opcodes.TOP,
@@ -135,6 +139,7 @@ final class DerivedCacheSerializationPatch {
                 if (joinPending) {
                     if (opcode != Opcodes.POP) throw new IllegalArgumentException("archive join shape");
                     super.visitLabel(join);
+                    joinVisited = true;
                     Object[] complete = java.util.Arrays.copyOf(locals, 11);
                     complete[9] = Opcodes.TOP;
                     complete[10] = "java/lang/String";
@@ -145,7 +150,7 @@ final class DerivedCacheSerializationPatch {
 
             @Override
             public void visitEnd() {
-                if (!guard || xmlCalls != 2 || joinPending)
+                if (!guard || xmlCalls != 2 || joinPending || !joinVisited)
                     throw new IllegalArgumentException("archive string site cardinality");
                 super.visitEnd();
             }
@@ -155,6 +160,8 @@ final class DerivedCacheSerializationPatch {
     static byte[] serializer(byte[] bytes) {
         ClassReader reader = new ClassReader(bytes);
         if (!reader.getClassName().equals(OWNER)) throw new IllegalArgumentException("serializer owner");
+        // Skip duplicate archive-streaming weave when StreamingXmlArchivePatcher already owns serialize_exe.
+        final boolean archiveAlreadyStreamed = HostClassWriters.callsOwner(reader, STREAMING_XML_ARCHIVE_BRIDGE);
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
         int[] matches = {0};
         reader.accept(
@@ -171,7 +178,7 @@ final class DerivedCacheSerializationPatch {
                                     access | Opcodes.ACC_SYNTHETIC, ORIGINAL, desc, signature, exceptions);
                         }
                         MethodVisitor visitor = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (name.equals("serialize_exe")) return streamArchive(visitor);
+                        if (SERIALIZE_EXE.equals(name) && !archiveAlreadyStreamed) return streamArchive(visitor);
                         return visitor;
                     }
 
