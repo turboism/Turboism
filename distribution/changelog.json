@@ -90,10 +90,10 @@
             "ko": "재사용 가능한 SDK 카드 창(`TurboismCardWindow`), 3페이지 **ACP** 온보딩 가이드, 확장된 Live2D 리깅/VBridger/눈 깜빡임/환경설정 추출 스킬, 그리고 MCP 모델링 레퍼런스를 추가했습니다."
           },
           {
-            "en": "Added zero-compatibility-loss `.moc3` runtime hardening, dual-channel invisible forensic watermarking, watermark payload templates, local ledger lookup, and an opt-in export prompt to **Protected Export**.",
-            "zh": "**受保护导出（Protected Export）** 新增零兼容性损失的 `.moc3` 运行时加固、双通道不可见取证水印、水印载荷模板、本地台账查询与可选导出提示。",
-            "ja": "**Protected Export** に互換性損失ゼロの `.moc3` ランタイム強化、デュアルチャネル不可視透かし、透かしペイロードテンプレート、ローカル台帳検索、オプトインのエクスポート確認を追加しました。",
-            "ko": "**Protected Export**에 호환성 손실 없는 `.moc3` 런타임 강화, 이중 채널 비가시 포렌식 워터마킹, 워터마크 페이로드 템플릿, 로컬 원장 조회 및 옵트인 내보내기 프롬프트를 추가했습니다."
+            "en": "Added zero-compatibility-loss `.moc3` runtime hardening, hybrid deformer default with localized veto guidance, opt-in dual-channel invisible forensic watermarking with payload templates, local ledger lookup, and offline `.moc3`/`.png`/`.zip` inspection from the **Turboism** menu, opt-in visible texture-gutter watermarking, collapsible grouped settings, and an inline settings button in Cubism's Export Settings dialog to **Protected Export**.",
+            "zh": "**受保护导出（Protected Export）** 新增零兼容性损失的 `.moc3` 运行时加固、默认混合变形器保护与本地化失败引导、可选双通道不可见取证水印（支持载荷模板、本地台账查询及从 **Turboism** 顶部菜单离线检测 `.moc3`/`.png`/`.zip`）、可选显式贴图空隙水印、按控件类型折叠分组的设置界面，以及 Cubism 导出设置对话框内的快捷设置按钮。",
+            "ja": "**Protected Export** に互換性損失ゼロの `.moc3` ランタイム強化、ハイブリッドデフォーマ既定と多言語の拒否案内、オプトインのデュアルチャネル不可視透かし（ペイロードテンプレート、ローカル台帳検索、**Turboism** メニューからの `.moc3`/`.png`/`.zip` オフライン検査）、オプトインの可視テクスチャ余白透かし、折りたたみ可能なグループ設定、および Cubism エクスポート設定ダイアログ内のインライン設定ボタンを追加しました。",
+            "ko": "**Protected Export**에 호환성 손실 없는 `.moc3` 런타임 강화, 하이브리드 디포머 기본값 및 다국어 거부 안내, 옵트인 이중 채널 비가시 포렌식 워터마킹(페이로드 템플릿, 로컬 원장 조회, **Turboism** 메뉴의 `.moc3`/`.png`/`.zip` 오프라인 검사 포함), 옵트인 가시 텍스처 여백 워터마킹, 접기 가능한 그룹 설정, 그리고 Cubism 내보내기 설정 대화상자의 인라인 설정 버튼을 추가했습니다."
           },
           {
             "en": "Exposed Cubism native Model Template management/application, full Physics Simulator API with preset CRUD and output calibration, 3D anime head 9-axis reference solver, `pose_grid` visual overlay, 2.5D sculpt transforms, nested warp compensation, lossless warp subdivision, cohesive 3D hair dome kinematics, and native `labelColor`/palette `labelTextColor` in **MCP**.",
@@ -152,6 +152,12 @@
             "zh": "修复 Windows UAC 拆分令牌下，管理员拥有的安装根目录与普通用户新建的 `state`、收据及缓存路径所有者不一致导致初始化或校验失败的问题。",
             "ja": "Windows の UAC 分割トークン環境で、`Administrators` 所有のインストールルート配下に作成された `state`、レシート、キャッシュパスの所有者不一致により初期化や検証が失敗する問題を修正しました。",
             "ko": "Windows UAC 분할 토큰 환경에서 `Administrators` 소유의 설치 루트 아래 생성된 `state`, 영수증 및 캐시 경로의 소유자 불일치로 초기화 또는 검증이 실패하는 문제를 수정했습니다."
+          },
+          {
+            "en": "Fixed Windows installer `Get-FileHash` failures under polluted `PSModulePath`, added silent-mode fallback `/SD IDOK`, and honored `/D=` custom installation paths.",
+            "zh": "修复 Windows 安装器在 `PSModulePath` 被污染时 `Get-FileHash` 失败的问题，补充静默模式 `/SD IDOK` 回退并正确遵循 `/D=` 自定义安装路径。",
+            "ja": "`PSModulePath` が汚染された環境で Windows インストーラーの `Get-FileHash` が失敗する問題を修正し、サイレントモード用の `/SD IDOK` フォールバックを追加して `/D=` カスタムインストール先を尊重するようにしました。",
+            "ko": "오염된 `PSModulePath` 환경에서 Windows 설치 프로그램의 `Get-FileHash` 실패를 수정하고, 자동 설치 폴백 `/SD IDOK`를 추가하며 `/D=` 사용자 지정 설치 경로를 따르도록 수정했습니다."
           }
         ]
       }
