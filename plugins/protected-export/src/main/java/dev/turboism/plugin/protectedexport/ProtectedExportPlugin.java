@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.export.ProtectedExportContribution;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
@@ -50,9 +51,12 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
     private static final int MAX_INSPECT_BYTES = 128 * 1024 * 1024;
     private static final long LEDGER_READ_TIMEOUT_MILLIS = 1_500L;
     private static final double PERCENT_SCALE = 100.0;
+    private static final int INSPECT_MENU_ORDER = 160;
+    private static final String TURBOISM_MENU_PREFIX = "Turboism/";
     private static final String INSPECT_REQUEST_ID = "protected-export.inspect-watermark.file";
     private static final String INSPECT_DIALOG_ID = "protected-export.inspect-watermark.result";
-    private static final List<String> INSPECT_EXTENSIONS = List.of("moc3", "png");
+    private static final List<String> INSPECT_EXTENSIONS = List.of("moc3", "png", "zip");
+    private static final String CHANNEL_MOC3 = "moc3";
     private static final StoragePath LEDGER_STORAGE_PATH =
             new StoragePath(StorageRoot.DATA, ProtectedExportWatermarkInspector.LEDGER_FILE_NAME);
 
@@ -60,6 +64,7 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
     private volatile Registration registration;
     private volatile Registration settingsRegistration;
     private volatile Registration inspectActionRegistration;
+    private volatile Registration inspectMenuRegistration;
     private volatile ProtectedExportSettings settings;
     private volatile boolean enabled;
     private volatile Object registrationToken;
@@ -115,12 +120,15 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
         final Registration activeRegistration = registration;
         final Registration activeSettings = settingsRegistration;
         final Registration activeInspect = inspectActionRegistration;
+        final Registration activeInspectMenu = inspectMenuRegistration;
         registrationToken = null;
         registration = null;
         settingsRegistration = null;
         inspectActionRegistration = null;
+        inspectMenuRegistration = null;
         settings = null;
         enabled = false;
+        closeSafely(activeInspectMenu, "Protected export watermark-inspector menu teardown failed safely.");
         closeSafely(activeInspect, "Protected export watermark-inspector action teardown failed safely.");
         closeSafely(activeSettings, "Protected export settings teardown failed safely.");
         closeSafely(activeRegistration, "Protected export option registration teardown failed safely.");
@@ -135,6 +143,7 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             registration = null;
             settingsRegistration = null;
             inspectActionRegistration = null;
+            inspectMenuRegistration = null;
             settings = null;
             enabled = false;
             context = null;
@@ -174,6 +183,11 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
                     INSPECT_WATERMARK_ACTION_ID,
                     ActionRegistry.Action.of(
                             INSPECT_WATERMARK_ACTION_ID, label, ignored -> launchWatermarkInspection(activeContext)));
+            final MenuRegistry menus = activeContext.menus();
+            if (menus != null) {
+                inspectMenuRegistration = menus.contribute(MenuRegistry.MenuContribution.of(
+                        TURBOISM_MENU_PREFIX + label, INSPECT_WATERMARK_ACTION_ID, INSPECT_MENU_ORDER));
+            }
         } catch (RuntimeException unavailable) {
             warnSafely(activeContext, "Protected export watermark-inspector action registration is unavailable.");
         }
@@ -206,15 +220,27 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
                     return;
                 }
                 final byte[] data = readResult.value().orElseThrow();
-                final ProtectedExportWatermarkInspector.Inspection inspection =
-                        ProtectedExportWatermarkInspector.inspectBytes(data);
                 final ProtectedExportSettings currentSettings = settings;
                 final String configuredPayload = currentSettings == null ? "" : currentSettings.readWatermarkPayload();
                 final String configuredSecret = currentSettings == null ? "" : currentSettings.readWatermarkSecret();
-                final List<ProtectedExportWatermarkInspector.LedgerMatch> ledgerMatches =
-                        inspection.detected() ? readLedgerMatches(activeContext, inspection.tagHex()) : List.of();
-                final String body = formatInspectionReport(
-                        localization, inspection, configuredPayload, configuredSecret, ledgerMatches);
+                final String body;
+                if (ProtectedExportWatermarkInspector.isZipArchive(data)) {
+                    final ProtectedExportWatermarkInspector.ArchiveInspection archive =
+                            ProtectedExportWatermarkInspector.inspectZipArchive(data);
+                    final List<ProtectedExportWatermarkInspector.LedgerMatch> ledgerMatches = archive.detected()
+                            ? readLedgerMatches(
+                                    activeContext, archive.primaryMatch().tagHex())
+                            : List.of();
+                    body = formatArchiveInspectionReport(
+                            localization, archive, configuredPayload, configuredSecret, ledgerMatches);
+                } else {
+                    final ProtectedExportWatermarkInspector.Inspection inspection =
+                            ProtectedExportWatermarkInspector.inspectBytes(data);
+                    final List<ProtectedExportWatermarkInspector.LedgerMatch> ledgerMatches =
+                            inspection.detected() ? readLedgerMatches(activeContext, inspection.tagHex()) : List.of();
+                    body = formatInspectionReport(
+                            localization, inspection, configuredPayload, configuredSecret, ledgerMatches);
+                }
                 openResultDialog(ui, title, body);
             });
         });
@@ -259,11 +285,22 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             final String configuredSecret,
             final List<ProtectedExportWatermarkInspector.LedgerMatch> ledgerMatches) {
         if (!inspection.detected()) {
-            return localization.text("inspect.watermark.not-found")
-                    + "\n"
-                    + "channel=" + inspection.channel()
-                    + " reason=" + inspection.reason()
-                    + " bits=" + inspection.coveredBits() + "/" + ProtectedExportWatermarkInspector.FRAME_BITS;
+            final StringBuilder notFound = new StringBuilder();
+            notFound.append(localization.text("inspect.watermark.not-found"))
+                    .append('\n')
+                    .append("channel=")
+                    .append(inspection.channel())
+                    .append(" reason=")
+                    .append(inspection.reason())
+                    .append(" bits=")
+                    .append(inspection.coveredBits())
+                    .append('/')
+                    .append(ProtectedExportWatermarkInspector.FRAME_BITS);
+            if (CHANNEL_MOC3.equals(inspection.channel())
+                    && ProtectedExportWatermarkInspector.REASON_INCOMPLETE_BITS.equals(inspection.reason())) {
+                notFound.append('\n').append(localization.text("inspect.watermark.moc3-incomplete-hint"));
+            }
+            return notFound.toString();
         }
         final String kind = inspection.flags() == ProtectedExportWatermarkInspector.FLAG_RECIPIENT
                 ? localization.text("inspect.watermark.kind.recipient")
@@ -312,6 +349,57 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             report.append('\n').append(localization.text("inspect.watermark.ledger-not-found"));
         }
         return report.toString();
+    }
+
+    static String formatArchiveInspectionReport(
+            final PluginLocalization localization,
+            final ProtectedExportWatermarkInspector.ArchiveInspection archive,
+            final String configuredPayload,
+            final String configuredSecret,
+            final List<ProtectedExportWatermarkInspector.LedgerMatch> ledgerMatches) {
+        if (!archive.detected()) {
+            final StringBuilder report = new StringBuilder();
+            report.append(localization.text("inspect.watermark.not-found"));
+            if (archive.failureReason() != null) {
+                report.append('\n').append("reason=").append(archive.failureReason());
+            }
+            appendArchiveEntries(report, archive.entries());
+            return report.toString();
+        }
+        final StringBuilder report = new StringBuilder();
+        report.append(formatInspectionReport(
+                localization, archive.primaryMatch(), configuredPayload, configuredSecret, ledgerMatches));
+        if (!archive.channelsAgree()) {
+            report.append('\n').append(localization.text("inspect.watermark.archive-tag-conflict"));
+        }
+        appendArchiveEntries(report, archive.entries());
+        return report.toString();
+    }
+
+    private static void appendArchiveEntries(
+            final StringBuilder report, final List<ProtectedExportWatermarkInspector.NamedInspection> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return;
+        }
+        report.append('\n').append("entries=");
+        for (ProtectedExportWatermarkInspector.NamedInspection item : entries) {
+            final ProtectedExportWatermarkInspector.Inspection res = item.inspection();
+            report.append('\n').append("  ").append(item.entryName()).append(": ");
+            if (res.detected()) {
+                report.append("tag=")
+                        .append(res.tagHex())
+                        .append(" (")
+                        .append(String.format(Locale.ROOT, "%.1f%%", res.confidence() * PERCENT_SCALE))
+                        .append(')');
+            } else {
+                report.append(res.reason())
+                        .append(" (")
+                        .append(res.coveredBits())
+                        .append('/')
+                        .append(ProtectedExportWatermarkInspector.FRAME_BITS)
+                        .append(')');
+            }
+        }
     }
 
     private static void appendIfPresent(final StringBuilder out, final String key, final String value) {

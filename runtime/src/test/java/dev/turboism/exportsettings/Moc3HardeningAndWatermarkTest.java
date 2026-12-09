@@ -489,6 +489,7 @@ final class Moc3HardeningAndWatermarkTest {
         assertEquals(
                 ProtectedExportWatermarkTemplate.DEFAULT_TEMPLATE,
                 ProtectedExportHardeningPolicy.DEFAULTS.watermarkPayload());
+        assertFalse(ProtectedExportHardeningPolicy.DEFAULTS.watermarkEnabled());
         assertFalse(ProtectedExportHardeningPolicy.DEFAULTS.watermarkPromptOnExport());
 
         // Malformed config falls back safely to DEFAULTS.

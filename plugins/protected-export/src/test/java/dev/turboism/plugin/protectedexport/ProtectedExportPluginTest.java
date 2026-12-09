@@ -27,6 +27,7 @@ import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
@@ -45,6 +46,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -303,6 +306,8 @@ class ProtectedExportPluginTest {
         final AtomicInteger closedSettings = new AtomicInteger();
         final List<String> registeredActions = new ArrayList<>();
         final AtomicInteger closedActions = new AtomicInteger();
+        final List<MenuRegistry.MenuContribution> registeredMenus = new ArrayList<>();
+        final AtomicInteger closedMenus = new AtomicInteger();
 
         final PluginConfigRegistry config = proxy(PluginConfigRegistry.class, (p, m, args) -> switch (m.getName()) {
             case "isAvailable" -> true;
@@ -327,6 +332,13 @@ class ProtectedExportPluginTest {
             }
             default -> defaultValue(m.getReturnType());
         });
+        final MenuRegistry menus = proxy(MenuRegistry.class, (p, m, args) -> switch (m.getName()) {
+            case "contribute" -> {
+                registeredMenus.add((MenuRegistry.MenuContribution) args[0]);
+                yield (Registration) closedMenus::incrementAndGet;
+            }
+            default -> defaultValue(m.getReturnType());
+        });
         final PluginLocalization i18n = proxy(PluginLocalization.class, (p, m, args) -> switch (m.getName()) {
             case "text" -> String.valueOf(args[0]);
             default -> defaultValue(m.getReturnType());
@@ -337,6 +349,7 @@ class ProtectedExportPluginTest {
         final PluginContext fullContext = proxy(PluginContext.class, (p, m, args) -> switch (m.getName()) {
             case "config" -> config;
             case "actions" -> actions;
+            case "menus" -> menus;
             case "localization" -> i18n;
             case "services" ->
                 dev.turboism.sdk.plugin.PluginServices.builder()
@@ -388,11 +401,18 @@ class ProtectedExportPluginTest {
         assertEquals(
                 ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD,
                 ProtectedExportSettings.WATERMARK_PAYLOAD.defaultValue());
+        assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_ENABLED.defaultValue());
         assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_PROMPT_ON_EXPORT.defaultValue());
         assertEquals(List.of(ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID), registeredActions);
+        assertEquals(1, registeredMenus.size());
+        assertEquals("Turboism/action.inspect-watermark", registeredMenus.get(0).menuPath());
+        assertEquals(
+                ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID,
+                registeredMenus.get(0).actionId());
 
         plugin.disable();
         assertEquals(1, closedActions.get());
+        assertEquals(1, closedMenus.get());
         assertEquals(22, closedSettings.get());
     }
 
@@ -489,6 +509,35 @@ class ProtectedExportPluginTest {
                 i18n, inspection, ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD, secret, List.of());
         assertTrue(remoteReport.contains("inspect.watermark.ledger-not-found"));
         assertFalse(remoteReport.contains("inspect.watermark.payload-mismatch"));
+
+        // Incomplete .moc3 inspection appends the actionable hint directing users to texture .png or .zip.
+        final ProtectedExportWatermarkInspector.Inspection incompleteMoc =
+                new ProtectedExportWatermarkInspector.Inspection(
+                        "moc3", false, 0, "", 30, 48, 1.0, ProtectedExportWatermarkInspector.REASON_INCOMPLETE_BITS);
+        assertTrue(ProtectedExportPlugin.formatInspectionReport(i18n, incompleteMoc, "", "", List.of())
+                .contains("inspect.watermark.moc3-incomplete-hint"));
+
+        // Runtime .zip archive inspection scans nested .moc3 and .png entries and resolves the matched tag.
+        final ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(zipBytes)) {
+            zos.putNextEntry(new ZipEntry("Model/Model.moc3"));
+            zos.write(new byte[] {'M', 'O', 'C', '3', 4, 0, 0, 0});
+            zos.closeEntry();
+            zos.putNextEntry(new ZipEntry("Model/Model.1024/texture_00.png"));
+            zos.write(markedOut.toByteArray());
+            zos.closeEntry();
+        }
+        assertTrue(ProtectedExportWatermarkInspector.isZipArchive(zipBytes.toByteArray()));
+        final ProtectedExportWatermarkInspector.ArchiveInspection archive =
+                ProtectedExportWatermarkInspector.inspectZipArchive(zipBytes.toByteArray());
+        assertTrue(archive.detected());
+        assertTrue(archive.channelsAgree());
+        assertEquals(2, archive.entries().size());
+        assertEquals(expectedTag, archive.primaryMatch().tagHex());
+        final String archiveReport = ProtectedExportPlugin.formatArchiveInspectionReport(
+                i18n, archive, ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD, secret, matches);
+        assertTrue(archiveReport.contains("inspect.watermark.ledger-matched"));
+        assertTrue(archiveReport.contains("Model/Model.1024/texture_00.png"));
     }
 
     @Test

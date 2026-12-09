@@ -33,7 +33,7 @@ interface: none
 - 在任务专有的模型副本上运行受保护的运行时模型导出：永不写回创作文档。
 - 将 Warp 与 Rotation 变形器的状态展平到 staged 副本（或在混合模式下对超预算变形器转为混淆），并混淆 ArtMesh、非保留 Part、仅物理输出的内部参数与 Glue 标识，同时保持外部追踪参数与 Cubism Core 完全兼容。
 - 对暂存运行时产物执行深度抗逆向加固：拍平纯文件夹 Part 层级、移除或过滤 `.cdi3.json`、安全合并连续绘制顺序兼容的 ArtMesh、以及 90° 无损旋转重排贴图图集区块。
-- 在 `.moc3` 几何坐标（空间网格 QIM）与贴图 `.png` 像素（分块蓝色通道 LSB）双通道嵌入 96 位认证不可见取证水印。默认载荷为 `%time%-%guid%`（导出 UTC 时间与模型 GUID），支持结构化字段（作者、分发对象、备注）与自定义占位符模板（`%time%`、`%date%`、`%guid%`、`%model%`、`%author%`、`%recipient%`、`%note%`），并可在插件设置中勾选导出时弹窗临时填写本次分发水印。
+- 可选在 `.moc3` 几何坐标（空间网格 QIM）与贴图 `.png` 像素（分块蓝色通道 LSB）双通道嵌入 96 位认证不可见取证水印（**默认关闭**，需在插件设置中手动启用）。默认载荷为 `%time%-%guid%`（导出 UTC 时间与模型 GUID），支持结构化字段（作者、分发对象、备注）与自定义占位符模板（`%time%`、`%date%`、`%guid%`、`%model%`、`%author%`、`%recipient%`、`%note%`），并可在插件设置中勾选导出时弹窗临时填写本次分发水印。
 - 成功发布后仅向插件私有数据目录的本地台账（`watermark-ledger.jsonl`，不含密钥且绝不写入导出目录）追加一条记录，供离线 **检测受保护导出水印** 动作反查导出时间、模型与分发信息。
 - 以确定性的参数采样捕获源模型行为，在发布前校验 `hasMocConsistency`、行为一致性（含合并网格溯源分片）、物理/表情引用及水印回读，通过后原子发布。
 
@@ -62,7 +62,7 @@ interface: none
 2. 可选地在 **插件设置 -> 受保护导出** 中配置加固选项及水印默认值（作者、分发对象、备注、载荷模板如 `%time%-%guid%` 或 `%author%-%time%`、可选密钥，以及是否勾选 **导出时弹窗临时填写本次分发水印**）。
 3. 打开模型，在导出设置对话框中勾选 **受保护导出**；若启用了导出弹窗，先确认本次水印信息，随后等待流水线完成：副本绑定、源行为捕获、展平、混淆、后置加固/水印与校验。
 4. 确认发布产物；流水线失败关闭时，阅读报告的阻塞/否决原因。
-5. 需要核验文件时，运行 **检测受保护导出水印** 动作读取任意 `.moc3` 或 `.png` 文件并自动匹配本地水印台账。
+5. 需要核验运行档时，点击顶部菜单 **Turboism -> 检测受保护导出水印...**，任选导出的 `.moc3`、贴图 `.png` 或打包后的运行档 `.zip`，即可离线检测双通道水印并自动匹配本地水印台账。
 
 ## 功能能力
 
@@ -79,8 +79,9 @@ interface: none
 | `turboism.config.plugin.write` | `application` | 持久化用户配置的受保护导出加固与取证水印选项。 |
 | `turboism.ui.settings.contribute` | `application` | 在插件设置中提供加固开关、变形器模式、保留白名单与水印配置界面。 |
 | `turboism.action.register` | `application` | 注册只读的离线取证水印检测动作。 |
-| `turboism.ui.file-chooser.request` | `application` | 提示用户选择要检测的 `.moc3` 或 `.png` 文件。 |
-| `turboism.file.read` | `application` | 读取用户所选 `.moc3` 或 `.png` 文件以检测嵌入的不可见取证水印。 |
+| `turboism.ui.menu.contribute` | `application` | 在 Turboism 顶部菜单中提供离线取证水印检测入口。 |
+| `turboism.ui.file-chooser.request` | `application` | 提示用户选择要检测的 `.moc3`、`.png` 或 `.zip` 文件。 |
+| `turboism.file.read` | `application` | 读取用户所选 `.moc3`、`.png` 或 `.zip` 文件以检测嵌入的不可见取证水印。 |
 | `turboism.ui.dialog.contribute` | `application` | 展示离线取证水印检测结果对话框。 |
 
 ## 隐私与数据

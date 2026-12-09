@@ -33,7 +33,7 @@ Runs a protected runtime-model export on a task-owned copy of the active model: 
 - Runs a protected runtime-model export on a task-owned copy of the active model: the authoring document is never written.
 - Flattens Warp and Rotation deformer state into the staged copy (or selectively obfuscates over-budget deformers in Hybrid mode), then obfuscates ArtMesh, non-preserved Part, internal physics-only Parameter, and Glue identities while keeping external tracking parameters and Cubism Core compatibility intact.
 - Hardens the staged runtime artifacts by flattening pure-folder Part hierarchies, stripping or filtering `.cdi3.json`, conservatively merging contiguous draw-order-compatible ArtMeshes, and losslessly scrambling texture atlas islands with 90-degree rotations.
-- Embeds a blind-detectable 96-bit authenticated invisible forensic watermark across both `.moc3` geometry (spatial-cell QIM) and texture `.png` pixels (tiled Blue-channel LSB). The payload defaults to `%time%-%guid%` (export UTC timestamp and model GUID), supports structured fields (`author`, `recipient`, `note`) and custom placeholder templates (`%time%`, `%date%`, `%guid%`, `%model%`, `%author%`, `%recipient%`, `%note%`), and can optionally prompt for per-export metadata during export.
+- Optionally embeds a blind-detectable 96-bit authenticated invisible forensic watermark (off by default; opt-in via Plugin Settings) across both `.moc3` geometry (spatial-cell QIM) and texture `.png` pixels (tiled Blue-channel LSB). The payload defaults to `%time%-%guid%` (export UTC timestamp and model GUID), supports structured fields (`author`, `recipient`, `note`) and custom placeholder templates (`%time%`, `%date%`, `%guid%`, `%model%`, `%author%`, `%recipient%`, `%note%`), and can optionally prompt for per-export metadata during export.
 - Records non-secret published watermark entries in a private local ledger (`watermark-ledger.jsonl`) so the offline **Inspect Protected Export Watermark** action can resolve dynamic timestamped tags directly back to their export metadata.
 - Captures the source model's behavior as deterministic parameter samples, verifies `hasMocConsistency`, behavior equivalence (including merged ArtMesh provenance slices), physics/expression references, and watermark readback before publishing atomically.
 
@@ -62,7 +62,7 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 2. Optionally configure hardening toggles (Part flattening/obfuscation, `.cdi3.json` policy, ArtMesh merging, texture atlas scrambling, strict vs. hybrid deformer mode, preserve allowlists) and forensic watermark defaults (default author/recipient/note, payload template such as `%time%-%guid%` or `%author%-%time%`, optional verification secret, and the **Prompt for per-export watermark metadata when exporting** toggle) in **Plugin Settings -> Protected Export**.
 3. Open a model, check **Protected export** in the Export Settings dialog, fill in session-only watermark details if the export-time prompt is enabled, and wait for the staged pipeline to finish: copy binding, source behavior capture, flatten, obfuscation, post-export hardening/watermarking, and validation.
 4. Confirm the published artifact, or read the reported blocker/veto reason when the pipeline fails closed.
-5. Run the **Inspect Protected Export Watermark** action to verify invisible watermarks inside any `.moc3` or texture `.png` file offline and resolve matching entries from the local watermark ledger.
+5. Click **Turboism -> Inspect Protected Export Watermark...** to verify invisible watermarks inside any exported `.moc3`, texture `.png`, or zipped runtime archive (`.zip`) offline and resolve matching entries from the local watermark ledger.
 
 ## Capabilities
 
@@ -79,8 +79,9 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 | `turboism.config.plugin.write` | `application` | Persists user-configured protected-export hardening and forensic watermark settings. |
 | `turboism.ui.settings.contribute` | `application` | Exposes hardening toggles, deformer mode, allowlists, and watermark controls in Plugin Settings. |
 | `turboism.action.register` | `application` | Registers the read-only forensic watermark inspection action. |
-| `turboism.ui.file-chooser.request` | `application` | Prompts the user to select an exported `.moc3` or `.png` file for read-only watermark inspection. |
-| `turboism.file.read` | `application` | Reads the user-selected `.moc3` or `.png` file to inspect embedded forensic watermarks. |
+| `turboism.ui.menu.contribute` | `application` | Exposes the forensic watermark inspection action in the Turboism menu. |
+| `turboism.ui.file-chooser.request` | `application` | Prompts the user to select an exported `.moc3`, `.png`, or `.zip` file for read-only watermark inspection. |
+| `turboism.file.read` | `application` | Reads the user-selected `.moc3`, `.png`, or `.zip` file to inspect embedded forensic watermarks. |
 | `turboism.ui.dialog.contribute` | `application` | Displays the forensic watermark inspection result dialog. |
 
 ## Privacy and data
