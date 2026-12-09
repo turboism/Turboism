@@ -1,0 +1,628 @@
+package dev.turboism.shell;
+
+import dev.turboism.config.optimization.Optimization;
+import dev.turboism.config.optimization.OptimizationCatalog;
+import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.settings.SettingsActionHandle;
+import dev.turboism.sdk.ui.settings.SettingsActionProgress;
+import dev.turboism.sdk.ui.settings.SettingsActionResult;
+import dev.turboism.sdk.ui.settings.SettingsChangeDecision;
+import dev.turboism.sdk.ui.settings.SettingsControl;
+import dev.turboism.sdk.ui.settings.SettingsDecisionAction;
+import dev.turboism.sdk.ui.settings.SettingsLink;
+import dev.turboism.ui.panel.CollapsibleSection;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Desktop;
+import java.awt.FlowLayout;
+import java.io.IOException;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import javax.swing.JTextField;
+import javax.swing.SwingConstants;
+import javax.swing.Timer;
+import javax.swing.UIManager;
+import javax.swing.WindowConstants;
+
+/** Renders declarative settings controls, validation rejections, and long-running settings actions. */
+final class SettingsControlRenderer implements PluginSettingsWindow.ControlRenderer {
+
+    private static final String LINK_COLOR_KEY = "Component.linkColor";
+    private static final Color FALLBACK_LINK_COLOR = new Color(0x155dfc);
+    private static final String DISABLED_LABEL_FOREGROUND_KEY = "Label.disabledForeground";
+    private static final String PLACEHOLDER_TEXT_PROPERTY = "JTextField.placeholderText";
+    private static final String GRAALVM_PATH_PLACEHOLDER_KEY = "settings.cubism-jvm.graalvm-path-placeholder";
+    private static final String AUTOMATIC_UPDATES_TOOLTIP_KEY = "settings.updates.automatic.tooltip";
+    private static final String PLUGIN_UPDATES_TOOLTIP_KEY = "settings.plugins.automatic-updates.tooltip";
+    private static final String REFERENCE_LINK_SUFFIX = ".reference";
+    private static final String HTML_PREFIX = "<html>";
+    private static final String HTML_UNDERLINE_PREFIX = "<html><u>";
+    private static final String HTML_UNDERLINE_SUFFIX = "</u></html>";
+    private static final String PROMINENT_RESTART_NOTE_ID = "performance-restart-note";
+    private static final String PROMINENT_RECOMMENDATION_NOTE_ID = "performance-recommendation";
+    private static final String TURBOISM_TITLE_KEY = "common.turboism";
+    private static final String CANCEL_LABEL_KEY = "common.cancel";
+    private static final String ACTION_START_FAILED_KEY = "settings.action.start-failed";
+    private static final String ACTION_CANCELLING_KEY = "settings.action.cancelling";
+    private static final String ACTION_FAILED_KEY = "settings.action.failed";
+    private static final int REFERENCE_LINK_VERTICAL_PADDING = 2;
+    private static final int REFERENCE_LINK_HORIZONTAL_PADDING = 4;
+    private static final int TOOLTIP_WRAP_THRESHOLD = 40;
+    private static final int TOOLTIP_WIDTH_PX = 360;
+    private static final int FILE_PATH_GAP = 6;
+    private static final float PROMINENT_NOTE_FONT_DELTA = 0.0f;
+    private static final float STANDARD_NOTE_FONT_DELTA = 2.0f;
+    private static final int PROGRESS_DIALOG_WIDTH = 500;
+    private static final int PROGRESS_DIALOG_HEIGHT = 150;
+    private static final int PROGRESS_LAYOUT_GAP = 8;
+    private static final int PROGRESS_BORDER_TOP = 12;
+    private static final int PROGRESS_BORDER_SIDE = 16;
+    private static final int PROGRESS_BORDER_BOTTOM = 4;
+    private static final int PROGRESS_MAX = 1000;
+    private static final long PROGRESS_MAX_LONG = 1000L;
+    private static final int PROGRESS_POLL_INTERVAL_MS = 150;
+    private static final int FIRST_OPTION_INDEX = 0;
+    private static final int SECOND_OPTION_INDEX = 1;
+
+    private static volatile Consumer<URI> testSettingsLinkObserver;
+
+    private final ShellWindowHost windowHost;
+    private final PluginLocalization i18n;
+    private final Supplier<JDialog> fallbackOwner;
+    private final Consumer<JDialog> onSettingsActionSucceeded;
+    private ActiveSettingsAction activeSettingsAction;
+
+    SettingsControlRenderer(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final Supplier<JDialog> fallbackOwner,
+            final Consumer<JDialog> onSettingsActionSucceeded) {
+        this.windowHost = Objects.requireNonNull(windowHost, "windowHost");
+        this.i18n = Objects.requireNonNull(i18n, "i18n");
+        this.fallbackOwner = Objects.requireNonNull(fallbackOwner, "fallbackOwner");
+        this.onSettingsActionSucceeded = Objects.requireNonNull(onSettingsActionSucceeded, "onSettingsActionSucceeded");
+        windowHost.onCloseEdt(this::cancelActiveSettingsAction);
+    }
+
+    /** Registers a test observer to intercept settings reference link activations. */
+    static void setTestSettingsLinkObserver(final Consumer<URI> observer) {
+        testSettingsLinkObserver = Objects.requireNonNull(observer, "observer");
+    }
+
+    /** Clears the test observer for settings reference links. */
+    static void clearTestSettingsLinkObserver() {
+        testSettingsLinkObserver = null;
+    }
+
+    @Override
+    public BooleanSupplier render(
+            final JDialog owner, final JPanel panel, final int row, final SettingsControl control) {
+        return renderControl(owner, panel, row, control, null, null);
+    }
+
+    BooleanSupplier renderControl(
+            final JDialog owner,
+            final JPanel panel,
+            final int row,
+            final SettingsControl control,
+            final PerformanceToggleCoordinator toggleCoordinator,
+            final List<PerformanceToggleCoordinator.ToggleEntry> sectionToggles) {
+        if (control instanceof SettingsControl.Choice choice) {
+            return renderChoiceControl(owner, panel, row, choice, toggleCoordinator);
+        }
+        if (control instanceof SettingsControl.Toggle toggle) {
+            return renderToggleControl(owner, panel, row, toggle, toggleCoordinator, sectionToggles);
+        }
+        if (control instanceof SettingsControl.Text text) {
+            return renderTextControl(owner, panel, row, text);
+        }
+        if (control instanceof SettingsControl.FilePath path) {
+            return renderFilePathControl(panel, row, path);
+        }
+        if (control instanceof SettingsControl.Note note) {
+            return renderNoteControl(panel, row, note);
+        }
+        throw new IllegalArgumentException(
+                "unsupported settings control: " + control.getClass().getName());
+    }
+
+    void applyControlTooltip(final String controlId, final JComponent... components) {
+        CubismJvmSettingsContribution.tooltipKey(controlId).ifPresent(key -> setControlTooltip(key, components));
+    }
+
+    void setControlTooltip(final String key, final JComponent... components) {
+        final String tip = formatTooltipForKey(key);
+        if (tip == null) {
+            return;
+        }
+        for (JComponent component : components) {
+            component.setToolTipText(tip);
+        }
+    }
+
+    String formatTooltipForKey(final String key) {
+        if (!i18n.contains(key)) {
+            return null;
+        }
+        final String raw = text(key);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return raw.length() > TOOLTIP_WRAP_THRESHOLD && !raw.startsWith(HTML_PREFIX)
+                ? "<html><div style='width: "
+                        + TOOLTIP_WIDTH_PX
+                        + "px;'>"
+                        + raw.replace("&", "&amp;")
+                                .replace("<", "&lt;")
+                                .replace(">", "&gt;")
+                                .replace("\n", "<br>")
+                        + "</div></html>"
+                : raw;
+    }
+
+    private BooleanSupplier renderChoiceControl(
+            final JDialog owner,
+            final JPanel panel,
+            final int row,
+            final SettingsControl.Choice choice,
+            final PerformanceToggleCoordinator toggleCoordinator) {
+        final JComboBox<SettingsControl.Option> combo =
+                new JComboBox<>(choice.options().toArray(SettingsControl.Option[]::new));
+        final String initial = requireChoiceValue(choice, choice.binding().read());
+        select(combo, initial);
+        final String[] accepted = {initial};
+        final boolean[] changing = {false};
+        final boolean isPresetChoice = toggleCoordinator != null
+                && OptimizationSettingsContribution.PRESET_CONTRIBUTION_ID.equals(choice.id());
+        if (isPresetChoice) {
+            toggleCoordinator.registerPreset(combo, accepted, changing);
+        }
+        combo.addActionListener(ignored -> {
+            if (changing[0]) {
+                return;
+            }
+            final SettingsControl.Option selected = (SettingsControl.Option) combo.getSelectedItem();
+            if (selected == null) {
+                return;
+            }
+            if (CubismJvmSettingsContribution.CONTRIBUTION_ID.equals(choice.id())) {
+                accepted[0] = selected.value();
+                return;
+            }
+            final SettingsChangeDecision decision = choice.validator().validate(accepted[0], selected.value());
+            if (decision.accepted()) {
+                accepted[0] = selected.value();
+                if (isPresetChoice) {
+                    toggleCoordinator.onPresetSelected(selected.value());
+                }
+                return;
+            }
+            changing[0] = true;
+            try {
+                select(combo, accepted[0]);
+            } finally {
+                changing[0] = false;
+            }
+            showRejectedChange(owner, decision);
+        });
+        final JLabel choiceLabel = new JLabel(choice.label());
+        applyControlTooltip(choice.id(), choiceLabel, combo);
+        ShellWindowHost.addFormRow(panel, row, choiceLabel, combo);
+        return () -> {
+            if (CubismJvmSettingsContribution.CONTRIBUTION_ID.equals(choice.id())) {
+                final SettingsChangeDecision decision = choice.validator().validate(initial, accepted[0]);
+                if (!decision.accepted()) {
+                    showRejectedChange(owner, decision);
+                    return false;
+                }
+            }
+            choice.binding().write(accepted[0]);
+            return true;
+        };
+    }
+
+    private BooleanSupplier renderTextControl(
+            final JDialog owner, final JPanel panel, final int row, final SettingsControl.Text text) {
+        final String initial = Objects.toString(text.binding().read(), "");
+        final JTextField field = new JTextField(initial, text.columns());
+        if (CubismJvmSettingsContribution.PATH_CONTRIBUTION_ID.equals(text.id())) {
+            final String placeholder = text(GRAALVM_PATH_PLACEHOLDER_KEY);
+            field.putClientProperty(PLACEHOLDER_TEXT_PROPERTY, placeholder);
+            field.setToolTipText(placeholder);
+        }
+        ShellWindowHost.addFormRow(panel, row, new JLabel(text.label()), field);
+        return () -> {
+            final String proposed = field.getText();
+            final SettingsChangeDecision decision = text.validator().validate(initial, proposed);
+            if (!decision.accepted()) {
+                showRejectedChange(owner, decision);
+                return false;
+            }
+            text.binding().write(proposed);
+            return true;
+        };
+    }
+
+    private BooleanSupplier renderFilePathControl(
+            final JPanel panel, final int row, final SettingsControl.FilePath path) {
+        final JTextField field =
+                new JTextField(Objects.toString(path.binding().read(), ""), path.columns());
+        final JButton browse = new JButton(path.browseLabel());
+        browse.addActionListener(ignored -> path.browse().get().ifPresent(field::setText));
+        final JPanel input = new JPanel(new BorderLayout(FILE_PATH_GAP, 0));
+        input.add(field, BorderLayout.CENTER);
+        input.add(browse, BorderLayout.EAST);
+        ShellWindowHost.addFormRow(panel, row, new JLabel(path.label()), input);
+        return () -> {
+            path.binding().write(field.getText());
+            return true;
+        };
+    }
+
+    private BooleanSupplier renderNoteControl(final JPanel panel, final int row, final SettingsControl.Note note) {
+        final JLabel caption = new JLabel(note.label());
+        final boolean prominent =
+                PROMINENT_RESTART_NOTE_ID.equals(note.id()) || PROMINENT_RECOMMENDATION_NOTE_ID.equals(note.id());
+        final float noteSize =
+                caption.getFont().getSize2D() - (prominent ? PROMINENT_NOTE_FONT_DELTA : STANDARD_NOTE_FONT_DELTA);
+        caption.setFont(caption.getFont().deriveFont(noteSize));
+        final boolean hasTooltip = CubismJvmSettingsContribution.tooltipKey(note.id())
+                .filter(i18n::contains)
+                .isPresent();
+        if (hasTooltip) {
+            // Keep the label enabled so Swing delivers hover tooltips while rendering it muted.
+            caption.setForeground(UIManager.getColor(DISABLED_LABEL_FOREGROUND_KEY));
+        } else {
+            caption.setEnabled(false);
+        }
+        applyControlTooltip(note.id(), caption);
+        ShellWindowHost.addFormRow(panel, row, caption, new JLabel());
+        return () -> true;
+    }
+
+    private BooleanSupplier renderToggleControl(
+            final JDialog owner,
+            final JPanel panel,
+            final int row,
+            final SettingsControl.Toggle toggle,
+            final PerformanceToggleCoordinator toggleCoordinator,
+            final List<PerformanceToggleCoordinator.ToggleEntry> sectionToggles) {
+        final OptimizationSettingsContribution.OptimizationToggleBinding optBinding =
+                toggle.binding() instanceof OptimizationSettingsContribution.OptimizationToggleBinding binding
+                        ? binding
+                        : null;
+        final List<Optimization> optimizations;
+        final Map<Optimization, Boolean> initialMembers = new LinkedHashMap<>();
+        if (optBinding != null) {
+            optimizations = optBinding.optimizations();
+            for (final Optimization optimization : optimizations) {
+                initialMembers.put(optimization, optBinding.readOptimization(optimization));
+            }
+        } else {
+            final Optional<Optimization> singleOpt =
+                    toggleCoordinator != null ? OptimizationCatalog.byContributionId(toggle.id()) : Optional.empty();
+            if (singleOpt.isPresent()) {
+                optimizations = List.of(singleOpt.get());
+                initialMembers.put(
+                        singleOpt.get(), Boolean.TRUE.equals(toggle.binding().read()));
+            } else {
+                optimizations = List.of();
+            }
+        }
+        final boolean allInitial = optimizations.isEmpty()
+                ? Boolean.TRUE.equals(toggle.binding().read())
+                : optimizations.stream().allMatch(opt -> Boolean.TRUE.equals(initialMembers.get(opt)));
+        final boolean anyInitial = optimizations.isEmpty()
+                ? allInitial
+                : optimizations.stream().anyMatch(opt -> Boolean.TRUE.equals(initialMembers.get(opt)));
+        final JCheckBox checkbox = optimizations.size() > 1
+                ? CollapsibleSection.createTriStateCheckBox(toggle.label(), allInitial)
+                : new JCheckBox(toggle.label(), allInitial);
+        if (optimizations.size() > 1) {
+            CollapsibleSection.updateGroupCheckBoxState(checkbox, allInitial, anyInitial);
+        }
+        checkbox.setName(toggle.id());
+        switch (toggle.id()) {
+            case CoreUpdateSettingsContribution.CONTRIBUTION_ID ->
+                setControlTooltip(AUTOMATIC_UPDATES_TOOLTIP_KEY, checkbox);
+            case CoreUpdateSettingsContribution.PLUGIN_UPDATES_CONTRIBUTION_ID ->
+                setControlTooltip(PLUGIN_UPDATES_TOOLTIP_KEY, checkbox);
+            default -> applyControlTooltip(toggle.id(), checkbox);
+        }
+        final boolean[] accepted = {allInitial};
+        final boolean[] changing = {false};
+        final PerformanceToggleCoordinator.ToggleEntry entry = toggleCoordinator != null
+                ? toggleCoordinator.registerToggle(
+                        toggle.id(),
+                        optimizations,
+                        checkbox,
+                        toggle,
+                        initialMembers,
+                        accepted,
+                        changing,
+                        sectionToggles)
+                : null;
+        checkbox.addActionListener(ignored -> {
+            if (changing[0]) {
+                return;
+            }
+            if (entry != null) {
+                final boolean currentAll = entry.allAccepted();
+                final boolean proposed = optimizations.size() > 1 ? !currentAll : checkbox.isSelected();
+                final SettingsChangeDecision decision = toggle.validator().validate(currentAll, proposed);
+                if (decision.accepted()) {
+                    entry.applyUniformState(proposed);
+                    toggleCoordinator.onToggleChanged(!optimizations.isEmpty());
+                    return;
+                }
+                entry.syncCheckBox();
+                showRejectedChange(owner, decision);
+                return;
+            }
+            final boolean proposed = checkbox.isSelected();
+            final SettingsChangeDecision decision = toggle.validator().validate(accepted[0], proposed);
+            if (decision.accepted()) {
+                accepted[0] = proposed;
+                return;
+            }
+            changing[0] = true;
+            try {
+                checkbox.setSelected(accepted[0]);
+            } finally {
+                changing[0] = false;
+            }
+            showRejectedChange(owner, decision);
+        });
+        final Component right = OptimizationSettingsContribution.referenceLink(i18n, toggle.id())
+                .<Component>map(link -> createReferenceLinkButton(toggle.id(), link))
+                .orElseGet(JLabel::new);
+        ShellWindowHost.addFormRow(panel, row, checkbox, right);
+        return () -> {
+            if (entry != null && optBinding != null) {
+                for (final Optimization optimization : optBinding.optimizations()) {
+                    optBinding.writeOptimization(optimization, entry.memberState(optimization));
+                }
+            } else if (entry != null) {
+                toggle.binding().write(entry.allAccepted());
+            } else {
+                toggle.binding().write(accepted[0]);
+            }
+            return true;
+        };
+    }
+
+    private void showRejectedChange(final JDialog owner, final SettingsChangeDecision decision) {
+        if (decision.action().isEmpty() && decision.link().isEmpty()) {
+            JOptionPane.showMessageDialog(owner, decision.message(), decision.title(), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        final List<Object> options = new ArrayList<>();
+        decision.action().ifPresent(action -> options.add(action.label()));
+        decision.link().ifPresent(link -> options.add(link.label()));
+        options.add(text(CANCEL_LABEL_KEY));
+        final int choice = JOptionPane.showOptionDialog(
+                owner,
+                decision.message(),
+                decision.title(),
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options.toArray(),
+                options.get(FIRST_OPTION_INDEX));
+        if (choice < 0) {
+            return;
+        }
+        if (decision.action().isPresent()) {
+            if (choice == FIRST_OPTION_INDEX) {
+                runSettingsAction(owner, decision.action().orElseThrow());
+                return;
+            }
+            if (choice == SECOND_OPTION_INDEX && decision.link().isPresent()) {
+                openSettingsLink(decision.link().orElseThrow());
+            }
+            return;
+        }
+        if (choice == FIRST_OPTION_INDEX && decision.link().isPresent()) {
+            openSettingsLink(decision.link().orElseThrow());
+        }
+    }
+
+    private void runSettingsAction(final JDialog owner, final SettingsDecisionAction action) {
+        final ActiveSettingsAction existing = activeSettingsAction;
+        if (windowHost.isClosed() || (existing != null && !existing.finished().get())) {
+            return;
+        }
+        final SettingsActionHandle handle;
+        try {
+            handle = action.action().start();
+        } catch (RuntimeException failure) {
+            CoreDialogs.message(owner, text(TURBOISM_TITLE_KEY), text(ACTION_START_FAILED_KEY));
+            return;
+        }
+        if (windowHost.isClosed()) {
+            handle.cancel();
+            return;
+        }
+        final JDialog progressDialog = CoreDialogs.create(action.label(), PROGRESS_DIALOG_WIDTH, PROGRESS_DIALOG_HEIGHT);
+        if (progressDialog == null) {
+            handle.cancel();
+            return;
+        }
+        progressDialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        progressDialog.setLayout(new BorderLayout(PROGRESS_LAYOUT_GAP, PROGRESS_LAYOUT_GAP));
+        final JLabel message = new JLabel();
+        final JProgressBar progress = new JProgressBar();
+        final JButton cancel = new JButton(text(CANCEL_LABEL_KEY));
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        cancel.addActionListener(ignored -> {
+            if (handle.cancel()) {
+                cancel.setEnabled(false);
+                message.setText(text(ACTION_CANCELLING_KEY));
+            }
+        });
+        final JPanel center = new JPanel(new BorderLayout(PROGRESS_LAYOUT_GAP, PROGRESS_LAYOUT_GAP));
+        center.setBorder(BorderFactory.createEmptyBorder(
+                PROGRESS_BORDER_TOP, PROGRESS_BORDER_SIDE, PROGRESS_BORDER_BOTTOM, PROGRESS_BORDER_SIDE));
+        center.add(message, BorderLayout.NORTH);
+        center.add(progress, BorderLayout.CENTER);
+        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.add(cancel);
+        progressDialog.add(center, BorderLayout.CENTER);
+        progressDialog.add(buttons, BorderLayout.SOUTH);
+
+        final Runnable refresh = () -> {
+            if (finished.get()) {
+                return;
+            }
+            final SettingsActionProgress value = handle.progress();
+            message.setText(value.message());
+            if (value.total() <= 0L) {
+                progress.setIndeterminate(true);
+            } else {
+                progress.setIndeterminate(false);
+                progress.setMaximum(PROGRESS_MAX);
+                progress.setValue(
+                        (int) Math.min(PROGRESS_MAX_LONG, (value.completed() * PROGRESS_MAX_LONG) / value.total()));
+            }
+        };
+        final Timer timer = new Timer(PROGRESS_POLL_INTERVAL_MS, ignored -> refresh.run());
+        activeSettingsAction = new ActiveSettingsAction(handle, progressDialog, timer, finished);
+        refresh.run();
+        handle.completion()
+                .whenComplete((result, failure) -> CoreDialogs.onEdt(
+                        () -> finishSettingsAction(owner, result, failure, finished, timer, progressDialog)));
+        if (!finished.get()) {
+            timer.start();
+            CoreDialogs.show(progressDialog);
+        }
+    }
+
+    private void finishSettingsAction(
+            final JDialog owner,
+            final SettingsActionResult result,
+            final Throwable failure,
+            final AtomicBoolean finished,
+            final Timer timer,
+            final JDialog progressDialog) {
+        if (!finished.compareAndSet(false, true)) {
+            return;
+        }
+        timer.stop();
+        progressDialog.dispose();
+        if (activeSettingsAction != null && activeSettingsAction.dialog() == progressDialog) {
+            activeSettingsAction = null;
+        }
+        if (windowHost.isClosed()) {
+            return;
+        }
+        if (failure != null || result == null) {
+            CoreDialogs.message(owner, text(TURBOISM_TITLE_KEY), text(ACTION_FAILED_KEY));
+            return;
+        }
+        CoreDialogs.message(owner, result.title(), result.message());
+        if (result.succeeded()) {
+            onSettingsActionSucceeded.accept(owner);
+        }
+    }
+
+    private void cancelActiveSettingsAction() {
+        final ActiveSettingsAction active = activeSettingsAction;
+        activeSettingsAction = null;
+        if (active != null) {
+            active.finished().set(true);
+            active.handle().cancel();
+            active.timer().stop();
+            active.dialog().dispose();
+        }
+    }
+
+    private JButton createReferenceLinkButton(final String toggleId, final SettingsLink link) {
+        final String escapedLabel = ShellHtml.escape(link.label());
+        final JButton button = new JButton(HTML_UNDERLINE_PREFIX + escapedLabel + HTML_UNDERLINE_SUFFIX);
+        button.setName(toggleId + REFERENCE_LINK_SUFFIX);
+        button.setHorizontalAlignment(SwingConstants.LEFT);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.setContentAreaFilled(false);
+        button.setBorderPainted(false);
+        button.setFocusPainted(true);
+        button.setOpaque(false);
+        button.setBorder(BorderFactory.createEmptyBorder(
+                REFERENCE_LINK_VERTICAL_PADDING,
+                REFERENCE_LINK_HORIZONTAL_PADDING,
+                REFERENCE_LINK_VERTICAL_PADDING,
+                REFERENCE_LINK_HORIZONTAL_PADDING));
+        final Color linkColor = UIManager.getColor(LINK_COLOR_KEY);
+        button.setForeground(linkColor != null ? linkColor : FALLBACK_LINK_COLOR);
+        button.setToolTipText(link.uri().toString());
+        button.getAccessibleContext().setAccessibleName(link.label());
+        button.addActionListener(ignored -> openSettingsLink(link));
+        return button;
+    }
+
+    private void openSettingsLink(final SettingsLink link) {
+        final Consumer<URI> observer = testSettingsLinkObserver;
+        if (observer != null) {
+            try {
+                observer.accept(link.uri());
+            } catch (RuntimeException failure) {
+                CoreDialogs.message(fallbackOwner.get(), text(TURBOISM_TITLE_KEY), link.openFailureMessage());
+            }
+            return;
+        }
+        try {
+            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                throw new IOException("desktop browsing is unavailable");
+            }
+            Desktop.getDesktop().browse(link.uri());
+        } catch (IOException | RuntimeException failure) {
+            CoreDialogs.message(fallbackOwner.get(), text(TURBOISM_TITLE_KEY), link.openFailureMessage());
+        }
+    }
+
+    private static String requireChoiceValue(final SettingsControl.Choice choice, final String value) {
+        final boolean present =
+                choice.options().stream().anyMatch(option -> option.value().equals(value));
+        if (!present) {
+            throw new IllegalStateException("settings binding returned an unknown choice for " + choice.id());
+        }
+        return value;
+    }
+
+    private static void select(final JComboBox<SettingsControl.Option> combo, final String value) {
+        for (int index = 0; index < combo.getItemCount(); index++) {
+            if (combo.getItemAt(index).value().equals(value)) {
+                combo.setSelectedIndex(index);
+                return;
+            }
+        }
+        throw new IllegalArgumentException("unknown settings choice: " + value);
+    }
+
+    private String text(final String key) {
+        return i18n.text(key);
+    }
+
+    private record ActiveSettingsAction(
+            SettingsActionHandle handle, JDialog dialog, Timer timer, AtomicBoolean finished) {}
+}

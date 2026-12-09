@@ -41,7 +41,11 @@ public final class CoreShell implements ShellHandle {
     private Registration panelRegistration;
     private dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory;
     private dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService.Registration historyProviderRegistration;
-    private CoreWindows windows;
+    private ShellWindowHost windowHost;
+    private InfoWindows infoWindows;
+    private UpdateWindows updateWindows;
+    private SettingsWindows settingsWindows;
+    private PluginManagementWindows pluginWindows;
     private volatile boolean closed;
     private final AtomicLong updateUiGeneration = new AtomicLong();
     private final AtomicLong pluginUpdateUiGeneration = new AtomicLong();
@@ -85,55 +89,61 @@ public final class CoreShell implements ShellHandle {
                 localization(context),
                 runtimeSettings,
                 plugins);
-        this.windows = new CoreWindows(
-                localization(context),
+        final PluginLocalization i18n = localization(context);
+        this.windowHost = new ShellWindowHost();
+        this.infoWindows = new InfoWindows(windowHost, i18n, services.logs());
+        this.updateWindows = new UpdateWindows(windowHost, i18n, plugins);
+        this.settingsWindows = new SettingsWindows(
+                windowHost,
+                i18n,
                 runtimeSettings,
                 services.settingsContributions(),
                 plugins,
-                services.logs(),
                 services.keybindings(),
                 this::openGuide);
+        this.pluginWindows = new PluginManagementWindows(
+                windowHost, i18n, services.settingsContributions(), plugins, settingsWindows.controlRenderer());
         logger.info("Turboism core initialized");
         registerAction(
                 MainToolbarHomeEntryService.ACTION_ID,
-                localization(context).text(MainToolbarHomeEntryService.ACTION_LABEL_KEY),
-                ignored -> windows.showSettings());
+                i18n.text(MainToolbarHomeEntryService.ACTION_LABEL_KEY),
+                ignored -> settingsWindows.showSettings());
         registerAction(
                 MainToolbarHomeEntryService.MARKET_ACTION_ID,
-                localization(context).text("main-toolbar.market-menu.label"),
+                i18n.text("main-toolbar.market-menu.label"),
                 "Ctrl+Alt+M",
-                ignored -> windows.showPluginMarket());
+                ignored -> pluginWindows.showPluginMarket());
         registerAction(
                 MainToolbarHomeEntryService.PLUGINS_ACTION_ID,
-                localization(context).text("main-toolbar.plugins-menu.label"),
+                i18n.text("main-toolbar.plugins-menu.label"),
                 "Ctrl+Alt+P",
-                ignored -> windows.showPlugins());
+                ignored -> pluginWindows.showPlugins());
         registerAction(
                 MainToolbarHomeEntryService.PLUGIN_SETTINGS_ACTION_ID,
-                localization(context).text("main-toolbar.plugin-settings-menu.label"),
-                ignored -> windows.showPluginSettings(Optional.empty()));
+                i18n.text("main-toolbar.plugin-settings-menu.label"),
+                ignored -> pluginWindows.showPluginSettings(Optional.empty()));
         registerAction(
                 MainToolbarHomeEntryService.SETTINGS_ACTION_ID,
-                localization(context).text("main-toolbar.settings-menu.label"),
+                i18n.text("main-toolbar.settings-menu.label"),
                 "Ctrl+Alt+S",
-                ignored -> windows.showSettings());
+                ignored -> settingsWindows.showSettings());
         registerAction(
                 MainToolbarHomeEntryService.LOGS_ACTION_ID,
-                localization(context).text("main-toolbar.logs-menu.label"),
+                i18n.text("main-toolbar.logs-menu.label"),
                 "Ctrl+Alt+L",
-                ignored -> windows.showLogs());
+                ignored -> infoWindows.showLogs());
         registerAction(
                 MainToolbarHomeEntryService.KEYBINDINGS_ACTION_ID,
-                localization(context).text("main-toolbar.keybindings-menu.label"),
+                i18n.text("main-toolbar.keybindings-menu.label"),
                 "Ctrl+Shift+K",
-                ignored -> windows.showKeybindings());
+                ignored -> settingsWindows.showKeybindings());
         registerAction(
                 MainToolbarHomeEntryService.ABOUT_ACTION_ID,
-                localization(context).text("main-toolbar.about-menu.label"),
-                ignored -> windows.showAbout());
+                i18n.text("main-toolbar.about-menu.label"),
+                ignored -> infoWindows.showAbout());
         registerAction(
                 MainToolbarHomeEntryService.GUIDE_ACTION_ID,
-                localization(context).text(CoreWindows.NEW_USER_GUIDE_LABEL_KEY),
+                i18n.text(SettingsWindows.NEW_USER_GUIDE_LABEL_KEY),
                 "Ctrl+Alt+G",
                 ignored -> openGuide());
         registerSettingsActions();
@@ -190,7 +200,7 @@ public final class CoreShell implements ShellHandle {
         registerPanelTabActions();
         context.disposableScope().register(plugins);
         registerHistoryProvider();
-        context.disposableScope().register(windows);
+        context.disposableScope().register(windowHost);
         refreshPanel();
         context.disposableScope().register(homeEntryService.registerPluginMarketMenu());
         context.disposableScope().register(homeEntryService.registerPluginManagementMenu());
@@ -233,21 +243,21 @@ public final class CoreShell implements ShellHandle {
             final boolean showGuide, final dev.turboism.internal.core.UpdateNotesService.ReleaseNotes notes) {
         if (closed) return;
         if (showGuide) {
-            windows.showGuide(() -> {
+            infoWindows.showGuide(() -> {
                 markGuideSeen();
                 if (!closed && notes != null) {
-                    windows.showUpdateNotes(notes, () -> markReleaseNotesSeen(notes.version()));
+                    updateWindows.showUpdateNotes(notes, () -> markReleaseNotesSeen(notes.version()));
                 }
             });
             return;
         }
         if (notes != null) {
-            windows.showUpdateNotes(notes, () -> markReleaseNotesSeen(notes.version()));
+            updateWindows.showUpdateNotes(notes, () -> markReleaseNotesSeen(notes.version()));
         }
     }
 
     private void openGuide() {
-        windows.showGuide(this::markGuideSeen);
+        infoWindows.showGuide(this::markGuideSeen);
     }
 
     private boolean guideShouldShow() {
@@ -391,20 +401,41 @@ public final class CoreShell implements ShellHandle {
             historyProviderRegistration.unregister();
             historyProviderRegistration = null;
         }
-        // The shell owns the windows it created: the plugin-details executor and the log
-        // refresh timer must stop with the handle, not only when a composition later closes
-        // the disposable scope the windows are also registered in. CoreWindows.close() is
-        // idempotent, so both release routes stay safe.
-        final CoreWindows coreWindows = windows;
-        if (coreWindows != null) {
-            coreWindows.close();
+        // Release shell-owned windows immediately so timers and executors stop with the handle.
+        // ShellWindowHost.close() is idempotent across both this path and disposableScope().
+        final ShellWindowHost host = windowHost;
+        if (host != null) {
+            host.close();
         }
         logger.info("Turboism core shutdown");
     }
 
-    /** Test seam: the core windows this shell owns, or {@code null} before {@link #start} ran. */
-    CoreWindows coreWindows() {
-        return windows;
+    /** Test seam: returns the shared shell window lifecycle host, or {@code null} before {@link #start}. */
+    ShellWindowHost windowHost() {
+        return windowHost;
+    }
+
+    /** Test seam: returns the info window family owned by this shell. */
+    InfoWindows infoWindows() {
+        return infoWindows;
+    }
+
+    /** Test seam: returns the update window family owned by this shell. */
+    UpdateWindows updateWindows() {
+        return updateWindows;
+    }
+
+    /** Test seam: returns the plugin management window family owned by this shell. */
+    PluginManagementWindows pluginWindows() {
+        return pluginWindows;
+    }
+
+    /** Test seam: reports whether the shell released all host-owned window resources. */
+    boolean windowsReleased() {
+        return windowHost != null
+                && windowHost.isClosed()
+                && pluginWindows.executorShutdown()
+                && !infoWindows.refreshTimerRunning();
     }
 
     private void registerPluginUpdateFeatures() {
@@ -485,7 +516,7 @@ public final class CoreShell implements ShellHandle {
         if (!updates.available()) return;
         registerAction(
                 CoreUpdateService.MANUAL_CHECK_ACTION_ID, localized("updates.check", "Check for updates"), ignored -> {
-                    windows.showUpdates(updates);
+                    updateWindows.showUpdates(updates);
                     updates.checkManual();
                 });
         try {
@@ -604,7 +635,7 @@ public final class CoreShell implements ShellHandle {
         closeUpdateHint();
         final CoreUpdateService updates = services.update();
         if (updates.available()) {
-            windows.showUpdates(updates);
+            updateWindows.showUpdates(updates);
         }
     }
 
@@ -956,7 +987,7 @@ public final class CoreShell implements ShellHandle {
                     case "main-toolbar.logs-menu.label" -> "Logs";
                     case "main-toolbar.keybindings-menu.label" -> "Keybindings";
                     case "main-toolbar.about-menu.label" -> "About";
-                    case CoreWindows.NEW_USER_GUIDE_LABEL_KEY -> "New User Guide";
+                    case SettingsWindows.NEW_USER_GUIDE_LABEL_KEY -> "New User Guide";
                     case "settings.save" -> "Save";
                     case "settings.use-text-icon" -> "Use text icon";
                     case "plugins.operation-failed" -> "Plugin operation failed safely.";

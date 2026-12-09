@@ -91,7 +91,7 @@ final class FramelessCardWindow {
                 i18n.text(AUTHOR_SUPPORT_TITLE_KEY),
                 i18n.text(AUTHOR_SUPPORT_BODY_KEY),
                 new CardPageView.Link(
-                        i18n.text(CoreWindows.ABOUT_SPONSOR_LABEL_KEY), TurboismEndpoints.SPONSOR_PAGE_URL));
+                        i18n.text(InfoWindows.ABOUT_SPONSOR_LABEL_KEY), TurboismEndpoints.SPONSOR_PAGE_URL));
     }
 
     FramelessCardWindow(
@@ -213,7 +213,7 @@ final class FramelessCardWindow {
     }
 
     void openLink(final String value) {
-        if (HttpLinks.isAllowed(value) && CoreWindows.openHttpLink(value)) return;
+        if (HttpLinks.isAllowed(value) && ShellWindowHost.openHttpLink(value)) return;
         CoreDialogs.message(dialog, i18n.text("common.turboism"), i18n.text("guide.open-failed"));
     }
 

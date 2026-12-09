@@ -1,0 +1,181 @@
+package dev.turboism.shell;
+
+import dev.turboism.internal.TurboismEndpoints;
+import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.runtime.RuntimeLogReader;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Objects;
+import java.util.Properties;
+import javax.swing.JDialog;
+import javax.swing.JEditorPane;
+import javax.swing.JPanel;
+import javax.swing.event.HyperlinkEvent;
+
+/** Owns the About, Guide, and Logs information windows. */
+final class InfoWindows {
+
+    static final String ABOUT_HOMEPAGE = TurboismEndpoints.WWW_ORIGIN;
+    static final String ABOUT_THANKS = TurboismEndpoints.THANKS_ORIGIN;
+    static final String ABOUT_LICENSE = TurboismEndpoints.GITHUB_LICENSE_URL;
+    static final String ABOUT_EULA = TurboismEndpoints.GITHUB_EULA_URL;
+    static final String ABOUT_SPONSOR = TurboismEndpoints.SPONSOR_PAGE_URL;
+    static final String ABOUT_SPONSOR_LABEL_KEY = "about.support-me";
+
+    private static final String ABOUT_LINK_SEPARATOR = " / ";
+    private static final int ABOUT_BODY_WIDTH = 360;
+    private static final int ABOUT_DIALOG_WIDTH = 380;
+    private static final int ABOUT_DIALOG_HEIGHT = 278;
+    private static final int ABOUT_LAYOUT_VGAP = 8;
+    private static final String HTML_CONTENT_TYPE = "text/html";
+    private static final String WINDOW_ABOUT_TITLE_KEY = "window.about.title";
+    private static final String COMMON_TURBOISM_KEY = "common.turboism";
+    private static final String ABOUT_TAGLINE_KEY = "about.tagline";
+    private static final String ABOUT_LICENSE_KEY = "about.license";
+    private static final String ABOUT_EULA_KEY = "about.eula";
+    private static final String ABOUT_OPEN_FAILED_KEY = "about.open-failed";
+    private static final String VERSION_RESOURCE_PATH = "/META-INF/turboism/framework-version.properties";
+    private static final String VERSION_PROPERTY = "version";
+    private static final String DISPLAY_VERSION_PROPERTY = "displayVersion";
+    private static final String UNKNOWN_VERSION = "unknown";
+
+    private final PluginLocalization i18n;
+    private final CoreLogWindow logWindow;
+    private final ShellWindowHost.DialogSlot aboutSlot;
+    private final ShellWindowHost.WindowSlot<GuideWindow> guideSlot;
+
+    InfoWindows(final ShellWindowHost windowHost, final PluginLocalization i18n, final RuntimeLogReader logs) {
+        Objects.requireNonNull(windowHost, "windowHost");
+        this.i18n = Objects.requireNonNull(i18n, "i18n");
+        this.logWindow = new CoreLogWindow(i18n, Objects.requireNonNull(logs, "logs"));
+        // Stop the log refresh timer synchronously on teardown so it never leaks when the EDT is wedged.
+        windowHost.onCloseSync(logWindow::close);
+        this.aboutSlot = windowHost.dialogSlot();
+        this.guideSlot = windowHost.windowSlot(GuideWindow::dispose);
+    }
+
+    /** Opens or focuses the logs window. */
+    void showLogs() {
+        logWindow.show();
+    }
+
+    /** Opens or focuses the About dialog. */
+    void showAbout() {
+        aboutSlot.openOrFocus(this::createAboutDialog);
+    }
+
+    /** Opens the guide at its first page. Only user dismissal runs {@code dismissed}. */
+    void showGuide(final Runnable dismissed) {
+        Objects.requireNonNull(dismissed, "dismissed");
+        guideSlot.openOrFocus(() -> new GuideWindow(i18n, dismissed), GuideWindow::show);
+    }
+
+    /** Test seam: returns the guide window this family owns, or {@code null} before first open. */
+    GuideWindow guideWindowForTesting() {
+        return guideSlot.current();
+    }
+
+    /** Test seam: reports whether the log refresh timer is still scheduled. */
+    boolean refreshTimerRunning() {
+        return logWindow.refreshTimerRunning();
+    }
+
+    private JDialog createAboutDialog() {
+        ShellWindowHost.ensureSwingUis();
+        final JDialog dialog = CoreDialogs.create(i18n.text(WINDOW_ABOUT_TITLE_KEY), ABOUT_DIALOG_WIDTH, ABOUT_DIALOG_HEIGHT);
+        dialog.setLayout(new BorderLayout(0, ABOUT_LAYOUT_VGAP));
+
+        final JEditorPane content = new JEditorPane(HTML_CONTENT_TYPE, aboutHtml(i18n, frameworkDisplayVersion()));
+        content.setEditable(false);
+        content.setOpaque(true);
+        content.setBackground(Color.WHITE);
+        content.addHyperlinkListener(event -> {
+            if (event.getEventType() == HyperlinkEvent.EventType.ACTIVATED && event.getURL() != null) {
+                openAboutLink(event.getURL().toString());
+            }
+        });
+
+        // Center the pane inside the dialog; the fixed-width HTML table wraps the tagline and sets preferred size.
+        final JPanel body = new JPanel(new GridBagLayout());
+        body.setBackground(Color.WHITE);
+        body.add(content, new GridBagConstraints());
+
+        dialog.add(body, BorderLayout.CENTER);
+        return dialog;
+    }
+
+    /** Builds the minimal centered HTML body for the About dialog. */
+    static String aboutHtml(final PluginLocalization i18n, final String version) {
+        return "<html><head><meta charset=\"UTF-8\"><style>"
+                + "body{margin:0;width:" + ABOUT_BODY_WIDTH + "px;"
+                + "font-family:Inter,\"Segoe UI\",\"Microsoft YaHei\",sans-serif;"
+                + "background:#ffffff;color:#1f2937;}"
+                + ".name{font-size:22px;font-weight:bold;text-align:center;}"
+                + ".version{margin-top:4px;font-size:13px;color:#6b7280;text-align:center;}"
+                + ".tagline{margin-top:10px;font-size:11px;color:#6495ED;text-align:center;}"
+                + ".links{margin-top:14px;font-size:12px;text-align:center;}"
+                + "a{text-decoration:none;}"
+                + ".name a{color:#1f2937;}"
+                + ".version a{color:#6b7280;}"
+                + ".tagline a{color:#6495ED;}"
+                + ".links a{color:#155dfc;}"
+                + "</style></head><body>"
+                + "<table width=\"" + ABOUT_BODY_WIDTH + "\" cellpadding=\"0\" cellspacing=\"0\">"
+                + "<tr><td align=\"center\">"
+                + "<div class=\"name\"><a href=\"" + ABOUT_HOMEPAGE + "\">"
+                + ShellHtml.escape(i18n.text(COMMON_TURBOISM_KEY)) + "</a></div>"
+                + "<div class=\"version\"><a href=\"" + UpdateWindows.UPDATE_DOWNLOAD_PAGE + "\">"
+                + ShellHtml.escape(version) + "</a></div>"
+                + "<div class=\"tagline\"><a href=\"" + ABOUT_THANKS + "\">"
+                + ShellHtml.escape(i18n.text(ABOUT_TAGLINE_KEY)) + "</a></div>"
+                + "<div class=\"links\"><a href=\"" + ABOUT_LICENSE + "\">"
+                + ShellHtml.escape(i18n.text(ABOUT_LICENSE_KEY)) + "</a>" + ABOUT_LINK_SEPARATOR
+                + "<a href=\"" + ABOUT_EULA + "\">"
+                + ShellHtml.escape(i18n.text(ABOUT_EULA_KEY)) + "</a>" + ABOUT_LINK_SEPARATOR
+                + "<a href=\"" + ABOUT_SPONSOR + "\">"
+                + ShellHtml.escape(i18n.text(ABOUT_SPONSOR_LABEL_KEY)) + "</a></div>"
+                + "</td></tr></table>"
+                + "</body></html>";
+    }
+
+    private void openAboutLink(final String value) {
+        if (!ABOUT_HOMEPAGE.equals(value)
+                && !ABOUT_THANKS.equals(value)
+                && !UpdateWindows.UPDATE_DOWNLOAD_PAGE.equals(value)
+                && !ABOUT_LICENSE.equals(value)
+                && !ABOUT_EULA.equals(value)
+                && !ABOUT_SPONSOR.equals(value)) {
+            return;
+        }
+        if (!ShellWindowHost.openHttpLink(value)) {
+            CoreDialogs.message(aboutSlot.current(), i18n.text(COMMON_TURBOISM_KEY), i18n.text(ABOUT_OPEN_FAILED_KEY));
+        }
+    }
+
+    /** Returns the packaged framework display version, falling back to {@link #frameworkVersion()}. */
+    static String frameworkDisplayVersion() {
+        return packagedVersionProperty(DISPLAY_VERSION_PROPERTY, frameworkVersion());
+    }
+
+    /** Returns the packaged framework semantic version, or {@code "unknown"} when unavailable. */
+    static String frameworkVersion() {
+        return packagedVersionProperty(VERSION_PROPERTY, UNKNOWN_VERSION);
+    }
+
+    private static String packagedVersionProperty(final String key, final String fallback) {
+        try (InputStream stream = InfoWindows.class.getResourceAsStream(VERSION_RESOURCE_PATH)) {
+            if (stream == null) {
+                return fallback;
+            }
+            final Properties properties = new Properties();
+            properties.load(stream);
+            return properties.getProperty(key, fallback);
+        } catch (IOException unavailable) {
+            return fallback;
+        }
+    }
+}

@@ -67,13 +67,13 @@ class PluginTableModelTest {
 
     @Test
     void installedCountExcludesCoreAndIgnoresFiltering() {
-        final CoreWindows.PluginTableModel model = new CoreWindows.PluginTableModel(I18N);
+        final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
         assertEquals(0, model.installedPluginCount());
         model.setPlugins(List.of(
                 row("core", "Core", "system", List.of(), true),
                 row("a.plugin", "Plugin A", "modeling", List.of(), false),
                 row("b.plugin", "Plugin B", "workflow", List.of(), false)));
-        final TableRowSorter<CoreWindows.PluginTableModel> sorter = new TableRowSorter<>(model);
+        final TableRowSorter<PluginManagementWindows.PluginTableModel> sorter = new TableRowSorter<>(model);
         sorter.setRowFilter(RowFilter.regexFilter("Plugin A", 0));
         assertEquals(1, sorter.getViewRowCount());
         assertEquals(2, model.installedPluginCount());
@@ -84,7 +84,7 @@ class PluginTableModelTest {
 
     @Test
     void tableShowsDisplayNameAlongsideIdentifierAndAuthors() {
-        final CoreWindows.PluginTableModel model = new CoreWindows.PluginTableModel(I18N);
+        final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
         model.setPlugins(List.of(row("a.plugin", "Localized A", "modeling", List.of("parameter"), false)));
 
         assertEquals(9, model.getColumnCount());
@@ -99,7 +99,7 @@ class PluginTableModelTest {
 
     @Test
     void categoryCellShowsLocalizedLabelForRegisteredAndFallbackCategories() {
-        final CoreWindows.PluginTableModel model = new CoreWindows.PluginTableModel(I18N);
+        final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
         model.setPlugins(List.of(
                 row("a.plugin", "A", "modeling", List.of("parameter"), false),
                 row("b.plugin", "B", "workflow", List.of("backup"), false),
@@ -115,11 +115,11 @@ class PluginTableModelTest {
 
     @Test
     void existingRowFilterMatchesCategoryAndTagsCells() {
-        final CoreWindows.PluginTableModel model = new CoreWindows.PluginTableModel(I18N);
+        final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
         model.setPlugins(List.of(
                 row("a.plugin", "Alpha", "modeling", List.of("parameter", "batch-edit"), false),
                 row("b.plugin", "Beta", "workflow", List.of("backup"), false)));
-        final TableRowSorter<CoreWindows.PluginTableModel> sorter = new TableRowSorter<>(model);
+        final TableRowSorter<PluginManagementWindows.PluginTableModel> sorter = new TableRowSorter<>(model);
 
         sorter.setRowFilter(RowFilter.regexFilter("(?i)" + java.util.regex.Pattern.quote("Modeling")));
         assertEquals(1, sorter.getViewRowCount());
@@ -136,7 +136,7 @@ class PluginTableModelTest {
 
     @Test
     void pendingColumnShowsStagedAutoUpdateVersion() {
-        final CoreWindows.PluginTableModel model = new CoreWindows.PluginTableModel(I18N);
+        final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
         model.setPlugins(List.of(new CorePluginManagement.PluginInfo(
                 "dev.turboism.plugin.mcp",
                 "MCP",
