@@ -521,6 +521,8 @@ Var unCfgFont           ; Uninstall confirm page font handle (checkbox inherits 
 ; ---------- Initialization ----------
 
 Function .onInit
+  ; Clear inherited PSModulePath so child Windows PowerShell 5.1 processes never load PowerShell 7 modules.
+  System::Call 'Kernel32::SetEnvironmentVariable(t "PSModulePath", i 0)'
   ; Show the MUI language dialog before Welcome; NSIS pre-selects the system locale in $LANGUAGE
   ; (falling back to English). MUI_LANGDLL_ALLLANGUAGES exposes all four languages under any ACP.
   ; Without MUI_LANGDLL_REGISTRY_*, the choice is not persisted and affects installer UI only.
@@ -538,7 +540,9 @@ Function .onInit
   StrCpy $createStartMenu 1
   StrCpy $createDesktopShortcut 1
   StrCpy $integrateCubismBat 1
-  StrCpy $INSTDIR "$LOCALAPPDATA\Turboism"
+  ${If} $INSTDIR == ""
+    StrCpy $INSTDIR "$LOCALAPPDATA\Turboism"
+  ${EndIf}
 FunctionEnd
 
 Function LaunchTurboism
@@ -1288,7 +1292,7 @@ Section "-WriteConfig" SecConfig
   Pop $0
   RMDir /r "$PLUGINSDIR\Turboism-config"
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP "$(ConfigMigrationError)"
+    MessageBox MB_ICONSTOP "$(ConfigMigrationError)" /SD IDOK
     Abort
   ${EndIf}
 SectionEnd
@@ -1307,7 +1311,7 @@ Section "-CoreFiles" SecCore
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\Turboism-retire\configure_turboism.ps1" -Home "$INSTDIR" -RetirePlugins'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP "$(PluginRetireError)"
+    MessageBox MB_ICONSTOP "$(PluginRetireError)" /SD IDOK
     Abort
   ${EndIf}
   RMDir /r "$PLUGINSDIR\Turboism-retire"
@@ -1323,14 +1327,14 @@ Section "-CoreFiles" SecCore
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\Turboism-payload-bootstrap\install-jar-payload.ps1" -ManifestPath "$PLUGINSDIR\Turboism-payload-manifests\payload-core.sha256" -DestinationRoot "$INSTDIR" -PlanRoot "$PLUGINSDIR\Turboism-core-plan" -PlanOnly'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP "$(PayloadInstallError)"
+    MessageBox MB_ICONSTOP "$(PayloadInstallError)" /SD IDOK
     Abort
   ${EndIf}
   Call ExtractCorePayload
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\Turboism-payload-bootstrap\install-jar-payload.ps1" -SourceRoot "$PLUGINSDIR\Turboism-core-payload" -ManifestPath "$PLUGINSDIR\Turboism-payload-manifests\payload-core.sha256" -DestinationRoot "$INSTDIR"'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP "$(PayloadInstallError)"
+    MessageBox MB_ICONSTOP "$(PayloadInstallError)" /SD IDOK
     Abort
   ${EndIf}
   RMDir /r "$PLUGINSDIR\Turboism-core-payload"
@@ -1348,7 +1352,7 @@ Section "-CoreFiles" SecCore
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\configure_turboism.ps1" -Home "$INSTDIR" -ResetUpdateState'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP "$(PayloadInstallError)"
+    MessageBox MB_ICONSTOP "$(PayloadInstallError)" /SD IDOK
     Abort
   ${EndIf}
 
@@ -1416,18 +1420,20 @@ SectionEnd
 ; Uninstall Section: must be named "Uninstall" (NSIS special name compiled into the
 ; uninstaller, omitted from the component page, and placed as the final Section).
 Section "Uninstall"
+  ; Clear inherited PSModulePath so child Windows PowerShell 5.1 processes never load PowerShell 7 modules.
+  System::Call 'Kernel32::SetEnvironmentVariable(t "PSModulePath", i 0)'
   ; Ask the managed configurator to restore shortcuts and clear installation state first.
   System::Call 'user32::AllowSetForegroundWindow(i -1)'
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\configure_turboism.ps1" -Home "$INSTDIR" -Cleanup -OwnerHwnd $HWNDPARENT'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION|MB_OK "$(ShortcutCleanupFailure)"
+    MessageBox MB_ICONEXCLAMATION|MB_OK "$(ShortcutCleanupFailure)" /SD IDOK
     Abort
   ${EndIf}
   ; Exit 0 alone does not prove state removal (e.g. Wine stub PowerShell): fail closed
   ; if the installation state file still exists before deleting registry keys or payloads.
   ${If} ${FileExists} "$INSTDIR\cubism-installations.json"
-    MessageBox MB_ICONEXCLAMATION|MB_OK "$(ShortcutCleanupFailure)"
+    MessageBox MB_ICONEXCLAMATION|MB_OK "$(ShortcutCleanupFailure)" /SD IDOK
     Abort
   ${EndIf}
   ; Start Menu folder + HKCU uninstall key (per-user; matches install registry view)

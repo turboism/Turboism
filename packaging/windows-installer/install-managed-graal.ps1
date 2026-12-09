@@ -354,8 +354,22 @@ function Install-ManagedGraalRuntime {
         Receive-ManagedGraalArchive $Manifest $archive
         Test-ManagedGraalCancellation
         Write-ManagedGraalProgress "VERIFYING"
+        # Use .NET SHA256 directly so inherited PowerShell 7 PSModulePath cannot break Windows PowerShell 5.1.
+        $archiveSha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $archiveStream = [System.IO.File]::OpenRead($archive)
+            try {
+                $actualArchiveHash = ([System.BitConverter]::ToString($archiveSha.ComputeHash($archiveStream)) -replace '-', '').ToLowerInvariant()
+            }
+            finally {
+                $archiveStream.Dispose()
+            }
+        }
+        finally {
+            $archiveSha.Dispose()
+        }
         if ((Get-Item -LiteralPath $archive).Length -ne $Manifest.Size -or
-            (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $Manifest.Sha256) { throw "GraalVM archive size or SHA-256 does not match the pinned release." }
+            $actualArchiveHash -ine $Manifest.Sha256) { throw "GraalVM archive size or SHA-256 does not match the pinned release." }
         $extracted = Join-Path $staging "extracted"
         [void][System.IO.Directory]::CreateDirectory($extracted)
         Write-ManagedGraalProgress "EXTRACTING"

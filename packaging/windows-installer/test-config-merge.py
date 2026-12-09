@@ -1211,6 +1211,33 @@ def check_jar_payload_contract():
               'RMDir /r "$PLUGINSDIR\\Turboism-core-plan"'))
           and 'RMDir /r "$PLUGINSDIR\\Turboism-plugin-payload"' in generated_plugins
           and 'RMDir /r "$PLUGINSDIR\\Turboism-plugin-plan"' in generated_plugins)
+    sha_scripts = (
+        INSTALLER_NSI.parent / "install-jar-payload.ps1",
+        INSTALLER_NSI.parent / "install-managed-graal.ps1",
+        INSTALLER_NSI.parent / "install-script-engine.ps1",
+    )
+    check("PAY11 production installer scripts use .NET SHA256 instead of Get-FileHash",
+          all("Get-FileHash" not in script.read_text(encoding="utf-8")
+              and "[System.Security.Cryptography.SHA256]::Create()" in script.read_text(encoding="utf-8")
+              for script in sha_scripts))
+    on_init = text[text.index("Function .onInit"):text.index("FunctionEnd", text.index("Function .onInit"))]
+    uninstall_section = text[text.index('Section "Uninstall"'):text.index("SectionEnd", text.index('Section "Uninstall"'))]
+    clear_psmodule = "System::Call 'Kernel32::SetEnvironmentVariable(t \"PSModulePath\", i 0)'"
+    check("PAY12 NSIS clears inherited PSModulePath and preserves /D= overrides",
+          clear_psmodule in on_init
+          and clear_psmodule in uninstall_section
+          and '${If} $INSTDIR == ""' in on_init)
+    section_blocks = re.findall(
+        r'^Section\s+.*?^SectionEnd', text + "\n" + generated_plugins, flags=re.DOTALL | re.MULTILINE
+    )
+    section_msgboxes = [
+        line.strip()
+        for block in section_blocks
+        for line in block.splitlines()
+        if line.strip().startswith("MessageBox ")
+    ]
+    check("PAY13 every silent-reachable section MessageBox specifies /SD",
+          len(section_msgboxes) >= 9 and all("/SD " in line for line in section_msgboxes))
 
 
 def check_plugin_selection_page_contract():

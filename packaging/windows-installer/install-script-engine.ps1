@@ -36,8 +36,22 @@ function Test-ScriptEngineFile {
     if ($item.PSIsContainer -or ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
         throw "Script engine file is not a normal file: $Path"
     }
+    # Use .NET SHA256 directly so inherited PowerShell 7 PSModulePath cannot break Windows PowerShell 5.1.
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::OpenRead($Path)
+        try {
+            $actualHash = ([System.BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant()
+        }
+        finally {
+            $stream.Dispose()
+        }
+    }
+    finally {
+        $sha.Dispose()
+    }
     return [int64]$item.Length -eq [int64]$Entry.bytes -and
-        (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash -ieq $Entry.sha256
+        $actualHash -ieq $Entry.sha256
 }
 
 function Read-ScriptEngineManifest {
