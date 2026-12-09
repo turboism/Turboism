@@ -20,6 +20,8 @@ final class McpSourcePropertiesDomain {
 
     private static final int MAX_TARGETS = 64;
     private static final int ID_LIMIT = 4096;
+    private static final int MAX_NAME_LENGTH = 256;
+    private static final int MAX_ID_LENGTH = 256;
     private static final int MIN_DRAW_ORDER = 0;
     private static final int MAX_DRAW_ORDER = 1000;
     private static final float MIN_OPACITY = 0.0F;
@@ -140,7 +142,7 @@ final class McpSourcePropertiesDomain {
                 items.add(parsed);
             }
             final CubismModel preflightModel = scope(args).model();
-            final List<ResolvedTextColor> textOverrides = resolveTextColorTargets(preflightModel, items);
+            final List<ResolvedTextColor> textOverrides = resolveTextColorTargets(preflightModel, items, false);
             if (!hasNativeWrites) {
                 for (ResolvedTextColor override : textOverrides) {
                     labelStyles.applyTextColor(
@@ -173,7 +175,7 @@ final class McpSourcePropertiesDomain {
                     });
             if (tx.successful()) {
                 final List<ResolvedTextColor> committedOverrides =
-                        resolveTextColorTargets(scope(args).model(), items);
+                        resolveTextColorTargets(scope(args).model(), items, true);
                 for (ResolvedTextColor override : committedOverrides) {
                     labelStyles.applyTextColor(
                             override.paletteKey(), override.objectId(), override.entry(), override.color());
@@ -204,6 +206,7 @@ final class McpSourcePropertiesDomain {
         switch (kind) {
             case KIND_ART_MESH -> {
                 final Drawable d = model.drawables().find(new ArtMeshId(id));
+                out.put("name", safeCall(d::name, id));
                 out.put("visible", safeCall(d::visible, true));
                 out.put("locked", safeCall(d::locked, false));
                 out.put("culling", safeCall(d::culling, false));
@@ -223,6 +226,7 @@ final class McpSourcePropertiesDomain {
                 if (KIND_WARP_DEFORMER.equals(kind) ? !(d instanceof WarpDeformer) : !(d instanceof RotationDeformer)) {
                     throw new IllegalArgumentException("Deformer kind mismatch for " + id);
                 }
+                out.put("name", safeCall(d::name, id));
                 out.put("visible", safeCall(d::visible, true));
                 out.put("locked", safeCall(d::locked, false));
                 out.put("opacity", (double) safeCall(d::getOpacity, 1.0F));
@@ -309,11 +313,17 @@ final class McpSourcePropertiesDomain {
     }
 
     private static void applyNativeProperties(final CubismModel model, final WriteItem item) {
+        // Apply ID mutations last so other property setters always operate on the pre-rename handle.
+        final List<Map.Entry<String, Object>> ordered =
+                new ArrayList<>(item.nativeProperties().entrySet());
+        ordered.sort((a, b) -> Boolean.compare("id".equals(a.getKey()), "id".equals(b.getKey())));
         switch (item.kind()) {
             case KIND_ART_MESH -> {
                 final Drawable d = model.drawables().find(new ArtMeshId(item.objectId()));
-                for (Map.Entry<String, Object> entry : item.nativeProperties().entrySet()) {
+                for (Map.Entry<String, Object> entry : ordered) {
                     switch (entry.getKey()) {
+                        case "name" -> d.setName(McpDomainSupport.text(entry.getValue(), MAX_NAME_LENGTH));
+                        case "id" -> d.setId(McpDomainSupport.text(entry.getValue(), MAX_ID_LENGTH));
                         case "visible" -> d.setVisible(requireBool(entry.getValue(), "visible"));
                         case "locked" -> d.setLocked(requireBool(entry.getValue(), "locked"));
                         case "culling" -> d.setCulling(requireBool(entry.getValue(), "culling"));
@@ -339,8 +349,10 @@ final class McpSourcePropertiesDomain {
                         : !(d instanceof RotationDeformer)) {
                     throw new IllegalArgumentException("Deformer kind mismatch for " + item.objectId());
                 }
-                for (Map.Entry<String, Object> entry : item.nativeProperties().entrySet()) {
+                for (Map.Entry<String, Object> entry : ordered) {
                     switch (entry.getKey()) {
+                        case "name" -> d.setName(McpDomainSupport.text(entry.getValue(), MAX_NAME_LENGTH));
+                        case "id" -> d.setId(new DeformerId(McpDomainSupport.text(entry.getValue(), MAX_ID_LENGTH)));
                         case "visible" -> d.setVisible(requireBool(entry.getValue(), "visible"));
                         case "locked" -> d.setLocked(requireBool(entry.getValue(), "locked"));
                         case "opacity" -> d.setOpacity(requireOpacity(entry.getValue()));
@@ -355,8 +367,10 @@ final class McpSourcePropertiesDomain {
             }
             case KIND_PART -> {
                 final Part p = model.parts().find(new PartId(item.objectId()));
-                for (Map.Entry<String, Object> entry : item.nativeProperties().entrySet()) {
+                for (Map.Entry<String, Object> entry : ordered) {
                     switch (entry.getKey()) {
+                        case "name" -> p.setName(McpDomainSupport.text(entry.getValue(), MAX_NAME_LENGTH));
+                        case "id" -> p.setId(new PartId(McpDomainSupport.text(entry.getValue(), MAX_ID_LENGTH)));
                         case "visible" -> p.setVisible(requireBool(entry.getValue(), "visible"));
                         case "locked" -> p.setLocked(requireBool(entry.getValue(), "locked"));
                         case "opacity" -> p.setOpacity(requireOpacity(entry.getValue()));
@@ -387,13 +401,13 @@ final class McpSourcePropertiesDomain {
 
     /** Validates all palette text-color targets before mutating any object or transaction. */
     private static List<ResolvedTextColor> resolveTextColorTargets(
-            final CubismModel model, final List<WriteItem> items) {
+            final CubismModel model, final List<WriteItem> items, final boolean afterCommit) {
         final List<ResolvedTextColor> resolved = new ArrayList<>();
         for (WriteItem item : items) {
             if (!item.hasTextColor()) {
                 continue;
             }
-            final ResolvedTextColor target = resolveTextColorTarget(model, item);
+            final ResolvedTextColor target = resolveTextColorTarget(model, item, afterCommit);
             if (target.color().isPresent() && target.entry().isEmpty()) {
                 throw new UnsupportedOperationException(
                         "Palette label text color is unavailable for " + target.paletteKey() + ":" + target.objectId());
@@ -403,8 +417,11 @@ final class McpSourcePropertiesDomain {
         return resolved;
     }
 
-    private static ResolvedTextColor resolveTextColorTarget(final CubismModel model, final WriteItem item) {
-        final String id = item.objectId();
+    private static ResolvedTextColor resolveTextColorTarget(
+            final CubismModel model, final WriteItem item, final boolean afterCommit) {
+        final String id = afterCommit && item.nativeProperties().get("id") instanceof String updatedId
+                ? updatedId
+                : item.objectId();
         return switch (item.kind()) {
             case KIND_ART_MESH -> {
                 final Drawable d = model.drawables().find(new ArtMeshId(id));

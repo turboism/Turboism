@@ -22,6 +22,7 @@ helper_root="testing/integration-tests/src/test/java/dev/turboism/tests/plugin"
 javac --release 17 -cp "$sdk_jar" -d "$out" \
   "validation/shared/src/dev/turboism/validation/NativeFreeStartup.java" \
   "validation/shared/src/dev/turboism/validation/SessionGate.java" \
+  "$helper_root/WindowsProbeSwingSupport.java" \
   "$helper_root/WindowsProbeHarness.java" \
   "$helper_root/WindowsHistoryManagerValidationProbe.java" \
   "$helper_root/WindowsHistoryNativeUiHostClose.java" \

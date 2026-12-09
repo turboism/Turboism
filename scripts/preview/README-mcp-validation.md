@@ -29,7 +29,7 @@ Arbitrary custom client scripts and extra hooks remain rejected. Preparation and
 
 ## Public protocol assertions
 
-The raw stdlib HTTP client requires the exact current public catalog (80 tools,
+The raw stdlib HTTP client requires the exact current public catalog (83 tools,
 15 resources, 2 templates and 8 prompts), including the MCP read/write and
 authoring-transaction surfaces:
 

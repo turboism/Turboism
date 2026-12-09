@@ -101,6 +101,46 @@ final class McpSourcePropertiesDomainTest {
     }
 
     @Test
+    void writesNameAndInspectorIdForArtMeshDeformerAndPartInOneTransaction() {
+        var f = new Fixture();
+        var write = f.write(Map.of(
+                "targets",
+                List.of(
+                        Map.of(
+                                "kind",
+                                "art_mesh",
+                                "objectId",
+                                "mesh",
+                                "properties",
+                                Map.of("name", "Left Eye", "id", "ArtMesh_LeftEye")),
+                        Map.of(
+                                "kind",
+                                "warp_deformer",
+                                "objectId",
+                                "warp",
+                                "properties",
+                                Map.of("name", "Left Arm Warp", "id", "D_LeftArm")),
+                        Map.of(
+                                "kind",
+                                "part",
+                                "objectId",
+                                "part1",
+                                "properties",
+                                Map.of("name", "Arm Part", "id", "Part_Arm")))));
+        assertEquals(true, write.get("ok"), write.toString());
+        assertEquals(3, write.get("appliedCount"));
+        assertEquals(1, f.transactions);
+
+        assertEquals("Left Eye", f.entities.get("ArtMesh_LeftEye").name);
+        assertEquals("Left Arm Warp", f.entities.get("D_LeftArm").name);
+        assertEquals("Arm Part", f.entities.get("Part_Arm").name);
+
+        var read = f.read("art_mesh", "ArtMesh_LeftEye");
+        assertEquals(true, read.get("ok"), read.toString());
+        assertEquals("Left Eye", ((Map<?, ?>) read.get("properties")).get("name"));
+    }
+
+    @Test
     void rejectsOutOfRangeOpacityDrawOrderAndCrossTypePropertiesWithRollback() {
         var f = new Fixture();
         assertThrows(
@@ -479,6 +519,20 @@ final class McpSourcePropertiesDomainTest {
                     case "blendMode" -> e.blendMode;
                     case "multiplyColor" -> e.multiplyColor;
                     case "screenColor" -> e.screenColor;
+                    case "setName" -> {
+                        e.name = (String) a[0];
+                        yield null;
+                    }
+                    case "setId" -> {
+                        final String nextId = a[0] instanceof String s
+                                ? s
+                                : a[0] instanceof DeformerId d
+                                        ? d.value()
+                                        : a[0] instanceof PartId p ? p.value() : String.valueOf(a[0]);
+                        entities.remove(id);
+                        entities.put(nextId, e);
+                        yield null;
+                    }
                     case "setVisible" -> {
                         e.visible = (Boolean) a[0];
                         yield null;

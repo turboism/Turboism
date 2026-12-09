@@ -473,6 +473,7 @@ final class McpHttpServer implements AutoCloseable {
         final McpFileGrantDomain fileGrants = new McpFileGrantDomain(checked.userFiles(), execution);
         final McpHead3dLibrary head3d = new McpHead3dLibrary(checked.userFiles(), fileGrants, execution);
         final McpRenderDomain render = new McpRenderDomain(checked.cubism(), execution);
+        final McpVisualInspectDomain visualInspect = new McpVisualInspectDomain(checked.cubism(), execution, render);
         final McpPoseGridDomain poses = new McpPoseGridDomain(checked.cubism(), execution, render, head3d);
         final McpAuthoringSnapshotStore authoringSnapshots = new McpAuthoringSnapshotStore();
         final McpStoredAuthoringDomain storedAuthoring =
@@ -530,6 +531,7 @@ final class McpHttpServer implements AutoCloseable {
                         glues.tools(),
                         textures.tools(execution),
                         render.tools(),
+                        visualInspect.tools(),
                         poses.tools(),
                         storedAuthoring.tools(),
                         spatialSummary.tools(),

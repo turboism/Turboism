@@ -105,13 +105,16 @@ EXPECTED_TOOLS = {
     "turboism.parameters.structure.plan",
     "turboism.parameters.structure.read",
     "turboism.parameters.structure.result",
+    "turboism.render.art_mesh",
     "turboism.render.capture",
+    "turboism.render.deformer",
     "turboism.render.pose_grid",
     "turboism.render.pose_grid.cancel",
     "turboism.render.pose_grid.release",
     "turboism.render.pose_grid.result",
     "turboism.render.pose_grid.status",
     "turboism.render.state",
+    "turboism.render.texture_atlas",
     "turboism.rig.mesh.plan",
     "turboism.rig.rotation.plan",
     "turboism.rig.transfer_geometry.plan",
@@ -1605,6 +1608,112 @@ def validate_native_render(client: McpClient, state_root: Path) -> dict[str, Any
     return metadata
 
 
+def validate_visual_inspection(client: McpClient, state_root: Path) -> dict[str, Any]:
+    """Verify read-only ArtMesh, texture-atlas, and Deformer visual inspection tools on a live host."""
+    before = tool_call(client, "turboism.render.state", {})
+    state = object_value(before.get("state"), "visual inspect state")
+    hierarchy = resource_json(client, "turboism://active/model/hierarchy")
+    objects = array_value(hierarchy.get("objects") or hierarchy.get("nodes") or [], "hierarchy objects")
+    art_mesh_id = None
+    deformer_id = None
+    parent_deformer_counts: dict[str, int] = {}
+    for item in objects:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind") or "").lower()
+        obj_id = item.get("id")
+        if kind == "art_mesh" and isinstance(obj_id, str) and obj_id:
+            if art_mesh_id is None:
+                art_mesh_id = obj_id
+            parent_def = item.get("parentDeformerId") or item.get("parentId")
+            if isinstance(parent_def, str) and parent_def:
+                parent_deformer_counts[parent_def] = parent_deformer_counts.get(parent_def, 0) + 1
+    deformer_ids = {
+        item.get("id")
+        for item in objects
+        if isinstance(item, dict)
+        and str(item.get("kind") or "").lower() in ("warp_deformer", "rotation_deformer")
+        and isinstance(item.get("id"), str)
+    }
+    for cand, _ in sorted(parent_deformer_counts.items(), key=lambda pair: -pair[1]):
+        if cand in deformer_ids:
+            deformer_id = cand
+            break
+    require(art_mesh_id is not None, "no ArtMesh discovered for visual inspection")
+
+    def assert_png_result(tool_name: str, args: dict[str, Any], out_name: str) -> dict[str, Any]:
+        result = client.call("tools/call", {"name": tool_name, "arguments": args})
+        metadata = object_value(result.get("structuredContent"), f"{tool_name} metadata")
+        require(result.get("isError") is not True and metadata.get("ok") is True,
+                f"{tool_name} failed: {metadata}")
+        blocks = array_value(result.get("content"), f"{tool_name} content")
+        require(len(blocks) == 2, f"{tool_name} must return JSON and one PNG")
+        image = object_value(blocks[1], f"{tool_name} image")
+        require(image.get("type") == "image" and image.get("mimeType") == "image/png",
+                f"{tool_name} lost PNG content block")
+        pixels = base64.b64decode(text_value(image.get("data"), f"{tool_name} data"), validate=True)
+        require(pixels[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" and len(pixels) >= 33,
+                f"{tool_name} output is not PNG")
+        w, h = struct.unpack(">II", pixels[16:24])
+        require(w == metadata.get("width") and h == metadata.get("height"),
+                f"{tool_name} PNG dimensions differ from metadata")
+        require(len(pixels) == metadata.get("byteLength")
+                and hashlib.sha256(pixels).hexdigest() == metadata.get("sha256"),
+                f"{tool_name} PNG bytes differ from metadata")
+        (state_root / f"{out_name}.png").write_bytes(pixels)
+        (state_root / f"{out_name}.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+        return metadata
+
+    art_mesh_tex = assert_png_result(
+        "turboism.render.art_mesh",
+        {"artMeshId": art_mesh_id, "mode": "texture", "maxDimension": 256, "expectedState": state},
+        "mcp-art-mesh-texture",
+    )
+    art_mesh_def = assert_png_result(
+        "turboism.render.art_mesh",
+        {"artMeshId": art_mesh_id, "mode": "deformed", "maxDimension": 256, "expectedState": state},
+        "mcp-art-mesh-deformed",
+    )
+    require(art_mesh_def.get("modelToPixelTransform") is not None, "deformed ArtMesh missing modelToPixelTransform")
+
+    textures = tool_call(client, "turboism.textures.read", {"operation": "list"})
+    atlases = array_value(textures.get("textureAtlases") or [], "textureAtlases")
+    atlas_status = "NO_ATLAS"
+    if atlases:
+        atlas_meta = assert_png_result(
+            "turboism.render.texture_atlas",
+            {"atlasIndex": 0, "maxDimension": 512, "showMeshBounds": True, "expectedState": state},
+            "mcp-texture-atlas",
+        )
+        atlas_status = f"RENDERED:{atlas_meta.get('width')}x{atlas_meta.get('height')}"
+    else:
+        no_atlas = client.call("tools/call", {"name": "turboism.render.texture_atlas", "arguments": {"expectedState": state}})
+        no_atlas_meta = object_value(no_atlas.get("structuredContent"), "no-atlas metadata")
+        require(no_atlas_meta.get("ok") is False
+                and object_value(no_atlas_meta.get("error"), "no-atlas error").get("code") == "NO_TEXTURE_ATLAS",
+                f"expected NO_TEXTURE_ATLAS when model has no atlas: {no_atlas_meta}")
+
+    deformer_status = "NO_DEFORMER_WITH_MESHES"
+    if deformer_id is not None:
+        deformer_meta = assert_png_result(
+            "turboism.render.deformer",
+            {"deformerId": deformer_id, "maxDimension": 256, "showBounds": True, "includeHidden": True, "expectedState": state},
+            "mcp-deformer-render",
+        )
+        require(deformer_meta.get("modelToPixelTransform") is not None, "deformer render missing modelToPixelTransform")
+        deformer_status = f"RENDERED:{deformer_meta.get('renderedMeshCount')}"
+
+    after = tool_call(client, "turboism.render.state", {})
+    require(after.get("state") == state, "visual inspection changed document, history, or pose")
+    return {
+        "artMeshId": art_mesh_id,
+        "artMeshTextureSha256": art_mesh_tex["sha256"],
+        "atlasStatus": atlas_status,
+        "deformerId": deformer_id,
+        "deformerStatus": deformer_status,
+    }
+
+
 
 def read_stored_object(client: McpClient, kind: str, object_id: str, state: dict[str, Any]) -> dict[str, Any]:
     domain = {"art_mesh": "meshes", "warp_deformer": "warps", "rotation_deformer": "rotations"}[kind]
@@ -2352,6 +2461,10 @@ def main() -> int:
         report.append("assertion.nativeRenderTypedImage.status=PASS")
         report.append("assertion.nativeRenderStaleAndStatePreservation.status=PASS")
         report.append(f"nativeRenderSha256={render['sha256']}")
+        visual = validate_visual_inspection(client, state_root)
+        report.append("assertion.visualInspectArtMeshAtlasDeformer.status=PASS")
+        report.append(f"visualInspectAtlasStatus={visual['atlasStatus']}")
+        report.append(f"visualInspectDeformerStatus={visual['deformerStatus']}")
         if native_edit:
             mutations.append("NATIVE_CODEX_ONE_KEYFORM_ATTEMPTED")
             validate_native_editor(home, task_id, client, authoring)
