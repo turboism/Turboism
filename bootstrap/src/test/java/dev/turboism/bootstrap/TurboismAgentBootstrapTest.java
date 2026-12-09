@@ -51,12 +51,11 @@ class TurboismAgentBootstrapTest {
         });
         registry.enroll(sibling, () -> closed.add("sibling"));
         try {
-            final var bind = TurboismAgent.class.getDeclaredMethod(
-                    "bindRuntimeHook", HookContributor.class, HookEnvironment.class);
-            bind.setAccessible(true);
+            final HookInstallPipeline pipeline = HookInstallPipeline.create(
+                    slot::get, message -> {}, message -> {}, WeaveRetransform.instrumentation());
             // No premain installer exists, so the real contributor refuses binding.
-            bind.invoke(null, failed, HookEnvironment.builder().build());
-            bind.invoke(null, failed, HookEnvironment.builder().build());
+            pipeline.bindRuntimeHook(failed, HookEnvironment.builder().build());
+            pipeline.bindRuntimeHook(failed, HookEnvironment.builder().build());
 
             assertEquals(List.of("failed"), closed);
             assertFalse(registry.contains(failed.id()));
@@ -75,7 +74,7 @@ class TurboismAgentBootstrapTest {
         final HookContributor runtime = new NativeEditBeginHookContributor();
         final List<String> actions = new ArrayList<>();
 
-        TurboismAgent.prepareEarlyHooks(
+        HookInstallPipeline.prepareEarlyHooks(
                 List.of(absent, premain, host, runtime),
                 List.of(premain, host),
                 hook -> actions.add("unavailable:" + hook.id()),
@@ -89,7 +88,7 @@ class TurboismAgentBootstrapTest {
     void missingPremainWarpHookIsExplicitlyWithdrawn() {
         final HookContributor warp = new WarpAltMirrorHookContributor();
         final List<String> withdrawn = new ArrayList<>();
-        TurboismAgent.prepareEarlyHooks(
+        HookInstallPipeline.prepareEarlyHooks(
                 List.of(warp),
                 List.of(),
                 hook -> withdrawn.addAll(hook.runtimeHookIds()),

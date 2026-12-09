@@ -17,6 +17,9 @@ import java.util.spi.ToolProvider;
  * before the preview runtime starts loading the initial document, a failed
  * runtime start closes the hooks installed in that phase, and contributor
  * admission is checked before installation.</p>
+ *
+ * <p>The agent keeps the startup sequence; {@link HookInstallPipeline} keeps the per-phase
+ * scheduling, so the admission invariant is read from the pipeline.</p>
  */
 final class NativeOptimizationStartupOrder {
     private NativeOptimizationStartupOrder() {}
@@ -30,7 +33,7 @@ final class NativeOptimizationStartupOrder {
                         .toURI())
                 .toString();
 
-        String start = methodBody(javap, classes, "private static void start(");
+        String start = methodBody(javap, classes, TurboismAgent.class.getName(), "private static void start(");
         int resolution = start.indexOf("resolveHost:");
         int installation = start.indexOf("installPhase:");
         int runtimeStart = start.indexOf("startKernelRuntime:");
@@ -41,26 +44,22 @@ final class NativeOptimizationStartupOrder {
                 start.indexOf("closePhase:", runtimeStart) > runtimeStart,
                 "startup failure closes the host-resolved hooks");
 
-        String installPhaseHook = methodBody(javap, classes, "private static boolean installPhaseHook(");
+        String installPhaseHook =
+                methodBody(javap, classes, HookInstallPipeline.class.getName(), "boolean installPhaseHook(");
         assertTrue(
                 installPhaseHook.indexOf("admitted:") >= 0
                         && installPhaseHook.indexOf("install:") > installPhaseHook.indexOf("admitted:"),
                 "contributor admission is checked before installation");
     }
 
-    private static String methodBody(ToolProvider javap, String classes, String signature) throws Exception {
+    private static String methodBody(
+            final ToolProvider javap, final String classes, final String owner, final String signature)
+            throws Exception {
         var output = new StringWriter();
         var errors = new StringWriter();
         assertEquals(
                 0,
-                javap.run(
-                        new PrintWriter(output),
-                        new PrintWriter(errors),
-                        "-p",
-                        "-c",
-                        "-classpath",
-                        classes,
-                        TurboismAgent.class.getName()),
+                javap.run(new PrintWriter(output), new PrintWriter(errors), "-p", "-c", "-classpath", classes, owner),
                 errors.toString());
         String text = output.toString();
         int method = text.indexOf(signature);
