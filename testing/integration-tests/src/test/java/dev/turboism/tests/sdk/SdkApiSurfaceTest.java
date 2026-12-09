@@ -32,6 +32,10 @@ class SdkApiSurfaceTest {
     Path temporary;
 
     private static final Set<String> ALLOWED_OBJECT_METHODS = Set.of("equals", "hashCode", "toString");
+    private static final Set<String> SWING_WINDOW_API_TYPES = Set.of(
+            "dev.turboism.sdk.ui.window.TurboismWindowFactory",
+            "dev.turboism.sdk.ui.window.TurboismCardPageView",
+            "dev.turboism.sdk.ui.window.TurboismCardWindow");
 
     @Test
     void publicSdkApiSurfaceDoesNotExposeHostUiReflectionOrRawObjectEscapeHatches() throws Exception {
@@ -372,7 +376,7 @@ class SdkApiSurfaceTest {
 
     private static void assertPublicApiTypesAreAllowed(Class<?> type) {
         String owner = type.getName();
-        if (owner.equals("dev.turboism.sdk.ui.window.TurboismWindowFactory")) {
+        if (SWING_WINDOW_API_TYPES.contains(owner)) {
             return;
         }
         Type genericSuperclass = type.getGenericSuperclass();
