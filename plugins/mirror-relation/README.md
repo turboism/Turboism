@@ -3,8 +3,8 @@ turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
 version: 0.70.7
 kind: feature
-status: development
-delivery: development-only
+status: preview
+delivery: store-candidate
 category: modeling
 tags: mirror, symmetry, deformer, artmesh, parts-tree
 turboismApi: "[0.70.7,)"
@@ -14,7 +14,7 @@ interface: swing
 
 # Mirror Relation
 
-> **Official Turboism plugin** · **Status: Development**
+> **Official Turboism plugin** · **Status: Preview**
 
 Glue-inspired bidirectional Mirror Relations for ArtMeshes, Warp Deformers, and Rotation Deformers with real-time sync, topology verification, configurable parameter mapping, and Parts tree custom nodes.
 
@@ -44,14 +44,14 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Build with `./gradlew :plugins:mirror-relation:jar`, then place the JAR in your Turboism `plugins/` directory and enable the plugin.
+Mirror Relation ships bundled in standard Turboism release packages and is also available from the official Plugin Marketplace. Enable it in **Turboism -> Plugin Management** (or select it in the installer).
 
 ## How to use
 
-1. **Duplicate and link (Entry 1):** Select one ArtMesh, Warp Deformer, or Rotation Deformer and choose **Duplicate Mirrored & Create Mirror Relation...** from the Parts, Deformer, or Workspace context menu. Configure mirror axis, parameter mapping, value inversion, and Parts tree placement, then confirm.
-2. **Link two existing objects (Entry 2):** Select two objects of the same kind and choose **Create Mirror Relation...**. The dialog validates strict 1:1 vertex-edge topological correspondence before enabling confirmation.
-3. **Live editing:** Edit either side normally to observe immediate mirrored deformation on the partner. Single Undo (`Ctrl+Z`) reverts both sides together. Simultaneous edits on both sides are blocked and reverted with a warning dialog.
-4. **Manage or unbind:** Use the synthetic Mirror Relation node in the Parts tree to edit settings, pause/resume sync, trigger one-shot sync, select both sides, reparent by drag-and-drop, or unbind. Unbinding removes only relation metadata and leaves both native objects completely independent.
+1. **Duplicate and link (Entry 1):** Select one ArtMesh, Warp Deformer, or Rotation Deformer and choose **Duplicate Mirrored & Create Mirror Relation...** from the Parts, Deformer, or Workspace context menu. Configure mirror axis, control-point position inversion (uncheck for same-side eyeball movement), parameter mapping, value inversion, and Parts tree placement, then confirm.
+2. **Link two existing objects (Entry 2):** Select two objects of the same kind and choose **Create Mirror Relation...**. The dialog defaults to the pair's midpoint axis and nearest owning Part, and validates strict 1:1 vertex-edge topological correspondence before enabling confirmation.
+3. **Live editing:** Edit either side normally to observe immediate mirrored (or same-direction) deformation on the partner. Single Undo (`Ctrl+Z`) reverts both sides together. Simultaneous edits on both sides are blocked and reverted with a warning dialog.
+4. **Inspector & Parts tree management:** Select the synthetic Mirror Relation node in the Parts tree to edit settings directly in Cubism's native Inspector palette, pause/resume sync, switch mirrored vs. same-position mode, trigger one-shot sync, select both sides, reparent by drag-and-drop, or unbind. Unbinding removes only relation metadata and leaves both native objects completely independent.
 
 ## Capabilities
 
@@ -82,7 +82,7 @@ Mirror Relation stores per-model relation definitions locally inside the plugin'
 
 ## Status and limitations
 
-This plugin is currently in development. Linking two existing ArtMeshes requires strict 1:1 vertex, edge, and triangle isomorphism. Editing both endpoints simultaneously is intentionally blocked while a relation is active.
+This plugin ships in preview as both a bundled release plugin and an official Plugin Marketplace entry. Linking two existing ArtMeshes requires strict 1:1 vertex, edge, and triangle isomorphism. Editing both endpoints simultaneously is intentionally blocked while a relation is active.
 
 ## Troubleshooting
 
@@ -93,7 +93,7 @@ This plugin is currently in development. Linking two existing ArtMeshes requires
 
 ### 0.70.7
 
-- Initial implementation of Mirror Relation for ArtMeshes, Warp Deformers, and Rotation Deformers with Parts tree custom object registration, point-line topology validation, parameter mapping dialog, near-real-time sync, unified Undo, simultaneous-edit conflict blocking, and clean unbinding.
+- Initial release of Mirror Relation for ArtMeshes, Warp Deformers, and Rotation Deformers with Parts tree custom object registration, native Inspector palette view, point-line topology validation, configurable mirror/same-position control-point sync, parameter mapping dialog, near-real-time sync, unified Undo, simultaneous-edit conflict blocking, and clean unbinding.
 
 ## Support and license
 

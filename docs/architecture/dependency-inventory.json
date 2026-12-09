@@ -271,6 +271,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:mirror-relation": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:model-import-3d": {
       "annotationProcessor": [
         ":event-processor"

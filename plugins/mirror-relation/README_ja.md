@@ -3,8 +3,8 @@ turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
 version: 0.70.7
 kind: feature
-status: development
-delivery: development-only
+status: preview
+delivery: store-candidate
 category: modeling
 tags: mirror, symmetry, deformer, artmesh, parts-tree
 turboismApi: "[0.70.7,)"
@@ -14,7 +14,7 @@ interface: swing
 
 # ミラー関係
 
-> **Turboism 公式プラグイン** · **ステータス：開発中**
+> **Turboism 公式プラグイン** · **状態：プレビュー**
 
 アートメッシュ・ワープデフォーマ・回転デフォーマ向けの双方向リアルタイムミラー関係、1:1 トポロジー検証、パラメータマッピング設定ダイアログ、パーツツリーカスタムノードを提供します。
 
