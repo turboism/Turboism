@@ -133,7 +133,7 @@ class TextureRegionPlannerTest {
         final Sample sample = load(HAIR);
         final RegionPlacementPlan plan = RegionPlacementPlanner.plan(
                 sample.argb(), sample.width(), sample.height(), RegionPlacementParams.SPARSE);
-        verify(plan, 350);
+        verify(plan, 263);
         report("hair-sparse", plan);
         RegionDumpWriter.dumpIfRequested(plan, sample, "hair-sparse");
     }
@@ -143,7 +143,7 @@ class TextureRegionPlannerTest {
         final Sample sample = load(HAIR);
         final RegionPlacementPlan plan = RegionPlacementPlanner.plan(
                 sample.argb(), sample.width(), sample.height(), RegionPlacementParams.DETAILED);
-        verify(plan, 907);
+        verify(plan, 640);
         report("hair-detailed", plan);
         RegionDumpWriter.dumpIfRequested(plan, sample, "hair-detailed");
     }
@@ -247,6 +247,103 @@ class TextureRegionPlannerTest {
                 .filter(c -> c.role() == ConstraintRole.TEXTURE_LINE)
                 .count();
         assertTrue(separatorEdges > 0, "separated regions must publish TEXTURE_LINE constraint edges");
+    }
+
+    @Test
+    void shadedMultiColorSpliceMergesSmoothShadingAndKeepsColorTransitions() {
+        final int width = 360;
+        final int height = 360;
+        final int cx = width / 2;
+        final int cy = height / 2;
+        final int[] argb = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                final double dx = (x - cx) / 130.0;
+                final double dy = (y - cy) / 145.0;
+                if (dx * dx + dy * dy > 1.0) {
+                    continue;
+                }
+                final double curve1 = cy - 35.0 + 22.0 * Math.sin((x - 60.0) / 45.0);
+                final double curve2 = cx + 15.0 + 18.0 * Math.cos((y - 50.0) / 40.0);
+                final int base =
+                        y < curve1 ? (x < curve2 ? 0xFFE65A4F : 0xFFF2C14E) : (x < curve2 ? 0xFF3E7CB1 : 0xFF4FB286);
+                final double shade = 0.88 + 0.12 * (1.0 - (dx * dx + dy * dy));
+                final int r = Math.min(255, (int) (((base >> 16) & 0xFF) * shade));
+                final int g = Math.min(255, (int) (((base >> 8) & 0xFF) * shade));
+                final int b = Math.min(255, (int) ((base & 0xFF) * shade));
+                argb[y * width + x] = (0xFF << 24) | (r << 16) | (g << 8) | b;
+            }
+        }
+        final RegionPlacementPlan plan = RegionPlacementPlanner.plan(
+                argb, width, height, new RegionPlacementParams(null, null, 2, 6.0, null, null, null, null));
+        verify(plan, null);
+        assertEquals(
+                4,
+                plan.regions().regionCount(),
+                "smooth shading inside 4 spliced colour blocks must not split into extra iso-rings");
+        final long separatorEdges = plan.constraints().stream()
+                .filter(c -> c.role() == ConstraintRole.TEXTURE_LINE)
+                .count();
+        assertTrue(separatorEdges > 0, "spliced colour boundaries must publish TEXTURE_LINE constraints");
+    }
+
+    @Test
+    void softColorTransitionCollapsesBlendRibbonsIntoSingleSeams() {
+        final int width = 360;
+        final int height = 360;
+        final int[] argb = new int[width * height];
+        for (int y = 40; y < height - 40; y++) {
+            for (int x = 50; x < width - 50; x++) {
+                final double rx = Math.max(0.0, Math.abs(x - width / 2.0) - 100.0);
+                final double ry = Math.max(0.0, Math.abs(y - height / 2.0) - 110.0);
+                if (rx * rx + ry * ry > 30.0 * 30.0) {
+                    continue;
+                }
+                final double t1 = Math.max(0.0, Math.min(1.0, (y - 137.0) / 6.0));
+                final double t2 = Math.max(0.0, Math.min(1.0, (y - 217.0) / 6.0));
+                final int r;
+                final int g;
+                final int b;
+                if (y < 180) {
+                    r = (int) Math.round(225.0 + 15.0 * t1);
+                    g = (int) Math.round(95.0 + 110.0 * t1);
+                    b = (int) Math.round(110.0 + 10.0 * t1);
+                } else {
+                    r = (int) Math.round(240.0 - 155.0 * t2);
+                    g = (int) Math.round(205.0 - 50.0 * t2);
+                    b = (int) Math.round(120.0 + 105.0 * t2);
+                }
+                argb[y * width + x] = (0xFF << 24) | (r << 16) | (g << 8) | b;
+            }
+        }
+        final RegionPlacementPlan plan = RegionPlacementPlanner.plan(
+                argb, width, height, new RegionPlacementParams(null, null, 2, 6.0, null, null, null, null));
+        verify(plan, null);
+        assertEquals(
+                3,
+                plan.regions().regionCount(),
+                "soft 6px transitions between 3 colour bands must collapse into 3 clean regions");
+    }
+
+    @Test
+    void distinctTrimStripeSurvivesTransitionRibbonAbsorption() {
+        final int width = 360;
+        final int height = 360;
+        final int[] argb = new int[width * height];
+        for (int y = 40; y < height - 40; y++) {
+            for (int x = 50; x < width - 50; x++) {
+                final double rx = Math.max(0.0, Math.abs(x - width / 2.0) - 100.0);
+                final double ry = Math.max(0.0, Math.abs(y - height / 2.0) - 110.0);
+                if (rx * rx + ry * ry > 30.0 * 30.0) {
+                    continue;
+                }
+                argb[y * width + x] = (y >= 176 && y < 184) ? 0xFFF2C14E : 0xFF2B598C;
+            }
+        }
+        final RegionPlacementPlan plan = RegionPlacementPlanner.plan(
+                argb, width, height, new RegionPlacementParams(null, null, 2, 6.0, null, null, null, null));
+        verify(plan, null);
+        assertEquals(3, plan.regions().regionCount(), "distinct 8px gold trim stripe must survive as its own region");
     }
 
     private static boolean[] visibleMaskOf(final Sample sample, final int threshold) {

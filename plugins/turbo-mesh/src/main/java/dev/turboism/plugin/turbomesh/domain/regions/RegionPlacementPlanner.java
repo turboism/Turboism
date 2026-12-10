@@ -2,7 +2,6 @@ package dev.turboism.plugin.turbomesh.domain.regions;
 
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -45,6 +44,12 @@ public final class RegionPlacementPlanner {
 
     /** Scale that turns a ratio into a percentage for the rejection message. */
     private static final double PERCENT_SCALE = 100.0;
+
+    /** Cardinal step distance for symmetric chamfer bleed-label propagation. */
+    private static final double CHAMFER_STRAIGHT = 1.0;
+
+    /** Diagonal step distance for symmetric chamfer bleed-label propagation. */
+    private static final double CHAMFER_DIAGONAL = Math.sqrt(2.0);
 
     /** Retry ladder: each entry names the stage the attempt leaves out. */
     private static final List<RegionPlacementPlan.Fallback> RETRY_LADDER = List.of(
@@ -104,45 +109,74 @@ public final class RegionPlacementPlanner {
     }
 
     /**
-     * Propagates painted region labels outward into transparent bleed cells via multi-source BFS.
+     * Propagates painted region labels outward into transparent bleed cells via symmetric chamfer
+     * nearest-pixel distance so texture seams extend straight into the bleed margin without
+     * scanline bias.
      */
     private static int[] expandLabelsToDomain(
             final int[] paintedLabels, final boolean[] domainMask, final int width, final int height) {
-        final int[] out = new int[paintedLabels.length];
-        final ArrayDeque<Integer> queue = new ArrayDeque<>();
-        for (int i = 0; i < paintedLabels.length; i++) {
+        final int cells = paintedLabels.length;
+        final double[] distance = new double[cells];
+        final int[] nearest = new int[cells];
+        for (int i = 0; i < cells; i++) {
             if (paintedLabels[i] > 0) {
-                out[i] = paintedLabels[i];
-                queue.add(i);
+                distance[i] = 0.0;
+                nearest[i] = i;
+            } else {
+                distance[i] = Double.POSITIVE_INFINITY;
+                nearest[i] = -1;
             }
         }
-        while (!queue.isEmpty()) {
-            final int cell = queue.poll();
-            final int label = out[cell];
-            final int x = cell % width;
-            final int y = cell / width;
-            for (int dy = -1; dy <= 1; dy++) {
-                final int ny = y + dy;
-                if (ny < 0 || ny >= height) {
-                    continue;
-                }
-                for (int dx = -1; dx <= 1; dx++) {
-                    if (dx == 0 && dy == 0) {
-                        continue;
-                    }
-                    final int nx = x + dx;
-                    if (nx < 0 || nx >= width) {
-                        continue;
-                    }
-                    final int neighbour = ny * width + nx;
-                    if (domainMask[neighbour] && out[neighbour] == 0) {
-                        out[neighbour] = label;
-                        queue.add(neighbour);
-                    }
-                }
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                relaxNearest(distance, nearest, width, height, x, y, x - 1, y - 1, CHAMFER_DIAGONAL);
+                relaxNearest(distance, nearest, width, height, x, y, x, y - 1, CHAMFER_STRAIGHT);
+                relaxNearest(distance, nearest, width, height, x, y, x + 1, y - 1, CHAMFER_DIAGONAL);
+                relaxNearest(distance, nearest, width, height, x, y, x - 1, y, CHAMFER_STRAIGHT);
+            }
+        }
+        for (int y = height - 1; y >= 0; y--) {
+            for (int x = width - 1; x >= 0; x--) {
+                relaxNearest(distance, nearest, width, height, x, y, x + 1, y, CHAMFER_STRAIGHT);
+                relaxNearest(distance, nearest, width, height, x, y, x + 1, y + 1, CHAMFER_DIAGONAL);
+                relaxNearest(distance, nearest, width, height, x, y, x, y + 1, CHAMFER_STRAIGHT);
+                relaxNearest(distance, nearest, width, height, x, y, x - 1, y + 1, CHAMFER_DIAGONAL);
+            }
+        }
+        final int[] out = new int[cells];
+        for (int i = 0; i < cells; i++) {
+            if (paintedLabels[i] > 0) {
+                out[i] = paintedLabels[i];
+            } else if (domainMask[i] && nearest[i] >= 0) {
+                out[i] = paintedLabels[nearest[i]];
             }
         }
         return out;
+    }
+
+    private static void relaxNearest(
+            final double[] distance,
+            final int[] nearest,
+            final int width,
+            final int height,
+            final int x,
+            final int y,
+            final int sourceX,
+            final int sourceY,
+            final double step) {
+        if (sourceX < 0 || sourceY < 0 || sourceX >= width || sourceY >= height) {
+            return;
+        }
+        final int source = sourceY * width + sourceX;
+        if (nearest[source] < 0) {
+            return;
+        }
+        final int target = y * width + x;
+        final double candidate = distance[source] + step;
+        if (candidate < distance[target]) {
+            distance[target] = candidate;
+            nearest[target] = nearest[source];
+        }
     }
 
     private static Attempt planOnce(
