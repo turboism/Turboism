@@ -34,7 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Added zero-compatibility-loss `.moc3` runtime hardening, hybrid deformer default with localized veto guidance, opt-in dual-channel invisible forensic watermarking with payload templates, local ledger lookup, and offline `.moc3`/`.png`/`.zip` inspection from the **Turboism** menu, opt-in visible texture-gutter watermarking, collapsible grouped settings, and an inline settings button in Cubism's Export Settings dialog to **Protected Export**.
 - Exposed Cubism native Model Template management/application, full Physics Simulator API with preset CRUD and output calibration, 3D anime head 9-axis reference solver, `pose_grid` visual overlay, 2.5D sculpt transforms, nested warp compensation, lossless warp subdivision, cohesive 3D hair dome kinematics, and native `labelColor`/palette `labelTextColor` in **MCP**.
 - Added ArtMesh texture inspection and constrained edge/ring meshing, ArtMesh/texture-atlas/deformer visual inspection with Inspector name/ID editing, and complete project save, runtime export bundling, and texture atlas editing/algorithm controls in **MCP**.
-- Added native-style similar parameter auto-replace confirmation to **Parameter Batch Transfer**.
+- Added native-style similar parameter auto-replace confirmation, multi-object selection, owner scope filtering, and progress feedback to **Parameter Batch Transfer**.
 - Added automatic integration for newly installed Cubism versions, a launcher UI, and non-elevated installation when Cubism BAT paths are writable in the Windows installer.
 
 ### Changed
@@ -44,7 +44,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Fixed pre-5.3 deformer and parts selection sync on palette reuse, and composed `DerivedCacheSerializationPatch` with `StreamingXmlArchivePatcher`.
+- Fixed pre-5.3 deformer and parts selection sync on palette reuse, Cubism 5.2 highlight toggle and Parts palette drag-and-drop, and composed `DerivedCacheSerializationPatch` with `StreamingXmlArchivePatcher`.
 - Fixed **Parameter Batch Transfer** dialog alignment, duplicate-name pairing guards, and single-transaction batch transfer coalescing.
 - Fixed Windows installer aborts (`BundledPluginIds contains an invalid plugin id`) caused by NSIS's 1024-byte string limit by passing bundled and disabled plugin ID lists through temporary files.
 - Fixed Windows UAC split-token owner mismatches when initializing or verifying private state, receipt, and cache paths under an `Administrators`-owned installation root.

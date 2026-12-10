@@ -108,10 +108,10 @@
             "ko": "**MCP**에 ArtMesh 텍스처 검사 및 제약 엣지/링 메싱, ArtMesh·텍스처 아틀라스·디포머 시각 검사 및 인스펙터 이름/ID 편집, 그리고 프로젝트 저장, 런타임 내보내기 번들링, 텍스처 아틀라스 편집/알고리즘 제어를 추가했습니다."
           },
           {
-            "en": "Added native-style similar parameter auto-replace confirmation to **Parameter Batch Transfer**.",
-            "zh": "**参数批量转移（Parameter Batch Transfer）** 新增原生风格的相似参数自动替换确认。",
-            "ja": "**Parameter Batch Transfer** にネイティブ風の類似パラメータ自動置換確認を追加しました。",
-            "ko": "**Parameter Batch Transfer**에 네이티브 스타일의 유사 파라미터 자동 치환 확인을 추가했습니다."
+            "en": "Added native-style similar parameter auto-replace confirmation, multi-object selection, owner scope filtering, and progress feedback to **Parameter Batch Transfer**.",
+            "zh": "**参数批量转移（Parameter Batch Transfer）** 新增原生风格的相似参数自动替换确认、多对象选择、归属范围筛选与进度反馈。",
+            "ja": "**Parameter Batch Transfer** にネイティブ風の類似パラメータ自動置換確認、複数オブジェクト選択、所有範囲フィルタリング、進行状況フィードバックを追加しました。",
+            "ko": "**Parameter Batch Transfer**에 네이티브 스타일의 유사 파라미터 자동 치환 확인, 다중 오브젝트 선택, 소유 범위 필터링 및 진행률 피드백을 추가했습니다."
           },
           {
             "en": "Added automatic integration for newly installed Cubism versions, a launcher UI, and non-elevated installation when Cubism BAT paths are writable in the Windows installer.",
@@ -136,10 +136,10 @@
         ],
         "fixed": [
           {
-            "en": "Fixed pre-5.3 deformer and parts selection sync on palette reuse, and composed `DerivedCacheSerializationPatch` with `StreamingXmlArchivePatcher`.",
-            "zh": "修复 Cubism 5.3 之前版本复用面板时变形器与部件选择不同步的问题，并组合 `DerivedCacheSerializationPatch` 与 `StreamingXmlArchivePatcher`。",
-            "ja": "5.3 未満の環境でパレット再利用時にデフォーマとパーツの選択同期が外れる問題を修正し、`DerivedCacheSerializationPatch` と `StreamingXmlArchivePatcher` を合成しました。",
-            "ko": "5.3 미만 환경에서 팔레트 재사용 시 디포머 및 파츠 선택 동기화 오류를 수정하고 `DerivedCacheSerializationPatch`와 `StreamingXmlArchivePatcher`를 조합했습니다."
+            "en": "Fixed pre-5.3 deformer and parts selection sync on palette reuse, Cubism 5.2 highlight toggle and Parts palette drag-and-drop, and composed `DerivedCacheSerializationPatch` with `StreamingXmlArchivePatcher`.",
+            "zh": "修复 Cubism 5.3 之前版本复用面板时变形器与部件选择不同步、Cubism 5.2 高亮切换与部件面板拖拽异常，并组合 `DerivedCacheSerializationPatch` 与 `StreamingXmlArchivePatcher`。",
+            "ja": "5.3 未満の環境でパレット再利用時にデフォーマとパーツの選択同期が外れる問題、および Cubism 5.2 のハイライト切替とパーツパレットのドラッグ＆ドロップ不具合を修正し、`DerivedCacheSerializationPatch` と `StreamingXmlArchivePatcher` を合成しました。",
+            "ko": "5.3 미만 환경에서 팔레트 재사용 시 디포머 및 파츠 선택 동기화 오류와 Cubism 5.2 하이라이트 전환 및 파츠 팔레트 드래그 앤 드롭 문제를 수정하고 `DerivedCacheSerializationPatch`와 `StreamingXmlArchivePatcher`를 조합했습니다."
           },
           {
             "en": "Fixed **Parameter Batch Transfer** dialog alignment, duplicate-name pairing guards, and single-transaction batch transfer coalescing.",
