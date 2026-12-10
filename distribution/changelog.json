@@ -102,6 +102,12 @@
             "ko": "**MCP**에 Cubism 네이티브 모델 템플릿 관리·적용, 프리셋 CRUD 및 출력 보정을 포함한 전체 물리 시뮬레이터 API, 3D 애니메이션 두상 9축 참조 솔버, `pose_grid` 오버레이, 2.5D 스컬프트 변환, 중첩 워프 보정, 무손실 워프 세분화, 3D 헤어 돔 운동학, 그리고 네이티브 `labelColor`/팔레트 `labelTextColor`를 공개했습니다."
           },
           {
+            "en": "Added ArtMesh texture inspection and constrained edge/ring meshing, ArtMesh/texture-atlas/deformer visual inspection with Inspector name/ID editing, and complete project save, runtime export bundling, and texture atlas editing/algorithm controls in **MCP**.",
+            "zh": "在 **MCP** 中新增 ArtMesh 贴图检测与约束边/环形布线、ArtMesh/贴图集/变形器可视化检查及检查器名称/ID 编辑，以及完整的工程保存、运行时导出打包与贴图集编辑/排版算法控制。",
+            "ja": "**MCP** に ArtMesh テクスチャ検査と制約エッジ/リングメッシング、ArtMesh・テクスチャアトラス・デフォーマのビジュアル検査およびインスペクター名/ID 編集、さらにプロジェクト保存、ランタイムエクスポート一括出力、テクスチャアトラス編集/アルゴリズム制御を追加しました。",
+            "ko": "**MCP**에 ArtMesh 텍스처 검사 및 제약 엣지/링 메싱, ArtMesh·텍스처 아틀라스·디포머 시각 검사 및 인스펙터 이름/ID 편집, 그리고 프로젝트 저장, 런타임 내보내기 번들링, 텍스처 아틀라스 편집/알고리즘 제어를 추가했습니다."
+          },
+          {
             "en": "Added native-style similar parameter auto-replace confirmation to **Parameter Batch Transfer**.",
             "zh": "**参数批量转移（Parameter Batch Transfer）** 新增原生风格的相似参数自动替换确认。",
             "ja": "**Parameter Batch Transfer** にネイティブ風の類似パラメータ自動置換確認を追加しました。",

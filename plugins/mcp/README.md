@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.12` |
+| Version | `0.68.13` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 16 resources · 2 templates · 9 prompts |
 | Requires Cubism | Yes |
@@ -383,6 +383,12 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.13
+
+- Add ArtMesh texture inspection and constrained edge/ring meshing (`#499`).
+- Add ArtMesh, texture atlas, and deformer visual inspection plus Inspector name/ID editing (`#501`).
+- Complete project save, runtime export bundling, and texture atlas editing/algorithm controls (`#500`).
 
 ### 0.68.12
 
