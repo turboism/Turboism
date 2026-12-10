@@ -33,6 +33,9 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
     /** Internal name of the Cubism Inspector palette internal controller class. */
     public static final String INSPECTOR_CTRL_OWNER = "com/live2d/cubism/view/palette/inspector/d";
 
+    /** Internal name prefix covering native Parts tree-table renderer classes across Cubism releases. */
+    public static final String PARTS_TREE_TABLE_PREFIX = "com/live2d/cubism/view/palette/parts/CPartsTreeTable/";
+
     private static final String BUILD_TREE_METHOD = "H";
     private static final String BUILD_TREE_DESC_PREFIX = "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/";
     private static final String ATTACH_TABLE_METHOD = "a";
@@ -41,10 +44,13 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
     private static final String TABLE_VALUE_DESC = "(Ljava/lang/Object;I)Ljava/lang/Object;";
     private static final String INSPECTOR_SET_SELECTION_METHOD = "a";
     private static final String INSPECTOR_SET_SELECTION_DESC = "(Ljava/util/List;)V";
+    private static final String RENDER_CELL_METHOD = "getTreeCellRendererComponent";
+    private static final String RENDER_CELL_DESC = "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;";
     private static final int EXTRA_COLUMN_START_INDEX = 3;
     private static final int SLOT_THIS = 0;
     private static final int SLOT_NODE_ARG = 1;
     private static final int SLOT_COL_ARG = 2;
+    private static final int SLOT_RENDER_VALUE_ARG = 2;
 
     private static final String BICONSUMER_OWNER = "java/util/function/BiConsumer";
     private static final String BICONSUMER_ACCEPT = "accept";
@@ -95,6 +101,9 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
         }
         if (INSPECTOR_CTRL_OWNER.equals(className)) {
             return transformInspectorController(bytes);
+        }
+        if (className.startsWith(PARTS_TREE_TABLE_PREFIX)) {
+            return transformTreeCellRenderer(className, bytes);
         }
         return null;
     }
@@ -201,6 +210,39 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
             return null;
         }
         wovenOwners.add(INSPECTOR_CTRL_OWNER);
+        return writer.toByteArray();
+    }
+
+    private byte[] transformTreeCellRenderer(final String className, final byte[] bytes) {
+        final ClassReader reader = new ClassReader(bytes);
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, hostLoader);
+        final boolean[] matched = {false};
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor delegate =
+                                super.visitMethod(access, name, descriptor, signature, exceptions);
+                        if (delegate == null) {
+                            return null;
+                        }
+                        if (RENDER_CELL_METHOD.equals(name) && RENDER_CELL_DESC.equals(descriptor)) {
+                            matched[0] = true;
+                            return new AfterRenderCellVisitor(delegate);
+                        }
+                        return delegate;
+                    }
+                },
+                ClassReader.EXPAND_FRAMES);
+        if (!matched[0]) {
+            return null;
+        }
+        wovenOwners.add(className);
         return writer.toByteArray();
     }
 
@@ -313,6 +355,37 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
             mv.visitLabel(fallback);
             mv.visitInsn(Opcodes.POP);
             mv.visitLabel(done);
+        }
+    }
+
+    private static final class AfterRenderCellVisitor extends MethodVisitor {
+
+        private AfterRenderCellVisitor(final MethodVisitor delegate) {
+            super(Opcodes.ASM9, delegate);
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (opcode == Opcodes.ARETURN) {
+                final Label fallback = new Label();
+                final Label done = new Label();
+                // Preserve the native renderer Component while styling synthetic rows without replacing the renderer.
+                mv.visitInsn(Opcodes.DUP);
+                SlotBridgeEmitter.emitGetSlot(mv, PartsTreeCustomObjectBridge.AFTER_RENDER_CELL_SLOT);
+                mv.visitInsn(Opcodes.DUP);
+                mv.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER_OWNER);
+                mv.visitJumpInsn(Opcodes.IFEQ, fallback);
+                mv.visitTypeInsn(Opcodes.CHECKCAST, BICONSUMER_OWNER);
+                mv.visitInsn(Opcodes.SWAP);
+                mv.visitVarInsn(Opcodes.ALOAD, SLOT_RENDER_VALUE_ARG);
+                mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, BICONSUMER_OWNER, BICONSUMER_ACCEPT, BICONSUMER_DESC, true);
+                mv.visitJumpInsn(Opcodes.GOTO, done);
+                mv.visitLabel(fallback);
+                mv.visitInsn(Opcodes.POP);
+                mv.visitInsn(Opcodes.POP);
+                mv.visitLabel(done);
+            }
+            super.visitInsn(opcode);
         }
     }
 }

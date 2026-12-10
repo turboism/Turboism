@@ -550,6 +550,9 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             }
             final Object canvas = (Object) getCanvas.invokeExact(appSettingInstance);
             if (canvas != null) hideSel = (boolean) hideSelected.invokeExact(canvas);
+        }
+        // Read developer highlight state independently so pre-5.3 targets without appearanceAuxSettings detect toggles.
+        if (getDeveloper != null && highLightDeformerChild != null) {
             final Object developer = (Object) getDeveloper.invokeExact(appSettingInstance);
             if (developer != null) {
                 highLight = (boolean) highLightDeformerChild.invokeExact(developer);

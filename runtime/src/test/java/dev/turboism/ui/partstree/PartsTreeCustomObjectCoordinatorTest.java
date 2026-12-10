@@ -2,10 +2,14 @@ package dev.turboism.ui.partstree;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectBridge;
+import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectTransformer;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -23,7 +27,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JTree;
+import javax.swing.tree.DefaultTreeCellRenderer;
+import javax.swing.tree.TreeCellRenderer;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 final class PartsTreeCustomObjectCoordinatorTest {
 
@@ -114,6 +125,77 @@ final class PartsTreeCustomObjectCoordinatorTest {
             assertEquals("rel-9:action.sync", receivedAction.get());
         } finally {
             scope.close();
+        }
+    }
+
+    @Test
+    void transformerWeavesNativeTreeCellRendererWithoutReplacingInstance() throws Exception {
+        final String owner = PartsTreeCustomObjectTransformer.PARTS_TREE_TABLE_PREFIX + "f";
+        final String binaryName = owner.replace('/', '.');
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "javax/swing/tree/DefaultTreeCellRenderer", null);
+        final MethodVisitor ctor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "javax/swing/tree/DefaultTreeCellRenderer", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+
+        final MethodVisitor render = writer.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "getTreeCellRendererComponent",
+                "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;",
+                null,
+                null);
+        render.visitCode();
+        render.visitTypeInsn(Opcodes.NEW, "javax/swing/JLabel");
+        render.visitInsn(Opcodes.DUP);
+        render.visitLdcInsn("native-row");
+        render.visitMethodInsn(Opcodes.INVOKESPECIAL, "javax/swing/JLabel", "<init>", "(Ljava/lang/String;)V", false);
+        render.visitInsn(Opcodes.ARETURN);
+        render.visitMaxs(0, 0);
+        render.visitEnd();
+        writer.visitEnd();
+        final byte[] rawBytes = writer.toByteArray();
+
+        final ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            Class<?> define(final String name, final byte[] bytes) {
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        };
+        final PartsTreeCustomObjectTransformer transformer = new PartsTreeCustomObjectTransformer(loader);
+        final byte[] woven = transformer.transform(null, loader, owner, null, null, rawBytes);
+        assertNotNull(woven);
+        assertTrue(transformer.wovenOwners().contains(owner));
+
+        final Class<?> rendererClass = (Class<?>) loader.getClass()
+                .getDeclaredMethod("define", String.class, byte[].class)
+                .invoke(loader, binaryName, woven);
+        final TreeCellRenderer renderer =
+                (TreeCellRenderer) rendererClass.getDeclaredConstructor().newInstance();
+        assertTrue(DefaultTreeCellRenderer.class.isInstance(renderer));
+
+        final AtomicReference<Object> seenComponent = new AtomicReference<>();
+        final AtomicReference<Object> seenValue = new AtomicReference<>();
+        final java.util.function.BiConsumer<Object, Object> slot = (component, value) -> {
+            seenComponent.set(component);
+            seenValue.set(value);
+        };
+        final Object previous = System.getProperties().put(PartsTreeCustomObjectBridge.AFTER_RENDER_CELL_SLOT, slot);
+        try {
+            final Object fakeNode = new Object();
+            final java.awt.Component rendered =
+                    renderer.getTreeCellRendererComponent(new JTree(), fakeNode, false, false, true, 0, false);
+            assertInstanceOf(JLabel.class, rendered);
+            assertSame(rendered, seenComponent.get());
+            assertSame(fakeNode, seenValue.get());
+        } finally {
+            if (previous == null) {
+                System.getProperties().remove(PartsTreeCustomObjectBridge.AFTER_RENDER_CELL_SLOT, slot);
+            } else {
+                System.getProperties().put(PartsTreeCustomObjectBridge.AFTER_RENDER_CELL_SLOT, previous);
+            }
         }
     }
 

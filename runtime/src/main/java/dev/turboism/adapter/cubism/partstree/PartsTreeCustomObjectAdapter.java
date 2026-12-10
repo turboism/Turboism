@@ -39,7 +39,6 @@ import javax.swing.JTable;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.TransferHandler;
-import javax.swing.tree.TreeCellRenderer;
 import javax.swing.tree.TreePath;
 
 /**
@@ -348,7 +347,7 @@ final class PartsTreeCustomObjectAdapter {
         }
     }
 
-    /** Wraps renderer, mouse, keyboard, and drag-and-drop handlers on the active Parts table. */
+    /** Wraps mouse, keyboard, and drag-and-drop handlers on the active Parts table. */
     void onAfterAttachTable(final Object partsPanel) throws Throwable {
         if (partsPanel == null) {
             return;
@@ -363,9 +362,19 @@ final class PartsTreeCustomObjectAdapter {
         if (table == null || tree == null) {
             return;
         }
-        wrapTreeCellRenderer(tree);
         wrapTableMouseListeners(table, tree);
         wrapTableKeyListeners(table, tree);
+    }
+
+    /** Styles a rendered Parts tree cell when {@code value} wraps a synthetic custom object. */
+    void onAfterRenderCell(final Object renderedComponent, final Object value) throws Throwable {
+        if (!(renderedComponent instanceof Component rendered)
+                || value == null
+                || !treeNodeBaseClass.isInstance(value)) {
+            return;
+        }
+        final Object userObject = nodeGetUserObject.invokeExact(value);
+        NativePartsTreeCustomObjectBridge.styleSyntheticRow(rendered, userObject);
     }
 
     /** Reports whether {@code treeNode} wraps a Turboism synthetic custom object payload. */
@@ -823,14 +832,6 @@ final class PartsTreeCustomObjectAdapter {
         }
     }
 
-    private void wrapTreeCellRenderer(final JTree tree) {
-        final TreeCellRenderer current = tree.getCellRenderer();
-        if (current instanceof SyntheticAwareTreeCellRenderer) {
-            return;
-        }
-        tree.setCellRenderer(new SyntheticAwareTreeCellRenderer(current));
-    }
-
     private void wrapTableMouseListeners(final JTable table, final JTree tree) {
         final MouseListener[] existingMouse = table.getMouseListeners();
         for (final MouseListener listener : existingMouse) {
@@ -862,38 +863,6 @@ final class PartsTreeCustomObjectAdapter {
             table.removeKeyListener(listener);
         }
         table.addKeyListener(new SyntheticAwareKeyBridge(table, tree, List.of(existingKeys)));
-    }
-
-    private final class SyntheticAwareTreeCellRenderer implements TreeCellRenderer {
-
-        private final TreeCellRenderer delegate;
-
-        private SyntheticAwareTreeCellRenderer(final TreeCellRenderer delegate) {
-            this.delegate = delegate;
-        }
-
-        @Override
-        public Component getTreeCellRendererComponent(
-                final JTree tree,
-                final Object value,
-                final boolean selected,
-                final boolean expanded,
-                final boolean leaf,
-                final int row,
-                final boolean hasFocus) {
-            final Component rendered = delegate == null
-                    ? null
-                    : delegate.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus);
-            if (rendered != null && value != null && treeNodeBaseClass.isInstance(value)) {
-                try {
-                    final Object userObject = nodeGetUserObject.invokeExact(value);
-                    NativePartsTreeCustomObjectBridge.styleSyntheticRow(rendered, userObject);
-                } catch (final Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                }
-            }
-            return rendered;
-        }
     }
 
     private final class SyntheticAwareMouseBridge implements MouseListener, MouseMotionListener {

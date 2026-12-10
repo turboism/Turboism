@@ -1004,4 +1004,38 @@ public class ModelUpdateSkipBridgeTest {
             }
         }
     }
+
+    @Test
+    void highlightDeformerChildToggleForcesUpdateWithoutAppearanceAuxSettings() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        ModelUpdateSkipTarget pre53Target = new ModelUpdateSkipTarget(
+                T5303.digest(),
+                "5.2.03",
+                T5303.owner(),
+                T5303.methodDescriptor(),
+                T5303.updateContext(),
+                T5303.developSetting(),
+                T5303.appearanceSetting(),
+                T5303.conflictPolygonFlag(),
+                T5303.extendedUpdateContext(),
+                false,
+                T5303.hasExternalApp());
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(pre53Target, loader)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+            try {
+                assertFalse(predicate().test(world.args()), "initial frame must establish baseline");
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()), "unchanged frame skips");
+
+                set(field(world.appSetting, "developer"), "x", true);
+                assertFalse(
+                        predicate().test(world.args()),
+                        "highlightDeformerChild toggle must force update immediately on pre-5.3 targets");
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
+    }
 }
