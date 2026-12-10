@@ -4,6 +4,7 @@ import dev.turboism.plugin.parameterbatchtransfer.domain.BatchTransferOutcome;
 import dev.turboism.plugin.parameterbatchtransfer.domain.BatchTransferRow;
 import dev.turboism.plugin.parameterbatchtransfer.service.ParameterBatchTransferService;
 import dev.turboism.plugin.parameterbatchtransfer.ui.BatchTransferDialog;
+import dev.turboism.plugin.parameterbatchtransfer.ui.BatchTransferProgressDialog;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -24,6 +25,7 @@ import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.context.ContextMenuSelection;
 import java.awt.GraphicsEnvironment;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -35,10 +37,10 @@ import javax.swing.SwingUtilities;
  * Official plugin shell for batch parameter-binding transfer.
  *
  * <p>enable() registers one action and three context-menu entries (Deformer tab,
- * Part tab, canvas) restricted to ART_MESH / WARP_DEFORMER /
- * ROTATION_DEFORMER selections with exactly one item. The action opens a modal
- * Swing dialog listing the owner's bound parameters; confirmed rows are applied
- * one transfer each (no undo grouping).</p>
+ * Part tab, canvas) restricted to non-empty ART_MESH / WARP_DEFORMER /
+ * ROTATION_DEFORMER selections. The action opens a modal Swing dialog listing
+ * all bound parameters across the selected objects and applies confirmed rows
+ * inside a single authoring transaction.</p>
  */
 public final class ParameterBatchTransferPlugin implements CubismPlugin {
 
@@ -48,15 +50,19 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
 
     public static final String CONTEXT_MENU_WORKSPACE_ID = "parameter.batchTransfer.workspace";
     private static final String TRANSACTION_LABEL = "Batch Transfer Parameters";
+    private static final int PROGRESS_OWNER_THRESHOLD = 16;
+    private static final String KEY_DIALOG_TITLE = "dialog.title";
+    private static final String KEY_PROGRESS_PREPARING = "dialog.progress.preparing";
+    private static final String KEY_PROGRESS_APPLYING = "dialog.progress.applying";
 
     static final Set<ContextMenuRegistry.ObjectKind> OBJECT_KINDS = Set.of(
             ContextMenuRegistry.ObjectKind.ART_MESH,
             ContextMenuRegistry.ObjectKind.WARP_DEFORMER,
             ContextMenuRegistry.ObjectKind.ROTATION_DEFORMER);
 
-    /** The batch-transfer entry appears only when exactly one object is selected. */
-    public static final Predicate<ContextMenuSelection> SINGLE_SELECTION =
-            selection -> selection.items().size() == 1;
+    /** The batch-transfer entry appears when one or more supported objects are selected. */
+    public static final Predicate<ContextMenuSelection> NON_EMPTY_SELECTION =
+            selection -> selection != null && !selection.items().isEmpty();
 
     private ParameterBatchTransferService service;
     private PluginContext context;
@@ -148,7 +154,7 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
                         location,
                         OBJECT_KINDS,
                         110,
-                        SINGLE_SELECTION));
+                        NON_EMPTY_SELECTION));
     }
 
     /**
@@ -161,7 +167,7 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
         if (!enabled) {
             return;
         }
-        if (selection == null || selection.items().size() != 1) {
+        if (selection == null || selection.items().isEmpty()) {
             notify("parameter.batchTransfer.status.noSelection", "INFO", localization.text("status.noSelection"));
             return;
         }
@@ -169,26 +175,35 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
         if (prepared == null) {
             return; // precondition notification already emitted
         }
-        logger.info("PBT_OPEN items=" + selection.items()
-                + " owner=" + prepared.owner.type() + ":" + prepared.owner.id()
-                + " bound="
-                + prepared.session.bound().stream()
-                        .map(snapshot -> snapshot.parameterId().value() + ":"
-                                + (snapshot.family() == null ? "?" : snapshot.family()))
-                        .toList()
+        logger.info("PBT_OPEN items=" + selection.items().size()
+                + " owners=" + prepared.owners.size()
+                + " bound=" + prepared.session.bound().size()
                 + " candidates=" + prepared.session.candidates().size());
         if (GraphicsEnvironment.isHeadless()) {
             logger.warn("Parameter batch transfer cannot open because the JVM is headless");
             return;
         }
         dispatchToUiThread(() -> {
-            final List<BatchTransferRow> rows =
+            final BatchTransferDialog.SelectionResult selectionResult =
                     new BatchTransferDialog(localization, service, prepared.session).showDialog();
-            if (rows == null) {
+            if (selectionResult == null) {
                 return; // cancelled
             }
-            // Yield one EDT turn so the disposed modal dialog repaints off-screen before the write runs.
-            dispatchToUiThread(() -> applyInSingleTransaction(prepared, rows));
+            final List<BatchTransferRow> activeRows = service.activeRows(selectionResult.rows());
+            if (activeRows.isEmpty()) {
+                notifyOutcome(BatchTransferOutcome.of(0, 0));
+                return;
+            }
+            final BatchTransferProgressDialog progress = BatchTransferProgressDialog.showNow(
+                    localization.text(KEY_DIALOG_TITLE), localization.format(KEY_PROGRESS_APPLYING, activeRows.size()));
+            // Yield one EDT turn so the disposed modal dialog and progress bar paint before the write runs.
+            dispatchToUiThread(() -> {
+                try {
+                    applyInSingleTransaction(prepared.model, selectionResult.session(), selectionResult.rows());
+                } finally {
+                    BatchTransferProgressDialog.closeQuietly(progress);
+                }
+            });
         });
     }
 
@@ -196,27 +211,29 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
      * Executes all active rows inside one ambient authoring transaction so Cubism coalesces
      * model-instance rebuilds, palette/canvas refreshes, and Undo into a single commit.
      */
-    private void applyInSingleTransaction(final Prepared prepared, final List<BatchTransferRow> rows) {
+    private void applyInSingleTransaction(
+            final CubismModel model,
+            final ParameterBatchTransferService.Session session,
+            final List<BatchTransferRow> rows) {
         final List<BatchTransferRow> activeRows = service.activeRows(rows);
         if (activeRows.isEmpty()) {
             notifyOutcome(BatchTransferOutcome.of(0, 0));
             return;
         }
-        if (!service.hasUniqueDestinations(activeRows)) {
+        if (!service.hasUniqueDestinations(session, activeRows)) {
             service.logDuplicateDestinations(activeRows);
             notifyOutcome(BatchTransferOutcome.of(0, activeRows.size()));
             return;
         }
         final AuthoringTransactionService transactions = authoringTransactionsOrNull();
         if (transactions == null) {
-            notifyOutcome(service.apply(prepared.model, prepared.owner, rows));
+            notifyOutcome(service.apply(model, session, rows));
             return;
         }
         final AuthoringTransactionResult<BatchTransferOutcome> txResult = transactions.execute(
-                AuthoringTransactionOptions.of(TRANSACTION_LABEL),
-                () -> service.apply(prepared.model, prepared.owner, rows));
+                AuthoringTransactionOptions.of(TRANSACTION_LABEL), () -> service.apply(model, session, rows));
         if (txResult.outcome() == AuthoringTransactionOutcome.UNAVAILABLE) {
-            notifyOutcome(service.apply(prepared.model, prepared.owner, rows));
+            notifyOutcome(service.apply(model, session, rows));
             return;
         }
         if (txResult.successful() && txResult.value().isPresent()) {
@@ -280,28 +297,38 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
                 new java.util.concurrent.atomic.AtomicReference<>();
         try {
             runOnHostThread(() -> {
-                final CubismModel model = context.cubism().model().active();
-                logger.info("PBT_PREPARE items=" + selection.items()
-                        + " drawables=" + model.drawables().all().size()
-                        + " deformers=" + model.deformers().all().size());
-                final ParameterBindingTarget owner =
-                        resolveOwner(selection.items().get(0));
-                if (owner == null) {
-                    notify(
-                            "parameter.batchTransfer.status.noSelection",
-                            "INFO",
-                            localization.text("status.noSelection"));
-                    return;
+                final BatchTransferProgressDialog progress = selection.items().size() >= PROGRESS_OWNER_THRESHOLD
+                        ? BatchTransferProgressDialog.showNow(
+                                localization.text(KEY_DIALOG_TITLE),
+                                localization.format(
+                                        KEY_PROGRESS_PREPARING,
+                                        selection.items().size()))
+                        : null;
+                try {
+                    final CubismModel model = context.cubism().model().active();
+                    logger.info("PBT_PREPARE items=" + selection.items().size()
+                            + " drawables=" + model.drawables().all().size()
+                            + " deformers=" + model.deformers().all().size());
+                    final List<ParameterBindingTarget> owners = resolveOwners(selection.items());
+                    if (owners.isEmpty()) {
+                        notify(
+                                "parameter.batchTransfer.status.noSelection",
+                                "INFO",
+                                localization.text("status.noSelection"));
+                        return;
+                    }
+                    final ParameterBatchTransferService.Session session = service.sessionFor(model, owners);
+                    if (session.bound().isEmpty()) {
+                        notify(
+                                "parameter.batchTransfer.status.noBoundParameters",
+                                "INFO",
+                                localization.text("status.noBoundParameters"));
+                        return;
+                    }
+                    prepared.set(new Prepared(model, owners, session));
+                } finally {
+                    BatchTransferProgressDialog.closeQuietly(progress);
                 }
-                final ParameterBatchTransferService.Session session = service.sessionFor(model, owner);
-                if (session.bound().isEmpty()) {
-                    notify(
-                            "parameter.batchTransfer.status.noBoundParameters",
-                            "INFO",
-                            localization.text("status.noBoundParameters"));
-                    return;
-                }
-                prepared.set(new Prepared(model, owner, session));
             });
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -321,7 +348,18 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
     }
 
     private record Prepared(
-            CubismModel model, ParameterBindingTarget owner, ParameterBatchTransferService.Session session) {}
+            CubismModel model, List<ParameterBindingTarget> owners, ParameterBatchTransferService.Session session) {}
+
+    private static List<ParameterBindingTarget> resolveOwners(final List<ContextMenuSelection.Item> items) {
+        final Set<ParameterBindingTarget> owners = new LinkedHashSet<>();
+        for (final ContextMenuSelection.Item item : items) {
+            final ParameterBindingTarget owner = resolveOwner(item);
+            if (owner != null) {
+                owners.add(owner);
+            }
+        }
+        return List.copyOf(owners);
+    }
 
     private static ParameterBindingTarget resolveOwner(final ContextMenuSelection.Item item) {
         return switch (item.kind()) {

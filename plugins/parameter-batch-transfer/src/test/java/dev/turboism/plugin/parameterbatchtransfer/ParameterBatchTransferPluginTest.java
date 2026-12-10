@@ -71,13 +71,15 @@ class ParameterBatchTransferPluginTest {
                             ContextMenuRegistry.ObjectKind.WARP_DEFORMER,
                             ContextMenuRegistry.ObjectKind.ROTATION_DEFORMER),
                     contribution.objectKinds());
-            assertSame(ParameterBatchTransferPlugin.SINGLE_SELECTION, contribution.visibleWhen());
+            assertSame(ParameterBatchTransferPlugin.NON_EMPTY_SELECTION, contribution.visibleWhen());
         }
         assertEquals("menu.batchTransfer", deformer.label());
     }
 
     @Test
-    void singleSelectionPredicateAcceptsExactlyOneItem() {
+    void nonEmptySelectionPredicateAcceptsSingleAndMultipleItems() {
+        final ContextMenuSelection empty =
+                new ContextMenuSelection(1L, "document-a", ContextMenuRegistry.Location.DEFORMER_TAB, List.of());
         final ContextMenuSelection single = new ContextMenuSelection(
                 1L,
                 "document-a",
@@ -88,11 +90,13 @@ class ParameterBatchTransferPluginTest {
                 "document-a",
                 ContextMenuRegistry.Location.DEFORMER_TAB,
                 List.of(
-                        new ContextMenuSelection.Item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1"),
-                        new ContextMenuSelection.Item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-2")));
+                        new ContextMenuSelection.Item(ContextMenuRegistry.ObjectKind.WARP_DEFORMER, "warp-1"),
+                        new ContextMenuSelection.Item(ContextMenuRegistry.ObjectKind.WARP_DEFORMER, "warp-2")));
 
-        assertTrue(ParameterBatchTransferPlugin.SINGLE_SELECTION.test(single));
-        assertFalse(ParameterBatchTransferPlugin.SINGLE_SELECTION.test(multiple));
+        assertFalse(ParameterBatchTransferPlugin.NON_EMPTY_SELECTION.test(null));
+        assertFalse(ParameterBatchTransferPlugin.NON_EMPTY_SELECTION.test(empty));
+        assertTrue(ParameterBatchTransferPlugin.NON_EMPTY_SELECTION.test(single));
+        assertTrue(ParameterBatchTransferPlugin.NON_EMPTY_SELECTION.test(multiple));
     }
 
     @Test
@@ -114,7 +118,7 @@ class ParameterBatchTransferPluginTest {
     }
 
     @Test
-    void actionWithMultiSelectionNotifiesNoSelection() {
+    void actionWithMultiSelectionPreparesSessionAndNotifiesWhenUnbound() {
         final Fixture fixture = new Fixture();
         fixture.plugin.init(fixture.context);
         fixture.plugin.enable();
@@ -131,16 +135,17 @@ class ParameterBatchTransferPluginTest {
                                 ContextMenuRegistry.Location.PART_TAB,
                                 List.of(
                                         new ContextMenuSelection.Item(
-                                                ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1"),
+                                                ContextMenuRegistry.ObjectKind.WARP_DEFORMER, "warp-1"),
                                         new ContextMenuSelection.Item(
-                                                ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-2"))));
+                                                ContextMenuRegistry.ObjectKind.WARP_DEFORMER, "warp-2"))));
                     }
                 });
 
-        assertEquals(1, fixture.uiHost.notifications.size());
         assertEquals(
-                "parameter.batchTransfer.status.noSelection",
-                fixture.uiHost.notifications.get(0).id());
+                List.of(new StatusNotification(
+                        "parameter.batchTransfer.status.noBoundParameters", "INFO", "status.noBoundParameters")),
+                fixture.uiHost.notifications);
+        assertTrue(fixture.cubism.accessed);
     }
 
     @Test

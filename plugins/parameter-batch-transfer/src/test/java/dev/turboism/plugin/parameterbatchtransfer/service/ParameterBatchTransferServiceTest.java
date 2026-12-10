@@ -512,11 +512,43 @@ class ParameterBatchTransferServiceTest {
                         new ParameterId("ParamAngleX")),
                 0);
 
-        assertEquals(2, suggestions.size());
+        assertEquals(1, suggestions.size());
         assertEquals(1, suggestions.get(0).rowIndex());
         assertEquals(new ParameterId("ParamBustH2"), suggestions.get(0).target().parameterId());
-        assertEquals(2, suggestions.get(1).rowIndex());
-        assertEquals(new ParameterId("ParamHairH1"), suggestions.get(1).target().parameterId());
+    }
+
+    @Test
+    void similarChangesRestrictsMatchesToSameSeriesAndMatchingTrailingDigits() {
+        final ParameterBatchTransferService.Session session = new ParameterBatchTransferService.Session(
+                List.of(
+                        bound("ParamBodyAnglePhyX", "身体旋转 物理 X", "M"),
+                        bound("ParamBodyAnglePhyX2", "身体旋转 物理 X", "M"),
+                        bound("ParamSkirtXPhy4", "裙子物理X", "M"),
+                        bound("ParamAngleX", "角度 X", "")),
+                List.of(
+                        candidate("ParamBodyAnglePhyX", "身体旋转 物理 X", true, false),
+                        candidate("ParamBodyAnglePhyX2", "身体旋转 物理 X", true, false),
+                        candidate("ParamBodyAnglePhyY", "身体旋转 物理 Y", true, false),
+                        candidate("ParamBodyAnglePhyY2", "身体旋转 物理 Y", true, false),
+                        candidate("ParamSkirtXPhy4", "裙子物理X", true, false),
+                        candidate("ParamSkirtYPhy", "裙子物理Y", true, false),
+                        candidate("ParamAngleX", "角度 X", false, false),
+                        candidate("ParamAngleY", "角度 Y", false, false)));
+
+        final List<ParameterBatchTransferService.SimilarChange> suggestions = service.findSimilarChanges(
+                session,
+                List.of(
+                        new ParameterId("ParamBodyAnglePhyY"),
+                        new ParameterId("ParamBodyAnglePhyX2"),
+                        new ParameterId("ParamSkirtXPhy4"),
+                        new ParameterId("ParamAngleX")),
+                0);
+
+        assertEquals(1, suggestions.size());
+        assertEquals(1, suggestions.get(0).rowIndex());
+        assertEquals(
+                new ParameterId("ParamBodyAnglePhyY2"),
+                suggestions.get(0).target().parameterId());
     }
 
     @Test
@@ -566,6 +598,144 @@ class ParameterBatchTransferServiceTest {
         final List<ParameterBatchTransferService.SimilarChange> crossed = service.findSimilarChanges(
                 session, List.of(new ParameterId("ParamBodyAnglePhyY2"), new ParameterId("ParamBodyAnglePhyX2")), 0);
         assertTrue(crossed.isEmpty());
+    }
+
+    @Test
+    void multiOwnerSessionUnionsDistinctDeformerBindingsAndAppliesPerOwner() {
+        final FakeModel model = new FakeModel();
+        final List<ParameterBindingTarget> owners = new ArrayList<>();
+        for (int index = 1; index <= 4; index++) {
+            final String leftId = "ParamLeftX" + index;
+            final String rightId = "ParamRightX" + index;
+            model.parameters.add(new FakeParameter(leftId, "左X" + index, ParameterType.NORMAL, false));
+            model.parameters.add(new FakeParameter(rightId, "右X" + index, ParameterType.NORMAL, false));
+            final FakeDeformer deformer = new FakeDeformer("hair-deformer-" + index);
+            final ParameterBindingTarget owner =
+                    ParameterBindingTarget.warpDeformer(new DeformerId("hair-deformer-" + index));
+            deformer.bindings.add(new ParameterBinding(
+                    owner,
+                    new ParameterId(leftId),
+                    ParameterBindingFamily.KEYFORM_GRID,
+                    List.of(new ParameterBindingPoint(new ParameterBindingPointId("pt-" + index), 0.5f))));
+            model.deformers.add(deformer);
+            owners.add(owner);
+        }
+
+        final ParameterBatchTransferService.Session session = service.sessionFor(model, owners);
+
+        assertEquals(4, session.owners().size());
+        assertEquals(
+                List.of("ParamLeftX1", "ParamLeftX2", "ParamLeftX3", "ParamLeftX4"),
+                session.bound().stream()
+                        .map(snapshot -> snapshot.parameterId().value())
+                        .toList());
+
+        final List<ParameterBatchTransferService.SimilarChange> suggestions = service.findSimilarChanges(
+                session,
+                List.of(
+                        new ParameterId("ParamRightX1"),
+                        new ParameterId("ParamLeftX2"),
+                        new ParameterId("ParamLeftX3"),
+                        new ParameterId("ParamLeftX4")),
+                0);
+        assertEquals(3, suggestions.size());
+        assertEquals(
+                new ParameterId("ParamRightX2"), suggestions.get(0).target().parameterId());
+        assertEquals(
+                new ParameterId("ParamRightX3"), suggestions.get(1).target().parameterId());
+        assertEquals(
+                new ParameterId("ParamRightX4"), suggestions.get(2).target().parameterId());
+
+        final List<BatchTransferRow> rows = List.of(
+                new BatchTransferRow(session.bound().get(0), new ParameterId("ParamRightX1"), false),
+                new BatchTransferRow(session.bound().get(1), new ParameterId("ParamRightX2"), false),
+                new BatchTransferRow(session.bound().get(2), new ParameterId("ParamRightX3"), false),
+                new BatchTransferRow(session.bound().get(3), new ParameterId("ParamRightX4"), false));
+        final BatchTransferOutcome outcome = service.apply(model, session, rows);
+
+        assertEquals(BatchTransferStatus.APPLIED, outcome.status());
+        assertEquals(4, outcome.applied());
+        assertEquals(0, outcome.failed());
+        assertEquals(4, model.batch.clampedPlans.size());
+        for (int index = 0; index < 4; index++) {
+            final ParameterBindingTransferPlan plan = model.batch.clampedPlans.get(index);
+            assertEquals(new ParameterId("ParamLeftX" + (index + 1)), plan.sourceParameterId());
+            assertEquals(new ParameterId("ParamRightX" + (index + 1)), plan.targetParameterId());
+            assertEquals(List.of(owners.get(index)), plan.targets());
+        }
+    }
+
+    @Test
+    void multiOwnerSessionScopesCollisionsToSharedOwnersAndBatchesSharedBindings() {
+        final FakeModel model = new FakeModel();
+        model.parameters.add(new FakeParameter("p1", "One", ParameterType.NORMAL, false));
+        model.parameters.add(new FakeParameter("p2", "Two", ParameterType.NORMAL, false));
+        model.parameters.add(new FakeParameter("shared", "Shared", ParameterType.NORMAL, false));
+        model.parameters.add(new FakeParameter("dest", "Dest", ParameterType.NORMAL, false));
+        model.parameters.add(new FakeParameter("dest2", "Dest2", ParameterType.NORMAL, false));
+
+        final ParameterBindingTarget owner1 = ParameterBindingTarget.warpDeformer(new DeformerId("warp-1"));
+        final ParameterBindingTarget owner2 = ParameterBindingTarget.warpDeformer(new DeformerId("warp-2"));
+        final FakeDeformer deformer1 = new FakeDeformer("warp-1");
+        deformer1.bindings.add(binding(new ParameterId("p1"), false));
+        deformer1.bindings.add(binding(new ParameterId("shared"), false));
+        final FakeDeformer deformer2 = new FakeDeformer("warp-2");
+        deformer2.bindings.add(binding(new ParameterId("p2"), false));
+        deformer2.bindings.add(binding(new ParameterId("shared"), false));
+        model.deformers.add(deformer1);
+        model.deformers.add(deformer2);
+
+        final ParameterBatchTransferService.Session session = service.sessionFor(model, List.of(owner1, owner2));
+        final BoundParameterSnapshot p1 = session.bound().get(0);
+        final BoundParameterSnapshot shared = session.bound().get(1);
+        final BoundParameterSnapshot p2 = session.bound().get(2);
+
+        // p1 (owner1) is not blocked by p2 (owner2), but is blocked by shared (owner1 & owner2).
+        final List<ParameterId> p1Candidates = service.targetCandidates(session, p1).stream()
+                .map(BoundParameterSnapshot::parameterId)
+                .toList();
+        assertTrue(p1Candidates.contains(new ParameterId("p2")));
+        assertFalse(p1Candidates.contains(new ParameterId("shared")));
+
+        // Disjoint owners (p1 on owner1, p2 on owner2) may both transfer into dest; shared transfers across both.
+        final BatchTransferOutcome disjointOutcome = service.apply(
+                model,
+                session,
+                List.of(
+                        new BatchTransferRow(p1, new ParameterId("dest"), false),
+                        new BatchTransferRow(shared, new ParameterId("dest2"), false),
+                        new BatchTransferRow(p2, new ParameterId("dest"), false)));
+        assertEquals(BatchTransferStatus.APPLIED, disjointOutcome.status());
+        assertEquals(3, disjointOutcome.applied());
+        assertEquals(List.of(owner1, owner2), model.batch.clampedPlans.get(1).targets());
+
+        // Overlapping owners (p1 on owner1, shared on owner1 & owner2) colliding on dest fail closed.
+        model.batch.clampedPlans.clear();
+        final BatchTransferOutcome collisionOutcome = service.apply(
+                model,
+                session,
+                List.of(
+                        new BatchTransferRow(p1, new ParameterId("dest"), false),
+                        new BatchTransferRow(shared, new ParameterId("dest"), false)));
+        assertEquals(0, collisionOutcome.applied());
+        assertEquals(2, collisionOutcome.failed());
+        assertTrue(model.batch.clampedPlans.isEmpty());
+
+        // Scoping the session to owner2 narrows bound rows and applies shared transfers only to owner2.
+        final ParameterBatchTransferService.Session owner2Session = session.forOwner(owner2);
+        assertEquals(List.of(owner2), owner2Session.owners());
+        assertEquals(
+                List.of("shared", "p2"),
+                owner2Session.bound().stream()
+                        .map(snapshot -> snapshot.parameterId().value())
+                        .toList());
+        final BatchTransferOutcome scopedOutcome = service.apply(
+                model,
+                owner2Session,
+                List.of(new BatchTransferRow(owner2Session.bound().get(0), new ParameterId("dest"), false)));
+        assertEquals(BatchTransferStatus.APPLIED, scopedOutcome.status());
+        assertEquals(1, model.batch.clampedPlans.size());
+        assertEquals(List.of(owner2), model.batch.clampedPlans.get(0).targets());
     }
 
     private static final class FakeModel extends dev.turboism.test.fake.FakeModel {
