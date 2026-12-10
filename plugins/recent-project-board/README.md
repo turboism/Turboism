@@ -35,11 +35,12 @@ Replaces the empty Cubism modeling viewport with a board of recent project thumb
 - Uses the official `recent-preview` plugin's public `thumbnail.captured` event for thumbnails, requesting an immediate cached-preview replay on enable so real-time market installation and re-enable pick up existing thumbnails without an editor restart.
 - Hides the board immediately when any document opens and restores it after the last document closes.
 - Keeps the header title/subtitle left-aligned and the create and layout controls on the right. The header sits outside the scroll region, so the controls never shift when the vertical scrollbar appears, and the controls are vertically centered in the header.
-- Deduplicates repeated recent-menu entries by display name while preserving the Recent Files order.
+- Keeps every Recent Files entry in its native order, so two projects that share a display name in different folders keep their own card.
+- Hovering a card thumbnail shows that project's full path, which tells apart two projects with the same name.
 - Centers each card's name and timestamp, and centers the placeholder text vertically and horizontally when no thumbnail is cached.
 - Every card carries a trash button that deletes that project's cached thumbnail through the provider, so the card returns to the placeholder state and the hover popup stops showing the stale image.
 - When there are no recent files, centers an empty-state message with blue **Create New Project** and **Create New Animation Project** links. The first invokes the host's typed `NEW_MODEL` command; the second opens Cubism's native New Animation target dialog.
-- Opens a project through the host's own Recent Files action; no path or file grant is exposed to the plugin.
+- Opens a project through the host's own Recent Files action; the plugin reads no project file content and holds no file access grant.
 
 ## Requirements and compatibility
 
@@ -65,7 +66,7 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 3. Close the project. The board appears over the empty viewport.
 4. Use the header layout button to cycle through one, three, and six projects per row.
 5. Use the header `plus` control to create a new model project, or the `clapperboard` control to create a new animation project. Both dispatch the host's own New menu commands, so the resulting dialogs are the native ones.
-6. Double-click a card to open that project again.
+6. Double-click a card to open that project again, or hover its thumbnail to check the project's full path.
 7. With no recent files, use the centered **Create New Project** link to start a new model, or **Create New Animation Project** to open Cubism's New Animation target dialog.
 
 Projects without a cached thumbnail still appear as placeholders, so the board remains a faithful recent-project list. The first successful open or save creates the missing thumbnail.
