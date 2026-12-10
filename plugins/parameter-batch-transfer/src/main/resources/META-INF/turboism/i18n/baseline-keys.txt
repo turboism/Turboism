@@ -1,11 +1,16 @@
 action.label
 dialog.autoReplaceSimilar
+dialog.boundObjectsTooltip
 dialog.cancel
 dialog.confirm
 dialog.invertAll
 dialog.invertColumn
 dialog.legend.combined
 dialog.legend.morph
+dialog.progress.applying
+dialog.progress.preparing
+dialog.scopeAll
+dialog.scopeLabel
 dialog.similarChange.header
 dialog.similarChange.no
 dialog.similarChange.question
@@ -14,6 +19,7 @@ dialog.similarChange.yes
 dialog.sourceColumn
 dialog.targetColumn
 dialog.title
+dialog.titleMulti
 menu.batchTransfer
 plugin.description
 plugin.name

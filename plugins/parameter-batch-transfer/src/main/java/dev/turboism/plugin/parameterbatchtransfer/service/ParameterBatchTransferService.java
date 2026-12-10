@@ -8,17 +8,25 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
 import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
+import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
 import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,6 +40,9 @@ import java.util.stream.Collectors;
  */
 public final class ParameterBatchTransferService {
 
+    private static final String DUPLICATE_DESTINATION_MESSAGE = "Non-no-op destination parameters must be unique.";
+    private static final String MISSING_OWNERS_MESSAGE = "No selected owner is bound to the source parameter.";
+
     private final PluginLogger logger;
 
     /** Creates the service without diagnostic logging (headless tests). */
@@ -44,11 +55,78 @@ public final class ParameterBatchTransferService {
         this.logger = logger;
     }
 
-    /** Bound parameter snapshots of one owner plus the model-wide candidate list. */
-    public record Session(List<BoundParameterSnapshot> bound, List<BoundParameterSnapshot> candidates) {
+    /** Bound parameter snapshots across selected owners plus the model-wide candidate list. */
+    public record Session(
+            List<BoundParameterSnapshot> bound,
+            List<BoundParameterSnapshot> candidates,
+            List<ParameterBindingTarget> owners,
+            Map<ParameterId, List<ParameterBindingTarget>> ownersByParameter,
+            Map<ParameterBindingTarget, String> ownerLabels) {
         public Session {
             bound = List.copyOf(Objects.requireNonNull(bound, "bound"));
             candidates = List.copyOf(Objects.requireNonNull(candidates, "candidates"));
+            owners = List.copyOf(Objects.requireNonNull(owners, "owners"));
+            Objects.requireNonNull(ownersByParameter, "ownersByParameter");
+            final Map<ParameterId, List<ParameterBindingTarget>> copy = new LinkedHashMap<>();
+            ownersByParameter.forEach((parameterId, targets) -> copy.put(
+                    Objects.requireNonNull(parameterId, "parameterId"),
+                    List.copyOf(Objects.requireNonNull(targets, "targets"))));
+            ownersByParameter = Collections.unmodifiableMap(copy);
+            Objects.requireNonNull(ownerLabels, "ownerLabels");
+            final Map<ParameterBindingTarget, String> labelCopy = new LinkedHashMap<>();
+            ownerLabels.forEach((owner, label) ->
+                    labelCopy.put(Objects.requireNonNull(owner, "owner"), Objects.requireNonNull(label, "label")));
+            ownerLabels = Collections.unmodifiableMap(labelCopy);
+        }
+
+        /** Creates a session with implicit single-owner semantics. */
+        public Session(final List<BoundParameterSnapshot> bound, final List<BoundParameterSnapshot> candidates) {
+            this(bound, candidates, List.of(), Map.of(), Map.of());
+        }
+
+        /** Creates a multi-owner session with default ID-based owner labels. */
+        public Session(
+                final List<BoundParameterSnapshot> bound,
+                final List<BoundParameterSnapshot> candidates,
+                final List<ParameterBindingTarget> owners,
+                final Map<ParameterId, List<ParameterBindingTarget>> ownersByParameter) {
+            this(bound, candidates, owners, ownersByParameter, defaultOwnerLabels(owners));
+        }
+
+        /** Returns the selected owners bound to the parameter, or an empty list for implicit single-owner sessions. */
+        public List<ParameterBindingTarget> ownersFor(final ParameterId parameterId) {
+            Objects.requireNonNull(parameterId, "parameterId");
+            return ownersByParameter.getOrDefault(parameterId, List.of());
+        }
+
+        /** Returns the display label for a selected owner, falling back to its ID. */
+        public String labelFor(final ParameterBindingTarget owner) {
+            Objects.requireNonNull(owner, "owner");
+            return ownerLabels.getOrDefault(owner, owner.id());
+        }
+
+        /** Returns a derived session scoped to a single selected owner. */
+        public Session forOwner(final ParameterBindingTarget owner) {
+            Objects.requireNonNull(owner, "owner");
+            final List<BoundParameterSnapshot> scopedBound = bound.stream()
+                    .filter(snapshot -> ownersFor(snapshot.parameterId()).contains(owner))
+                    .toList();
+            final Map<ParameterId, List<ParameterBindingTarget>> scopedOwnersByParameter = new LinkedHashMap<>();
+            for (final BoundParameterSnapshot snapshot : scopedBound) {
+                scopedOwnersByParameter.put(snapshot.parameterId(), List.of(owner));
+            }
+            final Map<ParameterBindingTarget, String> scopedLabels = new LinkedHashMap<>();
+            scopedLabels.put(owner, labelFor(owner));
+            return new Session(scopedBound, candidates, List.of(owner), scopedOwnersByParameter, scopedLabels);
+        }
+
+        private static Map<ParameterBindingTarget, String> defaultOwnerLabels(
+                final List<ParameterBindingTarget> owners) {
+            final Map<ParameterBindingTarget, String> labels = new LinkedHashMap<>();
+            for (final ParameterBindingTarget owner : Objects.requireNonNull(owners, "owners")) {
+                labels.put(owner, owner.id());
+            }
+            return labels;
         }
     }
 
@@ -68,30 +146,61 @@ public final class ParameterBatchTransferService {
      * the model-wide parameter candidate list.
      */
     public Session sessionFor(final CubismModel model, final ParameterBindingTarget owner) {
-        Objects.requireNonNull(model, "model");
         Objects.requireNonNull(owner, "owner");
-        final List<BoundParameterSnapshot> bound = bindingsFor(model, owner).stream()
-                .map(binding -> BoundParameterSnapshot.of(parameterFor(model, binding.parameterId()), binding))
-                .toList();
-        final List<BoundParameterSnapshot> candidates = model.parameters().all().stream()
+        return sessionFor(model, List.of(owner));
+    }
+
+    /**
+     * Builds the transfer session for one or more selected owner objects, unioning
+     * their bound parameters while tracking which owners hold each binding.
+     */
+    public Session sessionFor(final CubismModel model, final List<ParameterBindingTarget> owners) {
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(owners, "owners");
+        final List<ParameterBindingTarget> uniqueOwners = List.copyOf(new LinkedHashSet<>(owners));
+        final List<Parameter> allParameters = model.parameters().all();
+        final Map<ParameterId, Parameter> parametersById = new HashMap<>(allParameters.size());
+        for (final Parameter parameter : allParameters) {
+            parametersById.putIfAbsent(parameter.id(), parameter);
+        }
+        final Map<ArtMeshId, Drawable> drawablesById = indexDrawablesIfNeeded(model, uniqueOwners);
+        final Map<DeformerId, Deformer> deformersById = indexDeformersIfNeeded(model, uniqueOwners);
+
+        final Map<ParameterId, BoundParameterSnapshot> boundById = new LinkedHashMap<>();
+        final Map<ParameterId, Set<ParameterBindingTarget>> ownersByParameter = new LinkedHashMap<>();
+        final Map<ParameterBindingTarget, String> ownerLabels = new LinkedHashMap<>();
+        for (final ParameterBindingTarget owner : uniqueOwners) {
+            Objects.requireNonNull(owner, "owner");
+            ownerLabels.put(owner, ownerLabelFor(owner, drawablesById, deformersById));
+            for (final ParameterBinding binding : bindingsFor(owner, drawablesById, deformersById)) {
+                final ParameterId parameterId = binding.parameterId();
+                boundById.computeIfAbsent(
+                        parameterId, id -> BoundParameterSnapshot.of(parametersById.get(id), binding));
+                ownersByParameter
+                        .computeIfAbsent(parameterId, ignored -> new LinkedHashSet<>())
+                        .add(owner);
+            }
+        }
+        final Map<ParameterId, List<ParameterBindingTarget>> immutableOwnersByParameter = new LinkedHashMap<>();
+        ownersByParameter.forEach(
+                (parameterId, targets) -> immutableOwnersByParameter.put(parameterId, List.copyOf(targets)));
+        final List<BoundParameterSnapshot> candidates = allParameters.stream()
                 .map(parameter -> BoundParameterSnapshot.of(parameter, null))
                 .toList();
-        return new Session(bound, candidates);
+        return new Session(
+                List.copyOf(boundById.values()), candidates, uniqueOwners, immutableOwnersByParameter, ownerLabels);
     }
 
     /**
      * Per-row target candidates: a morph source is offered only morph targets; a
      * non-morph source (normal or combined) is offered every non-morph parameter,
-     * excluding parameters already bound to the owner (other than the source
-     * itself), sorted by lowercase label.
+     * excluding parameters already bound to any owner of the source (other than the
+     * source itself), sorted by lowercase label.
      */
     public List<BoundParameterSnapshot> targetCandidates(final Session session, final BoundParameterSnapshot source) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(source, "source");
-        final Set<ParameterId> boundElsewhere = session.bound().stream()
-                .map(BoundParameterSnapshot::parameterId)
-                .filter(id -> !id.equals(source.parameterId()))
-                .collect(Collectors.toSet());
+        final Set<ParameterId> boundElsewhere = boundElsewhereFor(session, source);
         return session.candidates().stream()
                 .filter(candidate -> source.morph() == candidate.morph())
                 .filter(candidate -> !boundElsewhere.contains(candidate.parameterId()))
@@ -144,6 +253,9 @@ public final class ParameterBatchTransferService {
             }
         }
 
+        final boolean preserveTrailingDigits = trailingDigits(
+                        editedSource.parameterId().value())
+                .equals(trailingDigits(editedTarget.parameterId().value()));
         final List<SimilarChange> suggestions = new ArrayList<>();
         for (int index = 0; index < rowCount; index++) {
             if (index == editedRowIndex) {
@@ -154,7 +266,11 @@ public final class ParameterBatchTransferService {
             if (current != null && !current.equals(source.parameterId())) {
                 continue;
             }
-            final BoundParameterSnapshot matched = matchSimilarCandidate(session, source, nameDiff, idDiff, reserved);
+            if (!belongsToSameSeries(editedSource, source)) {
+                continue;
+            }
+            final BoundParameterSnapshot matched =
+                    matchSimilarCandidate(session, source, nameDiff, idDiff, preserveTrailingDigits, reserved);
             if (matched != null) {
                 suggestions.add(new SimilarChange(index, source, matched));
                 reserved.add(matched.parameterId());
@@ -168,11 +284,9 @@ public final class ParameterBatchTransferService {
             final BoundParameterSnapshot source,
             final StringDiff nameDiff,
             final StringDiff idDiff,
+            final boolean preserveTrailingDigits,
             final Set<ParameterId> reserved) {
-        final Set<ParameterId> boundElsewhere = session.bound().stream()
-                .map(BoundParameterSnapshot::parameterId)
-                .filter(id -> !id.equals(source.parameterId()))
-                .collect(Collectors.toSet());
+        final Set<ParameterId> boundElsewhere = boundElsewhereFor(session, source);
         // Preserve model parameter order instead of alphabetical label order for deterministic pairing.
         final List<BoundParameterSnapshot> available = session.candidates().stream()
                 .filter(candidate -> source.morph() == candidate.morph())
@@ -207,21 +321,51 @@ public final class ParameterBatchTransferService {
             }
         }
         if (expectedName != null) {
-            final long totalSameName = session.candidates().stream()
-                    .filter(candidate -> source.morph() == candidate.morph())
-                    .filter(candidate -> expectedName.equals(candidate.name()))
-                    .count();
-            if (totalSameName > 1
-                    && hasMismatchedTrailingIndex(source.parameterId().value(), expectedId)) {
+            final String sourceTrailingDigits =
+                    trailingDigits(source.parameterId().value());
+            if (hasMismatchedTrailingIndex(source.parameterId().value(), expectedId)) {
                 return null;
             }
             for (final BoundParameterSnapshot candidate : available) {
-                if (expectedName.equals(candidate.name())) {
-                    return candidate;
+                if (!expectedName.equals(candidate.name())) {
+                    continue;
                 }
+                if (preserveTrailingDigits
+                        && !sourceTrailingDigits.equals(
+                                trailingDigits(candidate.parameterId().value()))) {
+                    continue;
+                }
+                return candidate;
             }
         }
         return null;
+    }
+
+    /** Returns true when two bound parameters share the same digit-stripped name or ID series. */
+    private static boolean belongsToSameSeries(
+            final BoundParameterSnapshot editedSource, final BoundParameterSnapshot candidateSource) {
+        final String editedNameStem = stripDigits(editedSource.name());
+        final String candidateNameStem = stripDigits(candidateSource.name());
+        if (!editedNameStem.isEmpty() && editedNameStem.equals(candidateNameStem)) {
+            return true;
+        }
+        final String editedIdStem = stripDigits(editedSource.parameterId().value());
+        final String candidateIdStem = stripDigits(candidateSource.parameterId().value());
+        return !editedIdStem.isEmpty() && editedIdStem.equals(candidateIdStem);
+    }
+
+    private static String stripDigits(final String value) {
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        final StringBuilder builder = new StringBuilder(value.length());
+        for (int index = 0; index < value.length(); index++) {
+            final char current = value.charAt(index);
+            if (!Character.isDigit(current)) {
+                builder.append(current);
+            }
+        }
+        return builder.toString().trim();
     }
 
     private static boolean hasMismatchedTrailingIndex(final String sourceId, final String expectedId) {
@@ -285,6 +429,28 @@ public final class ParameterBatchTransferService {
     }
 
     /**
+     * Returns parameters already bound on any owner that also owns {@code source},
+     * excluding {@code source} itself. Falls back to all other bound parameters when
+     * the session has no explicit owner map.
+     */
+    private static Set<ParameterId> boundElsewhereFor(final Session session, final BoundParameterSnapshot source) {
+        if (session.ownersByParameter().isEmpty()) {
+            return session.bound().stream()
+                    .map(BoundParameterSnapshot::parameterId)
+                    .filter(id -> !id.equals(source.parameterId()))
+                    .collect(Collectors.toSet());
+        }
+        final Set<ParameterBindingTarget> sourceOwners = Set.copyOf(session.ownersFor(source.parameterId()));
+        final Set<ParameterId> boundElsewhere = new HashSet<>();
+        session.ownersByParameter().forEach((parameterId, targets) -> {
+            if (!parameterId.equals(source.parameterId()) && !Collections.disjoint(sourceOwners, targets)) {
+                boundElsewhere.add(parameterId);
+            }
+        });
+        return boundElsewhere;
+    }
+
+    /**
      * Applies each non-no-op row as one atomic transfer on the owner. Rows whose target equals the
      * source are skipped unless inversion is requested; inverted self-target rows reverse only that
      * binding in place. BLEND_SHAPE rows
@@ -300,9 +466,7 @@ public final class ParameterBatchTransferService {
         Objects.requireNonNull(rows, "rows");
         final List<BatchTransferRow> activeRows = activeRows(rows);
         if (!hasUniqueDestinations(activeRows)) {
-            final IllegalStateException failure =
-                    new IllegalStateException("Non-no-op destination parameters must be unique.");
-            activeRows.forEach(row -> logApplyFailed(row, failure));
+            logDuplicateDestinations(activeRows);
             return BatchTransferOutcome.of(0, activeRows.size());
         }
 
@@ -310,6 +474,38 @@ public final class ParameterBatchTransferService {
         int failed = 0;
         for (final BatchTransferRow row : activeRows) {
             if (applyRow(model, owner, row)) {
+                applied++;
+            } else {
+                failed++;
+            }
+        }
+        return BatchTransferOutcome.of(applied, failed);
+    }
+
+    /**
+     * Applies each non-no-op row to the subset of selected owners that hold that row's source
+     * binding. Duplicate destinations on any shared owner fail closed before any row is edited.
+     */
+    public BatchTransferOutcome apply(
+            final CubismModel model, final Session session, final List<BatchTransferRow> rows) {
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(rows, "rows");
+        final List<BatchTransferRow> activeRows = activeRows(rows);
+        if (!hasUniqueDestinations(session, activeRows)) {
+            logDuplicateDestinations(activeRows);
+            return BatchTransferOutcome.of(0, activeRows.size());
+        }
+
+        int applied = 0;
+        int failed = 0;
+        for (final BatchTransferRow row : activeRows) {
+            final List<ParameterBindingTarget> rowOwners =
+                    session.ownersFor(row.snapshot().parameterId());
+            if (rowOwners.isEmpty()) {
+                logApplyFailed(row, new IllegalStateException(MISSING_OWNERS_MESSAGE));
+                failed++;
+            } else if (applyRow(model, rowOwners, row)) {
                 applied++;
             } else {
                 failed++;
@@ -329,20 +525,56 @@ public final class ParameterBatchTransferService {
     /** Returns true when every active row targets a distinct destination parameter. */
     public boolean hasUniqueDestinations(final List<BatchTransferRow> activeRows) {
         Objects.requireNonNull(activeRows, "activeRows");
-        final Set<ParameterId> destinations = new java.util.HashSet<>();
+        final Set<ParameterId> destinations = new HashSet<>();
         return activeRows.stream().map(BatchTransferRow::target).allMatch(destinations::add);
     }
 
-    /** Applies one active row and logs failures without throwing. */
+    /**
+     * Returns true when no single owner receives two active rows targeting the same destination
+     * parameter. Falls back to global destination uniqueness for implicit single-owner sessions.
+     */
+    public boolean hasUniqueDestinations(final Session session, final List<BatchTransferRow> activeRows) {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(activeRows, "activeRows");
+        if (session.ownersByParameter().isEmpty()) {
+            return hasUniqueDestinations(activeRows);
+        }
+        final Map<ParameterBindingTarget, Set<ParameterId>> destinationsByOwner = new HashMap<>();
+        for (final BatchTransferRow row : activeRows) {
+            final List<ParameterBindingTarget> rowOwners =
+                    session.ownersFor(row.snapshot().parameterId());
+            for (final ParameterBindingTarget owner : rowOwners) {
+                if (!destinationsByOwner
+                        .computeIfAbsent(owner, ignored -> new HashSet<>())
+                        .add(row.target())) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Applies one active row to a single owner and logs failures without throwing. */
     public boolean applyRow(final CubismModel model, final ParameterBindingTarget owner, final BatchTransferRow row) {
-        Objects.requireNonNull(model, "model");
         Objects.requireNonNull(owner, "owner");
+        return applyRow(model, List.of(owner), row);
+    }
+
+    /** Applies one active row to all specified owners and logs failures without throwing. */
+    public boolean applyRow(
+            final CubismModel model, final List<ParameterBindingTarget> owners, final BatchTransferRow row) {
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(owners, "owners");
         Objects.requireNonNull(row, "row");
+        if (owners.isEmpty()) {
+            logApplyFailed(row, new IllegalStateException(MISSING_OWNERS_MESSAGE));
+            return false;
+        }
         try {
             if (row.snapshot().family() == ParameterBindingFamily.BLEND_SHAPE) {
-                morphTransfer(model, owner, row);
+                morphTransfer(model, owners, row);
             } else {
-                transferKeyform(model, owner, row);
+                transferKeyform(model, owners, row);
             }
             return true;
         } catch (RuntimeException failure) {
@@ -353,8 +585,7 @@ public final class ParameterBatchTransferService {
 
     /** Logs a fail-closed duplicate-destination rejection for every active row. */
     public void logDuplicateDestinations(final List<BatchTransferRow> activeRows) {
-        final IllegalStateException failure =
-                new IllegalStateException("Non-no-op destination parameters must be unique.");
+        final IllegalStateException failure = new IllegalStateException(DUPLICATE_DESTINATION_MESSAGE);
         activeRows.forEach(row -> logApplyFailed(row, failure));
     }
 
@@ -363,7 +594,7 @@ public final class ParameterBatchTransferService {
      * Diagnostic logging reuses the cached binding points to avoid rescanning the model.
      */
     private void transferKeyform(
-            final CubismModel model, final ParameterBindingTarget owner, final BatchTransferRow row) {
+            final CubismModel model, final List<ParameterBindingTarget> owners, final BatchTransferRow row) {
         final ParameterId from = row.snapshot().parameterId();
         final ParameterId to = row.target();
         final Parameter targetParameter = model.parameters().find(to);
@@ -386,14 +617,15 @@ public final class ParameterBatchTransferService {
                 after.add(mapped);
                 if (Float.compare(mapped, requested) != 0) clampedFrom.add(requested);
             }
-            logApply(row, minimum, maximum, before, after, clampedFrom);
+            logApply(row, owners.size(), minimum, maximum, before, after, clampedFrom);
         }
         model.parameterBindingBatch()
-                .transferClamped(new ParameterBindingTransferPlan(from, to, List.of(owner), row.invert()));
+                .transferClamped(new ParameterBindingTransferPlan(from, to, List.copyOf(owners), row.invert()));
     }
 
     private void logApply(
             final BatchTransferRow row,
+            final int ownerCount,
             final float minimum,
             final float maximum,
             final List<Float> before,
@@ -402,6 +634,7 @@ public final class ParameterBatchTransferService {
         if (logger == null) return;
         logger.info("PBT_APPLY from=" + row.snapshot().parameterId().value()
                 + " to=" + row.target().value()
+                + " owners=" + ownerCount
                 + " range=[" + minimum + "," + maximum + "]"
                 + " inverted=" + row.invert()
                 + " before=" + before
@@ -425,26 +658,93 @@ public final class ParameterBatchTransferService {
      * row in one Editor edit/Undo unit. Deformers have no Morph Targets and fail closed.
      */
     private static void morphTransfer(
-            final CubismModel model, final ParameterBindingTarget owner, final BatchTransferRow row) {
+            final CubismModel model, final List<ParameterBindingTarget> owners, final BatchTransferRow row) {
         model.parameterBindingBatch()
                 .transferMorphClamped(new ParameterBindingTransferPlan(
-                        row.snapshot().parameterId(), row.target(), List.of(owner), row.invert()));
+                        row.snapshot().parameterId(), row.target(), List.copyOf(owners), row.invert()));
     }
 
     private static float clamp(final float value, final float minimum, final float maximum) {
         return Math.max(minimum, Math.min(maximum, value));
     }
 
-    private static List<ParameterBinding> bindingsFor(final CubismModel model, final ParameterBindingTarget owner) {
+    private static Map<ArtMeshId, Drawable> indexDrawablesIfNeeded(
+            final CubismModel model, final List<ParameterBindingTarget> owners) {
+        final boolean hasArtMesh =
+                owners.stream().anyMatch(owner -> owner.type() == ParameterBindingTargetType.ART_MESH);
+        if (!hasArtMesh) {
+            return Map.of();
+        }
+        try {
+            final List<Drawable> drawables = model.drawables().all();
+            final Map<ArtMeshId, Drawable> index = new HashMap<>(drawables.size());
+            for (final Drawable drawable : drawables) {
+                index.putIfAbsent(drawable.id(), drawable);
+            }
+            return index;
+        } catch (RuntimeException unavailable) {
+            return Map.of();
+        }
+    }
+
+    private static Map<DeformerId, Deformer> indexDeformersIfNeeded(
+            final CubismModel model, final List<ParameterBindingTarget> owners) {
+        final boolean hasDeformer = owners.stream()
+                .anyMatch(owner -> owner.type() == ParameterBindingTargetType.WARP_DEFORMER
+                        || owner.type() == ParameterBindingTargetType.ROTATION_DEFORMER);
+        if (!hasDeformer) {
+            return Map.of();
+        }
+        try {
+            final List<Deformer> deformers = model.deformers().all();
+            final Map<DeformerId, Deformer> index = new HashMap<>(deformers.size());
+            for (final Deformer deformer : deformers) {
+                index.putIfAbsent(deformer.id(), deformer);
+            }
+            return index;
+        } catch (RuntimeException unavailable) {
+            return Map.of();
+        }
+    }
+
+    private static String ownerLabelFor(
+            final ParameterBindingTarget owner,
+            final Map<ArtMeshId, Drawable> drawablesById,
+            final Map<DeformerId, Deformer> deformersById) {
+        try {
+            final String name =
+                    switch (owner.type()) {
+                        case ART_MESH -> {
+                            final Drawable drawable = drawablesById.get(new ArtMeshId(owner.id()));
+                            yield drawable == null ? null : drawable.name();
+                        }
+                        case WARP_DEFORMER, ROTATION_DEFORMER -> {
+                            final Deformer deformer = deformersById.get(new DeformerId(owner.id()));
+                            yield deformer == null ? null : deformer.name();
+                        }
+                        default -> null;
+                    };
+            if (name != null && !name.isBlank() && !name.equals(owner.id())) {
+                return name + "(" + owner.id() + ")";
+            }
+        } catch (RuntimeException unavailable) {
+            // Name projection unavailable on this backend: fall back to owner ID.
+        }
+        return owner.id();
+    }
+
+    private static List<ParameterBinding> bindingsFor(
+            final ParameterBindingTarget owner,
+            final Map<ArtMeshId, Drawable> drawablesById,
+            final Map<DeformerId, Deformer> deformersById) {
         try {
             return switch (owner.type()) {
-                case ART_MESH ->
-                    model.drawables().find(new ArtMeshId(owner.id())).getParameterBindings();
+                case ART_MESH -> {
+                    final Drawable drawable = drawablesById.get(new ArtMeshId(owner.id()));
+                    yield drawable == null ? List.of() : drawable.getParameterBindings();
+                }
                 case WARP_DEFORMER, ROTATION_DEFORMER -> {
-                    final Deformer deformer = model.deformers().all().stream()
-                            .filter(value -> value.id().equals(new DeformerId(owner.id())))
-                            .findFirst()
-                            .orElse(null);
+                    final Deformer deformer = deformersById.get(new DeformerId(owner.id()));
                     yield deformer == null ? List.of() : deformer.getParameterBindings();
                 }
                 default -> List.of();
@@ -453,12 +753,5 @@ public final class ParameterBatchTransferService {
             // Object vanished or the backend lacks the projection: treat as unbound.
             return List.of();
         }
-    }
-
-    private static Parameter parameterFor(final CubismModel model, final ParameterId parameterId) {
-        return model.parameters().all().stream()
-                .filter(parameter -> parameter.id().equals(parameterId))
-                .findFirst()
-                .orElse(null);
     }
 }

@@ -4,6 +4,7 @@ import dev.turboism.plugin.parameterbatchtransfer.domain.BatchTransferRow;
 import dev.turboism.plugin.parameterbatchtransfer.domain.BoundParameterSnapshot;
 import dev.turboism.plugin.parameterbatchtransfer.service.ParameterBatchTransferService;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
@@ -16,8 +17,11 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultComboBoxModel;
@@ -55,6 +59,11 @@ public final class BatchTransferDialog extends JDialog {
     private static final int INVERT_COLUMN_WIDTH = 96;
     private static final double SOURCE_COLUMN_WEIGHT = 0.46;
     private static final double TARGET_COLUMN_WEIGHT = 0.54;
+    private static final String KEY_DIALOG_TITLE = "dialog.title";
+    private static final String KEY_DIALOG_TITLE_MULTI = "dialog.titleMulti";
+    private static final String KEY_BOUND_OBJECTS_TOOLTIP = "dialog.boundObjectsTooltip";
+    private static final String KEY_SCOPE_LABEL = "dialog.scopeLabel";
+    private static final String KEY_SCOPE_ALL = "dialog.scopeAll";
     private static final String KEY_AUTO_REPLACE_SIMILAR = "dialog.autoReplaceSimilar";
     private static final String KEY_SIMILAR_CHANGE_TITLE = "dialog.similarChange.title";
     private static final String KEY_SIMILAR_CHANGE_HEADER = "dialog.similarChange.header";
@@ -62,33 +71,55 @@ public final class BatchTransferDialog extends JDialog {
     private static final String KEY_SIMILAR_CHANGE_YES = "dialog.similarChange.yes";
     private static final String KEY_SIMILAR_CHANGE_NO = "dialog.similarChange.no";
     private static final String CHANGE_ARROW = " => ";
+    private static final String OWNER_COUNT_PREFIX = "x";
+
+    /** Confirmed dialog output pairing the active owner scope with the selected rows. */
+    public record SelectionResult(ParameterBatchTransferService.Session session, List<BatchTransferRow> rows) {
+        public SelectionResult {
+            session = Objects.requireNonNull(session, "session");
+            rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
+        }
+    }
+
+    private record ScopeOption(ParameterBindingTarget owner, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
 
     private final PluginLocalization localization;
     private final ParameterBatchTransferService service;
-    private final ParameterBatchTransferService.Session session;
+    private final ParameterBatchTransferService.Session rootSession;
     private final JCheckBox autoReplaceSimilar;
+    private final JCheckBox invertAll;
+    private final JPanel rowsContainer;
     private final List<JComboBox<BoundParameterSnapshot>> targetCombos = new ArrayList<>();
     private final List<JCheckBox> invertChecks = new ArrayList<>();
+    private ParameterBatchTransferService.Session activeSession;
     private List<ParameterId> lastTargets = List.of();
     private boolean updatingTargets;
-    private List<BatchTransferRow> result;
+    private SelectionResult result;
 
     public BatchTransferDialog(
             final PluginLocalization localization,
             final ParameterBatchTransferService service,
             final ParameterBatchTransferService.Session session) {
-        super((Frame) null, localization.text("dialog.title"), true);
+        super((Frame) null, dialogTitle(localization, session), true);
         TurboismWindowFactory.style(this);
         this.localization = localization;
         this.service = service;
-        this.session = session;
+        this.rootSession = session;
+        this.activeSession = session;
         this.autoReplaceSimilar = new JCheckBox(localization.text(KEY_AUTO_REPLACE_SIMILAR), true);
         this.autoReplaceSimilar.setOpaque(false);
+        this.invertAll = new JCheckBox(localization.text("dialog.invertAll"));
+        this.rowsContainer = new JPanel(new BorderLayout());
 
         final JPanel root = new JPanel(new BorderLayout(0, 8));
         root.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         root.add(buildHeader(), BorderLayout.NORTH);
-        root.add(buildRows(session), BorderLayout.CENTER);
+        root.add(buildRows(activeSession), BorderLayout.CENTER);
         root.add(buildActions(), BorderLayout.SOUTH);
 
         setContentPane(root);
@@ -97,10 +128,16 @@ public final class BatchTransferDialog extends JDialog {
         setLocationRelativeTo(null);
     }
 
-    /** Shows the dialog and returns the confirmed rows, or {@code null} when cancelled. */
-    public List<BatchTransferRow> showDialog() {
+    /** Shows the dialog and returns the confirmed scope and rows, or {@code null} when cancelled. */
+    public SelectionResult showDialog() {
         setVisible(true);
         return result;
+    }
+
+    static ParameterBatchTransferService.Session resolveScopeSession(
+            final ParameterBatchTransferService.Session rootSession, final ParameterBindingTarget selectedOwner) {
+        Objects.requireNonNull(rootSession, "rootSession");
+        return selectedOwner == null ? rootSession : rootSession.forOwner(selectedOwner);
     }
 
     private JPanel buildHeader() {
@@ -114,6 +151,12 @@ public final class BatchTransferDialog extends JDialog {
         final JPanel optionsBar = new JPanel(new BorderLayout(COLUMN_HORIZONTAL_GAP, 0));
         optionsBar.add(legend, BorderLayout.WEST);
         optionsBar.add(autoReplaceSimilar, BorderLayout.EAST);
+
+        final JPanel topControls = new JPanel(new BorderLayout(0, HEADER_VERTICAL_GAP));
+        if (rootSession.owners().size() > 1) {
+            topControls.add(buildScopeBar(), BorderLayout.NORTH);
+        }
+        topControls.add(optionsBar, BorderLayout.SOUTH);
 
         final JPanel header = new JPanel(new GridBagLayout());
         final GridBagConstraints constraints = new GridBagConstraints();
@@ -133,7 +176,6 @@ public final class BatchTransferDialog extends JDialog {
         constraints.weightx = TARGET_COLUMN_WEIGHT;
         header.add(targetLabel, constraints);
 
-        final JCheckBox invertAll = new JCheckBox(localization.text("dialog.invertAll"));
         invertAll.setOpaque(false);
         invertAll.setToolTipText(localization.text("dialog.invertColumn"));
         invertAll.setHorizontalAlignment(SwingConstants.CENTER);
@@ -152,10 +194,38 @@ public final class BatchTransferDialog extends JDialog {
         header.add(invertAll, constraints);
 
         final JPanel north = new JPanel(new BorderLayout(0, HEADER_VERTICAL_GAP));
-        north.add(optionsBar, BorderLayout.NORTH);
+        north.add(topControls, BorderLayout.NORTH);
         north.add(new JSeparator(), BorderLayout.CENTER);
         north.add(header, BorderLayout.SOUTH);
         return north;
+    }
+
+    private JPanel buildScopeBar() {
+        final List<ScopeOption> options = new ArrayList<>(rootSession.owners().size() + 1);
+        options.add(new ScopeOption(
+                null, localization.format(KEY_SCOPE_ALL, rootSession.owners().size())));
+        for (final ParameterBindingTarget owner : rootSession.owners()) {
+            options.add(new ScopeOption(owner, rootSession.labelFor(owner)));
+        }
+        final JComboBox<ScopeOption> scopeCombo = new JComboBox<>(options.toArray(new ScopeOption[0]));
+        scopeCombo.addActionListener(event -> {
+            final Object selected = scopeCombo.getSelectedItem();
+            if (selected instanceof ScopeOption option) {
+                onScopeChanged(option.owner());
+            }
+        });
+        final JPanel bar = new JPanel(new BorderLayout(COLUMN_HORIZONTAL_GAP, 0));
+        bar.add(new JLabel(localization.text(KEY_SCOPE_LABEL)), BorderLayout.WEST);
+        bar.add(scopeCombo, BorderLayout.CENTER);
+        return bar;
+    }
+
+    private void onScopeChanged(final ParameterBindingTarget selectedOwner) {
+        activeSession = resolveScopeSession(rootSession, selectedOwner);
+        invertAll.setSelected(false);
+        populateRows(activeSession);
+        rowsContainer.revalidate();
+        rowsContainer.repaint();
     }
 
     static String formatSimilarChangesMessage(
@@ -174,27 +244,7 @@ public final class BatchTransferDialog extends JDialog {
     }
 
     private JScrollPane buildRows(final ParameterBatchTransferService.Session session) {
-        final List<RowComponents> components = new ArrayList<>(session.bound().size());
-        for (final BoundParameterSnapshot source : session.bound()) {
-            final int rowIndex = targetCombos.size();
-            final JComboBox<BoundParameterSnapshot> combo = targetCombo(source);
-            combo.setPreferredSize(new Dimension(0, combo.getPreferredSize().height));
-            targetCombos.add(combo);
-            combo.addActionListener(event -> onTargetChanged(rowIndex));
-            final JCheckBox invert = new JCheckBox();
-            invert.setHorizontalAlignment(SwingConstants.CENTER);
-            final Dimension invertColumnSize = new Dimension(INVERT_COLUMN_WIDTH, invert.getPreferredSize().height);
-            invert.setPreferredSize(invertColumnSize);
-            invert.setMinimumSize(invertColumnSize);
-            invertChecks.add(invert);
-            final JComponent sourceComponent = sourceView(source);
-            sourceComponent.setPreferredSize(new Dimension(0, sourceComponent.getPreferredSize().height));
-            components.add(new RowComponents(sourceComponent, combo, invert));
-        }
-        final JPanel rows = layoutRows(components);
-        refreshTargetCombos();
-        final JPanel rowsContainer = new JPanel(new BorderLayout());
-        rowsContainer.add(rows, BorderLayout.NORTH);
+        populateRows(session);
         final JScrollPane scroll = new JScrollPane(rowsContainer);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setPreferredSize(new Dimension(
@@ -203,6 +253,37 @@ public final class BatchTransferDialog extends JDialog {
                         SCROLL_MAX_HEIGHT,
                         Math.max(SCROLL_MIN_HEIGHT, session.bound().size() * ROW_HEIGHT))));
         return scroll;
+    }
+
+    private void populateRows(final ParameterBatchTransferService.Session session) {
+        targetCombos.clear();
+        invertChecks.clear();
+        lastTargets = List.of();
+        rowsContainer.removeAll();
+        final List<RowComponents> components = new ArrayList<>(session.bound().size());
+        final List<ParameterId> initialTargets = new ArrayList<>(session.bound().size());
+        final MarkerListRenderer renderer = new MarkerListRenderer();
+        for (final BoundParameterSnapshot source : session.bound()) {
+            final int rowIndex = targetCombos.size();
+            final JComboBox<BoundParameterSnapshot> combo = new JComboBox<>();
+            combo.setRenderer(renderer);
+            combo.setPreferredSize(new Dimension(0, combo.getPreferredSize().height));
+            targetCombos.add(combo);
+            initialTargets.add(source.parameterId());
+            combo.addActionListener(event -> onTargetChanged(rowIndex));
+            final JCheckBox invert = new JCheckBox();
+            invert.setHorizontalAlignment(SwingConstants.CENTER);
+            final Dimension invertColumnSize = new Dimension(INVERT_COLUMN_WIDTH, invert.getPreferredSize().height);
+            invert.setPreferredSize(invertColumnSize);
+            invert.setMinimumSize(invertColumnSize);
+            invertChecks.add(invert);
+            final JComponent sourceComponent = sourceView(session, source);
+            sourceComponent.setPreferredSize(new Dimension(0, sourceComponent.getPreferredSize().height));
+            components.add(new RowComponents(sourceComponent, combo, invert));
+        }
+        final JPanel rows = layoutRows(components);
+        applyTargetSelection(initialTargets);
+        rowsContainer.add(rows, BorderLayout.NORTH);
     }
 
     static JPanel layoutRows(final List<RowComponents> components) {
@@ -242,11 +323,11 @@ public final class BatchTransferDialog extends JDialog {
             final List<BatchTransferRow> rows = new ArrayList<>();
             for (int index = 0; index < targetCombos.size(); index++) {
                 rows.add(new BatchTransferRow(
-                        session.bound().get(index),
+                        activeSession.bound().get(index),
                         ((BoundParameterSnapshot) targetCombos.get(index).getSelectedItem()).parameterId(),
                         invertChecks.get(index).isSelected()));
             }
-            result = rows;
+            result = new SelectionResult(activeSession, rows);
             dispose();
         });
         cancel.addActionListener(event -> dispose());
@@ -268,6 +349,18 @@ public final class BatchTransferDialog extends JDialog {
                 .toList();
     }
 
+    static List<BoundParameterSnapshot> availableTargetsForOwners(
+            final ParameterBatchTransferService service,
+            final ParameterBatchTransferService.Session session,
+            final BoundParameterSnapshot source,
+            final Map<ParameterBindingTarget, Set<ParameterId>> reservedByOwner) {
+        final List<ParameterBindingTarget> sourceOwners = session.ownersFor(source.parameterId());
+        return service.targetCandidates(session, source).stream()
+                .filter(candidate -> candidate.parameterId().equals(source.parameterId())
+                        || !isReservedForAnyOwner(candidate.parameterId(), sourceOwners, reservedByOwner))
+                .toList();
+    }
+
     static List<ParameterId> normalizeTargets(
             final ParameterBatchTransferService service,
             final ParameterBatchTransferService.Session session,
@@ -275,11 +368,15 @@ public final class BatchTransferDialog extends JDialog {
         if (requested.size() != session.bound().size()) {
             throw new IllegalArgumentException("requested target count must match bound rows");
         }
+        final boolean ownerScoped = !session.ownersByParameter().isEmpty();
         final Set<ParameterId> reserved = new HashSet<>();
+        final Map<ParameterBindingTarget, Set<ParameterId>> reservedByOwner = new HashMap<>();
         final ArrayList<ParameterId> normalized = new ArrayList<>(requested.size());
         for (int index = 0; index < requested.size(); index++) {
             final BoundParameterSnapshot source = session.bound().get(index);
-            final List<BoundParameterSnapshot> candidates = availableTargets(service, session, source, reserved);
+            final List<BoundParameterSnapshot> candidates = ownerScoped
+                    ? availableTargetsForOwners(service, session, source, reservedByOwner)
+                    : availableTargets(service, session, source, reserved);
             final ParameterId desired = requested.get(index);
             final ParameterId selected = desired != null
                             && candidates.stream()
@@ -289,7 +386,11 @@ public final class BatchTransferDialog extends JDialog {
                     : source.parameterId();
             normalized.add(selected);
             if (!selected.equals(source.parameterId())) {
-                reserved.add(selected);
+                if (ownerScoped) {
+                    reserveForOwners(selected, session.ownersFor(source.parameterId()), reservedByOwner);
+                } else {
+                    reserved.add(selected);
+                }
             }
         }
         return List.copyOf(normalized);
@@ -303,12 +404,12 @@ public final class BatchTransferDialog extends JDialog {
             return;
         }
         final ParameterId currentTarget = lastTargets.get(editedRowIndex);
-        final ParameterId sourceId = session.bound().get(editedRowIndex).parameterId();
+        final ParameterId sourceId = activeSession.bound().get(editedRowIndex).parameterId();
         if (currentTarget == null || currentTarget.equals(previousTarget) || currentTarget.equals(sourceId)) {
             return;
         }
         final List<ParameterBatchTransferService.SimilarChange> suggestions =
-                service.findSimilarChanges(session, lastTargets, editedRowIndex);
+                service.findSimilarChanges(activeSession, lastTargets, editedRowIndex);
         if (!suggestions.isEmpty()) {
             SwingUtilities.invokeLater(() -> promptAndApplySimilarChanges(suggestions));
         }
@@ -349,22 +450,33 @@ public final class BatchTransferDialog extends JDialog {
         if (updatingTargets) return;
         updatingTargets = true;
         try {
-            final List<ParameterId> normalized = normalizeTargets(service, session, requested);
+            final List<ParameterId> normalized = normalizeTargets(service, activeSession, requested);
+            final boolean ownerScoped = !activeSession.ownersByParameter().isEmpty();
             final Set<ParameterId> reserved = new HashSet<>();
+            final Map<ParameterBindingTarget, Set<ParameterId>> reservedByOwner = new HashMap<>();
             for (int index = 0; index < targetCombos.size(); index++) {
-                final BoundParameterSnapshot source = session.bound().get(index);
-                final List<BoundParameterSnapshot> candidates = availableTargets(service, session, source, reserved);
+                final BoundParameterSnapshot source = activeSession.bound().get(index);
+                final List<BoundParameterSnapshot> candidates = ownerScoped
+                        ? availableTargetsForOwners(service, activeSession, source, reservedByOwner)
+                        : availableTargets(service, activeSession, source, reserved);
                 final ParameterId selectedId = normalized.get(index);
                 final BoundParameterSnapshot selected = candidates.stream()
                         .filter(candidate -> candidate.parameterId().equals(selectedId))
                         .findFirst()
                         .orElseThrow(() -> new IllegalStateException("Normalized target is unavailable"));
                 final JComboBox<BoundParameterSnapshot> combo = targetCombos.get(index);
-                combo.setModel(new DefaultComboBoxModel<>(candidates.toArray(new BoundParameterSnapshot[0])));
-                combo.setRenderer(new MarkerListRenderer());
-                combo.setSelectedItem(selected);
+                if (!modelMatches(combo, candidates)) {
+                    combo.setModel(new DefaultComboBoxModel<>(candidates.toArray(new BoundParameterSnapshot[0])));
+                }
+                if (!Objects.equals(combo.getSelectedItem(), selected)) {
+                    combo.setSelectedItem(selected);
+                }
                 if (!selectedId.equals(source.parameterId())) {
-                    reserved.add(selectedId);
+                    if (ownerScoped) {
+                        reserveForOwners(selectedId, activeSession.ownersFor(source.parameterId()), reservedByOwner);
+                    } else {
+                        reserved.add(selectedId);
+                    }
                 }
             }
             lastTargets = normalized;
@@ -373,27 +485,71 @@ public final class BatchTransferDialog extends JDialog {
         }
     }
 
+    private static boolean modelMatches(
+            final JComboBox<BoundParameterSnapshot> combo, final List<BoundParameterSnapshot> candidates) {
+        if (combo.getItemCount() != candidates.size()) {
+            return false;
+        }
+        for (int index = 0; index < candidates.size(); index++) {
+            if (!Objects.equals(combo.getItemAt(index), candidates.get(index))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static ParameterId selectedParameterId(final JComboBox<BoundParameterSnapshot> combo) {
         final Object selected = combo.getSelectedItem();
         return selected instanceof BoundParameterSnapshot snapshot ? snapshot.parameterId() : null;
     }
 
-    private JComboBox<BoundParameterSnapshot> targetCombo(final BoundParameterSnapshot source) {
-        final List<BoundParameterSnapshot> candidates = availableTargets(service, session, source, Set.of());
-        final JComboBox<BoundParameterSnapshot> combo =
-                new JComboBox<>(candidates.toArray(new BoundParameterSnapshot[0]));
-        combo.setRenderer(new MarkerListRenderer());
-        combo.setSelectedItem(candidates.stream()
-                .filter(candidate -> candidate.parameterId().equals(source.parameterId()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("Source target is unavailable")));
-        return combo;
+    private static String dialogTitle(
+            final PluginLocalization localization, final ParameterBatchTransferService.Session session) {
+        final int ownerCount = session.owners().size();
+        if (ownerCount > 1) {
+            return localization.format(KEY_DIALOG_TITLE_MULTI, ownerCount);
+        }
+        return localization.text(KEY_DIALOG_TITLE);
     }
 
-    private static JComponent sourceView(final BoundParameterSnapshot source) {
+    private static boolean isReservedForAnyOwner(
+            final ParameterId candidateId,
+            final List<ParameterBindingTarget> owners,
+            final Map<ParameterBindingTarget, Set<ParameterId>> reservedByOwner) {
+        for (final ParameterBindingTarget owner : owners) {
+            final Set<ParameterId> reserved = reservedByOwner.get(owner);
+            if (reserved != null && reserved.contains(candidateId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void reserveForOwners(
+            final ParameterId targetId,
+            final List<ParameterBindingTarget> owners,
+            final Map<ParameterBindingTarget, Set<ParameterId>> reservedByOwner) {
+        for (final ParameterBindingTarget owner : owners) {
+            reservedByOwner.computeIfAbsent(owner, ignored -> new HashSet<>()).add(targetId);
+        }
+    }
+
+    private JComponent sourceView(
+            final ParameterBatchTransferService.Session session, final BoundParameterSnapshot source) {
         final JPanel panel = new JPanel(new BorderLayout(6, 0));
         panel.add(markerLabel(source.markers(), Font.PLAIN), BorderLayout.WEST);
         panel.add(new JLabel(source.label()), BorderLayout.CENTER);
+        if (session.owners().size() > 1) {
+            final int ownerCount = session.ownersFor(source.parameterId()).size();
+            if (ownerCount > 1) {
+                final JLabel countLabel = new JLabel(OWNER_COUNT_PREFIX + ownerCount);
+                countLabel.setHorizontalAlignment(SwingConstants.RIGHT);
+                panel.add(countLabel, BorderLayout.EAST);
+            }
+            if (ownerCount > 0) {
+                panel.setToolTipText(localization.format(KEY_BOUND_OBJECTS_TOOLTIP, ownerCount));
+            }
+        }
         return panel;
     }
 
