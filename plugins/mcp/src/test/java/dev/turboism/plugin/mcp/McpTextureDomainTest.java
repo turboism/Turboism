@@ -726,7 +726,7 @@ final class McpTextureDomainTest {
     void nestedImageOverflowFailsBeforeSerializingAnUnboundedGroup() {
         final TextureHarness harness = TextureHarness.create();
         final List<ModelImageEntry> images = new ArrayList<>();
-        for (int index = 0; index < 1025; index++) {
+        for (int index = 0; index < 8193; index++) {
             images.add(new ModelImageEntryStub(new ModelImageId("image-" + index), "Image", 16, 16));
         }
         harness.groups.set(List.of(new ModelImageGroupStub("Huge", "", List.copyOf(images))));
@@ -735,6 +735,22 @@ final class McpTextureDomainTest {
                 .call(McpTextureDomain.TEXTURES_READ, Map.of("operation", "list")));
         assertEquals(false, output.get("ok"));
         assertEquals("TEXTURE_LIST_OVERFLOW", output.get("code"));
+
+        final Map<String, Object> summaryOnly = structured(new McpTextureDomain(harness.facade())
+                .tools(harness.execution())
+                .call(McpTextureDomain.TEXTURES_READ, Map.of("operation", "list", "includeModelImages", false)));
+        assertEquals(true, summaryOnly.get("ok"));
+        assertEquals(8193, ((Number) object(summaryOnly.get("counts")).get("modelImages")).intValue());
+
+        final Map<String, Object> paged = structured(new McpTextureDomain(harness.facade())
+                .tools(harness.execution())
+                .call(
+                        McpTextureDomain.TEXTURES_READ,
+                        Map.of("operation", "list", "modelImageOffset", 10, "modelImageLimit", 5)));
+        assertEquals(true, paged.get("ok"));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> groups = (List<Map<String, Object>>) paged.get("modelImageGroups");
+        assertEquals(5, ((List<?>) groups.get(0).get("modelImages")).size());
     }
 
     @Test
@@ -939,7 +955,7 @@ final class McpTextureDomainTest {
 
         void bypassRawImageOverflow() {
             final List<RawTexture> huge = new ArrayList<>();
-            for (int i = 0; i < 2000; i++) {
+            for (int i = 0; i < 8200; i++) {
                 huge.add(new RawTextureStub(new RawImageId("raw-" + i), "Raw " + i, 16, 16));
             }
             rawImages.set(huge);

@@ -70,37 +70,36 @@ final class McpAtlasSchemas {
                     "textureId",
                     text(4096),
                     "width",
-                    integer(1, 8192),
+                    integer(1, McpAtlasLayout.MAX_DIMENSION),
                     "height",
-                    integer(1, 8192),
+                    integer(1, McpAtlasLayout.MAX_DIMENSION),
+                    "area",
+                    integer(1, Long.MAX_VALUE),
                     "outlineHash",
                     nullable(text(64)),
                     "outlineVertexCount",
                     integer(0, McpAtlasLayout.MAX_VERTICES)));
             var constraints = object(Map.of(
                     "pageWidth",
-                    integer(1, 8192),
+                    integer(1, McpAtlasLayout.MAX_DIMENSION),
                     "pageHeight",
-                    integer(1, 8192),
+                    integer(1, McpAtlasLayout.MAX_DIMENSION),
                     "edgeMargin",
                     integer(0, Integer.MAX_VALUE),
                     "itemPadding",
                     integer(0, Integer.MAX_VALUE),
                     "maxPages",
-                    integer(1, 32)));
-            var atlas = object(Map.of(
-                    "documentId",
-                    text(4096),
-                    "modelId",
-                    text(4096),
-                    "atlasIdHash",
-                    text(64),
-                    "constraints",
-                    constraints,
-                    "items",
-                    array(item, 0, McpAtlasLayout.MAX_ITEMS),
-                    "currentPlan",
-                    layout(false)));
+                    integer(1, McpAtlasLayout.MAX_PAGES)));
+            var atlasProps = new LinkedHashMap<String, Object>();
+            atlasProps.put("documentId", text(4096));
+            atlasProps.put("modelId", text(4096));
+            atlasProps.put("atlasIdHash", text(64));
+            atlasProps.put("constraints", constraints);
+            atlasProps.put("items", array(item, 0, McpAtlasLayout.MAX_ITEMS));
+            atlasProps.put("currentPlan", layout(false));
+            atlasProps.put("pageMetrics", array(pageMetricSchema(false), 0, McpAtlasLayout.MAX_PAGES));
+            atlasProps.put("occupancySummary", occupancySummarySchema());
+            var atlas = object(atlasProps);
             success = object(Map.of(
                     "ok",
                     Map.of("const", true),
@@ -199,7 +198,7 @@ final class McpAtlasSchemas {
                                         ? "Apply complete atlas job"
                                         : cancel ? "Request atlas cancellation" : "Read atlas job result",
                 "description",
-                "Bounded complete rectangle atlas workflow. Read retains the opaque native target for five minutes in this MCP session (max 16 snapshots), including full native constraints, images/outlines and history CAS; no UI selection, parameters or render changes. Rejects transient native packing invocation targets and polygon plans. Plan uses deterministic height-descending shelves, no rotation/scaling or optimality claim; returns an exact applyRequest without reserving an operation or checking write admission. Apply rechecks full scope/history/native state and complete image coverage, dimensions, margins, padding, page names/sizes and pixel budget. Limits: 2048 items, 32 pages, dimensions 8192, 65536 outline vertices, 2MiB projection/request, explicit maxTotalPixels<=67108864. Native apply owns standalone atlas Undo, not SDK authoring transaction/rollback; not transactionEligible, no native Undo receipt. One in-flight job and 256 retained identities; poll result. Exact operation replay never rereads/reapplies; conflicting requests reject. Cancel only prevents pre-host admission, never claims host cancellation/rollback after admission. Session close drops access, not admitted host work. Runtime exact-version/permission/target admission remains authoritative. Provider failures/rejections or lost host response conservatively return OUTCOME_UNKNOWN; failed successful-apply readback warns. Semantic layout readback does not prove ArtMesh binding, GPU pixels, Undo, save/reopen or real-host acceptance. No arbitrary paths, targets, code, polygons or append API.",
+                "Bounded complete atlas workflow. Read retains the opaque native target for five minutes in this MCP session (max 16 snapshots), including full native constraints, images/outlines, occupancy metrics and history CAS; no UI selection, parameters or render changes. Plan supports SHELF_HEIGHT_DESCENDING, registered ALGORITHM, or EDIT policies and returns an exact applyRequest without reserving an operation or checking write admission. Apply rechecks full scope/history/native state and complete image coverage, dimensions, margins, padding, page names/sizes and pixel budget. Limits: 8192 items, 32 pages, dimensions 16384, 262144 outline vertices, 8MiB projection/request, explicit maxTotalPixels<=32*16384^2. Native apply owns standalone atlas Undo, not SDK authoring transaction/rollback; not transactionEligible, no native Undo receipt. One in-flight job and 256 retained identities; poll result. Exact operation replay never rereads/reapplies; conflicting requests reject. Cancel only prevents pre-host admission, never claims host cancellation/rollback after admission. Session close drops access, not admitted host work. Runtime exact-version/permission/target admission remains authoritative. Provider failures/rejections or lost host response conservatively return OUTCOME_UNKNOWN; failed successful-apply readback warns.",
                 "inputSchema",
                 object(input, requiredInput),
                 "outputSchema",
@@ -217,38 +216,41 @@ final class McpAtlasSchemas {
     }
 
     private static Map<String, Object> layout(boolean write) {
+        var placementProps = new LinkedHashMap<String, Object>();
+        placementProps.put("textureId", text(4096));
+        placementProps.put("pageIndex", integer(0, 31));
+        placementProps.put("x", integer(0, McpAtlasLayout.MAX_DIMENSION));
+        placementProps.put("y", integer(0, McpAtlasLayout.MAX_DIMENSION));
+        placementProps.put("width", integer(1, McpAtlasLayout.MAX_DIMENSION));
+        placementProps.put("height", integer(1, McpAtlasLayout.MAX_DIMENSION));
+        placementProps.put("rotated", write ? Map.of("const", false) : Map.of("type", "boolean"));
+        var placementRequired = new ArrayList<>(placementProps.keySet());
+        if (!write) {
+            placementProps.put("rotationDegrees", Map.of("type", "number"));
+            placementProps.put("scale", Map.of("type", "number"));
+        }
         return object(Map.of(
                 "pageWidth",
-                integer(1, 8192),
+                integer(1, McpAtlasLayout.MAX_DIMENSION),
                 "pageHeight",
-                integer(1, 8192),
+                integer(1, McpAtlasLayout.MAX_DIMENSION),
                 "pageCount",
-                integer(1, 32),
+                integer(1, McpAtlasLayout.MAX_PAGES),
                 "scale",
                 Map.of("const", 1),
                 "pageNames",
-                array(text(128), write ? 1 : 0, 32),
+                array(text(128), write ? 1 : 0, McpAtlasLayout.MAX_PAGES),
                 "pageSizes",
-                array(object(Map.of("width", integer(1, 8192), "height", integer(1, 8192))), 1, 32),
-                "placements",
                 array(
                         object(Map.of(
-                                "textureId",
-                                text(4096),
-                                "pageIndex",
-                                integer(0, 31),
-                                "x",
-                                integer(0, 8192),
-                                "y",
-                                integer(0, 8192),
                                 "width",
-                                integer(1, 8192),
+                                integer(1, McpAtlasLayout.MAX_DIMENSION),
                                 "height",
-                                integer(1, 8192),
-                                "rotated",
-                                write ? Map.of("const", false) : Map.of("type", "boolean"))),
-                        0,
-                        McpAtlasLayout.MAX_ITEMS)));
+                                integer(1, McpAtlasLayout.MAX_DIMENSION))),
+                        1,
+                        McpAtlasLayout.MAX_PAGES),
+                "placements",
+                array(object(placementProps, placementRequired), 0, McpAtlasLayout.MAX_ITEMS)));
     }
 
     private static Map<String, Object> state() {
@@ -267,11 +269,73 @@ final class McpAtlasSchemas {
                 text(4096)));
     }
 
+    private static Map<String, Object> pageMetricSchema(final boolean includeSelected) {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("pageIndex", integer(0, McpAtlasLayout.MAX_PAGES - 1));
+        props.put("name", text(256));
+        props.put("width", integer(0, Integer.MAX_VALUE));
+        props.put("height", integer(0, Integer.MAX_VALUE));
+        props.put("area", integer(0, Long.MAX_VALUE));
+        if (includeSelected) {
+            props.put("selected", Map.of("type", "boolean"));
+        }
+        props.put("modelImageCount", integer(0, Integer.MAX_VALUE));
+        props.put("unscaledModelImageAreaSum", integer(0, Long.MAX_VALUE));
+        props.put("scaledModelImageAreaSum", Map.of("type", "number"));
+        props.put("occupancyRatio", Map.of("type", "number"));
+        props.put("occupancyPercent", Map.of("type", "number"));
+        props.put("unscaledOccupancyRatio", Map.of("type", "number"));
+        props.put("unscaledOccupancyPercent", Map.of("type", "number"));
+        return object(props);
+    }
+
+    private static Map<String, Object> occupancySummarySchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("pageCount", integer(0, McpAtlasLayout.MAX_PAGES));
+        props.put("totalTextureArea", integer(0, Long.MAX_VALUE));
+        props.put("totalModelImageCount", integer(0, Integer.MAX_VALUE));
+        props.put("totalUnscaledModelImageArea", integer(0, Long.MAX_VALUE));
+        props.put("totalScaledModelImageArea", Map.of("type", "number"));
+        props.put("overallOccupancyRatio", Map.of("type", "number"));
+        props.put("overallOccupancyPercent", Map.of("type", "number"));
+        props.put("overallUnscaledOccupancyRatio", Map.of("type", "number"));
+        props.put("overallUnscaledOccupancyPercent", Map.of("type", "number"));
+        return object(props);
+    }
+
     private static Map<String, Object> windowDefinition() {
+        final List<String> actions = List.of(
+                "status",
+                "open",
+                "select_algorithm",
+                "select_page",
+                "run_layout",
+                "transform_items",
+                "confirm",
+                "cancel");
+        var placementTransformProps = new LinkedHashMap<String, Object>();
+        placementTransformProps.put("textureId", text(4096));
+        placementTransformProps.put("pageIndex", integer(0, McpAtlasLayout.MAX_PAGES - 1));
+        placementTransformProps.put("x", Map.of("type", "number"));
+        placementTransformProps.put("y", Map.of("type", "number"));
+        placementTransformProps.put("rotationDegrees", Map.of("type", "number"));
+        placementTransformProps.put("scale", Map.of("type", "number", "exclusiveMinimum", 0));
+
         var input = new LinkedHashMap<String, Object>();
-        input.put("action", Map.of("enum", List.of("status", "select_algorithm")));
+        input.put("action", Map.of("enum", actions));
         input.put("algorithmId", nullable(text(128)));
         input.put("parallel", Map.of("type", "boolean"));
+        input.put("pageIndex", integer(0, McpAtlasLayout.MAX_PAGES - 1));
+        input.put("pageName", text(256));
+        input.put("includeItems", Map.of("type", "boolean"));
+        input.put("margin", integer(0, McpAtlasLayout.MAX_DIMENSION));
+        input.put("allowRotation", Map.of("type", "boolean"));
+        input.put("useModelImageBounds", Map.of("type", "boolean"));
+        input.put("scale", Map.of("type", "number", "minimum", 0));
+        input.put(
+                "placements",
+                array(object(placementTransformProps, List.of("textureId")), 1, McpAtlasLayout.MAX_ITEMS));
+
         var bucket = object(Map.of(
                 "width", integer(1, Integer.MAX_VALUE),
                 "height", integer(1, Integer.MAX_VALUE),
@@ -279,7 +343,7 @@ final class McpAtlasSchemas {
         var summary = object(Map.of(
                 "modelImageCount", integer(0, Integer.MAX_VALUE),
                 "atlasCount", integer(0, Integer.MAX_VALUE),
-                "sizeDistribution", array(bucket, 0, 1024)));
+                "sizeDistribution", array(bucket, 0, 4096)));
         var selection = object(Map.of(
                 "algorithmId", nullable(text(128)),
                 "isNative", Map.of("type", "boolean"),
@@ -291,12 +355,37 @@ final class McpAtlasSchemas {
                 "supportsParallel", Map.of("type", "boolean"),
                 "supportsPolygonOptions", Map.of("type", "boolean"),
                 "supportsCompleteAtlas", Map.of("type", "boolean")));
+        var boundsSchema = object(Map.of(
+                "minX", Map.of("type", "number"),
+                "minY", Map.of("type", "number"),
+                "width", Map.of("type", "number"),
+                "height", Map.of("type", "number")));
+        var itemProps = new LinkedHashMap<String, Object>();
+        itemProps.put("textureId", text(4096));
+        itemProps.put("name", text(512));
+        itemProps.put("pageIndex", integer(0, McpAtlasLayout.MAX_PAGES - 1));
+        itemProps.put("sourceWidth", integer(0, Integer.MAX_VALUE));
+        itemProps.put("sourceHeight", integer(0, Integer.MAX_VALUE));
+        itemProps.put("sourceArea", integer(0, Long.MAX_VALUE));
+        itemProps.put("x", Map.of("type", "number"));
+        itemProps.put("y", Map.of("type", "number"));
+        itemProps.put("rotationDegrees", Map.of("type", "number"));
+        itemProps.put("scale", Map.of("type", "number"));
+        itemProps.put("scaledArea", Map.of("type", "number"));
+        itemProps.put("bounds", boundsSchema);
+
         var output = new LinkedHashMap<String, Object>();
         output.put("ok", Map.of("const", true));
-        output.put("action", Map.of("enum", List.of("status", "select_algorithm")));
+        output.put("action", Map.of("enum", actions));
         output.put("editorSessionAvailable", Map.of("type", "boolean"));
+        output.put("windowOpen", Map.of("type", "boolean"));
         output.put("summary", nullable(summary));
         output.put("selectedTexture", nullable(summary));
+        output.put("activePageIndex", integer(-1, McpAtlasLayout.MAX_PAGES - 1));
+        output.put("pages", array(pageMetricSchema(true), 0, McpAtlasLayout.MAX_PAGES));
+        output.put("occupancySummary", nullable(occupancySummarySchema()));
+        output.put("items", nullable(array(object(itemProps), 0, McpAtlasLayout.MAX_ITEMS)));
+        output.put("updatedCount", nullable(integer(0, McpAtlasLayout.MAX_ITEMS)));
         output.put("algorithmRegistryAvailable", Map.of("type", "boolean"));
         output.put("selection", selection);
         output.put("algorithms", array(algorithm, 1, 128));
@@ -304,9 +393,9 @@ final class McpAtlasSchemas {
                 "name",
                 McpAtlasDomain.WINDOW,
                 "title",
-                "Inspect Texture Atlas window and select layout algorithm",
+                "Control Texture Atlas editor window, layout algorithms, pages, and item transforms",
                 "description",
-                "Reads the active Texture Atlas editor session summary, lists Cubism native and all plugin-registered third-party texture-atlas packing algorithms, and selects the active auto-layout algorithm (including native or third-party plugins and parallel search) for the Texture Atlas window.",
+                "Opens, inspects, and controls Cubism's Edit Texture Atlas window: opens or confirms/cancels the window, switches active texture pages, selects and invokes native or third-party layout algorithms, places/rotates/scales/moves model images directly, and reports every model image size, texture size, and per-texture occupancy ratio.",
                 "inputSchema",
                 object(input, List.of("action")),
                 "outputSchema",
@@ -317,7 +406,7 @@ final class McpAtlasSchemas {
                 Map.of(
                         "readOnlyHint", false,
                         "destructiveHint", false,
-                        "idempotentHint", true,
+                        "idempotentHint", false,
                         "openWorldHint", false));
     }
 }

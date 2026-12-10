@@ -82,6 +82,12 @@ final class SessionModelTextures
     }
 
     @Override
+    public java.util.Optional<dev.turboism.sdk.cubism.model.TexturePixels> atlasPixels(
+            final dev.turboism.sdk.cubism.id.TextureAtlasId id) {
+        return host.guarded(generation, () -> delegate.atlasPixels(Objects.requireNonNull(id, "id")));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.TextureRelationsSnapshot relations() {
         return host.guarded(generation, delegate::relations);
     }

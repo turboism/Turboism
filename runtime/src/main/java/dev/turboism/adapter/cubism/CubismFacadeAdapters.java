@@ -215,6 +215,62 @@ final class CubismFacadeAdapters {
             public boolean isAvailable() {
                 return delegate.isAvailable();
             }
+
+            @Override
+            public boolean isWindowOpen() {
+                facade.requireActiveScope();
+                return delegate.isWindowOpen();
+            }
+
+            @Override
+            public boolean openEditor() {
+                facade.requireActiveScope();
+                return delegate.openEditor();
+            }
+
+            @Override
+            public java.util.List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPage> pages() {
+                facade.requireActiveScope();
+                return delegate.pages();
+            }
+
+            @Override
+            public int selectedPageIndex() {
+                facade.requireActiveScope();
+                return delegate.selectedPageIndex();
+            }
+
+            @Override
+            public boolean selectPage(final int pageIndex) {
+                facade.requireActiveScope();
+                return delegate.selectPage(pageIndex);
+            }
+
+            @Override
+            public boolean runAutoLayout(
+                    final dev.turboism.sdk.cubism.textureatlas.TextureAtlasAutoLayoutOptions options) {
+                facade.requireActiveScope();
+                return delegate.runAutoLayout(options);
+            }
+
+            @Override
+            public int transformItems(
+                    final java.util.List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemTransform> transforms) {
+                facade.requireActiveScope();
+                return delegate.transformItems(transforms);
+            }
+
+            @Override
+            public boolean confirmEditor() {
+                facade.requireActiveScope();
+                return delegate.confirmEditor();
+            }
+
+            @Override
+            public boolean cancelEditor() {
+                facade.requireActiveScope();
+                return delegate.cancelEditor();
+            }
         };
     }
 

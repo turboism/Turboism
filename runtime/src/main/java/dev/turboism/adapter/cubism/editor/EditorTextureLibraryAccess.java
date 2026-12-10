@@ -148,6 +148,64 @@ final class EditorTextureLibraryAccess {
         return List.copyOf(values);
     }
 
+    java.util.Optional<dev.turboism.sdk.cubism.model.TexturePixels> atlasPixels(
+            final String identity, final Object source, final Object model, final TextureAtlasId id) {
+        Objects.requireNonNull(id, "id");
+        modelGuard.requireCurrent(identity, model);
+        if (!resolver.authorizesFeature(
+                dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
+                dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract
+                        .TEXTURE_PIXELS_CAPABILITY_ID,
+                dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract.TEXTURE_PIXELS_ALIASES)) {
+            return java.util.Optional.empty();
+        }
+        for (Object atlas : list(TEXTURE_ATLASES, textureManager(source), "texture atlas")) {
+            if (!resolver.isInstance("cubism.editor-model.texture-atlas.class", atlas)) {
+                continue;
+            }
+            final String atlasId =
+                    guidValue(resolver.invoke("cubism.editor-model.texture-atlas.guid", atlas), "texture atlas");
+            if (!id.value().equals(atlasId)) {
+                continue;
+            }
+            return readAtlasPixels(atlas);
+        }
+        return java.util.Optional.empty();
+    }
+
+    private java.util.Optional<dev.turboism.sdk.cubism.model.TexturePixels> readAtlasPixels(final Object atlas) {
+        try {
+            final Object cachedResource = invokePublic(atlas, "getCachedAtlasImage");
+            final var direct = EditorObjectReadCore.readImageResourcePixels(resolver, cachedResource);
+            if (direct.isPresent()) {
+                return direct;
+            }
+            final Object param = EditorObjectReadCore.defaultCachedImageParam(resolver);
+            if (param != null) {
+                final Object cached = invokePublic(atlas, "getCachedImage", param);
+                final Object resource = EditorObjectReadCore.cachedImageResource(resolver, cached);
+                return EditorObjectReadCore.readImageResourcePixels(resolver, resource);
+            }
+        } catch (RuntimeException unavailable) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.empty();
+    }
+
+    private static Object invokePublic(final Object target, final String methodName, final Object... args) {
+        try {
+            for (java.lang.reflect.Method method : target.getClass().getMethods()) {
+                if (!method.getName().equals(methodName) || method.getParameterCount() != args.length) {
+                    continue;
+                }
+                return method.invoke(target, args);
+            }
+            return null;
+        } catch (ReflectiveOperationException failure) {
+            return null;
+        }
+    }
+
     void addModelImageGroup(final String identity, final Object source, final Object model, final String name) {
         EditorHostThread.dispatch("Cubism texture write", () -> {
             addModelImageGroupOnEdt(identity, source, model, name);

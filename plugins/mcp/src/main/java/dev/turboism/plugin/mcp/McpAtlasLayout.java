@@ -8,32 +8,34 @@ import java.util.*;
 
 /** Pure bounded complete-atlas rectangle projection, validation and deterministic shelf planning. */
 final class McpAtlasLayout {
-    static final int MAX_ITEMS = 2048,
+    static final int MAX_ITEMS = 8192,
             MAX_PAGES = 32,
-            MAX_DIMENSION = 8192,
-            MAX_VERTICES = 65536,
-            MAX_BYTES = 2 * 1024 * 1024;
-    static final long MAX_PIXELS = 64L * 1024 * 1024;
+            MAX_DIMENSION = 16384,
+            MAX_VERTICES = 262144,
+            MAX_BYTES = 8 * 1024 * 1024;
+    static final long MAX_PIXELS = (long) MAX_PAGES * MAX_DIMENSION * MAX_DIMENSION;
 
     static Map<String, Object> project(TextureAtlasLayoutSnapshot snapshot) {
         var c = snapshot.constraints();
-        if (c.singlePageOptions() != null
-                || c.allowRotation()
-                || c.allowScaling()
-                || !snapshot.currentPlan().polygonPages().isEmpty()) throw new UnsupportedOperationException();
+        if (c.singlePageOptions() != null || c.allowRotation() || c.allowScaling()) {
+            throw new UnsupportedOperationException();
+        }
         if (c.pageWidth() > MAX_DIMENSION
                 || c.pageHeight() > MAX_DIMENSION
                 || c.maxPages() > MAX_PAGES
                 || snapshot.items().size() > MAX_ITEMS) throw new Budget();
+        var itemsById = new HashMap<String, TextureAtlasLayoutItem>();
         var rows = new ArrayList<Map<String, Object>>();
         int vertices = 0;
         for (var item : snapshot.items()) {
             McpDomainSupport.text(item.textureId(), 4096);
             if (item.width() > MAX_DIMENSION || item.height() > MAX_DIMENSION) throw new Budget();
+            itemsById.put(item.textureId(), item);
             var row = new LinkedHashMap<String, Object>();
             row.put("textureId", item.textureId());
             row.put("width", item.width());
             row.put("height", item.height());
+            row.put("area", (long) item.width() * (long) item.height());
             String outlineHash = null;
             int count = 0;
             if (item.outline() != null) {
@@ -52,13 +54,13 @@ final class McpAtlasLayout {
             row.put("outlineVertexCount", count);
             rows.add(Collections.unmodifiableMap(row));
         }
-        var result = Map.<String, Object>of(
-                "documentId",
-                McpDomainSupport.text(snapshot.documentId(), 4096),
-                "modelId",
-                McpDomainSupport.text(snapshot.modelId(), 4096),
-                "atlasIdHash",
-                McpWriteResults.digest(Map.of("nativeAtlasId", snapshot.atlasId())),
+        var currentPlan = project(snapshot.currentPlan(), itemsById);
+        var occupancy = computeOccupancy(snapshot.currentPlan(), itemsById);
+        var result = new LinkedHashMap<String, Object>();
+        result.put("documentId", McpDomainSupport.text(snapshot.documentId(), 4096));
+        result.put("modelId", McpDomainSupport.text(snapshot.modelId(), 4096));
+        result.put("atlasIdHash", McpWriteResults.digest(Map.of("nativeAtlasId", snapshot.atlasId())));
+        result.put(
                 "constraints",
                 Map.of(
                         "pageWidth",
@@ -70,40 +72,76 @@ final class McpAtlasLayout {
                         "itemPadding",
                         c.itemPadding(),
                         "maxPages",
-                        c.maxPages()),
-                "items",
-                List.copyOf(rows),
-                "currentPlan",
-                project(snapshot.currentPlan()));
-        budget(result);
-        return result;
+                        c.maxPages()));
+        result.put("items", List.copyOf(rows));
+        result.put("currentPlan", currentPlan);
+        result.put("pageMetrics", occupancy.get("pages"));
+        result.put("occupancySummary", occupancy.get("summary"));
+        var immutable = Collections.unmodifiableMap(result);
+        budget(immutable);
+        return immutable;
     }
 
     static Map<String, Object> project(TextureAtlasLayoutPlan plan) {
+        return project(plan, Map.of());
+    }
+
+    static Map<String, Object> project(TextureAtlasLayoutPlan plan, Map<String, TextureAtlasLayoutItem> itemsById) {
         if (plan.pageCount() > MAX_PAGES
                 || plan.placements().size() > MAX_ITEMS
                 || plan.pageWidth() > MAX_DIMENSION
                 || plan.pageHeight() > MAX_DIMENSION) throw new Budget();
-        if (!plan.polygonPages().isEmpty() || plan.scale() != 1D) throw new UnsupportedOperationException();
+        if (plan.scale() != 1D && plan.polygonPages().isEmpty()) throw new UnsupportedOperationException();
         plan.pageNames().forEach(n -> McpDomainSupport.text(n, 128));
-        var placements = plan.placements().stream()
-                .sorted(Comparator.comparing(TextureAtlasPlacement::textureId))
-                .map(p -> Map.<String, Object>of(
-                        "textureId",
-                        McpDomainSupport.text(p.textureId(), 4096),
-                        "pageIndex",
-                        p.pageIndex(),
-                        "x",
-                        p.x(),
-                        "y",
-                        p.y(),
-                        "width",
-                        p.width(),
-                        "height",
-                        p.height(),
-                        "rotated",
-                        p.rotated()))
-                .toList();
+        final List<Map<String, Object>> placements;
+        if (!plan.polygonPages().isEmpty()) {
+            var polyPlacements = new ArrayList<Map<String, Object>>();
+            for (int pageIndex = 0; pageIndex < plan.polygonPages().size(); pageIndex++) {
+                var page = plan.polygonPages().get(pageIndex);
+                for (var p : page.placements()) {
+                    var item = itemsById.get(p.textureId());
+                    int srcW = item != null ? item.width() : 1;
+                    int srcH = item != null ? item.height() : 1;
+                    double scale = Double.isFinite(p.scale()) && p.scale() > 0.0 ? p.scale() : 1.0;
+                    int effW = Math.max(1, Math.min(MAX_DIMENSION, (int) Math.round(srcW * scale)));
+                    int effH = Math.max(1, Math.min(MAX_DIMENSION, (int) Math.round(srcH * scale)));
+                    int clampedX = Math.max(0, Math.min(MAX_DIMENSION, (int) Math.round(p.x())));
+                    int clampedY = Math.max(0, Math.min(MAX_DIMENSION, (int) Math.round(p.y())));
+                    var row = new LinkedHashMap<String, Object>();
+                    row.put("textureId", McpDomainSupport.text(p.textureId(), 4096));
+                    row.put("pageIndex", pageIndex);
+                    row.put("x", clampedX);
+                    row.put("y", clampedY);
+                    row.put("width", effW);
+                    row.put("height", effH);
+                    row.put("rotated", Math.abs(p.angleDeg()) > 1e-6);
+                    row.put("rotationDegrees", p.angleDeg());
+                    row.put("scale", scale);
+                    polyPlacements.add(Collections.unmodifiableMap(row));
+                }
+            }
+            polyPlacements.sort(Comparator.comparing(m -> (String) m.get("textureId")));
+            placements = List.copyOf(polyPlacements);
+        } else {
+            placements = plan.placements().stream()
+                    .sorted(Comparator.comparing(TextureAtlasPlacement::textureId))
+                    .map(p -> Map.<String, Object>of(
+                            "textureId",
+                            McpDomainSupport.text(p.textureId(), 4096),
+                            "pageIndex",
+                            p.pageIndex(),
+                            "x",
+                            p.x(),
+                            "y",
+                            p.y(),
+                            "width",
+                            p.width(),
+                            "height",
+                            p.height(),
+                            "rotated",
+                            p.rotated()))
+                    .toList();
+        }
         return Map.of(
                 "pageWidth",
                 plan.pageWidth(),
@@ -125,6 +163,82 @@ final class McpAtlasLayout {
                 placements,
                 "scale",
                 1);
+    }
+
+    private static Map<String, Object> computeOccupancy(
+            TextureAtlasLayoutPlan plan, Map<String, TextureAtlasLayoutItem> itemsById) {
+        int pageCount = plan.pageCount();
+        int[] counts = new int[pageCount];
+        long[] unscaledSums = new long[pageCount];
+        double[] scaledSums = new double[pageCount];
+        if (!plan.polygonPages().isEmpty()) {
+            for (int pageIndex = 0;
+                    pageIndex < Math.min(pageCount, plan.polygonPages().size());
+                    pageIndex++) {
+                for (var p : plan.polygonPages().get(pageIndex).placements()) {
+                    var item = itemsById.get(p.textureId());
+                    long srcArea = item != null ? (long) item.width() * (long) item.height() : 0L;
+                    double scale = Double.isFinite(p.scale()) && p.scale() > 0.0 ? p.scale() : 1.0;
+                    counts[pageIndex]++;
+                    unscaledSums[pageIndex] += srcArea;
+                    scaledSums[pageIndex] += (double) srcArea * scale * scale;
+                }
+            }
+        } else {
+            for (var p : plan.placements()) {
+                if (p.pageIndex() < 0 || p.pageIndex() >= pageCount) continue;
+                var item = itemsById.get(p.textureId());
+                long srcArea =
+                        item != null ? (long) item.width() * (long) item.height() : (long) p.width() * p.height();
+                long placedArea = (long) p.width() * (long) p.height();
+                counts[p.pageIndex()]++;
+                unscaledSums[p.pageIndex()] += srcArea;
+                scaledSums[p.pageIndex()] += (double) placedArea;
+            }
+        }
+        var pages = new ArrayList<Map<String, Object>>(pageCount);
+        long totalArea = 0L;
+        int totalImages = 0;
+        long totalUnscaled = 0L;
+        double totalScaled = 0.0;
+        for (int i = 0; i < pageCount; i++) {
+            var size = plan.pageSize(i);
+            long pageArea = (long) size.width() * (long) size.height();
+            double ratio = pageArea > 0L ? scaledSums[i] / (double) pageArea : 0.0;
+            double unscaledRatio = pageArea > 0L ? (double) unscaledSums[i] / (double) pageArea : 0.0;
+            String name = i < plan.pageNames().size() ? plan.pageNames().get(i) : "Atlas " + i;
+            var row = new LinkedHashMap<String, Object>();
+            row.put("pageIndex", i);
+            row.put("name", name);
+            row.put("width", size.width());
+            row.put("height", size.height());
+            row.put("area", pageArea);
+            row.put("modelImageCount", counts[i]);
+            row.put("unscaledModelImageAreaSum", unscaledSums[i]);
+            row.put("scaledModelImageAreaSum", scaledSums[i]);
+            row.put("occupancyRatio", ratio);
+            row.put("occupancyPercent", ratio * 100.0);
+            row.put("unscaledOccupancyRatio", unscaledRatio);
+            row.put("unscaledOccupancyPercent", unscaledRatio * 100.0);
+            pages.add(Collections.unmodifiableMap(row));
+            totalArea += pageArea;
+            totalImages += counts[i];
+            totalUnscaled += unscaledSums[i];
+            totalScaled += scaledSums[i];
+        }
+        double overallRatio = totalArea > 0L ? totalScaled / (double) totalArea : 0.0;
+        double overallUnscaledRatio = totalArea > 0L ? (double) totalUnscaled / (double) totalArea : 0.0;
+        var summary = new LinkedHashMap<String, Object>();
+        summary.put("pageCount", pageCount);
+        summary.put("totalTextureArea", totalArea);
+        summary.put("totalModelImageCount", totalImages);
+        summary.put("totalUnscaledModelImageArea", totalUnscaled);
+        summary.put("totalScaledModelImageArea", totalScaled);
+        summary.put("overallOccupancyRatio", overallRatio);
+        summary.put("overallOccupancyPercent", overallRatio * 100.0);
+        summary.put("overallUnscaledOccupancyRatio", overallUnscaledRatio);
+        summary.put("overallUnscaledOccupancyPercent", overallUnscaledRatio * 100.0);
+        return Map.of("pages", List.copyOf(pages), "summary", Collections.unmodifiableMap(summary));
     }
 
     static TextureAtlasLayoutPlan parse(Object raw) {

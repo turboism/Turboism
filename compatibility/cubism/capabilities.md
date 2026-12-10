@@ -146,7 +146,11 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.modeling.ModelingBrush` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.modeling.ModelingToolContext` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.modeling.ModelingToolRegistry` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasAutoLayoutOptions#TextureAtlasAutoLayoutOptions()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorItem#TextureAtlasEditorItem()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPage#TextureAtlasEditorPage()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemTransform#TextureAtlasItemTransform()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.ui.HostViewPanel` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.ui.HostViewPanelHandle` | type | 5.2.00–5.3.05 |

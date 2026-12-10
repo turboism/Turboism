@@ -232,7 +232,13 @@ class McpAtlasDomainTest {
                 IllegalArgumentException.class,
                 () -> f.call(
                         McpAtlasDomain.READ,
-                        Map.of("documentId", "doc", "modelId", "model", "maxTotalPixels", 67108865)));
+                        Map.of(
+                                "documentId",
+                                "doc",
+                                "modelId",
+                                "model",
+                                "maxTotalPixels",
+                                McpAtlasLayout.MAX_PIXELS + 1L)));
         assertEquals(0, f.writes);
     }
 
@@ -310,13 +316,103 @@ class McpAtlasDomainTest {
                 currentSelection = selection;
             }
         };
+        boolean windowOpen = true;
+        int activePage = 0;
+        int autoLayoutRuns = 0;
+        List<TextureAtlasEditorItem> editorItems = new ArrayList<>(List.of(
+                new TextureAtlasEditorItem("a", "Image A", 0, 100, 100, 0, 0, 0, 1.0, 0, 0, 100, 100),
+                new TextureAtlasEditorItem("b", "Image B", 1, 200, 100, 10, 20, 90, 0.5, 10, 20, 50, 100)));
         final TextureAtlasEditorSession editorSession = new TextureAtlasEditorSession() {
             public Optional<TextureAtlasSummary> summary() {
-                return Optional.of(new TextureAtlasSummary(2, 1, List.of(new TextureAtlasSizeBucket(4, 4, 2))));
+                return Optional.of(new TextureAtlasSummary(2, 2, List.of(new TextureAtlasSizeBucket(4, 4, 2))));
             }
 
             public Optional<TextureAtlasSummary> selectedTexture() {
-                return Optional.of(new TextureAtlasSummary(2, 1, List.of(new TextureAtlasSizeBucket(4, 4, 2))));
+                return Optional.of(new TextureAtlasSummary(1, 1, List.of(new TextureAtlasSizeBucket(4, 4, 1))));
+            }
+
+            @Override
+            public boolean isWindowOpen() {
+                return windowOpen;
+            }
+
+            @Override
+            public boolean openEditor() {
+                windowOpen = true;
+                return true;
+            }
+
+            @Override
+            public List<TextureAtlasEditorPage> pages() {
+                var p0 = editorItems.stream().filter(i -> i.pageIndex() == 0).toList();
+                var p1 = editorItems.stream().filter(i -> i.pageIndex() == 1).toList();
+                return List.of(
+                        new TextureAtlasEditorPage(0, "Texture 0", 200, 200, activePage == 0, p0),
+                        new TextureAtlasEditorPage(1, "Texture 1", 200, 200, activePage == 1, p1));
+            }
+
+            @Override
+            public int selectedPageIndex() {
+                return activePage;
+            }
+
+            @Override
+            public boolean selectPage(int pageIndex) {
+                if (pageIndex < 0 || pageIndex > 1) return false;
+                activePage = pageIndex;
+                return true;
+            }
+
+            @Override
+            public boolean runAutoLayout(TextureAtlasAutoLayoutOptions options) {
+                autoLayoutRuns++;
+                return true;
+            }
+
+            @Override
+            public int transformItems(List<TextureAtlasItemTransform> transforms) {
+                int count = 0;
+                for (var t : transforms) {
+                    for (int i = 0; i < editorItems.size(); i++) {
+                        var cur = editorItems.get(i);
+                        if (!cur.textureId().equals(t.textureId())) continue;
+                        int page = t.targetPageIndex() != null ? t.targetPageIndex() : cur.pageIndex();
+                        double x = t.x() != null ? t.x() : cur.x();
+                        double y = t.y() != null ? t.y() : cur.y();
+                        double rot = t.rotationDegrees() != null ? t.rotationDegrees() : cur.rotationDegrees();
+                        double sc = t.scale() != null ? t.scale() : cur.scale();
+                        editorItems.set(
+                                i,
+                                new TextureAtlasEditorItem(
+                                        cur.textureId(),
+                                        cur.name(),
+                                        page,
+                                        cur.sourceWidth(),
+                                        cur.sourceHeight(),
+                                        x,
+                                        y,
+                                        rot,
+                                        sc,
+                                        x,
+                                        y,
+                                        cur.sourceWidth() * sc,
+                                        cur.sourceHeight() * sc));
+                        count++;
+                    }
+                }
+                return count;
+            }
+
+            @Override
+            public boolean confirmEditor() {
+                windowOpen = false;
+                return true;
+            }
+
+            @Override
+            public boolean cancelEditor() {
+                windowOpen = false;
+                return true;
             }
         };
         final CubismFacade facade = (CubismFacade) Proxy.newProxyInstance(
@@ -467,5 +563,97 @@ class McpAtlasDomainTest {
         f.worker.runNext();
         assertEquals("APPLIED", f.result("edit-op").get("outcome"));
         assertEquals(List.of("Custom Page 1"), f.layout.pageNames());
+    }
+
+    @Test
+    void readSupportsPolygonPagesAndComputesOccupancy() {
+        var f = new Fixture();
+        f.items = List.of(new TextureAtlasLayoutItem("a", 100, 100), new TextureAtlasLayoutItem("b", 100, 100));
+        f.constraints = new TextureAtlasLayoutConstraints(200, 200, 0, 0, 4, false, false);
+        f.layout = new TextureAtlasLayoutPlan(
+                200,
+                200,
+                1,
+                List.of("Page 0"),
+                List.of(),
+                1D,
+                List.of(new TextureAtlasPageSize(200, 200)),
+                List.of(new TextureAtlasPolygonPlan(
+                        200,
+                        200,
+                        1D,
+                        List.of(
+                                new TextureAtlasPolygonPlacement("a", 0, 0, 45.0, 1.0),
+                                new TextureAtlasPolygonPlacement("b", 50, 50, 90.0, 0.5)),
+                        List.of(),
+                        TextureAtlasLayoutBackend.AUTO,
+                        Map.of())));
+
+        var read =
+                f.call(McpAtlasDomain.READ, Map.of("documentId", "doc", "modelId", "model", "maxTotalPixels", 65536));
+        assertEquals(true, read.get("ok"), read.toString());
+        var atlas = map(read.get("atlas"));
+        var pageMetrics = (List<?>) atlas.get("pageMetrics");
+        assertEquals(1, pageMetrics.size());
+        var page0 = map(pageMetrics.get(0));
+        assertEquals(40000L, ((Number) page0.get("area")).longValue());
+        // 100*100*1^2 + 100*100*0.5^2 = 12500; 12500 / 40000 = 0.3125
+        assertEquals(0.3125, ((Number) page0.get("occupancyRatio")).doubleValue(), 1e-6);
+    }
+
+    @Test
+    void windowSupportsOpenPageSwitchAutoLayoutTransformAndOccupancy() {
+        var f = new Fixture();
+        f.windowOpen = false;
+        var opened = f.call(McpAtlasDomain.WINDOW, Map.of("action", "open", "includeItems", true));
+        assertEquals(true, opened.get("ok"), opened.toString());
+        assertEquals(true, opened.get("windowOpen"));
+        assertEquals(0, ((Number) opened.get("activePageIndex")).intValue());
+        var pages = (List<?>) opened.get("pages");
+        assertEquals(2, pages.size());
+        // Page 0: 100*100 / (200*200) = 0.25
+        assertEquals(0.25, ((Number) map(pages.get(0)).get("occupancyRatio")).doubleValue(), 1e-6);
+        // Page 1: 200*100*0.5^2 / (200*200) = 5000 / 40000 = 0.125
+        assertEquals(0.125, ((Number) map(pages.get(1)).get("occupancyRatio")).doubleValue(), 1e-6);
+
+        var switched = f.call(McpAtlasDomain.WINDOW, Map.of("action", "select_page", "pageIndex", 1));
+        assertEquals(true, switched.get("ok"), switched.toString());
+        assertEquals(1, ((Number) switched.get("activePageIndex")).intValue());
+
+        var laidOut = f.call(
+                McpAtlasDomain.WINDOW,
+                Map.of("action", "run_layout", "algorithmId", "native", "margin", 4, "allowRotation", true));
+        assertEquals(true, laidOut.get("ok"), laidOut.toString());
+        assertEquals(1, f.autoLayoutRuns);
+
+        var transformed = f.call(
+                McpAtlasDomain.WINDOW,
+                Map.of(
+                        "action",
+                        "transform_items",
+                        "placements",
+                        List.of(Map.of(
+                                "textureId",
+                                "b",
+                                "pageIndex",
+                                0,
+                                "x",
+                                100,
+                                "y",
+                                0,
+                                "rotationDegrees",
+                                45,
+                                "scale",
+                                1.0))));
+        assertEquals(true, transformed.get("ok"), transformed.toString());
+        assertEquals(1, ((Number) transformed.get("updatedCount")).intValue());
+        var pagesAfter = (List<?>) transformed.get("pages");
+        // Page 0 now has a (10000) + b (20000) = 30000 / 40000 = 0.75
+        assertEquals(0.75, ((Number) map(pagesAfter.get(0)).get("occupancyRatio")).doubleValue(), 1e-6);
+        assertEquals(0.0, ((Number) map(pagesAfter.get(1)).get("occupancyRatio")).doubleValue(), 1e-6);
+
+        var confirmed = f.call(McpAtlasDomain.WINDOW, Map.of("action", "confirm"));
+        assertEquals(true, confirmed.get("ok"), confirmed.toString());
+        assertEquals(false, confirmed.get("windowOpen"));
     }
 }

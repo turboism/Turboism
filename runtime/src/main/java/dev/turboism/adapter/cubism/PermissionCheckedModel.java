@@ -145,6 +145,13 @@ final class PermissionCheckedModel implements CubismModel {
             }
 
             @Override
+            public java.util.Optional<dev.turboism.sdk.cubism.model.TexturePixels> atlasPixels(
+                    final dev.turboism.sdk.cubism.id.TextureAtlasId id) {
+                facade.requireModelRead("model.textures.atlasPixels");
+                return textures.atlasPixels(java.util.Objects.requireNonNull(id, "id"));
+            }
+
+            @Override
             public dev.turboism.sdk.cubism.model.TextureRelationsSnapshot relations() {
                 facade.requireModelRead("model.textures.relations");
                 return textures.relations();

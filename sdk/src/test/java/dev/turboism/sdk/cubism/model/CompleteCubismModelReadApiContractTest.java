@@ -287,6 +287,7 @@ class CompleteCubismModelReadApiContractTest {
                 "addModelImageGroup",
                 "addTextureAtlas",
                 "appendTextureAtlasPages",
+                "atlasPixels",
                 "bindModelImage",
                 "exportRawImagePsd",
                 "modelImageGroups",

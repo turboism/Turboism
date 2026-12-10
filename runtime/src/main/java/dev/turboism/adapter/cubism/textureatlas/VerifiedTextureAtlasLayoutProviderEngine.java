@@ -316,9 +316,16 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
                 final Object image = images.get(placement.textureId());
                 if (image == null) throw new IllegalStateException("Polygon plan references an unavailable image.");
                 final Object affine = resolver.construct("cubism.texture-atlas.affine.create");
-                // Complete-atlas polygon authoring keeps source scale and angle: translation is exact.
                 resolver.invoke(
                         "cubism.texture-atlas.affine.translate", affine, (float) placement.x(), (float) placement.y());
+                if (affine instanceof AffineTransform transform) {
+                    if (placement.angleDeg() != 0.0) {
+                        transform.rotate(Math.toRadians(placement.angleDeg()));
+                    }
+                    if (placement.scale() != 1.0) {
+                        transform.scale(placement.scale(), placement.scale());
+                    }
+                }
                 final Object atlas = atlases.get(pageIndex);
                 final Object entry = resolver.construct(
                         "cubism.texture-atlas.entry.create",

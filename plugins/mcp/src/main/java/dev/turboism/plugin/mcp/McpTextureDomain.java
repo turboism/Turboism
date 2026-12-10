@@ -49,7 +49,7 @@ final class McpTextureDomain {
             ReviewedVersions.since("5.0.00").stream().sorted().toList();
     private static final List<String> SUPPORTED_VERSIONS = READ_SUPPORTED_VERSIONS;
 
-    private static final int MAX_ITEMS = 1024;
+    private static final int MAX_ITEMS = 8192;
     private static final int MAX_NAME_LENGTH = 256;
     private static final int MAX_ID_LENGTH = 256;
     private static final int MAX_DIMENSION = 16384;
@@ -118,11 +118,15 @@ final class McpTextureDomain {
     // ---- read ---------------------------------------------------------------
 
     private Map<String, Object> readOperation(final Map<String, Object> arguments) {
-        only(arguments, "operation");
+        only(arguments, "operation", "includeModelImages", "modelImageOffset", "modelImageLimit");
         final String operation = requiredString(arguments, "operation");
         if (!"list".equals(operation)) {
             return failure("INVALID_ARGUMENT", "operation must be list");
         }
+        final boolean includeModelImages = optionalBoolean(arguments, "includeModelImages", true);
+        final boolean paginated = arguments.containsKey("modelImageOffset") || arguments.containsKey("modelImageLimit");
+        final int modelImageOffset = optionalInt(arguments, "modelImageOffset", 0, 0, Integer.MAX_VALUE);
+        final int modelImageLimit = optionalInt(arguments, "modelImageLimit", MAX_ITEMS, 1, MAX_ITEMS);
         final Optional<DocumentSnapshot> document = cubism.activeDocument();
         if (document.isEmpty()) {
             return failure("NO_ACTIVE_DOCUMENT", "No active Cubism document");
@@ -162,13 +166,19 @@ final class McpTextureDomain {
             return failure(
                     "TEXTURE_LIST_OVERFLOW", "Texture projection exceeds the bounded item count of " + MAX_ITEMS);
         }
-        long modelImageCount = 0;
+        long totalModelImages = 0;
         for (ModelImageGroup group : groups) {
-            modelImageCount += group.modelImages().size();
-            if (modelImageCount > MAX_ITEMS) {
-                return failure("TEXTURE_LIST_OVERFLOW", "Nested model images exceed the bounded item count");
+            totalModelImages += group.modelImages().size();
+            if (includeModelImages && !paginated && totalModelImages > MAX_ITEMS) {
+                return failure(
+                        "TEXTURE_LIST_OVERFLOW",
+                        "Nested model images exceed the bounded item count of "
+                                + MAX_ITEMS
+                                + "; pass includeModelImages=false or modelImageOffset/modelImageLimit");
             }
         }
+        final List<Map<String, Object>> projectedGroups =
+                projectModelImageGroups(groups, includeModelImages, modelImageOffset, modelImageLimit);
         final Map<String, Object> output = new LinkedHashMap<>();
         output.put("ok", true);
         output.put("operation", "list");
@@ -177,9 +187,7 @@ final class McpTextureDomain {
         output.put(
                 "rawImages",
                 rawImages.stream().map(McpTextureProjection::rawTexture).toList());
-        output.put(
-                "modelImageGroups",
-                groups.stream().map(McpTextureDomain::modelImageGroup).toList());
+        output.put("modelImageGroups", projectedGroups);
         output.put(
                 "textureAtlases",
                 atlases.stream().map(McpTextureProjection::atlasTexture).toList());
@@ -188,19 +196,71 @@ final class McpTextureDomain {
                 linked(
                         entry("rawImages", rawImages.size()),
                         entry("modelImageGroups", groups.size()),
-                        entry("textureAtlases", atlases.size())));
+                        entry("textureAtlases", atlases.size()),
+                        entry("modelImages", totalModelImages)));
         return output;
     }
 
-    private static Map<String, Object> modelImageGroup(final ModelImageGroup value) {
-        final List<Map<String, Object>> entries = value.modelImages().stream()
-                .map(McpTextureProjection::modelImage)
-                .toList();
-        return linked(
-                entry("groupName", value.groupName()),
-                entry("memo", value.memo()),
-                entry("modelImages", entries),
-                entry("modelImageCount", entries.size()));
+    private static List<Map<String, Object>> projectModelImageGroups(
+            final List<ModelImageGroup> groups, final boolean includeModelImages, final int offset, final int limit) {
+        final List<Map<String, Object>> projected = new java.util.ArrayList<>(groups.size());
+        int cursor = 0;
+        int emitted = 0;
+        for (ModelImageGroup group : groups) {
+            final List<ModelImageEntry> source = group.modelImages();
+            final List<Map<String, Object>> entries;
+            if (!includeModelImages || emitted >= limit) {
+                entries = List.of();
+            } else {
+                final int groupStart = cursor;
+                final int groupEnd = cursor + source.size();
+                if (groupEnd <= offset) {
+                    entries = List.of();
+                } else {
+                    final int localStart = Math.max(0, offset - groupStart);
+                    final int localEnd = Math.min(source.size(), localStart + (limit - emitted));
+                    entries = source.subList(localStart, localEnd).stream()
+                            .map(McpTextureProjection::modelImage)
+                            .toList();
+                    emitted += entries.size();
+                }
+            }
+            cursor += source.size();
+            projected.add(linked(
+                    entry("groupName", group.groupName()),
+                    entry("memo", group.memo()),
+                    entry("modelImages", entries),
+                    entry("modelImageCount", source.size())));
+        }
+        return List.copyOf(projected);
+    }
+
+    private static boolean optionalBoolean(final Map<String, Object> values, final String key, final boolean fallback) {
+        if (!values.containsKey(key) || values.get(key) == null) return fallback;
+        final Object value = values.get(key);
+        if (!(value instanceof Boolean bool)) {
+            throw new IllegalArgumentException(key + " must be a boolean");
+        }
+        return bool;
+    }
+
+    private static int optionalInt(
+            final Map<String, Object> values, final String key, final int fallback, final int min, final int max) {
+        if (!values.containsKey(key) || values.get(key) == null) return fallback;
+        final Object value = values.get(key);
+        if (!(value instanceof Number number)) {
+            throw new IllegalArgumentException(key + " must be an integer");
+        }
+        final int parsed;
+        try {
+            parsed = new java.math.BigDecimal(number.toString()).intValueExact();
+        } catch (NumberFormatException | ArithmeticException invalid) {
+            throw new IllegalArgumentException(key + " must be an integer");
+        }
+        if (parsed < min || parsed > max) {
+            throw new IllegalArgumentException(key + " must be between " + min + " and " + max);
+        }
+        return parsed;
     }
 
     // ---- write --------------------------------------------------------------
@@ -607,12 +667,23 @@ final class McpTextureDomain {
                                 entry("type", "object"),
                                 entry(
                                         "properties",
-                                        linked(entry(
-                                                "operation",
-                                                linked(
-                                                        entry("type", "string"),
-                                                        entry("enum", List.of("list")),
-                                                        entry("const", "list"))))),
+                                        linked(
+                                                entry(
+                                                        "operation",
+                                                        linked(
+                                                                entry("type", "string"),
+                                                                entry("enum", List.of("list")),
+                                                                entry("const", "list"))),
+                                                entry("includeModelImages", linked(entry("type", "boolean"))),
+                                                entry(
+                                                        "modelImageOffset",
+                                                        linked(entry("type", "integer"), entry("minimum", 0))),
+                                                entry(
+                                                        "modelImageLimit",
+                                                        linked(
+                                                                entry("type", "integer"),
+                                                                entry("minimum", 1),
+                                                                entry("maximum", MAX_ITEMS))))),
                                 entry("required", List.of("operation")),
                                 entry("additionalProperties", false))),
                 entry("outputSchema", readOutputSchema()),
@@ -788,6 +859,11 @@ final class McpTextureDomain {
                                                                                 entry("minimum", 0))),
                                                                 entry(
                                                                         "textureAtlases",
+                                                                        linked(
+                                                                                entry("type", "integer"),
+                                                                                entry("minimum", 0))),
+                                                                entry(
+                                                                        "modelImages",
                                                                         linked(
                                                                                 entry("type", "integer"),
                                                                                 entry("minimum", 0))))),
