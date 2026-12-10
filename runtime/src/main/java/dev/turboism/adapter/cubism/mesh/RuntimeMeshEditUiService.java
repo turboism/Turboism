@@ -5,6 +5,8 @@ import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface.MirrorAxisAngleControl;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
+import java.awt.Component;
+import java.awt.Container;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
@@ -16,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.AbstractButton;
 
 /**
  * Runtime registry and lifecycle owner for the native-position mirror-angle control.
@@ -34,6 +37,9 @@ public final class RuntimeMeshEditUiService {
     private static final int MIRROR_EDIT_COMP_ARITY = 2;
 
     private static final String SET_VALUE = "setValue";
+    private static final String CHECK_MIRROR_EDITING = "checkMirrorEditing";
+    private static final String GET_JABSTRACT_BUTTON = "getJAbstractButton";
+    private static final String GET_JCOMPONENT = "getJComponent";
 
     private final AtomicReference<MirrorAxisAngleControl> contribution = new AtomicReference<>();
     private final List<Attachment> attachments = new ArrayList<>();
@@ -152,6 +158,7 @@ public final class RuntimeMeshEditUiService {
                     }
                 }
                 refreshHostLayout(panel, mount);
+                disableMirrorControlFocus(panel, mount);
                 NativeMeshMirrorBridge.markControlAttached();
                 diag("ATTACH_OK");
             } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -207,6 +214,7 @@ public final class RuntimeMeshEditUiService {
         invoke(reset, "setPrefWidth", 24);
         invoke(reset, "setPrefHeight", 25);
         if (!active.resetToolTip().isEmpty()) invoke(reset, "setToolTipText", active.resetToolTip());
+        disableButtonFocus(reset);
         final Object onReset = proxy(function1, unitInstance, (proxy, method, arguments) -> {
             if ("invoke".equals(method.getName())) {
                 final long before = changeSequence.get();
@@ -377,6 +385,50 @@ public final class RuntimeMeshEditUiService {
         Object foldingPane = tryInvoke(panel, "getMirrorEditFoldingPane");
         if (foldingPane == null) foldingPane = field(panel, "mirrorEditFoldingPane");
         return foldingPane;
+    }
+
+    /**
+     * Prevents mirror-panel button controls from taking keyboard focus so Spacebar canvas
+     * panning never toggles mirror editing back.
+     */
+    private static void disableMirrorControlFocus(final Object panel, final Object mount) {
+        try {
+            disableButtonFocus(field(panel, CHECK_MIRROR_EDITING));
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Host panels without the mirror checkbox field keep their native focus behavior.
+        }
+        try {
+            final Object foldingPane = mirrorEditFoldingPane(panel);
+            if (foldingPane != null) disableDescendantButtonFocus(swingComponent(foldingPane));
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Host panels without the folding pane field keep their native focus behavior.
+        }
+        disableDescendantButtonFocus(swingComponent(mount));
+    }
+
+    private static void disableButtonFocus(final Object widget) {
+        final Component component = swingComponent(widget);
+        if (component != null) component.setFocusable(false);
+    }
+
+    private static void disableDescendantButtonFocus(final Component root) {
+        if (root instanceof AbstractButton button) {
+            button.setFocusable(false);
+        }
+        if (root instanceof Container container) {
+            for (final Component child : container.getComponents()) {
+                disableDescendantButtonFocus(child);
+            }
+        }
+    }
+
+    private static Component swingComponent(final Object widget) {
+        if (widget == null) return null;
+        if (widget instanceof Component component) return component;
+        final Object abstractButton = tryInvoke(widget, GET_JABSTRACT_BUTTON);
+        if (abstractButton instanceof Component component) return component;
+        final Object jComponent = tryInvoke(widget, GET_JCOMPONENT);
+        return jComponent instanceof Component component ? component : null;
     }
 
     private static void remove(final Object panel, final Object mount, final Object root) {
