@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface.MirrorAxisAngleControl;
 import java.lang.reflect.Method;
@@ -157,6 +159,45 @@ final class RuntimeMeshEditUiServiceNativeTest {
     }
 
     @Test
+    void mirrorToggleAndResetButtonsDoNotTakeKeyboardFocusForSpacebarPanning() throws Exception {
+        final Path classes = fakeHostClasses();
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[] {classes.toUri().toURL()}, getClass().getClassLoader())) {
+            final Class<?> panelType = Class.forName(
+                    "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit", false, loader);
+            final Object panel = panelType.getConstructor().newInstance();
+            final Object mirrorCheckBox = invoke(panel, "mirrorCheckBoxForTesting");
+            final javax.swing.AbstractButton mirrorSwingCheckBox =
+                    (javax.swing.AbstractButton) invoke(mirrorCheckBox, "getJAbstractButton");
+            assertTrue(mirrorSwingCheckBox.isFocusable());
+
+            final RuntimeMeshEditUiService service = new RuntimeMeshEditUiService();
+            final RuntimeMeshMirrorAxisService axis = new RuntimeMeshMirrorAxisService();
+            final var registration = service.contributeMirrorAxisAngleControl(new MirrorAxisAngleControl(
+                    "mesh.mirror-axis.angle", "Mirror Axis Rotation", "Reset to 0°", -180.0f, 180.0f, 0.1f, v -> {}));
+            final Object widget = invoke(panel, "widgetForTesting");
+            service.attachNative(panel, widget, axis);
+            SwingUtilities.invokeAndWait(() -> {});
+
+            final List<?> wrapperChildren = children(children(widget).get(0));
+            final List<?> rowChildren = children(wrapperChildren.get(1));
+            final Object slider = rowChildren.get(0);
+            final Object resetButton = rowChildren.get(2);
+            final javax.swing.AbstractButton resetSwingButton =
+                    (javax.swing.AbstractButton) invoke(resetButton, "getJAbstractButton");
+            final javax.swing.JComponent sliderSwingComponent =
+                    (javax.swing.JComponent) invoke(slider, "getJComponent");
+
+            assertFalse(mirrorSwingCheckBox.isFocusable());
+            assertFalse(resetSwingButton.isFocusable());
+            assertTrue(sliderSwingComponent.isFocusable());
+
+            registration.close();
+            SwingUtilities.invokeAndWait(() -> {});
+        }
+    }
+
+    @Test
     void reportsTheLiveConsumerContributionLifecycle() {
         final RuntimeMeshEditUiService service = new RuntimeMeshEditUiService();
         final java.util.List<Boolean> changes = new ArrayList<>();
@@ -206,11 +247,15 @@ final class RuntimeMeshEditUiServiceNativeTest {
                 """),
                 new FakeSource("com/live2d/ui/control/CSlidableFloat.java", """
                 package com.live2d.ui.control;
+                import javax.swing.JComponent;
+                import javax.swing.JTextField;
                 import kotlin.jvm.functions.Function1;
                 import com.live2d.ui.CWidget;
                 public final class CSlidableFloat extends CWidget {
+                    private final JTextField swingField = new JTextField();
                     private float value;
                     private Function1 onChanged;
+                    public JComponent getJComponent() { return swingField; }
                     public void setMin(float min) { }
                     public void setMax(float max) { }
                     public void setKeta(int keta) { }
@@ -223,13 +268,31 @@ final class RuntimeMeshEditUiServiceNativeTest {
                     public void addOnAction(Function1 onAction) { }
                 }
                 """),
+                new FakeSource("com/live2d/ui/control/CCheckBox.java", """
+                package com.live2d.ui.control;
+                import javax.swing.AbstractButton;
+                import javax.swing.JCheckBox;
+                import javax.swing.JComponent;
+                import com.live2d.ui.CWidget;
+                public final class CCheckBox extends CWidget {
+                    private final JCheckBox swingCheckBox = new JCheckBox();
+                    public AbstractButton getJAbstractButton() { return swingCheckBox; }
+                    public JComponent getJComponent() { return swingCheckBox; }
+                }
+                """),
                 new FakeSource("com/live2d/ui/control/CButton.java", """
                 package com.live2d.ui.control;
+                import javax.swing.AbstractButton;
+                import javax.swing.JButton;
+                import javax.swing.JComponent;
                 import kotlin.jvm.functions.Function1;
                 import com.live2d.ui.CWidget;
                 public final class CButton extends CWidget {
+                    private final JButton swingButton = new JButton();
                     private Function1 onAction;
                     private String toolTipText;
+                    public AbstractButton getJAbstractButton() { return swingButton; }
+                    public JComponent getJComponent() { return swingButton; }
                     public void setText(String text) { }
                     public void setPrefWidth(int width) { }
                     public void setPrefHeight(int height) { }
@@ -300,12 +363,14 @@ final class RuntimeMeshEditUiServiceNativeTest {
                 """),
                 new FakeSource("com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit.java", """
                 package com.live2d.cubism.view.palette.tool.toolMode.meshEditor;
+                import com.live2d.ui.control.CCheckBox;
                 import com.live2d.ui.control.CLabel;
                 import com.live2d.ui.container.CFoldingPane;
                 import com.live2d.ui.container.CHBox;
                 import com.live2d.ui.container.CVBox;
                 public final class ToolPanel_MeshEdit {
                     private final CVBox widget = new CVBox();
+                    private final CCheckBox checkMirrorEditing = new CCheckBox();
                     public final ToolMode toolMode = new ToolMode();
                     public int getCanvasRepaints() { return toolMode.getCtrl$cubism().completePack.repaints; }
                     public static final class ToolMode {
@@ -322,6 +387,7 @@ final class RuntimeMeshEditUiServiceNativeTest {
                     private final CFoldingPane mirrorEditFoldingPane = new CFoldingPane();
                     public Object widgetForTesting() { return widget; }
                     public Object foldingPaneForTesting() { return mirrorEditFoldingPane; }
+                    public Object mirrorCheckBoxForTesting() { return checkMirrorEditing; }
                     public static CHBox createWidgetMirrorEditForMeshEdit$createComp(CLabel label, CHBox row) {
                         CHBox box = new CHBox();
                         box.add(label, 0);
