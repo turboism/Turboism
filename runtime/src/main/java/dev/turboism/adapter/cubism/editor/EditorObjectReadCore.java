@@ -8,7 +8,6 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
-import dev.turboism.sdk.cubism.model.CubismRenderedPixels;
 import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.IntSequence;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -172,12 +171,48 @@ final class EditorObjectReadCore {
         return Optional.of(new TexturePixels(width, height, argb, uvToPixel));
     }
 
+    /** Maximum pixels for a single native texture or atlas raster (16384 x 16384). */
+    static final long MAX_TEXTURE_PIXELS = 16384L * 16384L;
+
     /**
-     * Checks the raster against the SDK pixel limits that bound every Turboism-owned raster, so a
-     * pathological texture cannot exhaust the heap before the copy starts.
+     * Checks the raster against the native texture pixel limit so a pathological texture cannot
+     * exhaust the heap before the copy starts while still admitting up to 16384x16384 atlases.
      */
     private static boolean withinPixelBudget(final int width, final int height) {
-        return width >= 1 && height >= 1 && (long) width * (long) height <= CubismRenderedPixels.MAX_PIXELS;
+        return width >= 1 && height >= 1 && (long) width * (long) height <= MAX_TEXTURE_PIXELS;
+    }
+
+    /** Reads ARGB pixels from a native CImageResource using verified writable-image selectors. */
+    static Optional<TexturePixels> readImageResourcePixels(
+            final VerifiedMemberResolver resolver, final Object resource) {
+        if (resource == null) {
+            return Optional.empty();
+        }
+        final Object image = resolver.invoke(IMAGE_RESOURCE_IMAGE_ALIAS, resource);
+        if (image == null) {
+            return Optional.empty();
+        }
+        final int width = integer(resolver.invoke(WRITABLE_IMAGE_WIDTH_ALIAS, image), "texture pixel width");
+        final int height = integer(resolver.invoke(WRITABLE_IMAGE_HEIGHT_ALIAS, image), "texture pixel height");
+        if (!withinPixelBudget(width, height)) {
+            return Optional.empty();
+        }
+        final int[] argb = readArgbRaster(resolver, image, width, height);
+        if (argb == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new TexturePixels(width, height, argb));
+    }
+
+    /** Resolves the host's default CachedImageParam instance for read-only cache queries. */
+    static Object defaultCachedImageParam(final VerifiedMemberResolver resolver) {
+        return resolver.invoke(
+                CACHED_IMAGE_PARAM_DEFAULT_ALIAS, resolver.readStaticField(CACHED_IMAGE_PARAM_COMPANION_ALIAS));
+    }
+
+    /** Extracts the CImageResource from a CCachedImage using verified selectors. */
+    static Object cachedImageResource(final VerifiedMemberResolver resolver, final Object cached) {
+        return cached == null ? null : resolver.invoke(CACHED_IMAGE_RESOURCE_ALIAS, cached);
     }
 
     /**
@@ -185,6 +220,11 @@ final class EditorObjectReadCore {
      * image is the fallback for cached images that only expose a buffered surface.
      */
     private int[] argbRaster(final Object image, final int width, final int height) {
+        return readArgbRaster(resolver, image, width, height);
+    }
+
+    private static int[] readArgbRaster(
+            final VerifiedMemberResolver resolver, final Object image, final int width, final int height) {
         final Object buffer = resolver.invoke(WRITABLE_IMAGE_INT_BUFFER_ALIAS, image);
         if (buffer instanceof int[] raster && (long) raster.length >= (long) width * height) {
             return java.util.Arrays.copyOf(raster, width * height);

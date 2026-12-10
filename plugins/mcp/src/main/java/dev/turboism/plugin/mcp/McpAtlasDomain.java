@@ -19,7 +19,13 @@ final class McpAtlasDomain implements AutoCloseable {
     private static final String POLICY_ALGORITHM = "ALGORITHM";
     private static final String POLICY_EDIT = "EDIT";
     private static final String ACTION_STATUS = "status";
+    private static final String ACTION_OPEN = "open";
     private static final String ACTION_SELECT_ALGORITHM = "select_algorithm";
+    private static final String ACTION_SELECT_PAGE = "select_page";
+    private static final String ACTION_RUN_LAYOUT = "run_layout";
+    private static final String ACTION_TRANSFORM_ITEMS = "transform_items";
+    private static final String ACTION_CONFIRM = "confirm";
+    private static final String ACTION_CANCEL = "cancel";
     private static final String NATIVE_DISPLAY_NAME = "Cubism Native";
     static final long TTL = java.time.Duration.ofMinutes(5).toNanos();
     private final CubismFacade cubism;
@@ -128,7 +134,7 @@ final class McpAtlasDomain implements AutoCloseable {
                 McpRegisteredTool.typed(
                         McpAtlasSchemas.definition(WINDOW),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        McpExecutionAffinity.UI_THREAD,
+                        McpExecutionAffinity.DIRECT,
                         false,
                         execution,
                         this::window)));
@@ -274,34 +280,205 @@ final class McpAtlasDomain implements AutoCloseable {
     private Map<String, Object> window(Map<String, Object> args) {
         try {
             String action = McpDomainSupport.text(args.get("action"), 64);
-            var registry = cubism.textureAtlasAlgorithms();
-            if (ACTION_SELECT_ALGORITHM.equals(action)) {
-                if (!registry.isAvailable()) return error("UNAVAILABLE");
-                Object rawId = args.get("algorithmId");
-                String algorithmId = rawId == null ? null : McpDomainSupport.text(rawId, 128);
-                boolean parallel = Boolean.TRUE.equals(args.get("parallel"));
-                if (algorithmId != null && !TextureAtlasLayoutSelection.NATIVE_ALGORITHM_ID.equals(algorithmId)) {
-                    if (registry.find(algorithmId).isEmpty()) return error("NOT_FOUND");
+            boolean includeItems = Boolean.TRUE.equals(args.get("includeItems"));
+            Integer filterPageIndex =
+                    args.get("pageIndex") == null ? null : McpAtlasLayout.integer(args.get("pageIndex"));
+            if (ACTION_OPEN.equals(action)) {
+                var editor = cubism.textureAtlasEditorSession();
+                if (!editor.isWindowOpen() && !editor.openEditor()) {
+                    return error("UNAVAILABLE");
                 }
-                registry.select(new TextureAtlasLayoutSelection(algorithmId, parallel));
-            } else if (!ACTION_STATUS.equals(action)) {
-                return error("INVALID_ARGUMENT");
+                return execution.ui(() -> McpWriteResults.envelope(
+                        windowSnapshot(action, cubism.textureAtlasAlgorithms(), includeItems, filterPageIndex, null)));
             }
-            return McpWriteResults.envelope(windowSnapshot(action, registry));
+            if (ACTION_CONFIRM.equals(action)) {
+                var editor = cubism.textureAtlasEditorSession();
+                if (!editor.isWindowOpen()) return error("UNAVAILABLE");
+                if (!editor.confirmEditor()) return error("WINDOW_CLOSE_FAILED");
+                return execution.ui(() -> McpWriteResults.envelope(
+                        windowSnapshot(action, cubism.textureAtlasAlgorithms(), false, null, null)));
+            }
+            if (ACTION_CANCEL.equals(action)) {
+                var editor = cubism.textureAtlasEditorSession();
+                if (!editor.isWindowOpen()) return error("UNAVAILABLE");
+                if (!editor.cancelEditor()) return error("WINDOW_CLOSE_FAILED");
+                return execution.ui(() -> McpWriteResults.envelope(
+                        windowSnapshot(action, cubism.textureAtlasAlgorithms(), false, null, null)));
+            }
+            return execution.ui(() -> executeWindowOnEdt(action, args, includeItems, filterPageIndex));
         } catch (RuntimeException failure) {
             return error(code(failure));
         }
     }
 
-    private Map<String, Object> windowSnapshot(String action, TextureAtlasLayoutAlgorithmRegistry registry) {
+    private Map<String, Object> executeWindowOnEdt(
+            String action, Map<String, Object> args, boolean includeItems, Integer filterPageIndex) {
+        var registry = cubism.textureAtlasAlgorithms();
+        var editor = cubism.textureAtlasEditorSession();
+        Integer updatedCount = null;
+        if (ACTION_SELECT_ALGORITHM.equals(action)) {
+            String selectError = applyAlgorithmSelection(registry, args);
+            if (selectError != null) return error(selectError);
+        } else if (ACTION_SELECT_PAGE.equals(action)) {
+            if (!editor.isAvailable() || !editor.isWindowOpen()) return error("UNAVAILABLE");
+            int targetIndex = resolveTargetPageIndex(editor, args);
+            if (targetIndex < 0) return error("NOT_FOUND");
+            if (!editor.selectPage(targetIndex)) return error("INVALID_ARGUMENT");
+            filterPageIndex = targetIndex;
+        } else if (ACTION_RUN_LAYOUT.equals(action)) {
+            if (!editor.isAvailable() || !editor.isWindowOpen()) return error("UNAVAILABLE");
+            if (args.containsKey("algorithmId") || args.containsKey("parallel")) {
+                String selectError = applyAlgorithmSelection(registry, args);
+                if (selectError != null) return error(selectError);
+            }
+            int margin = optionalInt(args, "margin", TextureAtlasAutoLayoutOptions.DEFAULT_MARGIN);
+            boolean allowRotation = args.get("allowRotation") == null || Boolean.TRUE.equals(args.get("allowRotation"));
+            boolean useModelImageBounds = Boolean.TRUE.equals(args.get("useModelImageBounds"));
+            double scale = optionalDouble(args, "scale", TextureAtlasAutoLayoutOptions.AUTO_SCALE);
+            var options = new TextureAtlasAutoLayoutOptions(margin, allowRotation, useModelImageBounds, scale);
+            if (!editor.runAutoLayout(options)) return error("UNAVAILABLE");
+        } else if (ACTION_TRANSFORM_ITEMS.equals(action)) {
+            if (!editor.isAvailable() || !editor.isWindowOpen()) return error("UNAVAILABLE");
+            var transforms = parseItemTransforms(args.get("placements"));
+            updatedCount = editor.transformItems(transforms);
+            includeItems = true;
+        } else if (!ACTION_STATUS.equals(action)) {
+            return error("INVALID_ARGUMENT");
+        }
+        return McpWriteResults.envelope(windowSnapshot(action, registry, includeItems, filterPageIndex, updatedCount));
+    }
+
+    private static String applyAlgorithmSelection(
+            TextureAtlasLayoutAlgorithmRegistry registry, Map<String, Object> args) {
+        if (!registry.isAvailable()) return "UNAVAILABLE";
+        Object rawId = args.get("algorithmId");
+        String algorithmId = rawId == null ? null : McpDomainSupport.text(rawId, 128);
+        boolean parallel = Boolean.TRUE.equals(args.get("parallel"));
+        if (algorithmId != null && !TextureAtlasLayoutSelection.NATIVE_ALGORITHM_ID.equals(algorithmId)) {
+            if (registry.find(algorithmId).isEmpty()) return "NOT_FOUND";
+        }
+        registry.select(new TextureAtlasLayoutSelection(algorithmId, parallel));
+        return null;
+    }
+
+    private static int resolveTargetPageIndex(TextureAtlasEditorSession editor, Map<String, Object> args) {
+        if (args.get("pageIndex") != null) {
+            int index = McpAtlasLayout.integer(args.get("pageIndex"));
+            return index >= 0 && index < editor.pages().size() ? index : -1;
+        }
+        if (args.get("pageName") != null) {
+            String targetName = McpDomainSupport.text(args.get("pageName"), 256);
+            for (var page : editor.pages()) {
+                if (targetName.equals(page.name())) return page.pageIndex();
+            }
+            return -1;
+        }
+        throw new IllegalArgumentException("select_page requires pageIndex or pageName");
+    }
+
+    private static List<TextureAtlasItemTransform> parseItemTransforms(Object rawPlacements) {
+        var list = McpAtlasLayout.list(rawPlacements, McpAtlasLayout.MAX_ITEMS);
+        if (list.isEmpty()) throw new IllegalArgumentException("placements must not be empty");
+        var result = new ArrayList<TextureAtlasItemTransform>(list.size());
+        for (Object entry : list) {
+            if (!(entry instanceof Map<?, ?> row)) throw new IllegalArgumentException();
+            String textureId = McpDomainSupport.text(row.get("textureId"), 4096);
+            Integer pageIndex = row.get("pageIndex") == null ? null : McpAtlasLayout.integer(row.get("pageIndex"));
+            Double x = optionalNullableDouble(row, "x");
+            Double y = optionalNullableDouble(row, "y");
+            Double rotationDegrees = optionalNullableDouble(row, "rotationDegrees");
+            Double scale = optionalNullableDouble(row, "scale");
+            result.add(new TextureAtlasItemTransform(textureId, pageIndex, x, y, rotationDegrees, scale));
+        }
+        return List.copyOf(result);
+    }
+
+    private static double optionalDouble(Map<String, Object> args, String key, double fallback) {
+        Object value = args.get(key);
+        if (value == null) return fallback;
+        if (!(value instanceof Number number)) throw new IllegalArgumentException();
+        double parsed = number.doubleValue();
+        if (!Double.isFinite(parsed)) throw new IllegalArgumentException();
+        return parsed;
+    }
+
+    private static Double optionalNullableDouble(Map<?, ?> args, String key) {
+        Object value = args.get(key);
+        if (value == null) return null;
+        if (!(value instanceof Number number)) throw new IllegalArgumentException();
+        double parsed = number.doubleValue();
+        if (!Double.isFinite(parsed)) throw new IllegalArgumentException();
+        return parsed;
+    }
+
+    private Map<String, Object> windowSnapshot(
+            String action,
+            TextureAtlasLayoutAlgorithmRegistry registry,
+            boolean includeItems,
+            Integer filterPageIndex,
+            Integer updatedCount) {
         var editor = cubism.textureAtlasEditorSession();
         boolean editorAvailable = editor.isAvailable();
+        boolean windowOpen = editorAvailable && editor.isWindowOpen();
         Map<String, Object> summary = editorAvailable
                 ? editor.summary().map(McpAtlasDomain::projectSummary).orElse(null)
                 : null;
         Map<String, Object> selectedTexture = editorAvailable
                 ? editor.selectedTexture().map(McpAtlasDomain::projectSummary).orElse(null)
                 : null;
+        List<TextureAtlasEditorPage> livePages = windowOpen ? editor.pages() : List.of();
+        int activePageIndex = windowOpen ? editor.selectedPageIndex() : -1;
+        var projectedPages = new ArrayList<Map<String, Object>>(livePages.size());
+        long totalTextureArea = 0L;
+        int totalImages = 0;
+        long totalUnscaledArea = 0L;
+        double totalScaledArea = 0.0;
+        List<Map<String, Object>> projectedItems = includeItems ? new ArrayList<>() : null;
+        for (var page : livePages) {
+            double ratio = page.occupancyRatio();
+            double unscaledRatio = page.unscaledOccupancyRatio();
+            var pageMap = new LinkedHashMap<String, Object>();
+            pageMap.put("pageIndex", page.pageIndex());
+            pageMap.put("name", page.name());
+            pageMap.put("width", page.width());
+            pageMap.put("height", page.height());
+            pageMap.put("area", page.area());
+            pageMap.put("selected", page.selected());
+            pageMap.put("modelImageCount", page.items().size());
+            pageMap.put("unscaledModelImageAreaSum", page.unscaledModelImageAreaSum());
+            pageMap.put("scaledModelImageAreaSum", page.scaledModelImageAreaSum());
+            pageMap.put("occupancyRatio", ratio);
+            pageMap.put("occupancyPercent", ratio * 100.0);
+            pageMap.put("unscaledOccupancyRatio", unscaledRatio);
+            pageMap.put("unscaledOccupancyPercent", unscaledRatio * 100.0);
+            projectedPages.add(Collections.unmodifiableMap(pageMap));
+            totalTextureArea += page.area();
+            totalImages += page.items().size();
+            totalUnscaledArea += page.unscaledModelImageAreaSum();
+            totalScaledArea += page.scaledModelImageAreaSum();
+            if (includeItems && (filterPageIndex == null || filterPageIndex == page.pageIndex())) {
+                for (var item : page.items()) {
+                    projectedItems.add(projectEditorItem(item));
+                }
+            }
+        }
+        Map<String, Object> occupancySummary = null;
+        if (!livePages.isEmpty()) {
+            double overallRatio = totalTextureArea > 0L ? totalScaledArea / (double) totalTextureArea : 0.0;
+            double overallUnscaledRatio =
+                    totalTextureArea > 0L ? (double) totalUnscaledArea / (double) totalTextureArea : 0.0;
+            var occ = new LinkedHashMap<String, Object>();
+            occ.put("pageCount", livePages.size());
+            occ.put("totalTextureArea", totalTextureArea);
+            occ.put("totalModelImageCount", totalImages);
+            occ.put("totalUnscaledModelImageArea", totalUnscaledArea);
+            occ.put("totalScaledModelImageArea", totalScaledArea);
+            occ.put("overallOccupancyRatio", overallRatio);
+            occ.put("overallOccupancyPercent", overallRatio * 100.0);
+            occ.put("overallUnscaledOccupancyRatio", overallUnscaledRatio);
+            occ.put("overallUnscaledOccupancyPercent", overallUnscaledRatio * 100.0);
+            occupancySummary = Collections.unmodifiableMap(occ);
+        }
         boolean registryAvailable = registry.isAvailable();
         var selection = registryAvailable ? registry.selection() : TextureAtlasLayoutSelection.nativeDefault();
         var algorithms = new ArrayList<Map<String, Object>>();
@@ -334,12 +511,41 @@ final class McpAtlasDomain implements AutoCloseable {
         out.put("ok", true);
         out.put("action", action);
         out.put("editorSessionAvailable", editorAvailable);
+        out.put("windowOpen", windowOpen);
         out.put("summary", summary);
         out.put("selectedTexture", selectedTexture);
+        out.put("activePageIndex", activePageIndex);
+        out.put("pages", List.copyOf(projectedPages));
+        out.put("occupancySummary", occupancySummary);
+        out.put("items", projectedItems == null ? null : List.copyOf(projectedItems));
+        out.put("updatedCount", updatedCount);
         out.put("algorithmRegistryAvailable", registryAvailable);
         out.put("selection", Collections.unmodifiableMap(selectionMap));
         out.put("algorithms", List.copyOf(algorithms));
         return Collections.unmodifiableMap(out);
+    }
+
+    private static Map<String, Object> projectEditorItem(TextureAtlasEditorItem item) {
+        var row = new LinkedHashMap<String, Object>();
+        row.put("textureId", item.textureId());
+        row.put("name", item.name());
+        row.put("pageIndex", item.pageIndex());
+        row.put("sourceWidth", item.sourceWidth());
+        row.put("sourceHeight", item.sourceHeight());
+        row.put("sourceArea", item.sourceArea());
+        row.put("x", item.x());
+        row.put("y", item.y());
+        row.put("rotationDegrees", item.rotationDegrees());
+        row.put("scale", item.scale());
+        row.put("scaledArea", item.scaledArea());
+        row.put(
+                "bounds",
+                Map.of(
+                        "minX", item.boundsMinX(),
+                        "minY", item.boundsMinY(),
+                        "width", item.boundsWidth(),
+                        "height", item.boundsHeight()));
+        return Collections.unmodifiableMap(row);
     }
 
     private static Map<String, Object> projectSummary(TextureAtlasSummary summary) {

@@ -188,6 +188,11 @@ final class EditorTextureAccess {
         }
 
         @Override
+        public Optional<dev.turboism.sdk.cubism.model.TexturePixels> atlasPixels(final TextureAtlasId id) {
+            return libraryAccess.atlasPixels(identity, source, model, id);
+        }
+
+        @Override
         public TextureRelationsSnapshot relations() {
             return relationAccess.relations(identity, source, model);
         }

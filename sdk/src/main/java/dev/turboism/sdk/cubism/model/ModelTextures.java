@@ -40,6 +40,18 @@ public interface ModelTextures {
     List<AtlasTexture> textureAtlases();
 
     /**
+     * Reads the ARGB pixel raster for one texture atlas page directly from its cached image.
+     *
+     * @param id texture atlas identifier
+     * @return atlas raster, or empty when no readable cached image is available
+     */
+    @CubismEditor(from = "5.0.00")
+    default Optional<TexturePixels> atlasPixels(final TextureAtlasId id) {
+        Objects.requireNonNull(id, "id");
+        return Optional.empty();
+    }
+
+    /**
      * Reads the immutable raw-image/model-image/ArtMesh texture relation graph when the exact
      * Editor relationship selectors are available. Unsupported implementations return a typed
      * unavailable value rather than an available empty graph.

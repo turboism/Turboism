@@ -60,6 +60,7 @@ final class McpVisualInspectDomain {
     private static final String PIXEL_COORDINATES = "origin-top-left,x-right,y-down";
     private static final String RENDERER_SOFTWARE = "software.mesh_rasterizer";
     private static final String PIXEL_SOURCE_DRAWABLE_CACHE = "drawable.texturePixels";
+    private static final String PIXEL_SOURCE_ATLAS_CACHE = "textureAtlas.cachedImage";
     private static final String PIXEL_SOURCE_MOC_EXPORT = "model.exportMoc";
 
     private final McpExecutionBridge execution;
@@ -292,8 +293,17 @@ final class McpVisualInspectDomain {
                 srcArgb = atlasPixels.argb();
                 pixelSource = PIXEL_SOURCE_DRAWABLE_CACHE;
             } else {
-                throw new UnavailablePixels(
-                        "Texture atlas '" + atlasId + "' has no ArtMesh with readable cached pixels");
+                final Optional<TexturePixels> directAtlasPixels =
+                        before.model().textures().atlasPixels(atlas.id());
+                if (directAtlasPixels.isPresent()) {
+                    atlasPixels = directAtlasPixels.get();
+                    srcWidth = atlasPixels.width();
+                    srcHeight = atlasPixels.height();
+                    srcArgb = atlasPixels.argb();
+                    pixelSource = PIXEL_SOURCE_ATLAS_CACHE;
+                } else {
+                    throw new UnavailablePixels("Texture atlas '" + atlasId + "' has no readable cached pixels");
+                }
             }
 
             final BufferedImage image = McpMeshRasterizer.scaleRaster(srcArgb, srcWidth, srcHeight, maxDimension);
