@@ -49,6 +49,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed Windows installer aborts (`BundledPluginIds contains an invalid plugin id`) caused by NSIS's 1024-byte string limit by passing bundled and disabled plugin ID lists through temporary files.
 - Fixed Windows UAC split-token owner mismatches when initializing or verifying private state, receipt, and cache paths under an `Administrators`-owned installation root.
 - Fixed Windows installer `Get-FileHash` failures under polluted `PSModulePath`, added silent-mode fallback `/SD IDOK`, and honored `/D=` custom installation paths.
+- Fixed mesh-edit mirror toggle and mirror-panel buttons taking keyboard focus so Spacebar canvas panning no longer toggles mirror editing.
 
 ## [0.70.6] - 2026-12-08
 

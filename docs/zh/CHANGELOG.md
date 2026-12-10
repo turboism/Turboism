@@ -49,6 +49,7 @@ Turboism 的所有重要变更都记录在本文件中。
 - 修复 Windows 安装器因 NSIS 1024 字节字符串上限截断插件 ID 列表导致安装中止（`BundledPluginIds contains an invalid plugin id`）的问题，改为通过临时文件传递插件 ID 列表。
 - 修复 Windows UAC 拆分令牌下，管理员拥有的安装根目录与普通用户新建的 `state`、收据及缓存路径所有者不一致导致初始化或校验失败的问题。
 - 修复 Windows 安装器在 `PSModulePath` 被污染时 `Get-FileHash` 失败的问题，补充静默模式 `/SD IDOK` 回退并正确遵循 `/D=` 自定义安装路径。
+- 修复网格编辑中的镜像开关与镜像面板按钮获取键盘焦点导致按住空格键拖动画布时误切换镜像编辑的问题。
 
 ## [0.70.6] - 2026-12-08
 
