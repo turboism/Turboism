@@ -137,9 +137,35 @@ class HistoryPanelPluginTest {
         assertEquals(List.of(0), context.movePositions);
 
         context.historySnapshot = new HistorySnapshot(
-                HistorySnapshot.Availability.AVAILABLE, 7, 12, 2, context.historySnapshot.entries(), true, false);
+                HistorySnapshot.Availability.AVAILABLE, 7, 13, 2, context.historySnapshot.entries(), true, false);
         context.actions().execute(HistoryPanelService.moveActionId("entry-b"));
         assertEquals(List.of(0), context.movePositions, "stale binding must not move by old index");
+    }
+
+    @Test
+    void distantNavigationStopsWhenTheHistoryChangesBetweenBatches() {
+        final RecordingContext context = new RecordingContext();
+        final List<HistoryEntry> entries = java.util.stream.IntStream.range(0, 6)
+                .mapToObj(index -> new HistoryEntry(
+                        index,
+                        "Entry " + index,
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("entry-" + index)),
+                        Optional.empty()))
+                .toList();
+        context.historySnapshot = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE, 7, 11, entries.size(), entries, true, false);
+        context.afterMove = () -> context.historySnapshot =
+                new HistorySnapshot(HistorySnapshot.Availability.AVAILABLE, 8, 1, entries.size(), entries, true, false);
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+
+        context.actions().execute(HistoryPanelService.moveActionId("entry-0"));
+
+        assertEquals(List.of(4), context.movePositions);
     }
 
     private static final class RecordingContext extends FakePluginContext {
@@ -149,6 +175,7 @@ class HistoryPanelPluginTest {
         private final RecordingActionRegistry actionRegistry = new RecordingActionRegistry();
         private HistorySnapshot historySnapshot = HistorySnapshot.unavailable();
         private final List<Integer> movePositions = new ArrayList<>();
+        private Runnable afterMove = () -> {};
 
         RecordingContext() {
             super(FakePluginContext.builder().localization(passThroughLocalization()));
@@ -208,9 +235,23 @@ class HistoryPanelPluginTest {
                         @Override
                         public HistoryMoveResult moveTo(
                                 final long expectedGeneration, final long expectedRevision, final int position) {
+                            if (historySnapshot.generation() != expectedGeneration
+                                    || historySnapshot.revision() != expectedRevision) {
+                                return new HistoryMoveResult(
+                                        HistoryMoveResult.Outcome.REJECTED_STALE, historySnapshot, Optional.empty());
+                            }
                             movePositions.add(position);
-                            return new HistoryMoveResult(
-                                    HistoryMoveResult.Outcome.MOVED, historySnapshot, Optional.empty());
+                            final HistorySnapshot moved = new HistorySnapshot(
+                                    HistorySnapshot.Availability.AVAILABLE,
+                                    expectedGeneration,
+                                    expectedRevision + 1,
+                                    position,
+                                    historySnapshot.entries(),
+                                    position > 0,
+                                    position < historySnapshot.entries().size());
+                            historySnapshot = moved;
+                            afterMove.run();
+                            return new HistoryMoveResult(HistoryMoveResult.Outcome.MOVED, moved, Optional.empty());
                         }
                     };
                 }
