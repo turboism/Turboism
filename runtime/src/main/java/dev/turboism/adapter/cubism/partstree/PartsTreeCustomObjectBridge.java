@@ -28,6 +28,9 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
     /** Property slot for {@code BiConsumer<Object, Object>} invoked before native Inspector updates. */
     public static final String BEFORE_INSPECTOR_UPDATE_SLOT = "turboism.parts-tree-custom.before-inspector-update";
 
+    /** Property slot for {@code BiConsumer<Object, Object>} invoked after native tree-cell rendering. */
+    public static final String AFTER_RENDER_CELL_SLOT = "turboism.parts-tree-custom.after-render-cell";
+
     private static final String ALREADY_INSTALLED_MESSAGE = "Parts tree custom object bridge is already installed.";
     private static final String SLOT_OCCUPIED_MESSAGE = "Parts tree custom object bridge slot occupied: ";
 
@@ -38,6 +41,7 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
     private final Consumer<Object> afterAttachTableSlot = this::onAfterAttachTable;
     private final Predicate<Object> isSyntheticNodeSlot = this::isSyntheticNode;
     private final BiConsumer<Object, Object> beforeInspectorUpdateSlot = this::onBeforeInspectorUpdate;
+    private final BiConsumer<Object, Object> afterRenderCellSlot = this::onAfterRenderCell;
     private final Runnable refreshListener;
     private Properties installedProperties;
     private AutoCloseable uiBridgeHandle;
@@ -65,7 +69,11 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
         final Properties properties = System.getProperties();
         synchronized (properties) {
             for (final String key : new String[] {
-                AFTER_BUILD_TREE_SLOT, AFTER_ATTACH_TABLE_SLOT, IS_SYNTHETIC_NODE_SLOT, BEFORE_INSPECTOR_UPDATE_SLOT
+                AFTER_BUILD_TREE_SLOT,
+                AFTER_ATTACH_TABLE_SLOT,
+                IS_SYNTHETIC_NODE_SLOT,
+                BEFORE_INSPECTOR_UPDATE_SLOT,
+                AFTER_RENDER_CELL_SLOT
             }) {
                 if (properties.containsKey(key)) {
                     throw new IllegalStateException(SLOT_OCCUPIED_MESSAGE + key);
@@ -75,6 +83,7 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
             properties.put(AFTER_ATTACH_TABLE_SLOT, afterAttachTableSlot);
             properties.put(IS_SYNTHETIC_NODE_SLOT, isSyntheticNodeSlot);
             properties.put(BEFORE_INSPECTOR_UPDATE_SLOT, beforeInspectorUpdateSlot);
+            properties.put(AFTER_RENDER_CELL_SLOT, afterRenderCellSlot);
             installedProperties = properties;
         }
         uiBridgeHandle = NativePartsTreeCustomObjectBridge.install(coordinator);
@@ -127,6 +136,17 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
         }
     }
 
+    private void onAfterRenderCell(final Object renderedComponent, final Object treeNode) {
+        if (!active.get()) {
+            return;
+        }
+        try {
+            adapter.onAfterRenderCell(renderedComponent, treeNode);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
     @Override
     public synchronized void close() {
         if (!active.compareAndSet(true, false)) {
@@ -150,6 +170,7 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
                 properties.remove(AFTER_ATTACH_TABLE_SLOT, afterAttachTableSlot);
                 properties.remove(IS_SYNTHETIC_NODE_SLOT, isSyntheticNodeSlot);
                 properties.remove(BEFORE_INSPECTOR_UPDATE_SLOT, beforeInspectorUpdateSlot);
+                properties.remove(AFTER_RENDER_CELL_SLOT, afterRenderCellSlot);
             }
         }
     }
