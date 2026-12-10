@@ -17,7 +17,7 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 - **Protected Export**에 호환성 손실 없는 `.moc3` 런타임 강화, 하이브리드 디포머 기본값 및 다국어 거부 안내, 옵트인 이중 채널 비가시 포렌식 워터마킹(페이로드 템플릿, 로컬 원장 조회, **Turboism** 메뉴의 `.moc3`/`.png`/`.zip` 오프라인 검사 포함), 옵트인 가시 텍스처 여백 워터마킹, 접기 가능한 그룹 설정, 그리고 Cubism 내보내기 설정 대화상자의 인라인 설정 버튼을 추가했습니다.
 - **MCP**에 Cubism 네이티브 모델 템플릿 관리·적용, 프리셋 CRUD 및 출력 보정을 포함한 전체 물리 시뮬레이터 API, 3D 애니메이션 두상 9축 참조 솔버, `pose_grid` 오버레이, 2.5D 스컬프트 변환, 중첩 워프 보정, 무손실 워프 세분화, 3D 헤어 돔 운동학, 그리고 네이티브 `labelColor`/팔레트 `labelTextColor`를 공개했습니다.
 - **MCP**에 ArtMesh 텍스처 검사 및 제약 엣지/링 메싱, ArtMesh·텍스처 아틀라스·디포머 시각 검사 및 인스펙터 이름/ID 편집, 그리고 프로젝트 저장, 런타임 내보내기 번들링, 텍스처 아틀라스 편집/알고리즘 제어를 추가했습니다.
-- **Parameter Batch Transfer**에 네이티브 스타일의 유사 파라미터 자동 치환 확인을 추가했습니다.
+- **Parameter Batch Transfer**에 네이티브 스타일의 유사 파라미터 자동 치환 확인, 다중 오브젝트 선택, 소유 범위 필터링 및 진행률 피드백을 추가했습니다.
 - Windows 설치 프로그램에 새로 설치된 Cubism 버전 자동 통합, 런처 UI, 그리고 Cubism BAT 경로에 쓰기 권한이 있을 때의 무권한 설치를 추가했습니다.
 
 ### 변경
@@ -27,7 +27,7 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 
 ### 수정
 
-- 5.3 미만 환경에서 팔레트 재사용 시 디포머 및 파츠 선택 동기화 오류를 수정하고 `DerivedCacheSerializationPatch`와 `StreamingXmlArchivePatcher`를 조합했습니다.
+- 5.3 미만 환경에서 팔레트 재사용 시 디포머 및 파츠 선택 동기화 오류와 Cubism 5.2 하이라이트 전환 및 파츠 팔레트 드래그 앤 드롭 문제를 수정하고 `DerivedCacheSerializationPatch`와 `StreamingXmlArchivePatcher`를 조합했습니다.
 - **Parameter Batch Transfer** 대화상자 정렬, 중복 이름 페어링 가드 및 단일 실행 취소 트랜잭션 병합을 수정했습니다.
 - NSIS의 1024바이트 문자열 제한으로 플러그인 ID 목록이 잘려 Windows 설치 프로그램이 중단되는 문제(`BundledPluginIds contains an invalid plugin id`)를 임시 파일 전달 방식으로 수정했습니다.
 - Windows UAC 분할 토큰 환경에서 `Administrators` 소유의 설치 루트 아래 생성된 `state`, 영수증 및 캐시 경로의 소유자 불일치로 초기화 또는 검증이 실패하는 문제를 수정했습니다.

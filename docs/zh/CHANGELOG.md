@@ -34,7 +34,7 @@ Turboism 的所有重要变更都记录在本文件中。
 - **受保护导出（Protected Export）** 新增零兼容性损失的 `.moc3` 运行时加固、默认混合变形器保护与本地化失败引导、可选双通道不可见取证水印（支持载荷模板、本地台账查询及从 **Turboism** 顶部菜单离线检测 `.moc3`/`.png`/`.zip`）、可选显式贴图空隙水印、按控件类型折叠分组的设置界面，以及 Cubism 导出设置对话框内的快捷设置按钮。
 - 在 **MCP** 中开放 Cubism 原生模型模板管理与应用、完整物理模拟器 API（含预设增删改查与输出校准）、3D 动漫头部九轴参考求解器、`pose_grid` 叠加预览、2.5D 雕刻变换、嵌套弯曲补偿、无损弯曲细分、整体 3D 头发穹顶运动学，以及原生 `labelColor` 与面板 `labelTextColor` 样式。
 - 在 **MCP** 中新增 ArtMesh 贴图检测与约束边/环形布线、ArtMesh/贴图集/变形器可视化检查及检查器名称/ID 编辑，以及完整的工程保存、运行时导出打包与贴图集编辑/排版算法控制。
-- **参数批量转移（Parameter Batch Transfer）** 新增原生风格的相似参数自动替换确认。
+- **参数批量转移（Parameter Batch Transfer）** 新增原生风格的相似参数自动替换确认、多对象选择、归属范围筛选与进度反馈。
 - Windows 安装器新增自动集成新安装 Cubism 版本、启动器界面，以及 Cubism BAT 路径可写时的免 UAC 提权安装。
 
 ### 变更
@@ -44,7 +44,7 @@ Turboism 的所有重要变更都记录在本文件中。
 
 ### 修复
 
-- 修复 Cubism 5.3 之前版本复用面板时变形器与部件选择不同步的问题，并组合 `DerivedCacheSerializationPatch` 与 `StreamingXmlArchivePatcher`。
+- 修复 Cubism 5.3 之前版本复用面板时变形器与部件选择不同步、Cubism 5.2 高亮切换与部件面板拖拽异常，并组合 `DerivedCacheSerializationPatch` 与 `StreamingXmlArchivePatcher`。
 - 修复 **参数批量转移** 的对话框对齐、重名配对保护，并将批量转移合并为单一撤销事务。
 - 修复 Windows 安装器因 NSIS 1024 字节字符串上限截断插件 ID 列表导致安装中止（`BundledPluginIds contains an invalid plugin id`）的问题，改为通过临时文件传递插件 ID 列表。
 - 修复 Windows UAC 拆分令牌下，管理员拥有的安装根目录与普通用户新建的 `state`、收据及缓存路径所有者不一致导致初始化或校验失败的问题。
