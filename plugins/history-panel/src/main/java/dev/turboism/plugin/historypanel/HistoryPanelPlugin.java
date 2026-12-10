@@ -14,7 +14,9 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -35,7 +37,15 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     static final String STRIP_ID = "history.toolstrip";
     static final String STRIP_BUTTON_ID = "history";
     static final String PANEL_ID = "history.panel";
+    private static final int INITIAL_MOVE_BATCH_SIZE = 2;
+    private static final int MAX_MOVE_BATCH_SIZE = 8;
+    private static final long MOVE_BATCH_BUDGET_NANOS = Duration.ofMillis(32).toNanos();
+    private static final String MOVE_STOPPED = "History navigation stopped: ";
+    private static final String UNKNOWN_MOVE_DIAGNOSTIC = "unknown";
 
+    private final AtomicBoolean navigating = new AtomicBoolean();
+    private final AtomicBoolean refreshing = new AtomicBoolean();
+    private final AtomicBoolean refreshRequested = new AtomicBoolean();
     private PluginContext context;
     private PluginLogger logger;
     private dev.turboism.sdk.i18n.PluginLocalization localization;
@@ -82,18 +92,27 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
      */
     @SubscribeEvent
     public void onHistoryLifecycle(final HistoryLifecycleEvent event) {
-        final HistoryPanelService service = panelService;
-        if (service != null) {
-            service.refreshNow();
-        }
+        refreshPanel();
     }
 
     /** Refreshes the open pane after the active document or selection changed. */
     @SubscribeEvent
     public void onSelectionChanged(final SelectionChangedEvent event) {
-        final HistoryPanelService service = panelService;
-        if (service != null) {
-            service.refreshNow();
+        refreshPanel();
+    }
+
+    private void refreshPanel() {
+        refreshRequested.set(true);
+        while (!navigating.get() && refreshRequested.get() && refreshing.compareAndSet(false, true)) {
+            try {
+                refreshRequested.set(false);
+                final HistoryPanelService service = panelService;
+                if (service != null) {
+                    service.refreshNow();
+                }
+            } finally {
+                refreshing.set(false);
+            }
         }
     }
 
@@ -152,10 +171,10 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
             return;
         }
         panelVisible = false;
+        panelService = null;
         unregisterMoveActions();
         final Registration current = panelRegistration;
         panelRegistration = null;
-        panelService = null;
         if (current != null) {
             try {
                 current.close();
@@ -171,9 +190,21 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     private final java.util.List<Registration> moveActions = new java.util.ArrayList<>();
 
     private void registerMoveActions() {
-        unregisterMoveActions();
+        final HistoryPanelService sourcePanel = panelService;
+        if (sourcePanel == null) {
+            return;
+        }
         final CubismHistory history = context.cubism().history();
         final HistorySnapshot snapshot = history.snapshot();
+        replaceMoveActions(sourcePanel, history, snapshot);
+    }
+
+    private synchronized void replaceMoveActions(
+            final HistoryPanelService sourcePanel, final CubismHistory history, final HistorySnapshot snapshot) {
+        if (panelService != sourcePanel) {
+            return;
+        }
+        unregisterMoveActions();
         if (snapshot.availability() != HistorySnapshot.Availability.AVAILABLE) {
             return;
         }
@@ -187,25 +218,50 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         for (final dev.turboism.sdk.cubism.history.HistoryEntry entry : snapshot.entries()) {
             final String entryId = entry.entryId().orElseThrow().value();
             final String actionId = HistoryPanelService.moveActionId(entryId);
-            moveActions.add(registerAction(actionId, entry.label(), ignored -> {
-                final HistorySnapshot current = history.snapshot();
-                if (!matchesBinding(snapshot, expectedSequence, current)) {
-                    logger.warn("History navigation rejected: snapshot binding changed");
+            moveActions.add(registerAction(
+                    actionId,
+                    entry.label(),
+                    ignored -> navigate(sourcePanel, history, snapshot, expectedSequence, entry.index())));
+        }
+    }
+
+    /** Limits each EDT visit so Cubism can process input and repaint during a long jump. */
+    private void navigate(
+            final HistoryPanelService sourcePanel,
+            final CubismHistory history,
+            final HistorySnapshot expected,
+            final List<String> expectedSequence,
+            final int entryIndex) {
+        if (panelService != sourcePanel || !navigating.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            HistorySnapshot current = history.snapshot();
+            if (!matchesBinding(expected, expectedSequence, current)) {
+                logger.warn("History navigation rejected: snapshot binding changed");
+                return;
+            }
+            final int target = entryIndex < current.position() ? entryIndex : entryIndex + 1;
+            int batchSize = INITIAL_MOVE_BATCH_SIZE;
+            while (panelService == sourcePanel && current.position() != target) {
+                final int remaining = target - current.position();
+                final int count = Math.min(batchSize, Math.abs(remaining));
+                final int next = current.position() + Integer.signum(remaining) * count;
+                final long started = System.nanoTime();
+                final HistoryMoveResult result = history.moveTo(current, next);
+                if (result.outcome() != HistoryMoveResult.Outcome.MOVED
+                        || result.snapshot().position() != next) {
+                    logger.warn(MOVE_STOPPED + result.diagnosticId().orElse(UNKNOWN_MOVE_DIAGNOSTIC));
                     return;
                 }
-                final int entryIndex = expectedSequence.indexOf(entryId);
-                if (entryIndex < 0) {
-                    logger.warn("History navigation rejected: entry identity missing");
-                    return;
-                }
-                final int targetPosition = entryIndex < current.position() ? entryIndex : entryIndex + 1;
-                final HistoryMoveResult result =
-                        history.moveTo(snapshot.generation(), snapshot.revision(), targetPosition);
-                if (result.outcome() != HistoryMoveResult.Outcome.MOVED) {
-                    logger.warn("History navigation failed safely: "
-                            + result.diagnosticId().orElse("unknown"));
-                }
-            }));
+                final long elapsed = Math.max(1L, System.nanoTime() - started);
+                batchSize =
+                        (int) Math.max(1L, Math.min(MAX_MOVE_BATCH_SIZE, MOVE_BATCH_BUDGET_NANOS * count / elapsed));
+                current = result.snapshot();
+            }
+        } finally {
+            navigating.set(false);
+            refreshPanel();
         }
     }
 
@@ -214,6 +270,8 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         if (current.availability() != HistorySnapshot.Availability.AVAILABLE
                 || current.generation() != expected.generation()
                 || current.revision() != expected.revision()
+                || !current.documentBindingId().equals(expected.documentBindingId())
+                || !current.managerBindingId().equals(expected.managerBindingId())
                 || current.entries().size() != expectedSequence.size()) {
             return false;
         }
@@ -227,7 +285,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         return true;
     }
 
-    private void unregisterMoveActions() {
+    private synchronized void unregisterMoveActions() {
         for (final Registration registration : moveActions) {
             registration.close();
         }
