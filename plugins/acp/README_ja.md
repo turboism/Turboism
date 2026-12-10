@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Agent 会話ウィンドウと Agent 設定ウィンドウを開き、ユーザ�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.14` |
+| バージョン | `0.68.15` |
 | プラグイン ID | `dev.turboism.plugin.acp` |
 | カテゴリ | `integration` |
 | タグ | automation, acp, agent |
