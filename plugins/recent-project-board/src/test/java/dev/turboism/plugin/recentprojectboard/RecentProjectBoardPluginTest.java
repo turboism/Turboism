@@ -575,6 +575,51 @@ final class RecentProjectBoardPluginTest {
         assertEquals("two", deleteIconId(cards.get(1).content()));
     }
 
+    /** Two projects can share a display name, so the board keeps one card per Recent Files entry. */
+    @Test
+    void repeatedDisplayNamesKeepOneCardPerRecentEntryInRecentFilesOrder() {
+        final RecentFileSummary first = new RecentFileSummary(
+                new RecentFileId("first"), "Same.cmo3", Optional.empty(), Optional.of("D:/projects/a/Same.cmo3"));
+        final RecentFileSummary second = new RecentFileSummary(
+                new RecentFileId("second"), "Same.cmo3", Optional.empty(), Optional.of("D:/projects/b/Same.cmo3"));
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+        plugin.init(context(
+                new RecordingRecentFiles(List.of(first, second)),
+                uiHost(new CopyOnWriteArrayList<>()),
+                new ArrayList<>()));
+
+        final List<PanelView.Card> cards = cards(plugin.contentFor(List.of(first, second)));
+
+        assertEquals(
+                List.of("first", "second"),
+                cards.stream().map(PanelView.Card::id).toList(),
+                "the board must not collapse entries that share a display name");
+    }
+
+    /** The thumbnail hovers as the full project path, which separates same-named projects. */
+    @Test
+    void thumbnailHoverTextIsTheFullProjectPath() {
+        final RecentFileSummary file = new RecentFileSummary(
+                new RecentFileId("one"), "One.cmo3", Optional.empty(), Optional.of("D:/projects/One.cmo3"));
+        final List<EmbeddedPanelContribution> contributions = new CopyOnWriteArrayList<>();
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(new RecordingRecentFiles(List.of(file)), uiHost(contributions), new ArrayList<>()));
+        plugin.enable();
+        plugin.onPreview(new RecentPreviewCapturedEvent(
+                file.id(), file.displayName(), new ScreenshotImage(1, 1, ONE_PIXEL_PNG)));
+
+        final PanelView content = contributions.get(contributions.size() - 1).content();
+        assertEquals(
+                "D:/projects/One.cmo3",
+                scaledImageAltText(cards(content).get(0).content()),
+                "the captured thumbnail must hover as the full project path");
+        assertEquals(
+                "One.cmo3",
+                RecentProjectBoardPlugin.thumbnailHoverText(new RecentFileSummary(file.id(), "One.cmo3")),
+                "an entry whose file is gone keeps its display name");
+    }
+
     @Test
     void headerSitsOutsideTheScrollRegionSoTheLayoutControlCannotShift() {
         final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
@@ -845,6 +890,41 @@ final class RecentProjectBoardPluginTest {
             return containsScaledImage(padded.child());
         }
         return false;
+    }
+
+    private static String scaledImageAltText(final PanelView view) {
+        if (view instanceof PanelView.ScaledImage image) {
+            return image.altText();
+        }
+        if (view instanceof PanelView.Column column) {
+            return column.children().stream()
+                    .map(RecentProjectBoardPluginTest::scaledImageAltText)
+                    .filter(java.util.Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (view instanceof PanelView.Row row) {
+            return row.children().stream()
+                    .map(RecentProjectBoardPluginTest::scaledImageAltText)
+                    .filter(java.util.Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (view instanceof PanelView.Centered centered) {
+            return scaledImageAltText(centered.child());
+        }
+        if (view instanceof PanelView.Padded padded) {
+            return scaledImageAltText(padded.child());
+        }
+        if (view instanceof PanelView.SpaceBetween between) {
+            final String left = scaledImageAltText(between.left());
+            return left != null ? left : scaledImageAltText(between.right());
+        }
+        if (view instanceof PanelView.LeftRow leftRow) {
+            final String left = scaledImageAltText(leftRow.left());
+            return left != null ? left : scaledImageAltText(leftRow.right());
+        }
+        return null;
     }
 
     private static boolean containsLink(final PanelView view) {

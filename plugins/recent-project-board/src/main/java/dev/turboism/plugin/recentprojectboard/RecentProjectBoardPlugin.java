@@ -32,7 +32,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -388,14 +387,10 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
             }
             return PanelView.centered(PanelView.column(empty.toArray(PanelView[]::new)), 420, 220);
         }
-        final Map<String, RecentFileSummary> unique = new LinkedHashMap<>();
-        for (RecentFileSummary file : files) {
-            unique.putIfAbsent(file.displayName().toLowerCase(Locale.ROOT), file);
-        }
-        // Keep the Recent Files order so deleting a card's preview replaces only its thumbnail
-        // with the no-preview placeholder in place instead of moving or dropping the card.
+        // Keep every Recent Files entry in order so the board shows the same list as the native menu;
+        // two projects can share a display name while living in different folders.
         final List<PanelView> cards = new ArrayList<>();
-        for (RecentFileSummary file : unique.values()) {
+        for (RecentFileSummary file : files) {
             if (cards.size() >= MAX_CARDS) break;
             cards.add(cardFor(file));
         }
@@ -452,7 +447,7 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
             preview = PanelView.centered(
                     PanelView.hostImage(
                             PanelView.HostImageKind.ANIMATION_PROJECT_ICON,
-                            file.displayName(),
+                            thumbnailHoverText(file),
                             localization.text("board.noPreview", "No preview"),
                             iconSize,
                             iconSize),
@@ -467,7 +462,9 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
                             imageSize,
                             imageSize)
                     : PanelView.centered(
-                            PanelView.scaledImage(png, file.displayName(), imageSize, imageSize), imageSize, imageSize);
+                            PanelView.scaledImage(png, thumbnailHoverText(file), imageSize, imageSize),
+                            imageSize,
+                            imageSize);
         }
         final String modified = file.lastModified().map(MODIFIED_FORMAT::format).orElse("");
         final PanelView topBar = animation
@@ -495,7 +492,7 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
             preview = PanelView.centered(
                     PanelView.hostImage(
                             PanelView.HostImageKind.ANIMATION_PROJECT_ICON,
-                            file.displayName(),
+                            thumbnailHoverText(file),
                             localization.text("board.noPreview", "No preview"),
                             ROW_ANIMATION_ICON_SIZE,
                             ROW_ANIMATION_ICON_SIZE),
@@ -510,7 +507,7 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
                             ROW_PREVIEW_WIDTH,
                             ROW_PREVIEW_HEIGHT)
                     : PanelView.centered(
-                            PanelView.scaledImage(png, file.displayName(), ROW_PREVIEW_WIDTH, ROW_PREVIEW_HEIGHT),
+                            PanelView.scaledImage(png, thumbnailHoverText(file), ROW_PREVIEW_WIDTH, ROW_PREVIEW_HEIGHT),
                             ROW_PREVIEW_WIDTH,
                             ROW_PREVIEW_HEIGHT);
         }
@@ -534,6 +531,17 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
                                         0,
                                         0)),
                         animation ? PanelView.text("") : deleteControl(file)));
+    }
+
+    /**
+     * Hover text of one thumbnail: the full project path, which tells apart two projects that share
+     * a display name.
+     *
+     * <p>The image node exposes this text as its hover tooltip. A recent entry whose file no longer
+     * exists on disk keeps its display name, because the host then reports no path.</p>
+     */
+    static String thumbnailHoverText(final RecentFileSummary file) {
+        return file.path().filter(path -> !path.isBlank()).orElseGet(file::displayName);
     }
 
     /** Identifies Cubism animation projects ({@code .can3}) by display name or path. */
