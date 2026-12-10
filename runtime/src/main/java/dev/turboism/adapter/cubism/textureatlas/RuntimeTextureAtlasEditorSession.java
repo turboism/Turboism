@@ -120,8 +120,11 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
             return isWindowOpen();
         }
         try {
-            SwingUtilities.invokeAndWait(trigger);
-        } catch (Exception failure) {
+            dev.turboism.ui.host.EdtDispatch.call("open Texture Atlas editor", () -> {
+                trigger.run();
+                return null;
+            });
+        } catch (RuntimeException failure) {
             return false;
         }
         if (!triggered.get()) return false;
@@ -309,8 +312,11 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
             return triggered.get();
         }
         try {
-            SwingUtilities.invokeAndWait(action);
-        } catch (Exception failure) {
+            dev.turboism.ui.host.EdtDispatch.call("close Texture Atlas editor", () -> {
+                action.run();
+                return null;
+            });
+        } catch (RuntimeException failure) {
             return false;
         }
         if (!triggered.get()) return false;
