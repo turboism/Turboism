@@ -136,11 +136,9 @@ dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform
 dev.turboism.sdk.cubism.model.AutoYure
 dev.turboism.sdk.cubism.model.AutoYureBinding
 dev.turboism.sdk.cubism.model.AutoYureConfig
-dev.turboism.sdk.cubism.model.BlendMode
 dev.turboism.sdk.cubism.model.Deformers
 dev.turboism.sdk.cubism.model.DrawableEvaluationState
 dev.turboism.sdk.cubism.model.InstanceRenderType
-dev.turboism.sdk.cubism.model.IntSequence
 dev.turboism.sdk.cubism.model.ModelEditLevel
 dev.turboism.sdk.cubism.model.ModelImageGroupRelation
 dev.turboism.sdk.cubism.model.ModelInstance
