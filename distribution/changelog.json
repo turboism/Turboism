@@ -164,6 +164,12 @@
             "zh": "修复 Windows 安装器在 `PSModulePath` 被污染时 `Get-FileHash` 失败的问题，补充静默模式 `/SD IDOK` 回退并正确遵循 `/D=` 自定义安装路径。",
             "ja": "`PSModulePath` が汚染された環境で Windows インストーラーの `Get-FileHash` が失敗する問題を修正し、サイレントモード用の `/SD IDOK` フォールバックを追加して `/D=` カスタムインストール先を尊重するようにしました。",
             "ko": "오염된 `PSModulePath` 환경에서 Windows 설치 프로그램의 `Get-FileHash` 실패를 수정하고, 자동 설치 폴백 `/SD IDOK`를 추가하며 `/D=` 사용자 지정 설치 경로를 따르도록 수정했습니다."
+          },
+          {
+            "en": "Fixed mesh-edit mirror toggle and mirror-panel buttons taking keyboard focus so Spacebar canvas panning no longer toggles mirror editing.",
+            "zh": "修复网格编辑中的镜像开关与镜像面板按钮获取键盘焦点导致按住空格键拖动画布时误切换镜像编辑的问题。",
+            "ja": "メッシュ編集のミラー切替チェックボックスおよびミラーパネル内のボタンがキーボードフォーカスを取得し、スペースキーでのキャンバス移動時にミラー編集が意図せず切り替わる問題を修正しました。",
+            "ko": "메시 편집의 미러 전환 체크박스와 미러 패널 버튼이 키보드 포커스를 받아 스페이스바로 캔버스를 이동할 때 미러 편집이 의도치 않게 전환되는 문제를 수정했습니다."
           }
         ]
       }
