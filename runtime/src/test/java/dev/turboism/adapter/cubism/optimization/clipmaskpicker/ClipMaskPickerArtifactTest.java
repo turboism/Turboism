@@ -9,6 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import java.awt.Component;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -20,11 +25,21 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.JTree;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.DefaultTreeModel;
+import javax.swing.tree.TreeCellRenderer;
+import javax.swing.tree.TreePath;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -45,6 +60,10 @@ class ClipMaskPickerArtifactTest {
     private static final String CUBISM_JAR_NAME = "Live2D_Cubism.jar";
     private static final String CLASS_SUFFIX = ".class";
     private static final int ASYNC_WAIT_SECONDS = 5;
+    private static final int PICKER_ROW_HEIGHT_PX = 18;
+    private static final int PICKER_TREE_WIDTH_PX = 260;
+    private static final int PICKER_TREE_HEIGHT_PX = 120;
+    private static final int CHECKBOX_CLICK_INSET_PX = 4;
 
     @Test
     void weavesAllReviewedCubismReleasesCleanly() throws Exception {
@@ -142,6 +161,156 @@ class ClipMaskPickerArtifactTest {
         }
         assertNull(System.getProperties().get(ClipMaskPickerBridge.TREE_INIT_SLOT_KEY));
         assertNull(System.getProperties().get(ClipMaskPickerBridge.ICON_SLOT_KEY));
+    }
+
+    @Test
+    void largeModelTreePreservesRendererCheckBoxHitBoundsOnClick() throws Exception {
+        final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
+        final ClipMaskPickerTarget target =
+                ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+
+        final DefaultMutableTreeNode root = new DefaultMutableTreeNode("root");
+        final DefaultMutableTreeNode item = new DefaultMutableTreeNode("ArtMesh432");
+        root.add(item);
+
+        final CheckBoxTreeRenderer renderer = new CheckBoxTreeRenderer();
+        final JTree tree = new JTree(new DefaultTreeModel(root));
+        tree.setCellRenderer(renderer);
+        tree.setRowHeight(PICKER_ROW_HEIGHT_PX);
+        tree.setRootVisible(false);
+        tree.setSize(PICKER_TREE_WIDTH_PX, PICKER_TREE_HEIGHT_PX);
+        tree.addNotify();
+        try (ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target)) {
+            tree.doLayout();
+            bridge.onTreeCreated(hostLoader.newCTree(tree));
+            assertTrue(tree.isLargeModel(), "onTreeCreated must enable JTree largeModel");
+
+            // Paint once so CellRendererPane lays out the renderer and resets its bounds to (0, 0).
+            final BufferedImage canvas =
+                    new BufferedImage(PICKER_TREE_WIDTH_PX, PICKER_TREE_HEIGHT_PX, BufferedImage.TYPE_INT_ARGB);
+            final Graphics2D graphics = canvas.createGraphics();
+            try {
+                tree.paint(graphics);
+            } finally {
+                graphics.dispose();
+            }
+
+            final Rectangle paintedCheckBoxBounds = renderer.checkBox.getBounds();
+            assertTrue(
+                    paintedCheckBoxBounds.width > 0 && paintedCheckBoxBounds.height > 0,
+                    "Initial paint must lay out renderer checkBox: " + paintedCheckBoxBounds);
+
+            final TreePath rowPath = tree.getPathForRow(0);
+            assertNotNull(rowPath, "Expected visible first row");
+            final Rectangle rowBounds = tree.getPathBounds(rowPath);
+            assertNotNull(rowBounds, "Expected non-null path bounds for first row");
+
+            final int clickX = rowBounds.x + CHECKBOX_CLICK_INSET_PX;
+            final int clickY = rowBounds.y + rowBounds.height / 2;
+            final TreePath hitPath = tree.getPathForLocation(clickX, clickY);
+            assertEquals(rowPath, hitPath, "getPathForLocation must resolve the clicked row");
+
+            final Rectangle hitBounds = tree.getPathBounds(hitPath);
+            assertNotNull(hitBounds, "getPathBounds must resolve bounds for the clicked row");
+            final Rectangle checkBoxBounds = renderer.checkBox.getBounds();
+            assertTrue(
+                    checkBoxBounds.width > 0 && checkBoxBounds.height > 0,
+                    "FixedHeightLayoutCache getPathBounds must not collapse renderer checkBox bounds: "
+                            + checkBoxBounds);
+            assertTrue(
+                    checkBoxBounds.contains(clickX - hitBounds.x, clickY - hitBounds.y),
+                    "CheckBox bounds " + checkBoxBounds + " must contain relative click (" + (clickX - hitBounds.x)
+                            + ", " + (clickY - hitBounds.y) + ")");
+        } finally {
+            tree.removeNotify();
+        }
+    }
+
+    @Test
+    void clickingOpenerButtonWhilePopupIsOpenClosesWithoutReopening() throws Exception {
+        final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
+        final ClipMaskPickerTarget target =
+                ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+        final JButton opener = new JButton();
+
+        try (ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target)) {
+            // First click opens popup #1.
+            final MouseEvent openRelease = newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED);
+            bridge.handleToggleMouseEvent(openRelease);
+            assertFalse(openRelease.isConsumed(), "Initial opener click must proceed");
+
+            final Object popup1 = new Object();
+            final AtomicBoolean popup1Showing = new AtomicBoolean(true);
+            bridge.registerPopupForToggleTest(popup1, popup1Showing::get, () -> popup1Showing.set(false));
+
+            // Windows order: popup deactivates and closes right before opener receives MOUSE_PRESSED.
+            bridge.notifyPopupDeactivatedForToggleTest(popup1);
+            popup1Showing.set(false);
+            bridge.notifyPopupClosedForToggleTest(popup1);
+
+            final MouseEvent closePress = newLeftMouseEvent(opener, MouseEvent.MOUSE_PRESSED);
+            bridge.handleToggleMouseEvent(closePress);
+            assertTrue(closePress.isConsumed(), "Opener press right after deactivation must not reopen popup");
+
+            final MouseEvent closeRelease = newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED);
+            bridge.handleToggleMouseEvent(closeRelease);
+            assertTrue(closeRelease.isConsumed(), "Opener release paired with consumed press must be consumed");
+
+            // Next click reopens popup #2 cleanly.
+            final MouseEvent reopenPress = newLeftMouseEvent(opener, MouseEvent.MOUSE_PRESSED);
+            bridge.handleToggleMouseEvent(reopenPress);
+            assertFalse(reopenPress.isConsumed(), "Subsequent click after close must reopen popup");
+
+            final MouseEvent reopenRelease = newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED);
+            bridge.handleToggleMouseEvent(reopenRelease);
+            assertFalse(reopenRelease.isConsumed(), "Subsequent release after close must reopen popup");
+
+            // Alternate order: opener receives MOUSE_PRESSED while popup #2 is still showing.
+            final Object popup2 = new Object();
+            final AtomicBoolean popup2Showing = new AtomicBoolean(true);
+            bridge.registerPopupForToggleTest(popup2, popup2Showing::get, () -> popup2Showing.set(false));
+
+            final MouseEvent directClosePress = newLeftMouseEvent(opener, MouseEvent.MOUSE_PRESSED);
+            bridge.handleToggleMouseEvent(directClosePress);
+            assertTrue(directClosePress.isConsumed(), "Press while popup is showing must close and consume");
+            assertFalse(popup2Showing.get(), "Press while popup is showing must dispose the active popup");
+
+            final MouseEvent directCloseRelease = newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED);
+            bridge.handleToggleMouseEvent(directCloseRelease);
+            assertTrue(directCloseRelease.isConsumed(), "Release after direct close must be consumed");
+        }
+    }
+
+    private static MouseEvent newLeftMouseEvent(final Component source, final int eventId) {
+        return new MouseEvent(source, eventId, System.currentTimeMillis(), 0, 1, 1, 1, false, MouseEvent.BUTTON1);
+    }
+
+    private static final class CheckBoxTreeRenderer extends JPanel implements TreeCellRenderer {
+
+        private final JCheckBox checkBox = new JCheckBox();
+        private final JLabel label = new JLabel();
+
+        CheckBoxTreeRenderer() {
+            setOpaque(false);
+            setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
+            checkBox.setOpaque(false);
+            label.setOpaque(false);
+            add(checkBox);
+            add(label);
+        }
+
+        @Override
+        public Component getTreeCellRendererComponent(
+                final JTree tree,
+                final Object value,
+                final boolean selected,
+                final boolean expanded,
+                final boolean leaf,
+                final int row,
+                final boolean hasFocus) {
+            label.setText(String.valueOf(value));
+            return this;
+        }
     }
 
     @Test

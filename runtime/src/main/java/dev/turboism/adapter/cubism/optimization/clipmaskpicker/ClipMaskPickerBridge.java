@@ -2,9 +2,24 @@ package dev.turboism.adapter.cubism.optimization.clipmaskpicker;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
 import java.awt.Graphics;
+import java.awt.GraphicsEnvironment;
+import java.awt.LayoutManager;
+import java.awt.LayoutManager2;
+import java.awt.MouseInfo;
+import java.awt.Point;
+import java.awt.PointerInfo;
+import java.awt.Toolkit;
+import java.awt.Window;
+import java.awt.event.AWTEventListener;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -19,10 +34,14 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
+import javax.swing.tree.TreeCellRenderer;
 
 /**
  * Runtime bridge for the Clipping Mask object-picker tree popup.
@@ -46,6 +65,9 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
     private static final int MAX_WORKERS = 2;
     private static final int WORKER_QUEUE_CAPACITY = 4;
     private static final int MAX_PENDING_TASKS = 512;
+    private static final int MIN_LAYOUT_DIMENSION_PX = 1;
+    private static final float DEFAULT_LAYOUT_ALIGNMENT = 0.5f;
+    private static final long TOGGLE_TRIGGER_WINDOW_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
     private static final String WORKER_THREAD_PREFIX = "turboism-mask-thumb";
 
     private static final Icon PLACEHOLDER_SWING_ICON = new PlaceholderIcon();
@@ -76,7 +98,9 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
     private final AtomicBoolean flushScheduled = new AtomicBoolean();
     private final AtomicBoolean workerScheduled = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final AtomicBoolean awtListenerInstalled = new AtomicBoolean();
     private final ExecutorService executor;
+    private final PopupToggleController toggleController = new PopupToggleController();
 
     /**
      * Resolves all reviewed host handles against {@code hostLoader}.
@@ -156,11 +180,18 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
     public void install() {
         System.getProperties().put(TREE_INIT_SLOT_KEY, treeInitHandle);
         System.getProperties().put(ICON_SLOT_KEY, iconHandle);
+        if (awtListenerInstalled.compareAndSet(false, true)) {
+            Toolkit.getDefaultToolkit().addAWTEventListener(toggleController, AWTEvent.MOUSE_EVENT_MASK);
+        }
     }
 
     @Override
     public void close() {
         closed.set(true);
+        if (awtListenerInstalled.compareAndSet(true, false)) {
+            Toolkit.getDefaultToolkit().removeAWTEventListener(toggleController);
+        }
+        toggleController.reset();
         System.getProperties().remove(TREE_INIT_SLOT_KEY, treeInitHandle);
         System.getProperties().remove(ICON_SLOT_KEY, iconHandle);
         pendingQueue.clear();
@@ -178,10 +209,48 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
             final Object jTreeObj = cTreeGetJTree.invoke(cTree);
             if (jTreeObj instanceof JTree jTree) {
                 jTree.setLargeModel(true);
+                guardRendererLayout(jTree);
+                toggleController.registerPopupForTree(jTree);
             }
         } catch (final Throwable t) {
             FatalErrors.rethrowIfFatal(t);
         }
+    }
+
+    /** Routes a synthetic or AWT mouse event to the popup toggle controller. */
+    void handleToggleMouseEvent(final MouseEvent event) {
+        toggleController.eventDispatched(event);
+    }
+
+    /** Registers a popup handle directly for headless toggle verification. */
+    void registerPopupForToggleTest(final Object popupToken, final BooleanSupplier showing, final Runnable dismount) {
+        toggleController.registerPopup(popupToken, showing, dismount);
+    }
+
+    /** Signals popup deactivation directly for headless toggle verification. */
+    void notifyPopupDeactivatedForToggleTest(final Object popupToken) {
+        toggleController.onPopupDeactivated(popupToken);
+    }
+
+    /** Signals popup closure directly for headless toggle verification. */
+    void notifyPopupClosedForToggleTest(final Object popupToken) {
+        toggleController.onPopupClosed(popupToken);
+    }
+
+    /**
+     * Prevents {@code FixedHeightLayoutCache.getBounds} from collapsing renderer child bounds to
+     * zero during click hit-testing.
+     */
+    private static void guardRendererLayout(final JTree jTree) {
+        final TreeCellRenderer renderer = jTree.getCellRenderer();
+        if (!(renderer instanceof Container container)) {
+            return;
+        }
+        final LayoutManager current = container.getLayout();
+        if (current == null || current instanceof NonZeroSizeLayout) {
+            return;
+        }
+        container.setLayout(new NonZeroSizeLayout(current));
     }
 
     /**
@@ -391,6 +460,273 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         @Override
         public int getIconHeight() {
             return THUMBNAIL_SIZE_PX;
+        }
+    }
+
+    /**
+     * Preserves child bounds when Swing validates a zero-sized cell renderer during
+     * {@code FixedHeightLayoutCache} measurement.
+     */
+    private static final class NonZeroSizeLayout implements LayoutManager2 {
+
+        private final LayoutManager delegate;
+
+        NonZeroSizeLayout(final LayoutManager delegate) {
+            this.delegate = Objects.requireNonNull(delegate, "delegate");
+        }
+
+        @Override
+        public void addLayoutComponent(final String name, final Component comp) {
+            delegate.addLayoutComponent(name, comp);
+        }
+
+        @Override
+        public void addLayoutComponent(final Component comp, final Object constraints) {
+            if (delegate instanceof LayoutManager2 layout2) {
+                layout2.addLayoutComponent(comp, constraints);
+            } else {
+                delegate.addLayoutComponent(constraints instanceof String key ? key : null, comp);
+            }
+        }
+
+        @Override
+        public void removeLayoutComponent(final Component comp) {
+            delegate.removeLayoutComponent(comp);
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(final Container parent) {
+            return delegate.preferredLayoutSize(parent);
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(final Container parent) {
+            return delegate.minimumLayoutSize(parent);
+        }
+
+        @Override
+        public Dimension maximumLayoutSize(final Container target) {
+            if (delegate instanceof LayoutManager2 layout2) {
+                return layout2.maximumLayoutSize(target);
+            }
+            return new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE);
+        }
+
+        @Override
+        public float getLayoutAlignmentX(final Container target) {
+            if (delegate instanceof LayoutManager2 layout2) {
+                return layout2.getLayoutAlignmentX(target);
+            }
+            return DEFAULT_LAYOUT_ALIGNMENT;
+        }
+
+        @Override
+        public float getLayoutAlignmentY(final Container target) {
+            if (delegate instanceof LayoutManager2 layout2) {
+                return layout2.getLayoutAlignmentY(target);
+            }
+            return DEFAULT_LAYOUT_ALIGNMENT;
+        }
+
+        @Override
+        public void invalidateLayout(final Container target) {
+            if (delegate instanceof LayoutManager2 layout2) {
+                layout2.invalidateLayout(target);
+            }
+        }
+
+        @Override
+        public void layoutContainer(final Container parent) {
+            if (parent.getWidth() < MIN_LAYOUT_DIMENSION_PX || parent.getHeight() < MIN_LAYOUT_DIMENSION_PX) {
+                return;
+            }
+            delegate.layoutContainer(parent);
+        }
+    }
+
+    /**
+     * Converts clicking the opener button while the picker popup is visible into a clean close
+     * instead of a deactivate-and-reopen flicker.
+     */
+    private static final class PopupToggleController implements AWTEventListener {
+
+        private static final WeakReference<Object> EMPTY_POPUP_REF = new WeakReference<>(null);
+        private static final WeakReference<AbstractButton> EMPTY_BUTTON_REF = new WeakReference<>(null);
+
+        private WeakReference<AbstractButton> lastReleasedButton = EMPTY_BUTTON_REF;
+        private long lastReleasedAtNanos;
+
+        private WeakReference<Object> activePopup = EMPTY_POPUP_REF;
+        private BooleanSupplier activePopupShowing = () -> false;
+        private Runnable activePopupDispose = () -> {};
+        private WeakReference<AbstractButton> activeToggleButton = EMPTY_BUTTON_REF;
+
+        private WeakReference<AbstractButton> dismissedToggleButton = EMPTY_BUTTON_REF;
+        private long dismissedAtNanos;
+
+        private WeakReference<AbstractButton> swallowingToggleButton = EMPTY_BUTTON_REF;
+
+        void reset() {
+            lastReleasedButton = EMPTY_BUTTON_REF;
+            lastReleasedAtNanos = 0L;
+            activePopup = EMPTY_POPUP_REF;
+            activePopupShowing = () -> false;
+            activePopupDispose = () -> {};
+            activeToggleButton = EMPTY_BUTTON_REF;
+            dismissedToggleButton = EMPTY_BUTTON_REF;
+            dismissedAtNanos = 0L;
+            swallowingToggleButton = EMPTY_BUTTON_REF;
+        }
+
+        void registerPopupForTree(final JTree tree) {
+            final Window popupWindow = SwingUtilities.getWindowAncestor(tree);
+            if (popupWindow == null) {
+                return;
+            }
+            registerPopup(popupWindow, popupWindow::isShowing, popupWindow::dispose);
+            popupWindow.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowDeactivated(final WindowEvent event) {
+                    onPopupDeactivated(popupWindow);
+                }
+
+                @Override
+                public void windowClosed(final WindowEvent event) {
+                    onPopupClosed(popupWindow);
+                }
+            });
+        }
+
+        void registerPopup(final Object popupToken, final BooleanSupplier showing, final Runnable disposeAction) {
+            final AbstractButton opener = resolveRecentOpenerButton();
+            activePopup = new WeakReference<>(popupToken);
+            activePopupShowing = showing;
+            activePopupDispose = disposeAction;
+            activeToggleButton = opener != null ? new WeakReference<>(opener) : EMPTY_BUTTON_REF;
+            dismissedToggleButton = EMPTY_BUTTON_REF;
+            dismissedAtNanos = 0L;
+        }
+
+        @Override
+        public void eventDispatched(final AWTEvent event) {
+            if (!(event instanceof MouseEvent mouseEvent) || !SwingUtilities.isLeftMouseButton(mouseEvent)) {
+                return;
+            }
+            final AbstractButton button = resolveButton(mouseEvent.getSource());
+            final int id = mouseEvent.getID();
+            if (id == MouseEvent.MOUSE_PRESSED) {
+                handleMousePressed(mouseEvent, button);
+            } else if (id == MouseEvent.MOUSE_RELEASED) {
+                handleMouseReleased(mouseEvent, button);
+            }
+        }
+
+        private void handleMousePressed(final MouseEvent mouseEvent, final AbstractButton button) {
+            swallowingToggleButton = EMPTY_BUTTON_REF;
+            if (button == null) {
+                dismissedToggleButton = EMPTY_BUTTON_REF;
+                return;
+            }
+            final Object popup = activePopup.get();
+            if (popup != null && activePopupShowing.getAsBoolean() && activeToggleButton.get() == button) {
+                final Runnable dispose = activePopupDispose;
+                activePopup = EMPTY_POPUP_REF;
+                activePopupShowing = () -> false;
+                activePopupDispose = () -> {};
+                activeToggleButton = EMPTY_BUTTON_REF;
+                dismissedToggleButton = EMPTY_BUTTON_REF;
+                swallowingToggleButton = new WeakReference<>(button);
+                mouseEvent.consume();
+                dispose.run();
+                return;
+            }
+            final long elapsed = System.nanoTime() - dismissedAtNanos;
+            if (dismissedToggleButton.get() == button && elapsed >= 0L && elapsed <= TOGGLE_TRIGGER_WINDOW_NANOS) {
+                dismissedToggleButton = EMPTY_BUTTON_REF;
+                swallowingToggleButton = new WeakReference<>(button);
+                mouseEvent.consume();
+                return;
+            }
+            dismissedToggleButton = EMPTY_BUTTON_REF;
+        }
+
+        private void handleMouseReleased(final MouseEvent mouseEvent, final AbstractButton button) {
+            if (button != null && swallowingToggleButton.get() == button) {
+                swallowingToggleButton = EMPTY_BUTTON_REF;
+                mouseEvent.consume();
+                return;
+            }
+            swallowingToggleButton = EMPTY_BUTTON_REF;
+            if (button != null) {
+                lastReleasedButton = new WeakReference<>(button);
+                lastReleasedAtNanos = System.nanoTime();
+            }
+        }
+
+        void onPopupDeactivated(final Object popupToken) {
+            if (activePopup.get() != popupToken) {
+                return;
+            }
+            final AbstractButton button = activeToggleButton.get();
+            if (button != null && isPointerInsideButtonOrHeadless(button)) {
+                dismissedToggleButton = new WeakReference<>(button);
+                dismissedAtNanos = System.nanoTime();
+            }
+        }
+
+        void onPopupClosed(final Object popupToken) {
+            if (activePopup.get() != popupToken) {
+                return;
+            }
+            activePopup = EMPTY_POPUP_REF;
+            activePopupShowing = () -> false;
+            activePopupDispose = () -> {};
+            activeToggleButton = EMPTY_BUTTON_REF;
+        }
+
+        private AbstractButton resolveRecentOpenerButton() {
+            final AbstractButton candidate = lastReleasedButton.get();
+            if (candidate == null) {
+                return null;
+            }
+            final long elapsed = System.nanoTime() - lastReleasedAtNanos;
+            if (elapsed < 0L || elapsed > TOGGLE_TRIGGER_WINDOW_NANOS) {
+                return null;
+            }
+            return candidate;
+        }
+
+        private static AbstractButton resolveButton(final Object source) {
+            if (source instanceof AbstractButton button) {
+                return button;
+            }
+            if (source instanceof Component component) {
+                final Component ancestor = SwingUtilities.getAncestorOfClass(AbstractButton.class, component);
+                if (ancestor instanceof AbstractButton button) {
+                    return button;
+                }
+            }
+            return null;
+        }
+
+        private static boolean isPointerInsideButtonOrHeadless(final AbstractButton button) {
+            if (GraphicsEnvironment.isHeadless() || !button.isShowing()) {
+                return true;
+            }
+            try {
+                final PointerInfo pointerInfo = MouseInfo.getPointerInfo();
+                if (pointerInfo == null) {
+                    return true;
+                }
+                final Point screenPoint = pointerInfo.getLocation();
+                final Point buttonOrigin = button.getLocationOnScreen();
+                return screenPoint.x >= buttonOrigin.x
+                        && screenPoint.x < buttonOrigin.x + button.getWidth()
+                        && screenPoint.y >= buttonOrigin.y
+                        && screenPoint.y < buttonOrigin.y + button.getHeight();
+            } catch (final RuntimeException ignored) {
+                return true;
+            }
         }
     }
 }
