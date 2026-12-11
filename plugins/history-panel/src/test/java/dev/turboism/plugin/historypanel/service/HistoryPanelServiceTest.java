@@ -362,6 +362,50 @@ class HistoryPanelServiceTest {
     }
 
     @Test
+    void vertexSelectionShowsTheNamesAndArtMeshIconForAllProvenTargets() {
+        final var targets = List.of(
+                new HistoryTarget("ART_MESH", Optional.of("mesh-a"), Optional.of("Face")),
+                new HistoryTarget("ART_MESH", Optional.of("mesh-b"), Optional.of("Brow")));
+        final var editContext = context(HistoryEditContext.Kind.OBJECT);
+        final var detail = new HistoryEntryDetail(
+                "Drag selection",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                targets,
+                List.of(
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("vertexSelection"),
+                                Optional.of("0"),
+                                Optional.of("4"),
+                                editContext),
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(1),
+                                Optional.of("vertexSelection"),
+                                Optional.of("0"),
+                                Optional.of("2"),
+                                editContext)),
+                Optional.empty(),
+                Optional.empty());
+        final var entry = new HistoryEntry(
+                0,
+                detail.summary(),
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("vertex-selection")),
+                Optional.empty(),
+                detail);
+
+        final var row =
+                toggles(render(available(1, 1, 1, List.of(entry), true, false))).get(0);
+
+        assertEquals("Artmesh icon Face, Brow Select vertices", row.label());
+        assertEquals(List.of(CubismIcon.ART_MESH), icons(row));
+    }
+
+    @Test
     void aHoistedMoveGroupRendersTheSameRichRowAsALoneMove() {
         // A canvas drag decoded as a uniform single-subject group carries the hoisted subject and
         // one MOVE change at the root; the attached children must not hide the rich row.

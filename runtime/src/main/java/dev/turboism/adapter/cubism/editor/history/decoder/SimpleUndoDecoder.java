@@ -5,7 +5,6 @@ import java.util.List;
 
 /** Decodes only exact {@code SimpleUndo} snapshots backed by a reviewed domain descriptor. */
 final class SimpleUndoDecoder implements NativeHistoryDecoder {
-    private static final int ROOT_DEPTH = 0;
 
     @Override
     public NativeHistoryDecodeResult decode(
@@ -34,10 +33,7 @@ final class SimpleUndoDecoder implements NativeHistoryDecoder {
         } else if (context.mayReadLiveTarget(entry) && family.isInstance(resolver, target)) {
             post = target;
         } else {
-            if (family == ListUndoDecoder.FormFamily.WARP_DEFORMER && depth > ROOT_DEPTH) {
-                return ListUndoDecoder.warpTargetWithoutPostState(resolver, context.boundedLabel(label), target);
-            }
-            return NativeHistoryDecodeResult.unsupported("history.detail.post-state-unavailable");
+            return ListUndoDecoder.formTargetWithoutPostState(resolver, context.boundedLabel(label), target, family);
         }
         if (!family.isInstance(resolver, post)) {
             return NativeHistoryDecodeResult.unsupported("history.detail.value-unsupported");

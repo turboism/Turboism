@@ -202,10 +202,9 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         return semanticString(value);
     }
 
-    /** Keeps the exact Warp form owner without claiming a before-and-after change. */
-    static NativeHistoryDecodeResult warpTargetWithoutPostState(
-            final VerifiedMemberResolver resolver, final String label, final Object form) {
-        final FormFamily family = FormFamily.WARP_DEFORMER;
+    /** Keeps the exact form owner when the historical post state is unavailable. */
+    static NativeHistoryDecodeResult formTargetWithoutPostState(
+            final VerifiedMemberResolver resolver, final String label, final Object form, final FormFamily family) {
         final Object source = resolver.invoke(family.sourceAlias, form);
         if (source == null) {
             return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);

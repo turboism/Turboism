@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.NativeSelectionProjection;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -51,6 +52,10 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
             final Object entry,
             final String label,
             final Optional<HistoryGroup> group) {
+        final var selection = NativeSelectionProjection.decode(resolver, entry, label);
+        if (selection.isPresent()) {
+            return selection.orElseThrow();
+        }
         final Optional<String> before = selectionCount(resolver, PRE_SELECTION_ALIAS, entry);
         final Optional<String> after = selectionCount(resolver, POST_SELECTION_ALIAS, entry);
         final boolean complete = before.isPresent()

@@ -265,6 +265,7 @@ final class HistoryPanelTestFixtures {
                 case "history.entry.action.remove" -> "Remove";
                 case "history.entry.action.move" -> "Move";
                 case "history.entry.action.vertex-move" -> "Vertex move";
+                case "history.entry.action.vertex-selection" -> "Select vertices";
                 case "history.entry.action.control-point-move" -> "Control point edit";
                 case "history.entry.action.selection" -> "Selection";
                 case "history.icon.art-mesh" -> "Artmesh icon";

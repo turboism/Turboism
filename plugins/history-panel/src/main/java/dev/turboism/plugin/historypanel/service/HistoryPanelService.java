@@ -64,6 +64,8 @@ public final class HistoryPanelService {
     private final PluginLogger logger;
     private static final String PROPERTY_VERTEX_POSITIONS = "vertexPositions";
     private static final String PROPERTY_CONTROL_POINT_POSITIONS = "controlPointPositions";
+    private static final String PROPERTY_VERTEX_SELECTION = "vertexSelection";
+    private static final String PROPERTY_OBJECT_SELECTION = "selection";
     private static final String PROPERTY_TRANSLATION = "translation";
     private static final String PROPERTY_KEYFORM_POSITIONS_BATCH = "keyformPositionsBatch";
     private static final String PROPERTY_SELECTION = "selection";
@@ -324,6 +326,10 @@ public final class HistoryPanelService {
                 || detail.changes().isEmpty()) {
             return Optional.empty();
         }
+        final Optional<UiInlineLabel> meshAction = meshActionLabel(detail, unavailable);
+        if (meshAction.isPresent()) {
+            return meshAction;
+        }
         final HistoryChange change = detail.changes().get(0);
         if (detail.changes().size() != 1
                 && !detail.changes().stream()
@@ -363,6 +369,34 @@ public final class HistoryPanelService {
         }
 
         return subjectActionLabel(icon, displayName.orElseThrow(), action.orElseThrow() + unavailable);
+    }
+
+    private Optional<UiInlineLabel> meshActionLabel(final HistoryEntryDetail detail, final String unavailable) {
+        if (detail.targets().isEmpty()
+                || detail.targets().stream().anyMatch(target -> !ART_MESH_TYPE.equals(target.type()))) {
+            return Optional.empty();
+        }
+        final String actionKey;
+        if (detail.changes().stream().allMatch(change -> isSetProperty(change, PROPERTY_VERTEX_POSITIONS))) {
+            actionKey = "history.entry.action.vertex-move";
+        } else if (detail.changes().stream()
+                .allMatch(change -> isSetProperty(change, PROPERTY_VERTEX_SELECTION)
+                        || isSetProperty(change, PROPERTY_OBJECT_SELECTION))) {
+            actionKey = detail.changes().stream().anyMatch(change -> isSetProperty(change, PROPERTY_VERTEX_SELECTION))
+                    ? "history.entry.action.vertex-selection"
+                    : "history.entry.action.selection";
+        } else {
+            return Optional.empty();
+        }
+        final String subject = targetNames(detail.targets());
+        return subject.isEmpty()
+                ? Optional.empty()
+                : subjectActionLabel(iconFor(ART_MESH_TYPE), subject, localization.text(actionKey) + unavailable);
+    }
+
+    private static boolean isSetProperty(final HistoryChange change, final String property) {
+        return change.operation() == HistoryChange.Operation.SET
+                && change.property().filter(property::equals).isPresent();
     }
 
     /**

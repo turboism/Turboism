@@ -86,7 +86,7 @@ class ArtMeshFormListUndoDecoderTest {
     }
 
     @Test
-    void rejectsSimpleUndoWithoutStoredPostState() {
+    void retainsTheArtMeshWithoutAStoredPostState() {
         final Source source = new Source("ArtMesh1", "Face shadow", new Grid(List.of(), Map.of()));
         final Form before = form(source, "form-default", color(1.0F, 1.0F, 1.0F), color(0, 0, 0));
         final Form after = form(source, "form-default", color(0.4F, 0.8F, 1.0F), color(0, 0, 0));
@@ -94,8 +94,9 @@ class ArtMeshFormListUndoDecoderTest {
         final NativeHistoryDecodeResult result = new NativeHistoryDecoderRegistry()
                 .decode(resolver(), new SimpleEntry(after, before, null), "Edit Artmesh");
 
-        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, result.outcome());
-        assertEquals("history.detail.post-state-unavailable", result.diagnosticId());
+        final var detail = result.detail().orElseThrow();
+        assertWithheldLiveWriter(detail);
+        assertEquals("Face shadow", detail.targets().get(0).displayName().orElseThrow());
     }
 
     @Test
@@ -182,7 +183,7 @@ class ArtMeshFormListUndoDecoderTest {
                 .children()
                 .get(0);
 
-        assertEquals(HistoryAction.DetailLevel.LABEL_ONLY, child.detailLevel());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, child.detailLevel());
         assertEquals(
                 "history.detail.post-state-unavailable", child.degradationCode().orElseThrow());
     }
@@ -349,7 +350,7 @@ class ArtMeshFormListUndoDecoderTest {
         final var children = detail.group().orElseThrow().children();
         assertEquals(2, children.size());
         for (var child : children) {
-            assertEquals(HistoryAction.DetailLevel.LABEL_ONLY, child.detailLevel());
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, child.detailLevel());
             assertEquals(List.of(), child.changes());
             assertEquals(
                     "history.detail.post-state-unavailable",
@@ -358,7 +359,7 @@ class ArtMeshFormListUndoDecoderTest {
     }
 
     @Test
-    void rejectsSimpleUndoMutableTargetAwayFromAppliedBoundary() {
+    void retainsOnlyTheSubjectAwayFromTheAppliedBoundary() {
         final Source source = new Source("ArtMesh1", "Face shadow", new Grid(List.of(), Map.of()));
         final Form before = form(source, "form-default", color(1.0F, 1.0F, 1.0F), color(0, 0, 0));
         final Form current = form(source, "form-default", color(0.4F, 0.8F, 1.0F), color(0, 0, 0));
@@ -366,8 +367,7 @@ class ArtMeshFormListUndoDecoderTest {
         final NativeHistoryDecodeResult result = new NativeHistoryDecoderRegistry()
                 .decode(resolver(), new SimpleEntry(current, before, null), "Edit Artmesh");
 
-        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, result.outcome());
-        assertEquals("history.detail.post-state-unavailable", result.diagnosticId());
+        assertWithheldLiveWriter(result.detail().orElseThrow());
     }
 
     @Test
@@ -464,7 +464,7 @@ class ArtMeshFormListUndoDecoderTest {
                 nestedChildren.get(1).group().orElseThrow().children().get(0);
 
         assertEquals(
-                HistoryAction.DetailLevel.LABEL_ONLY,
+                HistoryAction.DetailLevel.PARTIAL,
                 earlier.detailLevel(),
                 "a nested earlier writer must not read the later sibling's live target");
         assertEquals(
@@ -805,7 +805,7 @@ class ArtMeshFormListUndoDecoderTest {
     }
 
     private static void assertWithheldLiveWriter(final HistoryEntryDetail detail) {
-        assertEquals(HistoryAction.DetailLevel.LABEL_ONLY, detail.detailLevel());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
         assertEquals(
                 "history.detail.post-state-unavailable",
                 detail.degradationCode().orElseThrow());

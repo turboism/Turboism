@@ -6,6 +6,7 @@ history.entry.action.remove
 history.entry.action.selection
 history.entry.action.set
 history.entry.action.vertex-move
+history.entry.action.vertex-selection
 history.entry.affected
 history.entry.change.add
 history.entry.change.move

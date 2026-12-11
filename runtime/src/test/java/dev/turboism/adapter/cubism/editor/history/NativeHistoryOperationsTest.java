@@ -20,6 +20,34 @@ import org.junit.jupiter.api.Test;
 class NativeHistoryOperationsTest {
 
     @Test
+    void aParentMoveUsesTheDraggedRotationDeformerInsteadOfItsChildGeometry() {
+        final var parent = new HistoryTarget("ROTATION_DEFORMER", Optional.of("rotation-1"), Optional.of("Halos"));
+        final var child = new HistoryTarget("WARP_DEFORMER", Optional.of("warp-1"), Optional.of("Halos"));
+        final var pointEdit = new HistoryEntryDetail(
+                "Host edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(child),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("controlPointPositions"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.of("history.form-scope-unresolved"));
+
+        final var moved = CanvasMoveGesture.project(parent, false, pointEdit.summary(), pointEdit);
+
+        assertEquals(List.of(parent), moved.targets());
+        assertEquals(HistoryChange.Operation.MOVE, moved.changes().get(0).operation());
+        assertEquals(
+                Optional.of("rotation-1"),
+                NativeHistoryOperations.resolve(moved).subjectId());
+    }
+
+    @Test
     void aJoinRelationProvesTheHierarchyParentOperationForItsChild() {
         final NativeHistoryOperations.Resolution resolution =
                 NativeHistoryOperations.resolve(relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, "ART_MESH", true));
