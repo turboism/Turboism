@@ -38,7 +38,7 @@ Replaces the empty Cubism modeling viewport with a board of recent project thumb
 - Keeps every Recent Files entry in its native order, so two projects that share a display name in different folders keep their own card.
 - Hovering a card thumbnail shows that project's full path, which tells apart two projects with the same name.
 - Centers each card's name and timestamp, and centers the placeholder text vertically and horizontally when no thumbnail is cached.
-- Every card carries a trash button that deletes that project's cached thumbnail through the provider, so the card returns to the placeholder state and the hover popup stops showing the stale image.
+- Every card carries a trash button that clears that project's cached thumbnail on the click, before the provider confirms the deletion, so the card returns to the placeholder state immediately and the hover popup stops showing the stale image. A rejected provider deletion puts the thumbnail back.
 - When there are no recent files, centers an empty-state message with blue **Create New Project** and **Create New Animation Project** links. The first invokes the host's typed `NEW_MODEL` command; the second opens Cubism's native New Animation target dialog.
 - Opens a project through the host's own Recent Files action; the plugin reads no project file content and holds no file access grant.
 
