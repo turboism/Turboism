@@ -25,6 +25,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.8] - 2026-12-11
+
+### Changed
+
+- Enhanced **MCP** and SDK/runtime texture atlas window control, occupancy metrics, and 16384px texture support, and improved **Turbo Mesh** texture-region seam placement across color transitions and shaded surfaces.
+
+### Fixed
+
+- Fixed **Recent Project Board** repeated recent entries and full-path thumbnail hover tooltips, kept the editor responsive during **History Panel** jumps, and ignored hierarchy-only lock state in bounding-box warp mirror.
+
 ## [0.70.7] - 2026-12-09
 
 ### Added
@@ -41,7 +51,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Streamlined the MCP and ACP modeling surfaces, unified mesh triangulation and refinement into `dev.turboism.sdk.geometry`, and expanded `0.70.7` SDK physics, blend-shape, mirror-relation, and card-window APIs.
 - Removed card borders in **Recent Project Board** and added animation project support with native icons to **Recent Project Board** and **Recent Preview**.
-- Enhanced **MCP** and SDK/runtime texture atlas window control, occupancy metrics, and 16384px texture support, and improved **Turbo Mesh** texture-region seam placement across color transitions and shaded surfaces.
 
 ### Fixed
 
@@ -52,7 +61,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed Windows installer `Get-FileHash` failures under polluted `PSModulePath`, added silent-mode fallback `/SD IDOK`, and honored `/D=` custom installation paths.
 - Fixed mesh-edit mirror toggle and mirror-panel buttons taking keyboard focus so Spacebar canvas panning no longer toggles mirror editing.
 - Fixed clip mask picker checkbox hit bounds and added toggle-to-close popup behavior when clicking the trigger again.
-- Fixed **Recent Project Board** repeated recent entries and full-path thumbnail hover tooltips, kept the editor responsive during **History Panel** jumps, and ignored hierarchy-only lock state in bounding-box warp mirror.
 
 ## [0.70.6] - 2026-12-08
 

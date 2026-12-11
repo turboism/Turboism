@@ -71,6 +71,30 @@
   },
   "releases": [
     {
+      "version": "0.70.8",
+      "channel": "stable",
+      "date": "2026-12-11",
+      "previousVersion": "0.70.7",
+      "sections": {
+        "changed": [
+          {
+            "en": "Enhanced **MCP** and SDK/runtime texture atlas window control, occupancy metrics, and 16384px texture support, and improved **Turbo Mesh** texture-region seam placement across color transitions and shaded surfaces.",
+            "zh": "增强 **MCP** 及 SDK/运行时的贴图集窗口控制、占用率指标与 16384px 贴图支持，并优化 **Turbo Mesh** 在色彩过渡与阴影表面的区域接缝布线。",
+            "ja": "**MCP** および SDK/ランタイムのテクスチャアトラスウィンドウ制御・占有率メトリクス・16384px テクスチャ対応を強化し、**Turbo Mesh** の色遷移および陰影面における領域シーム配置を改善しました。",
+            "ko": "**MCP** 및 SDK/런타임의 텍스처 아틀라스 창 제어, 점유율 지표, 16384px 텍스처 지원을 강화하고, 색상 전환 및 음영 표면에서 **Turbo Mesh**의 텍스처 영역 심 배치를 개선했습니다."
+          }
+        ],
+        "fixed": [
+          {
+            "en": "Fixed **Recent Project Board** repeated recent entries and full-path thumbnail hover tooltips, kept the editor responsive during **History Panel** jumps, and ignored hierarchy-only lock state in bounding-box warp mirror.",
+            "zh": "修复 **最近项目看板** 重复最近条目被过滤的问题并在缩略图悬停时显示完整路径；保持 **历史记录面板** 跳转期间编辑器响应流畅；修复包围盒弯曲镜像误受层级锁定状态影响的问题。",
+            "ja": "**Recent Project Board** で重複する最近の項目を保持してサムネイルホバー時にフルパスを表示するように修正し、**History Panel** の履歴ジャンプ中のエディター応答性を維持し、バウンディングボックスワープミラーで階層のみのロック状態を無視するように修正しました。",
+            "ko": "**Recent Project Board**에서 중복된 최근 항목을 유지하고 썸네일 호버 시 전체 경로를 표시하도록 수정했으며, **History Panel** 기록 이동 중 에디터 응답성을 유지하고, 바운딩 박스 워프 미러에서 계층 전용 잠금 상태를 무시하도록 수정했습니다."
+          }
+        ]
+      }
+    },
+    {
       "version": "0.70.7",
       "channel": "stable",
       "date": "2026-12-09",
@@ -132,12 +156,6 @@
             "zh": "移除 **最近项目看板（Recent Project Board）** 的卡片边框，并为 **最近项目看板** 与 **最近预览（Recent Preview）** 新增动画项目与原生图标支持。",
             "ja": "**Recent Project Board** のカード枠を削除し、**Recent Project Board** と **Recent Preview** にアニメーションプロジェクトおよびネイティブアイコン対応を追加しました。",
             "ko": "**Recent Project Board**의 카드 테두리를 제거하고 **Recent Project Board**와 **Recent Preview**에 애니메이션 프로젝트 및 네이티브 아이콘 지원을 추가했습니다."
-          },
-          {
-            "en": "Enhanced **MCP** and SDK/runtime texture atlas window control, occupancy metrics, and 16384px texture support, and improved **Turbo Mesh** texture-region seam placement across color transitions and shaded surfaces.",
-            "zh": "增强 **MCP** 及 SDK/运行时的贴图集窗口控制、占用率指标与 16384px 贴图支持，并优化 **Turbo Mesh** 在色彩过渡与阴影表面的区域接缝布线。",
-            "ja": "**MCP** および SDK/ランタイムのテクスチャアトラスウィンドウ制御・占有率メトリクス・16384px テクスチャ対応を強化し、**Turbo Mesh** の色遷移および陰影面における領域シーム配置を改善しました。",
-            "ko": "**MCP** 및 SDK/런타임의 텍스처 아틀라스 창 제어, 점유율 지표, 16384px 텍스처 지원을 강화하고, 색상 전환 및 음영 표면에서 **Turbo Mesh**의 텍스처 영역 심 배치를 개선했습니다."
           }
         ],
         "fixed": [
@@ -182,12 +200,6 @@
             "zh": "修复剪辑蒙版选择器复选框点击命中区域，并支持再次点击触发按钮时切换关闭弹窗。",
             "ja": "クリッピングマスクピッカーのチェックボックスのクリック判定領域を保持し、トリガーの再クリックでポップアップを閉じられるように修正しました。",
             "ko": "클리핑 마스크 피커 체크박스의 클릭 판정 영역을 유지하고 트리거를 다시 클릭하면 팝업이 토글되어 닫히도록 수정했습니다."
-          },
-          {
-            "en": "Fixed **Recent Project Board** repeated recent entries and full-path thumbnail hover tooltips, kept the editor responsive during **History Panel** jumps, and ignored hierarchy-only lock state in bounding-box warp mirror.",
-            "zh": "修复 **最近项目看板** 重复最近条目被过滤的问题并在缩略图悬停时显示完整路径；保持 **历史记录面板** 跳转期间编辑器响应流畅；修复包围盒弯曲镜像误受层级锁定状态影响的问题。",
-            "ja": "**Recent Project Board** で重複する最近の項目を保持してサムネイルホバー時にフルパスを表示するように修正し、**History Panel** の履歴ジャンプ中のエディター応答性を維持し、バウンディングボックスワープミラーで階層のみのロック状態を無視するように修正しました。",
-            "ko": "**Recent Project Board**에서 중복된 최근 항목을 유지하고 썸네일 호버 시 전체 경로를 표시하도록 수정했으며, **History Panel** 기록 이동 중 에디터 응답성을 유지하고, 바운딩 박스 워프 미러에서 계층 전용 잠금 상태를 무시하도록 수정했습니다."
           }
         ]
       }
