@@ -2,13 +2,16 @@ package dev.turboism.ui.panel;
 
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor;
+import java.awt.Color;
 import java.awt.Dialog.ModalityType;
 import java.awt.Dimension;
 import java.awt.Window;
 import java.util.Optional;
+import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 
 /** Owns a modeless panel beside its vertical-toolbar button. */
@@ -19,6 +22,8 @@ final class VerticalToolbarFlyout {
     private static final int WIDTH = 340;
     private static final int HEIGHT = 320;
     private static final int ANCHOR_GAP = 4;
+    private static final int CONTENT_PADDING = 6;
+    private static final String BORDER_COLOR_KEY = "Separator.foreground";
 
     private final JDialog window;
 
@@ -28,6 +33,10 @@ final class VerticalToolbarFlyout {
         window = new JDialog(owner, title, ModalityType.MODELESS);
         window.setUndecorated(true);
         window.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        final Color borderColor = UIManager.getColor(BORDER_COLOR_KEY);
+        content.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(borderColor == null ? Color.GRAY : borderColor),
+                BorderFactory.createEmptyBorder(CONTENT_PADDING, CONTENT_PADDING, CONTENT_PADDING, CONTENT_PADDING)));
         window.setContentPane(content);
         window.setSize(new Dimension(WIDTH, HEIGHT));
 

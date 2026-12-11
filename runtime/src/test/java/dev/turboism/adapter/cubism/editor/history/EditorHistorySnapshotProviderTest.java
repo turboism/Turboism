@@ -170,30 +170,6 @@ class EditorHistorySnapshotProviderTest {
     }
 
     @Test
-    void observedGeometrySurvivesWhenAGroupOmitsASelectionOnlyChild() {
-        final Manager manager = new Manager();
-        final Entry entry = new Entry("Grouped edit", true);
-        entry.groupCount = 2;
-        manager.entries.add(entry);
-        manager.position = 1;
-        Host.document = new Document(manager);
-        final var child = HistoryEntryDetail.labelOnly("Captured geometry");
-        final var group = new HistoryGroup(Optional.empty(), entry.groupCount, List.of(child), true);
-        final var observed = new HistoryEntryDetail(
-                "Observed group",
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(),
-                List.of(),
-                Optional.of(group),
-                Optional.of("history.detail.group-partial"));
-        EditorHistoryMetadataRegistry.registerObserved(entry, observed);
-        final var provider = new EditorHistorySnapshotProvider(() -> Optional.of(resolver()), () -> 6);
-
-        assertEquals(observed, provider.snapshot().entries().get(0).detail());
-    }
-
-    @Test
     void assignsStableEntryIdsAndProjectsRegisteredTransactionMetadata() {
         final Manager manager = new Manager();
         final Entry entry = new Entry("Adjust eye glues", true);

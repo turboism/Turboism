@@ -30,8 +30,6 @@ import java.util.function.Supplier;
 /** Read-only Main-mode projection of the active document's verified native Undo manager. */
 public final class EditorHistorySnapshotProvider implements CubismHistory {
 
-    private static final String PARTIAL_GROUP_CODE = "history.detail.group-partial";
-
     private final Supplier<Optional<VerifiedMemberResolver>> resolver;
     private final LongSupplier generation;
     private final Object revisionLock = new Object();
@@ -438,21 +436,14 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
      *
      * <p>A group may have been decoded while the host was still appending children. When the live
      * child count exceeds what the observed detail saw, the snapshot decodes again instead of
-     * presenting a stale group as complete. A partial group can omit verified no-op children
-     * while retaining its commit-time geometry.</p>
+     * presenting a stale group as complete.</p>
      */
     private static boolean observedUsable(
             final VerifiedMemberResolver resolver, final Object entry, final Optional<HistoryEntryDetail> observed) {
         if (observed.isEmpty()) return false;
         final Optional<HistoryGroup> group = observed.orElseThrow().group();
         if (group.isEmpty()) return true;
-        if (group.orElseThrow().truncated()
-                && observed.orElseThrow()
-                        .degradationCode()
-                        .filter(PARTIAL_GROUP_CODE::equals)
-                        .isEmpty()) {
-            return false;
-        }
+        if (group.orElseThrow().truncated()) return false;
         try {
             final Object rawCount = resolver.invoke("cubism.editor-history.semantic.group.count", entry);
             if (!(rawCount instanceof Number count)) return true;
