@@ -560,6 +560,17 @@ class MemoryLeakMitigationTest {
             forceGcUntilCollected(tree1Ref);
             assertNull(tree1Ref.get(), "old CPartsTreeTable must be collectable after replacement");
 
+            // The tree node caches visibility and lock state, so a toggle from another palette
+            // must invalidate the fingerprint and rebuild the Parts tree.
+            final Object firstPart = ((List<?>) panelCls.getMethod("t").invoke(panel)).get(0);
+            firstPart.getClass().getField("visible").setBoolean(firstPart, false);
+            panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
+            final Object tree3 = panelCls.getField("b").get(panel);
+            assertFalse(tree3 == tree2);
+            firstPart.getClass().getField("locked").setBoolean(firstPart, true);
+            panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
+            assertFalse(panelCls.getField("b").get(panel) == tree3);
+
             // Closing parts panel detaches the remaining tree's KeyListener and resets init flag B before nulling b.
             panelCls.getMethod("y").invoke(panel);
             assertEquals(0, keyRegistry.size());

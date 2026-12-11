@@ -16,7 +16,8 @@ import javax.swing.JTable;
 
 /**
  * Eliminates {@code CPartsTreeTable} / {@code util.KeyListener} retention leaks and skips
- * redundant Parts palette rebuilds when model structure, metadata, filters, and search text match.
+ * redundant Parts palette rebuilds when model structure, metadata, visibility, locks, filters,
+ * and search text match.
  */
 final class PartsPaletteHelper {
 
@@ -50,6 +51,7 @@ final class PartsPaletteHelper {
     private final List<HostHandles.HostField> partsBoolFilterFields;
     private final List<HostHandles.HostField> partsTextFields;
     private final List<HostHandles.HostField> partsTwoStateButtons;
+    private final List<NestedToggle> partsNestedToggles;
     private final List<HostHandles.HostField> partsCheckBoxes;
     private final MethodHandle partsGetDoc;
     private final MethodHandle partsGetModel;
@@ -68,6 +70,9 @@ final class PartsPaletteHelper {
     private final MethodHandle controllableGetId;
     private final MethodHandle idGetString;
     private final MethodHandle controllableGetName;
+    private final MethodHandle controllableIsVisible;
+    private final MethodHandle controllableIsLocked;
+    private final MethodHandle controllableIsLockedInHierarchy;
     private final MethodHandle partGetChildren;
     private final MethodHandle artMeshGetAlphaComp;
     private final MethodHandle artMeshGetColorComp;
@@ -115,6 +120,7 @@ final class PartsPaletteHelper {
         final List<HostHandles.HostField> bools = new ArrayList<>();
         final List<HostHandles.HostField> texts = new ArrayList<>();
         final List<HostHandles.HostField> btns = new ArrayList<>();
+        final List<NestedToggle> nestedToggles = new ArrayList<>();
         final List<HostHandles.HostField> cbs = new ArrayList<>();
         for (final Field f : partsPanelClass.getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers())) {
@@ -130,11 +136,14 @@ final class PartsPaletteHelper {
                 btns.add(HostHandles.field(partsPanelClass, f.getName()));
             } else if (checkBoxClass.isAssignableFrom(f.getType())) {
                 cbs.add(HostHandles.field(partsPanelClass, f.getName()));
+            } else {
+                collectNestedToggles(partsPanelClass, f, twoStateClass, nestedToggles);
             }
         }
         partsBoolFilterFields = List.copyOf(bools);
         partsTextFields = List.copyOf(texts);
         partsTwoStateButtons = List.copyOf(btns);
+        partsNestedToggles = List.copyOf(nestedToggles);
         partsCheckBoxes = List.copyOf(cbs);
 
         partsGetDoc = HostHandles.unreflect(
@@ -225,6 +234,14 @@ final class PartsPaletteHelper {
                 "getLocalName",
                 "()Ljava/lang/String;",
                 MethodType.methodType(String.class, Object.class));
+        // The tree node caches visibility and lock state in its own eye and lock cells.
+        // The palette therefore must rebuild when either flag changes.
+        controllableIsVisible = HostHandles.virtual(
+                controllableClass, "isVisible", "()Z", MethodType.methodType(boolean.class, Object.class));
+        controllableIsLocked = HostHandles.virtual(
+                controllableClass, "isLocked", "()Z", MethodType.methodType(boolean.class, Object.class));
+        controllableIsLockedInHierarchy = HostHandles.virtual(
+                controllableClass, "isLockedInHierarchy", "()Z", MethodType.methodType(boolean.class, Object.class));
         partGetChildren = HostHandles.virtual(
                 partSourceClass, "getChildren", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
 
@@ -258,6 +275,34 @@ final class PartsPaletteHelper {
         checkBoxIsSelected = HostHandles.virtual(
                 checkBoxClass, "isSelected", "()Z", MethodType.methodType(boolean.class, Object.class));
     }
+
+    /**
+     * Records the two-state buttons that the panel stores inside its own nested filter carriers.
+     *
+     * <p>The parts palette keeps each object-type filter in a nested helper object instead of a
+     * direct panel field, so a plain panel-field scan cannot observe them.</p>
+     */
+    private static void collectNestedToggles(
+            final Class<?> partsPanelClass,
+            final Field carrierField,
+            final Class<?> twoStateClass,
+            final List<NestedToggle> collected)
+            throws ReflectiveOperationException {
+        final Class<?> carrierClass = carrierField.getType();
+        if (carrierClass.getEnclosingClass() != partsPanelClass) {
+            return;
+        }
+        for (final Field inner : carrierClass.getDeclaredFields()) {
+            if (!Modifier.isStatic(inner.getModifiers()) && twoStateClass.isAssignableFrom(inner.getType())) {
+                collected.add(new NestedToggle(
+                        HostHandles.field(partsPanelClass, carrierField.getName()),
+                        HostHandles.field(carrierClass, inner.getName())));
+            }
+        }
+    }
+
+    /** Points at one two-state button stored inside a nested panel field. */
+    private record NestedToggle(HostHandles.HostField carrier, HostHandles.HostField button) {}
 
     /** Detaches an obsolete or closing {@code CPartsTreeTable} from global AWT and Swing roots. */
     void detachTreeTable(final Object treeTable) {
@@ -320,7 +365,8 @@ final class PartsPaletteHelper {
 
     /**
      * Checks whether the existing {@code CPartsTreeTable} matches current document, model, filter,
-     * and search state; if so, refreshes selection/highlight and returns {@code true} to skip rebuild.
+     * visibility, lock, and search state; if so, refreshes selection/highlight and returns
+     * {@code true} to skip rebuild.
      */
     boolean tryReusePartsPalette(
             final Object partsPanel, final boolean skipSelectionSync, final boolean expandToSelection) {
@@ -398,6 +444,12 @@ final class PartsPaletteHelper {
             final Object state = btn == null ? null : (Object) twoStateGetState.invokeExact(btn);
             h = TreeTableSupport.mix(h, System.identityHashCode(state));
         }
+        for (final NestedToggle toggle : partsNestedToggles) {
+            final Object carrier = toggle.carrier().get(partsPanel);
+            final Object btn = carrier == null ? null : toggle.button().get(carrier);
+            final Object state = btn == null ? null : (Object) twoStateGetState.invokeExact(btn);
+            h = TreeTableSupport.mix(h, System.identityHashCode(state));
+        }
         for (final HostHandles.HostField f : partsCheckBoxes) {
             final Object cb = f.get(partsPanel);
             final boolean sel = cb != null && (boolean) checkBoxIsSelected.invokeExact(cb);
@@ -429,6 +481,11 @@ final class PartsPaletteHelper {
             h = TreeTableSupport.mixString(h, idStr);
             final String localName = (String) controllableGetName.invokeExact(node);
             h = TreeTableSupport.mixString(h, localName);
+            // The tree node caches visible and locked state for its own cells.
+            // A toggle from another palette must therefore invalidate the cached tree.
+            h = TreeTableSupport.mix(h, (boolean) controllableIsVisible.invokeExact(node) ? 1L : 0L);
+            h = TreeTableSupport.mix(h, (boolean) controllableIsLocked.invokeExact(node) ? 1L : 0L);
+            h = TreeTableSupport.mix(h, (boolean) controllableIsLockedInHierarchy.invokeExact(node) ? 1L : 0L);
 
             final Class<?> cls = node.getClass();
             final String clsName = cls.getName();
