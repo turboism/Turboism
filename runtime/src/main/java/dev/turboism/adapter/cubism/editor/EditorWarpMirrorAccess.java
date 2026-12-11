@@ -157,6 +157,7 @@ final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Port {
             throw blocked(WarpMirrorBlockerCode.TARGET_MISSING, "The selected object is not a Warp deformer.");
         }
         if (root.locked()) {
+            // Own flag only: the hierarchy-derived state also covers Solo display and locked ancestors.
             throw blocked(WarpMirrorBlockerCode.TARGET_LOCKED, "The selected Warp is locked.");
         }
         final Object rootForm = currentForm(root);

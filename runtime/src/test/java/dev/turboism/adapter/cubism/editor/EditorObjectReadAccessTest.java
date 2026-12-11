@@ -180,6 +180,80 @@ class EditorObjectReadAccessTest {
     }
 
     @Test
+    void warpMirrorIgnoresHierarchyOnlyLockOnTarget() {
+        final Fixture fixture = new Fixture();
+        final var root = (Warp) fixture.source.model.deformers.get(0);
+        final var source = (WarpSource) root.source;
+        final var rootForm = (WarpForm) root.form;
+        source.row = 1;
+        source.col = 1;
+        source.targetDeformer = null;
+        rootForm.positions = SHEARED_WARP.clone();
+        source.locked = false;
+        source.hierarchyLocked = true;
+        detachMirrorDescendants(fixture);
+
+        final var result = warpMirror(
+                        fixture,
+                        () -> new EditorAuthoringTransactionCoordinator.Binding(
+                                "probe", "doc", 1, "session", 1, Thread.currentThread()))
+                .apply(new WarpMirrorRequest(new DeformerId("WarpFace"), WarpMirrorDirection.LEFT_TO_RIGHT, false));
+
+        assertEquals(
+                WarpMirrorOutcome.APPLIED,
+                result.outcome(),
+                () -> result.blockers().toString());
+        assertArrayEquals(MIRRORED_WARP, rootForm.positions());
+    }
+
+    @Test
+    void warpMirrorStillRejectsOwnLockedTarget() {
+        final Fixture fixture = new Fixture();
+        final var root = (Warp) fixture.source.model.deformers.get(0);
+        final var source = (WarpSource) root.source;
+        final var rootForm = (WarpForm) root.form;
+        source.row = 1;
+        source.col = 1;
+        source.targetDeformer = null;
+        rootForm.positions = SHEARED_WARP.clone();
+        source.locked = true;
+        source.hierarchyLocked = true;
+
+        final var result = warpMirror(fixture, () -> {
+                    throw new AssertionError("Preflight must not open a transaction");
+                })
+                .apply(new WarpMirrorRequest(new DeformerId("WarpFace"), WarpMirrorDirection.LEFT_TO_RIGHT, false));
+
+        assertEquals(
+                List.of(WarpMirrorBlockerCode.TARGET_LOCKED),
+                result.blockers().stream().map(blocker -> blocker.code()).toList());
+        assertArrayEquals(SHEARED_WARP, rootForm.positions());
+        assertEquals(0, fixture.source.updateCount);
+    }
+
+    @Test
+    void warpMirrorIgnoresHierarchyOnlyLockOnPreservedDescendant() {
+        final Fixture fixture = new Fixture();
+        fixture.source.artMeshSources.get(0).hierarchyLocked = true;
+
+        final var result = mirrorWithGlue(fixture, true);
+
+        assertEquals(WarpMirrorOutcome.NO_CHANGE, result.outcome());
+        assertTrue(result.blockers().isEmpty());
+        assertEquals(0, fixture.source.updateCount);
+    }
+
+    private static void detachMirrorDescendants(final Fixture fixture) {
+        for (final ObjectSource deformer : fixture.source.deformerSources) {
+            deformer.targetDeformer = null;
+        }
+        for (final ArtMeshSource mesh : fixture.source.artMeshSources) {
+            mesh.targetDeformer = null;
+        }
+        fixture.source.glueSources.clear();
+    }
+
+    @Test
     void warpMirrorPreservesCanvasPositionsAcrossGlueToAnExternalArtMesh() {
         final Fixture fixture = new Fixture();
         final var root = (Warp) fixture.source.model.deformers.get(0);

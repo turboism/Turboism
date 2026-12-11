@@ -380,6 +380,7 @@ public final class EditorObjectReadTestFixtures {
         ObjectSource targetDeformer;
         boolean visible = true;
         boolean locked;
+        boolean hierarchyLocked;
         int idReads;
         int updatedFlagCalls;
 
@@ -435,7 +436,7 @@ public final class EditorObjectReadTestFixtures {
         }
 
         public boolean lockedInHierarchy() {
-            return locked;
+            return locked || hierarchyLocked;
         }
 
         public Handler handler() {

@@ -1192,15 +1192,16 @@ final class EditorObjectReadAccess {
             final java.util.IdentityHashMap<Object, String> deformerIds) {
         final Object target = core.targetDeformerSource(source);
         final String targetId = target == null ? null : deformerIds.get(target);
-        final Object locked =
-                resolver.invoke("cubism.editor-model.parameter-controllable-source.locked-in-hierarchy", source);
+        final Object locked = resolver.invoke("cubism.editor-model.parameter-controllable-source.locked", source);
         return new NativeObjectRef(id, source, instance, kind.name(), targetId, Boolean.TRUE.equals(locked));
     }
 
     /**
      * Native handle for one Editor object: identity, live source and instance, object kind
-     * ({@code ART_MESH}/{@code WARP}/{@code ROTATION}), parent-deformer id, and the
-     * effective (hierarchy-including) lock state.
+     * ({@code ART_MESH}/{@code WARP}/{@code ROTATION}), parent-deformer id, and the object's
+     * own lock flag. Cross-object authoring must not read the hierarchy-derived lock: the
+     * Editor also sets that state for Solo display and for locked ancestors, which are not
+     * an explicit lock of this object.
      */
     record NativeObjectRef(
             String id, Object source, Object instance, String kind, String targetDeformerId, boolean locked) {}
