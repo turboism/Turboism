@@ -7,6 +7,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import java.util.List;
 import java.util.Objects;
@@ -54,6 +55,7 @@ public final class NativeEditIngress implements AutoCloseable {
     private final Publisher publisher;
     private final NativeHistoryDecoderRegistry decoders = new NativeHistoryDecoderRegistry();
     private final NativeUndoIngressObserver observer;
+    private final HistoryLifecycleEvents historyEvents;
     private final LongAdder published = new LongAdder();
 
     private static final String COMPONENT = "native-edit-ingress";
@@ -87,9 +89,19 @@ public final class NativeEditIngress implements AutoCloseable {
             final Object manager,
             final Publisher publisher,
             final Runnable onNotification) {
+        this(resolver, manager, publisher, onNotification, new HistoryLifecycleEvents());
+    }
+
+    NativeEditIngress(
+            final VerifiedMemberResolver resolver,
+            final Object manager,
+            final Publisher publisher,
+            final Runnable onNotification,
+            final HistoryLifecycleEvents historyEvents) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.manager = Objects.requireNonNull(manager, "manager");
         this.publisher = Objects.requireNonNull(publisher, "publisher");
+        this.historyEvents = Objects.requireNonNull(historyEvents, "historyEvents");
         this.observer = new NativeUndoIngressObserver(
                 this.resolver,
                 Objects.requireNonNull(manager, "manager"),
@@ -151,13 +163,30 @@ public final class NativeEditIngress implements AutoCloseable {
     void accept(final NativeUndoIngressObserver.Event event) {
         try {
             switch (event.kind()) {
-                case COMMITTED -> acceptCommit(event);
+                case COMMITTED -> observeRecordedEntry(event);
                 case UNDO -> publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, event.label());
                 case REDO -> publish(CubismOperation.REDO, CubismOperationOrigin.REDO, event.label());
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             failures.increment();
+        }
+    }
+
+    private void observeRecordedEntry(final NativeUndoIngressObserver.Event event) {
+        final HistoryLifecycleEvent.Kind kind = event.entry()
+                        .filter(EditorHistoryMetadataRegistry::claimsProvenance)
+                        .isPresent()
+                ? HistoryLifecycleEvent.Kind.TRANSACTION
+                : HistoryLifecycleEvent.Kind.RECORD;
+        historyEvents.before(kind, Optional.empty());
+        try {
+            acceptCommit(event);
+        } finally {
+            final int entryCount = observer.entryCount();
+            final int position = observer.position();
+            historyEvents.on(kind, entryCount, position);
+            historyEvents.after(kind, true, entryCount, position);
         }
     }
 

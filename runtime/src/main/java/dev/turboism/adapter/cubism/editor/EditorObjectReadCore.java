@@ -644,10 +644,14 @@ final class EditorObjectReadCore {
     }
 
     String objectName(final Object source, final String id) {
+        return localObjectName(source).orElse(id);
+    }
+
+    Optional<String> localObjectName(final Object source) {
         final Object value = resolver.invoke("cubism.editor-model.parameter-controllable-source.local-name", source);
-        if (value == null) return id;
+        if (value == null) return Optional.empty();
         if (!(value instanceof String name)) throw unavailable("Editor object name is invalid.");
-        return name.isBlank() ? id : name;
+        return name.isBlank() ? Optional.empty() : Optional.of(name);
     }
 
     boolean sourceFlag(final String alias, final Object source, final String label) {

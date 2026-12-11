@@ -92,7 +92,9 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
      */
     @SubscribeEvent
     public void onHistoryLifecycle(final HistoryLifecycleEvent event) {
-        refreshPanel();
+        if (event instanceof HistoryLifecycleEvent.After) {
+            refreshPanel();
+        }
     }
 
     /** Refreshes the open pane after the active document or selection changed. */
@@ -195,8 +197,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
             return;
         }
         final CubismHistory history = context.cubism().history();
-        final HistorySnapshot snapshot = history.snapshot();
-        replaceMoveActions(sourcePanel, history, snapshot);
+        sourcePanel.renderedSnapshot().ifPresent(snapshot -> replaceMoveActions(sourcePanel, history, snapshot));
     }
 
     private synchronized void replaceMoveActions(

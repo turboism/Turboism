@@ -102,6 +102,7 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
     private Object listener;
     private int lastSize;
     private int lastPosition;
+    private WeakReference<Object> lastTip = new WeakReference<>(null);
     /**
      * The entry that would be applied by the next redo, held weakly: classification only needs
      * object identity, and a strong reference would retain host undo state after the host has
@@ -278,7 +279,8 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
             record(values, size, position);
             return Optional.empty();
         }
-        if (size == lastSize && position == lastPosition) return Optional.empty();
+        final boolean newTip = position == size && position > 0 && values.get(position - 1) != lastTip.get();
+        if (size == lastSize && position == lastPosition && !newTip) return Optional.empty();
         final int previousSize = lastSize;
         final int previousPosition = lastPosition;
         if (size == 0 && position == 0 && previousSize != 0) {
@@ -286,8 +288,9 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
             record(values, size, position);
             return Optional.empty();
         }
-        final Kind kind =
-                size != previousSize ? Kind.COMMITTED : classifyUnchangedSize(values, position, previousPosition);
+        final Kind kind = size != previousSize || (position == previousPosition && newTip)
+                ? Kind.COMMITTED
+                : classifyUnchangedSize(values, position, previousPosition);
         if (kind == null) {
             record(values, size, position);
             return Optional.empty();
@@ -321,9 +324,18 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
     private void record(final List<?> values, final int size, final int position) {
         this.lastSize = size;
         this.lastPosition = position;
+        this.lastTip = new WeakReference<>(size > 0 ? values.get(size - 1) : null);
         this.redoTarget = position >= 0 && position < size
                 ? new WeakReference<>(values.get(position))
                 : new WeakReference<>(null);
+    }
+
+    int entryCount() {
+        return lastSize;
+    }
+
+    int position() {
+        return lastPosition;
     }
 
     private static Optional<Object> entryAt(final List<?> values, final int position) {

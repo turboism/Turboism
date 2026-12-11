@@ -234,6 +234,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         final AtomicReference<EmbeddedPanelContributionDescriptor> currentDescriptor =
                 new AtomicReference<>(descriptor);
         final AtomicReference<JPanel> contentRoot = new AtomicReference<>();
+        final Optional<HistoryPanelViewport> historyViewport = HistoryPanelViewport.forPanel(descriptor);
         // Subscribe before the first render so a concurrent plugin contribution cannot
         // fall into a gap between rendering the content and installing the listener.
         final Registration sectionChanges = PanelCollapsibleContentCoordinator.shared()
@@ -243,7 +244,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                             if (closed.get()
                                     || installedGeneration != hostGeneration
                                     || (installedGeneration != Long.MIN_VALUE && !hostActive)) return;
-                            refreshContent(contentRoot.get(), currentDescriptor.get());
+                            refreshContent(contentRoot.get(), currentDescriptor.get(), historyViewport);
                         }));
         WindowMenuItem windowMenuItem = null;
         JPanel stableContentRoot = null;
@@ -295,6 +296,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             // Runs native updateWindowMenuItem after the palette is shown so the host
             // derives the initial check state (visible palette => checked menu item).
             refresh(dock);
+            historyViewport.ifPresent(viewport -> viewport.update(null, renderedContent, descriptor.content()));
             // Register only after every native install step succeeds so failure cleanup covers the
             // complete construction, including the shared content-coordinator state.
             PanelCollapsibleContentCoordinator.shared().onPanelRegistered(panelId);
@@ -353,7 +355,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 }
                 onEdt(() -> {
                     if (closed.get()) return null;
-                    refreshContent(installedStableContentRoot, descriptor);
+                    refreshContent(installedStableContentRoot, descriptor, historyViewport);
                     currentDescriptor.set(descriptor);
                     return null;
                 });
@@ -385,7 +387,10 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         };
     }
 
-    private void refreshContent(final JPanel root, final EmbeddedPanelContributionDescriptor descriptor) {
+    private void refreshContent(
+            final JPanel root,
+            final EmbeddedPanelContributionDescriptor descriptor,
+            final Optional<HistoryPanelViewport> historyViewport) {
         // Retain the native palette and its floating window; never leave the wrapper empty.
         final JComponent next = buildContentRoot(descriptor);
         final java.awt.Component previous = root.getComponent(0);
@@ -393,6 +398,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         root.remove(previous);
         root.revalidate();
         root.repaint();
+        historyViewport.ifPresent(viewport -> viewport.update(previous, next, descriptor.content()));
     }
 
     @Override

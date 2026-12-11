@@ -49,12 +49,61 @@ import javax.swing.JLabel;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 public class VerifiedEmbeddedPanelHostOperationsTest {
+
+    @Test
+    void historyViewportFollowsNewEntriesAndPreservesScrollDuringUndo() throws Exception {
+        final PanelView original = historyRows("first", "second", true);
+        final EmbeddedPanelContributionDescriptor descriptor = new EmbeddedPanelContributionDescriptor(
+                "dev.turboism.plugin.historypanel", "history.panel", "History", "side", 50, original, true);
+        final HistoryPanelViewport viewport =
+                HistoryPanelViewport.forPanel(descriptor).orElseThrow();
+        final JPanel wrapper = new JPanel();
+        final JScrollPane initial = historyTestScrollPane();
+        final JScrollPane undone = historyTestScrollPane();
+        final JScrollPane appended = historyTestScrollPane();
+
+        runOnEdt(() -> {
+            wrapper.add(initial);
+            viewport.update(null, initial, original);
+        });
+        runOnEdt(() -> {
+            initial.getVerticalScrollBar().setValue(10);
+            wrapper.remove(initial);
+            wrapper.add(undone);
+            viewport.update(initial, undone, historyRows("first", "second", false));
+        });
+        runOnEdt(() -> {
+            assertEquals(10, undone.getVerticalScrollBar().getValue());
+            wrapper.remove(undone);
+            wrapper.add(appended);
+            viewport.update(undone, appended, historyRows("second", "third", true));
+        });
+        runOnEdt(() -> {
+            final var scrollbar = appended.getVerticalScrollBar();
+            assertTrue(scrollbar.getValue() > 10);
+            assertEquals(scrollbar.getMaximum() - scrollbar.getVisibleAmount(), scrollbar.getValue());
+        });
+    }
+
+    private static PanelView historyRows(final String first, final String last, final boolean applied) {
+        return PanelView.scroll(PanelView.column(
+                PanelView.toggle(first, first, true, first), PanelView.toggle(last, last, applied, last)));
+    }
+
+    private static JScrollPane historyTestScrollPane() {
+        final JScrollPane scroll = new JScrollPane(new JTextArea("History\n".repeat(20)));
+        scroll.setSize(160, 120);
+        scroll.doLayout();
+        return scroll;
+    }
 
     @Test
     void deferredEdtDispatchReturnsWhileTheEdtIsBusy() throws Exception {

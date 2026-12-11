@@ -17,6 +17,7 @@ import java.util.Optional;
 
 /** Decodes only exact list snapshots backed by a reviewed domain descriptor. */
 final class ListUndoDecoder implements NativeHistoryDecoder {
+    private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     /** One exact form family whose snapshots the decoder is allowed to compare. */
     enum FormFamily {
@@ -84,7 +85,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         final Object undoValue = resolver.invoke("cubism.editor-history.semantic.list.undo", entry);
         final Object redoValue = resolver.invoke("cubism.editor-history.semantic.list.redo", entry);
         if (!(undoValue instanceof List<?> undoForms) || redoValue == null) {
-            return NativeHistoryDecodeResult.unsupported("history.detail.post-state-unavailable");
+            return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);
         }
         if (!(redoValue instanceof List<?> redoForms)) {
             return NativeHistoryDecodeResult.unsupported("history.detail.value-unsupported");
@@ -197,6 +198,28 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (guid == null) return "";
         final Object value = resolver.invoke("cubism.editor-model.form-guid.value", guid);
         return semanticString(value);
+    }
+
+    /** Keeps the exact Warp form owner without claiming a before-and-after change. */
+    static NativeHistoryDecodeResult warpTargetWithoutPostState(
+            final VerifiedMemberResolver resolver, final String label, final Object form) {
+        final FormFamily family = FormFamily.WARP_DEFORMER;
+        final Object source = resolver.invoke(family.sourceAlias, form);
+        if (source == null) {
+            return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);
+        }
+        final HistoryTarget target = formTarget(resolver, source, family);
+        if (target.id().isEmpty()) {
+            return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);
+        }
+        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                label,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(),
+                Optional.empty(),
+                Optional.of(POST_STATE_UNAVAILABLE)));
     }
 
     private static HistoryTarget formTarget(

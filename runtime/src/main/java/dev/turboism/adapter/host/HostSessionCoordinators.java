@@ -74,7 +74,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession(
                     editorObjectLifecycle.semantic()::publishObserved,
                     editorObjectLifecycle.semantic()::publishObservedStart,
-                    javax.swing.SwingUtilities::invokeLater);
+                    javax.swing.SwingUtilities::invokeLater,
+                    editorObjectLifecycle.historyEvents());
 
     private final ProjectFileLifecycleCoordinator projectFileLifecycle = new ProjectFileLifecycleCoordinator();
     private final EditorLifecycleCoordinator editorLifecycleEvents = new EditorLifecycleCoordinator();

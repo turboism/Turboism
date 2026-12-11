@@ -60,7 +60,19 @@ public final class HistoryPanelService {
     private final PluginLogger logger;
     private static final String PROPERTY_VERTEX_POSITIONS = "vertexPositions";
     private static final String PROPERTY_CONTROL_POINT_POSITIONS = "controlPointPositions";
+    private static final String PROPERTY_KEYFORM_POSITIONS_BATCH = "keyformPositionsBatch";
     private static final String PROPERTY_SELECTION = "selection";
+    private static final String CONTROL_POINT_EDIT_KEY = "history.entry.action.control-point-move";
+    private static final String WARP_KEYFORM_POSITIONS_OPERATION = "cubism.warp-deformer.keyforms.set-positions";
+    private static final String LABEL_SEPARATOR = " · ";
+    private static final String WORD_SPACE = " ";
+    private static final String TARGET_NAME_SEPARATOR = ", ";
+    private static final String DEFORMER_TYPE = "DEFORMER";
+    private static final String ART_MESH_TYPE = "ART_MESH";
+    private static final String WARP_DEFORMER_TYPE = "WARP_DEFORMER";
+    private static final String ROTATION_DEFORMER_TYPE = "ROTATION_DEFORMER";
+    private static final String CUBISM_DEFORMER_CONTROL_LABEL =
+            "\u30c7\u30d5\u30a9\u30fc\u30de\u30fb\u30b3\u30f3\u30c8\u30ed\u30fc\u30eb\u7de8\u96c6";
     private static final int MAX_GROUP_TRAVERSAL_DEPTH = 8;
 
     private final PluginLocalization localization;
@@ -159,6 +171,11 @@ public final class HistoryPanelService {
             return;
         }
         refresh();
+    }
+
+    /** Provides the binding of the rows currently shown in the panel. */
+    public Optional<HistorySnapshot> renderedSnapshot() {
+        return Optional.ofNullable(renderedSnapshot);
     }
 
     private void close() {
@@ -265,26 +282,43 @@ public final class HistoryPanelService {
         final boolean grayed = !applied || stableId.isEmpty();
         final String actionId =
                 stableId.map(HistoryPanelService::moveActionId).orElse("history.entry.unavailable." + entry.index());
-        final Optional<UiInlineLabel> richLabel = richInlineLabel(semantic, entry.index(), unavailable)
-                .or(() -> promotedChildLabel(semantic, entry.index(), unavailable))
-                .or(() -> groupedMultiTargetLabel(semantic, entry.index(), unavailable));
+        final Optional<UiInlineLabel> richLabel = richInlineLabel(semantic, unavailable)
+                .or(() -> promotedChildLabel(semantic, unavailable))
+                .or(() -> groupedMultiTargetLabel(semantic, unavailable));
         if (richLabel.isPresent()) {
             return PanelView.toggle(
                     "history.entry.toggle." + identity, richLabel.orElseThrow(), applied, grayed, actionId);
         }
-        final String label = (entry.index() + 1) + " " + detailHeadline(semantic, entry.label()) + unavailable;
-        return PanelView.toggle("history.entry.toggle." + identity, label, applied, grayed, actionId);
+        final List<HistoryTarget> targets = collectUniqueTargets(semantic);
+        final String sourceTitle =
+                semantic.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY ? entry.label() : semantic.summary();
+        final boolean controlPoints = isKnownWarpControlEdit(semantic.origin(), sourceTitle)
+                || firstGroupedChange(semantic, 0)
+                        .filter(change -> isControlPointChange(change, targets))
+                        .isPresent();
+        final String subject = controlPoints ? deformerNames(targets) : targetNames(targets);
+        final String headline = (controlPoints
+                        ? localization.text(CONTROL_POINT_EDIT_KEY, sourceTitle)
+                        : detailHeadline(semantic, sourceTitle, targets.size(), !subject.isEmpty()))
+                + unavailable;
+        final Optional<IconSpec> icon = commonIcon(semantic.origin(), sourceTitle, targets);
+        final Optional<UiInlineLabel> fallbackLabel = subjectActionLabel(icon, subject, headline);
+        if (fallbackLabel.isPresent()) {
+            return PanelView.toggle(
+                    "history.entry.toggle." + identity, fallbackLabel.orElseThrow(), applied, grayed, actionId);
+        }
+        final String plain = subject.isEmpty() ? headline : subject + WORD_SPACE + headline;
+        return PanelView.toggle("history.entry.toggle." + identity, plain, applied, grayed, actionId);
     }
 
-    private Optional<UiInlineLabel> richInlineLabel(
-            final HistoryEntryDetail detail, final int entryIndex, final String unavailable) {
+    private Optional<UiInlineLabel> richInlineLabel(final HistoryEntryDetail detail, final String unavailable) {
         if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY
                 || detail.changes().size() != 1) {
             return Optional.empty();
         }
         final HistoryChange change = detail.changes().get(0);
         if (change.relation().isPresent()) {
-            return richRelationInlineLabel(detail, change, entryIndex, unavailable);
+            return richRelationInlineLabel(detail, change, unavailable);
         }
         if (detail.targets().size() != 1
                 || change.targetIndex().filter(index -> index == 0).isEmpty()
@@ -295,37 +329,21 @@ public final class HistoryPanelService {
             return Optional.empty();
         }
         final HistoryTarget target = detail.targets().get(0);
-        final Optional<IconSpec> icon = iconFor(target);
+        final Optional<IconSpec> icon = iconFor(target.type());
         final Optional<String> displayName = target.displayName().filter(name -> !name.isBlank());
         final boolean vertexMove = change.operation() == HistoryChange.Operation.SET
                 && change.property().filter(PROPERTY_VERTEX_POSITIONS::equals).isPresent();
-        final boolean controlPointMove = change.operation() == HistoryChange.Operation.SET
-                && change.property()
-                        .filter(PROPERTY_CONTROL_POINT_POSITIONS::equals)
-                        .isPresent();
+        final boolean controlPointMove = isControlPointChange(change, detail.targets());
         final Optional<String> action = vertexMove
                 ? Optional.of(localization.text("history.entry.action.vertex-move"))
-                : controlPointMove
-                        ? Optional.of(localization.text("history.entry.action.control-point-move"))
-                        : richAction(change);
-        if (icon.isEmpty() || displayName.isEmpty() || action.isEmpty()) {
+                : controlPointMove ? Optional.of(localization.text(CONTROL_POINT_EDIT_KEY)) : richAction(change);
+        if (displayName.isEmpty()
+                || action.isEmpty()
+                || (icon.isEmpty() && target(target).isEmpty())) {
             return Optional.empty();
         }
 
-        final IconSpec iconSpec = icon.orElseThrow();
-        final List<UiInlineLabel.Run> runs = new ArrayList<>();
-        if (change.operation() == HistoryChange.Operation.MOVE || vertexMove || controlPointMove) {
-            // "N [icon] A 移动": the moved object leads, matching how the action reads.
-            appendBoundedTextRuns(runs, (entryIndex + 1) + " ");
-            runs.add(UiInlineLabel.iconRun(new UiIconRef(iconSpec.icon()), localization.text(iconSpec.fallbackKey())));
-            appendBoundedTextRuns(runs, " " + displayName.orElseThrow() + " " + action.orElseThrow());
-        } else {
-            appendBoundedTextRuns(runs, (entryIndex + 1) + " " + action.orElseThrow() + " ");
-            runs.add(UiInlineLabel.iconRun(new UiIconRef(iconSpec.icon()), localization.text(iconSpec.fallbackKey())));
-            appendBoundedTextRuns(runs, " " + displayName.orElseThrow());
-        }
-        appendRichMetadata(runs, detail, unavailable);
-        return Optional.of(UiInlineLabel.of(runs));
+        return subjectActionLabel(icon, displayName.orElseThrow(), action.orElseThrow() + unavailable);
     }
 
     /**
@@ -335,8 +353,7 @@ public final class HistoryPanelService {
      * untruncated child carries changes, that child headlines the row instead of falling back
      * to the raw host label; unmapped siblings stay represented by the partial metadata.
      */
-    private Optional<UiInlineLabel> promotedChildLabel(
-            final HistoryEntryDetail detail, final int entryIndex, final String unavailable) {
+    private Optional<UiInlineLabel> promotedChildLabel(final HistoryEntryDetail detail, final String unavailable) {
         if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY
                 || !detail.changes().isEmpty()) {
             return Optional.empty();
@@ -359,12 +376,11 @@ public final class HistoryPanelService {
         if (proven == null) {
             return Optional.empty();
         }
-        return richInlineLabel(proven, entryIndex, unavailable);
+        return richInlineLabel(proven, unavailable);
     }
 
-    /** Formats a grouped multi-target edit using its first named target, total object count, and primary action. */
-    private Optional<UiInlineLabel> groupedMultiTargetLabel(
-            final HistoryEntryDetail detail, final int entryIndex, final String unavailable) {
+    /** Gives related edits one action so the timeline can retain their shared undo step. */
+    private Optional<UiInlineLabel> groupedMultiTargetLabel(final HistoryEntryDetail detail, final String unavailable) {
         if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY
                 || detail.group().isEmpty()) {
             return Optional.empty();
@@ -374,42 +390,30 @@ public final class HistoryPanelService {
             return Optional.empty();
         }
         final HistoryTarget primary = targets.get(0);
-        final Optional<IconSpec> icon = iconFor(primary);
-        final Optional<String> displayName = primary.displayName().filter(name -> !name.isBlank());
+        final Optional<IconSpec> icon = iconFor(primary.type());
         final Optional<HistoryChange> primaryChange = firstGroupedChange(detail, 0);
-        if (icon.isEmpty() || displayName.isEmpty() || primaryChange.isEmpty()) {
+        if (icon.isEmpty() || primaryChange.isEmpty()) {
             return Optional.empty();
         }
         final HistoryChange change = primaryChange.orElseThrow();
+        if (isControlPointChange(change, targets)) {
+            return subjectActionLabel(
+                    icon,
+                    deformerNames(targets),
+                    localization.text(CONTROL_POINT_EDIT_KEY, detail.summary()) + unavailable);
+        }
+        final String subject = targetNames(targets);
+        if (subject.isEmpty()) {
+            return Optional.empty();
+        }
         final boolean vertexMove = change.operation() == HistoryChange.Operation.SET
                 && change.property().filter(PROPERTY_VERTEX_POSITIONS::equals).isPresent();
-        final boolean controlPointMove = change.operation() == HistoryChange.Operation.SET
-                && change.property()
-                        .filter(PROPERTY_CONTROL_POINT_POSITIONS::equals)
-                        .isPresent();
-        final Optional<String> action = vertexMove
-                ? Optional.of(localization.text("history.entry.action.vertex-move"))
-                : controlPointMove
-                        ? Optional.of(localization.text("history.entry.action.control-point-move"))
-                        : richAction(change);
+        final Optional<String> action =
+                vertexMove ? Optional.of(localization.text("history.entry.action.vertex-move")) : richAction(change);
         if (action.isEmpty()) {
             return Optional.empty();
         }
-        final IconSpec iconSpec = icon.orElseThrow();
-        final String multiSubject =
-                localization.format("history.entry.multi-target", displayName.orElseThrow(), targets.size());
-        final List<UiInlineLabel.Run> runs = new ArrayList<>();
-        if (change.operation() == HistoryChange.Operation.MOVE || vertexMove || controlPointMove) {
-            appendBoundedTextRuns(runs, (entryIndex + 1) + " ");
-            runs.add(UiInlineLabel.iconRun(new UiIconRef(iconSpec.icon()), localization.text(iconSpec.fallbackKey())));
-            appendBoundedTextRuns(runs, " " + multiSubject + " " + action.orElseThrow());
-        } else {
-            appendBoundedTextRuns(runs, (entryIndex + 1) + " " + action.orElseThrow() + " ");
-            runs.add(UiInlineLabel.iconRun(new UiIconRef(iconSpec.icon()), localization.text(iconSpec.fallbackKey())));
-            appendBoundedTextRuns(runs, " " + multiSubject);
-        }
-        appendRichMetadata(runs, detail, unavailable);
-        return Optional.of(UiInlineLabel.of(runs));
+        return subjectActionLabel(icon, subject, action.orElseThrow() + unavailable);
     }
 
     private static List<HistoryTarget> collectUniqueTargets(final HistoryEntryDetail detail) {
@@ -455,10 +459,7 @@ public final class HistoryPanelService {
     }
 
     private Optional<UiInlineLabel> richRelationInlineLabel(
-            final HistoryEntryDetail detail,
-            final HistoryChange change,
-            final int entryIndex,
-            final String unavailable) {
+            final HistoryEntryDetail detail, final HistoryChange change, final String unavailable) {
         final Optional<Integer> targetIndex = change.targetIndex();
         if (targetIndex.isEmpty()
                 || targetIndex.orElseThrow() >= detail.targets().size()) {
@@ -475,28 +476,9 @@ public final class HistoryPanelService {
         }
 
         final List<UiInlineLabel.Run> runs = new ArrayList<>();
-        appendBoundedTextRuns(runs, (entryIndex + 1) + " ");
         runs.addAll(relationLabel.orElseThrow().runs());
-        appendRichMetadata(runs, detail, unavailable);
+        appendBoundedTextRuns(runs, unavailable);
         return Optional.of(UiInlineLabel.of(runs));
-    }
-
-    private void appendRichMetadata(
-            final List<UiInlineLabel.Run> runs, final HistoryEntryDetail detail, final String unavailable) {
-        final StringBuilder metadata = new StringBuilder();
-        if (detail.origin().kind() == HistoryOrigin.Kind.TURBOISM) {
-            metadata.append(" · ")
-                    .append(localization.format(
-                            "history.entry.origin.turboism",
-                            detail.origin().producerId().orElse("Turboism")));
-        }
-        if (detail.detailLevel() == HistoryAction.DetailLevel.PARTIAL) {
-            metadata.append(" · ").append(localization.text("history.entry.level.partial"));
-        }
-        metadata.append(unavailable);
-        if (!metadata.isEmpty()) {
-            appendBoundedTextRuns(runs, metadata.toString());
-        }
     }
 
     static void appendBoundedTextRuns(final List<UiInlineLabel.Run> runs, final String text) {
@@ -535,11 +517,12 @@ public final class HistoryPanelService {
         };
     }
 
-    private Optional<IconSpec> iconFor(final HistoryTarget target) {
-        return switch (target.type()) {
-            case "ART_MESH" -> Optional.of(new IconSpec(CubismIcon.ART_MESH, "history.icon.art-mesh"));
-            case "WARP_DEFORMER" -> Optional.of(new IconSpec(CubismIcon.WARP_DEFORMER, "history.icon.warp-deformer"));
-            case "ROTATION_DEFORMER" ->
+    private static Optional<IconSpec> iconFor(final String type) {
+        return switch (type) {
+            case ART_MESH_TYPE -> Optional.of(new IconSpec(CubismIcon.ART_MESH, "history.icon.art-mesh"));
+            case WARP_DEFORMER_TYPE ->
+                Optional.of(new IconSpec(CubismIcon.WARP_DEFORMER, "history.icon.warp-deformer"));
+            case ROTATION_DEFORMER_TYPE ->
                 Optional.of(new IconSpec(CubismIcon.ROTATION_DEFORMER, "history.icon.rotation-deformer"));
             case "PART" -> Optional.of(new IconSpec(CubismIcon.PART, "history.icon.part"));
             default -> Optional.empty();
@@ -548,38 +531,117 @@ public final class HistoryPanelService {
 
     private record IconSpec(CubismIcon icon, String fallbackKey) {}
 
-    private String detailHeadline(final HistoryEntryDetail detail, final String hostLabel) {
+    /** Uses a common geometry icon when the history proves one object type. */
+    private static Optional<IconSpec> commonIcon(
+            final HistoryOrigin origin, final String sourceTitle, final List<HistoryTarget> targets) {
+        if (targets.isEmpty()) {
+            return isKnownWarpControlEdit(origin, sourceTitle) ? iconFor(WARP_DEFORMER_TYPE) : Optional.empty();
+        }
+        final String type = targets.get(0).type();
+        return targets.stream().allMatch(target -> type.equals(target.type())) ? iconFor(type) : Optional.empty();
+    }
+
+    private Optional<UiInlineLabel> subjectActionLabel(
+            final Optional<IconSpec> icon, final String subject, final String headline) {
+        if (icon.isEmpty() && subject.isEmpty()) {
+            return Optional.empty();
+        }
+        final String iconName =
+                icon.map(spec -> localization.text(spec.fallbackKey())).orElse("");
+        final int iconLength = icon.isPresent() ? iconName.length() + WORD_SPACE.length() : 0;
+        final int subjectLength = subject.isEmpty() ? 0 : subject.length() + WORD_SPACE.length();
+        if (iconLength + subjectLength + headline.length() > UiInlineLabel.MAX_TOTAL_TEXT_LENGTH) {
+            return Optional.empty();
+        }
+        final List<UiInlineLabel.Run> runs = new ArrayList<>();
+        icon.ifPresent(spec -> {
+            runs.add(UiInlineLabel.iconRun(new UiIconRef(spec.icon()), iconName));
+            runs.add(UiInlineLabel.textRun(WORD_SPACE));
+        });
+        if (!subject.isEmpty()) {
+            appendObjectName(runs, subject);
+            runs.add(UiInlineLabel.textRun(WORD_SPACE));
+        }
+        appendBoundedTextRuns(runs, headline);
+        return runs.size() <= UiInlineLabel.MAX_RUNS ? Optional.of(UiInlineLabel.of(runs)) : Optional.empty();
+    }
+
+    /** Delimits a literal name span for the native history renderer. */
+    static void appendObjectName(final List<UiInlineLabel.Run> runs, final String name) {
+        runs.add(UiInlineLabel.textRun(""));
+        appendBoundedTextRuns(runs, name);
+        runs.add(UiInlineLabel.textRun(""));
+    }
+
+    private String detailHeadline(
+            final HistoryEntryDetail detail, final String sourceTitle, final int affected, final boolean named) {
         final boolean labelOnly = detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY;
         // A group detail only carries a root change when the decoder hoisted a proven
         // single-subject group — exactly one change naming the shared fact. Aggregated groups
         // still headline their summary alone.
         final boolean hoisted = detail.group().isEmpty() || detail.changes().size() == 1;
-        final Optional<String> semanticChange = labelOnly || !hoisted
+        final Optional<String> semanticChange = labelOnly || !hoisted || named
                 ? Optional.empty()
                 : detail.changes().stream()
                         .map(change -> change(detail, change))
                         .flatMap(Optional::stream)
                         .findFirst();
-        final String level = localization.text(
-                "history.entry.level." + detail.detailLevel().name().toLowerCase(Locale.ROOT));
-        final int affected = collectUniqueTargets(detail).size();
-        final StringBuilder result = new StringBuilder(labelOnly ? hostLabel : semanticChange.orElse(detail.summary()));
-        if (detail.origin().kind() == HistoryOrigin.Kind.TURBOISM) {
+        final StringBuilder result = new StringBuilder(semanticChange.orElse(sourceTitle));
+        if (detail.detailLevel() != HistoryAction.DetailLevel.PARTIAL) {
             result.append(" · ")
-                    .append(localization.format(
-                            "history.entry.origin.turboism",
-                            detail.origin().producerId().orElse("Turboism")));
+                    .append(localization.text(
+                            "history.entry.level." + detail.detailLevel().name().toLowerCase(Locale.ROOT)));
         }
-        result.append(" · ")
-                .append(level)
-                .append(" · ")
-                .append(localization.format("history.entry.affected", affected));
+        if (!named) {
+            result.append(LABEL_SEPARATOR).append(localization.format("history.entry.affected", affected));
+        }
         if (semanticChange.isPresent() && detail.changes().size() > 1) {
             result.append(" +").append(detail.changes().size() - 1);
         } else if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY) {
             result.append(" · ").append(localization.text("history.entry.no-detail"));
         }
         return result.toString();
+    }
+
+    private static boolean isDeformer(final HistoryTarget target) {
+        return switch (target.type()) {
+            case DEFORMER_TYPE, WARP_DEFORMER_TYPE, ROTATION_DEFORMER_TYPE -> true;
+            default -> false;
+        };
+    }
+
+    private static String deformerNames(final List<HistoryTarget> targets) {
+        return targetNames(
+                targets.stream().filter(HistoryPanelService::isDeformer).toList());
+    }
+
+    private static String targetNames(final List<HistoryTarget> targets) {
+        return targets.stream()
+                .map(HistoryTarget::displayName)
+                .flatMap(Optional::stream)
+                .filter(name -> !name.isBlank())
+                .collect(java.util.stream.Collectors.joining(TARGET_NAME_SEPARATOR));
+    }
+
+    private static boolean isControlPointChange(final HistoryChange change, final List<HistoryTarget> targets) {
+        return change.operation() == HistoryChange.Operation.SET
+                && change.property()
+                        .filter(property -> PROPERTY_CONTROL_POINT_POSITIONS.equals(property)
+                                || PROPERTY_KEYFORM_POSITIONS_BATCH.equals(property)
+                                        && !targets.isEmpty()
+                                        && targets.stream()
+                                                .allMatch(target -> WARP_DEFORMER_TYPE.equals(target.type())))
+                        .isPresent();
+    }
+
+    private static boolean isKnownWarpControlEdit(final HistoryOrigin origin, final String sourceTitle) {
+        return switch (origin.kind()) {
+            case HOST_UNATTRIBUTED -> CUBISM_DEFORMER_CONTROL_LABEL.equals(sourceTitle);
+            case TURBOISM ->
+                origin.operationId()
+                        .filter(WARP_KEYFORM_POSITIONS_OPERATION::equals)
+                        .isPresent();
+        };
     }
 
     private Optional<String> change(final HistoryEntryDetail detail, final HistoryChange change) {

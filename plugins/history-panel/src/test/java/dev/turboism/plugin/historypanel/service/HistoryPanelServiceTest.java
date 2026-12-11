@@ -131,7 +131,7 @@ class HistoryPanelServiceTest {
         final PanelView.Toggle first = toggles.get(0);
         assertEquals("history.entry.toggle.ZW50cnktMA", first.id());
         assertEquals(HistoryPanelService.moveActionId("entry-0"), first.actionId());
-        assertTrue(first.label().startsWith("1 Parameter(ParamAngleX)"), first.label());
+        assertTrue(first.label().startsWith("Parameter(ParamAngleX)"), first.label());
         assertTrue(
                 first.label().contains("Parameter(ParamAngleX) value changed from -19.8 to -4.199999"), first.label());
         assertTrue(first.selected(), "applied entry is checked");
@@ -140,7 +140,7 @@ class HistoryPanelServiceTest {
         final PanelView.Toggle second = toggles.get(1);
         assertEquals("history.entry.toggle.ZW50cnktMQ", second.id());
         assertEquals(HistoryPanelService.moveActionId("entry-1"), second.actionId());
-        assertTrue(second.label().startsWith("2 Parameter(ParamAngleX)"), second.label());
+        assertTrue(second.label().startsWith("Parameter(ParamAngleX)"), second.label());
         assertTrue(
                 second.label().contains("Parameter(ParamAngleX) value changed from -4.199999 to 12.599998"),
                 second.label());
@@ -153,7 +153,7 @@ class HistoryPanelServiceTest {
         final HistoryEntryDetail detail = new HistoryEntryDetail(
                 "Host technical label",
                 HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
+                HistoryOrigin.turboism("runtime.editor-model", "cubism.art-mesh.set-multiply-color"),
                 List.of(new HistoryTarget("ART_MESH", Optional.of("ArtMesh1"), Optional.of("Face shadow"))),
                 List.of(new HistoryChange(
                         HistoryChange.Operation.SET,
@@ -180,7 +180,7 @@ class HistoryPanelServiceTest {
                 .get(0);
 
         assertNotNull(toggle.inlineLabel());
-        assertEquals("1 Set multiply color Artmesh icon Face shadow · partial detail", toggle.label());
+        assertEquals("Artmesh icon Face shadow Set multiply color", toggle.label());
         assertFalse(toggle.label().contains("#66ccff"), toggle.label());
         assertFalse(toggle.label().contains("Host technical label"), toggle.label());
     }
@@ -231,7 +231,7 @@ class HistoryPanelServiceTest {
                 .get(0);
 
         assertNotNull(toggle.inlineLabel());
-        assertEquals("1 Set multiply color Artmesh icon Face shadow", toggle.label());
+        assertEquals("Artmesh icon Face shadow Set multiply color", toggle.label());
         assertFalse(toggle.label().contains("Angle X=30"), toggle.label());
         assertFalse(toggle.label().contains("#ffffff"), toggle.label());
     }
@@ -334,10 +334,9 @@ class HistoryPanelServiceTest {
         assertEquals(CubismIcon.ART_MESH, icon(rows.get(0)).icon().icon());
         assertEquals(CubismIcon.WARP_DEFORMER, icon(rows.get(1)).icon().icon());
         assertEquals(CubismIcon.ROTATION_DEFORMER, icon(rows.get(2)).icon().icon());
-        assertEquals("1 Artmesh icon <literal>&mesh Vertex move", rows.get(0).label());
-        assertEquals("2 Add Warp deformer icon Warp name", rows.get(1).label());
-        assertEquals(
-                "3 Remove Rotation deformer icon Rotation name", rows.get(2).label());
+        assertEquals("Artmesh icon <literal>&mesh Vertex move", rows.get(0).label());
+        assertEquals("Warp deformer icon Warp name Add", rows.get(1).label());
+        assertEquals("Rotation deformer icon Rotation name Remove", rows.get(2).label());
         assertFalse(rows.get(0).label().contains("Move"), rows.get(0).label());
         assertFalse(
                 rows.get(0).label().contains("Set vertex positions"),
@@ -347,9 +346,9 @@ class HistoryPanelServiceTest {
 
     @ParameterizedTest(name = "{0} move renders subject with icon and headline")
     @CsvSource({
-        "WARP_DEFORMER, A, '(2.0,-1.0)', 1 Warp deformer icon A Move",
-        "ART_MESH, Face mesh, '(0.5,0.25)', 1 Artmesh icon Face mesh Move",
-        "ROTATION_DEFORMER, Dial, '(10.0,20.0)', 1 Rotation deformer icon Dial Move"
+        "WARP_DEFORMER, A, '(2.0,-1.0)', Warp deformer icon A Move",
+        "ART_MESH, Face mesh, '(0.5,0.25)', Artmesh icon Face mesh Move",
+        "ROTATION_DEFORMER, Dial, '(10.0,20.0)', Rotation deformer icon Dial Move"
     })
     void aProvenMoveRendersTheMovedSubjectWithNativeIconAndHeadline(
             String kind, String name, String delta, String expectedLabel) {
@@ -412,7 +411,7 @@ class HistoryPanelServiceTest {
                 .get(0);
 
         assertNotNull(row.inlineLabel(), "a hoisted single-subject group keeps the rich row");
-        assertEquals("1 Warp deformer icon A Move", row.label());
+        assertEquals("Warp deformer icon A Move", row.label());
     }
 
     @Test
@@ -516,33 +515,30 @@ class HistoryPanelServiceTest {
         }
         assertEquals(List.of(CubismIcon.ART_MESH, CubismIcon.WARP_DEFORMER), icons(rows.get(0)));
         assertEquals(
-                "1 Artmesh icon Mesh join is set under Warp deformer icon B captured as its child",
+                "Artmesh icon Mesh join is set under Warp deformer icon B captured as its child",
                 rows.get(0).label());
         assertEquals(List.of(CubismIcon.ART_MESH, CubismIcon.ROTATION_DEFORMER), icons(rows.get(1)));
         assertEquals(
-                "2 Artmesh icon A frozen is set under Rotation deformer icon C captured as its child",
+                "Artmesh icon A frozen is set under Rotation deformer icon C captured as its child",
                 rows.get(1).label());
         assertTrue(rows.get(1).label().contains("A frozen"), rows.get(1).label());
         assertTrue(rows.get(1).label().contains("C captured"), rows.get(1).label());
         assertFalse(rows.get(1).label().contains("Decoy"), rows.get(1).label());
         assertEquals(
-                "3 Warp deformer icon Deformer child leaves deformer Rotation deformer icon Old deformer",
+                "Warp deformer icon Deformer child leaves deformer Rotation deformer icon Old deformer",
                 rows.get(2).label());
         assertEquals(List.of(CubismIcon.ROTATION_DEFORMER, CubismIcon.PART), icons(rows.get(3)));
         assertEquals(
-                "4 Rotation deformer icon Part join joins Part icon Part parent",
+                "Rotation deformer icon Part join joins Part icon Part parent",
                 rows.get(3).label());
         assertEquals(
-                "5 Artmesh icon Part child leaves part Part icon Old part · Turboism (relation.test) · partial detail",
+                "Artmesh icon Part child leaves part Part icon Old part",
                 rows.get(4).label());
         assertEquals(List.of(CubismIcon.ART_MESH, CubismIcon.PART), icons(rows.get(4)));
-        assertTrue(
-                rows.get(4).label().contains("Turboism (relation.test)"),
-                rows.get(4).label());
-        assertTrue(rows.get(4).label().contains("partial detail"), rows.get(4).label());
-        assertTrue(rows.get(5).inlineLabel() == null, "unknown relation falls back to text-only row");
+        assertFalse(rows.get(4).label().contains("partial detail"), rows.get(4).label());
+        assertEquals(List.of(CubismIcon.ART_MESH), icons(rows.get(5)));
         assertTrue(rows.get(5).label().contains("unknown-relation"), rows.get(5).label());
-        assertTrue(rows.get(5).label().contains("partial detail"), rows.get(5).label());
+        assertFalse(rows.get(5).label().contains("partial detail"), rows.get(5).label());
         assertFalse(rows.get(5).label().contains("joins"), rows.get(5).label());
     }
 
@@ -571,8 +567,7 @@ class HistoryPanelServiceTest {
 
         assertNotNull(row.inlineLabel());
         assertEquals(HistoryPanelService.moveActionId("max-name"), row.actionId());
-        assertEquals("1 Set multiply color Artmesh icon " + maxName, row.label());
-        assertTrue(row.label().endsWith(maxName), "the complete captured name remains literal");
+        assertEquals("Artmesh icon " + maxName + " Set multiply color", row.label());
         assertEquals(row.label(), row.inlineLabel().fallbackText());
         assertTrue(
                 row.inlineLabel().runs().stream()
@@ -630,12 +625,17 @@ class HistoryPanelServiceTest {
         final List<PanelView.Toggle> rows = toggles(render(snapshot));
 
         assertEquals(4, rows.size());
-        assertTrue(rows.stream().allMatch(row -> row.inlineLabel() == null), "fallback rows stay text-only");
+        assertEquals(List.of(CubismIcon.ART_MESH), icons(rows.get(0)));
+        assertEquals(List.of(), icons(rows.get(1)));
+        assertTrue(
+                rows.get(1).label().startsWith("Mystery Unknown target"),
+                rows.get(1).label());
+        assertEquals(List.of(CubismIcon.ART_MESH), icons(rows.get(2)));
+        assertTrue(rows.get(3).inlineLabel() == null, "unknown source titles have no icon");
         assertTrue(rows.get(0).label().contains("Unknown property"), rows.get(0).label());
         assertTrue(rows.get(1).label().contains("Unknown target"), rows.get(1).label());
         assertTrue(rows.get(2).label().contains("Unknown context"), rows.get(2).label());
         assertTrue(rows.get(3).label().contains("Host label"), rows.get(3).label());
-        assertFalse(rows.stream().anyMatch(row -> row.label().contains("icon")), "no fallback row invents an icon");
     }
 
     @Test
@@ -669,13 +669,102 @@ class HistoryPanelServiceTest {
 
         assertEquals(1, toggles(view).size(), "a group remains one navigable history row");
         assertTrue(toggles(view).get(0).inlineLabel() == null, "group rows stay conservative");
-        assertTrue(toggles(view).get(0).label().startsWith("1 Edit model group"), text);
+        assertTrue(toggles(view).get(0).label().startsWith("Edit model group"), text);
         assertTrue(text.contains("Edit model group"), text);
         assertFalse(text.contains("Add parameter"), "group children are not rendered");
         assertFalse(text.contains("Rename part"), "group children are not rendered");
         assertFalse(text.contains("grouped changes"), "group change affordance is removed");
         assertFalse(text.contains("unattributed"), "host-unattributed origin is hidden");
         assertFalse(hasCollapsibleSection(view), "group row has no expandable child section");
+    }
+
+    @Test
+    void localizesKnownControlEditsWhenAFullDescriptionIsUnavailable() {
+        final String nativeLabel =
+                "\u30c7\u30d5\u30a9\u30fc\u30de\u30fb\u30b3\u30f3\u30c8\u30ed\u30fc\u30eb\u7de8\u96c6";
+        final String runtimeLabel = "Set Warp canvas-space controls";
+        final HistoryEntryDetail nativeDetail = new HistoryEntryDetail(
+                nativeLabel,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(
+                        new HistoryGroup(Optional.empty(), 1, List.of(HistoryEntryDetail.labelOnly("Edit")), false)),
+                Optional.of("history.detail.group-partial"));
+        final HistoryChange controlChange = new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of("keyformPositionsBatch"),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail runtimeDetail = new HistoryEntryDetail(
+                runtimeLabel,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.turboism("runtime.editor-model", "cubism.warp-deformer.keyforms.set-positions"),
+                List.of(new HistoryTarget("WARP_DEFORMER", Optional.of("Warp1"), Optional.of("Body warp"))),
+                List.of(controlChange),
+                Optional.empty(),
+                Optional.of("history.capture.warp-keyforms-summary"));
+        final HistoryEntryDetail otherWarp = new HistoryEntryDetail(
+                runtimeLabel,
+                runtimeDetail.detailLevel(),
+                runtimeDetail.origin(),
+                List.of(new HistoryTarget("WARP_DEFORMER", Optional.of("Warp2"), Optional.of("Face warp"))),
+                List.of(controlChange),
+                Optional.empty(),
+                runtimeDetail.degradationCode());
+        final HistoryEntryDetail groupDetail = new HistoryEntryDetail(
+                "Batch warp edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.turboism("runtime.editor-model", "authoring.transaction"),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(runtimeDetail, otherWarp), false)),
+                Optional.of("history.detail.transaction-partial"));
+        final HistorySnapshot snapshot = available(
+                1,
+                1,
+                3,
+                List.of(
+                        new HistoryEntry(
+                                0,
+                                nativeLabel,
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("native-edit")),
+                                Optional.empty(),
+                                nativeDetail),
+                        new HistoryEntry(
+                                1,
+                                runtimeLabel,
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("runtime-edit")),
+                                Optional.empty(),
+                                runtimeDetail),
+                        new HistoryEntry(
+                                2,
+                                groupDetail.summary(),
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("runtime-group")),
+                                Optional.empty(),
+                                groupDetail)),
+                true,
+                false);
+
+        final List<PanelView.Toggle> rows = toggles(render(snapshot));
+
+        assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(rows.get(0)));
+        assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(rows.get(1)));
+        assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(rows.get(2)));
+        assertEquals("Warp deformer icon Control point edit", rows.get(0).label());
+        assertEquals(
+                "Warp deformer icon Body warp Control point edit", rows.get(1).label());
+        assertEquals(
+                "Warp deformer icon Body warp, Face warp Control point edit",
+                rows.get(2).label());
     }
 
     @Test
@@ -701,12 +790,12 @@ class HistoryPanelServiceTest {
         final HistorySnapshot snapshot = available(1, 1, 1, List.of(entry), true, false);
         final PanelView view = render(snapshot);
         final String label = toggles(view).get(0).label();
-        assertTrue(label.startsWith("1 Batch parameter adjustment"), label);
+        assertTrue(label.startsWith("Batch parameter adjustment"), label);
         assertFalse(label.contains("Raw group label"), label);
         assertFalse(label.contains("ParamAngleX"), label);
         assertFalse(label.contains("changed from"), label);
         assertFalse(label.contains("+1"), label);
-        assertTrue(label.contains("Turboism (plugin.test)"), label);
+        assertFalse(label.contains("Turboism"), label);
         assertEquals(1, toggles(view).size());
         assertFalse(hasCollapsibleSection(view));
         assertEquals(2, entry.detail().group().orElseThrow().children().size());
@@ -727,13 +816,13 @@ class HistoryPanelServiceTest {
                         .render(snapshot))
                 .get(0)
                 .label();
-        assertTrue(label.startsWith("1 Host operation ·"), label);
+        assertTrue(label.startsWith("Host operation ·"), label);
         assertFalse(label.contains("Fallback summary"), label);
         assertEquals(label.indexOf("Host operation"), label.lastIndexOf("Host operation"));
     }
 
     @Test
-    void keepsKnownTurboismOriginVisible() {
+    void hidesTurboismOriginForLabelOnlyEntries() {
         final HistoryEntryDetail detail = HistoryEntryDetail.labelOnly(
                 "Known edit",
                 HistoryOrigin.turboism("dev.turboism.test", "test.operation"),
@@ -750,7 +839,7 @@ class HistoryPanelServiceTest {
 
         final String text = flatten(render(snapshot));
 
-        assertTrue(text.contains("Turboism (dev.turboism.test)"), text);
+        assertFalse(text.contains("Turboism"), text);
     }
 
     @Test
@@ -770,7 +859,7 @@ class HistoryPanelServiceTest {
 
         final PanelView view = render(snapshot);
         final String text = flatten(view);
-        assertTrue(text.contains("1 Native Action"), text);
+        assertTrue(text.contains("Native Action"), text);
         assertTrue(text.contains("no structured detail"), text);
         final PanelView.Toggle toggle = toggles(view).get(0);
         assertTrue(toggle.grayed(), "missing stable ID disables navigation");
@@ -1172,10 +1261,10 @@ class HistoryPanelServiceTest {
 
         assertEquals(2, rows.size());
         assertNotNull(rows.get(0).inlineLabel());
-        assertEquals("1 Artmesh icon Face (2 objects) Move", rows.get(0).label());
+        assertEquals("Artmesh icon Face, Hair Move", rows.get(0).label());
         assertNotNull(rows.get(1).inlineLabel());
         assertEquals(
-                "2 Warp deformer icon Body warp Control point edit", rows.get(1).label());
+                "Warp deformer icon Body warp Control point edit", rows.get(1).label());
     }
 
     private static boolean hasButton(final PanelView view, final String id) {
