@@ -67,7 +67,6 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
     static final String LAYOUT_ACTION_ID = "recent-project-board.layout";
     static final String DELETE_ACTION_ID = "recent-project-board.delete";
     static final String PANEL_PLACEMENT = "viewport";
-    static final int MAX_CARDS = 8;
     static final int IMAGE_MAX_WIDTH = 220;
     static final int IMAGE_MAX_HEIGHT = 220;
     static final int PANEL_PRIORITY = 20;
@@ -388,10 +387,10 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
             return PanelView.centered(PanelView.column(empty.toArray(PanelView[]::new)), 420, 220);
         }
         // Keep every Recent Files entry in order so the board shows the same list as the native menu;
-        // two projects can share a display name while living in different folders.
+        // two projects can share a display name while living in different folders, and the host menu
+        // holds more entries than one screen shows. The card grid scrolls, so no entry is truncated.
         final List<PanelView> cards = new ArrayList<>();
         for (RecentFileSummary file : files) {
-            if (cards.size() >= MAX_CARDS) break;
             cards.add(cardFor(file));
         }
         // The header sits outside the scroll region: inside it, the vertical scrollbar narrowed the

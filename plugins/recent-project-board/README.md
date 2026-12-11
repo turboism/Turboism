@@ -30,7 +30,7 @@ Replaces the empty Cubism modeling viewport with a board of recent project thumb
 
 ## What it does
 
-- Shows up to eight recent projects in a compact, configurable layout over the native OpenGL viewport while no document is open. The header layout button cycles through one, three, and six projects per row. It remembers the selected layout. Hovering it shows the current layout. Text scales up as the layout gets roomier.
+- Shows every entry of the native Recent Files list in a compact, configurable layout over the native OpenGL viewport while no document is open, and scrolls when the list outgrows the viewport. The header layout button cycles through one, three, and six projects per row. It remembers the selected layout. Hovering it shows the current layout. Text scales up as the layout gets roomier.
 - Places two icon-only create controls left of the layout control: a `plus` for a new model project and a `clapperboard` for a new animation project. Each control runs the same host path as **File > New > Model** and **File > New > Animation**, and a control whose host command is unavailable is not shown at all.
 - Uses the official `recent-preview` plugin's public `thumbnail.captured` event for thumbnails, requesting an immediate cached-preview replay on enable so real-time market installation and re-enable pick up existing thumbnails without an editor restart.
 - Hides the board immediately when any document opens and restores it after the last document closes.
