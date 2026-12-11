@@ -47,8 +47,9 @@ final class InlineLabelCheckBox extends JCheckBox {
 
     private final UiInlineLabel label;
     private final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver;
-    private final boolean grayed;
+    private boolean grayed;
     private List<ResolvedRun> runs;
+    private boolean emphasizeObjectNames;
 
     InlineLabelCheckBox(
             final String id,
@@ -82,6 +83,23 @@ final class InlineLabelCheckBox extends JCheckBox {
         }
         revalidate();
         repaint();
+    }
+
+    /** Applies the history panel's literal object-name spans to this row. */
+    void emphasizeObjectNames() {
+        if (emphasizeObjectNames) {
+            return;
+        }
+        emphasizeObjectNames = true;
+        revalidate();
+        repaint();
+    }
+
+    /** Keeps the redo row selectable while updating its text and icon presentation. */
+    void setGrayed(final boolean grayed) {
+        this.grayed = grayed;
+        setForeground(grayed ? disabledForeground() : UIManager.getColor("CheckBox.foreground"));
+        refreshPresentation();
     }
 
     /** Package-visible observation hook for renderer tests; no SDK/API exposure. */
@@ -161,8 +179,9 @@ final class InlineLabelCheckBox extends JCheckBox {
     }
 
     private Font labelFont() {
-        final Font font = getFont();
-        return font == null ? new Font(Font.DIALOG, Font.PLAIN, 12) : font;
+        final Font current = getFont();
+        final Font font = current == null ? new Font(Font.DIALOG, Font.PLAIN, 12) : current;
+        return emphasizeObjectNames && grayed ? font.deriveFont(font.getStyle() | Font.ITALIC) : font;
     }
 
     private Dimension markerPreferredSize() {
@@ -213,7 +232,7 @@ final class InlineLabelCheckBox extends JCheckBox {
         return List.copyOf(resolved);
     }
 
-    private static LabelLayout layout(
+    private LabelLayout layout(
             final List<ResolvedRun> runs,
             final Font font,
             final FontRenderContext fontRenderContext,
@@ -221,11 +240,14 @@ final class InlineLabelCheckBox extends JCheckBox {
             final Component component) {
         final int width = Math.max(1, maximumWidth);
         final ParagraphsBuilder paragraphs = new ParagraphsBuilder(component);
+        boolean bold = false;
         for (ResolvedRun run : runs) {
-            if (run.icon() != null) {
+            if (emphasizeObjectNames && run.fallbackText().isEmpty()) {
+                bold = !bold;
+            } else if (run.icon() != null) {
                 paragraphs.appendIcon(run.icon());
             } else {
-                paragraphs.appendText(run.fallbackText());
+                paragraphs.appendText(run.fallbackText(), bold);
             }
         }
         paragraphs.finish();
@@ -284,7 +306,7 @@ final class InlineLabelCheckBox extends JCheckBox {
             this.current = new ParagraphBuilder(component);
         }
 
-        void appendText(final String value) {
+        void appendText(final String value, final boolean bold) {
             Objects.requireNonNull(value, "value");
             for (int index = 0; index < value.length(); index++) {
                 final char character = value.charAt(index);
@@ -308,7 +330,7 @@ final class InlineLabelCheckBox extends JCheckBox {
                         }
                         index++;
                     }
-                    current.appendText(value.substring(start, index));
+                    current.appendText(value.substring(start, index), bold);
                     index--;
                 }
             }
@@ -332,13 +354,21 @@ final class InlineLabelCheckBox extends JCheckBox {
         private final Component component;
         private final StringBuilder text = new StringBuilder();
         private final List<IconPlacement> icons = new ArrayList<>();
+        private List<TextRange> objectNames = List.of();
 
         private ParagraphBuilder(final Component component) {
             this.component = Objects.requireNonNull(component, "component");
         }
 
-        void appendText(final String value) {
+        void appendText(final String value, final boolean bold) {
+            final int start = text.length();
             text.append(value);
+            if (bold) {
+                if (objectNames.isEmpty()) {
+                    objectNames = new ArrayList<>();
+                }
+                objectNames.add(new TextRange(start, text.length()));
+            }
         }
 
         void appendIcon(final Icon icon) {
@@ -354,6 +384,12 @@ final class InlineLabelCheckBox extends JCheckBox {
         AttributedString toAttributedString(final Font font) {
             final AttributedString attributed = new AttributedString(text.toString());
             attributed.addAttribute(TextAttribute.FONT, font);
+            if (!objectNames.isEmpty()) {
+                final Font boldFont = font.deriveFont(font.getStyle() | Font.BOLD);
+                for (TextRange name : objectNames) {
+                    attributed.addAttribute(TextAttribute.FONT, boldFont, name.start(), name.end());
+                }
+            }
             for (IconPlacement placement : icons) {
                 attributed.addAttribute(
                         TextAttribute.CHAR_REPLACEMENT,
@@ -413,13 +449,15 @@ final class InlineLabelCheckBox extends JCheckBox {
 
     private record ResolvedRun(String fallbackText, Icon icon) {}
 
+    private record TextRange(int start, int end) {}
+
     private record IconPlacement(int start, IconGraphicAttribute attribute) {}
 
     private record VisualLine(TextLayout layout, int width, int height) {}
 
     private record LabelLayout(List<VisualLine> lines, int width, int height) {}
 
-    private static Color disabledForeground() {
+    static Color disabledForeground() {
         final Color color = UIManager.getColor("Label.disabledForeground");
         return color == null ? new Color(0x999999) : color;
     }

@@ -188,6 +188,27 @@ class DeformerFormListUndoDecoderTest {
     }
 
     @Test
+    void aNestedWarpUndoRetainsItsNamedOwnerWithoutReadingPostState() {
+        final Source source = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()));
+        final WarpForm before = warp(source, "form-default", 1.0F, QUAD);
+        final WarpForm live = warp(source, "form-default", 0.25F, QUAD);
+        final GroupEntry entry = new GroupEntry(List.of(new SimpleEntry(live, before, null)));
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(resolver(), entry, "Control point edit")
+                .detail()
+                .orElseThrow()
+                .group()
+                .orElseThrow()
+                .children()
+                .get(0);
+
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
+        assertEquals("Body warp", detail.targets().get(0).displayName().orElseThrow());
+        assertTrue(detail.changes().isEmpty());
+    }
+
+    @Test
     void aGroupOfUniformPerKeyformMovesRetainsTheSubjectButReportsVaryingScope() {
         // The host commits a canvas drag as one SimpleUndo per keyform of the same deformer.
         // Every child proves the same MOVE on the same target, but the different coordinates make

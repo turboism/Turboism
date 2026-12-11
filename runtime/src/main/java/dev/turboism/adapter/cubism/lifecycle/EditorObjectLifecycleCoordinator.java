@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.adapter.cubism.editor.history.HistoryLifecycleEvents;
 import java.util.Objects;
 
 /** Owns object-specific and shared semantic lifecycle coordinators for one host session. */
@@ -7,6 +8,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
     private final DrawableLifecycleCoordinator drawable;
     private final DeformerLifecycleCoordinator deformer;
     private final SemanticOperationLifecycleCoordinator semantic;
+    private final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
 
     public EditorObjectLifecycleCoordinator() {
         this(
@@ -42,12 +44,18 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         return semantic;
     }
 
+    /** @return the shared publisher for this editor session's history lifecycle. */
+    public HistoryLifecycleEvents historyEvents() {
+        return historyEvents;
+    }
+
     /** Attaches the session event broker to every migrated editor-object family. */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         final dev.turboism.core.event.RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         drawable.attachEventBroker(value);
         deformer.attachEventBroker(value);
         semantic.attachEventBroker(value);
+        historyEvents.attachEventBroker(value);
     }
 
     @Override

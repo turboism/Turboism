@@ -43,9 +43,11 @@ class HistoryPanelPluginTest {
         // separate activation round-trip is needed (no docked intermediate state).
         context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
         assertEquals(1, context.uiHost().panels().size());
+        assertEquals(1, context.historyReads);
         assertTrue(context.uiHost().floatingActivations().isEmpty());
         final EmbeddedPanelContribution panel = context.uiHost().panels().get(0);
         assertEquals("history.panel", panel.id());
+        assertEquals("vertical-toolbar:history.toolstrip:history", panel.placement());
         assertTrue(panel.floatingByDefault());
         assertNotNull(panel.content());
 
@@ -78,8 +80,8 @@ class HistoryPanelPluginTest {
                 true,
                 false);
 
-        plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On(
-                dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, 1, 0));
+        plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
 
         assertEquals(1, context.uiHost().panels().size(), "the same pane identity is re-contributed in place");
         assertTrue(
@@ -174,6 +176,7 @@ class HistoryPanelPluginTest {
         private final DisposableScope scope = new DisposableScope();
         private final RecordingActionRegistry actionRegistry = new RecordingActionRegistry();
         private HistorySnapshot historySnapshot = HistorySnapshot.unavailable();
+        private int historyReads;
         private final List<Integer> movePositions = new ArrayList<>();
         private Runnable afterMove = () -> {};
 
@@ -229,6 +232,7 @@ class HistoryPanelPluginTest {
                     return new CubismHistory() {
                         @Override
                         public HistorySnapshot snapshot() {
+                            historyReads++;
                             return historySnapshot;
                         }
 

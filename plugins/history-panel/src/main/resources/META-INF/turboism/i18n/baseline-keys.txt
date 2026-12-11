@@ -17,11 +17,9 @@ history.entry.context.default-form
 history.entry.context.keyform
 history.entry.level.full
 history.entry.level.label_only
-history.entry.level.partial
 history.entry.multi-target
 history.entry.navigation.unavailable
 history.entry.no-detail
-history.entry.origin.turboism
 history.entry.target.named
 history.entry.target.unknown
 history.icon.art-mesh

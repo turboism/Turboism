@@ -236,7 +236,6 @@ final class HistoryPanelTestFixtures {
                 case "history.panel.unavailable" -> "History unavailable";
                 case "history.entry.no-detail" -> "no structured detail";
                 case "history.entry.level.full" -> "full detail";
-                case "history.entry.level.partial" -> "partial detail";
                 case "history.entry.level.label_only" -> "label only";
                 case "history.entry.target.unknown" -> "unknown target";
                 case "history.entry.context.default-form" -> " default shape";
@@ -291,9 +290,6 @@ final class HistoryPanelTestFixtures {
             }
             if (key.equals("history.entry.multi-target")) {
                 return arguments[0] + " (" + arguments[1] + " objects)";
-            }
-            if (key.equals("history.entry.origin.turboism")) {
-                return "Turboism (" + arguments[0] + ")";
             }
             if (key.equals("history.entry.action.set")) {
                 return "Set " + arguments[0];

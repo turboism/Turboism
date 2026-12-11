@@ -76,6 +76,26 @@ public class NativeUndoIngressObserverTest {
     }
 
     @Test
+    void recordsANewTipWhenHistoryIsAtCapacity() {
+        final Manager manager = new Manager();
+        manager.commit(new Entry("Oldest"));
+        final List<NativeUndoIngressObserver.Event> observed = new ArrayList<>();
+        final NativeUndoIngressObserver observer = new NativeUndoIngressObserver(resolver(), manager, observed::add);
+        observer.attach();
+
+        manager.entries.remove(0);
+        manager.position--;
+        final Entry newest = new Entry("Newest");
+        manager.commit(newest);
+
+        assertEquals(1, observer.drain());
+        assertEquals(NativeUndoIngressObserver.Kind.COMMITTED, observed.get(0).kind());
+        assertEquals(Optional.of(newest), observed.get(0).entry());
+        assertEquals(1, observer.position());
+        assertEquals(1, observer.entryCount());
+    }
+
+    @Test
     void coalescesSeveralHostTransitionsIntoOneNetObservation() {
         final Manager manager = new Manager();
         final List<NativeUndoIngressObserver.Event> observed = new ArrayList<>();

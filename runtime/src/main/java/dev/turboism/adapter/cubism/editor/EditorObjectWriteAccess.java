@@ -42,6 +42,7 @@ import java.util.function.Supplier;
 final class EditorObjectWriteAccess {
 
     private static final String OPERATION_ID = "cubism.object.write-envelope";
+    private static final String WARP_HISTORY_TARGET_TYPE = "WARP_DEFORMER";
 
     private final VerifiedMemberResolver resolver;
     private final EditorObjectReadCore core;
@@ -859,7 +860,7 @@ final class EditorObjectWriteAccess {
                 label,
                 HistoryAction.DetailLevel.PARTIAL,
                 origin,
-                List.of(new HistoryTarget("WARP_DEFORMER", Optional.of(core.objectId(objectSource)), Optional.empty())),
+                List.of(warpHistoryTarget(objectSource)),
                 List.of(new HistoryChange(
                         HistoryChange.Operation.SET,
                         Optional.of(0),
@@ -909,6 +910,16 @@ final class EditorObjectWriteAccess {
                                 || restored.getAsBoolean(),
                         EnumSet.of(EditorRefreshRequirement.MARK_DIRTY),
                         detail));
+    }
+
+    /** Captures an optional history name without imposing a new requirement on geometry writes. */
+    private HistoryTarget warpHistoryTarget(final Object source) {
+        final Optional<String> id = Optional.of(core.objectId(source));
+        try {
+            return new HistoryTarget(WARP_HISTORY_TARGET_TYPE, id, core.localObjectName(source));
+        } catch (RuntimeException unavailable) {
+            return new HistoryTarget(WARP_HISTORY_TARGET_TYPE, id, Optional.empty());
+        }
     }
 
     void writeRotationKeyforms(

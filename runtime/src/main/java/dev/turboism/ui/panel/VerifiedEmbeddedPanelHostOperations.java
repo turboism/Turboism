@@ -163,7 +163,9 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             final BiConsumer<String, Optional<UiActionEvent>> action) {
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(action, "action");
-        return onEdt(() -> install(descriptor, action));
+        return onEdt(() -> VerticalToolbarFlyout.target(descriptor.placement())
+                .map(target -> installFlyout(descriptor, target))
+                .orElseGet(() -> install(descriptor, action)));
     }
 
     @Override
@@ -208,6 +210,112 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         traversal.pruneEmptyBoxes(component);
     }
 
+    private PanelHandle installFlyout(
+            final EmbeddedPanelContributionDescriptor descriptor, final VerticalToolbarFlyout.Target target) {
+        final long generation = hostGeneration;
+        if (generation != Long.MIN_VALUE) {
+            requireActiveHost(generation);
+        }
+        final var anchor = target.requireAnchor(descriptor.pluginId());
+        final Optional<HistoryPanelViewport> historyViewport = HistoryPanelViewport.forPanel(descriptor);
+        final JComponent rendered = buildContentRoot(descriptor);
+        final JPanel root = new JPanel(new BorderLayout());
+        root.add(rendered, BorderLayout.CENTER);
+        final VerticalToolbarFlyout flyout = new VerticalToolbarFlyout(anchor, descriptor.title(), root);
+        final EmbeddedPanelId panelId = new EmbeddedPanelId(descriptor.contributionId());
+        final AtomicBoolean closed = new AtomicBoolean();
+        final AtomicReference<EmbeddedPanelContributionDescriptor> current = new AtomicReference<>(descriptor);
+        final var sections = PanelCollapsibleContentCoordinator.shared();
+        final Registration sectionChanges = sections.onContentChanged(
+                panelId,
+                () -> SwingUtilities.invokeLater(() -> {
+                    if (!closed.get() && generation == hostGeneration && (generation == Long.MIN_VALUE || hostActive)) {
+                        updateFlyoutContent(root, current.get(), historyViewport);
+                    }
+                }));
+        try {
+            synchronized (stableContentRoots) {
+                if (generation != Long.MIN_VALUE) {
+                    requireActiveHost(generation);
+                }
+                stableContentRoots.put(flyout, root);
+            }
+            flyout.show();
+            historyViewport.ifPresent(viewport -> viewport.update(null, rendered, descriptor.content()));
+            sections.onPanelRegistered(panelId);
+        } catch (RuntimeException failure) {
+            closed.set(true);
+            sectionChanges.close();
+            stableContentRoots.remove(flyout);
+            flyout.close();
+            throw failure;
+        }
+
+        return new PanelHandle() {
+            @Override
+            public void activate() {
+                onEdt(() -> {
+                    if (!closed.get() && generation == hostGeneration && (generation == Long.MIN_VALUE || hostActive)) {
+                        flyout.show();
+                    }
+                    return null;
+                });
+            }
+
+            @Override
+            public void floatPanel() {
+                activate();
+            }
+
+            @Override
+            public void updateContent(final EmbeddedPanelContributionDescriptor next) {
+                onEdt(() -> {
+                    if (!closed.get() && generation == hostGeneration && (generation == Long.MIN_VALUE || hostActive)) {
+                        updateFlyoutContent(root, next, historyViewport);
+                        current.set(next);
+                    }
+                    return null;
+                });
+            }
+
+            @Override
+            public void close() {
+                if (closed.compareAndSet(false, true)) {
+                    sectionChanges.close();
+                    onEdtEventually(() -> {
+                        sections.onPanelRemoved(panelId);
+                        stableContentRoots.remove(flyout);
+                        flyout.close();
+                    });
+                }
+            }
+        };
+    }
+
+    private void updateFlyoutContent(
+            final JPanel root,
+            final EmbeddedPanelContributionDescriptor descriptor,
+            final Optional<HistoryPanelViewport> historyViewport) {
+        final JComponent previous = (JComponent) root.getComponent(0);
+        final EmbeddedPanelId panelId = new EmbeddedPanelId(descriptor.contributionId());
+        final var sections = PanelCollapsibleContentCoordinator.shared();
+        final JComponent next = SwingPanelViewRenderer.update(
+                previous,
+                sections.merge(panelId, descriptor.content()),
+                routedAction(actionRouter, sections.actionOwners(panelId), descriptor.pluginId()),
+                locale.get(),
+                iconResolver,
+                ignored -> Optional.empty());
+        if (next != previous) {
+            next.setName(previous.getName());
+            root.remove(previous);
+            root.add(next, BorderLayout.CENTER);
+            root.revalidate();
+            root.repaint();
+        }
+        historyViewport.ifPresent(viewport -> viewport.update(previous, next, descriptor.content()));
+    }
+
     private PanelHandle install(
             final EmbeddedPanelContributionDescriptor descriptor,
             final BiConsumer<String, Optional<UiActionEvent>> action) {
@@ -234,6 +342,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         final AtomicReference<EmbeddedPanelContributionDescriptor> currentDescriptor =
                 new AtomicReference<>(descriptor);
         final AtomicReference<JPanel> contentRoot = new AtomicReference<>();
+        final Optional<HistoryPanelViewport> historyViewport = HistoryPanelViewport.forPanel(descriptor);
         // Subscribe before the first render so a concurrent plugin contribution cannot
         // fall into a gap between rendering the content and installing the listener.
         final Registration sectionChanges = PanelCollapsibleContentCoordinator.shared()
@@ -243,7 +352,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                             if (closed.get()
                                     || installedGeneration != hostGeneration
                                     || (installedGeneration != Long.MIN_VALUE && !hostActive)) return;
-                            refreshContent(contentRoot.get(), currentDescriptor.get());
+                            refreshContent(contentRoot.get(), currentDescriptor.get(), historyViewport);
                         }));
         WindowMenuItem windowMenuItem = null;
         JPanel stableContentRoot = null;
@@ -295,6 +404,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             // Runs native updateWindowMenuItem after the palette is shown so the host
             // derives the initial check state (visible palette => checked menu item).
             refresh(dock);
+            historyViewport.ifPresent(viewport -> viewport.update(null, renderedContent, descriptor.content()));
             // Register only after every native install step succeeds so failure cleanup covers the
             // complete construction, including the shared content-coordinator state.
             PanelCollapsibleContentCoordinator.shared().onPanelRegistered(panelId);
@@ -353,7 +463,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 }
                 onEdt(() -> {
                     if (closed.get()) return null;
-                    refreshContent(installedStableContentRoot, descriptor);
+                    refreshContent(installedStableContentRoot, descriptor, historyViewport);
                     currentDescriptor.set(descriptor);
                     return null;
                 });
@@ -385,7 +495,10 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         };
     }
 
-    private void refreshContent(final JPanel root, final EmbeddedPanelContributionDescriptor descriptor) {
+    private void refreshContent(
+            final JPanel root,
+            final EmbeddedPanelContributionDescriptor descriptor,
+            final Optional<HistoryPanelViewport> historyViewport) {
         // Retain the native palette and its floating window; never leave the wrapper empty.
         final JComponent next = buildContentRoot(descriptor);
         final java.awt.Component previous = root.getComponent(0);
@@ -393,6 +506,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         root.remove(previous);
         root.revalidate();
         root.repaint();
+        historyViewport.ifPresent(viewport -> viewport.update(previous, next, descriptor.content()));
     }
 
     @Override

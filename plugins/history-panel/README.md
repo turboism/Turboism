@@ -16,7 +16,7 @@ interface: embedded
 
 > **Official Turboism plugin** · **Status: Preview**
 
-Projects the active document's native Undo history into a floating semantic timeline with trusted targets, before/after values, origin, bounded native decoding, and stable snapshot-bound navigation.
+Projects the active document's native Undo history into a toolbar flyout with trusted targets, bounded native decoding, and stable snapshot-bound navigation.
 
 | Detail | Value |
 |---|---|
@@ -32,9 +32,11 @@ Projects the active document's native Undo history into a floating semantic time
 
 - Adds a localized History button to the right-side vertical Cubism tool strip.
 - Renders every reachable Undo entry as `FULL`, `PARTIAL`, or `LABEL_ONLY` semantic detail. Turboism-captured metadata is authoritative; allowlisted native decoders may supplement host entries; unknown operations stay label-only.
-- Shows a semantic description without repeating the raw host label; label-only entries keep the host label once. Each group shows only its summary, never its first change or a `+N` suffix. Rows retain affected target count, detail level, and known Turboism attribution; host-unattributed origin is omitted and groups cannot expand.
+- Places the object icon first, the captured object names in bold, and the localized action last. Unknown operations show their source title.
+- Shows the native ArtMesh or Deformer icon when the history identifies one of those object types, including in rows with incomplete details.
 - Trusted single-target `SET`, `ADD`, and `REMOVE` rows use a localized action/property, a typed Cubism object icon, and the captured target name. Unknown facts, groups, or missing target/icon data keep conservative text fallback; values and context remain structured, `vertexPositions` is never presented as `MOVE`, and only `multiplyColor`/`screenColor` are color properties.
 - Refreshes when history identity or semantic content changes and navigates only by stable entry ID against the unchanged generation, revision, document/manager binding, and entry sequence.
+- Scrolls to new entries and updates Undo and Redo rows in place. Undone entries use muted icons and italic text.
 
 ## Requirements and compatibility
 
@@ -56,7 +58,7 @@ This plugin is included in Turboism Full releases. Install a Full package, then 
 ## How to use
 
 1. Install a Turboism Full package and enable the plugin in **Plugin Management**.
-2. Click the History button on the right-side vertical tool strip to open the floating pane.
+2. Click the History button on the right-side vertical tool strip to open the flyout beside it.
 3. Review the current native Undo history. Toggle an applied entry to undo back to it, or an undone entry to redo forward past it.
 4. Click the History button again to close the pane.
 

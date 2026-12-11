@@ -92,10 +92,13 @@ final class HistoryRelationLabelFormatter {
         // it into the text after the child and the text after the parent.
         final String infix = pattern.substring(0, parentSlot).replace(PARTICLE_SLOT, koreanObjectParticle(childName));
         final String suffix = pattern.substring(parentSlot + PARENT_SLOT.length());
-        HistoryPanelService.appendBoundedTextRuns(runs, " " + childName + infix);
+        runs.add(UiInlineLabel.textRun(" "));
+        HistoryPanelService.appendObjectName(runs, childName);
+        HistoryPanelService.appendBoundedTextRuns(runs, infix);
         runs.add(UiInlineLabel.iconRun(new UiIconRef(parentIcon.icon()), localization.text(parentIcon.fallbackKey())));
-        HistoryPanelService.appendBoundedTextRuns(
-                runs, " " + parent.displayName().orElseThrow() + suffix);
+        runs.add(UiInlineLabel.textRun(" "));
+        HistoryPanelService.appendObjectName(runs, parent.displayName().orElseThrow());
+        HistoryPanelService.appendBoundedTextRuns(runs, suffix);
         return Optional.of(UiInlineLabel.of(runs));
     }
 

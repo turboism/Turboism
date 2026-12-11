@@ -52,6 +52,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private final NativeEditIngress.Publisher publisher;
     private final NativeEditBeginBridge.BeforeSink beforeSink;
     private final Consumer<Runnable> eventThread;
+    private final HistoryLifecycleEvents historyEvents;
     private final AtomicBoolean drainScheduled = new AtomicBoolean();
     private final AtomicBoolean rebindScheduled = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -85,15 +86,33 @@ public final class NativeEditIngressSession implements AutoCloseable {
         this(publisher, beforeSink, eventThread, DEFAULT_RETRY);
     }
 
+    public NativeEditIngressSession(
+            final NativeEditIngress.Publisher publisher,
+            final NativeEditBeginBridge.BeforeSink beforeSink,
+            final Consumer<Runnable> eventThread,
+            final HistoryLifecycleEvents historyEvents) {
+        this(publisher, beforeSink, eventThread, DEFAULT_RETRY, historyEvents);
+    }
+
     NativeEditIngressSession(
             final NativeEditIngress.Publisher publisher,
             final NativeEditBeginBridge.BeforeSink beforeSink,
             final Consumer<Runnable> eventThread,
             final RetryPolicy retry) {
+        this(publisher, beforeSink, eventThread, retry, new HistoryLifecycleEvents());
+    }
+
+    private NativeEditIngressSession(
+            final NativeEditIngress.Publisher publisher,
+            final NativeEditBeginBridge.BeforeSink beforeSink,
+            final Consumer<Runnable> eventThread,
+            final RetryPolicy retry,
+            final HistoryLifecycleEvents historyEvents) {
         this.publisher = Objects.requireNonNull(publisher, "publisher");
         this.beforeSink = Objects.requireNonNull(beforeSink, "beforeSink");
         this.eventThread = Objects.requireNonNull(eventThread, "eventThread");
         this.retry = Objects.requireNonNull(retry, "retry");
+        this.historyEvents = Objects.requireNonNull(historyEvents, "historyEvents");
     }
 
     /**
@@ -208,8 +227,8 @@ public final class NativeEditIngressSession implements AutoCloseable {
                 obsoleteRetry = finishRetryLocked(request);
             } else {
                 closeLocked();
-                final NativeEditIngress candidate =
-                        new NativeEditIngress(request.resolver(), resolved, publisher, this::requestDrain);
+                final NativeEditIngress candidate = new NativeEditIngress(
+                        request.resolver(), resolved, publisher, this::requestDrain, historyEvents);
                 try {
                     candidate.attach();
                 } catch (RuntimeException refused) {
