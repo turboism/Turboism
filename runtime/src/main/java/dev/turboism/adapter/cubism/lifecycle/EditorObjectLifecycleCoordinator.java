@@ -44,6 +44,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         return semantic;
     }
 
+    /** @return the shared publisher for this editor session's history lifecycle. */
     public HistoryLifecycleEvents historyEvents() {
         return historyEvents;
     }

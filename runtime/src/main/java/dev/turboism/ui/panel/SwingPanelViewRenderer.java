@@ -151,6 +151,16 @@ public final class SwingPanelViewRenderer {
             final BiConsumer<String, Optional<UiActionEvent>> action,
             final java.util.Locale locale,
             final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
+        return update(current, view, action, locale, EMPTY_ICON_RESOLVER, hostImageResolver);
+    }
+
+    static JComponent update(
+            final JComponent current,
+            final PanelView view,
+            final BiConsumer<String, Optional<UiActionEvent>> action,
+            final java.util.Locale locale,
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
         Objects.requireNonNull(current, "current");
         Objects.requireNonNull(view, "view");
         Objects.requireNonNull(action, "action");
@@ -162,20 +172,36 @@ public final class SwingPanelViewRenderer {
                 && view instanceof PanelView.Scroll next
                 && current instanceof JScrollPane scroll) {
             final JComponent child = (JComponent) scroll.getViewport().getView();
-            final JComponent updated = update(child, next.child(), action, locale, hostImageResolver);
+            final JComponent updated = update(child, next.child(), action, locale, iconResolver, hostImageResolver);
             if (updated != child) scroll.setViewportView(updated);
             retained = true;
         } else if (previous instanceof PanelView.Column old
                 && view instanceof PanelView.Column next
                 && old.children().size() == next.children().size()
                 && current instanceof JPanel panel) {
-            updateStack(panel, next.children(), action, locale, hostImageResolver);
+            updateStack(panel, next.children(), action, locale, iconResolver, hostImageResolver);
             retained = true;
         } else if (previous instanceof PanelView.SpaceBetween
                 && view instanceof PanelView.SpaceBetween next
                 && current instanceof JPanel panel) {
-            updateBorderChild(panel, BorderLayout.CENTER, next.left(), action, locale, hostImageResolver);
-            updateBorderChild(panel, BorderLayout.EAST, next.right(), action, locale, hostImageResolver);
+            updateBorderChild(panel, BorderLayout.CENTER, next.left(), action, locale, iconResolver, hostImageResolver);
+            updateBorderChild(panel, BorderLayout.EAST, next.right(), action, locale, iconResolver, hostImageResolver);
+            retained = true;
+        } else if (previous instanceof PanelView.Toggle old
+                && view instanceof PanelView.Toggle next
+                && old.id().equals(next.id())
+                && old.actionId().equals(next.actionId())
+                && old.label().equals(next.label())
+                && Objects.equals(old.inlineLabel(), next.inlineLabel())
+                && current instanceof JCheckBox checkbox) {
+            checkbox.setSelected(next.selected());
+            if (old.grayed() != next.grayed()) {
+                if (checkbox instanceof InlineLabelCheckBox inline) {
+                    inline.setGrayed(next.grayed());
+                } else {
+                    checkbox.setForeground(next.grayed() ? InlineLabelCheckBox.disabledForeground() : null);
+                }
+            }
             retained = true;
         } else if (previous instanceof PanelView.IconButton old
                 && view instanceof PanelView.IconButton next
@@ -190,7 +216,7 @@ public final class SwingPanelViewRenderer {
         } else {
             retained = false;
         }
-        if (!retained) return render(view, action, locale, EMPTY_ICON_RESOLVER, hostImageResolver);
+        if (!retained) return render(view, action, locale, iconResolver, hostImageResolver);
         current.putClientProperty(VIEW_STATE, view);
         current.revalidate();
         current.repaint();
@@ -202,11 +228,13 @@ public final class SwingPanelViewRenderer {
             final java.util.List<PanelView> children,
             final BiConsumer<String, Optional<UiActionEvent>> action,
             final java.util.Locale locale,
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
             final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
         for (int index = 0; index < children.size(); index++) {
             final int componentIndex = index * STACK_CHILD_STRIDE;
             final JComponent child = (JComponent) panel.getComponent(componentIndex);
-            final JComponent updated = update(child, children.get(index), action, locale, hostImageResolver);
+            final JComponent updated =
+                    update(child, children.get(index), action, locale, iconResolver, hostImageResolver);
             if (updated != child) {
                 updated.setAlignmentX(Component.LEFT_ALIGNMENT);
                 updated.setMaximumSize(new Dimension(Integer.MAX_VALUE, updated.getMaximumSize().height));
@@ -222,9 +250,10 @@ public final class SwingPanelViewRenderer {
             final PanelView view,
             final BiConsumer<String, Optional<UiActionEvent>> action,
             final java.util.Locale locale,
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
             final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
         final JComponent child = (JComponent) ((BorderLayout) panel.getLayout()).getLayoutComponent(constraint);
-        final JComponent updated = update(child, view, action, locale, hostImageResolver);
+        final JComponent updated = update(child, view, action, locale, iconResolver, hostImageResolver);
         if (updated != child) {
             panel.remove(child);
             panel.add(updated, constraint);
@@ -515,8 +544,7 @@ public final class SwingPanelViewRenderer {
                     new JCheckBox("<html>" + htmlEscape(toggle.label()) + "</html>", toggle.selected());
             component.setName(toggle.id());
             if (toggle.grayed()) {
-                final java.awt.Color grayed = javax.swing.UIManager.getColor("Label.disabledForeground");
-                component.setForeground(grayed == null ? new java.awt.Color(0x999999) : grayed);
+                component.setForeground(InlineLabelCheckBox.disabledForeground());
             }
             component.addActionListener(ignored -> action.accept(
                     toggle.actionId(), Optional.of(UiActionEvent.toggle(toggle.id(), component.isSelected()))));

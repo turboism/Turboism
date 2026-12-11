@@ -6,8 +6,11 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
+import java.awt.Container;
+import java.awt.Window;
 import java.net.URL;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -42,6 +45,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     private static final int STRIP_WIDTH = 32;
     private static final int BUTTON_SIZE = 28;
     private static final int ICON_SIZE = 22;
+    private static final String FLYOUT_ANCHOR = "turboism.verticalToolbar.flyoutAnchor";
 
     private final VerifiedMemberResolver resolver;
     private final EditorUiPluginResourceRegistry resources;
@@ -84,7 +88,10 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         for (final VerticalToolbarContribution.ToolButton button :
                 descriptor.contribution().buttons()) {
             final Object nativeButton = nativeButton(descriptor.pluginId(), button, stripId + "." + button.id(), click);
-            strip.add(jComponent(nativeButton));
+            final JComponent anchor = jComponent(nativeButton);
+            anchor.putClientProperty(
+                    FLYOUT_ANCHOR, new FlyoutAnchor(anchor, right, () -> click.accept(button.actionId())));
+            strip.add(anchor);
             strip.add(right ? Box.createVerticalStrut(4) : Box.createHorizontalStrut(4));
         }
 
@@ -99,6 +106,42 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             host.repaint();
         });
     }
+
+    /** Resolves the live button for a toolbar-owned floating panel. */
+    public static Optional<FlyoutAnchor> flyoutAnchor(
+            final String pluginId, final String toolbar, final String button) {
+        final String name = "turboism:" + pluginId + ":" + toolbar + "." + button;
+        for (final Window window : Window.getWindows()) {
+            final Optional<FlyoutAnchor> anchor = findFlyoutAnchor(window, name);
+            if (anchor.isPresent()) {
+                return anchor;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<FlyoutAnchor> findFlyoutAnchor(final Component component, final String name) {
+        if (!component.isShowing()) {
+            return Optional.empty();
+        }
+        if (component instanceof JComponent swing
+                && name.equals(swing.getName())
+                && swing.getClientProperty(FLYOUT_ANCHOR) instanceof FlyoutAnchor anchor) {
+            return Optional.of(anchor);
+        }
+        if (component instanceof Container container) {
+            for (final Component child : container.getComponents()) {
+                final Optional<FlyoutAnchor> anchor = findFlyoutAnchor(child, name);
+                if (anchor.isPresent()) {
+                    return anchor;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Carries the button and its action so a flyout close uses the same plugin lifecycle. */
+    public record FlyoutAnchor(JComponent component, boolean opensLeft, Runnable toggle) {}
 
     static JComponent canvasContainer(final JComponent root) {
         return findCanvasContainer(root, 0);

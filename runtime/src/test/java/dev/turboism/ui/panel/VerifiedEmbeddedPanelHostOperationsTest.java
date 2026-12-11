@@ -98,6 +98,38 @@ public class VerifiedEmbeddedPanelHostOperationsTest {
                 PanelView.toggle(first, first, true, first), PanelView.toggle(last, last, applied, last)));
     }
 
+    @Test
+    void historyCursorUpdateRetainsTheViewportAndRedoButton() throws Exception {
+        final String rowId = "edit";
+        final var icon = new UiIconRef(CubismIcon.WARP_DEFORMER);
+        final UiInlineLabel label = UiInlineLabel.icon(icon, "Warp");
+        final PanelView applied =
+                PanelView.scroll(PanelView.column(PanelView.toggle(rowId, label, true, false, rowId)));
+        final PanelView undone = PanelView.scroll(PanelView.column(PanelView.toggle(rowId, label, false, true, rowId)));
+        final List<Boolean> variants = new ArrayList<>();
+        final BiFunction<UiIconRef, Boolean, Optional<Icon>> resolveIcon = (reference, muted) -> {
+            variants.add(muted);
+            return Optional.empty();
+        };
+        runOnEdt(() -> {
+            final BiConsumer<String, Optional<UiActionEvent>> action = (id, event) -> {};
+            final var locale = java.util.Locale.ENGLISH;
+            final JScrollPane pane = (JScrollPane) SwingPanelViewRenderer.render(applied, action, locale, resolveIcon);
+            final JPanel rows = (JPanel) pane.getViewport().getView();
+            final InlineLabelCheckBox row = (InlineLabelCheckBox) rows.getComponent(0);
+
+            assertSame(
+                    pane,
+                    SwingPanelViewRenderer.update(
+                            pane, undone, action, locale, resolveIcon, ignored -> Optional.empty()));
+            assertSame(rows, pane.getViewport().getView());
+            assertSame(row, rows.getComponent(0));
+            assertFalse(row.isSelected());
+            assertTrue(row.isEnabled());
+            assertEquals(List.of(false, true), variants);
+        });
+    }
+
     private static JScrollPane historyTestScrollPane() {
         final JScrollPane scroll = new JScrollPane(new JTextArea("History\n".repeat(20)));
         scroll.setSize(160, 120);

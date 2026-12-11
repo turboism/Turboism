@@ -47,7 +47,7 @@ final class InlineLabelCheckBox extends JCheckBox {
 
     private final UiInlineLabel label;
     private final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver;
-    private final boolean grayed;
+    private boolean grayed;
     private List<ResolvedRun> runs;
     private boolean emphasizeObjectNames;
 
@@ -87,9 +87,19 @@ final class InlineLabelCheckBox extends JCheckBox {
 
     /** Applies the history panel's literal object-name spans to this row. */
     void emphasizeObjectNames() {
+        if (emphasizeObjectNames) {
+            return;
+        }
         emphasizeObjectNames = true;
         revalidate();
         repaint();
+    }
+
+    /** Keeps the redo row selectable while updating its text and icon presentation. */
+    void setGrayed(final boolean grayed) {
+        this.grayed = grayed;
+        setForeground(grayed ? disabledForeground() : UIManager.getColor("CheckBox.foreground"));
+        refreshPresentation();
     }
 
     /** Package-visible observation hook for renderer tests; no SDK/API exposure. */
@@ -169,8 +179,9 @@ final class InlineLabelCheckBox extends JCheckBox {
     }
 
     private Font labelFont() {
-        final Font font = getFont();
-        return font == null ? new Font(Font.DIALOG, Font.PLAIN, 12) : font;
+        final Font current = getFont();
+        final Font font = current == null ? new Font(Font.DIALOG, Font.PLAIN, 12) : current;
+        return emphasizeObjectNames && grayed ? font.deriveFont(font.getStyle() | Font.ITALIC) : font;
     }
 
     private Dimension markerPreferredSize() {
@@ -446,7 +457,7 @@ final class InlineLabelCheckBox extends JCheckBox {
 
     private record LabelLayout(List<VisualLine> lines, int width, int height) {}
 
-    private static Color disabledForeground() {
+    static Color disabledForeground() {
         final Color color = UIManager.getColor("Label.disabledForeground");
         return color == null ? new Color(0x999999) : color;
     }

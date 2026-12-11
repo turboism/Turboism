@@ -48,7 +48,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class HistoryPanelService {
 
     public static final String PANEL_ID = "history.panel";
-    public static final String PANEL_PLACEMENT = "side";
+    public static final String TOOLBAR_ID = "history.toolstrip";
+    public static final String TOOLBAR_BUTTON_ID = "history";
+    public static final String PANEL_PLACEMENT = "vertical-toolbar:" + TOOLBAR_ID + ":" + TOOLBAR_BUTTON_ID;
     public static final int PANEL_PRIORITY = 50;
     public static final Duration POLL_DELAY = Duration.ofSeconds(1);
 
@@ -225,9 +227,7 @@ public final class HistoryPanelService {
     }
 
     private void replacePanel(final PanelView content) {
-        // Same panel identity refreshes the existing contribution; the runtime
-        // replaces it and updates the attached native content in place, so the
-        // floating window stays floating and never drops back to the dock.
+        // A stable panel ID lets the toolbar flyout retain its viewport.
         panel = uiHost.contributeEmbeddedPanel(new EmbeddedPanelContribution(
                 PANEL_ID, localization.text("history.panel.title"), PANEL_PLACEMENT, PANEL_PRIORITY, content, true));
     }

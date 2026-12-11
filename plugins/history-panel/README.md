@@ -16,7 +16,7 @@ interface: embedded
 
 > **Official Turboism plugin** · **Status: Preview**
 
-Projects the active document's native Undo history into a floating semantic timeline with trusted targets, before/after values, origin, bounded native decoding, and stable snapshot-bound navigation.
+Projects the active document's native Undo history into a toolbar flyout with trusted targets, bounded native decoding, and stable snapshot-bound navigation.
 
 | Detail | Value |
 |---|---|
@@ -36,7 +36,7 @@ Projects the active document's native Undo history into a floating semantic time
 - Shows the native ArtMesh or Deformer icon when the history identifies one of those object types, including in rows with incomplete details.
 - Trusted single-target `SET`, `ADD`, and `REMOVE` rows use a localized action/property, a typed Cubism object icon, and the captured target name. Unknown facts, groups, or missing target/icon data keep conservative text fallback; values and context remain structured, `vertexPositions` is never presented as `MOVE`, and only `multiplyColor`/`screenColor` are color properties.
 - Refreshes when history identity or semantic content changes and navigates only by stable entry ID against the unchanged generation, revision, document/manager binding, and entry sequence.
-- Scrolls to new entries and retains the current scroll position during Undo and Redo.
+- Scrolls to new entries and updates Undo and Redo rows in place. Undone entries use muted icons and italic text.
 
 ## Requirements and compatibility
 
@@ -58,7 +58,7 @@ This plugin is included in Turboism Full releases. Install a Full package, then 
 ## How to use
 
 1. Install a Turboism Full package and enable the plugin in **Plugin Management**.
-2. Click the History button on the right-side vertical tool strip to open the floating pane.
+2. Click the History button on the right-side vertical tool strip to open the flyout beside it.
 3. Review the current native Undo history. Toggle an applied entry to undo back to it, or an undone entry to redo forward past it.
 4. Click the History button again to close the pane.
 

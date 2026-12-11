@@ -3,8 +3,10 @@ package dev.turboism.ui.panel;
 import dev.turboism.sdk.ui.PanelView;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Font;
 import java.util.List;
 import java.util.Optional;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
@@ -35,8 +37,18 @@ final class HistoryPanelViewport {
             for (Component row : rows.getComponents()) {
                 if (row instanceof InlineLabelCheckBox label) {
                     label.emphasizeObjectNames();
+                } else if (row instanceof JCheckBox checkbox) {
+                    final Font font = checkbox.getFont();
+                    final int style =
+                            checkbox.isSelected() ? font.getStyle() & ~Font.ITALIC : font.getStyle() | Font.ITALIC;
+                    if (style != font.getStyle()) {
+                        checkbox.setFont(font.deriveFont(style));
+                    }
                 }
             }
+        }
+        if (previous == scroll && !hasNewEntry) {
+            return;
         }
         final boolean follow = hasNewEntry || pending != null && pending.follow();
         final int position = pending != null

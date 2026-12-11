@@ -47,6 +47,7 @@ class HistoryPanelPluginTest {
         assertTrue(context.uiHost().floatingActivations().isEmpty());
         final EmbeddedPanelContribution panel = context.uiHost().panels().get(0);
         assertEquals("history.panel", panel.id());
+        assertEquals("vertical-toolbar:history.toolstrip:history", panel.placement());
         assertTrue(panel.floatingByDefault());
         assertNotNull(panel.content());
 

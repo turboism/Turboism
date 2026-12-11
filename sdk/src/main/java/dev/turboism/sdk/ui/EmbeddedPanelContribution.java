@@ -5,7 +5,8 @@ package dev.turboism.sdk.ui;
  *
  * @param id                 contribution identity used to activate the panel later, non-blank
  * @param title              panel tab or window title, non-blank
- * @param placement          host-surface placement hint, non-blank
+ * @param placement          non-blank placement hint. Use {@code vertical-toolbar:toolbar-id:button-id}
+ *                           to place the panel beside a button from the same plugin.
  * @param priority           ordering weight among panels competing for the same placement
  * @param content            toolkit-neutral view tree the runtime renders
  * @param floatingByDefault  {@code true} to open the panel as a floating window rather than docked

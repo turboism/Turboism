@@ -23,8 +23,7 @@ import java.util.function.Consumer;
  * Photoshop-style History pane plugin driven by a vertical tool-strip button.
  *
  * <p>Enable attaches a vertical History icon button to the Cubism main frame.
- * Clicking it toggles a small history pane beside the strip (embedded dock
- * panel); clicking again closes it. Entry actions use snapshot-bound Undo/Redo
+ * Clicking it toggles a toolbar flyout. Entry actions use snapshot-bound Undo/Redo
  * operations and remain unavailable when the reviewed host history service is absent.</p>
  *
  * <p>The pane refreshes from {@link HistoryLifecycleEvent} and {@link SelectionChangedEvent}
@@ -34,8 +33,6 @@ import java.util.function.Consumer;
 public final class HistoryPanelPlugin implements TurboismPlugin {
 
     static final String TOGGLE_ACTION_ID = "history.panel.toggle";
-    static final String STRIP_ID = "history.toolstrip";
-    static final String STRIP_BUTTON_ID = "history";
     static final String PANEL_ID = "history.panel";
     private static final int INITIAL_MOVE_BATCH_SIZE = 2;
     private static final int MAX_MOVE_BATCH_SIZE = 8;
@@ -70,9 +67,9 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
                     .register(context.services()
                             .require(UiHostCapabilityService.class)
                             .contributeVerticalToolbar(new VerticalToolbarContribution(
-                                    STRIP_ID,
+                                    HistoryPanelService.TOOLBAR_ID,
                                     List.of(new VerticalToolbarContribution.ToolButton(
-                                            STRIP_BUTTON_ID,
+                                            HistoryPanelService.TOOLBAR_BUTTON_ID,
                                             "icons/history.png",
                                             localization.text("history.button.tooltip"),
                                             TOGGLE_ACTION_ID)),
@@ -150,8 +147,6 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
             }
         }
         registerMoveActions();
-        // The contribution installs already floating (floatingByDefault), so no
-        // separate activation is needed and the pane never shows a docked state.
         logger.info("History panel toggled on (floating)");
     }
 
