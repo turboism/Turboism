@@ -884,6 +884,36 @@ class FrameworkUpdatesWindowTest {
         }
     }
 
+    @Test
+    void channelAndVersionShareOneHeaderLineWithTheVersionBlockTrailing() throws Exception {
+        try (Fixture f = new Fixture(target -> List.of(), List.of(new CoreUpdateService.VersionOption("0.44.0", 1)))) {
+            f.planned();
+            await(() -> f.window.versionRow().isVisible());
+            final java.awt.Component root = edt(() -> {
+                final java.awt.Component laid = SwingUtilities.getRoot(f.window.channelSelector());
+                laid.validate();
+                return laid;
+            });
+            final java.awt.Rectangle channel = edt(() -> SwingUtilities.convertRectangle(
+                    f.window.channelSelector().getParent(),
+                    f.window.channelSelector().getBounds(),
+                    root));
+            final java.awt.Rectangle target = edt(() -> SwingUtilities.convertRectangle(
+                    f.window.versionSelector().getParent(),
+                    f.window.versionSelector().getBounds(),
+                    root));
+            final java.awt.Rectangle versionBlock = edt(() -> SwingUtilities.convertRectangle(
+                    f.window.versionRow().getParent(), f.window.versionRow().getBounds(), root));
+            // The progress bar fills the same header column as the channel row, so it marks the
+            // content's right edge that the version block has to end on.
+            final java.awt.Rectangle bar = edt(() -> SwingUtilities.convertRectangle(
+                    f.window.progressBar().getParent(), f.window.progressBar().getBounds(), root));
+            assertEquals(channel.getCenterY(), target.getCenterY(), CENTER_TOLERANCE_PX, "one header line");
+            assertTrue(channel.getMaxX() < versionBlock.getX(), "the version block trails the channel");
+            assertEquals(bar.getMaxX(), versionBlock.getMaxX(), CENTER_TOLERANCE_PX, "version block trailing edge");
+        }
+    }
+
     private final class StubPlugins extends CoordinatedPluginUpdateService {
         final AtomicInteger downloads = new AtomicInteger(), commits = new AtomicInteger();
         volatile boolean failDownload;
