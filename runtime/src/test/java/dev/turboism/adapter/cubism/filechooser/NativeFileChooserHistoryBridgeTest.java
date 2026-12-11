@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.filechooser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,6 +19,11 @@ import org.junit.jupiter.api.io.TempDir;
 class NativeFileChooserHistoryBridgeTest {
 
     private static final String EXPORT_CONTEXT = NativeFileChooserHistoryBridgeTest.class.getName();
+    private static final String APP_CONTROLLER = "com.live2d.cubism.CEAppCtrl";
+    private static final String PNG_COMMAND = "command_exportModelAsPng";
+    private static final String MOTION_COMMAND = "command_export_motion";
+    private static final String PROJECT_SAVE_COMMAND = "command_save";
+    private static final int UNKNOWN_LINE_NUMBER = -1;
 
     @TempDir
     Path tempDir;
@@ -78,6 +84,18 @@ class NativeFileChooserHistoryBridgeTest {
     void noInstalledBridgeIsNoOp() {
         NativeFileChooserHistoryBridge.onSaveDialogPreparing(new Object());
         NativeFileChooserHistoryBridge.onSaveDialogFinished(new Object());
+    }
+
+    @Test
+    void recognizesNativePngAndMotionExportsWithoutMatchingProjectSave() {
+        final var bridge = new NativeFileChooserHistoryBridge(disabledService(), profile(EXPORT_CONTEXT));
+        assertTrue(bridge.isExportContext(appControllerStack(PNG_COMMAND)));
+        assertTrue(bridge.isExportContext(appControllerStack(MOTION_COMMAND)));
+        assertFalse(bridge.isExportContext(appControllerStack(PROJECT_SAVE_COMMAND)));
+    }
+
+    private static StackTraceElement[] appControllerStack(final String command) {
+        return new StackTraceElement[] {new StackTraceElement(APP_CONTROLLER, command, null, UNKNOWN_LINE_NUMBER)};
     }
 
     @Test
