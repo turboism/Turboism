@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -21,6 +22,9 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class NativeFileChooserHistoryBridge {
 
     private static final AtomicReference<NativeFileChooserHistoryBridge> INSTALLED = new AtomicReference<>();
+    private static final String EDITOR_CONTROLLER_CLASS = "com.live2d.cubism.CEAppCtrl";
+    private static final Set<String> CONTROLLER_EXPORT_COMMANDS =
+            Set.of("command_exportModelAsPng", "command_export_motion");
 
     private final FileChooserHistoryService service;
     private final FileChooserHistoryHostProfile profile;
@@ -62,7 +66,7 @@ public final class NativeFileChooserHistoryBridge {
     /**
      * Ingress called by transformed host bytecode as a save dialog is being prepared; applies the
      * remembered directory for the current context (export vs. project, decided by scanning the
-     * calling stack for the profile's export-context classes).
+     * calling stack for reviewed exporters and native export commands).
      *
      * <p>Runs on the host's dialog thread. Fail-closed and never throws: it returns silently when no
      * bridge is installed, when export separation is disabled, or when no directory is remembered,
@@ -138,7 +142,10 @@ public final class NativeFileChooserHistoryBridge {
     }
 
     private boolean isExportContext() {
-        final StackTraceElement[] stack = Thread.currentThread().getStackTrace();
+        return isExportContext(Thread.currentThread().getStackTrace());
+    }
+
+    boolean isExportContext(final StackTraceElement[] stack) {
         if (stack == null) {
             return false;
         }
@@ -148,7 +155,9 @@ public final class NativeFileChooserHistoryBridge {
             }
             final String className =
                     element.getClassName() == null ? "" : element.getClassName().trim();
-            if (profile.exportContextClassNames().contains(className)) {
+            if (profile.exportContextClassNames().contains(className)
+                    || (EDITOR_CONTROLLER_CLASS.equals(className)
+                            && CONTROLLER_EXPORT_COMMANDS.contains(element.getMethodName()))) {
                 return true;
             }
         }
