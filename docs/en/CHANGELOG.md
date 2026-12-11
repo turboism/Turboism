@@ -30,10 +30,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Enhanced **MCP** and SDK/runtime texture atlas window control, occupancy metrics, and 16384px texture support, and improved **Turbo Mesh** texture-region seam placement across color transitions and shaded surfaces.
+- Updated **History Panel** to show object names first, removed history flyout window chrome, and added recognition for warp deformer translations.
 
 ### Fixed
 
 - Fixed **Recent Project Board** repeated recent entries and full-path thumbnail hover tooltips, kept the editor responsive during **History Panel** jumps, and ignored hierarchy-only lock state in bounding-box warp mirror.
+- Fixed **Recent Project Board** to display all recent entries instead of only the first eight, and updated the framework updater to show retry state and confirmed download totals.
 
 ## [0.70.7] - 2026-12-09
 
