@@ -5,13 +5,9 @@ import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAncho
 import java.awt.Dialog.ModalityType;
 import java.awt.Dimension;
 import java.awt.Window;
-import java.awt.event.KeyEvent;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.util.Optional;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
-import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 
@@ -30,18 +26,8 @@ final class VerticalToolbarFlyout {
         final JComponent button = anchor.component();
         final Window owner = SwingUtilities.getWindowAncestor(button);
         window = new JDialog(owner, title, ModalityType.MODELESS);
+        window.setUndecorated(true);
         window.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        window.addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosing(final WindowEvent event) {
-                anchor.toggle().run();
-            }
-        });
-        window.getRootPane()
-                .registerKeyboardAction(
-                        ignored -> anchor.toggle().run(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
         window.setContentPane(content);
         window.setSize(new Dimension(WIDTH, HEIGHT));
 

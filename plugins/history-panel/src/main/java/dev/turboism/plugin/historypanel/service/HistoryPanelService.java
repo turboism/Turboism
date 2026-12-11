@@ -62,6 +62,7 @@ public final class HistoryPanelService {
     private final PluginLogger logger;
     private static final String PROPERTY_VERTEX_POSITIONS = "vertexPositions";
     private static final String PROPERTY_CONTROL_POINT_POSITIONS = "controlPointPositions";
+    private static final String PROPERTY_TRANSLATION = "translation";
     private static final String PROPERTY_KEYFORM_POSITIONS_BATCH = "keyformPositionsBatch";
     private static final String PROPERTY_SELECTION = "selection";
     private static final String CONTROL_POINT_EDIT_KEY = "history.entry.action.control-point-move";
@@ -313,19 +314,30 @@ public final class HistoryPanelService {
 
     private Optional<UiInlineLabel> richInlineLabel(final HistoryEntryDetail detail, final String unavailable) {
         if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY
-                || detail.changes().size() != 1) {
+                || detail.changes().isEmpty()) {
             return Optional.empty();
         }
         final HistoryChange change = detail.changes().get(0);
+        if (detail.changes().size() != 1
+                && !detail.changes().stream()
+                        .allMatch(candidate -> candidate.operation() == HistoryChange.Operation.MOVE
+                                && candidate
+                                        .property()
+                                        .filter(PROPERTY_TRANSLATION::equals)
+                                        .isPresent()
+                                && candidate.targetIndex().equals(change.targetIndex()))) {
+            return Optional.empty();
+        }
         if (change.relation().isPresent()) {
             return richRelationInlineLabel(detail, change, unavailable);
         }
         if (detail.targets().size() != 1
                 || change.targetIndex().filter(index -> index == 0).isEmpty()
-                || (change.context().kind() == HistoryEditContext.Kind.UNKNOWN
-                        && detail.group().isEmpty())
-                || change.context().kind() == HistoryEditContext.Kind.KEYFORM
-                        && change.context().coordinates().isEmpty()) {
+                || (change.operation() != HistoryChange.Operation.MOVE
+                        && ((change.context().kind() == HistoryEditContext.Kind.UNKNOWN
+                                        && detail.group().isEmpty())
+                                || (change.context().kind() == HistoryEditContext.Kind.KEYFORM
+                                        && change.context().coordinates().isEmpty())))) {
             return Optional.empty();
         }
         final HistoryTarget target = detail.targets().get(0);

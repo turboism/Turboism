@@ -415,6 +415,39 @@ class HistoryPanelServiceTest {
     }
 
     @Test
+    void provenKeyformMovesOverrideTheNativeControlEditLabel() {
+        final String nativeLabel = "デフォーマ・コントロール編集";
+        final HistoryTarget warp = new HistoryTarget("WARP_DEFORMER", Optional.of("warp-1"), Optional.of("A"));
+        final HistoryChange move = new HistoryChange(
+                HistoryChange.Operation.MOVE,
+                Optional.of(0),
+                Optional.of("translation"),
+                Optional.empty(),
+                Optional.of("(0.1,-0.2)"),
+                context(HistoryEditContext.Kind.UNKNOWN));
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                nativeLabel,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(warp),
+                List.of(move, move),
+                Optional.empty(),
+                Optional.of("history.form-scope-unresolved"));
+        final HistoryEntry entry = new HistoryEntry(
+                0,
+                nativeLabel,
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("warp-move")),
+                Optional.empty(),
+                detail);
+        final HistorySnapshot snapshot = available(1, 1, 1, List.of(entry), true, false);
+
+        assertEquals(
+                "Warp deformer icon A Move", toggles(render(snapshot)).get(0).label());
+    }
+
+    @Test
     void rendersTypedRelationsFromCapturedEndpointsWithStableActions() {
         final HistoryTarget joinMesh =
                 new HistoryTarget("ART_MESH", Optional.of("join-mesh"), Optional.of("Mesh join"));

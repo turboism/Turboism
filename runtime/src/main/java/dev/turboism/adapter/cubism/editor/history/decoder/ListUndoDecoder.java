@@ -18,6 +18,8 @@ import java.util.Optional;
 /** Decodes only exact list snapshots backed by a reviewed domain descriptor. */
 final class ListUndoDecoder implements NativeHistoryDecoder {
     private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
+    private static final int POINT_DIMENSIONS = 2;
+    private static final double FLOAT_ROUNDING_RADIUS = 0.5D;
 
     /** One exact form family whose snapshots the decoder is allowed to compare. */
     enum FormFamily {
@@ -609,7 +611,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     /**
      * Compares the flattened point arrays of two snapshots of one form.
      *
-     * <p>When every point pair moved by exactly the same delta the snapshots prove a pure
+     * <p>When every point pair supports the same delta within float precision, the snapshots prove a pure
      * translation, and the change carries that signed delta as a {@code MOVE}. Any uneven or
      * partial change is a deformation the decoder does not interpret: it stays a bounded-count
      * edit — a point total per side and the number of changed points — and the catalog forbids
@@ -639,10 +641,9 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
             return "history.detail.node-or-depth-limit";
         }
-        // A pure translation is provable only when every point pair moved by exactly the same
-        // delta. A partial selection, a deformation, or a parent transform all change points
-        // unevenly and stay a bounded-count edit instead.
-        final float[] delta = uniformDelta(left, right);
+        final float[] delta = left.length == right.length && changed == left.length / POINT_DIMENSIONS
+                ? uniformDelta(left, right)
+                : null;
         if (delta != null) {
             changes.add(new HistoryChange(
                     HistoryChange.Operation.MOVE,
@@ -658,29 +659,30 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         return "";
     }
 
-    /**
-     * {@return the shared (dx, dy) every point pair moved by, or {@code null} when the move is
-     * not a pure translation}
-     */
     private static float[] uniformDelta(final float[] before, final float[] after) {
-        if (before.length != after.length || before.length < 2) return null;
-        if (!finiteCoordinates(before) || !finiteCoordinates(after)) return null;
-        final float dx = after[0] - before[0];
-        final float dy = after[1] - before[1];
-        if (!Float.isFinite(dx) || !Float.isFinite(dy) || (dx == 0.0F && dy == 0.0F)) {
+        final float dx = sharedAxisDelta(before, after, 0);
+        final float dy = sharedAxisDelta(before, after, 1);
+        if (Float.isNaN(dx) || Float.isNaN(dy) || (dx == 0.0F && dy == 0.0F)) {
             return null;
         }
-        for (int index = 2; index + 1 < before.length; index += 2) {
-            final float currentDx = after[index] - before[index];
-            final float currentDy = after[index + 1] - before[index + 1];
-            if (!Float.isFinite(currentDx)
-                    || !Float.isFinite(currentDy)
-                    || Float.compare(currentDx, dx) != 0
-                    || Float.compare(currentDy, dy) != 0) {
-                return null;
+        return new float[] {dx, dy};
+    }
+
+    /** Requires one translation that can round to every stored coordinate on the axis. */
+    private static float sharedAxisDelta(final float[] before, final float[] after, final int axis) {
+        double lower = Double.NEGATIVE_INFINITY;
+        double upper = Double.POSITIVE_INFINITY;
+        for (int index = axis; index < before.length; index += POINT_DIMENSIONS) {
+            final double delta = (double) after[index] - before[index];
+            final double radius = Math.ulp(after[index]) * FLOAT_ROUNDING_RADIUS;
+            lower = Math.max(lower, delta - radius);
+            upper = Math.min(upper, delta + radius);
+            if (lower > upper) {
+                return Float.NaN;
             }
         }
-        return new float[] {dx, dy};
+        final double first = (double) after[axis] - before[axis];
+        return (float) Math.min(Math.max(first, lower), upper);
     }
 
     private static boolean finiteCoordinates(final float[] values) {
