@@ -102,6 +102,7 @@ final class EditSubtreeHandles {
     private static final String SINGLETON_FIELD = "a";
     private static final String INSTANCE_FIELD = "INSTANCE";
     private static final String COMPANION_FIELD = "Companion";
+    private static final MethodType SINGLETON_GETTER = MethodType.methodType(Object.class);
     private static final long COLOR_HASH_MIX_A = 0x9E3779B97F4A7C15L;
     private static final long COLOR_HASH_MIX_B = 0xBF58476D1CE4E5B9L;
     private static final long COLOR_HASH_MIX_C = 0x94D049BB133111EBL;
@@ -128,16 +129,16 @@ final class EditSubtreeHandles {
     final Object updaterInstance;
     final Object emptyDeformerGuid;
     final Object canvasCoordType;
-    final Object appSettingInstance;
+    private final MethodHandle getAppSetting;
     final Object warpOInstance;
-    final Object formAnimTInstance;
+    private final MethodHandle getFormAnimation;
     final Object morphTargetInstance;
     final Object morphTargetUtilsInstance;
     final Object keyFormMorphCompanion;
     final Object morphConstraintEvalInstance;
     final Object copyInfoDefault;
     final Object utilBInstance;
-    final Object appArtMeshInstance;
+    private final HostHandles.HostField appArtMeshField;
     final Object rotModeBone;
     final Object rotModeAuto;
 
@@ -552,15 +553,16 @@ final class EditSubtreeHandles {
         legacyOverlayModel = WarpDeformEditTarget.hostFlag(version, WarpDeformEditTarget.LEGACY_OVERLAY_MODEL_FLAG);
         final String updCtxInternal = updater.row().updateContext();
 
+        // Cubism must select its user data directory before an edit or draw callback reads settings.
+        getAppSetting = HostHandles.getter(
+                appSettingClass, INSTANCE_FIELD, appSettingClass.descriptorString(), SINGLETON_GETTER);
+        getFormAnimation = HostHandles.getter(
+                formAnimTClass, SINGLETON_FIELD, formAnimTClass.descriptorString(), SINGLETON_GETTER);
         try {
             updaterInstance = Objects.requireNonNull(
                     HostHandles.field(updater.updaterClass(), SINGLETON_FIELD).get(null), "updater.a");
-            appSettingInstance = Objects.requireNonNull(
-                    HostHandles.field(appSettingClass, INSTANCE_FIELD).get(null), "AppSetting.INSTANCE");
             warpOInstance = Objects.requireNonNull(
                     HostHandles.field(warpOClass, SINGLETON_FIELD).get(null), "warp.o.a");
-            formAnimTInstance = Objects.requireNonNull(
-                    HostHandles.field(formAnimTClass, SINGLETON_FIELD).get(null), "formAnimation.t.a");
             final Object defGuidComp = Objects.requireNonNull(
                     HostHandles.field(HostHandles.load(loader, DEFORMER_GUID_OWNER), COMPANION_FIELD)
                             .get(null),
@@ -715,7 +717,7 @@ final class EditSubtreeHandles {
                 cPointClass == null ? null : tryOptionalVirtual(utilBClass, "s", "()L" + CPOINT_OWNER + ";", objUnary);
         pointGetX = tryOptionalVirtual(cPointClass, "getX", "()I", intUnary);
         pointGetY = tryOptionalVirtual(cPointClass, "getY", "()I", intUnary);
-        appArtMeshInstance = tryStaticField(artMeshSettingClass, INSTANCE_FIELD);
+        appArtMeshField = tryOptionalField(artMeshSettingClass, INSTANCE_FIELD);
         artMeshSettingGetShowPoint = tryOptionalVirtual(artMeshSettingClass, "getShowArtMeshPoint", "()Z", boolUnary);
         canvasSettingGetShowPopupHovering =
                 tryOptionalVirtual(canvasSettingClass, "isShowPopupHoveringObject", "()Z", boolUnary);
@@ -1235,12 +1237,28 @@ final class EditSubtreeHandles {
         }
     }
 
+    Object appSettingInstance() throws Throwable {
+        return (Object) getAppSetting.invokeExact();
+    }
+
+    Object formAnimTInstance() throws Throwable {
+        return (Object) getFormAnimation.invokeExact();
+    }
+
+    Object appArtMeshInstance() {
+        return readOptionalStaticField(appArtMeshField);
+    }
+
     private static Object tryStaticField(final Class<?> owner, final String fieldName) {
-        if (owner == null) {
+        return readOptionalStaticField(tryOptionalField(owner, fieldName));
+    }
+
+    private static Object readOptionalStaticField(final HostHandles.HostField field) {
+        if (field == null) {
             return null;
         }
         try {
-            return HostHandles.field(owner, fieldName).get(null);
+            return field.get(null);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;

@@ -269,10 +269,10 @@ final class EditOverlayElisionCoordinator {
                 return false;
             }
 
-            final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance);
+            final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance());
             final boolean hideSelected = (boolean) h.canvasSettingGetHideSelected.invokeExact(canvasSetting);
             final boolean isDeformerVisible = (boolean) h.modelingViewIsDeformerVisible.invokeExact(modelingView);
-            final Object defSetting = (Object) h.appSettingGetDeformer.invokeExact(h.appSettingInstance);
+            final Object defSetting = (Object) h.appSettingGetDeformer.invokeExact(h.appSettingInstance());
             final Object rotSetting = (Object) h.deformerSettingGetRotDeformer.invokeExact(defSetting);
             final Object rotMode = (Object) h.rotSettingGetMode.invokeExact(rotSetting);
             final FrameGlobalState frame =
@@ -375,10 +375,10 @@ final class EditOverlayElisionCoordinator {
             if (!(deformersObj instanceof List<?> deformers)) {
                 return;
             }
-            final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance);
+            final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance());
             final boolean hideSelected = (boolean) h.canvasSettingGetHideSelected.invokeExact(canvasSetting);
             final boolean isDeformerVisible = (boolean) h.modelingViewIsDeformerVisible.invokeExact(modelingView);
-            final Object defSetting = (Object) h.appSettingGetDeformer.invokeExact(h.appSettingInstance);
+            final Object defSetting = (Object) h.appSettingGetDeformer.invokeExact(h.appSettingInstance());
             final Object rotSetting = (Object) h.deformerSettingGetRotDeformer.invokeExact(defSetting);
             final Object rotMode = (Object) h.rotSettingGetMode.invokeExact(rotSetting);
             final FrameGlobalState frame =
@@ -425,7 +425,7 @@ final class EditOverlayElisionCoordinator {
         final boolean flagL = (boolean) h.actionPackGetL.invokeExact(actionPack);
         final boolean flagM = (boolean) h.actionPackGetM.invokeExact(actionPack);
 
-        final Object devSetting = (Object) h.appSettingGetDev.invokeExact(h.appSettingInstance);
+        final Object devSetting = (Object) h.appSettingGetDev.invokeExact(h.appSettingInstance());
         final boolean showChildUnderWarp = (boolean) h.devSettingGetShowChildUnderWarp.invokeExact(devSetting)
                 && (boolean) h.warpOIsCtrlChildMode.invokeExact(h.warpOInstance);
 
@@ -717,7 +717,7 @@ final class EditOverlayElisionCoordinator {
         if (cachedSelMeshPack == actionPack) {
             return;
         }
-        final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance);
+        final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance());
         cachedSelHide = (boolean) h.canvasSettingGetHideSelected.invokeExact(canvasSetting);
         final Object editMode = (Object) h.actionPackGetEditMode.invokeExact(actionPack);
         final Object selector = editMode == null ? null : (Object) h.editModeMainGetSelector.invokeExact(editMode);
@@ -725,7 +725,7 @@ final class EditOverlayElisionCoordinator {
         cachedSelWSet = h.actionPackGetW == null ? null : (Set<?>) (Object) h.actionPackGetW.invokeExact(actionPack);
         cachedSelXSet =
                 h.actionPackGetXSet == null ? null : (Set<?>) (Object) h.actionPackGetXSet.invokeExact(actionPack);
-        final Object devSetting = (Object) h.appSettingGetDev.invokeExact(h.appSettingInstance);
+        final Object devSetting = (Object) h.appSettingGetDev.invokeExact(h.appSettingInstance());
         final boolean showChildUnderWarp = (boolean) h.devSettingGetShowChildUnderWarp.invokeExact(devSetting)
                 && (boolean) h.warpOIsCtrlChildMode.invokeExact(h.warpOInstance);
         final Object gRaw = showChildUnderWarp ? (Object) h.actionPackGetG.invokeExact(actionPack) : null;
@@ -834,7 +834,7 @@ final class EditOverlayElisionCoordinator {
                         ? BOOL_TRUE_HASH
                         : BOOL_FALSE_HASH);
 
-        final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance);
+        final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance());
         sig = sig * HASH_PRIME
                 + ((boolean) h.canvasSettingGetHideSelected.invokeExact(canvasSetting)
                         ? BOOL_TRUE_HASH
@@ -846,11 +846,12 @@ final class EditOverlayElisionCoordinator {
                             : BOOL_FALSE_HASH);
         }
         final Object rotSetting = (Object) h.deformerSettingGetRotDeformer.invokeExact(
-                (Object) h.appSettingGetDeformer.invokeExact(h.appSettingInstance));
+                (Object) h.appSettingGetDeformer.invokeExact(h.appSettingInstance()));
         sig = sig * HASH_PRIME + System.identityHashCode((Object) h.rotSettingGetMode.invokeExact(rotSetting));
-        if (h.appArtMeshInstance != null && h.artMeshSettingGetShowPoint != null) {
+        final Object artMeshSetting = h.appArtMeshInstance();
+        if (artMeshSetting != null && h.artMeshSettingGetShowPoint != null) {
             sig = sig * HASH_PRIME
-                    + ((boolean) h.artMeshSettingGetShowPoint.invokeExact(h.appArtMeshInstance)
+                    + ((boolean) h.artMeshSettingGetShowPoint.invokeExact(artMeshSetting)
                             ? BOOL_TRUE_HASH
                             : BOOL_FALSE_HASH);
         }
