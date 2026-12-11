@@ -82,6 +82,12 @@
             "zh": "增强 **MCP** 及 SDK/运行时的贴图集窗口控制、占用率指标与 16384px 贴图支持，并优化 **Turbo Mesh** 在色彩过渡与阴影表面的区域接缝布线。",
             "ja": "**MCP** および SDK/ランタイムのテクスチャアトラスウィンドウ制御・占有率メトリクス・16384px テクスチャ対応を強化し、**Turbo Mesh** の色遷移および陰影面における領域シーム配置を改善しました。",
             "ko": "**MCP** 및 SDK/런타임의 텍스처 아틀라스 창 제어, 점유율 지표, 16384px 텍스처 지원을 강화하고, 색상 전환 및 음영 표면에서 **Turbo Mesh**의 텍스처 영역 심 배치를 개선했습니다."
+          },
+          {
+            "en": "Updated **History Panel** to show object names first, removed history flyout window chrome, and added recognition for warp deformer translations.",
+            "zh": "优化 **历史记录面板** 条目优先显示对象名称、移除弹出面板多余窗框装饰，并支持识别弯曲变形器平移操作。",
+            "ja": "**History Panel** でオブジェクト名を先頭に表示し、履歴フライアウトのウィンドウ装飾を削除して、ワープデフォーマの移動操作を認識するように改善しました。",
+            "ko": "**History Panel**에서 오브젝트 이름을 먼저 표시하고 플라이아웃 창 장식을 제거했으며 워프 디포머 이동 작업을 인식하도록 개선했습니다."
           }
         ],
         "fixed": [
@@ -90,6 +96,12 @@
             "zh": "修复 **最近项目看板** 重复最近条目被过滤的问题并在缩略图悬停时显示完整路径；保持 **历史记录面板** 跳转期间编辑器响应流畅；修复包围盒弯曲镜像误受层级锁定状态影响的问题。",
             "ja": "**Recent Project Board** で重複する最近の項目を保持してサムネイルホバー時にフルパスを表示するように修正し、**History Panel** の履歴ジャンプ中のエディター応答性を維持し、バウンディングボックスワープミラーで階層のみのロック状態を無視するように修正しました。",
             "ko": "**Recent Project Board**에서 중복된 최근 항목을 유지하고 썸네일 호버 시 전체 경로를 표시하도록 수정했으며, **History Panel** 기록 이동 중 에디터 응답성을 유지하고, 바운딩 박스 워프 미러에서 계층 전용 잠금 상태를 무시하도록 수정했습니다."
+          },
+          {
+            "en": "Fixed **Recent Project Board** to display all recent entries instead of only the first eight, and updated the framework updater to show retry state and confirmed download totals.",
+            "zh": "修复 **最近项目看板** 仅显示前 8 条最近记录而非全部条目的问题，并修复框架更新器以准确展示重试状态与已确认的下载总大小。",
+            "ja": "**Recent Project Board** が最初の 8 件ではなくすべての最近の項目を表示するように修正し、フレームワークアップデーターでリトライ状態と確定済みダウンロード総量を表示するように修正しました。",
+            "ko": "**Recent Project Board**가 처음 8개만 표시하던 문제를 수정해 모든 최근 항목을 표시하도록 하고, 프레임워크 업데이터에서 재시도 상태와 확인된 총 다운로드 용량을 표시하도록 수정했습니다."
           }
         ]
       }
