@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.3
+version: 0.1.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.1.3` |
+| バージョン | `0.1.4` |
 | プラグイン ID | `dev.turboism.plugin.turbo-mesh` |
 | カテゴリ | `modeling` |
 | タグ | mesh, artmesh, editing |

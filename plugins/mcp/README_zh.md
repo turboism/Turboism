@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.13
+version: 0.68.14
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.13` |
+| 版本 | `0.68.14` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 83 个工具 · 16 个资源 · 2 个模板 · 9 个提示词 |
 | 需要 Cubism | 是 |
