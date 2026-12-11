@@ -51,6 +51,8 @@ public final class HistoryPanelService {
     public static final String TOOLBAR_ID = "history.toolstrip";
     public static final String TOOLBAR_BUTTON_ID = "history";
     public static final String PANEL_PLACEMENT = "vertical-toolbar:" + TOOLBAR_ID + ":" + TOOLBAR_BUTTON_ID;
+    private static final String PANEL_TITLE_KEY = "history.panel.title";
+    private static final String PANEL_COUNT_KEY = "history.panel.count";
     public static final int PANEL_PRIORITY = 50;
     public static final Duration POLL_DELAY = Duration.ofSeconds(1);
 
@@ -230,7 +232,7 @@ public final class HistoryPanelService {
     private void replacePanel(final PanelView content) {
         // A stable panel ID lets the toolbar flyout retain its viewport.
         panel = uiHost.contributeEmbeddedPanel(new EmbeddedPanelContribution(
-                PANEL_ID, localization.text("history.panel.title"), PANEL_PLACEMENT, PANEL_PRIORITY, content, true));
+                PANEL_ID, localization.text(PANEL_TITLE_KEY), PANEL_PLACEMENT, PANEL_PRIORITY, content, true));
     }
 
     private static String fingerprint(final HistorySnapshot snapshot) {
@@ -242,15 +244,20 @@ public final class HistoryPanelService {
     }
 
     PanelView render(final HistorySnapshot snapshot) {
+        final PanelView status = PanelView.spaceBetween(
+                PanelView.text(localization.text(PANEL_TITLE_KEY)),
+                PanelView.text(
+                        localization.format(PANEL_COUNT_KEY, snapshot.entries().size())));
+        return PanelView.column(status, PanelView.separator(), PanelView.scroll(renderRows(snapshot)));
+    }
+
+    private PanelView renderRows(final HistorySnapshot snapshot) {
         if (snapshot.availability() != HistorySnapshot.Availability.AVAILABLE) {
-            return PanelView.scroll(PanelView.column(
+            return PanelView.column(
                     PanelView.text(localization.text("history.panel.unavailable")),
-                    PanelView.text(localization.text("history.panel.unavailable.detail"))));
+                    PanelView.text(localization.text("history.panel.unavailable.detail")));
         }
         final List<PanelView> children = new ArrayList<>();
-        // Rows start immediately: no top bar, no undo/redo buttons, no
-        // cursor/availability statistics. An empty document still needs one
-        // child: the panel column requires a non-empty placeholder row.
         if (snapshot.entries().isEmpty()) {
             children.add(PanelView.text(localization.text("history.panel.empty")));
         }
@@ -269,7 +276,7 @@ public final class HistoryPanelService {
         }
         // The whole undo/redo list lives inside a scroll view; rows are
         // compact with no vertical padding between them.
-        return PanelView.scroll(PanelView.column(children.toArray(PanelView[]::new)));
+        return PanelView.column(children.toArray(PanelView[]::new));
     }
 
     private PanelView renderEntry(final int cursor, final HistoryEntry entry) {

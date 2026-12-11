@@ -4,6 +4,7 @@ import dev.turboism.sdk.ui.PanelView;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Font;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import javax.swing.JCheckBox;
@@ -17,6 +18,7 @@ final class HistoryPanelViewport {
     private static final String HISTORY_PANEL_ID = "history.panel";
 
     private List<String> entryIds = List.of();
+    private JScrollPane activeScroll;
     private ScrollRequest pending;
 
     static Optional<HistoryPanelViewport> forPanel(final EmbeddedPanelContributionDescriptor descriptor) {
@@ -25,11 +27,14 @@ final class HistoryPanelViewport {
                 : Optional.empty();
     }
 
-    void update(final Component previous, final JComponent content, final PanelView view) {
+    void update(final JComponent content, final PanelView view) {
         final List<String> nextIds = entryIds(view);
         final boolean hasNewEntry = !nextIds.isEmpty() && !entryIds.contains(nextIds.get(nextIds.size() - 1));
         entryIds = nextIds;
-        if (!(content instanceof JScrollPane scroll) || nextIds.isEmpty()) {
+        final JScrollPane previous = activeScroll;
+        final JScrollPane scroll = findScrollPane(content);
+        activeScroll = scroll;
+        if (scroll == null || nextIds.isEmpty()) {
             pending = null;
             return;
         }
@@ -53,9 +58,7 @@ final class HistoryPanelViewport {
         final boolean follow = hasNewEntry || pending != null && pending.follow();
         final int position = pending != null
                 ? pending.position()
-                : previous instanceof JScrollPane old
-                        ? old.getVerticalScrollBar().getValue()
-                        : 0;
+                : previous != null ? previous.getVerticalScrollBar().getValue() : 0;
         pending = new ScrollRequest(scroll, follow, position);
         SwingUtilities.invokeLater(() -> apply(scroll));
     }
@@ -73,7 +76,16 @@ final class HistoryPanelViewport {
     }
 
     private static List<String> entryIds(final PanelView view) {
-        if (!(view instanceof PanelView.Scroll scroll) || !(scroll.child() instanceof PanelView.Column column)) {
+        final PanelView.Scroll scroll = view instanceof PanelView.Scroll direct
+                ? direct
+                : view instanceof PanelView.Column layout
+                        ? layout.children().stream()
+                                .filter(PanelView.Scroll.class::isInstance)
+                                .map(PanelView.Scroll.class::cast)
+                                .findFirst()
+                                .orElse(null)
+                        : null;
+        if (scroll == null || !(scroll.child() instanceof PanelView.Column column)) {
             return List.of();
         }
         return column.children().stream()
@@ -81,6 +93,17 @@ final class HistoryPanelViewport {
                 .map(PanelView.Toggle.class::cast)
                 .map(PanelView.Toggle::id)
                 .toList();
+    }
+
+    private static JScrollPane findScrollPane(final JComponent content) {
+        if (content instanceof JScrollPane scroll) {
+            return scroll;
+        }
+        return Arrays.stream(content.getComponents())
+                .filter(JScrollPane.class::isInstance)
+                .map(JScrollPane.class::cast)
+                .findFirst()
+                .orElse(null);
     }
 
     private record ScrollRequest(JScrollPane scroll, boolean follow, int position) {}

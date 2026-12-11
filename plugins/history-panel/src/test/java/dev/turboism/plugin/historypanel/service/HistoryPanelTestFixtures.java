@@ -18,6 +18,7 @@ import dev.turboism.sdk.task.TaskSubmissionStatus;
 import dev.turboism.sdk.ui.PanelView;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
@@ -233,6 +234,8 @@ final class HistoryPanelTestFixtures {
         @Override
         public String text(final String key) {
             return switch (key) {
+                case "history.panel.title" -> "History";
+                case "history.panel.count" -> "{0,number,integer} {0,choice,0#entries|1#entry|1<entries}";
                 case "history.panel.unavailable" -> "History unavailable";
                 case "history.entry.no-detail" -> "no structured detail";
                 case "history.entry.level.full" -> "full detail";
@@ -285,6 +288,9 @@ final class HistoryPanelTestFixtures {
 
         @Override
         public String format(final String key, final Object... arguments) {
+            if (key.equals("history.panel.count")) {
+                return new java.text.MessageFormat(text(key), Locale.ENGLISH).format(arguments);
+            }
             if (key.equals("history.entry.affected")) {
                 return arguments[0] + " affected";
             }

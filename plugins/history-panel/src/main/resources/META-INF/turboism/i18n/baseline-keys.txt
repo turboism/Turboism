@@ -26,6 +26,7 @@ history.icon.art-mesh
 history.icon.part
 history.icon.rotation-deformer
 history.icon.warp-deformer
+history.panel.count
 history.panel.empty
 history.panel.title
 history.panel.unavailable

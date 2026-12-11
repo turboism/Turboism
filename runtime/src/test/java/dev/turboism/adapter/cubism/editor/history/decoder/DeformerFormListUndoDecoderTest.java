@@ -87,10 +87,10 @@ class DeformerFormListUndoDecoderTest {
     }
 
     @Test
-    void anUnevenWarpPointEditStaysABoundedCountNeverAMove() {
+    void translatingOnlySomeWarpPointsStaysAControlPointEdit() {
         final Source source = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()));
         final WarpForm before = warp(source, "form-default", 1.0F, QUAD);
-        final float[] dragged = {0.5F, 0.0F, 1.5F, 0.25F, 1.0F, 1.0F, 0.0F, 1.0F};
+        final float[] dragged = {0.5F, 0.0F, 1.5F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F};
         final WarpForm after = warp(source, "form-default", 1.0F, dragged);
 
         final var detail = new NativeHistoryDecoderRegistry()

@@ -72,19 +72,19 @@ public class VerifiedEmbeddedPanelHostOperationsTest {
 
         runOnEdt(() -> {
             wrapper.add(initial);
-            viewport.update(null, initial, original);
+            viewport.update(initial, original);
         });
         runOnEdt(() -> {
             initial.getVerticalScrollBar().setValue(10);
             wrapper.remove(initial);
             wrapper.add(undone);
-            viewport.update(initial, undone, historyRows("first", "second", false));
+            viewport.update(undone, historyRows("first", "second", false));
         });
         runOnEdt(() -> {
             assertEquals(10, undone.getVerticalScrollBar().getValue());
             wrapper.remove(undone);
             wrapper.add(appended);
-            viewport.update(undone, appended, historyRows("second", "third", true));
+            viewport.update(appended, historyRows("second", "third", true));
         });
         runOnEdt(() -> {
             final var scrollbar = appended.getVerticalScrollBar();
