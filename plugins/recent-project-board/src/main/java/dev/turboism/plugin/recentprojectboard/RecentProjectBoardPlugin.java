@@ -807,8 +807,11 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
     }
 
     /**
-     * Deletes the cached preview of one card. The provider owns the cache, so this only asks it;
-     * the local copy drops when the provider publishes the deletion.
+     * Deletes the cached preview of one card. The provider owns the cache, so this only asks it.
+     *
+     * <p>The thumbnail drops on the press, before the provider round-trip, so the card answers the
+     * click without waiting for the cache write path. The provider stays authoritative: a rejected
+     * deletion puts the thumbnail back, because the cached image still exists.</p>
      */
     void deletePreview(final String idValue) {
         if (idValue == null || idValue.isBlank()) {
@@ -820,14 +823,19 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
             return;
         }
         final RecentFileId id = new RecentFileId(idValue);
+        final byte[] dropped = previews.remove(idValue);
+        if (dropped != null) {
+            dispatchRefresh();
+        }
         try {
             cache.delete(id).whenComplete((removed, failure) -> {
                 if (failure != null) {
                     logger.warn("Recent project board preview deletion failed: "
                             + failure.getClass().getSimpleName());
+                    restorePreview(idValue, dropped);
                     return;
                 }
-                if (previews.remove(idValue) != null) {
+                if (dropped == null && previews.remove(idValue) != null) {
                     dispatchRefresh();
                 }
                 if (Boolean.TRUE.equals(removed)) {
@@ -837,7 +845,17 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
         } catch (RuntimeException failure) {
             logger.warn("Recent project board preview deletion failed: "
                     + failure.getClass().getSimpleName());
+            restorePreview(idValue, dropped);
         }
+    }
+
+    /** Puts back a thumbnail whose provider deletion failed, so the board never hides a cached image. */
+    private void restorePreview(final String idValue, final byte[] png) {
+        if (png == null) {
+            return;
+        }
+        previews.putIfAbsent(idValue, png);
+        dispatchRefresh();
     }
 
     private void closeBoard() {

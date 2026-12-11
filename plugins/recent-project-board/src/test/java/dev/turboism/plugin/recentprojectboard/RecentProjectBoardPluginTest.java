@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -486,6 +487,84 @@ final class RecentProjectBoardPluginTest {
         plugin.onPreview(new RecentPreviewCapturedEvent(
                 file.id(), file.displayName(), new ScreenshotImage(1, 1, ONE_PIXEL_PNG)));
 
+        pressDelete(actions, "one");
+
+        assertEquals(List.of(new RecentFileId("one")), cache.deleted);
+        final PanelView content = contributions.get(contributions.size() - 1).content();
+        assertFalse(
+                containsScaledImage(cards(content).get(0).content()),
+                "completed deletion must drop the card thumbnail immediately");
+    }
+
+    /**
+     * The trash button is a direct-manipulation control: the card must drop its thumbnail on the
+     * press, not after the provider has finished its cache write path.
+     */
+    @Test
+    void deleteClearsTheCardThumbnailWhileTheProviderDeletionIsStillPending() {
+        final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
+        final List<EmbeddedPanelContribution> contributions = new CopyOnWriteArrayList<>();
+        final List<ActionRegistry.Action> actions = new ArrayList<>();
+        final CompletableFuture<Boolean> providerOutcome = new CompletableFuture<>();
+        final RecordingPreviewCache cache = new RecordingPreviewCache();
+        cache.deleteOutcome = providerOutcome;
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(
+                new RecordingRecentFiles(List.of(file)),
+                uiHost(contributions),
+                actions,
+                EditorCommandService.unavailable(),
+                cache));
+        plugin.enable();
+        plugin.onPreview(new RecentPreviewCapturedEvent(
+                file.id(), file.displayName(), new ScreenshotImage(1, 1, ONE_PIXEL_PNG)));
+
+        pressDelete(actions, "one");
+
+        assertFalse(
+                containsScaledImage(
+                        cards(contributions.get(contributions.size() - 1).content())
+                                .get(0)
+                                .content()),
+                "the thumbnail must clear before the provider reports its outcome");
+        providerOutcome.complete(true);
+    }
+
+    /** A rejected provider deletion leaves the cached image in place, so the card shows it again. */
+    @Test
+    void failedProviderDeletionRestoresTheCardThumbnail() {
+        final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
+        final List<EmbeddedPanelContribution> contributions = new CopyOnWriteArrayList<>();
+        final List<ActionRegistry.Action> actions = new ArrayList<>();
+        final CompletableFuture<Boolean> providerOutcome = new CompletableFuture<>();
+        final RecordingPreviewCache cache = new RecordingPreviewCache();
+        cache.deleteOutcome = providerOutcome;
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(
+                new RecordingRecentFiles(List.of(file)),
+                uiHost(contributions),
+                actions,
+                EditorCommandService.unavailable(),
+                cache));
+        plugin.enable();
+        plugin.onPreview(new RecentPreviewCapturedEvent(
+                file.id(), file.displayName(), new ScreenshotImage(1, 1, ONE_PIXEL_PNG)));
+
+        pressDelete(actions, "one");
+        providerOutcome.completeExceptionally(new IllegalStateException("cache storage is read-only"));
+
+        assertTrue(
+                containsScaledImage(
+                        cards(contributions.get(contributions.size() - 1).content())
+                                .get(0)
+                                .content()),
+                "a failed deletion must not hide a thumbnail that still exists");
+    }
+
+    /** Presses one card's trash control exactly as the host action router does. */
+    private static void pressDelete(final List<ActionRegistry.Action> actions, final String cardId) {
         final ActionRegistry.Action delete = actions.stream()
                 .filter(action -> RecentProjectBoardPlugin.DELETE_ACTION_ID.equals(action.id()))
                 .findFirst()
@@ -493,13 +572,9 @@ final class RecentProjectBoardPluginTest {
         delete.handler().accept(new ActionRegistry.ActionContext() {
             @Override
             public Optional<UiActionEvent> uiEvent() {
-                return Optional.of(UiActionEvent.text("one", "one"));
+                return Optional.of(UiActionEvent.text(cardId, cardId));
             }
         });
-
-        assertEquals(List.of(new RecentFileId("one")), cache.deleted);
-        final PanelView content = contributions.get(contributions.size() - 1).content();
-        assertFalse(containsScaledImage(content), "completed deletion must drop the card thumbnail immediately");
     }
 
     @Test
@@ -1068,6 +1143,8 @@ final class RecentProjectBoardPluginTest {
         private final List<RecentFileId> deleted = new CopyOnWriteArrayList<>();
         private final AtomicInteger replayRequests = new AtomicInteger();
         private final Runnable onReplay;
+        /** Provider outcome; {@code null} completes a successful deletion immediately. */
+        private CompletionStage<Boolean> deleteOutcome;
 
         private RecordingPreviewCache() {
             this(() -> {});
@@ -1080,7 +1157,7 @@ final class RecentProjectBoardPluginTest {
         @Override
         public CompletionStage<Boolean> delete(final RecentFileId id) {
             deleted.add(id);
-            return java.util.concurrent.CompletableFuture.completedStage(true);
+            return deleteOutcome == null ? java.util.concurrent.CompletableFuture.completedStage(true) : deleteOutcome;
         }
 
         @Override
