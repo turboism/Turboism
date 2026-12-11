@@ -72,6 +72,9 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private static final int VERSION_ROW_COLUMNS = 3;
     private static final int VERSION_ROW_GAP = 8;
     private static final String VERSION_ARROW = "→";
+    private static final String INSTALL_ACTION = "updates.install.start";
+    private static final String RETRY_ACTION = "updates.install.retry";
+    private static final String PREPARING_DOWNLOAD = "updates.install.progress.preparing";
 
     @FunctionalInterface
     interface FrameworkNotesLoader {
@@ -139,8 +142,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private boolean pluginQueued;
     private String shownListCard = LIST_TABLE_CARD;
     private long notesGeneration;
-    private long completedPluginBytes;
-    private long completedPluginTotalBytes;
+    private PluginCatalogClient.DownloadProgress completedPluginProgress;
 
     record ChannelOption(String id, String label) {
         @Override
@@ -160,15 +162,16 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private static final class DownloadJob {
         final String version;
         final boolean framework;
+        final boolean plugins;
         final PluginCatalogClient.DownloadControl control = new PluginCatalogClient.DownloadControl();
         List<PreparedPluginJar> prepared = List.of();
         PluginUpdateGate.Lease lease;
-        volatile long pluginBytes;
-        volatile long pluginTotalBytes;
+        volatile PluginCatalogClient.DownloadProgress pluginProgress;
 
-        DownloadJob(final String version, final boolean framework) {
+        DownloadJob(final String version, final boolean framework, final boolean plugins) {
             this.version = version;
             this.framework = framework;
+            this.plugins = plugins;
         }
     }
 
@@ -284,7 +287,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         versionSelector = new JComboBox<>();
         versionSelector.addActionListener(e -> onVersionSelected());
         cancel = new JButton(text("updates.install.cancel"));
-        install = new JButton(text("updates.install.start"));
+        install = new JButton(text(INSTALL_ACTION));
         check = new JButton(text("updates.check"));
         detail.setEditable(false);
         detail.setLineWrap(true);
@@ -593,14 +596,20 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 activeJob == null ? pluginTableModel.frameworkSelected() : activeJob.framework;
         final long frameworkTotal = frameworkProgress ? state.downloadTotalBytes() : 0;
         final long frameworkReceived = frameworkProgress ? state.downloadedBytes() : 0;
-        final long pluginTotal = activeJob == null ? completedPluginTotalBytes : activeJob.pluginTotalBytes;
-        final long pluginReceived = activeJob == null ? completedPluginBytes : activeJob.pluginBytes;
+        final var pluginProgress = activeJob == null ? completedPluginProgress : activeJob.pluginProgress;
+        final long pluginTotal = pluginProgress == null ? 0 : pluginProgress.totalBytes();
+        final long pluginReceived = pluginProgress == null ? 0 : pluginProgress.receivedBytes();
         final long totalBytes = frameworkTotal + pluginTotal;
         final long receivedBytes = frameworkReceived + pluginReceived;
-        final boolean planPending = frameworkProgress && state.totalBytes() == 0 && pluginTotal == 0;
+        final boolean frameworkPlanPending = frameworkProgress
+                && frameworkTotal == 0
+                && state.phase() != CoreFrameworkUpdates.Phase.STAGED
+                && state.phase() != CoreFrameworkUpdates.Phase.APPLY_PENDING;
+        final boolean pluginPlanPending = activeJob != null && activeJob.plugins && pluginProgress == null;
+        final boolean planPending = activeJob != null && (frameworkPlanPending || pluginPlanPending);
         progress.setIndeterminate(busy && planPending);
         final int percent;
-        if (totalBytes > 0) {
+        if (!planPending && totalBytes > 0) {
             percent = (int) Math.min(100, 100.0 * receivedBytes / totalBytes);
         } else if (!busy
                 && !planPending
@@ -613,7 +622,10 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             percent = 0;
         }
         progress.setValue(percent);
-        progress.setString(megabytes(receivedBytes) + " / " + megabytes(totalBytes) + " MB");
+        progress.setString(
+                planPending
+                        ? busy ? text(PREPARING_DOWNLOAD) : ""
+                        : megabytes(receivedBytes) + " / " + megabytes(totalBytes) + " MB");
         renderElapsed();
         renderNotes();
         renderListPlaceholder(
@@ -624,6 +636,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                                 : "");
         final boolean selectedFramework = pluginTableModel.frameworkSelected();
         final int selected = pluginTableModel.selectedCount();
+        install.setText(text(batchState == BatchState.DOWNLOAD_FAILED ? RETRY_ACTION : INSTALL_ACTION));
         install.setEnabled(planned && !busy && !committing && !queued && (selectedFramework || selected > 0));
         cancel.setEnabled(busy);
         check.setEnabled(!busy
@@ -793,11 +806,11 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 || batchState == BatchState.DOWNLOADING) return CompletableFuture.completedFuture(batchState);
         invalidateBatch();
         final boolean frameworkSelected = pluginTableModel.frameworkSelected();
-        final DownloadJob job =
-                new DownloadJob(frameworkSelected ? plannedVersion : currentApiVersion(), frameworkSelected);
+        final int selected = pluginTableModel.selectedCount();
+        final DownloadJob job = new DownloadJob(
+                frameworkSelected ? plannedVersion : currentApiVersion(), frameworkSelected, selected > 0);
         activeJob = job;
         final List<PluginUpdateRow> rows = List.copyOf(pluginTableModel.rows);
-        final int selected = pluginTableModel.selectedCount();
         final CompletableFuture<BatchState> future = new CompletableFuture<>();
         batchState = BatchState.DOWNLOADING;
         elapsedNanos = 0;
@@ -817,8 +830,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 if (coordinatedService != null) {
                     final var result = coordinatedService.downloadAndPrepare(
                             rows, Optional.of(FrameworkBuildInfo.parseApiVersion(job.version)), job.control, value -> {
-                                job.pluginBytes = value.receivedBytes();
-                                job.pluginTotalBytes = value.totalBytes();
+                                job.pluginProgress = value;
                                 CoreDialogs.onEdt(() -> {
                                     if (!closed && activeJob == job) render();
                                 });
@@ -882,7 +894,8 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         if (closed || !canCommitPrepared()) return CompletableFuture.completedFuture(null);
         final boolean frameworkSelected = pluginTableModel.frameworkSelected();
         final String certifiedVersion = frameworkSelected ? updates.snapshot().version() : currentApiVersion();
-        final DownloadJob job = activeJob != null ? activeJob : new DownloadJob(certifiedVersion, frameworkSelected);
+        final DownloadJob job =
+                activeJob != null ? activeJob : new DownloadJob(certifiedVersion, frameworkSelected, false);
         final List<PreparedPluginJar> batch = List.copyOf(job.prepared);
         batchState = BatchState.COMMITTING;
         render();
@@ -930,8 +943,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             final boolean pluginsOnlyCommitted = pluginCommitSucceeded && !job.framework;
             CoreDialogs.onEdt(() -> {
                 pluginQueued = pluginsOnlyCommitted;
-                completedPluginBytes = job.pluginBytes;
-                completedPluginTotalBytes = job.pluginTotalBytes;
+                completedPluginProgress = job.pluginProgress;
                 activeJob = null;
                 batchState = BatchState.IDLE;
                 persistentDetailMessage = resultMessage;
@@ -963,8 +975,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
 
     private void invalidateBatch() {
         stopTiming();
-        completedPluginBytes = 0;
-        completedPluginTotalBytes = 0;
+        completedPluginProgress = null;
         if (batchState == BatchState.DOWNLOADING) updates.cancel();
         if (activeJob != null) {
             final DownloadJob old = activeJob;

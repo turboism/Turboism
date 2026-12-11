@@ -1619,6 +1619,8 @@ final class FrameworkUpdateDownloaderTest {
                         .get(10, TimeUnit.SECONDS);
                 assertArrayEquals(newJar, Files.readAllBytes(result.objects().get(newHash)));
                 assertTrue(progress.stream()
+                        .allMatch(p -> p.downloadTotal() == 0L || p.downloadTotal() == result.downloadedBytes()));
+                assertTrue(progress.stream()
                         .allMatch(p -> p.received() <= p.total()
                                 && p.verified() <= p.received()
                                 && p.downloadReceived() <= p.downloadTotal()));

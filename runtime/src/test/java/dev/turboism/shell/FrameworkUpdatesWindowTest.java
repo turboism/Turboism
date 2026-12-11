@@ -394,6 +394,19 @@ class FrameworkUpdatesWindowTest {
             f.planned();
             f.service.reportedProgress = new PluginCatalogClient.DownloadProgress(500_000, 1_710_000);
             f.framework.downloadingState = new CoreFrameworkUpdates.Snapshot(
+                    CoreFrameworkUpdates.Phase.DOWNLOADING, "0.70.2", 88_080_000, 104_410_000, 0, 0, "");
+            f.framework.pendingDownload = new CompletableFuture<>();
+            final var pending = edt(f.window::triggerDownload);
+            await(() -> f.service.downloads.get() == 1);
+            edt(() -> {
+                f.window.render();
+                assertTrue(f.window.progressBar().isIndeterminate());
+                assertEquals(
+                        "updates.install.progress.preparing",
+                        f.window.progressBar().getString());
+                return null;
+            });
+            f.framework.state = new CoreFrameworkUpdates.Snapshot(
                     CoreFrameworkUpdates.Phase.DOWNLOADING,
                     "0.70.2",
                     88_080_000,
@@ -401,8 +414,10 @@ class FrameworkUpdatesWindowTest {
                     1_500_000,
                     16_340_000,
                     "");
-            f.framework.pendingDownload = new CompletableFuture<>();
-            final var pending = edt(f.window::triggerDownload);
+            edt(() -> {
+                f.window.render();
+                return null;
+            });
             await(() -> f.window.progressBar().getString().equals("2.00 / 18.05 MB"));
             edt(() -> {
                 f.window.triggerCancel();
@@ -632,10 +647,14 @@ class FrameworkUpdatesWindowTest {
             assertTrue(edt(() -> f.window.elapsedLabel().getText()).contains("0m01s"));
             assertTrue(edt(f.window::currentDetailText).contains("Hash mismatch"));
             assertTrue(edt(() -> f.window.installButton().isEnabled()));
+            assertEquals(
+                    "updates.install.retry", edt(() -> f.window.installButton().getText()));
             assertEquals(0, f.service.commits.get());
             f.service.failDownload = false;
             edt(f.window::triggerInstall).get(10, TimeUnit.SECONDS);
             assertEquals(1, f.service.commits.get());
+            assertEquals(
+                    "updates.install.start", edt(() -> f.window.installButton().getText()));
             assertEquals(
                     CoreFrameworkUpdates.Phase.APPLY_PENDING,
                     f.framework.snapshot().phase());

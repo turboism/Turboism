@@ -375,32 +375,52 @@ public final class FrameworkUpdateDownloader {
                                             decision.sourceRelativePath().orElseThrow()));
                         }
                     }
-                    plannedDownloadBytes.clear();
                     plannedDownloadBytes.putAll(needed);
-                    recomputeDownloadTotal();
                     emit(Phase.TASK, "", 0, 0);
                     final Map<String, Long> requiredObjects = new LinkedHashMap<>();
                     localCopies.forEach((hash, sourceItem) -> requiredObjects.put(hash, sourceItem.bytes()));
                     requiredObjects.putAll(needed);
+                    final Map<String, Path> objects = new LinkedHashMap<>();
                     long growth = 0;
                     for (final var item : requiredObjects.entrySet()) {
-                        growth += additional(cache, OBJECT_KIND, item.getKey(), item.getValue());
+                        final String hash = item.getKey();
+                        final long size = item.getValue();
+                        final Path verified = cache.path(OBJECT_KIND, hash, "verified");
+                        if (cache.verified(verified, size, hash)) {
+                            objects.put(hash, verified);
+                            plannedDownloadBytes.remove(hash);
+                            emit(Phase.VERIFIED, hash, size, size);
+                        } else {
+                            growth += additional(cache, OBJECT_KIND, hash, size);
+                        }
                     }
                     cache.preflight(growth);
-                    final Map<String, Path> objects = new LinkedHashMap<>();
                     for (final var item : localCopies.entrySet()) {
-                        objects.put(
-                                item.getKey(),
-                                seedLocalObject(
-                                        cache,
-                                        item.getKey(),
-                                        item.getValue().bytes(),
-                                        item.getValue().sourceRelativePath()));
+                        final String hash = item.getKey();
+                        plannedDownloadBytes.remove(hash);
+                        if (!objects.containsKey(hash)) {
+                            objects.put(
+                                    hash,
+                                    seedLocalObject(
+                                            cache,
+                                            hash,
+                                            item.getValue().bytes(),
+                                            item.getValue().sourceRelativePath()));
+                        }
                     }
+                    // A delta can fall back to a full object until its reconstructed digest matches.
+                    for (final var item : deltaBasePaths.entrySet()) {
+                        final String hash = item.getKey();
+                        if (objects.containsKey(hash)) continue;
+                        tryFetchObjectDelta(cache, hash, needed.get(hash), item.getValue())
+                                .ifPresent(path -> objects.put(hash, path));
+                    }
+                    recomputeDownloadTotal();
+                    emit(Phase.TASK, "", 0, 0);
                     for (final var item : needed.entrySet()) {
-                        objects.put(
-                                item.getKey(),
-                                fetchObject(cache, item.getKey(), item.getValue(), deltaBasePaths.get(item.getKey())));
+                        if (!objects.containsKey(item.getKey())) {
+                            objects.put(item.getKey(), fetch(cache, OBJECT_KIND, item.getKey(), item.getValue()));
+                        }
                     }
                     // Rehash every result before returning; no local status marker can bypass this.
                     for (final var item : requiredObjects.entrySet()) {
@@ -579,29 +599,22 @@ public final class FrameworkUpdateDownloader {
             return verified;
         }
 
-        private Path fetchObject(
+        private Optional<Path> tryFetchObjectDelta(
                 final FrameworkUpdateCache cache,
                 final String hash,
                 final long size,
                 final String localBaseRelativePath)
                 throws IOException, InterruptedException {
             active();
-            cache.pin(OBJECT_KIND, hash);
-            final Path verified = cache.path(OBJECT_KIND, hash, "verified");
-            if (cache.verified(verified, size, hash)) {
-                emit(Phase.VERIFIED, hash, size, size);
-                return verified;
-            }
-            if (recovery) throw new IOException("Recovery resource missing or corrupt");
-            if (localBaseRelativePath != null && size >= ZipRangeDeltaAssembler.MIN_DELTA_OBJECT_BYTES) {
-                final Path part = cache.path(OBJECT_KIND, hash, "part");
-                if (!cache.present(part) || Files.size(part) == 0L) {
-                    final Optional<Path> deltaResult = tryFetchZipRangeDelta(
-                            cache, hash, size, installation.resolve(localBaseRelativePath), verified);
-                    if (deltaResult.isPresent()) return deltaResult.get();
-                }
-            }
-            return fetch(cache, OBJECT_KIND, hash, size);
+            if (recovery || size < ZipRangeDeltaAssembler.MIN_DELTA_OBJECT_BYTES) return Optional.empty();
+            final Path part = cache.path(OBJECT_KIND, hash, "part");
+            if (cache.present(part) && Files.size(part) > 0L) return Optional.empty();
+            return tryFetchZipRangeDelta(
+                    cache,
+                    hash,
+                    size,
+                    installation.resolve(localBaseRelativePath),
+                    cache.path(OBJECT_KIND, hash, "verified"));
         }
 
         private Optional<Path> tryFetchZipRangeDelta(
@@ -631,7 +644,6 @@ public final class FrameworkUpdateDownloader {
                             @Override
                             public void onPlan(final long totalNetworkBytes) {
                                 plannedDownloadBytes.put(hash, totalNetworkBytes);
-                                recomputeDownloadTotal();
                             }
 
                             @Override
@@ -646,7 +658,6 @@ public final class FrameworkUpdateDownloader {
                     cache.remove(validator);
                     final long networkBytes = assembled.get().networkBytes();
                     plannedDownloadBytes.put(hash, networkBytes);
-                    recomputeDownloadTotal();
                     emit(Phase.VERIFIED, hash, networkBytes, networkBytes);
                     return Optional.of(verified);
                 }
@@ -660,7 +671,6 @@ public final class FrameworkUpdateDownloader {
             cache.remove(part);
             cache.remove(validator);
             plannedDownloadBytes.put(hash, size);
-            recomputeDownloadTotal();
             if (hash.equals(activeDownloadHash)) {
                 activeDownloadHash = "";
                 activeDownloadReceived = 0L;
@@ -830,7 +840,6 @@ public final class FrameworkUpdateDownloader {
 
         private long additional(final FrameworkUpdateCache cache, final String kind, final String hash, final long size)
                 throws IOException, InterruptedException {
-            if (cache.verified(cache.path(kind, hash, "verified"), size, hash)) return 0;
             final Path part = cache.path(kind, hash, "part");
             if (cache.present(part) && strong(cache.etag(cache.path(kind, hash, "etag"))) && Files.size(part) <= size) {
                 return size - Files.size(part);
