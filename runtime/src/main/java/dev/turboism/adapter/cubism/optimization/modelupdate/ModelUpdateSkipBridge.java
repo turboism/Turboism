@@ -68,6 +68,9 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private static final String PF = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathForm";
     private static final String AS = "com.live2d.cubism.setting.AppSetting";
     private static final String FT = "com.live2d.cubism.doc.animation.formAnimation.t";
+    private static final String APP_SETTING_SINGLETON = "INSTANCE";
+    private static final String FORM_ANIMATION_SINGLETON = "a";
+    private static final MethodType SINGLETON_GETTER = MethodType.methodType(Object.class);
 
     private static volatile boolean configuredDefault = false;
 
@@ -126,7 +129,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             getDrawOrder,
             updaterA,
             updaterB;
-    private final Object appSettingInstance, formAnimationInstance;
+    private final MethodHandle getAppSetting, getFormAnimation;
     private final AtomicBoolean active = new AtomicBoolean();
     private final LongAdder calls = new LongAdder(),
             skipped = new LongAdder(),
@@ -259,9 +262,13 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 handles.get(dep(GV, "getY")));
         updaterA = handles.get(dep(target.owner().replace('/', '.'), "a"));
         updaterB = handles.get(dep(target.owner().replace('/', '.'), "b"));
-        appSettingInstance =
-                Class.forName(AS, false, loader).getField("INSTANCE").get(null);
-        formAnimationInstance = Class.forName(FT, false, loader).getField("a").get(null);
+        // Defer singleton initialization until a native frame so Cubism can select its user data directory first.
+        final Class<?> appSettingType = Class.forName(AS, false, loader);
+        getAppSetting = HostHandles.getter(
+                appSettingType, APP_SETTING_SINGLETON, appSettingType.descriptorString(), SINGLETON_GETTER);
+        final Class<?> formAnimationType = Class.forName(FT, false, loader);
+        getFormAnimation = HostHandles.getter(
+                formAnimationType, FORM_ANIMATION_SINGLETON, formAnimationType.descriptorString(), SINGLETON_GETTER);
     }
 
     private static final String CM = "com.live2d.cubism.doc.model.CModel";
@@ -534,6 +541,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         }
         boolean optArtMesh = false, optDeformer = false, optDrawOrder = false, optHierarchy = false;
         boolean maskWarn = false, blendWarn = false, hideSel = false, highLight = false;
+        final Object appSettingInstance = (Object) getAppSetting.invokeExact();
         final Object draw = (Object) getDraw.invokeExact(appSettingInstance);
         if (draw != null) {
             optArtMesh = (boolean) optimizeArtMesh.invokeExact(draw);
@@ -558,7 +566,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 highLight = (boolean) highLightDeformerChild.invokeExact(developer);
             }
         }
-        final boolean formGate = ctx != null && (boolean) formAnimationGate.invokeExact(formAnimationInstance, ctx);
+        final boolean formGate = ctx != null
+                && (boolean) formAnimationGate.invokeExact((Object) getFormAnimation.invokeExact(), ctx);
         final Object source = model != null ? (Object) getSource.invokeExact(model) : null;
         final boolean editModeActive = editMode != null
                 && editModeType.isInstance(editMode)

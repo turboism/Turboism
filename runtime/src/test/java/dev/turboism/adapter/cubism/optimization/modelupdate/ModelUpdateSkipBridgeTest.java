@@ -15,6 +15,7 @@ import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Type;
 
 /**
  * End-to-end bridge tests against an ASM-emitted stub host carrying every reviewed
@@ -24,11 +25,14 @@ import org.objectweb.asm.MethodVisitor;
 public class ModelUpdateSkipBridgeTest {
 
     private static final String N = "com/live2d/cubism/";
+    private static final String APP_SETTING = N + "setting/AppSetting";
+    private static final String FORM_ANIMATION = N + "doc/animation/formAnimation/t";
     private static final ModelUpdateSkipTarget T5303 =
             ModelUpdateSkipTarget.of(ReviewedHostArtifacts.CUBISM_5_3_03).orElseThrow();
 
     private static final class Loader extends ClassLoader {
         private final Map<String, byte[]> classes = new HashMap<>();
+        private final List<String> initializedSingletons = new ArrayList<>();
 
         Loader() {
             super(ModelUpdateSkipBridgeTest.class.getClassLoader());
@@ -66,6 +70,10 @@ public class ModelUpdateSkipBridgeTest {
         }
     }
 
+    public static void recordHostSingletonInitialization(final Class<?> singleton) {
+        ((Loader) singleton.getClassLoader()).initializedSingletons.add(singleton.getName());
+    }
+
     /** Emits a stub class: public fields plus trivial getters returning them. */
     private static byte[] emit(
             String name, String sup, String[] ifaces, String[] fields, String[] statics, String[][] methods) {
@@ -100,6 +108,11 @@ public class ModelUpdateSkipBridgeTest {
                 m.visitInsn(DUP);
                 m.visitMethodInsn(INVOKESPECIAL, name, "<init>", "()V", false);
                 m.visitFieldInsn(PUTSTATIC, name, p[0], p[1]);
+            }
+            if (APP_SETTING.equals(name) || FORM_ANIMATION.equals(name)) {
+                m.visitLdcInsn(Type.getObjectType(name));
+                m.visitMethodInsn(INVOKESTATIC, Type.getInternalName(ModelUpdateSkipBridgeTest.class),
+                        "recordHostSingletonInitialization", "(Ljava/lang/Class;)V", false);
             }
             m.visitInsn(RETURN);
             m.visitMaxs(2, 0);
@@ -587,6 +600,15 @@ public class ModelUpdateSkipBridgeTest {
                 if (entry.getValue() == null) System.getProperties().remove(entry.getKey());
                 else System.getProperties().put(entry.getKey(), entry.getValue());
             }
+        }
+    }
+
+    @Test
+    void installingTheBridgeDoesNotInitializeHostSettings() throws Exception {
+        final Loader loader = host();
+        try (var bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            assertTrue(loader.initializedSingletons.isEmpty(), () -> loader.initializedSingletons.toString());
         }
     }
 

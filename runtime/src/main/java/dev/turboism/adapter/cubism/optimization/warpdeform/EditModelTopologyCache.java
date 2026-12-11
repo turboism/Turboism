@@ -174,7 +174,7 @@ final class EditModelTopologyCache {
         final int zBits = Float.floatToRawIntBits((float) h.modelGetZOffset.invokeExact(model));
         final boolean subDiv = (boolean) h.modelGetSubDivisionEnabled.invokeExact(model);
         final boolean syncPartVis = (boolean) h.modelGetSyncPartVis.invokeExact(model);
-        final Object drawSetting = (Object) h.appSettingGetDraw.invokeExact(h.appSettingInstance);
+        final Object drawSetting = (Object) h.appSettingGetDraw.invokeExact(h.appSettingInstance());
         final boolean optimizeMesh = (boolean) h.drawSettingGetOptimizeArtMesh.invokeExact(drawSetting);
         final boolean ctxSubDiv = (boolean) h.updCtxGetSubDivision.invokeExact(updCtx);
         final boolean ctxA = (boolean) h.updCtxGetBoolA.invokeExact(updCtx);
@@ -326,12 +326,12 @@ final class EditModelTopologyCache {
         if (h.devSettingGetHighLightDeformerChild == null) {
             return false;
         }
-        final Object devSetting = (Object) h.appSettingGetDev.invokeExact(h.appSettingInstance);
+        final Object devSetting = (Object) h.appSettingGetDev.invokeExact(h.appSettingInstance());
         return devSetting != null && (boolean) h.devSettingGetHighLightDeformerChild.invokeExact(devSetting);
     }
 
     private static boolean readHideSelectedState(final EditSubtreeHandles h) throws Throwable {
-        final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance);
+        final Object canvasSetting = (Object) h.appSettingGetCanvas.invokeExact(h.appSettingInstance());
         return canvasSetting != null && (boolean) h.canvasSettingGetHideSelected.invokeExact(canvasSetting);
     }
 
@@ -339,7 +339,7 @@ final class EditModelTopologyCache {
         if (h.appSettingGetGui == null || h.guiSettingGetWarning == null || h.warningIsVisibleMask == null) {
             return false;
         }
-        final Object guiSetting = (Object) h.appSettingGetGui.invokeExact(h.appSettingInstance);
+        final Object guiSetting = (Object) h.appSettingGetGui.invokeExact(h.appSettingInstance());
         final Object warning = guiSetting == null ? null : (Object) h.guiSettingGetWarning.invokeExact(guiSetting);
         return warning != null && (boolean) h.warningIsVisibleMask.invokeExact(warning);
     }
@@ -348,7 +348,7 @@ final class EditModelTopologyCache {
         if (h.appSettingGetGui == null || h.guiSettingGetWarning == null || h.warningIsBlendMode == null) {
             return false;
         }
-        final Object guiSetting = (Object) h.appSettingGetGui.invokeExact(h.appSettingInstance);
+        final Object guiSetting = (Object) h.appSettingGetGui.invokeExact(h.appSettingInstance());
         final Object warning = guiSetting == null ? null : (Object) h.guiSettingGetWarning.invokeExact(guiSetting);
         return warning != null && (boolean) h.warningIsBlendMode.invokeExact(warning);
     }
@@ -432,7 +432,7 @@ final class EditModelTopologyCache {
         lastZOffsetBits = Float.floatToRawIntBits((float) h.modelGetZOffset.invokeExact(model));
         lastSubDivision = (boolean) h.modelGetSubDivisionEnabled.invokeExact(model);
         lastSyncPartVis = (boolean) h.modelGetSyncPartVis.invokeExact(model);
-        final Object drawSetting = (Object) h.appSettingGetDraw.invokeExact(h.appSettingInstance);
+        final Object drawSetting = (Object) h.appSettingGetDraw.invokeExact(h.appSettingInstance());
         lastOptimizeArtMesh = (boolean) h.drawSettingGetOptimizeArtMesh.invokeExact(drawSetting);
         lastUpdCtxSubDiv = (boolean) h.updCtxGetSubDivision.invokeExact(updCtx);
         lastUpdCtxA = (boolean) h.updCtxGetBoolA.invokeExact(updCtx);

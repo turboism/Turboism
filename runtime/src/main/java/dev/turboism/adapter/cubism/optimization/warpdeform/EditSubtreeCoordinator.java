@@ -174,7 +174,7 @@ final class EditSubtreeCoordinator {
                 fallbackModelUpdates.increment();
                 return false;
             }
-            if (viewCtx != null && (boolean) h.formAnimIsActive.invokeExact(h.formAnimTInstance, viewCtx, model)) {
+            if (viewCtx != null && (boolean) h.formAnimIsActive.invokeExact(h.formAnimTInstance(), viewCtx, model)) {
                 cache.validBaseline = false;
                 fallbackModelUpdates.increment();
                 return false;
@@ -248,7 +248,7 @@ final class EditSubtreeCoordinator {
             if (paramSet == null || modelSource == null) {
                 return;
             }
-            if (viewCtx != null && (boolean) h.formAnimIsActive.invokeExact(h.formAnimTInstance, viewCtx, model)) {
+            if (viewCtx != null && (boolean) h.formAnimIsActive.invokeExact(h.formAnimTInstance(), viewCtx, model)) {
                 return;
             }
             final EditModelTopologyCache cache = modelCaches.getOrCompute(model, EditModelTopologyCache::new);
