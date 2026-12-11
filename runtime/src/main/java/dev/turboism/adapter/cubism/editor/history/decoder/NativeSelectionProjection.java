@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor.history;
+package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -22,7 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Reads the stored selection copies instead of consulting the editor's current selection. */
-public final class NativeSelectionProjection {
+final class NativeSelectionProjection {
     private static final String SNAPSHOT = "com.live2d.cubism.doc.selection.ACGuidSelector$a";
     private static final String SNAPSHOT_SHA256 = "7151d743e308454639ceb177b2f76b0044ca8430f33af5ff77b791708d415b02";
     private static final String UNDO = "com.live2d.undo.ACUndoable";
@@ -51,7 +51,7 @@ public final class NativeSelectionProjection {
     private NativeSelectionProjection() {}
 
     /** Projects the ArtMeshes whose stored object or vertex selection changed. */
-    public static Optional<HistoryEntryDetail> decode(
+    static Optional<HistoryEntryDetail> decode(
             final VerifiedMemberResolver resolver, final Object entry, final String label) {
         if (entry.getClass().getClassLoader() != resolver.hostClassLoader()) return Optional.empty();
         try {
@@ -160,7 +160,8 @@ public final class NativeSelectionProjection {
                 for (final Object selected : entries) {
                     if (!meshSelection.isInstance(selected)) continue;
                     if (result.size() >= MAX_TARGETS) return null;
-                    final var target = NativeHistoryTargets.fromSource(resolver, source.invoke(selected));
+                    final var target = ModelTargetProjection.resolve(resolver, source.invoke(selected))
+                            .filter(mesh -> mesh.id().isPresent());
                     if (target.isEmpty()) return null;
                     final Set<Integer> indexes = indexes(selected, remainingPoints);
                     if (indexes == null) return null;

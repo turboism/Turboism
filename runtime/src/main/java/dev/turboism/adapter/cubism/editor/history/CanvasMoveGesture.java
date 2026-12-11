@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.ModelTargetProjection;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -276,7 +277,8 @@ final class CanvasMoveGesture {
                     documentType.isInstance(currentDocument) ? selector.invoke(currentDocument) : null;
             final Object sources = selectorType.isInstance(currentSelector) ? selected.invoke(currentSelector) : null;
             if (!(sources instanceof List<?> values) || values.size() != 1) return null;
-            return NativeHistoryTargets.fromSource(resolver, values.get(FIRST_TARGET))
+            return ModelTargetProjection.resolve(resolver, values.get(FIRST_TARGET))
+                    .filter(target -> target.id().isPresent())
                     .filter(CanvasMoveGesture::isDeformer)
                     .map(target -> new Gesture(new WeakReference<>(entry), target, false))
                     .orElse(null);
@@ -312,7 +314,8 @@ final class CanvasMoveGesture {
             final Object hitResult = hit.get(action);
             final Object pointRef = hitResult == null ? null : point.invoke(hitResult);
             if (entry == null || !reference.isInstance(pointRef)) return null;
-            return NativeHistoryTargets.fromSource(resolver, source.invoke(pointRef))
+            return ModelTargetProjection.resolve(resolver, source.invoke(pointRef))
+                    .filter(target -> target.id().isPresent())
                     .map(target -> new Gesture(new WeakReference<>(entry), target, vertex))
                     .orElse(null);
         }
