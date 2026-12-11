@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Task-local exerciser for the dalsoo polygon texture-atlas auto-layout
@@ -85,6 +86,13 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
     private static final String ALGORITHM_KEY =
         "dev.turboism.texture-atlas.dialog.algorithm";
     private static final String ALGORITHM_DALSOO = "dalsoo";
+    private static final String TARGET_PHASE = "target";
+    private static final List<String> MODEL_IMAGE_LABELS = List.of(
+        "Model Image", "模型图像", "モデル用画像", "모델용 이미지");
+    private static final List<String> MESH_LABELS = List.of("Mesh", "网格", "メッシュ", "메쉬");
+    private static final String OUTLINE_COUNT_TOKEN = "outlineDrawDataShapes=";
+    private static final String PLAN_MARKER = "dalsoo plan:";
+    private static final String NO_CONTOURS = "0";
 
     private static final String[] ATLAS_MENU = {
         "编辑纹理集", "テクスチャアトラス編集", "Texture Atlas", "Edit Texture Atlas"
@@ -153,6 +161,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         try {
             if ("b".equals(phase)) {
                 runPhaseB();
+            } else if (TARGET_PHASE.equals(phase)) {
+                runTargetPhase();
             } else {
                 runPhaseA();
             }
@@ -168,6 +178,23 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             Thread.currentThread().interrupt();
         }
         Runtime.getRuntime().exit(0);
+    }
+
+    private void runTargetPhase() throws Exception {
+        awaitActiveModel();
+        awaitHostBootstrap();
+        ensureAtlasEditor();
+        final Invocation modelImage = runAutoLayoutInvocation(MODEL_IMAGE_LABELS, true);
+        final String imageContours = extractToken(modelImage.snapshotLine, OUTLINE_COUNT_TOKEN);
+        recordAssertion("outline.modelImage", "Dalsoo plans from full image bounds",
+            OUTLINE_COUNT_TOKEN + imageContours,
+            modelImage.planLine != null && NO_CONTOURS.equals(imageContours) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        final Invocation mesh = runAutoLayoutInvocation(MESH_LABELS, true);
+        final String meshContours = extractToken(mesh.snapshotLine, OUTLINE_COUNT_TOKEN);
+        recordAssertion("outline.mesh", "Dalsoo plans from mesh contours",
+            OUTLINE_COUNT_TOKEN + meshContours,
+            mesh.planLine != null && meshContours != null && !NO_CONTOURS.equals(meshContours)
+                ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
     }
 
     // ------------------------------------------------------------------
@@ -398,6 +425,11 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
      * read by the service inside the same callback.
      */
     private Invocation runAutoLayoutInvocation() throws Exception {
+        return runAutoLayoutInvocation(MESH_LABELS, false);
+    }
+
+    private Invocation runAutoLayoutInvocation(final List<String> targetLabels,
+        final boolean recordPlan) throws Exception {
         invocationCount++;
         final String label = "inv" + invocationCount;
         final String logBefore = readRuntimeLogs();
@@ -436,6 +468,13 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             if (dialogObservation.get() != null) {
                 assertObserverSawDalsoo();
             }
+            onHostThread(() -> {
+                if (recordPlan) {
+                    selectComboItem(settings, AtlasPolygonHostValidationPlugin::isDalsoo);
+                }
+                selectComboItem(settings, item -> targetLabels.contains(String.valueOf(item)));
+                return null;
+            });
             clickButton(settings, OK_BUTTON);
         }
 
@@ -443,6 +482,9 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         String tail = "";
         while (System.currentTimeMillis() < deadline) {
             tail = diffRuntimeLogs(logBefore);
+            if (recordPlan && tail.contains(PLAN_MARKER)) {
+                return new Invocation(label, null, null, tail, PLAN_MARKER, null, false, false);
+            }
             final Invocation invocation = parseInvocation(tail);
             if (invocation != null) {
                 return invocation;
@@ -500,8 +542,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             "handled=" + inv.handled + " failed=" + inv.failed
                 + " status=" + inv.status + " plan=" + abbrev(inv.planLine),
             inv.handled && !inv.failed ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
-        final String shapes = extractToken(inv.snapshotLine, "outlineDrawDataShapes=");
-        final boolean contours = shapes != null && !"0".equals(shapes);
+        final String shapes = extractToken(inv.snapshotLine, OUTLINE_COUNT_TOKEN);
+        final boolean contours = shapes != null && !NO_CONTOURS.equals(shapes);
         recordAssertion("outline.drawDataShapes." + label,
             "real draw-data-shape contours extracted for at least one item",
             "outlineDrawDataShapes=" + shapes + " snapshot=" + abbrev(inv.snapshotLine),
@@ -602,18 +644,37 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
     }
 
     private static JComboBox<?> findComboWithDalsoo(final Container root) {
+        return findComboWithItem(root, AtlasPolygonHostValidationPlugin::isDalsoo);
+    }
+
+    private static boolean isDalsoo(final Object item) {
+        return item != null && String.valueOf(item).toLowerCase(Locale.ROOT).contains(ALGORITHM_DALSOO);
+    }
+
+    private static void selectComboItem(final Container root, final Predicate<Object> matches) {
+        final JComboBox<?> combo = findComboWithItem(root, matches);
+        if (combo == null) {
+            throw new IllegalStateException("Required layout option is unavailable.");
+        }
+        for (int index = 0; index < combo.getItemCount(); index++) {
+            if (matches.test(combo.getItemAt(index))) {
+                combo.setSelectedIndex(index);
+                return;
+            }
+        }
+    }
+
+    private static JComboBox<?> findComboWithItem(final Container root, final Predicate<Object> matches) {
         for (final Component component : root.getComponents()) {
             if (component instanceof JComboBox<?> combo) {
                 for (int i = 0; i < combo.getItemCount(); i++) {
-                    final Object item = combo.getItemAt(i);
-                    if (item != null && String.valueOf(item).toLowerCase(Locale.ROOT)
-                        .contains("dalsoo")) {
+                    if (matches.test(combo.getItemAt(i))) {
                         return combo;
                     }
                 }
             }
             if (component instanceof Container child) {
-                final JComboBox<?> found = findComboWithDalsoo(child);
+                final JComboBox<?> found = findComboWithItem(child, matches);
                 if (found != null) {
                     return found;
                 }

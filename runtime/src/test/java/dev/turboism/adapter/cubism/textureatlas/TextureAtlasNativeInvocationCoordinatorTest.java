@@ -16,10 +16,15 @@ import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutlineSource;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPlacement;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonItem;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.test.Stubs;
+import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -344,6 +349,31 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         assertEquals(12, projected.get().items().get(0).width());
         assertEquals(AffineTransform.getTranslateInstance(1, 1), fixture.first.f);
         assertEquals(List.of(fixture.second), fixture.receiver.i);
+    }
+
+    @Test
+    void polygonLayoutUsesImageBoundsOrMeshContourAccordingToTheNativeTarget() {
+        final Fixture fixture = new Fixture();
+        final int contourInset = 1;
+        final int contourExtent = 3;
+        fixture.first.layer.shapes().add(new Rectangle2D.Double(
+                contourInset, contourInset, contourExtent, contourExtent));
+        final var coordinator = new TextureAtlasNativeInvocationCoordinator();
+        coordinator.connect(resolver());
+        final var service = service(new TextureAtlasLayoutCoordinator(), coordinator);
+        final List<TextureAtlasPolygonItem> items = new ArrayList<>();
+        final var capture = coordinator.ingress(() -> {
+            items.add(service.currentPolygon().orElseThrow().items().get(0));
+            return false;
+        });
+
+        capture.test(fixture.receiver);
+        fixture.receiver.b.modelImage = true;
+        capture.test(fixture.receiver);
+
+        assertEquals(TextureAtlasOutlineSource.DRAW_DATA_SHAPES, items.get(0).outlineSource());
+        assertEquals(TextureAtlasOutline.rect(fixture.first.fullWidth, fixture.first.fullHeight),
+                items.get(1).outline());
     }
 
     @Test
@@ -738,6 +768,8 @@ class TextureAtlasNativeInvocationCoordinatorTest {
                 method(VerifiedTextureAtlasNativeInvocationAdapter.ITEM_HEIGHT, item, "g", "()I"),
                 method(VerifiedTextureAtlasNativeInvocationAdapter.ITEM_TRANSFORM, item, "a", "(L" + affine + ";)V"),
                 method(VerifiedTextureAtlasNativeInvocationAdapter.ITEM_EDIT_LAYER, item, "a", "()Ljava/lang/Object;"),
+                method(VerifiedTextureAtlasNativeInvocationAdapter.EDIT_LAYER_DRAW_DATA_SHAPES,
+                        layerIdentity, "shapes", "()Ljava/util/List;"),
                 StaticSelector.field(
                         VerifiedTextureAtlasNativeInvocationAdapter.ITEM_CURRENT_TRANSFORM,
                         item,
@@ -909,7 +941,7 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         Item(float width, float height, double x) {
             rect = new Rect(0, 0, width, height);
             f = new Affine(AffineTransform.getTranslateInstance(x, 0));
-            layer = new LayerIdentity(new Guid(Double.toString(x)));
+            layer = new LayerIdentity(new Guid(Double.toString(x)), new ArrayList<>());
         }
 
         public Object a() {
@@ -938,7 +970,7 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         }
     }
 
-    public record LayerIdentity(Guid image) {
+    public record LayerIdentity(Guid image, List<Shape> shapes) {
         private static final String MODEL_GUID = "model-guid";
 
         public Guid model() {

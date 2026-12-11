@@ -172,7 +172,6 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
     static final class Session {
         private final VerifiedMemberResolver resolver;
         private final Object data;
-        private final boolean modelImage;
         private final int width;
         private final int height;
         private final int margin;
@@ -214,7 +213,6 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final Map<String, Double> lockedScales) {
             this.resolver = resolver;
             this.data = data;
-            this.modelImage = modelImage;
             this.width = width;
             this.height = height;
             this.margin = margin;
@@ -238,15 +236,16 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final Object ref = refsByLayer.get(editLayer);
                 if (ref == null) throw new IllegalArgumentException("Native item has no visual layer reference.");
                 layerByItem.put(item, ref);
-                extractDrawShapes(editLayer, item);
+                if (!modelImage) {
+                    extractDrawShapes(editLayer, item);
+                }
             }
             this.originalLayerTransforms = originalLayerTransforms;
         }
 
         /**
-         * Reads the item's model-image contour shapes (material-local space, the
-         * same source Cubism 5.4 feeds its polygon packer). Failures degrade to an
-         * absent outline - the snapshot then flags a bounds fallback.
+         * Provides material-local contours for the mesh target. The model-image
+         * target reserves the full image bounds, including transparent pixels.
          */
         private void extractDrawShapes(final Object editLayer, final Object item) {
             try {
