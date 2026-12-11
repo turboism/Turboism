@@ -535,7 +535,7 @@ final class RecentProjectBoardPluginTest {
         assertEquals(9, recentFiles.list().size(), "recent-file records must remain untouched");
         final List<PanelView.Card> refreshed =
                 cards(contributions.get(contributions.size() - 1).content());
-        assertEquals(RecentProjectBoardPlugin.MAX_CARDS, refreshed.size());
+        assertEquals(9, refreshed.size(), "every recent record keeps its card");
         assertEquals("id-1", refreshed.get(0).id(), "the card must stay in place rather than disappearing or moving");
         assertFalse(
                 containsScaledImage(refreshed.get(0).content()),
@@ -594,6 +594,27 @@ final class RecentProjectBoardPluginTest {
                 List.of("first", "second"),
                 cards.stream().map(PanelView.Card::id).toList(),
                 "the board must not collapse entries that share a display name");
+    }
+
+    /**
+     * The native menu keeps more entries than one screen shows, so a fixed card limit hid projects
+     * that the Recent Files list still offered. The board renders every entry and scrolls instead.
+     */
+    @Test
+    void rendersEveryRecentEntryWithoutTruncatingTheCardList() {
+        final List<RecentFileSummary> files = new ArrayList<>();
+        for (int index = 1; index <= 14; index++) {
+            files.add(new RecentFileSummary(new RecentFileId("id-" + index), "Model" + index + ".cmo3"));
+        }
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+        plugin.init(context(new RecordingRecentFiles(files), uiHost(new CopyOnWriteArrayList<>()), new ArrayList<>()));
+
+        final List<PanelView.Card> cards = cards(plugin.contentFor(files));
+
+        assertEquals(
+                files.stream().map(file -> file.id().value()).toList(),
+                cards.stream().map(PanelView.Card::id).toList(),
+                "the board must keep the native Recent Files order without a card limit");
     }
 
     /** The thumbnail hovers as the full project path, which separates same-named projects. */
