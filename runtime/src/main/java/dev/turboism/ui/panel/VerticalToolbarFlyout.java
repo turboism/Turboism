@@ -2,17 +2,16 @@ package dev.turboism.ui.panel;
 
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor;
+import java.awt.Color;
 import java.awt.Dialog.ModalityType;
 import java.awt.Dimension;
 import java.awt.Window;
-import java.awt.event.KeyEvent;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.util.Optional;
+import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
-import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 
 /** Owns a modeless panel beside its vertical-toolbar button. */
@@ -23,6 +22,8 @@ final class VerticalToolbarFlyout {
     private static final int WIDTH = 340;
     private static final int HEIGHT = 320;
     private static final int ANCHOR_GAP = 4;
+    private static final int CONTENT_PADDING = 6;
+    private static final String BORDER_COLOR_KEY = "Separator.foreground";
 
     private final JDialog window;
 
@@ -30,18 +31,12 @@ final class VerticalToolbarFlyout {
         final JComponent button = anchor.component();
         final Window owner = SwingUtilities.getWindowAncestor(button);
         window = new JDialog(owner, title, ModalityType.MODELESS);
+        window.setUndecorated(true);
         window.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        window.addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosing(final WindowEvent event) {
-                anchor.toggle().run();
-            }
-        });
-        window.getRootPane()
-                .registerKeyboardAction(
-                        ignored -> anchor.toggle().run(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        final Color borderColor = UIManager.getColor(BORDER_COLOR_KEY);
+        content.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(borderColor == null ? Color.GRAY : borderColor),
+                BorderFactory.createEmptyBorder(CONTENT_PADDING, CONTENT_PADDING, CONTENT_PADDING, CONTENT_PADDING)));
         window.setContentPane(content);
         window.setSize(new Dimension(WIDTH, HEIGHT));
 

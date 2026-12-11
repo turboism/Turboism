@@ -241,7 +241,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 stableContentRoots.put(flyout, root);
             }
             flyout.show();
-            historyViewport.ifPresent(viewport -> viewport.update(null, rendered, descriptor.content()));
+            historyViewport.ifPresent(viewport -> viewport.update(rendered, descriptor.content()));
             sections.onPanelRegistered(panelId);
         } catch (RuntimeException failure) {
             closed.set(true);
@@ -313,7 +313,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             root.revalidate();
             root.repaint();
         }
-        historyViewport.ifPresent(viewport -> viewport.update(previous, next, descriptor.content()));
+        historyViewport.ifPresent(viewport -> viewport.update(next, descriptor.content()));
     }
 
     private PanelHandle install(
@@ -404,7 +404,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             // Runs native updateWindowMenuItem after the palette is shown so the host
             // derives the initial check state (visible palette => checked menu item).
             refresh(dock);
-            historyViewport.ifPresent(viewport -> viewport.update(null, renderedContent, descriptor.content()));
+            historyViewport.ifPresent(viewport -> viewport.update(renderedContent, descriptor.content()));
             // Register only after every native install step succeeds so failure cleanup covers the
             // complete construction, including the shared content-coordinator state.
             PanelCollapsibleContentCoordinator.shared().onPanelRegistered(panelId);
@@ -506,7 +506,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         root.remove(previous);
         root.revalidate();
         root.repaint();
-        historyViewport.ifPresent(viewport -> viewport.update(previous, next, descriptor.content()));
+        historyViewport.ifPresent(viewport -> viewport.update(next, descriptor.content()));
     }
 
     @Override

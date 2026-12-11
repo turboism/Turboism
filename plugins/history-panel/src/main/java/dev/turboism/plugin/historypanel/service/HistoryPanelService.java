@@ -51,6 +51,8 @@ public final class HistoryPanelService {
     public static final String TOOLBAR_ID = "history.toolstrip";
     public static final String TOOLBAR_BUTTON_ID = "history";
     public static final String PANEL_PLACEMENT = "vertical-toolbar:" + TOOLBAR_ID + ":" + TOOLBAR_BUTTON_ID;
+    private static final String PANEL_TITLE_KEY = "history.panel.title";
+    private static final String PANEL_COUNT_KEY = "history.panel.count";
     public static final int PANEL_PRIORITY = 50;
     public static final Duration POLL_DELAY = Duration.ofSeconds(1);
 
@@ -62,6 +64,9 @@ public final class HistoryPanelService {
     private final PluginLogger logger;
     private static final String PROPERTY_VERTEX_POSITIONS = "vertexPositions";
     private static final String PROPERTY_CONTROL_POINT_POSITIONS = "controlPointPositions";
+    private static final String PROPERTY_VERTEX_SELECTION = "vertexSelection";
+    private static final String PROPERTY_OBJECT_SELECTION = "selection";
+    private static final String PROPERTY_TRANSLATION = "translation";
     private static final String PROPERTY_KEYFORM_POSITIONS_BATCH = "keyformPositionsBatch";
     private static final String PROPERTY_SELECTION = "selection";
     private static final String CONTROL_POINT_EDIT_KEY = "history.entry.action.control-point-move";
@@ -229,7 +234,7 @@ public final class HistoryPanelService {
     private void replacePanel(final PanelView content) {
         // A stable panel ID lets the toolbar flyout retain its viewport.
         panel = uiHost.contributeEmbeddedPanel(new EmbeddedPanelContribution(
-                PANEL_ID, localization.text("history.panel.title"), PANEL_PLACEMENT, PANEL_PRIORITY, content, true));
+                PANEL_ID, localization.text(PANEL_TITLE_KEY), PANEL_PLACEMENT, PANEL_PRIORITY, content, true));
     }
 
     private static String fingerprint(final HistorySnapshot snapshot) {
@@ -241,15 +246,20 @@ public final class HistoryPanelService {
     }
 
     PanelView render(final HistorySnapshot snapshot) {
+        final PanelView status = PanelView.spaceBetween(
+                PanelView.text(localization.text(PANEL_TITLE_KEY)),
+                PanelView.text(
+                        localization.format(PANEL_COUNT_KEY, snapshot.entries().size())));
+        return PanelView.column(status, PanelView.separator(), PanelView.scroll(renderRows(snapshot)));
+    }
+
+    private PanelView renderRows(final HistorySnapshot snapshot) {
         if (snapshot.availability() != HistorySnapshot.Availability.AVAILABLE) {
-            return PanelView.scroll(PanelView.column(
+            return PanelView.column(
                     PanelView.text(localization.text("history.panel.unavailable")),
-                    PanelView.text(localization.text("history.panel.unavailable.detail"))));
+                    PanelView.text(localization.text("history.panel.unavailable.detail")));
         }
         final List<PanelView> children = new ArrayList<>();
-        // Rows start immediately: no top bar, no undo/redo buttons, no
-        // cursor/availability statistics. An empty document still needs one
-        // child: the panel column requires a non-empty placeholder row.
         if (snapshot.entries().isEmpty()) {
             children.add(PanelView.text(localization.text("history.panel.empty")));
         }
@@ -268,7 +278,7 @@ public final class HistoryPanelService {
         }
         // The whole undo/redo list lives inside a scroll view; rows are
         // compact with no vertical padding between them.
-        return PanelView.scroll(PanelView.column(children.toArray(PanelView[]::new)));
+        return PanelView.column(children.toArray(PanelView[]::new));
     }
 
     private PanelView renderEntry(final int cursor, final HistoryEntry entry) {
@@ -313,19 +323,34 @@ public final class HistoryPanelService {
 
     private Optional<UiInlineLabel> richInlineLabel(final HistoryEntryDetail detail, final String unavailable) {
         if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY
-                || detail.changes().size() != 1) {
+                || detail.changes().isEmpty()) {
             return Optional.empty();
         }
+        final Optional<UiInlineLabel> meshAction = meshActionLabel(detail, unavailable);
+        if (meshAction.isPresent()) {
+            return meshAction;
+        }
         final HistoryChange change = detail.changes().get(0);
+        if (detail.changes().size() != 1
+                && !detail.changes().stream()
+                        .allMatch(candidate -> candidate.operation() == HistoryChange.Operation.MOVE
+                                && candidate
+                                        .property()
+                                        .filter(PROPERTY_TRANSLATION::equals)
+                                        .isPresent()
+                                && candidate.targetIndex().equals(change.targetIndex()))) {
+            return Optional.empty();
+        }
         if (change.relation().isPresent()) {
             return richRelationInlineLabel(detail, change, unavailable);
         }
         if (detail.targets().size() != 1
                 || change.targetIndex().filter(index -> index == 0).isEmpty()
-                || (change.context().kind() == HistoryEditContext.Kind.UNKNOWN
-                        && detail.group().isEmpty())
-                || change.context().kind() == HistoryEditContext.Kind.KEYFORM
-                        && change.context().coordinates().isEmpty()) {
+                || (change.operation() != HistoryChange.Operation.MOVE
+                        && ((change.context().kind() == HistoryEditContext.Kind.UNKNOWN
+                                        && detail.group().isEmpty())
+                                || (change.context().kind() == HistoryEditContext.Kind.KEYFORM
+                                        && change.context().coordinates().isEmpty())))) {
             return Optional.empty();
         }
         final HistoryTarget target = detail.targets().get(0);
@@ -344,6 +369,34 @@ public final class HistoryPanelService {
         }
 
         return subjectActionLabel(icon, displayName.orElseThrow(), action.orElseThrow() + unavailable);
+    }
+
+    private Optional<UiInlineLabel> meshActionLabel(final HistoryEntryDetail detail, final String unavailable) {
+        if (detail.targets().isEmpty()
+                || detail.targets().stream().anyMatch(target -> !ART_MESH_TYPE.equals(target.type()))) {
+            return Optional.empty();
+        }
+        final String actionKey;
+        if (detail.changes().stream().allMatch(change -> isSetProperty(change, PROPERTY_VERTEX_POSITIONS))) {
+            actionKey = "history.entry.action.vertex-move";
+        } else if (detail.changes().stream()
+                .allMatch(change -> isSetProperty(change, PROPERTY_VERTEX_SELECTION)
+                        || isSetProperty(change, PROPERTY_OBJECT_SELECTION))) {
+            actionKey = detail.changes().stream().anyMatch(change -> isSetProperty(change, PROPERTY_VERTEX_SELECTION))
+                    ? "history.entry.action.vertex-selection"
+                    : "history.entry.action.selection";
+        } else {
+            return Optional.empty();
+        }
+        final String subject = targetNames(detail.targets());
+        return subject.isEmpty()
+                ? Optional.empty()
+                : subjectActionLabel(iconFor(ART_MESH_TYPE), subject, localization.text(actionKey) + unavailable);
+    }
+
+    private static boolean isSetProperty(final HistoryChange change, final String property) {
+        return change.operation() == HistoryChange.Operation.SET
+                && change.property().filter(property::equals).isPresent();
     }
 
     /**

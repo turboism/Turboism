@@ -64,20 +64,19 @@ class HistoryPanelServiceTest {
 
         final PanelView view = render(snapshot);
 
-        // The whole undo/redo list is wrapped in a scroll view.
-        assertTrue(view instanceof PanelView.Scroll, "list must be inside a scroll view");
-
-        // The top Scroll -> Column children form the exact node-type sequence for
-        // two entries: entry toggle, row separator, entry toggle. The last entry
-        // has no trailing separator; there is no count top bar.
-        final PanelView.Column column = (PanelView.Column) ((PanelView.Scroll) view).child();
+        final PanelView.Column layout = (PanelView.Column) view;
+        final PanelView.SpaceBetween status =
+                (PanelView.SpaceBetween) layout.children().get(0);
+        assertEquals(PanelView.text("History"), status.left());
+        assertEquals(PanelView.text("2 entries"), status.right());
+        final PanelView.Scroll scroll = (PanelView.Scroll) layout.children().get(2);
+        final PanelView.Column column = (PanelView.Column) scroll.child();
         final List<PanelView> children = column.children();
         assertEquals(3, children.size(), "children=" + children);
         assertTrue(children.get(0) instanceof PanelView.Toggle, "first entry toggle");
         assertTrue(children.get(1) instanceof PanelView.Separator, "row separator between entries");
         assertTrue(children.get(2) instanceof PanelView.Toggle, "second entry toggle");
         final String text = flatten(view);
-        assertFalse(text.contains("Current records"), "no count top bar");
         assertFalse(text.contains("cursor"), "no cursor statistics");
         assertFalse(text.contains("Set Parameter Value"), "semantic rows do not repeat the raw host label");
         assertTrue(text.contains("Parameter(ParamAngleX) value changed from -4.199999 to 12.599998"), text);
@@ -363,6 +362,50 @@ class HistoryPanelServiceTest {
     }
 
     @Test
+    void vertexSelectionShowsTheNamesAndArtMeshIconForAllProvenTargets() {
+        final var targets = List.of(
+                new HistoryTarget("ART_MESH", Optional.of("mesh-a"), Optional.of("Face")),
+                new HistoryTarget("ART_MESH", Optional.of("mesh-b"), Optional.of("Brow")));
+        final var editContext = context(HistoryEditContext.Kind.OBJECT);
+        final var detail = new HistoryEntryDetail(
+                "Drag selection",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                targets,
+                List.of(
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("vertexSelection"),
+                                Optional.of("0"),
+                                Optional.of("4"),
+                                editContext),
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(1),
+                                Optional.of("vertexSelection"),
+                                Optional.of("0"),
+                                Optional.of("2"),
+                                editContext)),
+                Optional.empty(),
+                Optional.empty());
+        final var entry = new HistoryEntry(
+                0,
+                detail.summary(),
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("vertex-selection")),
+                Optional.empty(),
+                detail);
+
+        final var row =
+                toggles(render(available(1, 1, 1, List.of(entry), true, false))).get(0);
+
+        assertEquals("Artmesh icon Face, Brow Select vertices", row.label());
+        assertEquals(List.of(CubismIcon.ART_MESH), icons(row));
+    }
+
+    @Test
     void aHoistedMoveGroupRendersTheSameRichRowAsALoneMove() {
         // A canvas drag decoded as a uniform single-subject group carries the hoisted subject and
         // one MOVE change at the root; the attached children must not hide the rich row.
@@ -412,6 +455,39 @@ class HistoryPanelServiceTest {
 
         assertNotNull(row.inlineLabel(), "a hoisted single-subject group keeps the rich row");
         assertEquals("Warp deformer icon A Move", row.label());
+    }
+
+    @Test
+    void provenKeyformMovesOverrideTheNativeControlEditLabel() {
+        final String nativeLabel = "デフォーマ・コントロール編集";
+        final HistoryTarget warp = new HistoryTarget("WARP_DEFORMER", Optional.of("warp-1"), Optional.of("A"));
+        final HistoryChange move = new HistoryChange(
+                HistoryChange.Operation.MOVE,
+                Optional.of(0),
+                Optional.of("translation"),
+                Optional.empty(),
+                Optional.of("(0.1,-0.2)"),
+                context(HistoryEditContext.Kind.UNKNOWN));
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                nativeLabel,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(warp),
+                List.of(move, move),
+                Optional.empty(),
+                Optional.of("history.form-scope-unresolved"));
+        final HistoryEntry entry = new HistoryEntry(
+                0,
+                nativeLabel,
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("warp-move")),
+                Optional.empty(),
+                detail);
+        final HistorySnapshot snapshot = available(1, 1, 1, List.of(entry), true, false);
+
+        assertEquals(
+                "Warp deformer icon A Move", toggles(render(snapshot)).get(0).label());
     }
 
     @Test

@@ -6,6 +6,7 @@ history.entry.action.remove
 history.entry.action.selection
 history.entry.action.set
 history.entry.action.vertex-move
+history.entry.action.vertex-selection
 history.entry.affected
 history.entry.change.add
 history.entry.change.move
@@ -26,6 +27,7 @@ history.icon.art-mesh
 history.icon.part
 history.icon.rotation-deformer
 history.icon.warp-deformer
+history.panel.count
 history.panel.empty
 history.panel.title
 history.panel.unavailable

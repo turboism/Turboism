@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.text.MessageFormat;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,18 @@ class HistoryPanelI18nTest {
                 assertEquals(1, value.split("\\{1\\}", -1).length - 1, key + " must carry exactly one parent marker");
             }
         }
+    }
+
+    @Test
+    void formatsTheHistoryCountInEveryLocale() throws IOException {
+        for (final String id : CATALOGS.keySet()) {
+            final var locale = Locale.forLanguageTag(id.replace('_', '-'));
+            final var format = new MessageFormat(readCatalog(id).getProperty("history.panel.count"), locale);
+            assertTrue(format.format(new Object[] {203}).contains("203"), id);
+        }
+        final var chinese =
+                new MessageFormat(readCatalog("zh_Hans").getProperty("history.panel.count"), Locale.SIMPLIFIED_CHINESE);
+        assertEquals("203 条", chinese.format(new Object[] {203}));
     }
 
     private static Properties readCatalog(final String id) throws IOException {

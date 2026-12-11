@@ -56,6 +56,7 @@ public final class NativeEditIngress implements AutoCloseable {
     private final NativeHistoryDecoderRegistry decoders = new NativeHistoryDecoderRegistry();
     private final NativeUndoIngressObserver observer;
     private final HistoryLifecycleEvents historyEvents;
+    private final CanvasMoveGesture canvasMoveGesture;
     private final LongAdder published = new LongAdder();
 
     private static final String COMPONENT = "native-edit-ingress";
@@ -102,6 +103,7 @@ public final class NativeEditIngress implements AutoCloseable {
         this.manager = Objects.requireNonNull(manager, "manager");
         this.publisher = Objects.requireNonNull(publisher, "publisher");
         this.historyEvents = Objects.requireNonNull(historyEvents, "historyEvents");
+        this.canvasMoveGesture = new CanvasMoveGesture(resolver);
         this.observer = new NativeUndoIngressObserver(
                 this.resolver,
                 Objects.requireNonNull(manager, "manager"),
@@ -117,6 +119,7 @@ public final class NativeEditIngress implements AutoCloseable {
      */
     public void attach() {
         observer.attach();
+        canvasMoveGesture.attach();
     }
 
     /**
@@ -153,6 +156,7 @@ public final class NativeEditIngress implements AutoCloseable {
     /** Removes the native listener; safe to call more than once. */
     @Override
     public void close() {
+        canvasMoveGesture.close();
         observer.close();
     }
 
@@ -201,11 +205,10 @@ public final class NativeEditIngress implements AutoCloseable {
             return;
         }
         final boolean tip = isCurrentTip(entry.orElseThrow());
-        final NativeHistoryDecodeResult decoded =
-                decoders.decode(resolver, entry.orElseThrow(), event.label().orElse("History entry"), tip);
-        final HistoryEntryDetail detail = decoded.outcome() == NativeHistoryDecodeResult.Outcome.DECODED
-                ? decoded.detail().orElse(null)
-                : null;
+        final String label = event.label().orElse("History entry");
+        final NativeHistoryDecodeResult decoded = decoders.decode(resolver, entry.orElseThrow(), label, tip);
+        final HistoryEntryDetail detail = canvasMoveGesture.apply(
+                entry.orElseThrow(), label, decoded.detail().orElse(null));
         // The snapshot projection runs later, when this entry may no longer be the tip and its
         // post state is no longer provably this entry's own. Persisting the commit-time decode is
         // the only way a later projection can still show what the commit actually did.

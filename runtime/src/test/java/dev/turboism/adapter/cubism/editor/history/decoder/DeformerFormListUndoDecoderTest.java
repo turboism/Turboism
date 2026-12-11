@@ -69,10 +69,28 @@ class DeformerFormListUndoDecoderTest {
     }
 
     @Test
-    void anUnevenWarpPointEditStaysABoundedCountNeverAMove() {
+    void aWholeWarpMoveSurvivesFloatRoundingAcrossKeyforms() {
+        final Source source = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()));
+        final float[] translated = {0.1F, -0.2F, 1.1F, -0.2F, 1.1F, 0.8F, 0.1F, 0.8F};
+        final GroupEntry group = new GroupEntry(List.of(
+                new SimpleEntry(warp(source, "form-a", 1.0F, translated), warp(source, "form-a", 1.0F, QUAD), null),
+                new SimpleEntry(warp(source, "form-b", 1.0F, translated), warp(source, "form-b", 1.0F, QUAD), null)));
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(resolver(), group, "デフォーマ・コントロール編集", true)
+                .detail()
+                .orElseThrow();
+
+        assertEquals(1, detail.changes().size());
+        assertEquals(HistoryChange.Operation.MOVE, detail.changes().get(0).operation());
+        assertEquals("translation", detail.changes().get(0).property().orElseThrow());
+    }
+
+    @Test
+    void translatingOnlySomeWarpPointsStaysAControlPointEdit() {
         final Source source = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()));
         final WarpForm before = warp(source, "form-default", 1.0F, QUAD);
-        final float[] dragged = {0.5F, 0.0F, 1.5F, 0.25F, 1.0F, 1.0F, 0.0F, 1.0F};
+        final float[] dragged = {0.5F, 0.0F, 1.5F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F};
         final WarpForm after = warp(source, "form-default", 1.0F, dragged);
 
         final var detail = new NativeHistoryDecoderRegistry()

@@ -51,6 +51,10 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
             final Object entry,
             final String label,
             final Optional<HistoryGroup> group) {
+        final var selection = NativeSelectionProjection.decode(resolver, entry, label);
+        if (selection.isPresent()) {
+            return selection.orElseThrow();
+        }
         final Optional<String> before = selectionCount(resolver, PRE_SELECTION_ALIAS, entry);
         final Optional<String> after = selectionCount(resolver, POST_SELECTION_ALIAS, entry);
         final boolean complete = before.isPresent()

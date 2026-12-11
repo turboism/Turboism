@@ -89,8 +89,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                 descriptor.contribution().buttons()) {
             final Object nativeButton = nativeButton(descriptor.pluginId(), button, stripId + "." + button.id(), click);
             final JComponent anchor = jComponent(nativeButton);
-            anchor.putClientProperty(
-                    FLYOUT_ANCHOR, new FlyoutAnchor(anchor, right, () -> click.accept(button.actionId())));
+            anchor.putClientProperty(FLYOUT_ANCHOR, new FlyoutAnchor(anchor, right));
             strip.add(anchor);
             strip.add(right ? Box.createVerticalStrut(4) : Box.createHorizontalStrut(4));
         }
@@ -140,8 +139,8 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         return Optional.empty();
     }
 
-    /** Carries the button and its action so a flyout close uses the same plugin lifecycle. */
-    public record FlyoutAnchor(JComponent component, boolean opensLeft, Runnable toggle) {}
+    /** Carries the anchor position and preferred side of its flyout. */
+    public record FlyoutAnchor(JComponent component, boolean opensLeft) {}
 
     static JComponent canvasContainer(final JComponent root) {
         return findCanvasContainer(root, 0);

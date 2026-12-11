@@ -5,7 +5,7 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.Optional;
 
 /** Projects verified Cubism model source objects into bounded {@link HistoryTarget} values. */
-final class ModelTargetProjection {
+public final class ModelTargetProjection {
 
     private static final String ART_MESH_CLASS = "cubism.editor-model.art-mesh-source.class";
     private static final String WARP_CLASS = "cubism.editor-model.warp-source.class";
@@ -27,7 +27,7 @@ final class ModelTargetProjection {
     private ModelTargetProjection() {}
 
     /** Resolves an exact model source instance into a typed history target. */
-    static Optional<HistoryTarget> resolve(final VerifiedMemberResolver resolver, final Object source) {
+    public static Optional<HistoryTarget> resolve(final VerifiedMemberResolver resolver, final Object source) {
         if (source == null) {
             return Optional.empty();
         }
