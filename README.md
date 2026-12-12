@@ -42,11 +42,15 @@ Standard packages include **38 first-party plugins**. Some plugins, including `p
 
 #### JVM Runtime
 
-In **Settings → Performance**, choose Cubism’s bundled Java (default) or GraalVM for the next launch.
+Cubism runs on its bundled Java by default. GraalVM is an optional Java runtime that can improve frame rates when you edit complex models.
+
+Choose **GraalVM** in **Settings → Performance**. On Windows x64, Turboism can install a private copy or use an existing installation. Restart Cubism through Turboism to apply the change.
 
 #### JavaScript Scripting
 
-Turboism runs JavaScript in a separate process. Select **Download GraalJS** under **Settings → Performance**, then restart Cubism with a compatible GraalVM runtime.
+GraalJS lets plugins automate repetitive tasks with JavaScript. For example, a script can [read model parameters in batches](validation/graal-script-host-probe/scripts/validation-bulk-api) to check for missing IDs. Turboism runs scripts in a separate process and checks permissions for each request to Cubism.
+
+Select **Download GraalJS** in **Settings → Performance**, then restart Cubism with a compatible GraalVM runtime. Plugin developers can place `script.json` and `main.js` in a subfolder of Turboism’s `scripts/` directory. Call `context.scripts().run(...)` with the script ID to run it.
 
 ## Platform Support
 
