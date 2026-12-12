@@ -356,8 +356,10 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         final Fixture fixture = new Fixture();
         final int contourInset = 1;
         final int contourExtent = 3;
-        fixture.first.layer.shapes().add(new Rectangle2D.Double(
-                contourInset, contourInset, contourExtent, contourExtent));
+        fixture.first
+                .layer
+                .shapes()
+                .add(new Rectangle2D.Double(contourInset, contourInset, contourExtent, contourExtent));
         final var coordinator = new TextureAtlasNativeInvocationCoordinator();
         coordinator.connect(resolver());
         final var service = service(new TextureAtlasLayoutCoordinator(), coordinator);
@@ -372,7 +374,8 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         capture.test(fixture.receiver);
 
         assertEquals(TextureAtlasOutlineSource.DRAW_DATA_SHAPES, items.get(0).outlineSource());
-        assertEquals(TextureAtlasOutline.rect(fixture.first.fullWidth, fixture.first.fullHeight),
+        assertEquals(
+                TextureAtlasOutline.rect(fixture.first.fullWidth, fixture.first.fullHeight),
                 items.get(1).outline());
     }
 
@@ -768,8 +771,11 @@ class TextureAtlasNativeInvocationCoordinatorTest {
                 method(VerifiedTextureAtlasNativeInvocationAdapter.ITEM_HEIGHT, item, "g", "()I"),
                 method(VerifiedTextureAtlasNativeInvocationAdapter.ITEM_TRANSFORM, item, "a", "(L" + affine + ";)V"),
                 method(VerifiedTextureAtlasNativeInvocationAdapter.ITEM_EDIT_LAYER, item, "a", "()Ljava/lang/Object;"),
-                method(VerifiedTextureAtlasNativeInvocationAdapter.EDIT_LAYER_DRAW_DATA_SHAPES,
-                        layerIdentity, "shapes", "()Ljava/util/List;"),
+                method(
+                        VerifiedTextureAtlasNativeInvocationAdapter.EDIT_LAYER_DRAW_DATA_SHAPES,
+                        layerIdentity,
+                        "shapes",
+                        "()Ljava/util/List;"),
                 StaticSelector.field(
                         VerifiedTextureAtlasNativeInvocationAdapter.ITEM_CURRENT_TRANSFORM,
                         item,

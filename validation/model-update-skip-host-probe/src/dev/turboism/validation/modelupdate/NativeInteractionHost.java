@@ -310,6 +310,23 @@ final class NativeInteractionHost {
         check(); call(selector, "clearSelection");
         call(view, "updateBoundingBox"); call(view, "repaintCanvas");
     }
+    /** The native picker can select a different mesh above the projected triangle. */
+    boolean clearsVertexHandles(Point point) throws Exception {
+        final double vertexClearancePixels = 8.0;
+        final int stride = 2;
+        final int yOffset = 1;
+        final String positionsMethod = "getPositions";
+        final String projectMethod = "documentToComponent";
+        final String xMethod = "getX";
+        final String yMethod = "getY";
+        float[] positions = (float[]) call(meshes.get(targetIndex), positionsMethod);
+        for (int i = 0; i < positions.length; i += stride) {
+            Object vertex = vector(positions[i], positions[i + yOffset]);
+            Object screen = call(manager, projectMethod, new Class<?>[] {vector2Type}, vertex);
+            if (point.distance(number(call(screen, xMethod)), number(call(screen, yMethod))) < vertexClearancePixels) return false;
+        }
+        return true;
+    }
     boolean adoptSelectedTarget() throws Exception {
         check(); List<?> selected = list(call(selector, "getSelectedArtMeshes"));
         if (selected.size() != 1 || !list(call(selector, "getSelectedDeformers")).isEmpty()) {
