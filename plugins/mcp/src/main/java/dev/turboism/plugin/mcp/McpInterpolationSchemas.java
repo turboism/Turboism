@@ -30,7 +30,7 @@ final class McpInterpolationSchemas {
             AFFECTED = "affected_region",
             BOUND = "affected_objects",
             FULL = "full_model",
-            ISOLATED = "isolated_objects",
+            CHANGES_ONLY = "changed_pixels",
             SHEET = "contact_sheet",
             FRAMES = "frames",
             GIF = "gif",
@@ -83,7 +83,7 @@ final class McpInterpolationSchemas {
                     + "Supply parameterId. Default between_keys uses the union of binding keys. Limit dense ranges with from/to at key values. "
                     + "Use uniform for a range, matrix for two axes, path for simultaneous linear motion. Set secondaryParameterId for matrix/path. "
                     + "count is per side for matrix (2-7). refine adds midpoints at the largest visible changes on one-dimensional scans. "
-                    + "Default affected_region crops the union of visible changes. isolated_objects uses approximate software rendering. "
+                    + "Default affected_region crops the union of visible changes. changed_pixels clears static pixels across all frames. "
                     + "Default contact_sheet labels samples. Request frames for up to 9 images or gif for playback. Up to 49 samples and 4194304 native pixels. "
                     + "Inspect images for occlusion. Static poses do not simulate physics.";
 
@@ -103,7 +103,7 @@ final class McpInterpolationSchemas {
                 List.of());
         var region = object(
                 properties(
-                        entry(MODE, enumSchema(List.of(AFFECTED, BOUND, FULL, ISOLATED))),
+                        entry(MODE, enumSchema(List.of(AFFECTED, BOUND, FULL, CHANGES_ONLY))),
                         entry(PADDING, Map.of("type", "number", "minimum", 0, "maximum", 1))),
                 List.of());
         var formats = enumSchema(List.of(SHEET, FRAMES, GIF));

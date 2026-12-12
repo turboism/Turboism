@@ -70,6 +70,34 @@ final class McpPoseGridDomainTest {
         assertEquals(1, f.transactions);
     }
 
+    @Test
+    void changedPixelsRetainTheSameLocationsBeforeAndDuringAFlash() throws Exception {
+        var f = new Fixture();
+        f.flash = true;
+        var response = f.call(
+                McpInterpolationSchemas.TOOL,
+                Map.of(
+                        "parameterId",
+                        "X",
+                        "operationId",
+                        "changes",
+                        "width",
+                        16,
+                        "height",
+                        12,
+                        "output",
+                        List.of("frames"),
+                        "region",
+                        Map.of("mode", "changed_pixels", "paddingRatio", 0)));
+        var blocks = (List<?>) response.get("content");
+        var before = ImageIO.read(new ByteArrayInputStream(bytes(blocks.get(1))));
+        var flash = ImageIO.read(new ByteArrayInputStream(bytes(blocks.get(3))));
+        assertEquals(0xff123456, before.getRGB(0, 0));
+        assertEquals(0xffffffff, flash.getRGB(0, 0));
+        assertEquals(0, flash.getRGB(1, 1));
+        assertEquals(0, before.getRGB(1, 1));
+    }
+
     private static byte[] bytes(Object block) {
         return Base64.getDecoder().decode((String) ((Map<?, ?>) block).get("data"));
     }

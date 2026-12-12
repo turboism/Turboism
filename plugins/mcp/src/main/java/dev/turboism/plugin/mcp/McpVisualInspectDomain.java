@@ -517,7 +517,7 @@ final class McpVisualInspectDomain {
         }
     }
 
-    static Set<String> collectDeformerSubtree(
+    private static Set<String> collectDeformerSubtree(
             final CubismModel model, final String rootId, final boolean includeChildren) {
         final Set<String> visited = new LinkedHashSet<>();
         visited.add(rootId);
@@ -567,7 +567,7 @@ final class McpVisualInspectDomain {
         }
     }
 
-    static McpMeshRasterizer.RenderMesh toRenderMesh(
+    private static McpMeshRasterizer.RenderMesh toRenderMesh(
             final Drawable drawable,
             final int stableOrder,
             final TexturePixels pixels,
@@ -606,7 +606,7 @@ final class McpVisualInspectDomain {
         }
     }
 
-    static float[] toFloatArray(final FloatSequence seq) {
+    private static float[] toFloatArray(final FloatSequence seq) {
         final float[] out = new float[seq.size()];
         for (int i = 0; i < out.length; i++) {
             out[i] = seq.get(i);
@@ -622,7 +622,7 @@ final class McpVisualInspectDomain {
         }
     }
 
-    static int[] toIntArray(final IntSequence seq) {
+    private static int[] toIntArray(final IntSequence seq) {
         final int[] out = new int[seq.size()];
         for (int i = 0; i < out.length; i++) {
             out[i] = seq.get(i);

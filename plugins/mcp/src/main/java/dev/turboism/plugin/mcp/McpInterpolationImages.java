@@ -18,7 +18,6 @@ final class McpInterpolationImages {
     static final String GIF_MIME = "image/gif";
     private static final String PNG = "image/png",
             NATIVE = "cubism.native.renderPixels",
-            SOFTWARE = "software.bound_meshes_without_masks",
             PIXELS = "visible_change_union",
             UNCHANGED = "no_visible_change",
             EXPLICIT = "explicit_crop",
@@ -70,7 +69,7 @@ final class McpInterpolationImages {
         int w = first.getWidth(), h = first.getHeight();
         out.put(WIDTH, w);
         out.put(HEIGHT, h);
-        out.put(RENDERER, ISOLATED.equals(scan.region) ? SOFTWARE : NATIVE);
+        out.put(RENDERER, NATIVE);
         var bounds = new Rectangle(0, 0, -1, -1);
         var changes = new ArrayList<Map<String, Object>>();
         boolean matrix = MATRIX.equals(scan.mode);
@@ -86,7 +85,7 @@ final class McpInterpolationImages {
         if (window == null) {
             window = new McpRenderDomain.Crop(0, 0, w, h);
             source = scan.region;
-            if (AFFECTED.equals(scan.region) || BOUND.equals(scan.region)) {
+            if (!FULL.equals(scan.region)) {
                 if (bounds.width < 0) source = UNCHANGED;
                 else {
                     source = PIXELS;
@@ -99,6 +98,10 @@ final class McpInterpolationImages {
                 }
             }
         }
+        if (CHANGES_ONLY.equals(scan.region)) {
+            clearStaticPixels(images, window);
+            source = bounds.width < 0 ? UNCHANGED : CHANGES_ONLY;
+        }
         out.put(REGION_SOURCE, source);
         out.put(CROP, window.metadata());
         out.put(ROW_SIZE, scan.columns);
@@ -110,6 +113,18 @@ final class McpInterpolationImages {
         if (scan.formats.contains(GIF)) result.attach(GIF, null, gif(cells));
         out.put(ATTACHMENTS, result.attachments);
         return result.images;
+    }
+
+    /** A common mask preserves the original pixel values before and after a transient defect. */
+    private static void clearStaticPixels(List<BufferedImage> images, McpRenderDomain.Crop window) {
+        for (int y = window.y(); y < window.y() + window.height(); y++)
+            columns:
+            for (int x = window.x(); x < window.x() + window.width(); x++) {
+                int first = images.get(0).getRGB(x, y);
+                for (int i = 1; i < images.size(); i++)
+                    if (McpRasterValidation.differs(first, images.get(i).getRGB(x, y), NO_TOLERANCE)) continue columns;
+                for (var image : images) image.setRGB(x, y, 0);
+            }
     }
 
     private static Map<String, Object> delta(

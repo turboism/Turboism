@@ -323,15 +323,15 @@ Inspect the outcome, receipt, `parametersRestored` and `evidence` before continu
 | `path` | Supply `secondaryParameterId`. Move both axes together. Both two-axis modes accept `secondaryFrom` and `secondaryTo`. |
 
 Count defaults to five. Set `sampling.refine` to add up to eight midpoints in the most changed intervals.
-Request at most one midpoint per original interval. Matrix and isolated scans exclude refinement.
+Request at most one midpoint per original interval. Matrix scans exclude refinement.
 Read `samples` in display order. `intervals` reports changed pixel counts between neighbors. They cannot establish occlusion or quality.
 Hold up to 24 total axes including `fixedParameters`. Unspecified axes retain their baseline.
 
 Default `region.mode` uses `affected_region` (alias `affected_objects`). It encloses all visible pixel changes with 15% padding per side.
 Set `region.paddingRatio` between zero and one. No visible change returns the full image.
 Use `full_model` for native context or pass a fixed `crop` in source pixels. Cropping preserves native resolution.
-Use `isolated_objects` for an approximate software view of directly bound meshes and deformer descendants.
-This view requires textures, equal width and height, and no explicit crop. It omits native masks and external occluders.
+Use `changed_pixels` to clear static pixels across all frames. This mode preserves native compositing at every changed location.
+An unchanged sequence produces transparent PNG frames. Fully hidden objects contribute no visible pixels.
 
 Request any combination of `contact_sheet`, `frames` and `gif` in `output`. The default returns a sheet.
 PNG frames preserve alpha. Sheets and GIFs use a dark background. GIFs advance every 120 ms without physics.

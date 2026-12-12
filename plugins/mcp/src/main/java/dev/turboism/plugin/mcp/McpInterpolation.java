@@ -40,7 +40,6 @@ final class McpInterpolation {
     double padding;
     McpRenderDomain.Crop crop;
     private boolean knownBindings = true;
-    private McpInterpolationIsolation isolation;
 
     @SuppressWarnings("unchecked")
     void prepare(Map<String, Object> args, CubismModel model) {
@@ -117,11 +116,6 @@ final class McpInterpolation {
         if ((long) width * height * limit > McpPoseGridDomain.MAX_TOTAL_PIXELS)
             throw new IllegalArgumentException(TOO_MANY);
         if (args.containsKey(CROP)) crop = McpRenderDomain.crop(args.get(CROP), width, height);
-        if (ISOLATED.equals(region)) {
-            if (crop != null || refine > 0 || !knownBindings || bindings.isEmpty() || width != height)
-                throw new IllegalArgumentException(BAD);
-            isolation = new McpInterpolationIsolation(model, bindings, limit);
-        }
     }
 
     private List<ParameterBinding> primaryBindings = List.of();
@@ -161,10 +155,6 @@ final class McpInterpolation {
     void capture(CubismModel model) {
         var raster = model.renderPixels(width, height);
         if (raster.width() != width || raster.height() != height) throw new IllegalStateException(BAD);
-        if (isolation != null) {
-            isolation.capture(model);
-            return;
-        }
         var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(0, 0, width, height, raster.argb(), 0, width);
         images.add(image);
@@ -212,7 +202,6 @@ final class McpInterpolation {
                         .toList());
         out.put(REQUESTED, poses.size());
         try {
-            if (isolation != null) images.addAll(isolation.render(width, padding));
             if (images.size() != poses.size()) throw new IllegalStateException(INCOMPLETE);
             var indices = new ArrayList<Integer>();
             for (int i = 0; i < poses.size(); i++) indices.add(i);

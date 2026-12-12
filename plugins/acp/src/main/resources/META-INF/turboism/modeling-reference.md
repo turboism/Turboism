@@ -226,7 +226,7 @@ Refresh state after each scan. Never retry a completed scan automatically.
 5. Check the labeled PNG sheet. K marks a binding key. Read `samples` in row order using `axes`.
 6. Review `largestChange` and neighboring cells. Normal movement can cause large pixel changes.
 7. Narrow a suspect interval with `uniform` and explicit `from` and `to`. Request individual PNGs for precise inspection.
-8. Compare a full composite before editing. Isolated previews omit native masking and unrelated occluders.
+8. Compare a full composite before editing. Use `changed_pixels` to hide static pixels. Fully hidden objects remain invisible.
 9. After corrections, repeat the same scan and inspect neighboring intervals. Report the sampled range and remaining uncertainty.
 
 For a blink during a turn, add the current state and operation identity to this example.
