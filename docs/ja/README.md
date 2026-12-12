@@ -18,35 +18,43 @@ Turboism は **Live2D Cubism Editor** 向けのランタイム拡張ツール兼
 
 ### フレームワーク
 
-- **パフォーマンス・JVM チューニング**：描画、モデル更新、クリッピングマスク、テクスチャ転送、メッシュ分割などのオプトイン最適化に加え、Cubism 用 JVM 設定（ZGC / GraalVM 等）の切り替えや起動ダイアログ抑制に対応。
-- **プラグイン基盤・マーケット**：内蔵のプラグイン管理と Ed25519 署名付きマーケットプレイス（導入・更新・有効化切替）、権限および Cubism バージョンごとのアドミッション検証、フレームワーク更新確認を提供。
-- **シェル統合・開発基盤**：Turboism メニュー、ツールバーホーム入口、共通設定・キーバインド画面、保存先履歴、診断ログ、公開 Java SDK（`dev.turboism:sdk`）、別プロセス動作の GraalJS スクリプトホストを実装。
+- **パフォーマンス** — 「設定 → パフォーマンス」で JVM プロファイルを選び、描画、モデルの読み込み、メッシュ編集、デフォーマのドラッグ、テクスチャアトラスの操作、書き出しを最適化できます。
+- **プラグインと更新** — マーケットでプラグインをインストール、更新、無効化できます。Turboism は署名、権限、SDK と Editor の互換性を確認します。署名を検証したフレームワークの更新は、次回の Turboism 経由の起動時に反映されます。
+- **ワークスペースと開発ツール** — Turboism メニューから設定、ショートカット、診断ツールを開けます。開発者は Java SDK（`dev.turboism:sdk`）を利用したり、別プロセスで GraalJS スクリプトを実行したりできます。
 
 ### ファーストパーティプラグイン
 
-標準リリースには 36 個のファーストパーティプラグインを同梱しています（`parameter-lock` はプラグインマーケットから導入可能）。各プラグインの対応バージョンは[プラグイン互換性マトリクス](../../compatibility/cubism/plugins_ja.md)を参照してください：
+標準パッケージには **38 個のファーストパーティプラグイン**が含まれます。`parameter-lock` など、標準パッケージに含まれないプラグインはプラグインマーケットからダウンロードできます。対応バージョンと実機テストの結果は[プラグイン互換性マトリクス](../../compatibility/cubism/plugins_ja.md)をご覧ください。
 
-- **モデリング・メッシュ・デフォーマ**：`turbo-mesh`（曲率対応の自由打点・三角形分割）、`geometric-mesh-layout`（円形・多角形メッシュ生成）、`selection-brush`、`artmesh-mirror`、`mesh-edit-mirror-axis-enhance`、`mirror-relation`（グルー風双方向ミラー関係とパーツツリーカスタムノード）、`boundingbox-warp-mirror`、`warp-deformer-alt-symmetry`、`warp-row-column-deform`、`deformer-batch-rename`。
-- **パラメータ・物理演算・アニメーション**：`parameter`（CSV 入出力・バインド反転/移行）、`parameter-batch-transfer`、`parameter-sync`、`parameter-lock` *（マーケット）*、`physics-editor`（物理リスト一括選択・状態保持）、`frame-animation-import`（連番・スプライトシート取込）。
-- **PSD・3D・テクスチャアトラス**：`external-psd-edit`（外部アプリでの元 PSD リアルタイム編集）、`psd-clip-mask-import`、`model-import-3d`（GLB/glTF/OBJ 取込）、`atlas-maxrects-bssf`、`atlas-dalsoo-polygon`、`atlas-bitmask-nesting`、`atlas-folder-layout`、`texture-atlas-stats`。
-- **ワークスペース・UI・検査**：`ui-theme`、`command-palette`（`Ctrl+K`）、`cubism-tab-filter`、`palette-label-style`、`scene-palette-enhancer`、`recent-project-board`、`recent-preview`、`history-panel`（履歴タイムライン）、`clipmask-viewer`、`perf-stats`、`project-work-time`。
-- **バックアップ・書き出し・AI / 自動化**：`webdav-backup`、`protected-export`（Cubism 5.1+ 向け保護書き出し）、`mcp`（ローカル MCP サーバー）、`acp`（ACP v1 エージェント会話ウィンドウ）。
+| 用途 | 同梱プラグイン |
+| --- | --- |
+| メッシュの頂点配置、三角形分割、ブラシ選択 | `turbo-mesh`, `geometric-mesh-layout`, `selection-brush` |
+| アートメッシュとデフォーマのミラーリング、行・列の変形、一括リネーム | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename` |
+| パラメータの一括転送と同期、物理演算の設定、連番画像の読み込み | `parameter-batch-transfer`, `parameter-sync`, `physics-editor`, `frame-animation-import` |
+| PSD の外部編集、複数の PSD からのクリッピングマスクの読み込み、GLB・glTF・OBJ モデルの読み込み | `external-psd-edit`, `psd-clip-mask-import`, `model-import-3d` |
+| テクスチャアトラスの配置と使用率の確認 | `atlas-maxrects-bssf`, `atlas-dalsoo-polygon`, `atlas-bitmask-nesting`, `atlas-folder-layout`, `texture-atlas-stats` |
+| パネルのカスタマイズ、コマンド検索（`Ctrl+K`）、メインビューでの IME 制御 | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-label-style`, `scene-palette-enhancer` |
+| 最近のプロジェクトの再表示、取り消し履歴、マスク、性能、作業時間の確認 | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
+| WebDAV バックアップと保護付き書き出し | `webdav-backup`, `protected-export` |
+| ローカル MCP サーバーによる編集の自動化と ACP エージェントとの対話 | `mcp`, `acp` |
 
 ## 対応プラットフォーム
 
-- **Windows（x64）** が現在主にサポート・メンテナンスされているプラットフォームです。
-- **macOS**：Java のクロスプラットフォーム性により macOS 上でも動作する可能性があります（現在は未検証のプレビュー版 `turboism-<version>.zip` のみ提供）。現時点では macOS 環境での検証・保守は行えていないため、macOS をお持ちでテストや開発にご協力いただける方は [GitHub Issues](https://github.com/turboism/Turboism/issues) までご連絡ください。
+- **Windows (x64)** — 主なサポート対象です。EXE インストーラーまたはポータブル ZIP を利用できます。
+- **Linux** — 開発者は Proton（Wine）経由で Cubism の動作を検証します。Linux ネイティブのインストーラーは提供していません。
+- **macOS** — ZIP 版は macOS では動作未検証のプレビュー版です。動作報告は [GitHub Issues](https://github.com/turboism/Turboism/issues) にお寄せください。
 
 ## Cubism 対応状況
 
-| Cubism Editor | 対応状況 |
+| Cubism Editor | 主な機能と制限 |
 | --- | --- |
-| **5.0.00 – 5.0.06** | 一部対応 — 自動バックアップ、自動揺れ読み取り、ジオメトリ読み取り、統合ブリッジ、モデリングカスタムツール、保護付きエクスポート、トップメニュー統合、MOC エクスポート読み取り、パーツインスペクター書き込みが未対応。アニメーション/タイムラインは一部対応 |
-| **5.1.00 – 5.1.03** | 一部対応 — ジオメトリ読み取り、モデリングカスタムツール、MOC エクスポート読み取り、パーツインスペクター書き込みが未対応。アニメーション/タイムラインは一部対応（5.1.02 未満の統合ブリッジも一部対応） |
-| **5.2.00 – 5.2.03** | ほぼ完全対応 — 5.3 専用 API（アルファ合成、パーツインスペクター書き込み、MOC エクスポート読み取り、Core parameterRepeat）のみ未対応 |
-| **5.3.00 – 5.3.04** | 完全対応 — 検証済みの全機能グループが利用可能 |
+| 5.0.00 – 5.0.06 | アニメーションには一部対応します。Turboism では自動バックアップ、メッシュ形状の読み取り、保護付き書き出しは利用できません。 |
+| 5.1.00 – 5.1.03 | 自動バックアップ、揺れの自動設定の読み取り、保護付き書き出しに対応します。Edit API ブリッジは 5.1.02 以降で利用できます。 |
+| 5.2.00 – 5.2.03 | `turbo-mesh`、モデリング用選択ブラシ、タイムライン編集、多角形に沿ったアトラス配置に対応します。 |
+| 5.3.00 – 5.3.04 | パーツのインスペクタ項目と不透明度を編集できます。MOC 書き出し設定を読み取れますが、表示情報は取得できません。 |
+| 5.3.05 | MOC 書き出しの表示情報を含め、すべての機能グループを利用できます。 |
 
-記載のないバージョンや未対応機能は安全のため無効化されます。API ごとの詳細は[ケイパビリティマトリクス](../../compatibility/cubism/capabilities_ja.md)をご覧ください。
+Turboism は表にある **21 種類の Editor バージョン**にのみ対応し、非対応の機能を無効にします。API ごとの対応状況は[機能マトリクス](../../compatibility/cubism/capabilities_ja.md)をご覧ください。実機テストの範囲はプラグインごとに異なります。
 
 ## インストール
 

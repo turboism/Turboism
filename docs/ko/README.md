@@ -18,35 +18,43 @@ Turboism은 **Live2D Cubism Editor**를 위한 Windows 중심의 런타임 확�
 
 ### 프레임워크
 
-- **성능 및 JVM 튜닝**: 선택적 렌더링·모델 업데이트·클리핑 마스크·텍스처 업로드·메시 분할 최적화를 제공하며, Cubism JVM 프로파일(ZGC / GraalVM 등) 전환과 시작 대화상자 억제를 지원합니다.
-- **플러그인 플랫폼 및 마켓**: 내장 플러그인 관리와 Ed25519 서명 기반 플러그인 마켓(설치·업데이트·활성화 전환), 권한 및 Cubism 버전별 허용 검사, 프레임워크 업데이트 확인을 제공합니다.
-- **호스트 셸 및 개발 기반**: 통합 Turboism 메뉴, 툴바 홈 버튼, 공용 설정·단축키 UI, 저장 경로 기록, 진단 로그, 공개 Java SDK(`dev.turboism:sdk`), 별도 프로세스 GraalJS 스크립트 호스트를 포함합니다.
+- **성능 조정** — 설정 → 성능에서 JVM 프로필을 선택하고 렌더링, 모델 로딩, 메시 편집, 디포머 드래그, 텍스처 아틀라스 조작 및 내보내기를 최적화할 수 있습니다.
+- **플러그인 및 업데이트** — 마켓에서 플러그인을 설치하거나 업데이트하고 비활성화할 수 있습니다. Turboism은 서명, 권한, SDK 및 Editor 호환성을 확인합니다. 서명 검증을 마친 프레임워크 업데이트는 다음에 Turboism으로 실행할 때 적용됩니다.
+- **작업 공간 및 개발 도구** — Turboism 메뉴에서 설정, 단축키 및 진단 도구를 열 수 있습니다. 개발자는 Java SDK(`dev.turboism:sdk`)를 사용하거나 별도 프로세스에서 GraalJS 스크립트를 실행할 수 있습니다.
 
 ### 퍼스트파티 플러그인
 
-표준 릴리스 패키지에는 36개의 퍼스트파티 플러그인이 기본 포함됩니다(`parameter-lock`은 플러그인 마켓에서 제공). 플러그인별 Editor 버전 지원은 [플러그인 호환성 매트릭스](../../compatibility/cubism/plugins_ko.md)를 참고하세요:
+표준 패키지에는 **퍼스트파티 플러그인 38개**가 포함됩니다. `parameter-lock` 등 일부 플러그인은 표준 패키지에 포함되지 않으며 플러그인 마켓에서 다운로드할 수 있습니다. 버전 요구 사항과 실제 환경 테스트 결과는 [플러그인 호환성 매트릭스](../../compatibility/cubism/plugins_ko.md)를 참고하세요.
 
-- **모델링 · 메시 · 디포머**: `turbo-mesh`(곡률 기반 사용자 지정 정점 배치 및 삼각 분할), `geometric-mesh-layout`(원형/다각형 메시 생성), `selection-brush`, `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`(글루 방식 양방향 미러 관계 및 파츠 트리 커스텀 오브젝트), `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename`.
-- **파라미터 · 물리 · 애니메이션**: `parameter`(CSV 가져오기/내보내기, 바인딩 반전·이관), `parameter-batch-transfer`, `parameter-sync`, `parameter-lock` *(마켓)*, `physics-editor`(물리 목록 전체 선택 및 상태 유지), `frame-animation-import`(스프라이트 시트·연속 이미지 가져오기).
-- **PSD · 3D · 텍스처 아틀라스**: `external-psd-edit`(외부 앱에서 원본 PSD 실시간 편집), `psd-clip-mask-import`, `model-import-3d`(GLB/glTF/OBJ 가져오기), `atlas-maxrects-bssf`, `atlas-dalsoo-polygon`, `atlas-bitmask-nesting`, `atlas-folder-layout`, `texture-atlas-stats`.
-- **작업 공간 · UI · 검사**: `ui-theme`, `command-palette`(`Ctrl+K`), `cubism-tab-filter`, `palette-label-style`, `scene-palette-enhancer`, `recent-project-board`, `recent-preview`, `history-panel`(시맨틱 실행 취소 타임라인), `clipmask-viewer`, `perf-stats`, `project-work-time`.
-- **백업 · 내보내기 · AI / 자동화**: `webdav-backup`, `protected-export`(Cubism 5.1+ 평탄화·난독화 내보내기), `mcp`(로컬 MCP 서버), `acp`(ACP v1 에이전트 대화 창).
+| 용도 | 기본 제공 플러그인 |
+| --- | --- |
+| 메시 정점 배치, 삼각 분할 및 브러시 선택 | `turbo-mesh`, `geometric-mesh-layout`, `selection-brush` |
+| 아트메시와 디포머 미러링, 행과 열 변형 및 일괄 이름 변경 | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename` |
+| 파라미터 일괄 전송 및 동기화, 물리 연산 설정 및 연속 이미지 가져오기 | `parameter-batch-transfer`, `parameter-sync`, `physics-editor`, `frame-animation-import` |
+| 외부 PSD 편집, 여러 PSD에서 클리핑 마스크 가져오기 및 GLB, glTF, OBJ 모델 가져오기 | `external-psd-edit`, `psd-clip-mask-import`, `model-import-3d` |
+| 텍스처 아틀라스 배치 및 공간 사용률 확인 | `atlas-maxrects-bssf`, `atlas-dalsoo-polygon`, `atlas-bitmask-nesting`, `atlas-folder-layout`, `texture-atlas-stats` |
+| 패널 설정, 명령 검색(`Ctrl+K`) 및 메인 뷰에서 IME 입력 차단 | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-label-style`, `scene-palette-enhancer` |
+| 최근 프로젝트 다시 열기, 실행 취소 기록, 마스크, 성능 및 작업 시간 확인 | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
+| WebDAV 백업 및 보호 내보내기 | `webdav-backup`, `protected-export` |
+| 로컬 MCP 서버를 통한 편집 자동화 및 ACP 에이전트와의 대화 | `mcp`, `acp` |
 
 ## 플랫폼 지원
 
-- **Windows(x64)** 가 현재 주로 지원 및 유지보수되는 플랫폼입니다.
-- **macOS**: Java의 크로스 플랫폼 특성 덕분에 macOS에서도 동작할 가능성이 있습니다(현재는 미검증 미리 보기용 `turboism-<version>.zip`만 제공). 아직 macOS 환경 테스트와 유지보수를 진행하지 못하고 있으므로, macOS를 보유하고 계시고 테스트나 기여로 도움을 주실 분은 [GitHub Issues](https://github.com/turboism/Turboism/issues)로 연락해 주세요.
+- **Windows (x64)** — 주요 지원 플랫폼입니다. EXE 설치 프로그램 또는 포터블 ZIP을 사용할 수 있습니다.
+- **Linux** — 개발자는 Proton(Wine)을 통해 Cubism 동작을 검증합니다. Linux 네이티브 설치 프로그램은 제공하지 않습니다.
+- **macOS** — macOS용 ZIP은 동작을 검증하지 않은 미리 보기 버전입니다. 테스트 결과를 [GitHub Issues](https://github.com/turboism/Turboism/issues)에 공유해 주세요.
 
 ## Cubism 지원 현황
 
-| Cubism Editor | 지원 상태 |
+| Cubism Editor | 주요 기능 및 제한 사항 |
 | --- | --- |
-| **5.0.00 – 5.0.06** | 부분 지원 — 자동 백업, 자동 흔들림 읽기, 지오메트리 읽기, 통합 브리지, 모델링 사용자 도구, 보호된 내보내기, 상단 메뉴 통합, MOC 내보내기 읽기, 파트 인스펙터 쓰기 미지원 / 애니메이션·타임라인 부분 지원 |
-| **5.1.00 – 5.1.03** | 부분 지원 — 지오메트리 읽기, 모델링 사용자 도구, MOC 내보내기 읽기, 파트 인스펙터 쓰기 미지원 / 애니메이션·타임라인 부분 지원(5.1.02 미만은 통합 브리지도 부분 지원) |
-| **5.2.00 – 5.2.03** | 대부분 지원 — 5.3 전용 기능(알파 컴포지션, 파트 인스펙터 쓰기, MOC 내보내기 읽기, Core parameterRepeat)만 미지원 |
-| **5.3.00 – 5.3.04** | 완전 지원 — 검증된 모든 기능 그룹 사용 가능 |
+| 5.0.00 – 5.0.06 | 애니메이션 기능을 일부 지원합니다. Turboism에서 자동 백업, 메시 형상 읽기 및 보호 내보내기를 사용할 수 없습니다. |
+| 5.1.00 – 5.1.03 | 자동 백업, 자동 흔들림 데이터 읽기 및 보호 내보내기를 지원합니다. Edit API 브리지는 5.1.02부터 사용할 수 있습니다. |
+| 5.2.00 – 5.2.03 | `turbo-mesh`, 모델링 선택 브러시, 타임라인 편집 및 다각형 기반 아틀라스 배치를 지원합니다. |
+| 5.3.00 – 5.3.04 | 파츠 인스펙터 속성과 불투명도를 편집할 수 있습니다. MOC 내보내기 설정은 읽을 수 있지만 표시 정보는 읽을 수 없습니다. |
+| 5.3.05 | MOC 내보내기 표시 정보 읽기를 포함한 모든 기능 그룹을 사용할 수 있습니다. |
 
-목록에 없는 버전이나 미지원 기능은 자동으로 비활성화되며, API별 상세 내역은 [기능 매트릭스](../../compatibility/cubism/capabilities_ko.md)에서 확인할 수 있습니다.
+Turboism은 표에 나열한 **Editor 버전 21개**만 지원하며 지원하지 않는 기능을 비활성화합니다. API별 지원 범위는 [기능 매트릭스](../../compatibility/cubism/capabilities_ko.md)를 참고하세요. 실제 환경 테스트 범위는 플러그인마다 다릅니다.
 
 ## 설치
 
