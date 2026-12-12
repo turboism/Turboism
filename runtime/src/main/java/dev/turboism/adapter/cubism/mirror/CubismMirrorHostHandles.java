@@ -54,7 +54,6 @@ final class CubismMirrorHostHandles {
     static final String MORPH_TARGET_CLASS = "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget";
     static final String TRANSFORM_CLASS = "com/live2d/doc/selection/ITransformBetweenLocalAndCanvas";
     static final String GVECTOR2_CLASS = "com/live2d/graphics3d/type/GVector2";
-    static final String EDITABLE_MESH_CLASS = "com/live2d/graphics3d/editableMesh/GEditableMesh2";
     static final String GROUP_UNDO_CLASS = "com/live2d/undo/GroupUndo";
     static final String COPY_PARAM_CLASS = "com/live2d/core/a";
     static final String COPY_MODE_CLASS = "com/live2d/core/a$c";
@@ -139,7 +138,6 @@ final class CubismMirrorHostHandles {
     final MethodHandle controllableSetLocalName;
     final MethodHandle controllableGetParent;
     final MethodHandle controllableGetTargetDeformerGuid;
-    final MethodHandle controllableGetCoordType;
     final MethodHandle controllableGetKeyforms;
     final MethodHandle controllableGetDefaultKeyForm;
     final MethodHandle controllableGetKeyFormByGuid;
@@ -162,11 +160,8 @@ final class CubismMirrorHostHandles {
     final MethodHandle handlerCreateUndoMorph;
 
     final MethodHandle artMeshGetPositions;
-    final MethodHandle artMeshSetPositions;
     final MethodHandle artMeshGetIndices;
     final MethodHandle artMeshSetIndices;
-    final MethodHandle artMeshGetEditableMesh;
-    final MethodHandle editableMeshInitByIndices;
     final MethodHandle artMeshFormGetPositions;
     final MethodHandle artMeshFormSetPositions;
 
@@ -322,7 +317,6 @@ final class CubismMirrorHostHandles {
         final Class<?> morphTarget = HostHandles.load(loader, MORPH_TARGET_CLASS);
         final Class<?> transform = HostHandles.load(loader, TRANSFORM_CLASS);
         final Class<?> gVector2 = HostHandles.load(loader, GVECTOR2_CLASS);
-        final Class<?> editableMesh = HostHandles.load(loader, EDITABLE_MESH_CLASS);
         final Class<?> groupUndo = HostHandles.load(loader, GROUP_UNDO_CLASS);
         final Class<?> copyParam = HostHandles.load(loader, COPY_PARAM_CLASS);
         final Class<?> copyMode = HostHandles.load(loader, COPY_MODE_CLASS);
@@ -471,8 +465,6 @@ final class CubismMirrorHostHandles {
                 controllableSource, "getParent", "()Lcom/live2d/cubism/doc/model/parts/CPartSource;", REF_1);
         controllableGetTargetDeformerGuid = HostHandles.virtual(
                 controllableSource, "getTargetDeformerGuid", "()Lcom/live2d/type/CDeformerGuid;", REF_1);
-        controllableGetCoordType =
-                HostHandles.virtual(controllableSource, "getCoordType", "()Lcom/live2d/doc/CoordType;", REF_1);
         controllableGetKeyforms = HostHandles.virtual(
                 controllableSource,
                 "getKeyforms",
@@ -542,11 +534,6 @@ final class CubismMirrorHostHandles {
 
         artMeshGetPositions = HostHandles.virtual(
                 artMeshSourceClass, "getPositions", "()[F", MethodType.methodType(float[].class, Object.class));
-        artMeshSetPositions = HostHandles.virtual(
-                artMeshSourceClass,
-                "setPositions",
-                "([F)V",
-                MethodType.methodType(void.class, Object.class, float[].class));
         artMeshGetIndices = HostHandles.virtual(
                 artMeshSourceClass, "getIndices", "()[I", MethodType.methodType(int[].class, Object.class));
         artMeshSetIndices = HostHandles.virtual(
@@ -554,13 +541,6 @@ final class CubismMirrorHostHandles {
                 "setIndices",
                 "([I)V",
                 MethodType.methodType(void.class, Object.class, int[].class));
-        artMeshGetEditableMesh = HostHandles.virtual(
-                artMeshSourceClass, "getEditableMesh", "()Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;", REF_1);
-        editableMeshInitByIndices = HostHandles.virtual(
-                editableMesh,
-                "initByIndices",
-                "([F[ILcom/live2d/doc/CoordType;)V",
-                MethodType.methodType(void.class, Object.class, float[].class, int[].class, Object.class));
         artMeshFormGetPositions = HostHandles.virtual(
                 artMeshForm, "getPositions", "()[F", MethodType.methodType(float[].class, Object.class));
         artMeshFormSetPositions = HostHandles.virtual(

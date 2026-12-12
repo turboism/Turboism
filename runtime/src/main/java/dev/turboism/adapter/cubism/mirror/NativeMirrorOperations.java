@@ -289,13 +289,7 @@ final class NativeMirrorOperations {
                 final MeshMirrorGeometry.Line axisLine = MirrorGeometryMath.resolveAxisLine(
                         request.axis(), canvasCenter[0], canvasCenter[1], sourceCanvasBase, null);
 
-                mirrorSourceBaseGeometry(
-                        modelSource,
-                        sourceA,
-                        copyB,
-                        kind,
-                        axisLine,
-                        request.axis().mirrorPosition());
+                mirrorSourceBaseGeometry(sourceA, copyB, kind, axisLine, request);
                 remapClonedBindings(modelSource, copyB, resolvedRules);
 
                 final TopologyCheckResult topology = buildDuplicateTopology(sourceA, kind, request.axis());
@@ -948,45 +942,23 @@ final class NativeMirrorOperations {
         return updated;
     }
 
+    /** Keeps the editable mesh in image coordinates so texture updates retain the original sampling points. */
     private void mirrorSourceBaseGeometry(
-            final Object modelSource,
             final Object sourceA,
             final Object copyB,
             final MirrorObjectKind kind,
             final MeshMirrorGeometry.Line axisLine,
-            final boolean mirrorPosition)
+            final DuplicateMirroredRequest request)
             throws Throwable {
-        final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
-        final Object srcTransform = resolveParentTransform(model, sourceA);
-        final Object dstTransform = resolveParentTransform(model, copyB);
-
-        if (kind == MirrorObjectKind.ART_MESH) {
-            final float[] baseLocal = (float[]) handles.artMeshGetPositions.invokeExact(sourceA);
+        if (!request.axis().mirrorPosition()) {
+            return;
+        }
+        if (kind == MirrorObjectKind.ART_MESH && request.channels().geometry()) {
             final int[] indices = (int[]) handles.artMeshGetIndices.invokeExact(sourceA);
-            if (baseLocal != null) {
-                final float[] baseCanvas = handles.toCanvasPoints(srcTransform, baseLocal);
-                final float[] targetCanvas;
-                if (mirrorPosition) {
-                    targetCanvas = MirrorGeometryMath.reflectPoints(axisLine, baseCanvas);
-                } else {
-                    final float[] shift = MirrorGeometryMath.reflectedCentroidShift(axisLine, baseCanvas);
-                    targetCanvas = MirrorGeometryMath.translatePoints(baseCanvas, shift[0], shift[1]);
-                }
-                final float[] targetLocal = handles.toLocalPoints(dstTransform, targetCanvas);
-                handles.artMeshSetPositions.invokeExact(copyB, targetLocal);
-                final int[] nextIndices =
-                        indices == null ? null : (mirrorPosition ? flipTriangleWinding(indices) : indices.clone());
-                if (nextIndices != null) {
-                    handles.artMeshSetIndices.invokeExact(copyB, nextIndices);
-                }
-                final Object editable = handles.artMeshGetEditableMesh.invokeExact(copyB);
-                final Object coordType = handles.controllableGetCoordType.invokeExact(copyB);
-                if (editable != null && nextIndices != null && coordType != null) {
-                    handles.editableMeshInitByIndices.invokeExact(
-                            editable, targetLocal, nextIndices.clone(), coordType);
-                }
+            if (indices != null) {
+                handles.artMeshSetIndices.invokeExact(copyB, flipTriangleWinding(indices));
             }
-        } else if (kind == MirrorObjectKind.ROTATION_DEFORMER && mirrorPosition) {
+        } else if (kind == MirrorObjectKind.ROTATION_DEFORMER) {
             final float baseAngle = (float) handles.rotationGetBaseAngle.invokeExact(sourceA);
             final float reflectedBase = MirrorGeometryMath.reflectBaseAngle(axisLine, baseAngle);
             handles.rotationSetBaseAngle.invokeExact(copyB, reflectedBase);
@@ -1678,11 +1650,7 @@ final class NativeMirrorOperations {
             final Object parentTransform = resolveParentTransform(model, controllableSource);
             final float[] local =
                     switch (kind) {
-                        case ART_MESH -> {
-                            final float[] raw = (float[]) handles.artMeshGetPositions.invokeExact(controllableSource);
-                            yield raw == null ? new float[0] : raw;
-                        }
-                        case WARP_DEFORMER -> formPositions(resolveBaseKeyform(controllableSource), kind);
+                        case ART_MESH, WARP_DEFORMER -> formPositions(resolveBaseKeyform(controllableSource), kind);
                         case ROTATION_DEFORMER -> {
                             final Object form = resolveBaseKeyform(controllableSource);
                             yield form == null
