@@ -508,7 +508,8 @@ final class EditorObjectWriteAccess {
         writeWarpGrid(
                 modelSource,
                 source,
-                Optional.of(NativeWarpBezierBridge.extension(resolver, source, grid.level()).orElseThrow()),
+                Optional.of(NativeWarpBezierBridge.extension(resolver, source, grid.level())
+                        .orElseThrow()),
                 () -> NativeWarpBezierBridge.update(resolver, source, grid),
                 () -> bezierGrid(source, grid.level()).equals(Optional.of(grid)),
                 () -> NativeWarpBezierBridge.update(resolver, source, before),

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.15
+version: 0.68.16
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.15` |
+| Version | `0.68.16` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 16 resources · 2 templates · 9 prompts |
 | Requires Cubism | Yes |
@@ -393,6 +393,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.16
+
+- Switch model tabs, protect reference models, transfer parameters and deformers, and edit Warp and Rotation Inspector properties.
 
 ### 0.68.15
 

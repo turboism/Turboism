@@ -1962,7 +1962,9 @@ class WarpDeformEditAccelerationTest {
             final int firstMesh = 0;
             final Object mesh = fixture.subtreeAMeshes.get(firstMesh);
             final Object guid = mesh.getClass().getMethod(targetGetter).invoke(mesh);
-            final Object child = fixture.model.getClass().getMethod(deformerGetter, guid.getClass())
+            final Object child = fixture.model
+                    .getClass()
+                    .getMethod(deformerGetter, guid.getClass())
                     .invoke(fixture.model, guid);
             final Object source = child.getClass().getMethod(sourceGetter).invoke(child);
             selector.getClass().getMethod(clear).invoke(selector);
@@ -1971,7 +1973,8 @@ class WarpDeformEditAccelerationTest {
             // A transient canvas collapse does not change local keyforms or their versions.
             for (final Object node : List.of(child, mesh)) {
                 final Object canvas = node.getClass().getMethod(calculatedForm).invoke(node);
-                final float[] positions = (float[]) canvas.getClass().getMethod(positionsGetter).invoke(canvas);
+                final float[] positions =
+                        (float[]) canvas.getClass().getMethod(positionsGetter).invoke(canvas);
                 java.util.Arrays.fill(positions, collapsedCoordinate);
             }
         }
