@@ -30,6 +30,38 @@ import org.junit.jupiter.api.Test;
 /** Run with xvfb-run when no desktop display is available. */
 final class AcpChatWindowRenderingTest {
     @Test
+    void promptHistorySkipsRepliesAndRestoresDraft() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final var window = new AcpChatWindow(localization(), "codex", "", "");
+            try {
+                final var input = component(window, "prompt", JTextArea.class);
+                final java.util.function.IntConsumer press = key -> {
+                    final Object binding = input.getInputMap().get(KeyStroke.getKeyStroke(key, 0));
+                    input.getActionMap().get(binding).actionPerformed(new ActionEvent(input, 0, "key"));
+                };
+                window.appendUser("First");
+                window.appendAgent("Reply");
+                window.appendUser("Second");
+                input.setText("Draft");
+                press.accept(KeyEvent.VK_UP);
+                assertEquals("Second", input.getText());
+                press.accept(KeyEvent.VK_UP);
+                assertEquals("First", input.getText());
+                press.accept(KeyEvent.VK_DOWN);
+                assertEquals("Second", input.getText());
+                press.accept(KeyEvent.VK_DOWN);
+                assertEquals("Draft", input.getText());
+                window.clearTranscript();
+                press.accept(KeyEvent.VK_UP);
+                assertEquals("Draft", input.getText());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
     void managerShowsInstalledVersionAndDistinguishesFailedProbeFromMissingInstall() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
@@ -1078,6 +1110,7 @@ final class AcpChatWindowRenderingTest {
                             "Expected numeric date + HH:mm timestamp in transcript");
                     final int userOffset = rendered.indexOf("测试垂直居中");
                     final var paraElem = transcript.getStyledDocument().getParagraphElement(userOffset);
+                    assertEquals(StyleConstants.ALIGN_RIGHT, StyleConstants.getAlignment(paraElem.getAttributes()));
                     final var charBounds = transcript.modelToView2D(userOffset);
                     final var endBounds = transcript.modelToView2D(paraElem.getEndOffset() - 1);
                     final double cardTop = charBounds.getY() - 16.0 + 8.0;

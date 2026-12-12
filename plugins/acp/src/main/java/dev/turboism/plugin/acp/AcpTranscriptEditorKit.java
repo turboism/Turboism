@@ -51,7 +51,7 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
                     graphics.setColor(fill);
                     graphics.fillRect(bounds.x, y, bounds.width, h);
                     graphics.setColor(edge);
-                    graphics.fillRect(bounds.x, y, ACCENT_STRIPE_WIDTH, h);
+                    graphics.fillRect(bounds.x + bounds.width - ACCENT_STRIPE_WIDTH, y, ACCENT_STRIPE_WIDTH, h);
                     graphics.setColor(previous);
                 }
             }

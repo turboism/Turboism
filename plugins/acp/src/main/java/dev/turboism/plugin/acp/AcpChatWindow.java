@@ -208,6 +208,8 @@ final class AcpChatWindow implements AcpChatController.View {
     private boolean durableSessionsAvailable;
     private boolean prompting;
     private String submittedPrompt;
+    private TranscriptEntry recalledPrompt;
+    private String promptDraft;
     private String lastLifecycleMessage = "";
     private int transcriptChars;
     private Runnable onConnect = () -> {};
@@ -589,10 +591,15 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void clearTranscript() {
         if (!acceptingEvents.get()) return;
+        if (recalledPrompt != null) {
+            if (prompt.getText().contentEquals(recalledPrompt.content)) prompt.setText(promptDraft);
+            resetPromptHistory();
+        }
         transcriptEntries.clear();
         tools.clear();
         transcriptChars = 0;
         transcript.setText("");
+        transcriptScroll.repaint();
         planTracker.clear();
         turnMeter.reset();
         refreshTodoPill();
@@ -616,6 +623,7 @@ final class AcpChatWindow implements AcpChatController.View {
             prompt.setText("");
         }
         if (submittedPrompt != null) {
+            resetPromptHistory();
             pendingAttachments.clear();
             attachmentPreviews.clear();
             refreshAttachmentStrip();
@@ -1125,7 +1133,9 @@ final class AcpChatWindow implements AcpChatController.View {
         initialPrompt.setWrapStyleWord(true);
         updateAgentDetail();
         updatePermissionModeSelector();
-        configurePromptKeys(prompt, this::submitPrompt);
+        final AtomicBoolean composing = configurePromptKeys(prompt, this::submitPrompt);
+        bindPromptHistory(KeyEvent.VK_UP, DefaultEditorKit.upAction, composing);
+        bindPromptHistory(KeyEvent.VK_DOWN, DefaultEditorKit.downAction, composing);
         configureDisclosures();
         configureAttachments();
     }
@@ -1377,6 +1387,7 @@ final class AcpChatWindow implements AcpChatController.View {
         transcriptScroll.setName("turboism-acp.transcript-scroll");
         transcriptScroll.setBorder(BorderFactory.createEmptyBorder());
         AcpThemeControls.configureScrollPane(transcriptScroll, false);
+        new MessageRail().install();
         transcriptScroll.addMouseWheelListener(ignored -> scrollTrack.stop());
         transcriptScroll.getVerticalScrollBar().addAdjustmentListener(event -> {
             if (event.getValueIsAdjusting()) scrollTrack.stop();
@@ -2561,7 +2572,7 @@ final class AcpChatWindow implements AcpChatController.View {
      * Ctrl+Enter, and Ctrl+Shift+Enter retain multiline editing. Enter remains available to the
      * platform input method while it owns uncommitted composition text.
      */
-    static void configurePromptKeys(final JTextArea input, final Runnable submit) {
+    static AtomicBoolean configurePromptKeys(final JTextArea input, final Runnable submit) {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(submit, "submit");
         input.enableInputMethods(true);
@@ -2593,6 +2604,63 @@ final class AcpChatWindow implements AcpChatController.View {
             input.getInputMap()
                     .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, modifiers), DefaultEditorKit.insertBreakAction);
         }
+        return composing;
+    }
+
+    private void bindPromptHistory(final int key, final String movement, final AtomicBoolean composing) {
+        final KeyStroke stroke = KeyStroke.getKeyStroke(key, 0);
+        prompt.getInputMap().put(stroke, stroke);
+        prompt.getActionMap().put(stroke, new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent event) {
+                if (composing.get()) return;
+                final boolean older = key == KeyEvent.VK_UP;
+                if (atPromptBoundary(older) && recallPrompt(older)) return;
+                final var action = prompt.getActionMap().get(movement);
+                if (action != null) action.actionPerformed(event);
+            }
+        });
+    }
+
+    /** Preserves caret movement across wrapped lines and explicit line breaks. */
+    private boolean atPromptBoundary(final boolean older) {
+        if (prompt.getSelectionStart() != prompt.getSelectionEnd()) return false;
+        final int caret = prompt.getCaretPosition();
+        final int end = prompt.getDocument().getLength();
+        if (caret == (older ? 0 : end)) return true;
+        try {
+            return older
+                    ? javax.swing.text.Utilities.getRowStart(prompt, caret) == 0
+                    : javax.swing.text.Utilities.getRowEnd(prompt, caret) == end;
+        } catch (final javax.swing.text.BadLocationException ignored) {
+            return false;
+        }
+    }
+
+    private boolean recallPrompt(final boolean older) {
+        if (!older && recalledPrompt == null) return false;
+        final int step = older ? -1 : 1;
+        final int start = recalledPrompt == null ? transcriptEntries.size() : transcriptEntries.indexOf(recalledPrompt);
+        for (int index = start + step; index >= 0 && index < transcriptEntries.size(); index += step) {
+            final TranscriptEntry entry = transcriptEntries.get(index);
+            if (entry.sender != Sender.USER || entry.attachment) continue;
+            if (recalledPrompt == null) promptDraft = prompt.getText();
+            recalledPrompt = entry;
+            prompt.setText(entry.content.toString());
+            prompt.setCaretPosition(prompt.getDocument().getLength());
+            return true;
+        }
+        if (!older) {
+            prompt.setText(promptDraft);
+            prompt.setCaretPosition(prompt.getDocument().getLength());
+            resetPromptHistory();
+        }
+        return recalledPrompt != null || !older;
+    }
+
+    private void resetPromptHistory() {
+        recalledPrompt = null;
+        promptDraft = null;
     }
 
     static boolean hasUncommittedText(final AttributedCharacterIterator text, final int committedCharacters) {
@@ -2891,6 +2959,7 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void appendRenderedEntry(final TranscriptEntry entry) {
+        if (entry.sender == Sender.USER) transcriptScroll.repaint();
         final StyledDocument document = transcript.getStyledDocument();
         try {
             renderEntry(document, entry, document.getLength());
@@ -3042,6 +3111,7 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void renderTranscript() {
+        transcriptScroll.repaint();
         final StyledDocument document = transcript.getStyledDocument();
         try {
             document.remove(0, document.getLength());
@@ -3193,7 +3263,7 @@ final class AcpChatWindow implements AcpChatController.View {
             userMiddle.addAttribute(AcpTranscriptEditorKit.USER_ACCENT, userAccent());
             userMiddle.addAttribute(AcpTranscriptEditorKit.USER_CARD_FIRST, Boolean.FALSE);
             userMiddle.addAttribute(AcpTranscriptEditorKit.USER_CARD_LAST, Boolean.FALSE);
-            StyleConstants.setAlignment(userMiddle, StyleConstants.ALIGN_LEFT);
+            StyleConstants.setAlignment(userMiddle, StyleConstants.ALIGN_RIGHT);
             StyleConstants.setLeftIndent(userMiddle, 12F);
             StyleConstants.setRightIndent(userMiddle, 12F);
             StyleConstants.setSpaceAbove(userMiddle, 2F);
@@ -3909,6 +3979,110 @@ final class AcpChatWindow implements AcpChatController.View {
     record ImageSource(AcpAttachment attachment, javax.swing.ImageIcon icon) {}
 
     private record LoadedInlineImage(AcpAttachment attachment, javax.swing.ImageIcon preview) {}
+
+    /** Keeps message navigation outside the text selection and the scroll bar hit area. */
+    private final class MessageRail extends MouseAdapter implements javax.swing.border.Border {
+        private static final int SHORT_WIDTH = 15;
+        private static final int CURRENT_WIDTH = 27;
+        private static final int GAP = 10;
+        private static final int WIDTH = CURRENT_WIDTH + GAP;
+        private static final int HEIGHT = 3;
+        private static final int PITCH = 9;
+        private static final int INACTIVE_ALPHA = 165;
+        private static final int MIN_PITCH = HEIGHT + 2;
+        private static final int CENTER = 2;
+
+        void install() {
+            transcriptScroll.setViewportBorder(this);
+            transcriptScroll.addMouseListener(this);
+            transcriptScroll.getViewport().addChangeListener(event -> {
+                final var bounds = transcriptScroll.getViewport().getBounds();
+                transcriptScroll.repaint(bounds.x + bounds.width, bounds.y, WIDTH, bounds.height);
+            });
+        }
+
+        @Override
+        public Insets getBorderInsets(final Component component) {
+            return new Insets(0, 0, 0, WIDTH);
+        }
+
+        @Override
+        public boolean isBorderOpaque() {
+            return false;
+        }
+
+        private record Layout(List<Integer> starts, int current, int first, int count, int top, int pitch) {}
+
+        private Layout layout(final int height) {
+            final var viewport = transcriptScroll.getViewport();
+            final var visible = viewport.getViewRect();
+            final boolean atEnd = visible.y + visible.height >= transcript.getHeight();
+            final int offset = atEnd
+                    ? transcript.getDocument().getLength()
+                    : transcript.viewToModel2D(new java.awt.Point(visible.x, visible.y + transcript.getInsets().top));
+            final List<Integer> starts = new ArrayList<>();
+            int current = 0;
+            boolean previousUser = false;
+            for (final TranscriptEntry entry : transcriptEntries) {
+                final boolean user = entry.sender == Sender.USER;
+                if (user && (!entry.attachment || !previousUser) && entry.renderedStart >= 0) {
+                    if (entry.renderedStart <= offset) current = starts.size();
+                    starts.add(entry.renderedStart);
+                }
+                previousUser = user;
+            }
+            if (starts.isEmpty() || height < MIN_PITCH) return null;
+            final int count = Math.min(starts.size(), height / MIN_PITCH);
+            final int pitch = Math.min(PITCH, height / count);
+            final int first = Math.max(0, Math.min(current - count / CENTER, starts.size() - count));
+            return new Layout(starts, current, first, count, (height - count * pitch) / CENTER, pitch);
+        }
+
+        @Override
+        public void paintBorder(
+                final Component component,
+                final java.awt.Graphics graphics,
+                final int x,
+                final int y,
+                final int width,
+                final int height) {
+            final Layout rail = layout(height);
+            if (rail == null) return;
+            final int right = x + width - GAP;
+            final Color accent = AcpChatTheme.accent();
+            final Color current =
+                    accent.equals(AcpChatTheme.foreground()) ? AcpChatTheme.selectionBackground() : accent;
+            final Color idle = new Color(current.getRed(), current.getGreen(), current.getBlue(), INACTIVE_ALPHA);
+            for (int row = 0; row < rail.count(); row++) {
+                final boolean active = rail.first() + row == rail.current();
+                final int length = active ? CURRENT_WIDTH : SHORT_WIDTH;
+                final int top = y + rail.top() + row * rail.pitch() + (rail.pitch() - HEIGHT) / CENTER;
+                graphics.setColor(active ? current : idle);
+                graphics.fillRoundRect(right - length, top, length, HEIGHT, HEIGHT, HEIGHT);
+            }
+        }
+
+        @Override
+        public void mousePressed(final MouseEvent event) {
+            if (!javax.swing.SwingUtilities.isLeftMouseButton(event)) return;
+            final var bounds = transcriptScroll.getViewport().getBounds();
+            final int left = bounds.x + bounds.width;
+            if (event.getX() < left || event.getX() >= left + CURRENT_WIDTH) return;
+            final Layout rail = layout(bounds.height);
+            if (rail == null) return;
+            final int relative = event.getY() - bounds.y - rail.top();
+            if (relative < 0 || relative >= rail.count() * rail.pitch()) return;
+            final int index = rail.first() + relative / rail.pitch();
+            try {
+                final var target = transcript.modelToView2D(rail.starts().get(index));
+                if (target == null) return;
+                scrollTrack.stop();
+                transcriptScroll.getVerticalScrollBar().setValue((int) target.getY() - transcript.getInsets().top);
+            } catch (final javax.swing.text.BadLocationException ignored) {
+                transcriptScroll.repaint();
+            }
+        }
+    }
 
     private static final class TranscriptEntry {
         private final Sender sender;
