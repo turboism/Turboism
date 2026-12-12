@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "version": "0.70.10",
+  "locales": {
+    "en": "### Changed\n\n- **MCP** previews PSD masks. Cubism and MCP can import clipping masks from multiple PSD files.\n- **UI Theme** previews deformer colors and opacity as you edit. **ACP** lets you jump between messages and reuse prompts.\n\n### Fixed\n\n- Mirroring preserves editable ArtMesh data and matches overlapping copies. MCP now reads dependencies and applies ArtMesh blending correctly.\n",
+    "zh": "### 变更\n\n- **MCP** 支持预览 PSD 蒙版。Cubism 和 MCP 均可从多个 PSD 文件导入剪贴蒙版。\n- **界面主题**支持实时预览变形器颜色和不透明度。**ACP** 支持在用户消息间跳转和复用提示词。\n\n### 修复\n\n- 镜像操作会保留可编辑的 ArtMesh 数据，并正确匹配重叠副本。修复了 MCP 读取依赖和设置 ArtMesh 混合模式的问题。\n",
+    "ja": "### 変更\n\n- **MCP** で PSD マスクをプレビューできます。Cubism と MCP で複数の PSD からクリッピングマスクを読み込めます。\n- **UI テーマ**でデフォーマの色と不透明度をリアルタイムに確認できます。**ACP** でユーザーメッセージ間の移動とプロンプトの再利用ができます。\n\n### 修正\n\n- ミラー操作で編集可能なアートメッシュのデータを保持し、重なるコピーを正しく識別します。MCP の依存関係の読み取りとアートメッシュのブレンド設定を修正しました。\n",
+    "ko": "### 변경\n\n- **MCP**에서 PSD 마스크를 미리 볼 수 있습니다. Cubism과 MCP에서 여러 PSD 파일의 클리핑 마스크를 가져올 수 있습니다.\n- **UI 테마**에서 디포머 색상과 불투명도를 실시간으로 확인할 수 있습니다. **ACP**에서 사용자 메시지 간 이동과 프롬프트 재사용을 지원합니다.\n\n### 수정\n\n- 미러 작업에서 편집 가능한 아트메시 데이터를 유지하고 겹치는 복사본을 정확히 구분합니다. MCP의 종속성 읽기와 아트메시 블렌드 설정을 수정했습니다.\n"
+  }
+}
