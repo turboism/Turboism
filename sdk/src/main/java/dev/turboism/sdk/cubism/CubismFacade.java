@@ -34,6 +34,16 @@ public interface CubismFacade {
     /** Returns the focused document, or empty when none is focused. */
     Optional<DocumentSnapshot> activeDocument();
 
+    enum ModelTabAction {
+        ACTIVATE,
+        CLOSE_CLEAN
+    }
+
+    /** Requires the expected active document and a unique model tab on the editor thread. */
+    default boolean controlModelTab(String expectedId, String targetId, ModelTabAction action) {
+        return false;
+    }
+
     /**
      * Returns whether one of the Cubism process's top-level windows is the active desktop
      * window.

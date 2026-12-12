@@ -33,6 +33,11 @@ public interface ProjectWorkspaceAdapter {
      */
     AdapterResult<Optional<DocumentSnapshot>> activeDocument();
 
+    default boolean controlModelTab(
+            String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
+        return false;
+    }
+
     /**
      * Returns the active project identity without building a full project snapshot.
      *
@@ -121,6 +126,11 @@ public interface ProjectWorkspaceAdapter {
          */
         default Optional<DocumentSnapshot> activeDocument() {
             return Optional.empty();
+        }
+
+        default boolean controlModelTab(
+                String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
+            return false;
         }
 
         /**
@@ -259,6 +269,14 @@ public interface ProjectWorkspaceAdapter {
         public AdapterResult<Optional<DocumentSnapshot>> activeDocument() {
             return host.map(ops -> callProjectWorkspace(ops, DOCUMENT_CAPABILITY_ID, ops::activeDocument))
                     .orElseGet(unavailable(DOCUMENT_CAPABILITY_ID));
+        }
+
+        @Override
+        public boolean controlModelTab(
+                String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
+            return host.filter(HostOperations::supportsProjectWorkspaceRead)
+                    .map(ops -> ops.controlModelTab(expectedId, targetId, action))
+                    .orElse(false);
         }
 
         @Override

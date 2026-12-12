@@ -96,6 +96,12 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
     }
 
     @Override
+    public boolean controlModelTab(
+            String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
+        return projectWorkspace.controlModelTab(expectedId, targetId, action);
+    }
+
+    @Override
     public boolean isForeground() {
         return foregroundReader.getAsBoolean();
     }

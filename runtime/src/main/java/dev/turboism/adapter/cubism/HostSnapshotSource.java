@@ -49,6 +49,11 @@ public interface HostSnapshotSource {
      */
     Optional<HostDocument> activeDocument();
 
+    default boolean controlModelTab(
+            String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
+        return false;
+    }
+
     /**
      * Returns whether the Cubism process currently owns the active desktop window.
      *

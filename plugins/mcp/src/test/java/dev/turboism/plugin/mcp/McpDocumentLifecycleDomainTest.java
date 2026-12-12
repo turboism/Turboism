@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.sdk.cubism.*;
 import dev.turboism.sdk.cubism.command.*;
+import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiScheduler;
 import java.time.Duration;
@@ -80,6 +81,152 @@ class McpDocumentLifecycleDomainTest {
                 f.tools.registration(McpDocumentLifecycleDomain.READ).effect());
     }
 
+    @Test
+    void pinsReferenceAcrossActivationAndGuardsQueuedWritesUntilRelease() {
+        var f = new Fixture();
+        var old = f.active;
+        var target = doc("new", "model-new");
+        f.docs.add(target);
+        var documents = new McpDocumentLifecycleDomain(f.facade, f.service, f.execution, f::binding);
+        var params = new McpParameterStructureDomainTest.Fixture();
+        var model = McpParameterStructureDomainTest.proxy(CubismModel.class, (name, args) -> switch (name) {
+            case "parts" -> McpParameterStructureDomainTest.proxy(Parts.class, (method, a) -> List.of());
+            case "drawables" -> McpParameterStructureDomainTest.proxy(Drawables.class, (method, a) -> List.of());
+            case "warpDeformers" ->
+                McpParameterStructureDomainTest.proxy(WarpDeformers.class, (method, a) -> List.of());
+            case "rotationDeformers" ->
+                McpParameterStructureDomainTest.proxy(RotationDeformers.class, (method, a) -> List.of());
+            case "parameters" -> params.model.parameters();
+            case "parameterGroups" -> params.model.parameterGroups();
+            default -> throw new UnsupportedOperationException();
+        });
+        java.util.function.Supplier<McpStoredAuthoringDomain.Context> context =
+                () -> new McpStoredAuthoringDomain.Context(model, f.binding());
+        var readers = McpToolCatalog.combine(
+                new McpSpatialSummaryDomain(f.execution, context).tools(),
+                new McpParameterStructureDomain(f.facade, f.execution, context).tools());
+        var refs = new McpReferenceDomain(f.facade, f.execution, documents, readers);
+        var write = McpRegisteredTool.typed(
+                Map.of(
+                        "name",
+                        "test.write",
+                        "title",
+                        "Write",
+                        "description",
+                        "Test write",
+                        "inputSchema",
+                        McpSchemas.object(Map.of()),
+                        "outputSchema",
+                        McpSchemas.object(Map.of("ok", McpSchemas.constant(true)))),
+                McpOperationEffect.UNDOABLE_WRITE,
+                McpExecutionAffinity.UI_THREAD,
+                true,
+                f.execution,
+                args -> McpWriteResults.envelope(Map.of("ok", true)));
+        f.tools = refs.protect(
+                McpToolCatalog.combine(documents.tools(), refs.tools(), McpToolCatalog.of(List.of(write))));
+        var snapshot = f.read().get("snapshotId");
+        var tab =
+                Map.<String, Object>of("snapshotId", snapshot, "documentId", "new", "expectedActiveDocumentId", "old");
+        var pinned = f.call(
+                McpReferenceDomain.SET, Map.of("snapshotId", snapshot, "documentId", "old", "modelId", "model-old"));
+        assertEquals(true, pinned.get("ok"), pinned.toString());
+        assertEquals(
+                pinned,
+                f.call(
+                        McpReferenceDomain.SET,
+                        Map.of("snapshotId", snapshot, "documentId", "old", "modelId", "model-old")));
+        var ref = Map.<String, Object>of("referenceId", pinned.get("referenceId"));
+        assertThrows(IllegalArgumentException.class, () -> f.call("test.write", Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> f.tools.callRaw("test.write", Map.of()));
+        assertEquals(true, f.call(McpReferenceDomain.ACTIVATE, tab).get("ok"));
+        assertEquals("STALE_STATE", f.call(McpReferenceDomain.ACTIVATE, tab).get("error"));
+        assertEquals(1, f.commands);
+        assertEquals(
+                true,
+                f.call(McpReferenceDomain.READY, Map.of("documentId", "new", "modelId", "model-new"))
+                        .get("ready"));
+        var transferArgs = Map.<String, Object>of(
+                "referenceId",
+                pinned.get("referenceId"),
+                "documentId",
+                "new",
+                "modelId",
+                "model-new",
+                "snapshotId",
+                f.read().get("snapshotId"),
+                "parameterIds",
+                List.of("a"));
+        McpRequestRegistry.inSession("test", () -> {
+            var source = refs.requireSource(transferArgs);
+            refs.requireTarget(source, transferArgs);
+            var request = McpReferenceTransfers.parameters(source, transferArgs);
+            assertTrue(
+                    McpJsonSchema.validates(request, (Map<String, Object>) new McpParameterDomain(f.facade, f.execution)
+                            .toolCatalog()
+                            .registration(McpParameterDomain.PARAMETERS_APPLY)
+                            .publicDefinition()
+                            .get("inputSchema")));
+            f.revision++;
+            assertThrows(IllegalArgumentException.class, () -> refs.requireTarget(source, transferArgs));
+            return true;
+        });
+        f.noReads = true;
+        var analysis = f.call(McpReferenceDomain.ANALYZE, ref);
+        assertEquals(true, analysis.get("ok"), analysis.toString());
+        assertNotNull(analysis.get("structure"));
+        assertEquals(
+                "REFERENCE_NOT_FOUND",
+                McpRequestRegistry.inSession("other", () -> f.call(McpReferenceDomain.ANALYZE, ref))
+                        .get("error"));
+        f.noReads = false;
+        var comparison = f.call(
+                McpReferenceDomain.COMPARE,
+                Map.of("referenceId", pinned.get("referenceId"), "documentId", "new", "modelId", "model-new"));
+        assertEquals(true, comparison.get("ok"), comparison.toString());
+        assertFalse(((List<?>) comparison.get("rows")).isEmpty());
+        assertEquals(true, f.call("test.write", Map.of()).get("ok"));
+        f.beforeUi = () -> f.beforeUi = () -> f.active = old;
+        assertThrows(IllegalArgumentException.class, () -> f.call("test.write", Map.of()));
+        refs.dropSession("test");
+        assertEquals(true, f.call("test.write", Map.of()).get("ok"));
+    }
+
+    @Test
+    void duplicatePartNamesNeverSelectAnArbitraryTarget() {
+        var part = Map.of("id", "eye", "name", "Eye");
+        var source =
+                new McpReferenceDomain.Reference("a", "a", Map.of("parts", List.of(part), "state", Map.of()), null);
+        var target = new McpReferenceDomain.Reference(
+                "b", "b", Map.of("parts", List.of(part, Map.of("id", "eye2", "name", "Eye")), "state", Map.of()), null);
+        var result =
+                (Map<?, ?>) McpReferenceComparison.compare(source, target, true).get("structuredContent");
+        var row = (Map<?, ?>) ((List<?>) result.get("rows")).get(0);
+        assertEquals("AMBIGUOUS", row.get("status"));
+    }
+
+    @Test
+    void transferFitsTargetGeometryAndRequiresOneToOneRigMappings() {
+        var grid = Map.of("id", "face", "kind", "warp_deformer", "name", "Face", "rows", 3, "columns", 4);
+        var source = new McpReferenceDomain.Reference(
+                "ref", "a", Map.of("deformers", List.of(grid), "artMeshes", List.of(Map.of("id", "eye"))), null);
+        var params = McpReferenceTransfers.deformer(source, Map.of("sourceDeformerId", "face", "targetPartId", "head"));
+        var op = (Map<?, ?>) ((List<?>) params.get("operations")).get(0);
+        assertEquals(List.of("head"), op.get("fitPartIds"));
+        assertEquals(4, op.get("columns"));
+        var mapping = Map.of("templateArtMeshId", "eye", "targetArtMeshId", "left");
+        var rig = McpReferenceTransfers.rigging(
+                source, Map.of("templateId", "local:ref", "artMeshMappings", List.of(mapping)));
+        assertEquals(true, rig.get("replaceAutoMappings"));
+        assertEquals("ADD", rig.get("idMergeMode"));
+        assertTrue(McpReferenceTransfers.sameIds(source.spatial().get("artMeshes"), List.of("eye")));
+        assertFalse(McpReferenceTransfers.sameIds(source.spatial().get("artMeshes"), List.of("nose")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> McpReferenceTransfers.rigging(
+                        source, Map.of("templateId", "local:ref", "artMeshMappings", List.of(mapping, mapping))));
+    }
+
     static final class Fixture {
         List<DocumentSnapshot> docs = new ArrayList<>();
         DocumentSnapshot active = doc("old", "model-old");
@@ -109,6 +256,15 @@ class McpDocumentLifecycleDomainTest {
                                                     List.of(d.documentId())))
                                             .toList()));
                 case "activeDocument" -> Optional.ofNullable(active);
+                case "controlModelTab" -> {
+                    commands++;
+                    if (!active.documentId().equals(a[0])) yield false;
+                    active = docs.stream()
+                            .filter(doc -> doc.documentId().equals(a[1]))
+                            .findFirst()
+                            .orElseThrow();
+                    yield true;
+                }
                 case "activeModel" -> active == null ? Optional.empty() : active.model();
                 case "isHostPresent" -> active != null || projectId != null;
                 default -> throw new AssertionError(n);
@@ -161,7 +317,7 @@ class McpDocumentLifecycleDomainTest {
                 throw new AssertionError();
             }
         });
-        final McpToolCatalog tools =
+        McpToolCatalog tools =
                 new McpDocumentLifecycleDomain(facade, service, execution, this::binding, () -> now).tools();
 
         Fixture() {

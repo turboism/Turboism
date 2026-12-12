@@ -1,0 +1,104 @@
+package dev.turboism.adapter.cubism;
+
+import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.mapping.verification.ProjectWorkspaceAliases;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.CubismFacade.ModelTabAction;
+import java.awt.EventQueue;
+import java.io.File;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/** Limits native tab commands to unambiguous model views. Never discards unsaved work. */
+final class ModelTabOperations {
+    private static final Set<String> SUPPORTED = ReviewedVersions.line("5.3");
+    private static final String DOCUMENT = "document";
+    private static final String CURRENT_VIEW = "getCurrentViewContext";
+
+    private static final String VIEWS = "getViewContexts";
+    private static final String OWNER = "getDoc";
+    private static final String CONTENT_DOCS = "getFileContentDocs";
+    private static final String DIRTY = "isModifiedAfterSaving";
+    private static final String SELECT = "setCurrentViewContext";
+    private static final String FRONT = "command_bringCurrentViewContextToFront";
+    private static final String CLOSE = "command_close";
+    private static final int SINGLE = 1;
+
+    private ModelTabOperations() {}
+
+    static boolean control(
+            VerifiedMemberResolver resolver,
+            HostSessionIdentityRegistry identities,
+            Optional<Class<?>> modelType,
+            String version,
+            String expectedId,
+            String targetId,
+            ModelTabAction action) {
+        if (!EventQueue.isDispatchThread() || !SUPPORTED.contains(version) || modelType.isEmpty() || action == null)
+            return false;
+        Object controller = resolver.invokeStatic(ProjectWorkspaceAliases.APP_CONTROLLER_INSTANCE);
+        if (controller == null) return false;
+        Object active = resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller);
+        if (active == null || !identities.idFor(active, DOCUMENT).equals(expectedId)) return false;
+        Object project = resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_PROJECT, controller);
+        if (project == null
+                || !(resolver.invoke(ProjectWorkspaceAliases.PROJECT_DOCUMENTS, project) instanceof Iterable<?> docs))
+            return false;
+        Object target = null;
+        for (Object doc : docs) {
+            if (doc != null && identities.idFor(doc, DOCUMENT).equals(targetId)) {
+                if (target != null) return false;
+                target = doc;
+            }
+        }
+        if (!modelType.get().isInstance(target)) return false;
+        try {
+            Object view = single(target, VIEWS);
+            if (view == null || read(view, OWNER) != target) return false;
+            Class<?> type = controller.getClass();
+
+            if (action == ModelTabAction.ACTIVATE) {
+                var select = MethodHandleCache.method(
+                        type,
+                        SELECT,
+                        MethodHandleCache.method(type, CURRENT_VIEW).getReturnType());
+                var front = MethodHandleCache.method(type, FRONT);
+                if (resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) != active)
+                    return false;
+                select.invoke(controller, view);
+                if (resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) != target)
+                    return false;
+                front.invoke(controller);
+                return resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) == target;
+            }
+            if (action != ModelTabAction.CLOSE_CLEAN || active != target) return false;
+            Object content = resolver.invoke(ProjectWorkspaceAliases.DOCUMENT_FILE_CONTENT, target);
+            if (content == null
+                    || !(resolver.invoke(ProjectWorkspaceAliases.FILE_CONTENT_FILE, content) instanceof File file)
+                    || !file.isFile()
+                    || single(content, CONTENT_DOCS) != target) return false;
+            var close = MethodHandleCache.method(
+                    type,
+                    CLOSE,
+                    MethodHandleCache.method(view.getClass(), OWNER).getReturnType());
+            if (resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) != target
+                    || !Boolean.FALSE.equals(read(content, DIRTY))) return false;
+            close.invoke(controller, target);
+            return true;
+        } catch (ReflectiveOperationException failure) {
+            return false;
+        }
+    }
+
+    private static Object single(Object receiver, String method) throws ReflectiveOperationException {
+        return read(receiver, method) instanceof List<?> entries && entries.size() == SINGLE
+                ? entries.iterator().next()
+                : null;
+    }
+
+    private static Object read(Object receiver, String method) throws ReflectiveOperationException {
+        return MethodHandleCache.method(receiver.getClass(), method).invoke(receiver);
+    }
+}

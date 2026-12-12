@@ -90,7 +90,7 @@ final class McpParameterStructureSchemas {
         return Map.of("oneOf", List.of(object(Map.of("id", id())), object(Map.of("createdRef", text(64)))));
     }
 
-    private static Map<String, Object> structure() {
+    static Map<String, Object> structure() {
         var child = object(Map.of("kind", Map.of("type", "string", "enum", List.of("GROUP", "PARAMETER")), "id", id()));
         var group = object(Map.of(
                 "id",
