@@ -566,8 +566,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 highLight = (boolean) highLightDeformerChild.invokeExact(developer);
             }
         }
-        final boolean formGate = ctx != null
-                && (boolean) formAnimationGate.invokeExact((Object) getFormAnimation.invokeExact(), ctx);
+        final boolean formGate =
+                ctx != null && (boolean) formAnimationGate.invokeExact((Object) getFormAnimation.invokeExact(), ctx);
         final Object source = model != null ? (Object) getSource.invokeExact(model) : null;
         final boolean editModeActive = editMode != null
                 && editModeType.isInstance(editMode)

@@ -111,8 +111,12 @@ public class ModelUpdateSkipBridgeTest {
             }
             if (APP_SETTING.equals(name) || FORM_ANIMATION.equals(name)) {
                 m.visitLdcInsn(Type.getObjectType(name));
-                m.visitMethodInsn(INVOKESTATIC, Type.getInternalName(ModelUpdateSkipBridgeTest.class),
-                        "recordHostSingletonInitialization", "(Ljava/lang/Class;)V", false);
+                m.visitMethodInsn(
+                        INVOKESTATIC,
+                        Type.getInternalName(ModelUpdateSkipBridgeTest.class),
+                        "recordHostSingletonInitialization",
+                        "(Ljava/lang/Class;)V",
+                        false);
             }
             m.visitInsn(RETURN);
             m.visitMaxs(2, 0);
