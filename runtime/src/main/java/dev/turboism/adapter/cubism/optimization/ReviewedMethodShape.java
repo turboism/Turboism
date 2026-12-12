@@ -157,8 +157,7 @@ public final class ReviewedMethodShape {
 
                             @Override
                             public void visitMethodInsn(int op, String type, String method, String desc, boolean itf) {
-                                ops.add("call:" + op + ":" + encode(type) + ":" + encode(method) + ":" + encode(desc)
-                                        + ":" + itf);
+                                ops.add(call(op, type, method, desc, itf));
                             }
 
                             @Override
@@ -241,6 +240,15 @@ public final class ReviewedMethodShape {
                 },
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return count[0] == 1 && results.size() == 1 ? results.get(0) : null;
+    }
+
+    /** Tests whether the reviewed body invokes a specific class method without virtual dispatch. */
+    public static boolean invokesSpecial(List<String> shape, String owner, String name, String descriptor) {
+        return shape.contains(call(Opcodes.INVOKESPECIAL, owner, name, descriptor, false));
+    }
+
+    private static String call(int op, String type, String method, String desc, boolean itf) {
+        return "call:" + op + ":" + encode(type) + ":" + encode(method) + ":" + encode(desc) + ":" + itf;
     }
 
     private static String encode(String text) {

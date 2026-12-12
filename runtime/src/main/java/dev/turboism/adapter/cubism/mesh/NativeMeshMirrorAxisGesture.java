@@ -46,14 +46,24 @@ final class NativeMeshMirrorAxisGesture {
     private static final float MARKER_DEPTH = 0.0f;
     private static final String LOCKED_BADGE_ENTITY = "MeshEditMirrorLockButton";
     private static final String UNLOCKED_BADGE_ENTITY = "MeshEditMirrorUnlockButton";
+    private static final String CENTER_ENTITY = "MeshEditMirrorCenterHandle";
+    private static final String LOCKED_CENTER_ENTITY = "MeshEditMirrorCenterHandleLocked";
+    private static final int CENTER_ORDER = 94;
 
+    private final MirrorAxisLockBadge centerHandle = new MirrorAxisLockBadge(
+            LOCKED_CENTER_ENTITY, CENTER_ENTITY, MirrorAxisIcons::centerHandleIcon, CENTER_ORDER);
     private final MirrorAxisLockBadge lockBadge = new MirrorAxisLockBadge(LOCKED_BADGE_ENTITY, UNLOCKED_BADGE_ENTITY);
     private volatile Guide guide;
     private volatile Drag drag;
     private volatile Object consumedView;
 
-    void clear() {
+    private void clearWidgets() {
+        centerHandle.clear();
         lockBadge.clear();
+    }
+
+    void clear() {
+        clearWidgets();
         guide = null;
         drag = null;
         consumedView = null;
@@ -66,14 +76,14 @@ final class NativeMeshMirrorAxisGesture {
             final Object drawer,
             final Object color) {
         if (view == null || line == null) {
-            lockBadge.clear();
+            clearWidgets();
             guide = null;
             return;
         }
         try {
             final Object camera = invoke(view, CAMERA);
             if (!Boolean.TRUE.equals(invoke(camera, SAFE_PLANE))) {
-                lockBadge.clear();
+                clearWidgets();
                 guide = null;
                 return;
             }
@@ -89,12 +99,15 @@ final class NativeMeshMirrorAxisGesture {
                             MirrorAxisColors.MUTED_AXIS_GREEN,
                             MirrorAxisColors.MUTED_AXIS_BLUE)
                     : color;
-            drawMarker(view, camera, drawer, handleColor, new Point[] {
-                new Point(move.x() - MOVE_RADIUS, move.y()),
-                new Point(move.x(), move.y() - MOVE_RADIUS),
-                new Point(move.x() + MOVE_RADIUS, move.y()),
-                new Point(move.x(), move.y() + MOVE_RADIUS)
-            });
+            final Object graph = invoke(view, SCENE_GRAPH);
+            if (!centerHandle.draw(graph, move.x(), move.y(), locked)) {
+                drawMarker(view, camera, drawer, handleColor, new Point[] {
+                    new Point(move.x() - MOVE_RADIUS, move.y()),
+                    new Point(move.x(), move.y() - MOVE_RADIUS),
+                    new Point(move.x() + MOVE_RADIUS, move.y()),
+                    new Point(move.x(), move.y() + MOVE_RADIUS)
+                });
+            }
             drawMarker(view, camera, drawer, handleColor, new Point[] {
                 new Point(rotate.x() - ROTATE_RADIUS, rotate.y() - ROTATE_RADIUS),
                 new Point(rotate.x() + ROTATE_RADIUS, rotate.y() - ROTATE_RADIUS),
@@ -102,7 +115,7 @@ final class NativeMeshMirrorAxisGesture {
                 new Point(rotate.x() - ROTATE_RADIUS, rotate.y() + ROTATE_RADIUS)
             });
             final Point lock = handles.lock();
-            if (!lockBadge.draw(invoke(view, SCENE_GRAPH), lock.x(), lock.y(), locked)) {
+            if (!lockBadge.draw(graph, lock.x(), lock.y(), locked)) {
                 final Object lockColor = locked
                         ? MirrorAxisColors.createHostColorOrFallback(
                                 color,
@@ -114,7 +127,7 @@ final class NativeMeshMirrorAxisGesture {
             }
             guide = new Guide(view, invoke(view, EDIT_MODE), center, line.direction());
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            lockBadge.clear();
+            clearWidgets();
             guide = null;
         }
     }

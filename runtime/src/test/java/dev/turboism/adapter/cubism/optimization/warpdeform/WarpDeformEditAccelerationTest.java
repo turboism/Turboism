@@ -1946,6 +1946,39 @@ class WarpDeformEditAccelerationTest {
                 afterOv.get("fullArrayHashes"),
                 "WarpDeformer overlay elision under active epoch must skip float[] hashing");
 
+        final String targetGetter = "getTargetDeformerGuid";
+        final String deformerGetter = "getDeformer";
+        final String sourceGetter = "getSource";
+        final String select = "addSelected";
+        final String clear = "clearSelection";
+        final String calculatedForm = "getCalculatedForm";
+        final String positionsGetter = "getPositions";
+        final float collapsedCoordinate = 0.0f;
+        final int selectionIndex = 0;
+        final String dragPhase = "nested-warp-canvas-drag";
+        for (final SyntheticModelHarness fixture : List.of(orig, rew)) {
+            final Object selector = fixture == orig ? origSelector : rewSelector;
+            final Class<?> sourceType = fixture == orig ? acCtrlSrcClsOrig : acCtrlSrcClsRew;
+            final int firstMesh = 0;
+            final Object mesh = fixture.subtreeAMeshes.get(firstMesh);
+            final Object guid = mesh.getClass().getMethod(targetGetter).invoke(mesh);
+            final Object child = fixture.model.getClass().getMethod(deformerGetter, guid.getClass())
+                    .invoke(fixture.model, guid);
+            final Object source = child.getClass().getMethod(sourceGetter).invoke(child);
+            selector.getClass().getMethod(clear).invoke(selector);
+            selector.getClass().getMethod(select, sourceType, int.class).invoke(selector, source, selectionIndex);
+            fixture.invokeUpdate(fixture == orig ? origDoc : rewDoc, fixture == orig ? origView : rewView);
+            // A transient canvas collapse does not change local keyforms or their versions.
+            for (final Object node : List.of(child, mesh)) {
+                final Object canvas = node.getClass().getMethod(calculatedForm).invoke(node);
+                final float[] positions = (float[]) canvas.getClass().getMethod(positionsGetter).invoke(canvas);
+                java.util.Arrays.fill(positions, collapsedCoordinate);
+            }
+        }
+        orig.invokeUpdate(origDoc, origView);
+        rew.invokeUpdate(rewDoc, rewView);
+        assertAllMeshesRawFloatParity(orig, rew, dragPhase);
+
         verifyOverlayElisionPreservesBezierDragVersion(
                 rew.loader,
                 bridge,

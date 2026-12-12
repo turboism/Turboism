@@ -2,12 +2,14 @@ package dev.turboism.adapter.cubism.mesh;
 
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Optional;
+import java.util.function.Function;
 
-/** Keeps a mirror axis padlock available in both lock states. */
+/** Keeps a mirror axis widget available in both lock states. */
 public final class MirrorAxisLockBadge {
     public static final int SORT_ORDER = 96;
 
@@ -31,13 +33,22 @@ public final class MirrorAxisLockBadge {
 
     private final String lockedEntityName;
     private final String unlockedEntityName;
+    private final Function<Boolean, BufferedImage> icon;
+    private final int order;
     private Object parent;
     private MirrorAxisImage lockedImage;
     private MirrorAxisImage unlockedImage;
 
     public MirrorAxisLockBadge(String lockedEntityName, String unlockedEntityName) {
+        this(lockedEntityName, unlockedEntityName, MirrorAxisIcons::lockIcon, SORT_ORDER);
+    }
+
+    MirrorAxisLockBadge(
+            String lockedEntityName, String unlockedEntityName, Function<Boolean, BufferedImage> icon, int order) {
         this.lockedEntityName = lockedEntityName;
         this.unlockedEntityName = unlockedEntityName;
+        this.icon = icon;
+        this.order = order;
     }
 
     /** Returns false if the host cannot draw a textured badge. */
@@ -67,13 +78,13 @@ public final class MirrorAxisLockBadge {
         if (locked) {
             if (unlockedImage != null) unlockedImage.hide();
             if (lockedImage == null) {
-                lockedImage = images.create(lockedEntityName, MirrorAxisIcons.lockIcon(true), layer, SORT_ORDER);
+                lockedImage = images.create(lockedEntityName, icon.apply(true), layer, order);
             }
             lockedImage.show(graph, root, x, y);
         } else {
             if (lockedImage != null) lockedImage.hide();
             if (unlockedImage == null) {
-                unlockedImage = images.create(unlockedEntityName, MirrorAxisIcons.lockIcon(false), layer, SORT_ORDER);
+                unlockedImage = images.create(unlockedEntityName, icon.apply(false), layer, order);
             }
             unlockedImage.show(graph, root, x, y);
         }

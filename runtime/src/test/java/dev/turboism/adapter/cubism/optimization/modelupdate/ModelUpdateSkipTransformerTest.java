@@ -34,6 +34,16 @@ public class ModelUpdateSkipTransformerTest {
     private static final String MODEL = "com/live2d/cubism/doc/model/CModel";
     private static final String UC = "com/live2d/cubism/doc/model/ax";
     private static final String BL = "com/live2d/cubism/view/context/bL";
+    private static final String HINT_CALLS = "hintCalls";
+    private static final String HINT_COUNTER_TYPE = "I";
+    private static final List<String> HINT_PASSES = List.of("a", "b");
+    private static final int EXPECTED_HINT_PASSES = HINT_PASSES.size();
+    private static final int VIEW_SLOT = 1;
+    private static final int MODEL_SLOT = 2;
+    private static final int UPDATE_SLOT = 4;
+    private static final int DIRECT_MODEL_SLOT = 1;
+    private static final int DIRECT_UPDATE_SLOT = 2;
+    private static final int DIRECT_VIEW_SLOT = 4;
 
     private static final ModelUpdateSkipTarget T5303 =
             ModelUpdateSkipTarget.of(ReviewedHostArtifacts.CUBISM_5_3_03).orElseThrow();
@@ -80,6 +90,23 @@ public class ModelUpdateSkipTransformerTest {
         w.visit(V17, ACC_PUBLIC, target.owner(), null, "java/lang/Object", null);
         w.visitField(ACC_PUBLIC | ACC_STATIC, "calls", "I", null, null).visitEnd();
         w.visitField(ACC_PUBLIC | ACC_STATIC, "directCalls", "I", null, null).visitEnd();
+        w.visitField(ACC_PUBLIC | ACC_STATIC, HINT_CALLS, HINT_COUNTER_TYPE, null, null).visitEnd();
+        final String hintDescriptor = Type.getMethodDescriptor(
+                Type.VOID_TYPE,
+                Type.getObjectType(MODEL),
+                Type.getObjectType(target.updateContext().replace('.', '/')),
+                Type.getObjectType(CTX));
+        for (String name : HINT_PASSES) {
+            MethodVisitor pass = w.visitMethod(ACC_PRIVATE, name, hintDescriptor, null, null);
+            pass.visitCode();
+            pass.visitFieldInsn(GETSTATIC, target.owner(), HINT_CALLS, HINT_COUNTER_TYPE);
+            pass.visitInsn(ICONST_1);
+            pass.visitInsn(IADD);
+            pass.visitFieldInsn(PUTSTATIC, target.owner(), HINT_CALLS, HINT_COUNTER_TYPE);
+            pass.visitInsn(RETURN);
+            pass.visitMaxs(0, 0);
+            pass.visitEnd();
+        }
         MethodVisitor m = w.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
         m.visitCode();
         m.visitVarInsn(ALOAD, 0);
@@ -94,6 +121,7 @@ public class ModelUpdateSkipTransformerTest {
         m.visitInsn(ICONST_1);
         m.visitInsn(IADD);
         m.visitFieldInsn(PUTSTATIC, target.owner(), "calls", "I");
+        emitHintCalls(m, target.owner(), hintDescriptor, MODEL_SLOT, UPDATE_SLOT, VIEW_SLOT);
         if (twoReturns) {
             Label end = new Label();
             m.visitVarInsn(ILOAD, 3);
@@ -110,11 +138,23 @@ public class ModelUpdateSkipTransformerTest {
         m.visitInsn(ICONST_1);
         m.visitInsn(IADD);
         m.visitFieldInsn(PUTSTATIC, target.owner(), "directCalls", "I");
+        emitHintCalls(m, target.owner(), hintDescriptor, DIRECT_MODEL_SLOT, DIRECT_UPDATE_SLOT, DIRECT_VIEW_SLOT);
         m.visitInsn(RETURN);
         m.visitMaxs(0, 0);
         m.visitEnd();
         w.visitEnd();
         return w.toByteArray();
+    }
+
+    private static void emitHintCalls(
+            MethodVisitor method, String owner, String descriptor, int model, int update, int view) {
+        for (String name : HINT_PASSES) {
+            method.visitVarInsn(ALOAD, 0);
+            method.visitVarInsn(ALOAD, model);
+            method.visitVarInsn(ALOAD, update);
+            method.visitVarInsn(ALOAD, view);
+            method.visitMethodInsn(INVOKESPECIAL, owner, name, descriptor, false);
+        }
     }
 
     private static Object slot(String key) {
@@ -340,6 +380,7 @@ public class ModelUpdateSkipTransformerTest {
             }
             method.invoke(type.getDeclaredConstructor().newInstance(), args);
             assertEquals(expectedCalls, type.getField("calls").getInt(null));
+            assertEquals(EXPECTED_HINT_PASSES, type.getField(HINT_CALLS).getInt(null));
             assertEquals(expectedCompleted, completed.size());
         } finally {
             put(ModelUpdateSkipBridge.CALLBACK_PROPERTY, savedCallback);

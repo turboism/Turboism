@@ -32,7 +32,7 @@ final class ArtMeshMirrorRenderingTest {
     }
 
     @Test
-    void meshEditDrawsTheSharedLockBadgeAtTheComponentHandle() throws Exception {
+    void meshEditDrawsTheSharedCenterAndLockIconsInBothLockStates() throws Exception {
         try (var loader = hostWithImageLabel()) {
             var draw = loader.loadClass("fixture.MeshDraw").getConstructor().newInstance();
             var color = loader.loadClass("com.live2d.type.CColor")
@@ -48,6 +48,13 @@ final class ArtMeshMirrorRenderingTest {
             NativeMeshMirrorBridge.attachControl(new Object(), new Object());
 
             assertTrue(NativeMeshMirrorBridge.drawAxis(draw, 10000010, true, 1, color));
+            final String centerName = "MeshEditMirrorCenterHandle";
+            final String lockedCenterName = "MeshEditMirrorCenterHandleLocked";
+            final String imageField = "image";
+            var center = entities.get(centerName);
+            assertTrue(isEntityEnabled(center));
+            assertArrayEquals(pixels(MirrorAxisIcons.centerHandleIcon(false)),
+                    pixels((BufferedImage) imageEntity.getField(imageField).get(center)));
             var unlocked = entities.get("MeshEditMirrorUnlockButton");
             assertTrue(isEntityEnabled(unlocked));
             assertArrayEquals(pixels(MirrorAxisIcons.lockIcon(false)), pixels((BufferedImage)
@@ -59,6 +66,11 @@ final class ArtMeshMirrorRenderingTest {
 
             axis.setLocked(true);
             assertTrue(NativeMeshMirrorBridge.drawAxis(draw, 10000010, true, 1, color));
+            var lockedCenter = entities.get(lockedCenterName);
+            assertFalse(isEntityEnabled(center));
+            assertTrue(isEntityEnabled(lockedCenter));
+            assertArrayEquals(pixels(MirrorAxisIcons.centerHandleIcon(true)),
+                    pixels((BufferedImage) imageEntity.getField(imageField).get(lockedCenter)));
             var locked = entities.get("MeshEditMirrorLockButton");
             assertFalse(isEntityEnabled(unlocked));
             assertTrue(isEntityEnabled(locked));
@@ -66,6 +78,7 @@ final class ArtMeshMirrorRenderingTest {
                     imageEntity.getField("image").get(locked)));
 
             NativeMeshMirrorBridge.clearHostContext();
+            assertFalse(isEntityEnabled(lockedCenter));
             assertFalse(isEntityEnabled(locked));
             assertNull(imageEntity.getMethod("getParentEntity").invoke(locked));
         }
