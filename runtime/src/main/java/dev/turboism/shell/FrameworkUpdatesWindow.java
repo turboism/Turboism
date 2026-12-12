@@ -32,7 +32,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
-import javax.swing.Box;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
@@ -69,6 +68,11 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private static final String LIST_TABLE_CARD = "table";
     private static final String LIST_PLACEHOLDER_CARD = "placeholder";
     private static final int VERSION_ROW_GAP = 8;
+    private static final double PROGRESS_WEIGHT = 1.0;
+    private static final String WINDOW_TITLE = "updates.install.title";
+    private static final String TITLE_GAP = " ";
+    private static final String PHASE_KEY_PREFIX = "updates.install.state.";
+    private static final String IDLE_PHASE = "idle";
     private static final String VERSION_ARROW = "→";
     private static final String INSTALL_ACTION = "updates.install.start";
     private static final String RETRY_ACTION = "updates.install.retry";
@@ -97,7 +101,6 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-framework-updates-window"));
     private final List<Registration> subscriptions = new ArrayList<>();
     private final JLabel version = new JLabel();
-    private final JLabel phase = new JLabel();
     private final JLabel elapsed = new JLabel();
     private final JEditorPane releaseNotes = new JEditorPane();
     private final JTextArea detail = new JTextArea();
@@ -474,7 +477,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             subscriptions.add(updates.subscribe(s -> CoreDialogs.onEdt(this::render)));
         }
         if (dialog == null) {
-            dialog = CoreDialogs.create(text("updates.install.title"), 1040, 640);
+            dialog = CoreDialogs.create(text(WINDOW_TITLE), 1040, 640);
             if (dialog != null) {
                 final JPanel content = new JPanel(new BorderLayout(8, 8));
                 content.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -486,13 +489,14 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 final var channelSelectorConstraints = new GridBagConstraints();
                 channelSelectorConstraints.anchor = GridBagConstraints.LINE_START;
                 headerRow.add(channelSelector, channelSelectorConstraints);
-                // The version block trails the channel on the same line rather than owning a line of
-                // its own: channel on the left, current and target version on the right.
-                final var headerRowGlueConstraints = new GridBagConstraints();
-                headerRowGlueConstraints.weightx = 1;
-                headerRow.add(Box.createHorizontalGlue(), headerRowGlueConstraints);
+                final var progressConstraints = new GridBagConstraints();
+                progressConstraints.weightx = PROGRESS_WEIGHT;
+                progressConstraints.fill = GridBagConstraints.HORIZONTAL;
+                progressConstraints.insets.left = VERSION_ROW_GAP;
+                headerRow.add(progress, progressConstraints);
                 final var versionRowConstraints = new GridBagConstraints();
                 versionRowConstraints.anchor = GridBagConstraints.LINE_END;
+                versionRowConstraints.insets.left = VERSION_ROW_GAP;
                 headerRow.add(versionRow, versionRowConstraints);
                 final var currentVersionConstraints = new GridBagConstraints();
                 currentVersionConstraints.anchor = GridBagConstraints.LINE_START;
@@ -505,14 +509,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 final var versionSelectorConstraints = new GridBagConstraints();
                 versionSelectorConstraints.anchor = GridBagConstraints.LINE_END;
                 versionRow.add(versionSelector, versionSelectorConstraints);
-                final JPanel heading = new JPanel(new java.awt.GridBagLayout());
-                final var headingRow = new java.awt.GridBagConstraints();
-                headingRow.gridwidth = java.awt.GridBagConstraints.REMAINDER;
-                headingRow.weightx = 1;
-                headingRow.fill = java.awt.GridBagConstraints.HORIZONTAL;
-                headingRow.insets = new java.awt.Insets(0, 0, 4, 0);
-                for (var component : List.of(headerRow, phase, progress)) heading.add(component, headingRow);
-                content.add(heading, BorderLayout.NORTH);
+                content.add(headerRow, BorderLayout.NORTH);
                 final JPanel center = new JPanel(new BorderLayout(8, 8));
                 center.add(split, BorderLayout.CENTER);
                 center.add(new JScrollPane(detail), BorderLayout.SOUTH);
@@ -581,12 +578,16 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                                                 : batchState == BatchState.PREPARED
                                                         ? "staged"
                                                         : !frameworkAvailable && coordinatedService != null
-                                                                ? "idle"
+                                                                ? IDLE_PHASE
                                                                 : state.phase()
                                                                         .name()
                                                                         .toLowerCase(java.util.Locale.ROOT);
-        phase.setText(text("updates.install.state." + phaseName));
-        phase.setVisible(!phaseName.equals("idle"));
+        if (dialog != null) {
+            final String title = text(WINDOW_TITLE);
+            final String caption =
+                    IDLE_PHASE.equals(phaseName) ? title : title + TITLE_GAP + text(PHASE_KEY_PREFIX + phaseName);
+            if (!caption.equals(dialog.getTitle())) dialog.setTitle(caption);
+        }
         final boolean frameworkProgress =
                 activeJob == null ? pluginTableModel.frameworkSelected() : activeJob.framework;
         final long frameworkTotal = frameworkProgress ? state.downloadTotalBytes() : 0;
