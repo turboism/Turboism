@@ -20,7 +20,25 @@ final class McpMaskDomain {
             IMPORT_PSD = "turboism.authoring.masks.import_psd",
             RESULT = "turboism.authoring.masks.result";
     static final int MAX_OBJECTS = 64, MAX_TARGETS = 64, MAX_OPERATIONS = 256;
-    private static final int MAX_IMPORT_PREVIEW_ROWS = 64;
+    static final int MAX_EXPANDED_OBJECTS = 256;
+    static final String INCLUDE_DEPENDENCIES = "includeDependencies";
+    private static final String DEPENDENCY_LIMIT = "Mask dependencies exceed " + MAX_EXPANDED_OBJECTS
+            + " objects. Read with includeDependencies:false and request maskIds in separate batches.";
+    private static final String SOURCE_LIMIT = "An ArtMesh has more than " + MAX_EXPANDED_OBJECTS + " mask sources.";
+    static final int MAX_IMPORT_PREVIEW_ROWS = 64;
+    static final String DRY_RUN = "dryRun";
+    static final String POLICY = "overwritePolicy";
+    static final String DOCUMENT = "documentId";
+    static final String MODEL = "modelId";
+    static final String OFFSET = "layerOffset";
+    static final String NEXT = "nextLayerOffset";
+    static final String LAYERS = "layerBindings";
+    static final String PSD_ID = "psdDocumentId";
+    static final String LAYER_ID = "layerId";
+    static final String LAYER_NAME = "layerName";
+    static final String MESH_ID = "objectId";
+    static final String CLIPPED = "clipping";
+    private static final int FIRST_BINDING = 0;
     private static final String POLICY_SKIP_EXISTING = "SKIP_EXISTING";
     private static final String POLICY_OVERWRITE_EXISTING = "OVERWRITE_EXISTING";
     static final long TTL = java.time.Duration.ofMinutes(5).toNanos();
@@ -98,7 +116,10 @@ final class McpMaskDomain {
         try {
             var initial = context.get();
             requireOptionalScope(args, initial);
-            var objects = capture(initial, ids(args.get("objectIds"), MAX_OBJECTS, false), true);
+            var objects = capture(
+                    initial,
+                    ids(args.get("objectIds"), MAX_OBJECTS, false),
+                    !Boolean.FALSE.equals(args.get(INCLUDE_DEPENDENCIES)));
             return envelope(Map.of(
                     "ok",
                     true,
@@ -117,25 +138,32 @@ final class McpMaskDomain {
         try {
             String policy = POLICY_SKIP_EXISTING;
             boolean dryRun = false;
+            int offset = FIRST_BINDING;
             for (var entry : args.entrySet()) {
                 switch (entry.getKey()) {
-                    case "overwritePolicy" -> {
+                    case DOCUMENT, MODEL -> {}
+                    case OFFSET -> offset = McpDomainSupport.integer(entry.getValue());
+                    case McpMaskDomain.POLICY -> {
                         if (!(entry.getValue() instanceof String s)
                                 || (!POLICY_SKIP_EXISTING.equals(s) && !POLICY_OVERWRITE_EXISTING.equals(s))) {
                             throw new IllegalArgumentException();
                         }
                         policy = s;
                     }
-                    case "dryRun" -> {
+                    case McpMaskDomain.DRY_RUN -> {
                         if (!(entry.getValue() instanceof Boolean b)) throw new IllegalArgumentException();
                         dryRun = b;
                     }
                     default -> throw new IllegalArgumentException();
                 }
             }
+            if (offset < FIRST_BINDING || (!dryRun && args.containsKey(OFFSET))) throw new IllegalArgumentException();
             var initial = context.get();
+            requireOptionalScope(args, initial);
             var model = initial.model();
             List<PsdClipMaskDocumentSnapshot> psdDocs = model.psdDocuments();
+            final var bindings = new ArrayList<Map<String, Object>>();
+            int bindingCount = FIRST_BINDING;
             List<Drawable> drawables = model.drawables().all();
             var drawableById = new LinkedHashMap<ArtMeshId, Drawable>(drawables.size());
             for (var d : drawables) {
@@ -147,6 +175,15 @@ final class McpMaskDomain {
             for (var doc : psdDocs) {
                 var layersById = new LinkedHashMap<String, PsdLayerSnapshot>();
                 indexPsdLayers(doc.layers(), layersById);
+                if (dryRun) {
+                    bindingCount = collectBindings(
+                            doc.documentId(),
+                            layersById.values(),
+                            drawableById.keySet(),
+                            bindingCount,
+                            offset,
+                            bindings);
+                }
                 skippedCount += collectPsdClipCandidates(
                         doc.documentId(), doc.layers(), layersById, drawableById.keySet(), candidateDocs, mergedMasks);
             }
@@ -193,18 +230,52 @@ final class McpMaskDomain {
             }
             var out = new LinkedHashMap<String, Object>();
             out.put("ok", true);
-            out.put("dryRun", dryRun);
-            out.put("overwritePolicy", policy);
+            out.put(McpMaskDomain.DRY_RUN, dryRun);
+            out.put(McpMaskDomain.POLICY, policy);
             out.put("psdDocumentCount", psdDocs.size());
             out.put("appliedCount", appliedCount);
             out.put("plannedCount", plannedCount);
             out.put("conflictCount", conflictCount);
             out.put("skippedCount", skippedCount);
             out.put("assignmentsPreview", preview);
+            if (dryRun) {
+                out.put(LAYERS, bindings);
+                if (bindingCount > offset + bindings.size()) out.put(NEXT, offset + bindings.size());
+            }
             return envelope(out);
         } catch (RuntimeException e) {
             return envelope(Map.of("ok", false, "error", code(e)));
         }
+    }
+
+    /** Unclipped layers and layers with existing masks can still contain shadows and highlights. */
+    private static int collectBindings(
+            final String document,
+            final Collection<PsdLayerSnapshot> layers,
+            final Set<ArtMeshId> modelIds,
+            int count,
+            final int offset,
+            final List<Map<String, Object>> page) {
+        for (var layer : layers) {
+            for (var id : layer.artMeshIds()) {
+                if (!modelIds.contains(id)) continue;
+                if (count >= offset && page.size() < MAX_IMPORT_PREVIEW_ROWS) {
+                    page.add(Map.of(
+                            PSD_ID,
+                            document,
+                            LAYER_ID,
+                            layer.layerId(),
+                            LAYER_NAME,
+                            layer.name(),
+                            MESH_ID,
+                            id.value(),
+                            CLIPPED,
+                            layer.clipping()));
+                }
+                count++;
+            }
+        }
+        return count;
     }
 
     private static void indexPsdLayers(List<PsdLayerSnapshot> layers, Map<String, PsdLayerSnapshot> byId) {
@@ -411,7 +482,9 @@ final class McpMaskDomain {
             var masks = mesh.maskIds().stream()
                     .map(v -> McpDomainSupport.text(v.value(), 4096))
                     .toList();
-            if (masks.size() > MAX_OBJECTS || new HashSet<>(masks).size() != masks.size()) throw new Budget();
+            if (masks.size() > MAX_EXPANDED_OBJECTS) throw new Budget(SOURCE_LIMIT);
+            if (new HashSet<>(masks).size() != masks.size())
+                throw new IllegalArgumentException("Duplicate mask sources for " + id);
             objects.add(new Mask(
                     id,
                     McpDomainSupport.text(mesh.guid(), 4096),
@@ -426,7 +499,7 @@ final class McpMaskDomain {
             if (closure)
                 for (String mask : masks)
                     if (scope.add(mask)) {
-                        if (scope.size() > MAX_OBJECTS) throw new Budget();
+                        if (scope.size() > MAX_EXPANDED_OBJECTS) throw new Budget(DEPENDENCY_LIMIT);
                         pending.add(mask);
                     }
         }
@@ -556,5 +629,9 @@ final class McpMaskDomain {
 
     private static final class Stale extends IllegalStateException {}
 
-    private static final class Budget extends IllegalArgumentException {}
+    private static final class Budget extends IllegalArgumentException {
+        private Budget(final String message) {
+            super(message);
+        }
+    }
 }

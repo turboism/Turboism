@@ -53,6 +53,7 @@ import java.util.function.Supplier;
  * {@link #deformers}, {@link #warpDeformers}, {@link #rotationDeformers}, and {@link #glues}.</p>
  */
 final class EditorObjectReadAccess {
+    static final String COLOR_COMPOSITION = "cubism.editor-model.art-mesh-source.color-composition";
 
     @FunctionalInterface
     interface CurrentGuard {
@@ -716,7 +717,15 @@ final class EditorObjectReadAccess {
 
         @Override
         public BlendMode blendMode() {
-            return evaluated().blendMode();
+            // PSD imports can expose Inspector settings before Cubism publishes a Core model.
+            if (!resolver.hasAlias(COLOR_COMPOSITION)) return evaluated().blendMode();
+            final Object composition =
+                    resolver.invoke(COLOR_COMPOSITION, current().source());
+            if (!(composition instanceof Enum<?> mode)) return BlendMode.UNKNOWN;
+            if (ColorComposition.NORMAL.name().equals(mode.name())) return BlendMode.NORMAL;
+            if (ColorComposition.ADD.name().equals(mode.name())) return BlendMode.ADDITIVE;
+            if (ColorComposition.MULTIPLY.name().equals(mode.name())) return BlendMode.MULTIPLICATIVE;
+            return BlendMode.ADVANCED;
         }
 
         @Override

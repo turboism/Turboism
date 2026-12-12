@@ -135,7 +135,8 @@ final class McpSourcePropertiesSchemas {
                                 + "Rotation: angle and baseAngle in degrees, scale as a factor. Warp: columns/rows and "
                                 + "bezierColumns/bezierRows at bezierEditLevel 2 (default) or 3. Resampling can change shapes. "
                                 + "Only change bezierEditType alone with explicit consent and confirmGlobalSetting:true. "
-                                + "It affects all documents outside Undo."),
+                                + "It affects all documents outside Undo. For ArtMesh colorComposition, use MULTIPLY for shadows "
+                                + "and ADD for luminous highlights such as lower iris reflections. Verify blendMode as MULTIPLICATIVE or ADDITIVE."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(

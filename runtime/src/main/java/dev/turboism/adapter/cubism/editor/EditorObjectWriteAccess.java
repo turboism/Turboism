@@ -1691,7 +1691,7 @@ final class EditorObjectWriteAccess {
             throw unavailable("Editor " + label + " host values are unavailable.");
         }
         for (Object hostValue : hostValues) {
-            if (hostValue != null && name.equals(hostValue.toString())) {
+            if (hostValue instanceof Enum<?> mode && name.equals(mode.name())) {
                 return hostValue;
             }
         }

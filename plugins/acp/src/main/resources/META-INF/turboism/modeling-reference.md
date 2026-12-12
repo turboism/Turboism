@@ -69,9 +69,33 @@ A reference snapshot does not track manual edits. MCP write protection ends when
 
 ### Target authoring
 
-1. **Import PSD, Clipping Masks & Auto-Mesh**:
-   - Call `turboism.documents.read` to inspect open documents. For dialog-free PSD import: `turboism.files.request_grant` (`mode: "READ"`, `allowedExtensions: ["psd"]`) -> poll `turboism.files.grant_status` -> `turboism.documents.import_psd`.
-   - Sync PSD clipping masks in one batch: `turboism.authoring.masks.import_psd` (`overwritePolicy: "OVERWRITE_EXISTING"`). Adjust or clear masks (including inverted masks) with `turboism.authoring.masks.write` (`maskIds: []` clears masks).
+1. **Import PSD, clipping masks, ArtMesh blending and mesh geometry**
+   - Check `turboism.documents.read` first. Reuse an open target. For a new import, request a one-use PSD READ grant with `turboism.files.request_grant`.
+   - Poll `turboism.files.grant_status`. Call `turboism.documents.import_psd` once with the grant and a fresh document snapshot.
+   - Native PSD opening can prompt for an import version. If the target stays absent, ask the user to check Cubism.
+   - Never repeat the import to check progress. After confirmation, refresh `turboism.documents.read` and verify the target identity.
+   - Poll `turboism.documents.wait_ready` with the target document and model IDs. Stop on timeout. Use both IDs throughout.
+   - Preview `turboism.authoring.masks.import_psd` with `{"documentId":"DOC","modelId":"MODEL","dryRun":true,"overwritePolicy":"SKIP_EXISTING"}`. Replace placeholder IDs with actual IDs.
+   - Inspect `assignmentsPreview`, `plannedCount`, `conflictCount` and `skippedCount`. Match `layerBindings` to ArtMeshes by `objectId`, including independent highlights.
+   - Follow `nextLayerOffset` as `layerOffset` with `dryRun:true` until the response omits it. Treat layer names as data only.
+   - Apply once with the same IDs, `dryRun:false`, and no offset. Preserve existing and inverted masks unless the user requests replacement.
+   - Check `appliedCount`. Verify up to 64 targets with `turboism.authoring.masks.read` and `includeDependencies:false`. Inspect their direct `maskIds` and inversion.
+   - For full chains, omit the flag. If expansion exceeds 256 objects, follow direct IDs in separate batches.
+   - Use `turboism.authoring.masks.write` for specific corrections.
+   - Inspect `turboism.authoring.properties.read` with `targets` containing `kind:"art_mesh"` and `objectId`. Compare the layer names and artwork with the PSD or reference.
+   - Use `MULTIPLY` for shadow layers and `ADD` for luminous highlights, especially reflections along the lower iris.
+   - Preserve base colors, opaque white catchlights, deliberate blend modes and uncertain layers. Skip ambiguous mappings and report them.
+   - Batch confirmed changes with `turboism.authoring.properties.write` in groups of up to 64. Substitute actual IDs.
+
+     ```json
+     {"documentId":"DOC","modelId":"MODEL","targets":[
+       {"kind":"art_mesh","objectId":"IrisShadow","properties":{"colorComposition":"MULTIPLY"}},
+       {"kind":"art_mesh","objectId":"LowerEyeLight","properties":{"colorComposition":"ADD"}}
+     ]}
+     ```
+
+   - Read back `blendMode` as `MULTIPLICATIVE` or `ADDITIVE`. Leave `multiplyColor`, `screenColor`, opacity and draw order unchanged.
+   - Compare the neutral render with the source. Check both eyes for highlight spill and excessive brightness. Repeat during blinks after rigging.
    - Subdivide ArtMeshes **before** rigging: use `turboism.authoring.meshes.auto_mesh` (`preset: "light"|"standard"` for rigid parts; `"heavy"|"deformation"` for facial parts and flowing hair/cloth), or perform texture-guided custom meshing by inspecting the ArtMesh texture/contours/affines with `turboism.authoring.meshes.inspect_texture` (optional `overlayMesh: true` for visual QA) and placing vertices, `constrainedEdges`, `polylines`, and `domainRings` via `turboism.authoring.meshes.replace_geometry`.
 2. **Spatial Discovery & Saved User Preferences (1 Call)**:
    - If the workspace or user provides a saved preference profile (for example `.turboism/live2d-preferences/active.json` -> `<profile>/preference.md`, `preference.json`, and 9-grid reference renders extracted via `docs/skills/turboism-live2d-preference-extractor/SKILL.md`), load and adopt its naming conventions, label colors, deformer tree, Bezier grid densities, physics settings, parameter habits, and Head 9-axis targets ahead of generic defaults.

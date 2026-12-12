@@ -21,6 +21,7 @@ import dev.turboism.sdk.cubism.history.*;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.AlphaComposition;
+import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.transaction.*;
@@ -363,6 +364,7 @@ public class EditorInspectorDrawableWriteTest {
 
         mesh.setColorComposition(ColorComposition.MULTIPLY);
         assertEquals("MULTIPLY", fixture.meshSource.colorCompositionValue);
+        assertEquals(BlendMode.MULTIPLICATIVE, mesh.blendMode());
         assertEquals(1, fixture.document.editMode.edits.size());
 
         assertThrows(UnsupportedOperationException.class, () -> mesh.setColorComposition(ColorComposition.SCREEN));
@@ -380,10 +382,13 @@ public class EditorInspectorDrawableWriteTest {
 
         mesh.setColorComposition(ColorComposition.SCREEN);
         assertEquals("SCREEN", fixture.meshSource.colorCompositionValue);
+        assertEquals(BlendMode.ADVANCED, mesh.blendMode());
         assertEquals(1, fixture.document.editMode.edits.size());
         mesh.setColorComposition(ColorComposition.HSL_COLOR);
         assertEquals("HSL_COLOR", fixture.meshSource.colorCompositionValue);
         assertEquals(2, fixture.document.editMode.edits.size());
+        mesh.setColorComposition(ColorComposition.ADD);
+        assertEquals(BlendMode.ADDITIVE, mesh.blendMode());
     }
 
     @Test
@@ -794,6 +799,11 @@ public class EditorInspectorDrawableWriteTest {
                         "screenColor",
                         desc(FloatColor.class)),
                 method(
+                        EditorObjectReadAccess.COLOR_COMPOSITION,
+                        ArtMeshSource.class,
+                        "getColorComposition",
+                        desc(ColorCompositionHost.class)),
+                method(
                         "cubism.editor-model.art-mesh-source.set-color-composition",
                         ArtMeshSource.class,
                         "setColorComposition",
@@ -949,7 +959,12 @@ public class EditorInspectorDrawableWriteTest {
         HARDLIGHT,
         LINEARLIGHT_TSL,
         HSL_HUE,
-        HSL_COLOR
+        HSL_COLOR;
+
+        @Override
+        public String toString() {
+            return "Inspector label for " + name();
+        }
     }
 
     public enum ColorCompositionHost52 {
@@ -1319,14 +1334,20 @@ public class EditorInspectorDrawableWriteTest {
             userDataValue = value;
         }
 
+        public ColorCompositionHost getColorComposition() {
+            return colorCompositionValue == null
+                    ? ColorCompositionHost.NORMAL
+                    : ColorCompositionHost.valueOf(colorCompositionValue);
+        }
+
         public void setColorComposition(final ColorCompositionHost value) {
             failures.setter();
-            colorCompositionValue = value.toString();
+            colorCompositionValue = value.name();
         }
 
         public void setColorComposition(final ColorCompositionHost52 value) {
             failures.setter();
-            colorCompositionValue = value.toString();
+            colorCompositionValue = value.name();
         }
 
         public void setAlphaComposition(final AlphaCompositionHost value) {
