@@ -60,11 +60,13 @@ public final class UiThemePlugin implements TurboismPlugin {
                 this.context.localization());
         final ThemeSelectionConfig selectionConfig = new ThemeSelectionConfig(this.context.config());
         selectionConfig.initialize().toCompletableFuture().join();
+        final var selection =
+                new ThemeSelectionService(this.context.services().require(AppearanceService.class), selectionConfig);
         final ThemePackageRepository repository = new ThemePackageRepository(this.context.storage());
         this.themeEditorService = new ThemeEditorService(
                 this.context.services().require(UiHostCapabilityService.class),
                 repository,
-                this.context.services().require(AppearanceService.class),
+                selection,
                 this.context.localization(),
                 logger);
         this.themeManagerService = new ThemeManagerService(
@@ -72,7 +74,7 @@ public final class UiThemePlugin implements TurboismPlugin {
                 builtinThemeAppearanceService,
                 repository,
                 new ThemePackageTransferService(this.context.userFiles()),
-                new ThemeSelectionService(this.context.services().require(AppearanceService.class), selectionConfig),
+                selection,
                 selectionConfig,
                 logger,
                 this.context.localization(),

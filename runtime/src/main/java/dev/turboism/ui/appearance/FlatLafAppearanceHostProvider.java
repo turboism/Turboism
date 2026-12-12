@@ -45,8 +45,13 @@ public final class FlatLafAppearanceHostProvider implements AppearanceHostProvid
         if (request.equals(lastRequest)) {
             return ApplyOutcome.NO_CHANGE;
         }
-        host.replace(defaults(request.palette()));
-        host.refresh();
+        if (request.usesNativeInterface()) {
+            if (lastRequest != null && !lastRequest.usesNativeInterface()) host.restoreNative();
+        } else {
+            host.replace(defaults(request.palette()));
+            host.refresh();
+        }
+        DeformerPalette.theme(request.deformerColors());
         lastRequest = request;
         status = new AppearanceStatus(
                 AppearanceStatus.Availability.AVAILABLE,
@@ -63,6 +68,15 @@ public final class FlatLafAppearanceHostProvider implements AppearanceHostProvid
         if (!(restorePoint instanceof Point point)) {
             throw new IllegalArgumentException("restore point was not created by this provider");
         }
+        if (lastRequest == null || !lastRequest.usesNativeInterface()) {
+            restoreInterface(point);
+        }
+        DeformerPalette.theme(java.util.Map.of());
+        lastRequest = null;
+        status = nativeStatus(status.revision() + 1);
+    }
+
+    private void restoreInterface(Point point) {
         if (point.restorable()) {
             host.restore(point.defaults());
         } else {
@@ -71,8 +85,6 @@ public final class FlatLafAppearanceHostProvider implements AppearanceHostProvid
             // when the early bootstrap may already have injected the theme.
             host.restoreNative();
         }
-        lastRequest = null;
-        status = nativeStatus(status.revision() + 1);
     }
 
     /**

@@ -1,5 +1,6 @@
 package dev.turboism.sdk.appearance;
 
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -12,12 +13,30 @@ import java.util.Objects;
  * @param appearanceId the plugin-chosen identity of this appearance, 1-128 characters
  * @param base the light/dark foundation to build on
  * @param palette the colours to apply
+ * @param deformerColors packed ARGB overrides for canvas controls. Omit a part to retain its native colors.
  * @param expectedRevision the {@link AppearanceStatus#revision()} the caller last observed; the
  *     apply is rejected if the current revision has moved on, giving optimistic concurrency
  */
 public record AppearanceRequest(
-        String appearanceId, AppearanceBase base, AppearancePalette palette, long expectedRevision) {
+        String appearanceId,
+        AppearanceBase base,
+        AppearancePalette palette,
+        long expectedRevision,
+        Map<DeformerPart, Integer> deformerColors) {
+    public static final String NATIVE_ID = "__native__";
+
+    /** The native entry overrides only canvas controls. Other themes can also use the native base. */
+    public boolean usesNativeInterface() {
+        return base == AppearanceBase.NATIVE && NATIVE_ID.equals(appearanceId);
+    }
+
+    public AppearanceRequest(
+            String appearanceId, AppearanceBase base, AppearancePalette palette, long expectedRevision) {
+        this(appearanceId, base, palette, expectedRevision, Map.of());
+    }
+
     public AppearanceRequest {
+        deformerColors = Map.copyOf(deformerColors);
         Objects.requireNonNull(appearanceId, "appearanceId");
         if (appearanceId.isBlank() || appearanceId.length() > 128) {
             throw new IllegalArgumentException("appearanceId must contain 1-128 characters");

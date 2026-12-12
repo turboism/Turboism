@@ -43,17 +43,27 @@ public final class LegacyThemePaletteResolver {
      */
     public static AppearanceRequest resolve(final ThemePackageData data, final long expectedRevision) {
         Objects.requireNonNull(data, "data");
-        final LinkedHashMap<String, String> slots = new LinkedHashMap<>(
-                ThemePaletteGenerator.fallbackDefaults(data.metadata().base()));
+        return resolve(data.metadata().id(), data.metadata().base(), data.colors(), expectedRevision);
+    }
+
+    /** Keeps native interface colors while applying deformer overrides. */
+    public static AppearanceRequest nativeDeformers(Map<String, String> colors, long revision) {
+        return resolve(AppearanceRequest.NATIVE_ID, ThemeBase.ANY, colors, revision);
+    }
+
+    private static AppearanceRequest resolve(
+            String id, ThemeBase themeBase, Map<String, String> colors, long expectedRevision) {
+        final LinkedHashMap<String, String> slots =
+                new LinkedHashMap<>(ThemePaletteGenerator.fallbackDefaults(themeBase));
         for (String slot : ThemePaletteGenerator.slotOrder()) {
-            first(data.colors(), SLOT_KEYS.get(slot)).ifPresent(value -> slots.put(slot, value));
+            first(colors, SLOT_KEYS.get(slot)).ifPresent(value -> slots.put(slot, value));
         }
         final ThemePaletteGenerator.Result normalized =
                 ThemePaletteGenerator.generate(slots, Map.of(), java.util.Set.of());
         final Map<String, String> values = normalized.slotValues();
         return new AppearanceRequest(
-                data.metadata().id(),
-                base(data.metadata().base()),
+                id,
+                base(themeBase),
                 new AppearancePalette(
                         values.get("accent"),
                         values.get("background"),
@@ -65,7 +75,8 @@ public final class LegacyThemePaletteResolver {
                         values.get("selectionForeground"),
                         values.get("border"),
                         values.get("glViewportBackground")),
-                expectedRevision);
+                expectedRevision,
+                dev.turboism.sdk.appearance.DeformerPart.read(colors));
     }
 
     private static java.util.Optional<String> first(final Map<String, String> colors, final List<String> keys) {

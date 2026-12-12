@@ -163,3 +163,4 @@ dev.turboism.bootstrap.ControlAppearanceHookContributor
 dev.turboism.bootstrap.PartsTreeCustomObjectHookContributor
 # Near-real-time bidirectional object Mirror Relations with unified undo and conflict blocking.
 dev.turboism.bootstrap.MirrorSyncHookContributor
+dev.turboism.bootstrap.DeformerColorHookContributor

@@ -14,6 +14,7 @@ import dev.turboism.sdk.ui.UiHostCapabilityService;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -76,14 +77,7 @@ public final class ThemeManagerService {
             return;
         }
         final List<ThemePackageData> themes = compatibleThemes(cachedThemes);
-        if (themes.isEmpty()) {
-            dialogOpen.set(false);
-            notify("ui-theme.manager.empty", "WARNING", localization.text("theme.manager.empty"));
-            return;
-        }
-        final List<ChoiceDialogOption> options = new ArrayList<>();
-        options.add(nativeOption());
-        options.addAll(themes.stream().map(this::option).toList());
+        final List<ChoiceDialogOption> options = options(themes);
         final Optional<String> selected = selectionConfig
                 .selectedThemeId()
                 .filter(id -> options.stream().anyMatch(option -> option.id().equals(id)))
@@ -127,10 +121,17 @@ public final class ThemeManagerService {
         };
     }
 
+    private List<ChoiceDialogOption> options(List<ThemePackageData> themes) {
+        final List<ChoiceDialogOption> options = new ArrayList<>();
+        options.add(nativeOption());
+        options.addAll(themes.stream().map(this::option).toList());
+        return List.copyOf(options);
+    }
+
     /** Rebuilds options in-place for the window reload button. */
     private List<ChoiceDialogOption> refreshOptions() {
         refreshCache();
-        return compatibleThemes(cachedThemes).stream().map(this::option).toList();
+        return options(compatibleThemes(cachedThemes));
     }
 
     private void handleResult(final String optionId, final String actionId) {
@@ -152,7 +153,9 @@ public final class ThemeManagerService {
         } else if (ACTION_NEW_THEME.equals(actionId)) {
             work = editor::openNew;
         } else if (ACTION_EDIT_THEME.equals(actionId)) {
-            work = () -> find(optionId).ifPresent(editor::openEdit);
+            work = ThemeSelectionConfig.NATIVE_ID.equals(optionId)
+                    ? () -> editor.openNative(selectionConfig.nativeColors(), this::saveNative)
+                    : () -> find(optionId).ifPresent(editor::openEdit);
         } else {
             return;
         }
@@ -267,7 +270,9 @@ public final class ThemeManagerService {
             logger.warn("Persisted theme validation failed closed");
             return;
         }
-        selectionConfig.selectedThemeId().flatMap(this::find).ifPresent(this::apply);
+        selectionConfig.selectedThemeId().flatMap(this::find).ifPresentOrElse(this::apply, () -> {
+            if (!selectionConfig.nativeColors().isEmpty()) restoreNative();
+        });
     }
 
     private List<ThemePackageData> themes() {
@@ -308,8 +313,18 @@ public final class ThemeManagerService {
         find(optionId).ifPresent(this::apply);
     }
 
+    private void saveNative(Map<String, String> colors) {
+        try {
+            selectionConfig.saveNativeColors(colors);
+            restoreNative();
+        } catch (RuntimeException failure) {
+            logger.warn("Native deformer save failed: " + failure);
+            notify("ui-theme.editor.save-failed", "WARNING", localization.text("theme.gen.saveFailed"));
+        }
+    }
+
     private void restoreNative() {
-        final ThemeSelectionService.SelectionResult result = selection.restoreNative();
+        final ThemeSelectionService.SelectionResult result = selection.restoreNative(selectionConfig.nativeColors());
         notify(
                 "ui-theme.selection." + result.outcome().name().toLowerCase(java.util.Locale.ROOT),
                 result.outcome() == ThemeSelectionService.SelectionOutcome.RESTORED_NATIVE ? "INFO" : "WARNING",

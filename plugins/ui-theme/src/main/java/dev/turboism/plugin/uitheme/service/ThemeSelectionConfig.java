@@ -1,12 +1,15 @@
 package dev.turboism.plugin.uitheme.service;
 
+import dev.turboism.sdk.appearance.DeformerPart;
 import dev.turboism.sdk.config.ConfigCodecs;
 import dev.turboism.sdk.config.ConfigKey;
 import dev.turboism.sdk.config.ConfigReadResult;
 import dev.turboism.sdk.config.ConfigSchema;
 import dev.turboism.sdk.config.ConfigWriteResult;
 import dev.turboism.sdk.config.PluginConfigRegistry;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
@@ -16,11 +19,19 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
 
     public static final String CONFIG_ID = "ui-theme.selection";
     public static final String CONFIG_PATH = "ui-theme/selection.cfg";
-    public static final String NATIVE_ID = "__native__";
-    private static final String EMPTY = NATIVE_ID;
+    public static final String NATIVE_ID = dev.turboism.sdk.appearance.AppearanceRequest.NATIVE_ID;
+    private static final int MAX_COLOR_LENGTH = 64;
+    private static final String COLOR_START = "#";
+    private static final ConfigKey<List<String>> NATIVE_COLORS = new ConfigKey<>(
+            CONFIG_ID,
+            "native-deformers",
+            List.of(),
+            ConfigCodecs.boundedStringList(DeformerPart.values().length, MAX_COLOR_LENGTH));
     private static final ConfigKey<List<String>> SELECTED_THEME =
             new ConfigKey<>(CONFIG_ID, "selected-theme", List.of(), ConfigCodecs.boundedStringList(1, 128));
-    private static final ConfigSchema SCHEMA = new ConfigSchema(CONFIG_ID, CONFIG_PATH, 1, List.of(SELECTED_THEME));
+    private static final ConfigSchema SCHEMA =
+            new ConfigSchema(CONFIG_ID, CONFIG_PATH, 1, List.of(SELECTED_THEME, NATIVE_COLORS));
+    private volatile Map<String, String> nativeColors = Map.of();
 
     private final PluginConfigRegistry registry;
     private Optional<String> selectedThemeId = Optional.empty();
@@ -43,7 +54,34 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
     public CompletionStage<Void> initialize() {
         return registry.registerSchema(SCHEMA, List.of())
                 .thenCompose(ignored -> registry.read(SELECTED_THEME))
-                .thenAccept(this::acceptRead);
+                .thenAccept(this::acceptRead)
+                .thenCompose(ignored -> registry.read(NATIVE_COLORS))
+                .thenAccept(read -> {
+                    if (read.error().isPresent()) throw new IllegalStateException("Native color config is unavailable");
+                    final var colors = new LinkedHashMap<String, String>();
+                    for (String entry : read.value().value()) {
+                        final int index = entry.indexOf(COLOR_START);
+                        if (index > 0) colors.put(entry.substring(0, index), entry.substring(index));
+                    }
+                    nativeColors = Map.copyOf(colors);
+                    revision = read.value().revision();
+                });
+    }
+
+    Map<String, String> nativeColors() {
+        requireInitialized();
+        return nativeColors;
+    }
+
+    void saveNativeColors(Map<String, String> values) {
+        final var colors = new LinkedHashMap<String, String>();
+        DeformerPart.read(values).forEach((part, color) -> colors.put(part.key(), part.format(color)));
+        write(
+                NATIVE_COLORS,
+                colors.entrySet().stream()
+                        .map(entry -> entry.getKey() + entry.getValue())
+                        .toList());
+        nativeColors = Map.copyOf(colors);
     }
 
     @Override
@@ -57,13 +95,13 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
         if (themeId == null || themeId.isBlank() || themeId.length() > 128) {
             throw new IllegalArgumentException("themeId must be bounded non-blank text");
         }
-        write(List.of(themeId));
+        write(SELECTED_THEME, List.of(themeId));
         selectedThemeId = Optional.of(themeId);
     }
 
     @Override
     public void clearSelectedThemeId() {
-        write(List.of());
+        write(SELECTED_THEME, List.of());
         selectedThemeId = Optional.empty();
     }
 
@@ -81,11 +119,10 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
         initialized = true;
     }
 
-    private void write(final List<String> value) {
+    private synchronized void write(final ConfigKey<List<String>> key, final List<String> value) {
         requireInitialized();
-        final ConfigWriteResult result = registry.write(SELECTED_THEME, value, revision)
-                .toCompletableFuture()
-                .join();
+        final ConfigWriteResult result =
+                registry.write(key, value, revision).toCompletableFuture().join();
         if (!result.written()) {
             throw new IllegalStateException("could not persist theme selection: "
                     + result.error().orElseThrow().code());

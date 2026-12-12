@@ -1,13 +1,10 @@
 package dev.turboism.plugin.uitheme.service;
 
-import dev.turboism.plugin.uitheme.domain.LegacyThemePaletteResolver;
 import dev.turboism.plugin.uitheme.domain.ThemeBase;
 import dev.turboism.plugin.uitheme.domain.ThemeIcons;
 import dev.turboism.plugin.uitheme.domain.ThemePackageData;
 import dev.turboism.plugin.uitheme.domain.ThemePackageMetadata;
 import dev.turboism.plugin.uitheme.domain.ThemePaletteGenerator;
-import dev.turboism.sdk.appearance.AppearanceApplyResult;
-import dev.turboism.sdk.appearance.AppearanceService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.ui.FormDialogField;
@@ -21,12 +18,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /** Theme generator/editor window: metadata plus semantic color slots. */
 public final class ThemeEditorService {
 
     private static final String DIALOG_ID = "ui-theme.editor";
+    private static final String EDITOR_THREAD = "ui-theme-editor-op";
     private static final Pattern SLUG = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
 
     private static final String F_SLUG = "slug";
@@ -51,7 +50,8 @@ public final class ThemeEditorService {
 
     private final UiHostCapabilityService uiHost;
     private final ThemePackageRepository repository;
-    private final AppearanceService appearance;
+    private static final String EMPTY = "";
+    private final ThemeSelectionService selection;
     private final PluginLocalization localization;
     private final PluginLogger logger;
     private final java.util.concurrent.atomic.AtomicBoolean dialogOpen =
@@ -62,12 +62,12 @@ public final class ThemeEditorService {
     public ThemeEditorService(
             final UiHostCapabilityService uiHost,
             final ThemePackageRepository repository,
-            final AppearanceService appearance,
+            final ThemeSelectionService selection,
             final PluginLocalization localization,
             final PluginLogger logger) {
         this.uiHost = Objects.requireNonNull(uiHost, "uiHost");
         this.repository = Objects.requireNonNull(repository, "repository");
-        this.appearance = Objects.requireNonNull(appearance, "appearance");
+        this.selection = Objects.requireNonNull(selection);
         this.localization = Objects.requireNonNull(localization, "localization");
         this.logger = Objects.requireNonNull(logger, "logger");
     }
@@ -150,6 +150,21 @@ public final class ThemeEditorService {
                     value == null ? fallback : value,
                     FormFieldKind.COLOR));
         }
+        show(fields, colors, values -> save(existing, values));
+    }
+
+    void openNative(Map<String, String> colors, Consumer<Map<String, String>> commit) {
+        if (dialogOpen.compareAndSet(false, true)) show(new ArrayList<>(), colors, commit);
+    }
+
+    private void show(List<FormDialogField> fields, Map<String, String> colors, Consumer<Map<String, String>> commit) {
+        for (var part : dev.turboism.sdk.appearance.DeformerPart.values()) {
+            fields.add(new FormDialogField(
+                    part.key(),
+                    localization.text(part.key()),
+                    colors.getOrDefault(part.key(), EMPTY),
+                    FormFieldKind.DEFORMER_COLOR));
+        }
         uiHost.openFormDialog(
                 new FormDialogRequest(
                         DIALOG_ID,
@@ -163,7 +178,7 @@ public final class ThemeEditorService {
                         backToManager.run();
                         return;
                     }
-                    final Thread thread = new Thread(() -> save(existing, values), "ui-theme-editor-op");
+                    final Thread thread = new Thread(() -> commit.accept(values), EDITOR_THREAD);
                     thread.setDaemon(true);
                     thread.start();
                 });
@@ -214,9 +229,28 @@ public final class ThemeEditorService {
                 existing.isPresent() && existing.orElseThrow().metadata().id().startsWith("turboism.")
                         ? "turboism." + slug
                         : slug;
-        final ThemePackageMetadata metadata =
-                new ThemePackageMetadata(id, name, "", author, url, version, null, base, ThemeIcons.LIGHT, false);
-        final ThemePackageData theme = new ThemePackageData(metadata, colors, Map.of(), null, null);
+        final var original = existing.map(ThemePackageData::metadata);
+        final ThemePackageMetadata metadata = new ThemePackageMetadata(
+                id,
+                name,
+                original.map(ThemePackageMetadata::description).orElse(EMPTY),
+                author,
+                url,
+                version,
+                original.map(ThemePackageMetadata::parentId).orElse(null),
+                base,
+                original.map(ThemePackageMetadata::icons).orElse(ThemeIcons.LIGHT),
+                false);
+        existing.ifPresent(source -> source.colors().forEach(colors::putIfAbsent));
+        for (var part : dev.turboism.sdk.appearance.DeformerPart.values()) colors.remove(part.key());
+        dev.turboism.sdk.appearance.DeformerPart.read(values)
+                .forEach((part, argb) -> colors.put(part.key(), part.format(argb)));
+        final ThemePackageData theme = new ThemePackageData(
+                metadata,
+                colors,
+                existing.map(ThemePackageData::generatorMetadata).orElseGet(Map::of),
+                existing.map(ThemePackageData::readme).orElse(null),
+                existing.map(ThemePackageData::license).orElse(null));
         final ThemePackageRepository.SaveResult saved = repository.save(theme, existing.isPresent());
         if (saved.outcome() == ThemePackageRepository.SaveOutcome.CONFLICT) {
             notify("ui-theme.editor.conflict", "WARNING", localization.text("theme.package.importConflict"));
@@ -230,14 +264,7 @@ public final class ThemeEditorService {
             return;
         }
         onSaved.run();
-        // Save-and-apply: commit the selection through the same production path.
-        final long revision = appearance.current().toCompletableFuture().join().revision();
-        final AppearanceApplyResult applied = appearance
-                .apply(LegacyThemePaletteResolver.resolve(theme, revision))
-                .toCompletableFuture()
-                .join();
-        if (applied.outcome() == AppearanceApplyResult.Outcome.APPLIED
-                || applied.outcome() == AppearanceApplyResult.Outcome.NO_CHANGE) {
+        if (selection.select(theme).outcome() == ThemeSelectionService.SelectionOutcome.SELECTED) {
             notify("ui-theme.editor.saved-applied", "INFO", localization.format("theme.selection.applied", name));
         } else {
             notify("ui-theme.editor.saved", "INFO", localization.format("theme.package.imported", name));
