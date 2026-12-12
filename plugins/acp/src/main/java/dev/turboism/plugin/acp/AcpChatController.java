@@ -52,6 +52,9 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private static final String SESSION_GUIDANCE =
             "For Cubism tasks, use Turboism MCP to inspect the active document and model as needed. "
                     + "For rigging guidance, read turboism://guides/modeling-reference when available. "
+                    + "When modeling from a PSD, import clipping masks and review ArtMesh blending before meshing. "
+                    + "Use MULTIPLY for shadows and ADD for luminous highlights such as lower iris reflections. "
+                    + "Preserve intentional artwork and manual settings. "
                     + "Consult https://turboism.dev or https://docs.live2d.com/en/cubism-editor-manual/top/ as needed. "
                     + "If the request has no clear subject in the conversation or attachments, ask what the user means.";
     private static final String TARGET_SDK_HEADER = "Target Cubism SDK constraint";

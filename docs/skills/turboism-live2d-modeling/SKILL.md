@@ -136,7 +136,16 @@ When no user reference is supplied, proportions are unusual (chibi, sharp mature
 ### Phase 1: Document Binding, PSD Import, Clipping Masks & Meshing
 1. Confirm Reference Intake (Section 4.1) when rigging a full head, body, or character.
 2. Call `turboism.documents.read({})`. If PSD import is needed: `turboism.files.request_grant` (`mode: "READ"`, `allowedExtensions: ["psd"]`) -> poll `files.grant_status` -> `turboism.documents.import_psd` -> re-call `documents.read({})`.
-3. Batch-bind PSD clipping masks: `turboism.authoring.masks.import_psd({ overwritePolicy: "SKIP_EXISTING" })`.
+   - If the target stays absent, check Cubism for an import version prompt. Never resubmit the import to check progress.
+   - After confirmation, refresh `turboism.documents.read` and check `turboism.documents.wait_ready` with the target IDs.
+3. Restore clipping and blending before meshing. Use the target `documentId` and `modelId` throughout.
+   - Preview `turboism.authoring.masks.import_psd` with `dryRun:true` and `overwritePolicy:"SKIP_EXISTING"`. Review conflicts and follow `nextLayerOffset` as `layerOffset`.
+   - Apply once with `dryRun:false` and no offset. Preserve manual and inverted masks.
+   - Verify up to 64 targets per `turboism.authoring.masks.read` call with `includeDependencies:false`. Follow direct mask IDs separately for large graphs.
+   - Match `layerBindings` to the artwork, including unclipped layers. Inspect `blendMode` with `turboism.authoring.properties.read`.
+   - Use `turboism.authoring.properties.write` with `targets:[{kind:"art_mesh",objectId,properties:{colorComposition:"MULTIPLY"}}]` for shadows.
+   - Use `colorComposition:"ADD"` for luminous highlights such as lower iris reflections. Preserve opaque catchlights, intentional modes and uncertain layers.
+   - Verify `MULTIPLICATIVE` and `ADDITIVE` on readback. Compare the render with the source and check for light outside the iris.
 4. Subdivide all ArtMeshes before rigging via `turboism.authoring.meshes.auto_mesh` (`light`/`standard` for rigid accessories; `heavy`/`deformation` for facial parts and flowing hair/cloth) or explicit custom vertices via `turboism.authoring.meshes.replace_geometry` (double-row strokes, concentric iris rings).
 5. Enforce Target SDK rules (`references/live2d-official-modeling.md`), organize parameters/groups/label colors via `turboism.parameters.apply` (`create_group`, `rename_group`, `delete_group`, `move_to_group`, `set_group_label_color`, `set_parameter_label_text_color`, `combine`, `uncombine`), update batched properties and label colors via `turboism.authoring.properties.read`/`write`, and stitch seams or skin chains via `turboism.glues.*` and `turboism.authoring.skinning.*`.
 

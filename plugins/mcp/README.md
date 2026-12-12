@@ -542,11 +542,25 @@ ArtMesh ordinary edits also accept `opacity` (finite 0..1), alone or with positi
 
 ## ArtMesh clipping masks
 
-Call `authoring.masks.read` with documentId/modelId and objectIds including intended targets and proposed mask sources. Current mask dependencies expand transitively (64 objects maximum). The result contains GUID/parent/mask/inversion/history state and a session-issued snapshotId (5-minute TTL; at most 16 snapshots, 64 KiB each). Read does not alter selection or parameters.
+Native PSD opening can prompt for an import version. Complete that prompt before checking for an active model.
+Refresh `turboism.documents.read` and check `turboism.documents.wait_ready`. Use the target `documentId` and `modelId` throughout.
+Preview `turboism.authoring.masks.import_psd` with `dryRun:true` and `overwritePolicy:"SKIP_EXISTING"`.
+Check `plannedCount`, `conflictCount`, `skippedCount` and the first 64 proposed assignments.
+The preview also lists up to 64 PSD layer bindings per page, including unclipped artwork.
+Pass `nextLayerOffset` as `layerOffset` on subsequent previews. Keep the source unchanged between pages.
+Apply once with `dryRun:false` and omit the offset. The import processes the whole model.
+Use `OVERWRITE_EXISTING` only for intentional replacement of manual masks.
 
-Pass documentId/modelId/snapshotId, a unique operationId and replacements:[{objectId,maskIds,inverted}] to `authoring.masks.write`. Up to 8 targets and 128 KiB per request. Every target and proposed source must be in the issued snapshot; all scoped GUIDs/parents/masks/inversion and history are compared before and inside the SDK transaction. A single conditional native mask batch writes both fields; full scoped readback checks non-target objects too. The SDK batch forbids empty replacement lists, so clearing masks is unavailable here; new cycles and self/duplicate sources reject. No geometry edits or automatic visual acceptance.
+Read up to 64 target IDs with `turboism.authoring.masks.read`. The default traversal includes up to 256 distinct ArtMeshes.
+Use `includeDependencies:false` for direct inspection. Each target retains its `maskIds` and `inverted` flag.
+Follow the returned IDs in separate batches for larger graphs.
+For individual corrections, send `replacements:[{objectId,maskIds,inverted}]` to `turboism.authoring.masks.write`. An empty `maskIds` list clears a mask.
 
-After response loss, use `authoring.masks.result({operationId})`. RUNNING, APPLIED, NO_CHANGE, ROLLED_BACK, OUTCOME_UNKNOWN and APPLIED_WITH_READBACK_WARNING remain distinct. Exact request replay returns the retained result; conflicting operationId rejects. Results are session-isolated/process-local, capped at 256 admitted operations without eviction; full cache rejects new writes. Missing result is unknown, not proof of unchanged state. Agent cancellation after host admission does not imply host rollback. Real-host Undo/Redo, visual occlusion and persistence remain unverified.
+Match `layerBindings[].objectId` to the artwork and inspect `turboism.authoring.properties.read`.
+For confirmed shadows, set ArtMesh `properties.colorComposition` to `MULTIPLY` via `turboism.authoring.properties.write`.
+Use `ADD` for luminous highlights such as lower iris reflections. Preserve uncertain layers and intentional blend modes.
+Check `blendMode` for `MULTIPLICATIVE` or `ADDITIVE`. Verify the render against the source.
+After a lost response, inspect the current state before another write.
 
 ## Last-calculated ArtMesh observation
 

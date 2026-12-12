@@ -304,6 +304,35 @@ final class McpSourcePropertiesDomainTest {
         assertEquals("INVALID_ARGUMENT", badParam.get("error"));
     }
 
+    @Test
+    void appliesShadowAndLowerEyeHighlightInOneBatch() {
+        var f = new Fixture();
+        f.entities.put("IrisShadow", new Entity());
+        f.entities.put("LowerEyeLight", new Entity());
+        var result = f.write(Map.of(
+                "targets",
+                List.of(
+                        Map.of(
+                                "kind",
+                                "art_mesh",
+                                "objectId",
+                                "IrisShadow",
+                                "properties",
+                                Map.of("colorComposition", "MULTIPLY")),
+                        Map.of(
+                                "kind",
+                                "art_mesh",
+                                "objectId",
+                                "LowerEyeLight",
+                                "properties",
+                                Map.of("colorComposition", "ADD")))));
+        assertEquals(true, result.get("ok"), result::toString);
+        assertEquals(1, f.transactions);
+        assertEquals(ColorComposition.MULTIPLY, f.entities.get("IrisShadow").colorComposition);
+        assertEquals(ColorComposition.ADD, f.entities.get("LowerEyeLight").colorComposition);
+        assertEquals(ColorComposition.NORMAL, f.entities.get("mesh").colorComposition);
+    }
+
     private static final class Entity {
         RotationDeformerForm form = new RotationDeformerForm(0, 4, 5, 1, true, false);
         float base;

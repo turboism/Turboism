@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
+import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
+import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot.PsdLayerSnapshot;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -26,6 +28,107 @@ import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 
 final class McpMaskDomainTest {
+    @Test
+    void previewsClippedAndIndependentLayersAndAppliesOnlyMissingMasksInScope() {
+        var f = new Fixture();
+        var base = new PsdLayerSnapshot(
+                "base", "Iris", true, false, List.of(new ArtMeshId("a")), Optional.empty(), List.of());
+        var shadow = new PsdLayerSnapshot(
+                "shade", "Iris shadow", true, true, List.of(new ArtMeshId("b")), Optional.of("base"), List.of());
+        var light = new PsdLayerSnapshot(
+                "light", "Lower eye highlight", true, false, List.of(new ArtMeshId("c")), Optional.empty(), List.of());
+        f.sources = List.of(new PsdClipMaskDocumentSnapshot("eye", "eye.psd", List.of(base, shadow, light)));
+        var preview = f.call(McpMaskDomain.IMPORT_PSD, Map.of("dryRun", true, "layerOffset", 1));
+        assertEquals(1, preview.get("plannedCount"), preview::toString);
+        assertEquals(List.of(Map.of("targetId", "b", "maskIds", List.of("a"))), preview.get("assignmentsPreview"));
+        assertEquals(
+                List.of(
+                        Map.of(
+                                "psdDocumentId",
+                                "eye",
+                                "layerId",
+                                "shade",
+                                "layerName",
+                                "Iris shadow",
+                                "objectId",
+                                "b",
+                                "clipping",
+                                true),
+                        Map.of(
+                                "psdDocumentId",
+                                "eye",
+                                "layerId",
+                                "light",
+                                "layerName",
+                                "Lower eye highlight",
+                                "objectId",
+                                "c",
+                                "clipping",
+                                false)),
+                preview.get("layerBindings"));
+        assertEquals(
+                false,
+                f.call(McpMaskDomain.IMPORT_PSD, Map.of("layerOffset", 1)).get("ok"));
+        assertEquals(
+                "STALE_STATE",
+                f.call(McpMaskDomain.IMPORT_PSD, Map.of("modelId", "other")).get("error"));
+        assertEquals(0, f.writes);
+        var apply = Map.<String, Object>of("documentId", "doc", "modelId", "model", "overwritePolicy", "SKIP_EXISTING");
+        assertEquals(1, f.call(McpMaskDomain.IMPORT_PSD, apply).get("appliedCount"));
+        assertEquals(List.of("a"), f.objects.get("b").masks());
+        f.objects.put("b", new ObjectState("guid-b", List.of("c"), true, null));
+        assertEquals(1, f.call(McpMaskDomain.IMPORT_PSD, apply).get("conflictCount"));
+        assertEquals(1, f.writes);
+        assertTrue(f.objects.get("b").inverted());
+    }
+
+    @Test
+    void pagesLayerBindingsWithoutRepeatingMaskWrites() {
+        var f = new Fixture();
+        final int limit = McpMaskDomain.MAX_IMPORT_PREVIEW_ROWS;
+        var layers = java.util.stream.IntStream.rangeClosed(0, limit)
+                .mapToObj(i -> new PsdLayerSnapshot(
+                        "layer" + i,
+                        "Light " + i,
+                        true,
+                        false,
+                        List.of(new ArtMeshId("a")),
+                        Optional.empty(),
+                        List.of()))
+                .toList();
+        f.sources = List.of(new PsdClipMaskDocumentSnapshot("eye", "eye.psd", layers));
+        var first = f.call(McpMaskDomain.IMPORT_PSD, Map.of("dryRun", true));
+        assertEquals(limit, first.get("nextLayerOffset"));
+        var last =
+                f.call(McpMaskDomain.IMPORT_PSD, Map.of("dryRun", true, "layerOffset", first.get("nextLayerOffset")));
+        assertEquals(1, ((List<?>) last.get("layerBindings")).size());
+        assertFalse(last.containsKey("nextLayerOffset"));
+        assertEquals(0, f.writes);
+    }
+
+    @Test
+    void separatesRequestedMeshesFromExpandedMaskDependencies() {
+        var f = new Fixture();
+        var ids = java.util.stream.IntStream.range(0, 48)
+                .mapToObj(i -> "ArtMesh" + i)
+                .toList();
+        for (String id : ids) {
+            f.objects.put(id, new ObjectState(id, List.of(id + "Base"), false, null));
+            f.objects.put(id + "Base", new ObjectState(id + "Base", List.of(), false, null));
+        }
+        var full = f.call(McpMaskDomain.READ, Map.of("objectIds", ids));
+        assertEquals(96, ((List<?>) full.get("objects")).size());
+        var direct = f.call(McpMaskDomain.READ, Map.of("objectIds", ids, "includeDependencies", false));
+        var rows = (List<?>) direct.get("objects");
+        assertEquals(48, rows.size());
+        assertEquals(List.of("ArtMesh0Base"), ((Map<?, ?>) rows.get(0)).get("maskIds"));
+        for (int i = 0; i < McpMaskDomain.MAX_EXPANDED_OBJECTS; i++) {
+            f.objects.put("link" + i, new ObjectState("link" + i, List.of("link" + (i + 1)), false, null));
+        }
+        var exceeded = f.read("link0");
+        assertEquals("BUDGET_EXCEEDED", exceeded.get("error"));
+        assertTrue(exceeded.get("message").toString().contains("includeDependencies:false"));
+    }
 
     @Test
     void readsWritesAndClearsMasksInSingleTransaction() {
@@ -104,10 +207,12 @@ final class McpMaskDomainTest {
         String document = "doc";
         int writes, transactions;
         boolean failAfterFirst, unavailable;
+        List<PsdClipMaskDocumentSnapshot> sources = List.of();
         final Map<String, ObjectState> objects = new LinkedHashMap<>();
 
         @SuppressWarnings("unchecked")
         final CubismModel model = proxy(CubismModel.class, (name, args) -> {
+            if (name.equals("psdDocuments")) return sources;
             if (name.equals("drawables"))
                 return proxy(Drawables.class, (m, a) -> switch (m) {
                     case "all" -> objects.keySet().stream().map(this::drawable).toList();

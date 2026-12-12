@@ -426,6 +426,10 @@ final class McpHttpServerIntegrationTest {
             assertEquals(McpGuideResources.MODELING_REFERENCE, guideContent.get("uri"));
             assertEquals("text/markdown", guideContent.get("mimeType"));
             assertTrue(((String) guideContent.get("text")).contains("Nose_Warp_XY"));
+            final String modelingGuide = (String) guideContent.get("text");
+            assertTrue(modelingGuide.contains("turboism.authoring.masks.import_psd"));
+            assertTrue(modelingGuide.contains("\"colorComposition\":\"MULTIPLY\""));
+            assertTrue(modelingGuide.contains("\"colorComposition\":\"ADD\""));
             final HttpResponse<byte[]> document = request(
                     server.endpoint(),
                     bearer(),

@@ -25,6 +25,7 @@ final class McpMaskSchemas {
                 properties(
                         entry("documentId", id()),
                         entry("modelId", id()),
+                        entry(McpMaskDomain.INCLUDE_DEPENDENCIES, booleanSchema()),
                         entry("objectIds", nonEmptyBoundedArray(id(), McpMaskDomain.MAX_OBJECTS))),
                 List.of("objectIds"));
         final Map<String, Object> output = linked(
@@ -44,7 +45,8 @@ final class McpMaskSchemas {
                 entry("title", "Read ArtMesh clipping masks"),
                 entry(
                         "description",
-                        "Reads current clipping-mask IDs and inverted flags for up to 64 ArtMeshes (plus transitive mask targets)."),
+                        "Read up to 64 ArtMeshes. Include transitive mask sources by default (up to 256 total objects). "
+                                + "Use includeDependencies:false to return only requested objects with their direct maskIds and inverted flags."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
@@ -100,10 +102,19 @@ final class McpMaskSchemas {
     }
 
     private static Map<String, Object> importPsdDefinition() {
+        final var binding = object(properties(
+                entry(McpMaskDomain.PSD_ID, stringSchema()),
+                entry(McpMaskDomain.LAYER_ID, stringSchema()),
+                entry(McpMaskDomain.LAYER_NAME, stringSchema()),
+                entry(McpMaskDomain.MESH_ID, stringSchema()),
+                entry(McpMaskDomain.CLIPPED, booleanSchema())));
         final Map<String, Object> input = object(
                 properties(
-                        entry("overwritePolicy", enumSchema(List.of("SKIP_EXISTING", "OVERWRITE_EXISTING"))),
-                        entry("dryRun", booleanSchema())),
+                        entry(McpMaskDomain.DOCUMENT, id()),
+                        entry(McpMaskDomain.MODEL, id()),
+                        entry(McpMaskDomain.OFFSET, nonNegativeInteger()),
+                        entry(McpMaskDomain.POLICY, enumSchema(List.of("SKIP_EXISTING", "OVERWRITE_EXISTING"))),
+                        entry(McpMaskDomain.DRY_RUN, booleanSchema())),
                 List.of());
         final Map<String, Object> output = linked(
                 entry("type", "object"),
@@ -112,8 +123,12 @@ final class McpMaskSchemas {
                         properties(
                                 entry("ok", booleanSchema()),
                                 entry("error", stringSchema()),
-                                entry("dryRun", booleanSchema()),
-                                entry("overwritePolicy", stringSchema()),
+                                entry(McpMaskDomain.DRY_RUN, booleanSchema()),
+                                entry(
+                                        McpMaskDomain.LAYERS,
+                                        boundedArray(binding, McpMaskDomain.MAX_IMPORT_PREVIEW_ROWS)),
+                                entry(McpMaskDomain.NEXT, nonNegativeInteger()),
+                                entry(McpMaskDomain.POLICY, stringSchema()),
                                 entry("psdDocumentCount", nonNegativeInteger()),
                                 entry("appliedCount", nonNegativeInteger()),
                                 entry("plannedCount", nonNegativeInteger()),
@@ -127,7 +142,9 @@ final class McpMaskSchemas {
                 entry("title", "Import all PSD clipping masks in one batch"),
                 entry(
                         "description",
-                        "Reads PSD clipping relationships from active model PSD sources and applies all ArtMesh clipping masks in one atomic Undo batch."),
+                        "Use dryRun:true to preview PSD masks and layerBindings. Pass nextLayerOffset as layerOffset only during preview. "
+                                + "Apply with dryRun:false and SKIP_EXISTING to preserve manual masks in one Undo batch. "
+                                + "Review shadows and highlights separately with turboism.authoring.properties.read and .write."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
