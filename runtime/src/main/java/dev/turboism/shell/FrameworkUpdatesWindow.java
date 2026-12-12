@@ -493,7 +493,9 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 progressConstraints.weightx = PROGRESS_WEIGHT;
                 progressConstraints.fill = GridBagConstraints.HORIZONTAL;
                 progressConstraints.insets.left = VERSION_ROW_GAP;
-                headerRow.add(progress, progressConstraints);
+                final JPanel progressSlot = new JPanel(new BorderLayout());
+                progressSlot.add(progress, BorderLayout.CENTER);
+                headerRow.add(progressSlot, progressConstraints);
                 final var versionRowConstraints = new GridBagConstraints();
                 versionRowConstraints.anchor = GridBagConstraints.LINE_END;
                 versionRowConstraints.insets.left = VERSION_ROW_GAP;
@@ -603,6 +605,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 && state.phase() != CoreFrameworkUpdates.Phase.APPLY_PENDING;
         final boolean pluginPlanPending = activeJob != null && activeJob.plugins && pluginProgress == null;
         final boolean planPending = activeJob != null && (frameworkPlanPending || pluginPlanPending);
+        progress.setVisible(busy);
         progress.setIndeterminate(busy && planPending);
         final int percent;
         if (!planPending && totalBytes > 0) {

@@ -450,6 +450,7 @@ class FrameworkUpdatesWindowTest {
                 return null;
             });
             cancelled.get(10, TimeUnit.SECONDS);
+            assertFalse(edt(() -> f.window.progressBar().isVisible()));
             f.nanos.set(TimeUnit.SECONDS.toNanos(70));
             edt(() -> {
                 f.window.render();
@@ -466,6 +467,7 @@ class FrameworkUpdatesWindowTest {
                     CoreFrameworkUpdates.Phase.STAGED, "0.44.0", 10_000_000, 10_000_000, "");
             pending.complete(f.framework.state);
             assertEquals(FrameworkUpdatesWindow.BatchState.PREPARED, retried.get(10, TimeUnit.SECONDS));
+            assertFalse(edt(() -> f.window.progressBar().isVisible()));
             f.nanos.set(TimeUnit.SECONDS.toNanos(100));
             edt(() -> {
                 f.window.render();
@@ -896,6 +898,7 @@ class FrameworkUpdatesWindowTest {
             final java.awt.Component root = edt(() -> {
                 final var laid = (javax.swing.JDialog) SwingUtilities.getRoot(f.window.channelSelector());
                 assertEquals(IDLE_TITLE, laid.getTitle());
+                assertFalse(f.window.progressBar().isVisible());
                 laid.setSize(laid.getMinimumSize());
                 laid.validate();
                 return laid;
@@ -910,6 +913,26 @@ class FrameworkUpdatesWindowTest {
                     root));
             final java.awt.Rectangle versionBlock = edt(() -> SwingUtilities.convertRectangle(
                     f.window.versionRow().getParent(), f.window.versionRow().getBounds(), root));
+            f.framework.pendingDownload = new CompletableFuture<>();
+            final var pending = edt(f.window::triggerDownload);
+            await(() -> f.framework.snapshot().phase() == CoreFrameworkUpdates.Phase.DOWNLOADING);
+            edt(() -> {
+                root.validate();
+                assertTrue(f.window.progressBar().isShowing());
+                assertEquals(
+                        channel,
+                        SwingUtilities.convertRectangle(
+                                f.window.channelSelector().getParent(),
+                                f.window.channelSelector().getBounds(),
+                                root));
+                assertEquals(
+                        versionBlock,
+                        SwingUtilities.convertRectangle(
+                                f.window.versionRow().getParent(),
+                                f.window.versionRow().getBounds(),
+                                root));
+                return null;
+            });
             final java.awt.Rectangle bar = edt(() -> SwingUtilities.convertRectangle(
                     f.window.progressBar().getParent(), f.window.progressBar().getBounds(), root));
             assertEquals(channel.getCenterY(), target.getCenterY(), CENTER_TOLERANCE_PX, "one header line");
@@ -917,6 +940,11 @@ class FrameworkUpdatesWindowTest {
             assertTrue(channel.getMaxX() < bar.getX());
             assertTrue(bar.getMaxX() < versionBlock.getX());
             assertTrue(bar.width >= edt(() -> f.window.progressBar().getPreferredSize().width));
+            edt(() -> {
+                f.window.triggerCancel();
+                return null;
+            });
+            pending.get(10, TimeUnit.SECONDS);
         }
     }
 
