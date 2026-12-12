@@ -529,11 +529,23 @@ Limits: 65,536 positions, 2,048 live and consumed parameters each, 4 MiB immutab
 
 ## Source-level object properties
 
-`authoring.properties.read` takes documentId/modelId/kind/objectId/authoringSnapshotId. Kinds are art_mesh, warp_deformer and rotation_deformer. The token must come from the corresponding same-session authoring read. It returns source_object properties: own visible/locked, plus culling for ArtMesh. These are not effective ancestor flags or evaluated/current-form opacity/colors. The issued property snapshot uses the shared authoring TTL/count/byte budgets and retains full immutable native authoring state and parent identities.
+`authoring.properties.read` accepts `kind` and `objectId`, or a `targets` array. Supply `documentId` and `modelId` to reject stale scopes.
+`authoring.properties.write` accepts up to 64 targets. Each target needs `kind`, `objectId`, and a nonempty `properties` patch.
+Read the target again after each edit. Inspect document history before retrying an uncertain write.
 
-`authoring.properties.write` takes documentId/modelId/operationId and up to 8 targets:[{kind,objectId,snapshotId,properties}]. Each nonempty patch accepts only explicitly supported Boolean fields. Full stored geometry/forms, source identity, parents, history and all supported own properties are checked before and inside one SDK transaction and after writing. Unrequested properties and every stored form remain unchanged; equal values skip setters. Explicit locked:false edits only that object's source flag; there is no automatic unlocking or ancestor modification. Requests are capped at 128 KiB.
+Both deformer kinds support `name`, `id`, `partId`, `parentDeformerId`, `opacity`, `multiplyColor`, and `screenColor`.
+Use the actual part ID. Set `parentDeformerId` to `[Root]` to detach the parent deformer.
+Use normalized opacity and RGBA channels. A scale of 1 means 100 percent.
 
-Use `authoring.properties.result` after a lost response. Results are session/process-local, 256 admitted operations without eviction; conflicting IDs reject and missing means unknown. Agent cancellation is not rollback. Source properties share the exact result/receipt encoding used by mask operations. These tools do not expose Part flags, current-form opacity/colors, blend composition or generic SDK setters. Those need separate identity/readback and form contracts. Real-host visual/Undo/persistence acceptance remains outstanding.
+| Kind | Inspector fields |
+|---|---|
+| `rotation_deformer` | `angle` and `baseAngle` use degrees. Positive `scale` changes the current form. The patch preserves pivot coordinates and reflections. |
+| `warp_deformer` | `columns` and `rows` change conversion divisions. Resampling can change stored shapes. |
+| `warp_deformer` | `bezierColumns` and `bezierRows` change an existing handle grid. Select `bezierEditLevel` 2 (default) or 3. Read `bezierLevels` first. |
+
+Cubism shares `bezierEditType` across documents. Ask the user before changing this global preference.
+Send only this field for one Warp and set top-level `confirmGlobalSetting` to true. Document Undo cannot restore this preference.
+Cubism exposes `KEEP_RELATION`, `SMOOTH_1`, `SMOOTH_2`, `SMOOTH_3`, `SMOOTH_ALL`, and `TYPE_CUBISM_2_1`.
 
 ## Session file grants
 

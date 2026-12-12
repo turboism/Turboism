@@ -6,6 +6,55 @@ import dev.turboism.sdk.CubismEditor;
 @CubismEditor
 public interface WarpDeformer extends Deformer {
 
+    /** Cubism shares this handle editing preference across documents. */
+    enum BezierEditType {
+        SMOOTH_1,
+        SMOOTH_2,
+        SMOOTH_3,
+        SMOOTH_ALL,
+        TYPE_CUBISM_2_1,
+        KEEP_RELATION
+    }
+
+    /** Returns the application preference, not a stored model property. */
+    default BezierEditType globalBezierEditType() {
+        throw new UnsupportedOperationException();
+    }
+
+    /** Changes the application preference outside document Undo history. */
+    default void setGlobalBezierEditType(BezierEditType type) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** Identifies the Bezier handle lattice independently of conversion divisions. */
+    record BezierGrid(int level, int columns, int rows) {
+        public static final int PRIMARY = 2;
+        public static final int SECONDARY = 3;
+        public static final int MIN = 1;
+        public static final int MAX = 64;
+        private static final String INVALID = "Invalid Bezier edit level or divisions";
+
+        public BezierGrid {
+            if ((level != PRIMARY && level != SECONDARY)
+                    || columns < MIN
+                    || columns > MAX
+                    || rows < MIN
+                    || rows > MAX) {
+                throw new IllegalArgumentException(INVALID);
+            }
+        }
+    }
+
+    /** Returns the handle lattice when the host exposes this edit level. */
+    default java.util.Optional<BezierGrid> bezierGrid(int level) {
+        return java.util.Optional.empty();
+    }
+
+    /** Changes an existing edit level without changing the conversion grid. */
+    default void replaceBezierGrid(BezierGrid grid) {
+        throw new UnsupportedOperationException();
+    }
+
     /** Returns the deformer's current warp grid dimensions. */
     WarpGrid grid();
 

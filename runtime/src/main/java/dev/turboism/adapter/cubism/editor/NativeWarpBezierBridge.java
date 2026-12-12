@@ -1,9 +1,15 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.warpalt.NativeWarpAltMirrorBridge;
+import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.model.WarpDeformer.BezierEditType;
+import dev.turboism.sdk.cubism.model.WarpDeformer.BezierGrid;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Attaches Cubism's native Level-2 and Level-3 Bezier extensions to newly created WarpDeformer sources.
@@ -30,6 +36,75 @@ final class NativeWarpBezierBridge {
     private static volatile boolean resolutionAttempted;
 
     private NativeWarpBezierBridge() {}
+
+    private static final String EXTENSIONS = "cubism.editor-model.parameter-controllable-source.extensions";
+    private static final String TYPE = "cubism.editor-model.warp-bezier-extension.class";
+    private static final String LEVEL = "cubism.editor-model.warp-bezier-extension.edit-level";
+    private static final String COLUMNS = "cubism.editor-model.warp-bezier-extension.bezier-col";
+    private static final String ROWS = "cubism.editor-model.warp-bezier-extension.bezier-row";
+    private static final String SET_COLUMNS = "setBezierCol";
+    private static final String SET_ROWS = "setBezierRow";
+    private static final String INVALID_EXTENSION = "Cannot identify a unique native Bezier edit level";
+
+    private static final String GET_EDIT_TYPE = "getCurrentWarpEditType";
+    private static final String SET_EDIT_TYPE = "setCurrentWarpEditType";
+    private static final String UNAVAILABLE = "Cubism cannot access the global Warp edit type";
+
+    static BezierEditType editType(Object source) {
+        try {
+            Object settings =
+                    NativeWarpAltMirrorBridge.warpSettings(source.getClass().getClassLoader());
+            Enum<?> value = (Enum<?>)
+                    MethodHandleCache.method(settings.getClass(), GET_EDIT_TYPE).invoke(settings);
+            return BezierEditType.valueOf(value.name());
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(UNAVAILABLE, failure);
+        }
+    }
+
+    static void setEditType(Object source, BezierEditType type) {
+        try {
+            Object settings =
+                    NativeWarpAltMirrorBridge.warpSettings(source.getClass().getClassLoader());
+            Class<?> hostType =
+                    MethodHandleCache.method(settings.getClass(), GET_EDIT_TYPE).getReturnType();
+            Object value = hostType.getField(type.name()).get(null);
+            MethodHandleCache.method(settings.getClass(), SET_EDIT_TYPE, hostType)
+                    .invoke(settings, value);
+            if (editType(source) != type) throw new IllegalStateException(UNAVAILABLE);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(UNAVAILABLE, failure);
+        }
+    }
+
+    static Optional<Object> extension(VerifiedMemberResolver resolver, Object source, int level) {
+        Object match = null;
+        for (Object entry : (Iterable<?>) resolver.invoke(EXTENSIONS, source)) {
+            if (resolver.isInstance(TYPE, entry) && Integer.valueOf(level).equals(resolver.invoke(LEVEL, entry))) {
+                if (match != null) throw new IllegalStateException(INVALID_EXTENSION);
+                match = entry;
+            }
+        }
+        return Optional.ofNullable(match);
+    }
+
+    static Optional<BezierGrid> read(VerifiedMemberResolver resolver, Object source, int level) {
+        return extension(resolver, source, level)
+                .map(entry -> new BezierGrid(
+                        level, (int) resolver.invoke(COLUMNS, entry), (int) resolver.invoke(ROWS, entry)));
+    }
+
+    static void update(VerifiedMemberResolver resolver, Object source, BezierGrid grid) {
+        Object entry = extension(resolver, source, grid.level()).orElseThrow();
+        try {
+            Method columns = MethodHandleCache.method(entry.getClass(), SET_COLUMNS, int.class);
+            Method rows = MethodHandleCache.method(entry.getClass(), SET_ROWS, int.class);
+            columns.invoke(entry, grid.columns());
+            rows.invoke(entry, grid.rows());
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(INVALID_EXTENSION, failure);
+        }
+    }
 
     static void attachDefaultBezierExtensions(final Object warpSource, final int columns, final int rows) {
         Objects.requireNonNull(warpSource, "warpSource");

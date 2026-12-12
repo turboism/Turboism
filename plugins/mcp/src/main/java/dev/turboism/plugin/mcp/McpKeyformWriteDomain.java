@@ -959,7 +959,7 @@ final class McpKeyformWriteDomain {
      * Losslessly resamples a WarpDeformer to a target grid density while preserving all stored
      * ordinary keyforms, BlendShape morph targets, and child WARP_NORMALIZED coordinates.
      */
-    private static void executeSubdivideWarp(
+    static void executeSubdivideWarp(
             final CubismModel model, final String objectKind, final String objectId, final Map<String, Object> op) {
         if (!"warp_deformer".equals(objectKind)) {
             throw new IllegalArgumentException("subdivide_warp requires objectKind=warp_deformer");

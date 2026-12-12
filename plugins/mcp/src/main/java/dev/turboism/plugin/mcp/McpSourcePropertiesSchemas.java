@@ -46,7 +46,7 @@ final class McpSourcePropertiesSchemas {
                         "description",
                         "Reads name, visibility, lock, culling, opacity, drawOrder, invertedMask, blendMode, "
                                 + "multiplyColor, screenColor, native labelColor, and optional palette labelTextColor "
-                                + "for one or up to 64 ArtMeshes, Deformers, Parts, ParameterGroups, or Parameters."),
+                                + "for up to 64 objects. Deformers also expose parents, Rotation angles and scale, or Warp divisions and bezierLevels."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
@@ -70,6 +70,22 @@ final class McpSourcePropertiesSchemas {
                 properties(
                         entry("name", stringSchema()),
                         entry("id", id()),
+                        entry(McpDeformerInspector.PART, id()),
+                        entry(McpDeformerInspector.PARENT, id()),
+                        entry(McpDeformerInspector.ANGLE, numberSchema()),
+                        entry(McpDeformerInspector.BASE, numberSchema()),
+                        entry(McpDeformerInspector.SCALE, McpDeformerInspector.SCALE_SCHEMA),
+                        entry(McpDeformerInspector.COLUMNS, McpDeformerInspector.DIVISIONS),
+                        entry(McpDeformerInspector.ROWS, McpDeformerInspector.DIVISIONS),
+                        entry(McpDeformerInspector.BEZIER_COLUMNS, McpDeformerInspector.DIVISIONS),
+                        entry(McpDeformerInspector.BEZIER_ROWS, McpDeformerInspector.DIVISIONS),
+                        entry(McpDeformerInspector.LEVEL, McpDeformerInspector.LEVEL_SCHEMA),
+                        entry(
+                                McpDeformerInspector.MODE,
+                                enumSchema(Arrays.stream(
+                                                dev.turboism.sdk.cubism.model.WarpDeformer.BezierEditType.values())
+                                        .map(Enum::name)
+                                        .toList())),
                         entry("visible", booleanSchema()),
                         entry("locked", booleanSchema()),
                         entry("culling", booleanSchema()),
@@ -91,6 +107,7 @@ final class McpSourcePropertiesSchemas {
                 properties(
                         entry("documentId", id()),
                         entry("modelId", id()),
+                        entry(McpDeformerInspector.CONFIRM, booleanSchema()),
                         entry("targets", nonEmptyBoundedArray(target, MAX_TARGETS))),
                 List.of("targets"));
         final Map<String, Object> output = linked(
@@ -114,7 +131,11 @@ final class McpSourcePropertiesSchemas {
                         "Updates name, id (ArtMesh, Deformer, Part), visibility, lock, culling, opacity, drawOrder, "
                                 + "invertedMask, colorComposition, multiplyColor, screenColor, native labelColor "
                                 + "(ParameterGroup, Part, Deformer, ArtMesh), or optional palette labelTextColor on up "
-                                + "to 64 objects in one batch."),
+                                + "to 64 objects in one batch. Use partId and parentDeformerId ([Root] detaches). "
+                                + "Rotation: angle and baseAngle in degrees, scale as a factor. Warp: columns/rows and "
+                                + "bezierColumns/bezierRows at bezierEditLevel 2 (default) or 3. Resampling can change shapes. "
+                                + "Only change bezierEditType alone with explicit consent and confirmGlobalSetting:true. "
+                                + "It affects all documents outside Undo."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(

@@ -242,6 +242,33 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
         this.warp = delegate;
     }
 
+    private static final String BEZIER_READ = "warpDeformer.bezierGrid";
+    private static final String BEZIER_WRITE = "warpDeformer.replaceBezierGrid";
+
+    @Override
+    public java.util.Optional<BezierGrid> bezierGrid(int level) {
+        facade.requireModelRead(BEZIER_READ);
+        return warp.bezierGrid(level);
+    }
+
+    @Override
+    public BezierEditType globalBezierEditType() {
+        facade.requireModelRead(BEZIER_READ);
+        return warp.globalBezierEditType();
+    }
+
+    @Override
+    public void setGlobalBezierEditType(BezierEditType type) {
+        facade.requireModelWrite(BEZIER_WRITE);
+        warp.setGlobalBezierEditType(type);
+    }
+
+    @Override
+    public void replaceBezierGrid(BezierGrid grid) {
+        facade.requireModelWrite(BEZIER_WRITE);
+        warp.replaceBezierGrid(grid);
+    }
+
     @Override
     public dev.turboism.sdk.cubism.model.WarpGrid grid() {
         facade.requireModelRead("warpDeformer.grid");

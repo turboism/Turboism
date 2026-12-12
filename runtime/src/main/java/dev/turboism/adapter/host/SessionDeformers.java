@@ -485,6 +485,26 @@ final class SessionWarpDeformer implements WarpDeformer {
     }
 
     @Override
+    public java.util.Optional<BezierGrid> bezierGrid(int level) {
+        return host.guarded(generation, () -> delegate.bezierGrid(level));
+    }
+
+    @Override
+    public BezierEditType globalBezierEditType() {
+        return host.guarded(generation, delegate::globalBezierEditType);
+    }
+
+    @Override
+    public void setGlobalBezierEditType(BezierEditType type) {
+        host.guardedVoid(generation, () -> delegate.setGlobalBezierEditType(type));
+    }
+
+    @Override
+    public void replaceBezierGrid(BezierGrid grid) {
+        host.guardedVoid(generation, () -> delegate.replaceBezierGrid(grid));
+    }
+
+    @Override
     public WarpGrid grid() {
         return host.guarded(generation, delegate::grid);
     }

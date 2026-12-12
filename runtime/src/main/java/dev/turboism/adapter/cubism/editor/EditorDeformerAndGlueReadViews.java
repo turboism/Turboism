@@ -46,6 +46,8 @@ import java.util.function.Supplier;
  * closed instead of reading another generation.</p>
  */
 final class EditorDeformerAndGlueReadViews {
+    private static final String MULTIPLY_COLOR = "cubism.editor-model.deformer-form.multiply-color";
+    private static final String SCREEN_COLOR = "cubism.editor-model.deformer-form.screen-color";
 
     private final VerifiedMemberResolver resolver;
     private final EditorObjectReadAccess.CurrentGuard currentGuard;
@@ -276,12 +278,12 @@ final class EditorDeformerAndGlueReadViews {
 
         @Override
         public Color multiplyColor() {
-            throw unsupported("Deformer multiply color (Cubism Core exposes drawable-level colors only)");
+            return core.readColor(resolver.invoke(MULTIPLY_COLOR, core.deformerForm(current().instance())));
         }
 
         @Override
         public Color screenColor() {
-            throw unsupported("Deformer screen color (Cubism Core exposes drawable-level colors only)");
+            return core.readColor(resolver.invoke(SCREEN_COLOR, core.deformerForm(current().instance())));
         }
 
         @Override
@@ -350,6 +352,26 @@ final class EditorDeformerAndGlueReadViews {
     private final class EditorWarp extends DeformerView implements WarpDeformer {
         EditorWarp(final String identity, final Object modelSource, final Object model, final DeformerRef ref) {
             super(identity, modelSource, model, ref);
+        }
+
+        @Override
+        public java.util.Optional<BezierGrid> bezierGrid(int level) {
+            return writes.bezierGrid(current().source(), level);
+        }
+
+        @Override
+        public BezierEditType globalBezierEditType() {
+            return NativeWarpBezierBridge.editType(current().source());
+        }
+
+        @Override
+        public void setGlobalBezierEditType(BezierEditType type) {
+            NativeWarpBezierBridge.setEditType(current().source(), type);
+        }
+
+        @Override
+        public void replaceBezierGrid(BezierGrid grid) {
+            writes.replaceBezierGrid(modelSource, current().source(), grid);
         }
 
         @Override

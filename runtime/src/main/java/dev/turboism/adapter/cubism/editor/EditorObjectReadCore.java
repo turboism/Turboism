@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.IntSequence;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -21,6 +22,22 @@ import java.util.Optional;
 
 /** Exact-version Editor read projection for ArtMesh, Deformer, and Glue object state. */
 final class EditorObjectReadCore {
+    private static final String ALIAS_RED = "cubism.editor-model.float-color.red";
+    private static final String ALIAS_GREEN = "cubism.editor-model.float-color.green";
+    private static final String ALIAS_BLUE = "cubism.editor-model.float-color.blue";
+    private static final String ALIAS_ALPHA = "cubism.editor-model.float-color.alpha";
+    private static final String RED = "red";
+    private static final String GREEN = "green";
+    private static final String BLUE = "blue";
+    private static final String ALPHA = "alpha";
+
+    Color readColor(Object hostColor) {
+        return new Color(
+                number(resolver.invoke(ALIAS_RED, hostColor), RED),
+                number(resolver.invoke(ALIAS_GREEN, hostColor), GREEN),
+                number(resolver.invoke(ALIAS_BLUE, hostColor), BLUE),
+                number(resolver.invoke(ALIAS_ALPHA, hostColor), ALPHA));
+    }
 
     private static final String DIAGNOSTIC_COMPONENT = "EditorTexturePixels";
     private static final String ART_MESH_TEXTURE_INPUT_EXTENSION_ALIAS =
