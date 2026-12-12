@@ -44,7 +44,7 @@ final class TextureAtlasScaleLockEditor implements AutoCloseable {
     private static final String CANVAS_TRANSFORM = "cubism.texture-atlas.scale-lock.canvas-transform";
     private static final String PAGE_SELECTION = "cubism.texture-atlas.scale-lock.page-selection";
     private static final String SELECTED_LAYERS = "cubism.texture-atlas.scale-lock.selected-layers";
-    private static final String EDIT_LAYER_IMAGE = "cubism.texture-atlas.scale-lock.edit-layer-image";
+    private static final String EDIT_LAYER_IMAGE = TextureAtlasModelImageOutline.EDIT_LAYER_IMAGE;
     private static final String EDIT_LAYER_DATA = "cubism.texture-atlas.scale-lock.edit-layer-data";
     private static final String EDIT_LAYER_REF = "cubism.texture-atlas.scale-lock.edit-layer-ref";
     private static final String DATA_MODEL_SOURCE = "cubism.texture-atlas.data-model.model-source";

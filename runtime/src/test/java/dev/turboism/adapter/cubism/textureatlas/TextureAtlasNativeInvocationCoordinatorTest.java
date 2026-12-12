@@ -25,6 +25,7 @@ import dev.turboism.test.Stubs;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -352,7 +353,7 @@ class TextureAtlasNativeInvocationCoordinatorTest {
     }
 
     @Test
-    void polygonLayoutUsesImageBoundsOrMeshContourAccordingToTheNativeTarget() {
+    void polygonLayoutSeparatesImageAlphaFromMeshContoursAndFallsBackForEmptyImages() {
         final Fixture fixture = new Fixture();
         final int contourInset = 1;
         final int contourExtent = 3;
@@ -372,11 +373,38 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         capture.test(fixture.receiver);
         fixture.receiver.b.modelImage = true;
         capture.test(fixture.receiver);
+        final BufferedImage pixels = fixture.first.layer.pixels();
+        final int faintPixel = 0x01000000;
+        final int edge = pixels.getWidth() - 1;
+        final int bottom = pixels.getHeight() - 1;
+        pixels.setRGB(edge, bottom, faintPixel);
+        pixels.setRGB(edge - 1, bottom, faintPixel);
+        pixels.setRGB(edge, bottom - 1, faintPixel);
+        capture.test(fixture.receiver);
 
         assertEquals(TextureAtlasOutlineSource.DRAW_DATA_SHAPES, items.get(0).outlineSource());
         assertEquals(
                 TextureAtlasOutline.rect(fixture.first.fullWidth, fixture.first.fullHeight),
                 items.get(1).outline());
+        final var image = items.get(2);
+        assertEquals(TextureAtlasOutlineSource.EXPLICIT, image.outlineSource());
+        assertEquals(pixels.getWidth(), image.width());
+        assertEquals(pixels.getHeight(), image.height());
+        final var ring = image.outline().rings().get(0);
+        final int cornersOfL = 6;
+        assertEquals(cornersOfL, ring.length);
+        assertEquals(
+                edge - 1,
+                java.util.Arrays.stream(ring)
+                        .mapToDouble(point -> point[0])
+                        .min()
+                        .orElseThrow());
+        assertEquals(
+                bottom + 1,
+                java.util.Arrays.stream(ring)
+                        .mapToDouble(point -> point[1])
+                        .max()
+                        .orElseThrow());
     }
 
     @Test
@@ -823,7 +851,7 @@ class TextureAtlasNativeInvocationCoordinatorTest {
                         "()L" + layerIdentity + ";"),
                 method("cubism.editor-model.model-source.guid", layerIdentity, "model", "()L" + guid + ";"),
                 method(
-                        "cubism.texture-atlas.scale-lock.edit-layer-image",
+                        TextureAtlasModelImageOutline.EDIT_LAYER_IMAGE,
                         layerIdentity,
                         "data",
                         "()L" + layerIdentity + ";"),
@@ -947,7 +975,10 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         Item(float width, float height, double x) {
             rect = new Rect(0, 0, width, height);
             f = new Affine(AffineTransform.getTranslateInstance(x, 0));
-            layer = new LayerIdentity(new Guid(Double.toString(x)), new ArrayList<>());
+            layer = new LayerIdentity(
+                    new Guid(Double.toString(x)),
+                    new ArrayList<>(),
+                    new BufferedImage(fullWidth, fullHeight, BufferedImage.TYPE_INT_ARGB));
         }
 
         public Object a() {
@@ -976,7 +1007,7 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         }
     }
 
-    public record LayerIdentity(Guid image, List<Shape> shapes) {
+    public record LayerIdentity(Guid image, List<Shape> shapes, BufferedImage pixels) {
         private static final String MODEL_GUID = "model-guid";
 
         public Guid model() {
@@ -985,6 +1016,18 @@ class TextureAtlasNativeInvocationCoordinatorTest {
 
         public LayerIdentity data() {
             return this;
+        }
+
+        public LayerIdentity getFilteredImage() {
+            return this;
+        }
+
+        public LayerIdentity getImage() {
+            return this;
+        }
+
+        public BufferedImage getJBufferedImage() {
+            return pixels;
         }
     }
 
