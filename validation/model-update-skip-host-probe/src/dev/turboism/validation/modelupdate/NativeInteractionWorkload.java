@@ -26,6 +26,9 @@ import javax.swing.SwingUtilities;
 final class NativeInteractionWorkload {
     private static final String ISOLATED_DESKTOP = "turboism.validation.isolatedDesktop";
     private static final String PAINT_METHOD = "paint";
+    private static final String MESH_ZOOM_PROPERTY = "turboism.validation.meshPickZoom";
+    private static final String INVALID_ZOOM = "Mesh pick zoom must be finite and positive";
+    private static final float MIN_ZOOM = 0.0f;
     private static final String MESH_DRAG = "artmesh";
     private static final long HANDLE_TRANSITION_MILLIS = 600L;
     private static final int CENTER_DIVISOR = 2;
@@ -585,8 +588,14 @@ final class NativeInteractionWorkload {
     private void verifyPixelsAtCurrentState(String label) throws Exception {
         // One EDT turn prevents queued hover/action transitions between the controls.
         // It does not disable input processing or alter any measured drag event.
-        // Cubism advances the handle highlight on paint, not on wall time.
-        if (MESH_DRAG.equals(kind)) edt(() -> hook.capture(canvas));
+        // The handle transition needs both elapsed time and native repaint events outside the timed drag.
+        if (MESH_DRAG.equals(kind)) {
+            final long repaintIntervalMillis = 30L;
+            for (long elapsed = 0; elapsed < HANDLE_TRANSITION_MILLIS; elapsed += repaintIntervalMillis) {
+                edt(() -> hook.capture(canvas));
+                Thread.sleep(repaintIntervalMillis);
+            }
+        }
         final List<ParityCapture> captures = NativeParitySequence.capture(this::captureParity);
         final ParityCapture original = captures.get(0), repeat = captures.get(1),
             cached = captures.get(2), restored = captures.get(3);
@@ -692,8 +701,10 @@ final class NativeInteractionWorkload {
         drain();
         edt(() -> {
             bindCanvas();
-            final float meshPickZoom = 3.0f;
-            if (MESH_DRAG.equals(kind)) {
+            final String zoom = System.getProperty(MESH_ZOOM_PROPERTY);
+            if (MESH_DRAG.equals(kind) && zoom != null) {
+                final float meshPickZoom = Float.parseFloat(zoom);
+                if (!Float.isFinite(meshPickZoom) || meshPickZoom <= MIN_ZOOM) throw new IllegalArgumentException(INVALID_ZOOM);
                 final var camera = host.camera();
                 host.restoreCamera(new NativeInteractionHost.Camera(
                     camera.scale() * meshPickZoom, camera.x(), camera.y(), camera.z()));
