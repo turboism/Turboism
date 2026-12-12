@@ -26,14 +26,17 @@ public enum DeformerPart {
     private static final int FIRST_DIGIT = 1;
     private static final int HEX_RADIX = 16;
 
+    /** Returns the stable theme key for this deformer part. */
     public String key() {
         return PREFIX + name().toLowerCase(Locale.ROOT);
     }
 
+    /** Encodes a packed ARGB color as an RGBA theme value. */
     public String format(int argb) {
         return HEX.formatted(Integer.rotateLeft(argb, Byte.SIZE));
     }
 
+    /** Returns valid overrides and leaves missing or invalid colors to Cubism. */
     public static Map<DeformerPart, Integer> read(Map<String, String> values) {
         final var result = new EnumMap<DeformerPart, Integer>(DeformerPart.class);
         for (final var part : values()) {

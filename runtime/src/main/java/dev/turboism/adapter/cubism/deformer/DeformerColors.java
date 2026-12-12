@@ -25,6 +25,7 @@ public final class DeformerColors implements AutoCloseable {
         repaint = CanvasRefresh.bind(loader);
     }
 
+    /** Binds the active palette to Cubism for the lifetime of this session. */
     public static synchronized DeformerColors install(Instrumentation instrumentation, ClassLoader loader) {
         final var session = new DeformerColors(instrumentation, loader);
         instrumentation.addTransformer(session.transformer, true);
@@ -38,6 +39,7 @@ public final class DeformerColors implements AutoCloseable {
         }
     }
 
+    /** Sets the committed palette and supersedes any active preview. */
     public static synchronized void theme(Map<DeformerPart, Integer> palette) {
         final var snapshot = Map.copyOf(palette);
         if (current != null) {
@@ -47,12 +49,14 @@ public final class DeformerColors implements AutoCloseable {
         theme = snapshot;
     }
 
+    /** Shows temporary colors until the owner ends the preview or a theme replaces it. */
     public static synchronized void preview(Object owner, Map<DeformerPart, Integer> palette) {
         if (current == null) return;
         current.previewOwner = owner;
         current.apply(Map.copyOf(palette));
     }
 
+    /** Restores the committed palette only if this owner still controls the preview. */
     public static synchronized void endPreview(Object owner) {
         if (current != null && current.previewOwner == owner) {
             current.previewOwner = null;

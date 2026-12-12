@@ -46,6 +46,7 @@ public final class LegacyThemePaletteResolver {
         return resolve(data.metadata().id(), data.metadata().base(), data.colors(), expectedRevision);
     }
 
+    /** Keeps native interface colors while applying deformer overrides. */
     public static AppearanceRequest nativeDeformers(Map<String, String> colors, long revision) {
         return resolve(AppearanceRequest.NATIVE_ID, ThemeBase.ANY, colors, revision);
     }
