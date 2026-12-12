@@ -38,6 +38,16 @@ Turboism は **Live2D Cubism Editor** 向けのランタイム拡張ツール兼
 | WebDAV バックアップと保護付き書き出し | `webdav-backup`, `protected-export` |
 | ローカル MCP サーバーによる編集の自動化と ACP エージェントとの対話 | `mcp`, `acp` |
 
+### GraalVM と JavaScript
+
+#### JVM ランタイム
+
+「設定 → パフォーマンス」で Cubism 付属の Java（既定）または GraalVM を選択できます。次回の起動時に反映されます。
+
+#### JavaScript スクリプト
+
+Turboism は別プロセスで JavaScript を実行します。「設定 → パフォーマンス」で「GraalJS をダウンロード」を選び、互換性のある GraalVM で Cubism を再起動してください。
+
 ## 対応プラットフォーム
 
 - **Windows (x64)** — 主なサポート対象です。EXE インストーラーまたはポータブル ZIP を利用できます。

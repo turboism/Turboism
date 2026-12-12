@@ -38,6 +38,16 @@ Standard packages include **38 first-party plugins**. Some plugins, including `p
 | Back up to WebDAV and export protected models | `webdav-backup`, `protected-export` |
 | Automate editing with a local MCP server or chat with an ACP agent | `mcp`, `acp` |
 
+### GraalVM & JavaScript
+
+#### JVM Runtime
+
+In **Settings → Performance**, choose Cubism’s bundled Java (default) or GraalVM for the next launch.
+
+#### JavaScript Scripting
+
+Turboism runs JavaScript in a separate process. Select **Download GraalJS** under **Settings → Performance**, then restart Cubism with a compatible GraalVM runtime.
+
 ## Platform Support
 
 - **Windows (x64)** — Primary platform. Use the EXE installer or portable ZIP.

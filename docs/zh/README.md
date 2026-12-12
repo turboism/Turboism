@@ -38,6 +38,16 @@ Turboism 是面向 **Live2D Cubism Editor** 的运行时增强工具与插件框
 | WebDAV 备份与受保护导出 | `webdav-backup`, `protected-export` |
 | 通过本地 MCP 服务自动编辑，或与 ACP 智能体对话 | `mcp`, `acp` |
 
+### GraalVM 与 JavaScript
+
+#### JVM 运行环境
+
+在「设置 → 性能」中选择 Cubism 自带的 Java（默认）或 GraalVM，下次启动时生效。
+
+#### JavaScript 脚本
+
+Turboism 在独立进程中运行 JavaScript。请在「设置 → 性能」中选择「下载 GraalJS」，然后使用兼容的 GraalVM 重启 Cubism。
+
 ## 平台支持
 
 - **Windows (x64)** — 主要维护平台，可选 EXE 安装器或 ZIP 便携包。
