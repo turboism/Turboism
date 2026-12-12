@@ -10,6 +10,7 @@ import dev.turboism.failure.RuntimeFailure;
 import dev.turboism.failure.RuntimeFailureDomain;
 import dev.turboism.failure.RuntimeFailureSink;
 import dev.turboism.internal.Requirements;
+import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot.PsdLayerSnapshot;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.permission.PermissionIds;
@@ -54,6 +55,8 @@ public final class RuntimeUserFileAccessService
 
     private static final int MAX_OPERATION_BYTES = 8 * 1024 * 1024;
     private static final int MAX_BINARY_READ_BYTES = 16 * 1024 * 1024;
+    private static final long MAX_PSD_BYTES = 1024L * 1024 * 1024;
+    private static final String PSD_READ = "user-file.readPsdLayers";
     /** Largest payload that the bounded read and write entry points accept. */
     private static final int MAX_BOUNDED_OPERATION_BYTES = 128 * 1024 * 1024;
 
@@ -480,6 +483,37 @@ public final class RuntimeUserFileAccessService
             return new UserFileReadResult<>(Optional.of(value), Optional.empty(), bytes.truncated());
         } catch (CharacterCodingException exception) {
             return readFailure(UserFileErrorCode.IO_FAILURE);
+        }
+    }
+
+    @Override
+    public CompletionStage<UserFileReadResult<List<PsdLayerSnapshot>>> readPsdLayers(UserFileHandle handle) {
+        var authorization = authorize(handle, UserFileMode.READ, PermissionIds.TURBOISM_FILE_READ);
+        if (authorization.error != null) {
+            return immediate(observe(
+                    readFailure(authorization.error),
+                    PSD_READ,
+                    permissionFor(authorization.error, PermissionIds.TURBOISM_FILE_READ)));
+        }
+        return io.submit(
+                () -> observe(readPsdNow(authorization.target), PSD_READ, null),
+                () -> observe(readFailure(UserFileErrorCode.CANCELED), PSD_READ, null),
+                () -> observe(readFailure(UserFileErrorCode.RUNTIME_UNAVAILABLE), PSD_READ, null),
+                () -> observe(readFailure(UserFileErrorCode.IO_FAILURE), PSD_READ, null));
+    }
+
+    private static UserFileReadResult<List<PsdLayerSnapshot>> readPsdNow(Path target) {
+        if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) return readFailure(UserFileErrorCode.IO_FAILURE);
+        try (var channel =
+                java.nio.channels.FileChannel.open(target, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+            long size = channel.size();
+            if (size > MAX_PSD_BYTES) return readFailure(UserFileErrorCode.SIZE_LIMIT_EXCEEDED);
+            var layers = PsdLayerReader.read(channel, size);
+            if (channel.size() != size) return readFailure(UserFileErrorCode.IO_FAILURE);
+            return new UserFileReadResult<>(Optional.of(layers), Optional.empty(), false);
+        } catch (IOException | IllegalArgumentException failure) {
+            return readFailure(
+                    Thread.currentThread().isInterrupted() ? UserFileErrorCode.CANCELED : UserFileErrorCode.IO_FAILURE);
         }
     }
 

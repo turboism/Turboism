@@ -30,6 +30,16 @@
   "dependencies": [],
   "permissions": [
     {
+      "id": "turboism.ui.file-chooser.request",
+      "scope": "application",
+      "reason": "Let users select external PSD sources for clipping relationships."
+    },
+    {
+      "id": "turboism.file.read",
+      "scope": "application",
+      "reason": "Read layer metadata from PSD files that the user selects."
+    },
+    {
       "id": "turboism.cubism.model.read",
       "scope": "application",
       "reason": "Read ordered PSD layer relationships and resolve them against existing model Drawable identities."

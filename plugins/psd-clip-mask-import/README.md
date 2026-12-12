@@ -54,11 +54,28 @@ This plugin is included in Turboism Full releases. Install a Full package and en
 
 ## How to use
 
-1. Open the target model and ensure its active PSD document contains clipping relationships that resolve to ArtMeshes in the model.
+1. Open the target model.
 2. In the Turboism panel, open **PSD Clip Mask Import** and select **Import Clip Masks from PSD**.
-3. Review proposed targets, ordered masks, source layers, skips, and every overwrite conflict.
-4. Cancel to make no change, or explicitly confirm to replace the shown clip-mask assignments.
+3. Expand a PSD and select individual relationships. The file checkbox selects or clears all its rows.
+4. Select **Confirm import** to apply the selection. Close the window to cancel.
 5. Use Cubism Undo/Redo to reverse or restore the single confirmed batch.
+
+### External files and MCP
+
+Add up to 16 standard 8-bit PSDs. Each file can contain up to 1 GiB (1,073,741,824 bytes).
+The runtime reads layer metadata and skips pixel data. Update the runtime and plugins together.
+The importer matches layer paths within a model PSD with the same filename.
+It also checks unique layer names. Without a matching filename, it can use unique ArtMesh names.
+Clear the corresponding model PSD when its external copy should supply the relationships.
+The importer skips targets that multiple selected documents claim. Keep only one document's rows for each shared target.
+The list loads small thumbnails for visible rows with a single matching model ArtMesh on either side.
+The thumbnails show current model textures. External PSDs supply relationships only.
+It leaves model textures unchanged.
+
+Call `turboism.authoring.masks.import_psd` with `{"dryRun":true}` to list model PSD IDs and filenames in `availablePsdDocuments`.
+Pass `psdDocumentIds` for model sources or `grantIds` for external files. You can combine both lists.
+Omit both lists to import all model PSDs. Each external file requires a separate session READ grant for the PSD extension.
+Each call consumes those grants, including previews. Request fresh grants before applying changes.
 
 ## Capabilities
 
@@ -76,6 +93,8 @@ This plugin is included in Turboism Full releases. Install a Full package and en
 
 | Permission | Scope | Why it is requested |
 |---|---|---|
+| `turboism.ui.file-chooser.request` | `application` | Lets users select external PSDs. |
+| `turboism.file.read` | `application` | Reads layer metadata from those files. |
 | `turboism.cubism.model.read` | `application` | Reads ordered PSD layer relationships and resolves them against existing model Drawable identities. |
 | `turboism.cubism.model.write` | `application` | Commits confirmed clip-mask assignments atomically through one conditional model batch. |
 | `turboism.action.register` | `application` | Registers the PSD clip-mask import action. |

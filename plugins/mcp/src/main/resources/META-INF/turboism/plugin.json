@@ -77,7 +77,7 @@
     {
       "id": "turboism.file.read",
       "scope": "application",
-      "reason": "Verifies MCP connection-file metadata before publishing the endpoint and reads user-chosen, session-authorized files within explicit byte budgets for SHA-256 inspection or native PNG image registration, never exposing paths or raw file content over MCP."
+      "reason": "Verify connection metadata and read authorized files for SHA-256 inspection, PNG registration and PSD clipping relationships. Keep paths and bytes private."
     },
     {
       "id": "turboism.file.write",

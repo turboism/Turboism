@@ -7,6 +7,7 @@ import java.util.Optional;
 
 /** Permission-checked {@link dev.turboism.sdk.cubism.model.Drawable} view for one model generation. */
 final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.Drawable {
+    private static final String THUMBNAIL_READ = "artMesh.textureThumbnail";
     private final CubismFacadeImpl facade;
     private final Object wrapperOwner;
     final dev.turboism.sdk.cubism.model.Drawable delegate;
@@ -255,6 +256,12 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     public Optional<dev.turboism.sdk.cubism.model.TexturePixels> texturePixels() {
         facade.requireModelRead("artMesh.texturePixels");
         return delegate.texturePixels();
+    }
+
+    @Override
+    public Optional<dev.turboism.sdk.cubism.model.TexturePixels> textureThumbnail() {
+        facade.requireModelRead(THUMBNAIL_READ);
+        return delegate.textureThumbnail();
     }
 
     @Override

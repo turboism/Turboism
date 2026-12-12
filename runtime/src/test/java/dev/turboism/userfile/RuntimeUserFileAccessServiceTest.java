@@ -24,6 +24,7 @@ import dev.turboism.task.RuntimePluginTaskScheduler;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
@@ -561,6 +562,54 @@ class RuntimeUserFileAccessServiceTest {
 
         // readBytesBounded rejects negative maxBytes with IllegalArgumentException
         assertThrows(IllegalArgumentException.class, () -> service.readBytesBounded(handle, -1));
+    }
+
+    // One RGB pixel per layer. Layer b clips to layer a.
+    private static final String PSD =
+            "384250530001000000000000000300000001000000010008000300000000000000000000009c0000009400"
+                    + "020000000000000000000000010000000100030000000000030001000000030002000000033842494d6e6f"
+                    + "726dff0000000000000c000000000000000001610000000000000000000000000001000000010003000000"
+                    + "0000030001000000030002000000033842494d6e6f726dff0100000000000c000000000000000001620000"
+                    + "000000000000000000000000000000000000000000000000000000";
+    private static final int ONE_GIB = 1024 * 1024 * 1024;
+    private static final int RESOURCE_LENGTH_OFFSET = 30;
+
+    @Test
+    void readsLayerRecordsAtOneGiBAndRejectsOneExtraByte() throws Exception {
+        var selected = temporary.resolve("layers.psd");
+        var bytes = java.nio.ByteBuffer.wrap(java.util.HexFormat.of().parseHex(PSD));
+        int padding = ONE_GIB - bytes.capacity();
+        bytes.putInt(RESOURCE_LENGTH_OFFSET, padding);
+        int header = RESOURCE_LENGTH_OFFSET + Integer.BYTES;
+        try (var file = java.nio.channels.FileChannel.open(
+                selected, StandardOpenOption.CREATE_NEW, StandardOpenOption.SPARSE, StandardOpenOption.WRITE)) {
+            file.write(bytes.slice(0, header));
+            file.position(header + padding);
+            file.write(bytes.position(header));
+        }
+        assertEquals(ONE_GIB, Files.size(selected));
+        var service = service(permissions(UserFileMode.READ), UserFileGrantSource.fixedSelection(selected));
+        var request = new UserFileRequest(
+                "layers", "Choose PSD", List.of("psd"), UserFileMode.READ, UserFileLifetime.UNTIL_DISABLE);
+        var handle = service.request(request)
+                .toCompletableFuture()
+                .get(2, TimeUnit.SECONDS)
+                .handle()
+                .orElseThrow();
+        var layers = service.readPsdLayers(handle)
+                .toCompletableFuture()
+                .get(5, TimeUnit.SECONDS)
+                .value()
+                .orElseThrow();
+        assertEquals(
+                List.of("b", "a"), layers.stream().map(layer -> layer.name()).toList());
+        assertEquals(
+                layers.get(1).layerId(), layers.get(0).clippingBaseLayerId().orElseThrow());
+        Files.write(selected, new byte[1], StandardOpenOption.APPEND);
+        var rejected = service.readPsdLayers(handle).toCompletableFuture().get(2, TimeUnit.SECONDS);
+        assertEquals(
+                UserFileErrorCode.SIZE_LIMIT_EXCEEDED,
+                rejected.error().orElseThrow().code());
     }
 
     @Test

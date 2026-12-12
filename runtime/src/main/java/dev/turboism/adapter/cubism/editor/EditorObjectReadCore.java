@@ -22,6 +22,8 @@ import java.util.Optional;
 
 /** Exact-version Editor read projection for ArtMesh, Deformer, and Glue object state. */
 final class EditorObjectReadCore {
+    private static final String UV_SOURCE = "cubism.editor-model.art-mesh-source.uvs";
+    private static final String UV_LABEL = "Editor ArtMesh UVs";
     private static final String ALIAS_RED = "cubism.editor-model.float-color.red";
     private static final String ALIAS_GREEN = "cubism.editor-model.float-color.green";
     private static final String ALIAS_BLUE = "cubism.editor-model.float-color.blue";
@@ -122,6 +124,14 @@ final class EditorObjectReadCore {
      * @return the raster and uv affine, or empty when the host cannot resolve or decode them
      */
     Optional<TexturePixels> texturePixels(final Object source) {
+        return texturePixels(source, false);
+    }
+
+    Optional<TexturePixels> textureThumbnail(final Object source) {
+        return texturePixels(source, true);
+    }
+
+    private Optional<TexturePixels> texturePixels(final Object source, boolean thumbnail) {
         if (!resolver.authorizesFeature(
                 EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
                 EditorObjectReadSelectorContract.TEXTURE_PIXELS_CAPABILITY_ID,
@@ -130,14 +140,14 @@ final class EditorObjectReadCore {
             return Optional.empty();
         }
         try {
-            return readTexturePixels(source);
+            return readTexturePixels(source, thumbnail);
         } catch (RuntimeException unavailable) {
             diagnose("the host refused the texture-pixel read: " + unavailable.getMessage());
             return Optional.empty();
         }
     }
 
-    private Optional<TexturePixels> readTexturePixels(final Object source) {
+    private Optional<TexturePixels> readTexturePixels(final Object source, boolean thumbnail) {
         final Object extension = resolver.invoke(ART_MESH_TEXTURE_INPUT_EXTENSION_ALIAS, source);
         if (extension == null) {
             diagnose("the ArtMesh carries no texture-input extension");
@@ -175,14 +185,23 @@ final class EditorObjectReadCore {
             diagnose("the texture raster exceeds the pixel budget: " + width + "x" + height);
             return Optional.empty();
         }
-        final int[] argb = argbRaster(image, width, height);
-        if (argb == null) {
-            diagnose("the writable image exposes no ARGB raster");
-            return Optional.empty();
-        }
         final double[] uvToPixel = uvToPixelAffine(cached, rawWidth, rawHeight);
         if (uvToPixel == null) {
             diagnose("the cached image has no invertible raw-to-cached transform");
+            return Optional.empty();
+        }
+        if (thumbnail) {
+            var uvs = floats(resolver.invoke(UV_SOURCE, source), UV_LABEL);
+            var buffer = resolver.invoke(WRITABLE_IMAGE_INT_BUFFER_ALIAS, image);
+            if (buffer instanceof int[] pixels && pixels.length >= width * height)
+                return TextureThumbnail.sample(width, height, uvs, uvToPixel, (x, y) -> pixels[y * width + x]);
+            if (resolver.invoke(WRITABLE_IMAGE_BUFFERED_ALIAS, image) instanceof java.awt.image.BufferedImage surface)
+                return TextureThumbnail.sample(width, height, uvs, uvToPixel, surface::getRGB);
+            return Optional.empty();
+        }
+        final int[] argb = argbRaster(image, width, height);
+        if (argb == null) {
+            diagnose("the writable image exposes no ARGB raster");
             return Optional.empty();
         }
         return Optional.of(new TexturePixels(width, height, argb, uvToPixel));
@@ -691,8 +710,7 @@ final class EditorObjectReadCore {
         final float[] positions = floats(
                 resolver.invoke("cubism.editor-model.art-mesh-form.positions", artMeshForm(instance)),
                 "Editor ArtMesh positions");
-        final float[] uvs =
-                floats(resolver.invoke("cubism.editor-model.art-mesh-source.uvs", source), "Editor ArtMesh UVs");
+        final float[] uvs = floats(resolver.invoke(UV_SOURCE, source), UV_LABEL);
         final int[] indices =
                 ints(resolver.invoke("cubism.editor-model.art-mesh-source.indices", source), "Editor ArtMesh indices");
         final List<Point2> positionPoints = points(positions, "ArtMesh positions");

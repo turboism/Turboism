@@ -114,6 +114,10 @@ final class McpMaskSchemas {
                         entry(McpMaskDomain.MODEL, id()),
                         entry(McpMaskDomain.OFFSET, nonNegativeInteger()),
                         entry(McpMaskDomain.POLICY, enumSchema(List.of("SKIP_EXISTING", "OVERWRITE_EXISTING"))),
+                        entry(McpMaskDomain.PSD_IDS, nonEmptyBoundedArray(id(), McpMaskDomain.MAX_OBJECTS)),
+                        entry(
+                                McpMaskDomain.GRANTS,
+                                nonEmptyBoundedArray(id(), dev.turboism.plugin.psd.PsdSources.MAX_FILES)),
                         entry(McpMaskDomain.DRY_RUN, booleanSchema())),
                 List.of());
         final Map<String, Object> output = linked(
@@ -130,6 +134,17 @@ final class McpMaskSchemas {
                                 entry(McpMaskDomain.NEXT, nonNegativeInteger()),
                                 entry(McpMaskDomain.POLICY, stringSchema()),
                                 entry("psdDocumentCount", nonNegativeInteger()),
+                                entry(
+                                        McpMaskDomain.SOURCES,
+                                        Map.of(
+                                                "type",
+                                                "array",
+                                                "items",
+                                                object(
+                                                        properties(
+                                                                entry(McpMaskDomain.SOURCE_ID, id()),
+                                                                entry(McpMaskDomain.SOURCE_NAME, stringSchema())),
+                                                        List.of(McpMaskDomain.SOURCE_ID, McpMaskDomain.SOURCE_NAME)))),
                                 entry("appliedCount", nonNegativeInteger()),
                                 entry("plannedCount", nonNegativeInteger()),
                                 entry("conflictCount", nonNegativeInteger()),
@@ -139,10 +154,12 @@ final class McpMaskSchemas {
                 entry("additionalProperties", true));
         return linked(
                 entry("name", McpMaskDomain.IMPORT_PSD),
-                entry("title", "Import all PSD clipping masks in one batch"),
+                entry("title", "Import PSD clipping masks in one batch"),
                 entry(
                         "description",
-                        "Use dryRun:true to preview PSD masks and layerBindings. Pass nextLayerOffset as layerOffset only during preview. "
+                        "Omit both lists for all model PSDs. Select psdDocumentIds, grantIds (one PSD READ grant per external file), or both. "
+                                + "Every invocation consumes grants, including dryRun. Preview lists availablePsdDocuments. "
+                                + "Use dryRun:true to preview PSD masks and layerBindings. Pass nextLayerOffset as layerOffset only during preview. "
                                 + "Apply with dryRun:false and SKIP_EXISTING to preserve manual masks in one Undo batch. "
                                 + "Review shadows and highlights separately with turboism.authoring.properties.read and .write."),
                 entry("inputSchema", input),
@@ -152,7 +169,7 @@ final class McpMaskSchemas {
                         Map.of(
                                 "readOnlyHint", false,
                                 "destructiveHint", false,
-                                "idempotentHint", true,
+                                "idempotentHint", false,
                                 "openWorldHint", false)));
     }
 }

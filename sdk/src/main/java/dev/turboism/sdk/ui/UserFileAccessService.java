@@ -1,5 +1,7 @@
 package dev.turboism.sdk.ui;
 
+import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot.PsdLayerSnapshot;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -16,6 +18,17 @@ import java.util.concurrent.CompletionStage;
  * a {@link UserFileError} rather than a throw.</p>
  */
 public interface UserFileAccessService {
+    /**
+     * Reads layer metadata from an authorized 8-bit PSD of at most 1 GiB.
+     * The caller must resolve ArtMesh bindings against the active model.
+     */
+    default CompletionStage<UserFileReadResult<List<PsdLayerSnapshot>>> readPsdLayers(UserFileHandle handle) {
+        return CompletableFuture.completedFuture(new UserFileReadResult<>(
+                Optional.empty(),
+                Optional.of(new UserFileError(
+                        UserFileErrorCode.RUNTIME_UNAVAILABLE, "PSD metadata access requires runtime support")),
+                false));
+    }
 
     /**
      * Shows the user chooser for {@code request} and completes with the granted handle or the

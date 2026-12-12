@@ -507,7 +507,8 @@ final class McpHttpServer implements AutoCloseable {
         final McpSkinningDomain skinning = new McpSkinningDomain(checked.cubism(), execution);
         final McpModelTemplateDomain templates =
                 new McpModelTemplateDomain(checked.cubism(), checked.userFiles(), fileGrants, execution);
-        final McpMaskDomain masks = new McpMaskDomain(checked.cubism(), execution, storedAuthoring::context);
+        final McpMaskDomain masks =
+                new McpMaskDomain(checked.cubism(), execution, storedAuthoring::context, System::nanoTime, fileGrants);
         final McpKeyformWriteDomain keyforms = new McpKeyformWriteDomain(
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, head3d);
         final McpHistoryCommandDomain historyCommands =

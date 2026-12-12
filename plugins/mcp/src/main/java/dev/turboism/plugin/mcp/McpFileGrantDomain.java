@@ -123,6 +123,16 @@ final class McpFileGrantDomain implements AutoCloseable {
 
     /** Transfers a grant exactly once at the host-admission boundary. The caller must close it.
      * Expiry/revocation cannot undo an already admitted native command; the lease owns cleanup. */
+    dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot readPsd(String grantId, int ordinal) {
+        try (var lease = consume(
+                McpRequestRegistry.currentSessionId(),
+                grantId,
+                UserFileMode.READ,
+                dev.turboism.plugin.psd.PsdSources.EXTENSION)) {
+            return dev.turboism.plugin.psd.PsdSources.read(files, lease.handle(), ordinal);
+        }
+    }
+
     synchronized Lease consume(String session, String grantId, UserFileMode mode) {
         return consume(session, grantId, mode, (Set<String>) null);
     }

@@ -323,6 +323,11 @@ final class SessionDrawable implements Drawable {
     }
 
     @Override
+    public Optional<TexturePixels> textureThumbnail() {
+        return host.guarded(generation, delegate::textureThumbnail);
+    }
+
+    @Override
     public int drawOrder() {
         return host.guarded(generation, delegate::drawOrder);
     }

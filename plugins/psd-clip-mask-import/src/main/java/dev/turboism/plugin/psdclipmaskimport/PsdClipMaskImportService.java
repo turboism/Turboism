@@ -1,5 +1,6 @@
 package dev.turboism.plugin.psdclipmaskimport;
 
+import dev.turboism.plugin.psd.PsdSources;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -19,6 +20,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * PSD clip-mask import workflow: plan from every relationship of the active
@@ -56,7 +59,7 @@ public final class PsdClipMaskImportService implements AutoCloseable {
         this.context = Objects.requireNonNull(context, "context");
         this.uiHost = Objects.requireNonNull(uiHost, "uiHost");
         this.runner = new PsdClipMaskImportRunner(
-                this::importClipMasks,
+                this::chooseAndImport,
                 () -> new PsdClipMaskImportProgressDialog(context.localization()),
                 failure -> context.logger().error("PSD Clip Mask Import background operation failed safely.", failure));
     }
@@ -106,13 +109,34 @@ public final class PsdClipMaskImportService implements AutoCloseable {
      * @return the outcome plus applied, skipped and failure counts
      */
     public ImportResult importClipMasks() {
-        return importClipMasks(PsdClipMaskImportProgress.noop());
+        return importClipMasks(new PsdSources(java.util.Set.of(), List.of()));
     }
 
-    private ImportResult importClipMasks(final PsdClipMaskImportProgress progress) {
+    ImportResult importClipMasks(PsdSources selection) {
+        return importClipMasks(PsdClipMaskImportProgress.noop(), selection, null);
+    }
+
+    private void chooseAndImport(final PsdClipMaskImportProgress progress) {
+        try {
+            var model = models.active();
+            var identity = currentIdentity(model);
+            var selection = PsdSourceDialog.choose(
+                    context, model.psdDocuments(), model.drawables().all(), planner, progress);
+            if (selection != null)
+                importClipMasks(
+                        progress,
+                        selection.sources(),
+                        new PlannedImport(identity, selection.plan(), Optional.of(selection.included())));
+        } catch (RuntimeException failure) {
+            if (!progress.cancellationRequested()) notifyFailed(new ImportResult(ImportOutcome.FAILED, 0, 0, 1));
+        }
+    }
+
+    private ImportResult importClipMasks(
+            final PsdClipMaskImportProgress progress, PsdSources selection, PlannedImport confirmed) {
         progress.preparing();
         if (progress.cancellationRequested()) return cancelledResult();
-        final PlannedImport planned = buildPlannedImport();
+        final PlannedImport planned = confirmed == null ? buildPlannedImport(selection) : confirmed;
         if (progress.cancellationRequested()) return cancelledResult();
         if (planned == null) {
             return notifyFailed(new ImportResult(ImportOutcome.FAILED, 0, 0, 1));
@@ -124,9 +148,9 @@ public final class PsdClipMaskImportService implements AutoCloseable {
             notify("psd.clip-mask-import.no-write", "INFO", noWriteText(plan, result));
             return result;
         }
-        progress.awaitingConfirmation();
+        if (confirmed == null) progress.awaitingConfirmation();
         if (progress.cancellationRequested()) return cancelledResult();
-        if (!uiHost.confirmDialog(preview(plan))) {
+        if (confirmed == null && !uiHost.confirmDialog(preview(plan))) {
             if (progress.cancellationRequested()) return cancelledResult();
             final ImportResult result = cancelledResult();
             notify(
@@ -137,7 +161,7 @@ public final class PsdClipMaskImportService implements AutoCloseable {
         }
         if (progress.cancellationRequested()) return cancelledResult();
         progress.applying();
-        final ImportResult result = commit(planned, progress);
+        final ImportResult result = commit(planned, progress, selection);
         if (progress.cancellationRequested()) return result;
         if (result.outcome() == ImportOutcome.FAILED) {
             return notifyFailed(result);
@@ -152,13 +176,10 @@ public final class PsdClipMaskImportService implements AutoCloseable {
     }
 
     /** Builds the previewed plan bundle, or {@code null} when unavailable (caller reports). */
-    private PlannedImport buildPlannedImport() {
+    private PlannedImport buildPlannedImport(PsdSources selection) {
         try {
             final CubismModel model = models.active();
-            final Identity identity = currentIdentity(model);
-            final PsdClipMaskPlan plan =
-                    planner.plan(model.psdDocuments(), model.drawables().all());
-            return new PlannedImport(identity, plan);
+            return revalidate(model, selection, Optional.empty());
         } catch (RuntimeException failure) {
             return null;
         }
@@ -277,7 +298,7 @@ public final class PsdClipMaskImportService implements AutoCloseable {
         return joined.toString();
     }
 
-    private static String ids(final List<ArtMeshId> ids) {
+    static String ids(final List<ArtMeshId> ids) {
         final StringBuilder joined = new StringBuilder();
         for (int index = 0; index < ids.size(); index++) {
             if (index > 0) {
@@ -297,7 +318,8 @@ public final class PsdClipMaskImportService implements AutoCloseable {
      * thread, and the single Undo step are the contract of
      * {@link CubismModel#replaceArtMeshClipMasks}.
      */
-    private ImportResult commit(final PlannedImport previewed, final PsdClipMaskImportProgress progress) {
+    private ImportResult commit(
+            final PlannedImport previewed, final PsdClipMaskImportProgress progress, PsdSources selection) {
         try {
             if (progress.cancellationRequested()) return cancelledResult();
             final CubismModel model = models.active();
@@ -305,7 +327,7 @@ public final class PsdClipMaskImportService implements AutoCloseable {
             if (!currentIdentity(model).equals(previewed.identity())) {
                 return new ImportResult(ImportOutcome.FAILED, 0, 0, 1);
             }
-            final PlannedImport revalidated = revalidate(model);
+            final PlannedImport revalidated = revalidate(model, selection, previewed.included());
             if (progress.cancellationRequested()) return cancelledResult();
             if (revalidated == null || !revalidated.equals(previewed)) {
                 return new ImportResult(ImportOutcome.FAILED, 0, 0, 1);
@@ -327,11 +349,17 @@ public final class PsdClipMaskImportService implements AutoCloseable {
     }
 
     /** Rebuilds the plan bundle by value from the given current model. */
-    private PlannedImport revalidate(final CubismModel model) {
+    private PlannedImport revalidate(
+            final CubismModel model, PsdSources selection, Optional<Set<PsdClipMaskPlan.SourceRef>> included) {
         try {
-            return new PlannedImport(
-                    currentIdentity(model),
-                    planner.plan(model.psdDocuments(), model.drawables().all()));
+            var identity = currentIdentity(model);
+            var documents = model.psdDocuments();
+            var drawables = model.drawables().all();
+            var resolved = selection.resolve(documents, drawables);
+            var state = PsdClipMaskPlanner.snapshot(resolved, drawables);
+            var plan = planner.planSelection(
+                    resolved, state, ref -> included.isEmpty() || included.get().contains(ref));
+            return new PlannedImport(identity, plan, included);
         } catch (RuntimeException failure) {
             return null;
         }
@@ -413,7 +441,8 @@ public final class PsdClipMaskImportService implements AutoCloseable {
     public record ImportResult(ImportOutcome outcome, int applied, int skipped, int failures) {}
 
     /** The previewed plan plus the active document/model identity it was built from. */
-    private record PlannedImport(Identity identity, PsdClipMaskPlan plan) {}
+    private record PlannedImport(
+            Identity identity, PsdClipMaskPlan plan, Optional<Set<PsdClipMaskPlan.SourceRef>> included) {}
 
     private record Identity(DocumentId documentId, ModelId modelId) {}
 }

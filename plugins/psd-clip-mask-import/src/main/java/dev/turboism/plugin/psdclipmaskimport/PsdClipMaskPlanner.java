@@ -53,15 +53,48 @@ public final class PsdClipMaskPlanner {
         Objects.requireNonNull(psdDocuments, "psdDocuments");
         Objects.requireNonNull(drawables, "drawables");
 
-        final Set<ArtMeshId> modelDrawableIds = new HashSet<>();
-        final Map<ArtMeshId, Drawable> drawableById = new LinkedHashMap<>();
+        return planSelection(psdDocuments, snapshot(psdDocuments, drawables));
+    }
+
+    record MaskState(List<ArtMeshId> maskIds, boolean invertedMask) {}
+
+    record ModelState(Set<ArtMeshId> ids, Map<ArtMeshId, MaskState> masks) {}
+
+    /** Keeps selection changes independent of live editor objects. */
+    static ModelState snapshot(List<PsdClipMaskDocumentSnapshot> documents, List<Drawable> drawables) {
+        var targets = new HashSet<ArtMeshId>();
+        for (var document : documents) collectTargets(document.layers(), targets);
+        var ids = new HashSet<ArtMeshId>();
+        var masks = new LinkedHashMap<ArtMeshId, MaskState>();
         for (Drawable drawable : drawables) {
-            if (drawableById.putIfAbsent(drawable.id(), drawable) != null) {
+            var id = drawable.id();
+            if (!ids.add(id)) {
                 throw new IllegalArgumentException("duplicate model drawable id: " + drawable.id());
             }
-            modelDrawableIds.add(drawable.id());
+            if (targets.contains(id))
+                masks.put(id, new MaskState(List.copyOf(drawable.maskIds()), drawable.invertedMask()));
         }
+        return new ModelState(Set.copyOf(ids), Map.copyOf(masks));
+    }
 
+    private static void collectTargets(List<PsdLayerSnapshot> layers, Set<ArtMeshId> targets) {
+        for (var layer : layers) {
+            if (layer.clipping()) targets.addAll(layer.artMeshIds());
+            collectTargets(layer.children(), targets);
+        }
+    }
+
+    PsdClipMaskPlan planSelection(List<PsdClipMaskDocumentSnapshot> psdDocuments, ModelState state) {
+        return planSelection(psdDocuments, state, ref -> true);
+    }
+
+    /** Retains all base layers even when the user excludes their own clipping relationships. */
+    PsdClipMaskPlan planSelection(
+            List<PsdClipMaskDocumentSnapshot> psdDocuments,
+            ModelState state,
+            java.util.function.Predicate<PsdClipMaskPlan.SourceRef> included) {
+        var modelDrawableIds = state.ids();
+        var drawableById = state.masks();
         final List<PsdClipMaskPlan.Skip> skips = new ArrayList<>();
         final Map<ArtMeshId, TargetAggregate> aggregates = new LinkedHashMap<>();
         final Map<ArtMeshId, List<PsdClipMaskPlan.SourceRef>> candidates = new LinkedHashMap<>();
@@ -75,7 +108,10 @@ public final class PsdClipMaskPlanner {
             }
             final Map<String, PsdLayerSnapshot> layersById = new LinkedHashMap<>();
             index(document.layers(), layersById);
-            for (PsdLayerSnapshot layer : document.layers()) {
+            for (PsdLayerSnapshot layer : layersById.values()) {
+                if (!layer.clipping()
+                        || !included.test(new PsdClipMaskPlan.SourceRef(document.documentId(), layer.layerId())))
+                    continue;
                 planLayer(document, layer, layersById, modelDrawableIds, aggregates, candidates, skips);
             }
         }
@@ -153,9 +189,6 @@ public final class PsdClipMaskPlanner {
                         .add(ref, usableMasks);
             }
         }
-        for (PsdLayerSnapshot child : layer.children()) {
-            planLayer(document, child, layersById, modelDrawableIds, aggregates, candidates, skips);
-        }
     }
 
     /**
@@ -196,7 +229,7 @@ public final class PsdClipMaskPlanner {
             final ArtMeshId target,
             final List<PsdClipMaskPlan.SourceRef> candidateRefs,
             final TargetAggregate aggregate,
-            final Map<ArtMeshId, Drawable> drawableById,
+            final Map<ArtMeshId, MaskState> drawableById,
             final List<PsdClipMaskPlan.Assignment> assignments,
             final List<PsdClipMaskPlan.Conflict> conflicts,
             final List<PsdClipMaskPlan.Skip> skips) {
@@ -217,7 +250,7 @@ public final class PsdClipMaskPlanner {
         }
         final List<PsdClipMaskPlan.SourceRef> refs = aggregate.refs();
         final List<ArtMeshId> planned = dedupeFirstOccurrence(aggregate.masks());
-        final Drawable drawable = drawableById.get(target);
+        final MaskState drawable = drawableById.get(target);
         final List<ArtMeshId> existing = drawable.maskIds();
         final boolean existingInverted = drawable.invertedMask();
         if (existing.equals(planned) && !existingInverted) {
