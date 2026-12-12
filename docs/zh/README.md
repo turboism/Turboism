@@ -18,35 +18,43 @@ Turboism 是面向 **Live2D Cubism Editor** 的运行时增强工具与插件框
 
 ### 框架部分
 
-- **性能优化与 JVM 调优**：提供按需开启的渲染、模型更新、剪贴蒙版、纹理上传与网格三角剖分优化，支持 Cubism JVM 配置切换（如 ZGC / GraalVM）以及可选的启动弹窗抑制。
-- **插件平台与市场**：内置插件管理与基于 Ed25519 签名的插件市场（支持安装、更新、启停插件），提供权限与 Cubism 版本准入校验，以及框架更新检查。
-- **宿主集成与开发底座**：提供统一的 Turboism 菜单、主工具栏入口、设置与快捷键面板、保存路径历史、诊断日志、公开 Java SDK（`dev.turboism:sdk`）以及独立进程的 GraalJS 脚本宿主。
+- **性能调优** — 在“设置 → 性能”中选择 JVM 配置，按需优化渲染、模型加载、网格编辑、变形器拖动、纹理图集操作和导出。
+- **插件与更新** — 通过插件市场安装、更新或停用插件。Turboism 会校验签名和权限，并检查 SDK 与 Editor 版本兼容性。框架更新通过签名校验后，在下次通过 Turboism 启动时生效。
+- **工作区与开发工具** — 从 Turboism 菜单打开设置、快捷键和诊断工具。开发者可使用 Java SDK（`dev.turboism:sdk`），也可在独立进程中运行 GraalJS 脚本。
 
 ### 第一方插件
 
-标准发行包内置 36 个第一方插件（`parameter-lock` 通过插件市场提供），各插件对应的 Editor 版本支持情况见[插件兼容矩阵](../../compatibility/cubism/plugins_zh.md)：
+标准发行包内置 **38 个第一方插件**。部分插件（如 `parameter-lock`）不随标准包发布，可通过插件市场下载。各插件的版本要求和实机测试结果见[插件兼容矩阵](../../compatibility/cubism/plugins_zh.md)。
 
-- **建模、网格与变形器**：`turbo-mesh`（曲率感知自定义布点与三角剖分）、`geometric-mesh-layout`（圆形/多边形网格生成）、`selection-brush`（选择笔刷）、`artmesh-mirror`、`mesh-edit-mirror-axis-enhance`、`mirror-relation`（仿胶水双向网格/变形器镜像关系与部件树自定义物体）、`boundingbox-warp-mirror`、`warp-deformer-alt-symmetry`、`warp-row-column-deform`、`deformer-batch-rename`。
-- **参数、物理与动画**：`parameter`（参数 CSV 导入导出、绑定反转与迁移）、`parameter-batch-transfer`、`parameter-sync`、`parameter-lock` *（插件市场）*、`physics-editor`（物理列表全选与状态保留）、`frame-animation-import`（序列帧与精灵图导入）。
-- **PSD、3D 与纹理图集**：`external-psd-edit`（外部实时编辑原图 PSD）、`psd-clip-mask-import`、`model-import-3d`（GLB/glTF/OBJ 导入生成原生网格）、`atlas-maxrects-bssf`、`atlas-dalsoo-polygon`、`atlas-bitmask-nesting`、`atlas-folder-layout`、`texture-atlas-stats`。
-- **工作区、界面与检查**：`ui-theme`、`command-palette`（`Ctrl+K` 命令面板）、`cubism-tab-filter`、`palette-label-style`、`scene-palette-enhancer`、`recent-project-board`、`recent-preview`、`history-panel`（语义化撤销时间线）、`clipmask-viewer`、`perf-stats`、`project-work-time`。
-- **备份、导出与 AI / 自动化**：`webdav-backup`、`protected-export`（Cubism 5.1+ 扁平化与混淆导出）、`mcp`（本地 MCP 服务）、`acp`（ACP v1 Agent 对话窗口）。
+| 用途 | 内置插件 |
+| --- | --- |
+| 网格布点、三角剖分与笔刷选择 | `turbo-mesh`, `geometric-mesh-layout`, `selection-brush` |
+| 网格与变形器镜像、行列变形和批量重命名 | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename` |
+| 参数批量迁移与同步、物理设置和序列帧导入 | `parameter-batch-transfer`, `parameter-sync`, `physics-editor`, `frame-animation-import` |
+| 外部编辑 PSD、从多个 PSD 导入剪贴蒙版，以及导入 GLB、glTF 或 OBJ 模型 | `external-psd-edit`, `psd-clip-mask-import`, `model-import-3d` |
+| 纹理图集排布与空间利用率统计 | `atlas-maxrects-bssf`, `atlas-dalsoo-polygon`, `atlas-bitmask-nesting`, `atlas-folder-layout`, `texture-atlas-stats` |
+| 自定义面板、搜索命令（`Ctrl+K`）和主视图输入法锁定 | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-label-style`, `scene-palette-enhancer` |
+| 重开最近项目、浏览撤销历史、查看蒙版、性能和工时 | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
+| WebDAV 备份与受保护导出 | `webdav-backup`, `protected-export` |
+| 通过本地 MCP 服务自动编辑，或与 ACP 智能体对话 | `mcp`, `acp` |
 
 ## 平台支持
 
-- **Windows（x64）** 是当前主要支持与维护的平台。
-- **macOS**：得益于 Java 的跨平台特性，Turboism 也有可能在 macOS 上运行（目前仅提供未验证的 `turboism-<version>.zip` 预览包）。我们暂未在 macOS 上进行适配与维护——如果你持有 macOS 设备并愿意协助测试或提供帮助，欢迎通过 [GitHub Issues](https://github.com/turboism/Turboism/issues) 联系我们。
+- **Windows (x64)** — 主要维护平台，可选 EXE 安装器或 ZIP 便携包。
+- **Linux** — 开发者通过 Proton（Wine）验证 Cubism 宿主。项目暂不提供 Linux 原生安装器。
+- **macOS** — ZIP 包仅供预览，尚未验证 Cubism 在 macOS 上的运行情况。欢迎通过 [GitHub Issues](https://github.com/turboism/Turboism/issues) 反馈测试结果。
 
 ## Cubism 兼容支持
 
-| Cubism Editor | 支持情况 |
+| Cubism Editor | 主要功能与限制 |
 | --- | --- |
-| **5.0.00 – 5.0.06** | 部分支持——缺少自动备份、自动摆动读取、几何读取、集成桥接、建模自定义工具、受保护导出、顶部菜单集成、MOC 导出读取、部件检查器写入；动画/时间线为部分支持 |
-| **5.1.00 – 5.1.03** | 部分支持——缺少几何读取、建模自定义工具、MOC 导出读取、部件检查器写入；动画/时间线为部分支持（5.1.02 之前集成桥接为部分支持） |
-| **5.2.00 – 5.2.03** | 基本完整——仅缺 5.3 专有接口（Alpha 混合、部件检查器写入、MOC 导出读取、Core 参数重复） |
-| **5.3.00 – 5.3.04** | 完全支持——所有已验证能力组均可用 |
+| 5.0.00 – 5.0.06 | 部分支持动画功能。Turboism 无法创建自动备份、读取网格几何数据或执行受保护导出。 |
+| 5.1.00 – 5.1.03 | 新增自动备份、自动摆动数据读取和受保护导出。Edit API 桥接从 5.1.02 起可用。 |
+| 5.2.00 – 5.2.03 | 新增 `turbo-mesh`、建模选择笔刷、时间线编辑和多边形图集排布。 |
+| 5.3.00 – 5.3.04 | 支持修改部件检查器属性和不透明度，可读取 MOC 导出设置，尚不能读取 MOC 导出显示信息。 |
+| 5.3.05 | 能力矩阵中的全部能力组均可用，包括读取 MOC 导出显示信息。 |
 
-未列出的版本和不支持的功能会自动禁用；逐项接口明细见[能力矩阵](../../compatibility/cubism/capabilities_zh.md)。
+Turboism 仅支持表中的 **21 个 Editor 版本**，并自动禁用不兼容的功能。各 API 的支持情况见[能力矩阵](../../compatibility/cubism/capabilities_zh.md)。各插件的实机测试范围可能不同。
 
 ## 安装
 

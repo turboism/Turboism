@@ -18,35 +18,43 @@ Turboism is a Windows-first runtime enhancement tool and plugin framework for **
 
 ### Framework
 
-- **Performance & JVM Tuning**: Opt-in rendering, model-update, clip-mask, texture-upload, and mesh/triangulation optimizations, plus Cubism JVM profile selection (such as ZGC / GraalVM) and optional startup dialog suppression.
-- **Plugin Platform & Marketplace**: Built-in Plugin Management and an Ed25519-signed Plugin Marketplace (install, update, and toggle plugins), enforced permission and Cubism-version admission checks, and framework update checks.
-- **Host Shell & Developer Tooling**: Unified Turboism menu, toolbar home entry, shared Settings & Keybindings UI, save-directory history, diagnostic logs, a public Java SDK (`dev.turboism:sdk`), and an out-of-process GraalJS scripting host.
+- **Tune performance** — Choose a JVM profile and adjust rendering, model loading, mesh editing, deformer dragging, texture atlas interaction and export in Settings → Performance.
+- **Manage plugins and updates** — Install, update or disable plugins in the Marketplace. Turboism checks signatures, permissions and SDK and Editor compatibility. Signed framework updates take effect on the next managed launch.
+- **Customize the workspace** — Open settings, keybindings and diagnostics from Turboism. Developers can use the Java SDK (`dev.turboism:sdk`) or run GraalJS scripts in a separate process.
 
 ### First-Party Plugins
 
-Standard release packages bundle 36 first-party plugins (`parameter-lock` is distributed via the Plugin Marketplace). See the [plugin compatibility matrix](compatibility/cubism/plugins.md) for per-version support:
+Standard packages include **38 first-party plugins**. Some plugins, including `parameter-lock`, ship separately. Download them from the Plugin Marketplace. Check the [plugin compatibility matrix](compatibility/cubism/plugins.md) for version requirements and host test results.
 
-- **Modeling, Mesh & Deformers**: `turbo-mesh` (custom curvature-aware point placement & triangulation), `geometric-mesh-layout` (circular/polygon mesh tools), `selection-brush`, `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation` (Glue-inspired bidirectional ArtMesh/Deformer mirror relations & Parts tree custom nodes), `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename`.
-- **Parameters, Physics & Animation**: `parameter` (CSV import/export, binding inversion & transfer), `parameter-batch-transfer`, `parameter-sync`, `parameter-lock` *(Marketplace)*, `physics-editor` (select-all & state retention), `frame-animation-import` (sprite-sheet/image-sequence import).
-- **PSD, 3D & Texture Atlas**: `external-psd-edit` (live raw PSD editing), `psd-clip-mask-import`, `model-import-3d` (GLB/glTF/OBJ import), `atlas-maxrects-bssf`, `atlas-dalsoo-polygon`, `atlas-bitmask-nesting`, `atlas-folder-layout`, `texture-atlas-stats`.
-- **Workspace, UI & Inspection**: `ui-theme`, `command-palette` (`Ctrl+K`), `cubism-tab-filter`, `palette-label-style`, `scene-palette-enhancer`, `recent-project-board`, `recent-preview`, `history-panel` (semantic Undo timeline), `clipmask-viewer`, `perf-stats`, `project-work-time`.
-- **Backup, Export & AI / Automation**: `webdav-backup`, `protected-export` (Cubism 5.1+ flattened/obfuscated export), `mcp` (local MCP server), `acp` (ACP v1 agent chat window).
+| Task | Bundled plugins |
+| --- | --- |
+| Place mesh points, triangulate and select with a brush | `turbo-mesh`, `geometric-mesh-layout`, `selection-brush` |
+| Mirror ArtMeshes and deformers, edit rows and columns, batch rename | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename` |
+| Transfer and sync parameters, edit physics and import frame sequences | `parameter-batch-transfer`, `parameter-sync`, `physics-editor`, `frame-animation-import` |
+| Edit PSDs, import clipping masks from multiple files and import GLB, glTF or OBJ models | `external-psd-edit`, `psd-clip-mask-import`, `model-import-3d` |
+| Pack texture atlases and inspect space usage | `atlas-maxrects-bssf`, `atlas-dalsoo-polygon`, `atlas-bitmask-nesting`, `atlas-folder-layout`, `texture-atlas-stats` |
+| Customize panels, search commands (`Ctrl+K`) and suppress IME input in the main view | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-label-style`, `scene-palette-enhancer` |
+| Reopen projects, browse undo history and track masks, performance and work time | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
+| Back up to WebDAV and export protected models | `webdav-backup`, `protected-export` |
+| Automate editing with a local MCP server or chat with an ACP agent | `mcp`, `acp` |
 
 ## Platform Support
 
-- **Windows (x64)** is currently the primary supported and maintained platform.
-- **macOS**: Thanks to Java's cross-platform nature, Turboism may also be able to run on macOS (`turboism-<version>.zip` is provided as an unverified preview package). We do not currently test or maintain macOS builds—if you have a Mac and are willing to help test or contribute, please reach out via [GitHub Issues](https://github.com/turboism/Turboism/issues).
+- **Windows (x64)** — Primary platform. Use the EXE installer or portable ZIP.
+- **Linux** — Developers run Cubism host checks through Proton (Wine). We do not provide a native Linux installer.
+- **macOS** — The ZIP is an unverified preview on macOS. Share test results in [GitHub Issues](https://github.com/turboism/Turboism/issues).
 
 ## Cubism Support
 
-| Cubism Editor | Support |
+| Cubism Editor | Highlights by version |
 | --- | --- |
-| **5.0.00 – 5.0.06** | Partial — missing auto backup, auto sway read, geometry read, integration bridges, custom modeling tools, protected export, top-menu integration, MOC export read, and part-inspector writes; animation/timeline is partial |
-| **5.1.00 – 5.1.03** | Partial — missing geometry read, custom modeling tools, MOC export read, and part-inspector writes; animation/timeline is partial (integration bridges partial before 5.1.02) |
-| **5.2.00 – 5.2.03** | Near-complete — missing only 5.3-only surfaces (alpha composition, part-inspector writes, MOC export read, Core parameter repeat) |
-| **5.3.00 – 5.3.05** | Full support — all verified capabilities available |
+| 5.0.00 – 5.0.06 | Partial animation support. Turboism cannot create automatic backups, read mesh geometry or export protected models. |
+| 5.1.00 – 5.1.03 | Adds automatic backups, auto sway data and protected export. The Edit API bridge requires 5.1.02 or later. |
+| 5.2.00 – 5.2.03 | Adds `turbo-mesh`, the modeling selection brush, timeline editing and polygon-aware atlas layout. |
+| 5.3.00 – 5.3.04 | Edit part properties and opacity and read MOC export settings. MOC export display information remains unavailable. |
+| 5.3.05 | All capability groups in the matrix are available, including MOC export display information. |
 
-Unlisted Editor versions and unsupported features are disabled automatically; see the [capability matrix](compatibility/cubism/capabilities.md) for per-API details.
+Turboism supports the **21 Editor versions** listed above. It disables unsupported features and skips unlisted versions. The [capability matrix](compatibility/cubism/capabilities.md) lists API coverage. Individual plugins have separate host test results.
 
 ## Installation
 
