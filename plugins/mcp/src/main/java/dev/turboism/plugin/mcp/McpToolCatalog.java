@@ -116,9 +116,10 @@ final class McpToolCatalog {
     private McpToolCatalog(
             final McpToolRegistry registry, final Observer observer, final FailureObserver failureObserver) {
         this.registry = Objects.requireNonNull(registry, "registry");
-        this.definitions = registry.definitions();
+        this.definitions =
+                registry.definitions().stream().map(McpBatchHelp::advertise).toList();
         final LinkedHashMap<String, Map<String, Object>> schemas = new LinkedHashMap<>();
-        for (Map<String, Object> definition : definitions) {
+        for (Map<String, Object> definition : registry.definitions()) {
             final String name = (String) definition.get("name");
             final Object schemaValue = definition.get("outputSchema");
             if (!(schemaValue instanceof Map<?, ?> rawSchema)) {
@@ -183,36 +184,48 @@ final class McpToolCatalog {
     }
 
     private Map<String, Object> invoke(final String name, final Map<String, Object> arguments, final boolean raw) {
-        validateArguments(name, arguments);
+        final boolean help = !raw && McpBatchHelp.requested(name, arguments);
+        final var definition = registry.registration(name).publicDefinition();
+        validateArguments(name, arguments, help ? McpBatchHelp.advertise(definition) : definition);
         final Map<String, Object> envelope;
         try {
-            envelope = raw ? registry.callRaw(name, arguments) : registry.call(name, arguments);
+            envelope = help
+                    ? McpBatchHelp.reply(name, definition)
+                    : raw ? registry.callRaw(name, arguments) : registry.call(name, arguments);
         } catch (RuntimeException failure) {
             if (failureObserver != null) failureObserver.observed(name, failure);
             throw failure;
         }
-        final Map<String, Object> validated = validate(name, envelope);
+        final Map<String, Object> validated =
+                validate(help ? McpBatchHelp.RESPONSE : outputSchemas.get(name), envelope);
         if (observer != null) observer.observed(name, validated);
         return validated;
     }
 
-    private void validateArguments(final String name, final Map<String, Object> arguments) {
+    private void validateArguments(
+            final String name, final Map<String, Object> arguments, final Map<String, Object> definition) {
         Objects.requireNonNull(arguments, "arguments");
-        final Object schema = registry.registration(name).publicDefinition().get("inputSchema");
+        final Object schema = definition.get("inputSchema");
         if (schema instanceof Map<?, ?> raw) {
             final Map<String, Object> inputSchema = stringMap(raw, "inputSchema");
             if (!McpJsonSchema.validates(arguments, inputSchema)) {
                 final String reason = McpJsonSchema.explain(arguments, inputSchema);
                 final String detail = reason == null ? "" : ": " + reason;
-                throw new IllegalArgumentException("Arguments for " + name + " do not match its inputSchema" + detail
-                        + "; no operation was submitted");
+                throw new SchemaMismatch("Arguments for " + name + " do not match its inputSchema" + detail
+                        + "; no operation was submitted" + McpBatchHelp.hint(name));
             }
         }
     }
 
-    private Map<String, Object> validate(final String name, final Map<String, Object> envelope) {
+    static final class SchemaMismatch extends IllegalArgumentException {
+        private SchemaMismatch(final String message) {
+            super(message);
+        }
+    }
+
+    private Map<String, Object> validate(final Map<String, Object> schema, final Map<String, Object> envelope) {
         final Map<String, Object> checked = Objects.requireNonNull(envelope, "MCP tool envelope");
-        final String violation = validateEnvelope(checked, outputSchemas.get(name));
+        final String violation = validateEnvelope(checked, schema);
         return violation == null ? checked : invalidOutput(violation);
     }
 

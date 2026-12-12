@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -634,7 +635,7 @@ final class McpParameterDomainTest {
         final McpParameterDomain domain = domain(new FakeModel());
         final Map<String, Object> parameterSchema = inputSchema(domain, McpParameterDomain.PARAMETERS_APPLY);
         final List<Object> parameterAlternatives = operationAlternatives(parameterSchema);
-        assertEquals(16, parameterAlternatives.size());
+        assertEquals(19, parameterAlternatives.size());
         assertStrictAlternatives(parameterAlternatives);
         final Map<String, Object> copy = alternative(parameterAlternatives, "copy");
         assertEquals(List.of("operation", "parameterId"), copy.get("required"));
@@ -747,6 +748,116 @@ final class McpParameterDomainTest {
                 "INVALID_ARGUMENT",
                 object(object(list(output.get("results")).get(1)).get("error")).get("code"));
         assertEquals(1, model.bindCalls);
+    }
+
+    @Test
+    void resolvesBatchGroupAliasesAndDefaultsBeforeCallingCubism() {
+        final FakeModel model = new FakeModel();
+        final var catalog = domain(model).toolCatalog();
+        final var group =
+                Map.of("operation", "create_group", "name", "Head", "groupId", "RigHead", "labelColor", "#697CE4");
+        final var pendant = Map.of(
+                "operation",
+                "create",
+                "parameterId",
+                "ParamPendant",
+                "name",
+                "Pendant",
+                "minimumValue",
+                -1,
+                "defaultValue",
+                0,
+                "maximumValue",
+                1,
+                "groupId",
+                "RigHead");
+        final var emotion = Map.of(
+                "operation",
+                "create",
+                "id",
+                "ParamEmotion",
+                "name",
+                "Emotion",
+                "minimumValue",
+                0,
+                "defaultValue",
+                0,
+                "maximumValue",
+                4,
+                "groupId",
+                "RigHead");
+        final var nested = Map.of(
+                "operation",
+                "create_many",
+                "definitions",
+                List.of(Map.of(
+                        "parameterId",
+                        "ParamA",
+                        "name",
+                        "A",
+                        "minimumValue",
+                        0,
+                        "defaultValue",
+                        0,
+                        "maximumValue",
+                        1)));
+        final var result = object(catalog.call(
+                        McpParameterDomain.PARAMETERS_APPLY,
+                        Map.of("operations", List.of(group, pendant, emotion, nested), "stopOnError", true))
+                .get("structuredContent"));
+        assertEquals(true, result.get("ok"), result::toString);
+        assertEquals(
+                "Group1",
+                object(object(list(result.get("results")).get(0)).get("result")).get("groupId"));
+        assertEquals(List.of("Group1", "Group1"), model.creationGroups);
+        assertEquals(
+                ParameterType.NORMAL,
+                model.values.get("ParamPendant").definition.type());
+        assertFalse(model.values.get("ParamEmotion").definition.repeat());
+        assertTrue(model.values.containsKey("ParamA"));
+    }
+
+    @Test
+    void rejectsInvalidCreationAndMixedHelpBeforeTheFirstWrite() {
+        final FakeModel model = new FakeModel();
+        final var catalog = domain(model).toolCatalog();
+        final var group = Map.of("operation", "create_group", "name", "Head", "tempId", "RigHead");
+        final var invalid = Map.of(
+                "operation",
+                "create",
+                "parameterId",
+                "ParamA",
+                "name",
+                "A",
+                "minimumValue",
+                -1,
+                "defaultValue",
+                2,
+                "maximumValue",
+                1);
+        final var result =
+                object(catalog.call(McpParameterDomain.PARAMETERS_APPLY, Map.of("operations", List.of(group, invalid)))
+                        .get("structuredContent"));
+        assertEquals(false, result.get("ok"));
+        assertTrue(result.toString().contains("operations[1]"), result::toString);
+        final var ambiguous = new LinkedHashMap<String, Object>(invalid);
+        ambiguous.put("id", "ParamB");
+        final var error = assertThrows(
+                IllegalArgumentException.class,
+                () -> catalog.call(
+                        McpParameterDomain.PARAMETERS_APPLY, Map.of("operations", List.of(group, ambiguous))));
+        assertTrue(
+                error.getMessage().contains("operations[1]")
+                        && error.getMessage().contains("help"),
+                error::getMessage);
+        final var help = Map.of("operation", "help");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> catalog.call(McpParameterDomain.PARAMETERS_APPLY, Map.of("operations", List.of(group, help))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> catalog.callRaw(McpParameterDomain.PARAMETERS_APPLY, Map.of("operations", List.of(help))));
+        assertTrue(model.groups.isEmpty());
     }
 
     @Test
@@ -1091,6 +1202,8 @@ final class McpParameterDomainTest {
             return new ModelId("model");
         }
 
+        private final List<String> creationGroups = new ArrayList<>();
+
         @Override
         public Parameters parameters() {
             return new Parameters() {
@@ -1113,6 +1226,12 @@ final class McpParameterDomainTest {
 
                 @Override
                 public Parameter create(final ParameterDefinition definition) {
+                    return createOne(definition);
+                }
+
+                @Override
+                public Parameter create(final ParameterDefinition definition, final Optional<ParameterGroupId> group) {
+                    creationGroups.add(group.orElseThrow().value());
                     return createOne(definition);
                 }
 
