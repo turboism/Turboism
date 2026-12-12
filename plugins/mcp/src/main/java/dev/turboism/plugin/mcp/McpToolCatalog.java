@@ -21,6 +21,9 @@ final class McpToolCatalog {
     private static final byte[] PNG_SIGNATURE = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
 
     private static final int MAX_CONTENT_BLOCKS = 10;
+    private static final byte[] GIF_SIGNATURE = "GIF89a".getBytes(StandardCharsets.US_ASCII);
+    private static final int INTERPOLATION_BLOCKS =
+            McpInterpolationSchemas.MAX_FRAMES + McpInterpolationSchemas.MAX_OUTPUTS;
 
     /** JSON-Pointer prefix that addresses a definition in the enclosing schema document root. */
     private static final String DEFINITIONS_POINTER = "#/$defs/";
@@ -196,8 +199,10 @@ final class McpToolCatalog {
             if (failureObserver != null) failureObserver.observed(name, failure);
             throw failure;
         }
-        final Map<String, Object> validated =
-                validate(help ? McpBatchHelp.RESPONSE : outputSchemas.get(name), envelope);
+        final Map<String, Object> validated = validate(
+                help ? McpBatchHelp.RESPONSE : outputSchemas.get(name),
+                envelope,
+                McpInterpolationSchemas.TOOL.equals(name));
         if (observer != null) observer.observed(name, validated);
         return validated;
     }
@@ -223,13 +228,15 @@ final class McpToolCatalog {
         }
     }
 
-    private Map<String, Object> validate(final Map<String, Object> schema, final Map<String, Object> envelope) {
+    private Map<String, Object> validate(
+            final Map<String, Object> schema, final Map<String, Object> envelope, boolean interpolation) {
         final Map<String, Object> checked = Objects.requireNonNull(envelope, "MCP tool envelope");
-        final String violation = validateEnvelope(checked, schema);
+        final String violation = validateEnvelope(checked, schema, interpolation);
         return violation == null ? checked : invalidOutput(violation);
     }
 
-    private static String validateEnvelope(final Map<String, Object> envelope, final Map<String, Object> outputSchema) {
+    private static String validateEnvelope(
+            final Map<String, Object> envelope, final Map<String, Object> outputSchema, boolean interpolation) {
         final Object structured = envelope.get("structuredContent");
         if (!(structured instanceof Map<?, ?> rawStructured)) {
             return "structuredContent must be an object";
@@ -259,11 +266,12 @@ final class McpToolCatalog {
         if (!expected.equals(text) && !parsesTo(text, expected)) {
             return "content text must equal structuredContent";
         }
-        if (content.size() > MAX_CONTENT_BLOCKS) return "content exceeds the attachment limit";
+        if (content.size() > (interpolation ? INTERPOLATION_BLOCKS : MAX_CONTENT_BLOCKS))
+            return "content exceeds the attachment limit";
         int imageBytes = 0;
         for (int index = 1; index < content.size(); index++) {
-            final Integer decodedLength = pngByteLength(content.get(index));
-            if (decodedLength == null) return "additional content must be bounded PNG image blocks";
+            final Integer decodedLength = imageByteLength(content.get(index), interpolation);
+            if (decodedLength == null) return "additional content must be bounded image blocks";
             imageBytes += decodedLength;
             if (imageBytes > MAX_IMAGE_BYTES) return "image content exceeds the total byte budget";
         }
@@ -285,16 +293,15 @@ final class McpToolCatalog {
         return expected.equals(Json.stringify(parsed));
     }
 
-    /**
-     * Returns the decoded PNG byte length of one image block, or {@code null} when the block is not a
-     * bounded PNG attachment. The check reads only the leading Base64 characters instead of decoding
-     * the whole payload.
-     */
-    private static Integer pngByteLength(final Object value) {
+    /** Only interpolation previews may carry a GIF. All tools share the same byte limit. */
+    private static Integer imageByteLength(final Object value, boolean interpolation) {
+        final boolean gif = interpolation
+                && value instanceof Map<?, ?> item
+                && McpInterpolationImages.GIF_MIME.equals(item.get("mimeType"));
         if (!(value instanceof Map<?, ?> image)
                 || !image.keySet().equals(Set.of("type", "mimeType", "data"))
                 || !"image".equals(image.get("type"))
-                || !"image/png".equals(image.get("mimeType"))
+                || (!gif && !"image/png".equals(image.get("mimeType")))
                 || !(image.get("data") instanceof String data)
                 || data.length() > MAX_IMAGE_BASE64_LENGTH) return null;
         final int padding = padding(data);
@@ -312,9 +319,10 @@ final class McpToolCatalog {
         } catch (IllegalArgumentException failure) {
             return null;
         }
-        if (signature.length < PNG_SIGNATURE.length) return null;
-        for (int index = 0; index < PNG_SIGNATURE.length; index++) {
-            if (signature[index] != PNG_SIGNATURE[index]) return null;
+        final byte[] expected = gif ? GIF_SIGNATURE : PNG_SIGNATURE;
+        if (signature.length < expected.length) return null;
+        for (int index = 0; index < expected.length; index++) {
+            if (signature[index] != expected[index]) return null;
         }
         return (int) decodedLength;
     }

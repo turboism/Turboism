@@ -54,6 +54,7 @@ final class McpParameterDomain {
     private static final int ID_LIMIT = 256;
     static final String BINDINGS_APPLY = "turboism.parameter_bindings.apply";
     static final String PARAMETERS_URI = "turboism://active/model/parameters";
+    private static final String INCLUDE_PARAMETERS = "includeParameters";
     private static final String PARAMETER_URI_PREFIX = "turboism://active/model/parameters/";
     static final String PARAMETER_URI_TEMPLATE = "turboism://active/model/parameters/{parameterId}";
     static final String BINDINGS_URI_TEMPLATE = "turboism://active/model/parameters/{parameterId}/bindings";
@@ -80,7 +81,8 @@ final class McpParameterDomain {
     McpResourceCatalog resourceCatalog() {
         return new McpResourceCatalog(resources(), resourceTemplates(), uri -> {
             // Reject foreign URIs before touching activeModel() so downstream catalogs work even with no open model.
-            if (!PARAMETERS_URI.equals(uri) && (uri == null || !uri.startsWith(PARAMETER_URI_PREFIX))) {
+            if (uri == null
+                    || (!PARAMETERS_URI.equals(McpListQuery.base(uri)) && !uri.startsWith(PARAMETER_URI_PREFIX))) {
                 throw new McpResourceCatalog.ResourceNotFound(uri);
             }
             final Map<String, Object> content;
@@ -100,7 +102,7 @@ final class McpParameterDomain {
         return List.of(linked(
                 entry("uri", PARAMETERS_URI),
                 entry("name", "Active model parameters"),
-                entry("description", "Actual parameter state for the active Cubism model."),
+                entry("description", "Active model parameters. " + McpListQuery.HELP),
                 entry("mimeType", "application/json")));
     }
 
@@ -128,10 +130,10 @@ final class McpParameterDomain {
                         PARAMETERS_APPLY,
                         "Apply parameter operations",
                         "Runs ordered parameter operations against the active Cubism model. Each completed write returns re-read actual state. "
-                                + "create_many and remove_many retain their native atomic semantics. "
+                                + "Set includeParameters=true for a final parameter list. create_many and remove_many retain their native atomic semantics. "
                                 + "Use id or parameterId in a flat create or nested definition. Defaults: type=normal, repeat=false. "
                                 + "create_group accepts tempId or groupId as a batch alias. Use result.groupId in later calls.",
-                        applySchema(parameterOperationSchema()),
+                        applySchema(parameterOperationSchema(), true),
                         Map.of("readOnlyHint", false, "destructiveHint", true, "idempotentHint", false)),
                 tool(
                         BINDINGS_APPLY,
@@ -140,7 +142,7 @@ final class McpParameterDomain {
                                 + "batch transfer_morph_clamped remains available through the native atomic API. "
                                 + "invert_all_bindings requires scope=all_target_bindings and reverses every normal keyform binding on the targets, "
                                 + "not one parameter. The ambiguous legacy invert operation is rejected.",
-                        applySchema(bindingOperationSchema()),
+                        applySchema(bindingOperationSchema(), false),
                         Map.of("readOnlyHint", false, "destructiveHint", true, "idempotentHint", false)));
     }
 
@@ -162,8 +164,9 @@ final class McpParameterDomain {
 
     private Map<String, Object> readOnUi(final String uri) {
         final String checked = requireText(uri, "uri", 512);
-        if (PARAMETERS_URI.equals(checked)) {
-            return linked(entry("parameters", parameters(activeModel())));
+        if (PARAMETERS_URI.equals(McpListQuery.base(checked))) {
+            final var query = McpListQuery.parse(checked);
+            return query.finish(linked(entry("parameters", parameters(activeModel(), query))));
         }
         if (!checked.startsWith(PARAMETER_URI_PREFIX)) {
             throw new InputException("Unknown MCP parameter resource: " + checked);
@@ -195,8 +198,10 @@ final class McpParameterDomain {
     }
 
     private Map<String, Object> applyParameters(final Map<String, Object> arguments) {
-        validateBatchArguments(arguments, parameterOperationSchema());
-        only(arguments, "operations", "stopOnError");
+        validateBatchArguments(arguments, parameterOperationSchema(), true);
+        only(arguments, "operations", "stopOnError", INCLUDE_PARAMETERS);
+        final boolean includeParameters =
+                optionalBoolean(arguments, INCLUDE_PARAMETERS).orElse(false);
         final Map<String, String> aliases = new LinkedHashMap<>();
         final List<Map<String, Object>> operations =
                 prepare(array(required(arguments, "operations"), "operations"), aliases);
@@ -240,9 +245,10 @@ final class McpParameterDomain {
         }
         final Map<String, Object> output =
                 linked(entry("ok", !failed), entry("stopOnError", stopOnError), entry("results", List.copyOf(results)));
-        // The final snapshot is observational: it must never erase completed mutation receipts.
+        if (!includeParameters) return output;
+        // A snapshot failure must preserve completed mutation receipts.
         try {
-            output.put("parameters", parameters(model));
+            output.put("parameters", parameters(model, new McpListQuery(Map.of())));
         } catch (RuntimeException failure) {
             output.put("parameters", null);
             output.put("parameterSnapshotWarning", error(failure));
@@ -542,7 +548,7 @@ final class McpParameterDomain {
     }
 
     private Map<String, Object> applyBindings(final Map<String, Object> arguments) {
-        validateBatchArguments(arguments, bindingOperationSchema());
+        validateBatchArguments(arguments, bindingOperationSchema(), false);
         only(arguments, "operations", "stopOnError");
         final List<Object> operations = array(required(arguments, "operations"), "operations");
         final boolean stopOnError = optionalBoolean(arguments, "stopOnError").orElse(false);
@@ -734,8 +740,8 @@ final class McpParameterDomain {
     }
 
     private static void validateBatchArguments(
-            final Map<String, Object> arguments, final Map<String, Object> operationSchema) {
-        if (!McpJsonSchema.validates(arguments, applySchema(operationSchema))) {
+            final Map<String, Object> arguments, final Map<String, Object> operationSchema, final boolean parameters) {
+        if (!McpJsonSchema.validates(arguments, applySchema(operationSchema, parameters))) {
             throw new InputException(
                     "Batch arguments must match the declared inputSchema before any operation is applied");
         }
@@ -906,14 +912,14 @@ final class McpParameterDomain {
                 entry("repeat", definition.repeat()));
     }
 
-    private static List<Map<String, Object>> parameters(final CubismModel model) {
+    private static List<Map<String, Object>> parameters(final CubismModel model, final McpListQuery query) {
         final List<Parameter> values = model.parameters().all();
         final Map<ParameterId, ParameterDefinition> definitions = new LinkedHashMap<>();
         for (ParameterDefinition definition : model.parameterDefinitions().all()) {
             definitions.putIfAbsent(definition.id(), definition);
         }
         final Map<ParameterId, Parameter> firstById = new LinkedHashMap<>();
-        final List<Map<String, Object>> result = new ArrayList<>(values.size());
+        final List<Map<String, Object>> result = new ArrayList<>();
         for (Parameter value : values) {
             final ParameterId id = value.id();
             final ParameterDefinition definition = definitions.get(id);
@@ -921,7 +927,8 @@ final class McpParameterDomain {
                 throw new java.util.NoSuchElementException("Parameter definition is absent: " + id.value());
             }
             // Preserve the existing first-match lookup semantics for duplicate IDs.
-            result.add(parameter(firstById.computeIfAbsent(id, ignored -> value), definition));
+            final Parameter first = firstById.computeIfAbsent(id, ignored -> value);
+            if (query.accept(id.value(), definition.name())) result.add(parameter(first, definition));
         }
         return List.copyOf(result);
     }
@@ -1144,14 +1151,15 @@ final class McpParameterDomain {
                 optionalBoolean(values, "invertAfterTransfer").orElse(false));
     }
 
-    private static Map<String, Object> applySchema(final Map<String, Object> operationSchema) {
-        return object(
-                properties(
-                        entry(
-                                "operations",
-                                linked(entry("type", "array"), entry("minItems", 1), entry("items", operationSchema))),
-                        entry("stopOnError", Map.of("type", "boolean"))),
-                List.of("operations"));
+    private static Map<String, Object> applySchema(
+            final Map<String, Object> operationSchema, final boolean parameters) {
+        final var fields = properties(
+                entry(
+                        "operations",
+                        linked(entry("type", "array"), entry("minItems", 1), entry("items", operationSchema))),
+                entry("stopOnError", booleanSchema()));
+        if (parameters) fields.put(INCLUDE_PARAMETERS, booleanSchema());
+        return object(fields, List.of("operations"));
     }
 
     private static Map<String, Object> parameterOperationSchema() {

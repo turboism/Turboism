@@ -16,6 +16,14 @@ import java.util.Objects;
  * false stale rejection or admits a write against a changed document.</p>
  */
 final class McpDomainSupport {
+    private static final String TARGETS = "targets";
+    private static final String OBJECTS = "objects";
+
+    static void addReadTargets(
+            final Map<String, Object> output, final Map<String, Object> args, final List<Map<String, Object>> objects) {
+        if (args.containsKey(TARGETS)) output.put(OBJECTS, List.copyOf(objects));
+        else output.putAll(objects.iterator().next());
+    }
 
     /**
      * State-token keys that identify the document, the model, and the history position a write was

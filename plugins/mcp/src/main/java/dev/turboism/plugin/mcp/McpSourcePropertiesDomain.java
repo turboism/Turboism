@@ -106,10 +106,8 @@ final class McpSourcePropertiesDomain {
             final LinkedHashMap<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
             out.put("state", current.binding());
-            if (objects.size() == 1 && !args.containsKey("targets")) {
-                out.put("properties", objects.get(0).get("properties"));
-            }
-            out.put("objects", List.copyOf(objects));
+
+            McpDomainSupport.addReadTargets(out, args, objects);
             return envelope(out);
         } catch (RuntimeException failure) {
             return errorEnvelope(failure);

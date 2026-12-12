@@ -95,6 +95,7 @@ final class McpSourcePropertiesDomainTest {
         var single = f.read("art_mesh", "mesh");
         assertEquals(true, single.get("ok"), single.toString());
         assertEquals(500, ((Map<?, ?>) single.get("properties")).get("drawOrder"));
+        assertFalse(single.containsKey("objects"));
 
         var batchRead = f.call(
                 McpSourcePropertiesDomain.READ,

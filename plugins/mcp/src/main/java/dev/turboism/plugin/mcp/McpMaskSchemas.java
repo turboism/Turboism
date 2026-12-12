@@ -109,7 +109,7 @@ final class McpMaskSchemas {
                 entry(McpMaskDomain.MESH_ID, stringSchema()),
                 entry(McpMaskDomain.CLIPPED, booleanSchema())));
         final Map<String, Object> input = object(
-                properties(
+                McpListQuery.inputs(properties(
                         entry(McpMaskDomain.DOCUMENT, id()),
                         entry(McpMaskDomain.MODEL, id()),
                         entry(McpMaskDomain.OFFSET, nonNegativeInteger()),
@@ -118,7 +118,7 @@ final class McpMaskSchemas {
                         entry(
                                 McpMaskDomain.GRANTS,
                                 nonEmptyBoundedArray(id(), dev.turboism.plugin.psd.PsdSources.MAX_FILES)),
-                        entry(McpMaskDomain.DRY_RUN, booleanSchema())),
+                        entry(McpMaskDomain.DRY_RUN, booleanSchema()))),
                 List.of());
         final Map<String, Object> output = linked(
                 entry("type", "object"),
@@ -132,6 +132,7 @@ final class McpMaskSchemas {
                                         McpMaskDomain.LAYERS,
                                         boundedArray(binding, McpMaskDomain.MAX_IMPORT_PREVIEW_ROWS)),
                                 entry(McpMaskDomain.NEXT, nonNegativeInteger()),
+                                entry(McpListQuery.META, McpListQuery.metadataSchema()),
                                 entry(McpMaskDomain.POLICY, stringSchema()),
                                 entry("psdDocumentCount", nonNegativeInteger()),
                                 entry(
@@ -160,6 +161,8 @@ final class McpMaskSchemas {
                         "Omit both lists for all model PSDs. Select psdDocumentIds, grantIds (one PSD READ grant per external file), or both. "
                                 + "Every invocation consumes grants, including dryRun. Preview lists availablePsdDocuments. "
                                 + "Use dryRun:true to preview PSD masks and layerBindings. Pass nextLayerOffset as layerOffset only during preview. "
+                                + "For preview without layerOffset, " + McpListQuery.HELP
+                                + " Queries limit layerBindings and assignmentsPreview only. Counts and writes cover the entire PSD selection. "
                                 + "Apply with dryRun:false and SKIP_EXISTING to preserve manual masks in one Undo batch. "
                                 + "Review shadows and highlights separately with turboism.authoring.properties.read and .write."),
                 entry("inputSchema", input),

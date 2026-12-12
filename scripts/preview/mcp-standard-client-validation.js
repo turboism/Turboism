@@ -75,6 +75,7 @@ const EXPECTED_TOOLS = new Set([
   'turboism.render.capture',
   'turboism.render.deformer',
   'turboism.render.pose_grid',
+  'turboism.render.interpolation',
   'turboism.render.pose_grid.cancel',
   'turboism.render.pose_grid.release',
   'turboism.render.pose_grid.result',

@@ -20,7 +20,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -41,6 +40,9 @@ final class McpSpatialSummaryDomain {
     private static final double HALF = 0.5;
     private static final String COORDINATE_SPACE = "native SDK canvas coordinates";
     private static final Set<String> ALLOWED_FIELDS = Set.of(
+            McpListQuery.CONTAINS,
+            McpListQuery.PAGE,
+            McpListQuery.SIZE,
             "documentId",
             "modelId",
             "partIds",
@@ -90,7 +92,7 @@ final class McpSpatialSummaryDomain {
             final String expectedModelId = optionalText(args, "modelId");
             final List<String> requestedPartIds = optionalPartIds(args);
             final String nameFilter = optionalText(args, "nameContains");
-            final String lowerNameFilter = nameFilter == null ? null : nameFilter.toLowerCase(Locale.ROOT);
+            final var query = new McpListQuery(args, nameFilter);
             final boolean includeDescendants = optionalBoolean(args, "includeDescendantParts", true);
             final boolean includeArtMeshes = optionalBoolean(args, "includeArtMeshes", false);
             final boolean includeDeformers = optionalBoolean(args, "includeDeformers", true);
@@ -169,7 +171,7 @@ final class McpSpatialSummaryDomain {
 
                 if (includeArtMeshes
                         && (allowedPartIds == null || (partId != null && allowedPartIds.contains(partId)))
-                        && matchesName(drawable.id().value(), safeName(drawable), lowerNameFilter)) {
+                        && query.accept(drawable.id().value(), safeName(drawable))) {
                     if (artMeshRows.size() < MAX_ART_MESH_ROWS) {
                         artMeshRows.add(artMeshRow(
                                 drawable,
@@ -192,7 +194,7 @@ final class McpSpatialSummaryDomain {
                     continue;
                 }
                 final String name = safeName(part);
-                if (!matchesName(id, name, lowerNameFilter)) {
+                if (!query.accept(id, name)) {
                     continue;
                 }
                 final PartStats stats = partStatsById.get(id);
@@ -215,18 +217,18 @@ final class McpSpatialSummaryDomain {
                     warpIds.add(warp.id().value());
                 }
                 for (WarpDeformer warp : allWarps) {
-                    if (matchesName(warp.id().value(), safeName(warp), lowerNameFilter)) {
+                    if (query.accept(warp.id().value(), safeName(warp))) {
                         deformerRows.add(warpRow(warp, warpIds, includeBindings));
                     }
                 }
                 for (RotationDeformer rotation : allRotations) {
-                    if (matchesName(rotation.id().value(), safeName(rotation), lowerNameFilter)) {
+                    if (query.accept(rotation.id().value(), safeName(rotation))) {
                         deformerRows.add(rotationRow(rotation, warpIds, includeBindings));
                     }
                 }
             }
 
-            return envelope(linked(
+            return envelope(query.finish(linked(
                     entry("ok", true),
                     entry("state", binding),
                     entry("coordinateSpace", COORDINATE_SPACE),
@@ -242,7 +244,7 @@ final class McpSpatialSummaryDomain {
                     entry("parts", List.copyOf(partRows)),
                     entry("deformers", List.copyOf(deformerRows)),
                     entry("artMeshes", List.copyOf(artMeshRows)),
-                    entry("artMeshesTruncated", artMeshesTruncated)));
+                    entry("artMeshesTruncated", artMeshesTruncated))));
         } catch (IllegalArgumentException failure) {
             return error("INVALID_ARGUMENT", failure.getMessage());
         } catch (RuntimeException failure) {
@@ -264,14 +266,6 @@ final class McpSpatialSummaryDomain {
         } catch (RuntimeException ignored) {
             return null;
         }
-    }
-
-    private static boolean matchesName(final String id, final String name, final String lowerFilter) {
-        if (lowerFilter == null) {
-            return true;
-        }
-        return (id != null && id.toLowerCase(Locale.ROOT).contains(lowerFilter))
-                || (name != null && name.toLowerCase(Locale.ROOT).contains(lowerFilter));
     }
 
     private static Set<String> resolveAllowedParts(
@@ -641,7 +635,7 @@ final class McpSpatialSummaryDomain {
                         "vertexCount",
                         "bounds"));
 
-        final Map<String, Object> okOutput = object(properties(
+        final Map<String, Object> outputFields = properties(
                 entry("ok", constant(true)),
                 entry("state", McpDocumentFileSchemas.state()),
                 entry("coordinateSpace", stringSchema()),
@@ -657,7 +651,10 @@ final class McpSpatialSummaryDomain {
                 entry("parts", array(partRowSchema)),
                 entry("deformers", array(deformerRowSchema)),
                 entry("artMeshes", array(artMeshRowSchema)),
-                entry("artMeshesTruncated", booleanSchema())));
+                entry("artMeshesTruncated", booleanSchema()));
+        final var requiredFields = List.copyOf(outputFields.keySet());
+        outputFields.put(McpListQuery.META, McpListQuery.metadataSchema());
+        final var okOutput = object(outputFields, requiredFields);
 
         final Map<String, Object> errOutput = object(
                 properties(entry("ok", constant(false)), entry("error", text(128)), entry("message", stringSchema())));
@@ -667,11 +664,12 @@ final class McpSpatialSummaryDomain {
                 entry("title", "Read model spatial bounding-box summary"),
                 entry(
                         "description",
-                        "Returns canvas-space bounding boxes for the active model, every Part (aggregated across descendant ArtMeshes), all Warp and Rotation Deformers, and optionally individual ArtMeshes and bound parameter IDs in one fast read. Supports partIds and case-insensitive nameContains filtering."),
+                        "Returns model bounds and counts. Supports partIds and nameContains. " + McpListQuery.HELP
+                                + " Choose contains or nameContains. Pages span enabled ArtMeshes, Parts, Warp and Rotation Deformers in that order."),
                 entry(
                         "inputSchema",
                         object(
-                                properties(
+                                McpListQuery.inputs(properties(
                                         entry("documentId", text(MAX_TEXT_LENGTH)),
                                         entry("modelId", text(MAX_TEXT_LENGTH)),
                                         entry("partIds", boundedArray(text(MAX_ID_LENGTH), MAX_PART_FILTER_IDS)),
@@ -679,7 +677,7 @@ final class McpSpatialSummaryDomain {
                                         entry("includeDescendantParts", booleanSchema()),
                                         entry("includeArtMeshes", booleanSchema()),
                                         entry("includeDeformers", booleanSchema()),
-                                        entry("includeBindings", booleanSchema())),
+                                        entry("includeBindings", booleanSchema()))),
                                 List.of())),
                 entry("outputSchema", oneOf(okOutput, errOutput)),
                 entry(

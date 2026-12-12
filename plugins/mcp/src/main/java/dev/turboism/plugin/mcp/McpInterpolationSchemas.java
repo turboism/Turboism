@@ -1,0 +1,201 @@
+package dev.turboism.plugin.mcp;
+
+import static dev.turboism.plugin.mcp.McpSchemas.*;
+
+import java.util.*;
+
+final class McpInterpolationSchemas {
+    static final String TOOL = "turboism.render.interpolation", OPERATION = "interpolation";
+    static final String PARAM = "parameterId",
+            SECOND = "secondaryParameterId",
+            FIXED = "fixedParameters",
+            SAMPLE = "sampling",
+            MODE = "mode",
+            COUNT = "count",
+            STEPS = "samplesPerInterval",
+            FROM = "from",
+            TO = "to",
+            SECOND_FROM = "secondaryFrom",
+            SECOND_TO = "secondaryTo",
+            REFINE = "refine",
+            REGION = "region",
+            PADDING = "paddingRatio",
+            OUTPUT = "output",
+            WIDTH = "width",
+            HEIGHT = "height",
+            KEYS = "between_keys",
+            UNIFORM = "uniform",
+            MATRIX = "matrix",
+            PATH = "path",
+            AFFECTED = "affected_region",
+            BOUND = "affected_objects",
+            FULL = "full_model",
+            CHANGES_ONLY = "changed_pixels",
+            SHEET = "contact_sheet",
+            FRAMES = "frames",
+            GIF = "gif",
+            CROP = "crop",
+            CELLS = "samples",
+            KEY_VALUES = "bindingKeys",
+            DELTAS = "intervals",
+            AXES = "axes",
+            INDEX = "index",
+            VALUES = "values",
+            CHANGED = "changedPixels",
+            START = "startIndex",
+            END = "endIndex",
+            EVIDENCE = "evidence",
+            ATTACHMENTS = "attachments",
+            FORMAT = "format",
+            CONTENT = "imageContentIndex",
+            REGION_SOURCE = "regionSource",
+            RENDERER = "renderer",
+            REFINED = "refined",
+            BINDINGS = "bindingCount",
+            ROW_SIZE = "columns",
+            MAX_DELTA = "largestChange",
+            STATUS = "outcome",
+            OK = "ok",
+            ERROR = "error",
+            RECEIPT = "receipt",
+            OP_ID = "operationId",
+            EXPECTED = "expectedState",
+            TIME = "timeBudgetMs",
+            RESTORED = "parametersRestored",
+            TX = "transactionOutcome",
+            FAILURE = "failureCode",
+            DIAGNOSTIC = "diagnosticId",
+            REQUESTED = "requestedPoses",
+            FAILED_INDEX = "failedPoseIndex",
+            BASELINE = "initialState";
+    static final int MAX_SAMPLES = 49,
+            MAX_FRAMES = McpPoseGridDomain.MAX_POSES,
+            MAX_SIDE = 7,
+            MIN_SAMPLES = 2,
+            MIN_INTERVAL = 3,
+            DEFAULT_COUNT = 5,
+            MAX_ID = 256,
+            MAX_OUTPUTS = 3,
+            MAX_REFINE = 8;
+    static final double DEFAULT_PADDING = 0.15;
+    private static final String DESCRIPTION =
+            "Inspect native parameter interpolation with mandatory restoration. May add an Undo entry. "
+                    + "Supply parameterId. Default between_keys uses the union of binding keys. Limit dense ranges with from/to at key values. "
+                    + "Use uniform for a range, matrix for two axes, path for simultaneous linear motion. Set secondaryParameterId for matrix/path. "
+                    + "count is per side for matrix (2-7). refine adds midpoints at the largest visible changes on one-dimensional scans. "
+                    + "Default affected_region crops the union of visible changes. changed_pixels clears static pixels across all frames. "
+                    + "Default contact_sheet labels samples. Request frames for up to 9 images or gif for playback. Up to 49 samples and 4194304 native pixels. "
+                    + "Inspect images for occlusion. Static poses do not simulate physics.";
+
+    private McpInterpolationSchemas() {}
+
+    static Map<String, Object> definition() {
+        var sampling = object(
+                properties(
+                        entry(MODE, enumSchema(List.of(KEYS, UNIFORM, MATRIX, PATH))),
+                        entry(COUNT, integer(MIN_SAMPLES, MAX_SAMPLES)),
+                        entry(STEPS, integer(MIN_INTERVAL, MAX_SAMPLES)),
+                        entry(FROM, numberSchema()),
+                        entry(TO, numberSchema()),
+                        entry(SECOND_FROM, numberSchema()),
+                        entry(SECOND_TO, numberSchema()),
+                        entry(REFINE, integer(0, MAX_REFINE))),
+                List.of());
+        var region = object(
+                properties(
+                        entry(MODE, enumSchema(List.of(AFFECTED, BOUND, FULL, CHANGES_ONLY))),
+                        entry(PADDING, Map.of("type", "number", "minimum", 0, "maximum", 1))),
+                List.of());
+        var formats = enumSchema(List.of(SHEET, FRAMES, GIF));
+        var input = object(
+                properties(
+                        entry(PARAM, text(MAX_ID)),
+                        entry(SECOND, text(MAX_ID)),
+                        entry(SAMPLE, sampling),
+                        entry(REGION, region),
+                        entry(FIXED, Map.of("type", "object", "additionalProperties", numberSchema())),
+                        entry(WIDTH, integer(1, McpRenderDomain.MAX_DIMENSION)),
+                        entry(HEIGHT, integer(1, McpRenderDomain.MAX_DIMENSION)),
+                        entry(OUTPUT, array(formats, 1, MAX_OUTPUTS)),
+                        entry(CROP, McpRenderDomain.cropSchema()),
+                        entry(OP_ID, text(128)),
+                        entry(EXPECTED, McpRenderDomain.bindingSchema()),
+                        entry(TIME, integer(1, McpPoseGridDomain.MAX_TIME_BUDGET_MS))),
+                List.of(PARAM));
+        var delta = object(properties(
+                entry(START, nonNegativeInteger()),
+                entry(END, nonNegativeInteger()),
+                entry(CHANGED, nonNegativeInteger())));
+        var cell = object(properties(
+                entry(INDEX, nonNegativeInteger()),
+                entry(VALUES, array(numberSchema(), 1, 2)),
+                entry(REFINED, booleanSchema())));
+        var attachment = object(
+                properties(
+                        entry(FORMAT, formats),
+                        entry(CONTENT, nonNegativeInteger()),
+                        entry(INDEX, nonNegativeInteger())),
+                List.of(FORMAT, CONTENT));
+        var result = object(
+                properties(
+                        entry(OK, booleanSchema()),
+                        entry(OP_ID, stringSchema()),
+                        entry(STATUS, stringSchema()),
+                        entry(ERROR, object(properties(entry("code", text(64)), entry("message", stringSchema())))),
+                        entry(RESTORED, booleanSchema()),
+                        entry(TX, nullableString()),
+                        entry(
+                                RECEIPT,
+                                nullable(object(properties(
+                                        entry("transactionId", text(128)),
+                                        entry("historyEntryId", nullableString()),
+                                        entry("generationBefore", nonNegativeInteger()),
+                                        entry("revisionBefore", nonNegativeInteger()),
+                                        entry("revisionAfter", nonNegativeInteger()))))),
+                        entry(FAILURE, nullableString()),
+                        entry(DIAGNOSTIC, nullableString()),
+                        entry(FAILED_INDEX, nullableNonNegativeInteger()),
+                        entry(REQUESTED, nonNegativeInteger()),
+                        entry(BASELINE, McpRenderDomain.bindingSchema()),
+                        entry(EVIDENCE, stringSchema()),
+                        entry(MODE, stringSchema()),
+                        entry(RENDERER, stringSchema()),
+                        entry(
+                                FIXED,
+                                array(object(properties(entry(PARAM, text(MAX_ID)), entry("value", numberSchema()))))),
+                        entry(AXES, array(text(MAX_ID), 1, 2)),
+                        entry(BINDINGS, nullableNonNegativeInteger()),
+                        entry(CELLS, array(cell, 0, MAX_SAMPLES)),
+                        entry(KEY_VALUES, array(numberSchema(), MIN_SAMPLES, MAX_SAMPLES)),
+                        entry(DELTAS, array(delta)),
+                        entry(MAX_DELTA, delta),
+                        entry(ATTACHMENTS, array(attachment)),
+                        entry(ROW_SIZE, nonNegativeInteger()),
+                        entry(WIDTH, nonNegativeInteger()),
+                        entry(HEIGHT, nonNegativeInteger()),
+                        entry(CROP, McpRenderDomain.cropSchema()),
+                        entry(REGION_SOURCE, stringSchema())),
+                List.of(OK, OP_ID, STATUS));
+        return Map.of(
+                "name",
+                TOOL,
+                "title",
+                "Inspect interpolation between parameter keys",
+                "description",
+                DESCRIPTION,
+                "inputSchema",
+                input,
+                "outputSchema",
+                result,
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        false,
+                        "openWorldHint",
+                        false));
+    }
+}

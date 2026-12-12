@@ -53,78 +53,40 @@ final class McpProductionDomainCatalog {
         return apply(arguments);
     }
 
+    private static final String FULL_DOCUMENT = ACTIVE_DOCUMENT + "?view=full";
+
     List<Map<String, Object>> resources() {
         return List.of(
-                resource(ACTIVE_DOCUMENT, "Active document", "The active Cubism document and its current snapshot."),
-                resource(MODEL_OVERVIEW, "Active model overview", "The active model and current selection."),
+                resource(
+                        ACTIVE_DOCUMENT,
+                        "Active document",
+                        "Active identity and selection. Append ?view=full for the full snapshot."),
+                resource(MODEL_OVERVIEW, "Active model overview", "Model objects and selection. " + McpListQuery.HELP),
                 resource(MODEL_HIERARCHY, "Active model hierarchy", "The active model object hierarchy."),
-                resource(CLIP_MASKS, "Active model clip masks", "The active model ArtMesh clip-mask records."));
+                resource(
+                        CLIP_MASKS,
+                        "Active model clip masks",
+                        "Clip-mask targets with ordered sources. " + McpListQuery.HELP));
     }
 
     List<Map<String, Object>> read(final String uri) {
         final Map<String, Object> content =
                 switch (uri) {
-                    case ACTIVE_DOCUMENT -> snapshot();
-                    case MODEL_OVERVIEW -> overview();
+                    case ACTIVE_DOCUMENT -> legacyTools.activeDocumentSummary();
+                    case FULL_DOCUMENT -> invoke(McpTools.MODEL_SNAPSHOT_GET, Map.of());
                     case MODEL_HIERARCHY -> invoke(McpTools.MODEL_HIERARCHY_GET, Map.of());
-                    case CLIP_MASKS -> invoke(McpTools.CLIP_MASKS_LIST, Map.of());
-                    default -> throw new McpResourceCatalog.ResourceNotFound(uri);
+                    default ->
+                        switch (McpListQuery.base(uri)) {
+                            case MODEL_OVERVIEW -> legacyTools.overview(McpListQuery.parse(uri));
+                            case CLIP_MASKS -> legacyTools.clipMasksList(Map.of(), McpListQuery.parse(uri));
+                            default -> throw new McpResourceCatalog.ResourceNotFound(uri);
+                        };
                 };
         return List.of(linked(
                 entry("uri", uri),
                 entry("mimeType", "application/json"),
                 entry("text", McpJsonSupport.stringify(content))));
     }
-
-    private Map<String, Object> snapshot() {
-        return invoke(McpTools.MODEL_SNAPSHOT_GET, Map.of());
-    }
-
-    /**
-     * Reads the overview in one host read. A full {@code model_snapshot_get} would also collect
-     * parameters, meshes, deformers, PSDs, clip masks, atlases, render status, workspace, and theme
-     * status, then discard them.
-     */
-    private Map<String, Object> overview() {
-        final OverviewRead read = invokeOverviewRead();
-        if (read.objects() == null) {
-            return linked(
-                    entry("ok", true),
-                    entry("availability", "UNAVAILABLE"),
-                    entry("document", read.document()),
-                    entry("model", null),
-                    entry("selection", read.selection()),
-                    entry("objects", null),
-                    entry("modelObjects", null),
-                    entry("diagnosticCode", "MODEL_OBJECT_PROVIDER_UNAVAILABLE"));
-        }
-        final List<Object> objects = read.objects();
-        return linked(
-                entry("ok", true),
-                entry("availability", "AVAILABLE"),
-                entry("document", read.document()),
-                entry("model", read.model()),
-                entry("selection", read.selection()),
-                entry("objects", objects),
-                entry("diagnosticCode", null));
-    }
-
-    /**
-     * Captures the active document, model, selection, and authoritative object list in one host read.
-     * An absent object provider yields {@code null} objects and no diagnostic identifier.
-     */
-    private OverviewRead invokeOverviewRead() {
-        final Map<String, Object> snapshot = invoke(McpTools.MODEL_OVERVIEW_READ, Map.of());
-        if (!Boolean.TRUE.equals(snapshot.get("ok"))) {
-            return new OverviewRead(null, null, null, null);
-        }
-        final Object rawObjects = snapshot.get("objects");
-        final List<Object> objects = rawObjects == null ? null : array(rawObjects, "objects");
-        return new OverviewRead(snapshot.get("document"), snapshot.get("model"), snapshot.get("selection"), objects);
-    }
-
-    /** One atomic overview read: the projections the overview publishes, and nothing else. */
-    private record OverviewRead(Object document, Object model, Object selection, List<Object> objects) {}
 
     private Map<String, Object> apply(final Map<String, Object> arguments) {
         if (!McpJsonSchema.validates(arguments, inputSchema)) {

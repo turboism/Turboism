@@ -99,12 +99,8 @@ final class McpBlendShapeDomain {
             final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
             result.put("ok", true);
             result.put("state", current.binding());
-            if (objects.size() == 1 && !args.containsKey("targets")) {
-                final Map<String, Object> single = objects.get(0);
-                result.put("base", single.get("base"));
-                result.put("parameters", single.get("parameters"));
-            }
-            result.put("objects", List.copyOf(objects));
+
+            McpDomainSupport.addReadTargets(result, args, objects);
             return envelope(result);
         } catch (RuntimeException failure) {
             return failureEnvelope(failure);

@@ -19,6 +19,8 @@ final class McpProtocol {
             "For Cubism tasks, discover resource URIs with resources/list and resources/templates/list. "
                     + "Read turboism://active/document for the current document or "
                     + "turboism://active/model/overview for the model and selection when the task needs them. "
+                    + "Append ?contains=Eye&page=1&pageSize=10 to overview, clip-masks or parameters. Follow pagination.nextPage. "
+                    + "Use turboism://active/document?view=full only for a full snapshot. "
                     + "For rigging guidance, read " + McpGuideResources.MODELING_REFERENCE + " when advertised. "
                     + "Resource not found indicates an unknown URI. "
                     + "Read relevant resources before writes. Use stable Cubism IDs and respect returned "
@@ -184,6 +186,7 @@ final class McpProtocol {
     private static Map<String, Object> resourceFailure(
             final Object id, final McpResourceCatalog.ResourceFailure failure) {
         return switch (failure.kind()) {
+            case INVALID_QUERY -> error(id, -32602, "Invalid params", failure.getMessage());
             case PERMISSION_DENIED -> error(id, -32001, "Resource permission denied", failure.getMessage());
             case UNAVAILABLE -> error(id, -32003, "Resource unavailable", failure.getMessage());
             case TIMEOUT -> error(id, -32004, "Resource read timed out", failure.getMessage());

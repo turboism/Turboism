@@ -1,7 +1,8 @@
 # Live2D Cubism Modeling Reference (Turboism MCP)
 
 ## 1. Anatomical Deformer Hierarchy & Depth Parallax
-Organize character layers under one top-down parent-child deformer tree before authoring any keyforms so body motion carries the head, and head motion separates foreground depth (`Nose` -> `Features` -> `Face`) from rear planes (`Ears`, `Back Hair`):
+Use this example for a layered human figure. Omit absent features and adapt pivots to the actual skeleton.
+Let the body carry the head. Separate foreground features from rear planes to preserve depth.
 
 ```text
 Body_Rot_Z (RotationDeformer, pivot at pelvis/waist center)
@@ -26,8 +27,8 @@ Body_Rot_Z (RotationDeformer, pivot at pelvis/waist center)
 
 ## 2. Coordinate Signs & Standard Parameters
 Cubism native canvas coordinates are **Y-down** (`+X` right, `+Y` down; head near smaller `Y`, feet near larger `Y`):
-- `ParamAngleX` (-30..30): negative = head turns left, positive = head turns right. Front features shift `+X` on `+AngleX`; ears and back hair shift `-X` (parallax).
-- `ParamAngleY` (-30..30): negative = head tilts down, positive = head tilts up. Front features shift **`-Y`** (upward) on `+AngleY`; ears and back hair shift **`+Y`** (downward). `project_head_volume` uses positive `degreesPerParameterUnit` on `PITCH` to match this convention.
+- `ParamAngleX` (-30..30) turns the face toward screen-right at positive values. Rear layers lag relative to facial features.
+- `ParamAngleY` (-30..30) lifts front features toward smaller canvas Y at positive values. Check rear layers relative to the face.
 - `ParamAngleZ` (-30..30): head roll/tilt around the neck pivot.
 - `ParamBodyAngleX` (-10..10): torso turns/leans left (-) or right (+).
 - `ParamBodyAngleY` (-10..10): torso leans down/forward (-) or up/back (+).
@@ -50,6 +51,206 @@ Use one hyphen-delimited naming pattern for all created or renamed display `name
 - **Locale consistency**: Match `<Object>`, the physics tag, and `<Action>` to the user's language and the active Cubism Editor UI locale (inspect built-in parameter display names in `turboism.parameters.structure.read` or built-in presets in `turboism.physics.presets`) while keeping the single hyphen (`-`) separator.
 
 ## 4. End-to-End Turboism MCP Workflow
+
+Read `turboism://active/document` for identity. Use `?view=full` only for complete snapshots.
+Query `turboism://active/model/overview?contains=Eye&page=1&pageSize=10` for matching IDs or names.
+Use the same fields for `clip-masks`, `parameters` and `turboism.authoring.spatial_summary.read`.
+Follow `pagination.nextPage` until it disappears. Restart after edits.
+For targeted PSD previews, use `dryRun:true` with `contains` and `page`. Omit `layerOffset`.
+Review all selected PSDs before applying changes. Preview filters never restrict writes.
+
+### Calibrate motion to the artwork
+
+Use this section before selecting presets or copying bindings. Keep reference identifiers and source imagery out of reusable guidance.
+
+**Evidence and limits.** Reference rigs use head XY grids, independent roll, additional lip keys near closure and separate physics outputs.
+At head Z endpoints of ±30, individual rotation layers reach about 11–13 degrees from rest.
+A local rotation excludes parent motion. Always measure the final pose separately.
+Approximate interpolation through nested warp grids gives lateral nose-control travel around 21–26% of neutral face-warp width at X endpoints.
+This estimate stops before rotation parents and excludes final mesh interpolation. It cannot predict visible nose-tip travel.
+The ranges below suggest starting values for new artwork. They describe visible motion unless a row specifies a control.
+Prefer measured target poses and approved expression sheets. Never force an existing rig into these ranges.
+
+#### Neutral measurements
+
+1. Disable physics and expressions. Keep both eyes open, gaze centered and lips closed. Record actual defaults separately.
+2. Fix crop, zoom and canvas coordinates across all comparisons. Measure skin width W across the neutral cheekbones, excluding ears and hair.
+3. Measure H from the neutral brow midpoint to the chin. Measure eye spacing D between socket centers, independent of gaze.
+4. Record each eye width E, lid gap G, lip width M, shoulder span S and neck-to-waist length T.
+5. Mark the nose, lip center, chin, jaw corners, ear roots, temples and neck pivot. Preserve left and right asymmetry.
+6. Compare D/W, E/W, H/W, jaw width/W and lip-to-chin distance/H. Check available side views for depth.
+7. Subtract neck-pivot translation before measuring head travel. Remove roll before comparing yaw or pitch.
+8. Compute horizontal travel as `(poseX - neutralX - pivotDeltaX) / W`. Use H for vertical travel.
+9. Measure the composed result once. Correct the residual on child deformers. Never repeat the full displacement on every parent.
+
+Use actual geometry across childlike, youthful, mature, masculine, feminine and stylized designs.
+Never infer movement, body features or physics from age or gender. Choose each feature independently.
+
+| Visible proportions | Nose travel at X ±30 | Far eye width relative to its own neutral width | Shape adjustment |
+|---|---:|---:|---|
+| Chibi, very large eyes, minimal lower face | 8–14% W | 85–98% | Keep iris clearance. Preserve the round chin and short mouth gap. |
+| Broad cheeks, short jaw, large eyes | 12–18% W | 78–92% | Turn the cheek around the socket. Preserve cheek fullness. |
+| Intermediate proportions | 15–22% W | 70–88% | Balance brow, nose and lip curvature. |
+| Long lower face or strong facial projection | 18–25% W | 65–85% | Separate bridge and tip. Preserve jaw corners and chin length. |
+| Muzzle, beak or other nonhuman structure | Derive from profile | Check actual occlusion | Split cranium, muzzle base, tip and jaw. Use the actual hinge. |
+
+Interpolate between rows. Large eyes and a projecting nose can require different rows.
+Use the lower travel bound when large eyes leave little skin between the outer lids and temples.
+Use the upper bound only when the profile and side clearance support it.
+For a short lower face, reduce jaw drop and chin travel before changing mouth width.
+For a long lower face, preserve the lip-to-chin distance through pitch. Keep a broad jaw broad.
+If the character lacks a nose, track the center of the front facial plane instead.
+Replace missing landmarks with anatomical equivalents. Skip any ratio with a missing or zero denominator.
+For a muzzle with known depth P, estimate extra lateral tip travel as `P × sin(yaw)` relative to its base.
+Use the visible yaw angle from the design. Without depth evidence, test a small turn and inspect the silhouette first.
+For flat masks or mechanical heads, preserve rigid edges. Use hinges, occlusion or alternate views where the design requires them.
+
+#### Head XYZ and screen direction
+
+At X +30, the nose moves screen-right. The screen-right eye approaches the silhouette and becomes the far eye.
+At X -30, reverse screen directions. Preserve asymmetric hair, scars and accessories. Keep anatomical L/R IDs unchanged.
+
+| Landmark | X -30 | X +30 |
+|---|---|---|
+| Nose tip | Left by the selected travel A | Right by A |
+| Eye midpoint | Left by 65–90% of A | Right by 65–90% of A |
+| Far cheek and eye | Compress left temple and left socket | Compress right temple and right socket |
+| Near cheek and eye | Expose right cheek | Expose left cheek |
+| Mouth center | Left by 65–90% of A | Right by 65–90% of A |
+| Chin center | Left by 40–75% of A | Right by 40–75% of A |
+| Ears and rear hair | Lag the face toward screen-right | Lag the face toward screen-left |
+
+For W = 800 px and A = 18% W, start at +144 px for the nose.
+At +30, try +108 px at the mouth and +72 px at the chin. Reverse signs at -30.
+If a parent already supplies +80 px, add only +64 px at the nose in canvas space.
+Convert that residual into the child's local coordinates before editing.
+
+- Keep the near eye around 95–105% of its neutral width. Compress the far lids, iris and lashes together.
+- Measure clearance C from the neutral far outer lid to the posed temple along the turn direction.
+- Reserve a visible skin margin B from the design. Let R equal the proposed far-eye width divided by E.
+- For symmetric eye scaling, limit eye-center travel to `C - B + E × (1 - R) / 2`.
+- With C = 80 px, B = 12 px, E = 160 px and R = 0.8, allow 84 px.
+- If clearance runs out, adjust the socket and cheek together. Use intentional occlusion for a true profile.
+- Recheck both lids after asymmetric scaling. Never move an eye through the facial outline.
+- Wrap the brow and mouth corners around the skull. Narrow the far lip half first.
+- Bend the jaw contour through temple, cheek and chin. Preserve intentional round or angular silhouettes.
+- Let the far ear disappear behind skin where appropriate. Rear layers can lag without moving backward in absolute coordinates.
+- At Y +30, lift the nose by 6–14% H and expose the chin underside. Shorten the forehead projection.
+- At Y -30, lower the nose by 8–18% H. Show more crown and compress the chin-to-lip gap.
+- Keep the nose, philtrum and chin on one curved centerline. Check nostrils, jaw shadow and neck overlap separately.
+- At Z ±30, try 10–15 degrees of total roll around the neck. Divide motion between neck and skull.
+- Test each half-turn at ±15. Start near half the endpoint travel. Correct abrupt compression and direction reversals.
+- Author all nine XY combinations. Correct corners independently after projection. Check both roll signs at diagonal poses.
+
+#### Eyes, brows and mouth
+
+- Check each eye alone at open values 0, 0.3 and 1 with smile values 0 and 1.
+- At 0, seal both corners and hide sclera, iris and reflections. At 0.3, try a gap of 20–40% G.
+- At 1, restore the neutral aperture. Move gaze about 10–20% E horizontally and 10–20% G vertically.
+- Limit travel by the painted iris and lid boundaries. Keep catchlights attached through gaze, wink and yaw.
+- At brow endpoints ±1, start with 20–40% G vertical travel, 5–10% E horizontal travel and 5–12 degrees of tilt.
+- Keep position, tilt and curvature independent. Test inner and outer tips against bangs and closed lids.
+
+Use columns for `ParamMouthForm` and rows for `ParamMouthOpenY`. Measure the inner opening against neutral lip width M.
+
+| Open | -1 frown | 0 relaxed | +1 smile |
+|---|---|---|---|
+| 0 | Seal lips, corners down | Seal the neutral seam | Seal lips, corners up |
+| 0.5 | Narrow arch | Rounded opening | Widen the corners, expose upper teeth if present |
+| 1 | Deep narrow opening | Drop the jaw, preserve the upper anchor | Broad opening, retain cheek lift |
+
+Start near 12–22% M for the half-open gap and 25–45% M for full opening.
+Try corner travel of 4–10% M vertically. Limit jaw drop by chin clearance.
+Insert a near-closure key between 0.01 and 0.10 if teeth flash or the lip seam pops.
+Check all nine cells, intermediate vowels and yaw extremes. Preserve the rear cavity, teeth, tongue and lip-cover order.
+
+#### Body, breathing and secondary motion
+
+| Driver | Starting excursion | Attachment and test |
+|---|---|---|
+| Body X ±10 | Sternum travels 3–7% S laterally | Hold pelvis. Shorten the far shoulder and carry collar, arms and neck. |
+| Body Y ±10 | Collar travels 2–5% T vertically | Compress the torso on the downward pose. Keep the waist seam closed. |
+| Body Z ±10 | Roll 3–6 degrees | Pivot at the waist. Check opposite head roll and sleeve clearance. |
+| Breath 0 to 1 | Lift upper torso 0.5–1.5% T and expand width 0.5–2% S | Keep hips fixed. Carry seams, straps and shoulders. |
+| Flexible chest or garment | Start with 0.5–2% T vertical and 0.5–1.5% S lateral lag | Separate inertia from breath. Skip rigid or absent regions. |
+| Fringe, side locks and back hair | Start with tip travel of 3–8%, 5–12% and 8–18% of each free length | Pin roots. Delay tips more than midpoints. Check both reversals. |
+
+Check units at the final pose. Avoid adding a second breath cycle through physics.
+Use head X/Z for lateral hair motion and Y for vertical response. Add torso inputs only where they improve follow-through.
+Use body X/Z for lateral garment inertia and Y for vertical response. Keep breath input subtle.
+Inspect the target simulation rate. A 60 FPS setup and a 120 FPS setup require separate playback checks.
+Run rest, slow sweep, fast reversal, stop and return. Reject clipping, persistent oscillation, root drift and visible discontinuities.
+
+#### Artwork-specific bindings
+
+Inventory visible features, hidden variants, attachment points and available separation before creating parameters.
+Classify each as inherited motion, independent control, physics, toggle or missing artwork. Skip absent features.
+Keep voluntary motion above passive follow-through. Preserve existing IDs and avoid duplicate drivers.
+
+| Artwork | Primary attachment and control | Secondary check |
+|---|---|---|
+| Movable ears | Attach to skull. Rotate each ear at its own root. Try 8–18 degrees. | Delay flexible tips. Check hats, hair and independent ear poses. |
+| Tail | Attach to pelvis. Start with a 10–25 degree base arc. | Delay middle and tip. Check leg overlap, front/back order and costumes. |
+| Wings, horns, antennae | Attach to shoulder or skull. Use the actual hinge. | Keep rigid horns fixed. Add tip lag only to flexible segments. |
+| Glasses, jewelry, ribbons | Follow bridge, piercing or knot. | Preserve rigid frames. Swing hanging elements around the anchor. |
+| Alternate outfits, props, extra eyes | Reuse the relevant body or facial driver. Add independent controls only when necessary. | Switch at extremes. Check masks, seams and hidden duplicates. |
+
+#### Texture atlas naming and packing
+
+Preserve an existing consistent naming scheme. For new pages use `Atlas-<Region>-<NN>` with stable two-digit indices.
+Examples include `Atlas-Face-01`, `Atlas-Hair-01`, `Atlas-Body-01`, `Atlas-Outfit-02` and `Atlas-Extras-01`.
+Use `Atlas-Mixed-01` when grouping by region wastes a page. Keep export filenames and runtime references consistent.
+
+1. Read current placements, target texture limits and the pixel budget. Estimate base RGBA memory as four bytes per pixel.
+2. Compare 2048 and 4096 pages first. Consider 8192 only when the target supports its memory and dimensions.
+3. Prioritize eyes, mouth, facial lines and thin details. Keep paired features at equal density.
+4. Group related assets by region and costume. Place large pieces first. Fill remaining spaces with smaller compatible items.
+5. Start with four pixels of item padding and edge margin at final resolution. Increase clearance for mipmap bleed.
+6. Compare page count, occupied area, texture switches and detail at delivery zoom. Reject overlap, clipping or missing variants.
+7. Use `turboism.atlas.plan` with `EDIT` for explicit `pageNames`, `pageSizes` and `placementUpdates` where available.
+8. Check supported transforms before repacking. Preserve unsupported rotations or scales through native editing.
+9. Verify the plan before applying it. Read back the result and inspect fine lines at full and reduced resolution.
+
+#### Inspect interpolation before accepting motion
+
+Key poses alone cannot establish continuity. Inspect native composites between keys.
+Use `turboism.render.interpolation` when the host permits temporary parameter writes. A scan can add an Undo entry.
+Read `turboism.render.state` before each scan. Pass its state as `expectedState` and use a new `operationId`.
+Require `parametersRestored:true` and `evidence:"READY"`. Stop on uncertain restoration and inspect the receipt.
+Refresh state after each scan. Never retry a completed scan automatically.
+
+1. Scan each blink, brow and mouth axis. Check both turn directions.
+2. Hold smile and head angle with `fixedParameters`. Inspect sclera leaks, lashes, lip seams and teeth.
+3. Use `matrix` for mouth form versus opening, gaze XY, head XY and body XY. Start with five samples per side.
+4. Use `path` for diagonal motion. Reverse the secondary range to inspect the opposite diagonal.
+5. Check the labeled PNG sheet. K marks a binding key. Read `samples` in row order using `axes`.
+6. Review `largestChange` and neighboring cells. Normal movement can cause large pixel changes.
+7. Narrow a suspect interval with `uniform` and explicit `from` and `to`. Request individual PNGs for precise inspection.
+8. Compare a full composite before editing. Use `changed_pixels` to hide static pixels. Fully hidden objects remain invisible.
+9. After corrections, repeat the same scan and inspect neighboring intervals. Report the sampled range and remaining uncertainty.
+
+For a blink during a turn, add the current state and operation identity to this example.
+
+```json
+{
+  "parameterId": "ParamEyeLOpen",
+  "fixedParameters": {"ParamAngleX": 30, "ParamEyeLSmile": 1},
+  "sampling": {"mode": "between_keys", "samplesPerInterval": 5, "refine": 2},
+  "region": {"mode": "affected_region", "paddingRatio": 0.25},
+  "output": ["contact_sheet", "gif"]
+}
+```
+
+The crop includes visible changes across all samples. Use `full_model` to check static context.
+Inspect PNGs even when a client displays only the first GIF frame.
+Use separate physics simulation and playback for inertia. Static interpolation does not advance time.
+
+#### Completion record
+
+Report each feature as verified, partial, absent or blocked. Record neutral measurements, chosen ranges and actual endpoint travel.
+Include head and body XY grids, separate Z sweeps, eye and brow extremes, all mouth cells and combined stress poses.
+Verify opposite head and body turns, a smiling blink, open mouth on diagonals, breath peaks and optional toggles.
+Check geometry, neutral restoration, physics settling and atlas coverage. Mark visual checks pending when renders are unavailable.
 
 ### Optional reference model
 
@@ -121,21 +322,22 @@ A reference snapshot does not track manual edits. MCP write protection ends when
    - Use `rename_group`, `delete_group`, `move_to_group`, `set_group_label_color`, `set_parameter_label_text_color`, `combine`, and `uncombine` for further edits.
    - Label colors accept `"default"`/`"none"`, presets (`"red"`, `"orange"`, `"yellow"`, `"green"`, `"blue"`, `"purple"`, `"gray"`), `#RRGGBB[#AA]`, or `{type, preset|hex|red,green,blue,alpha?}`. Batch static appearance (`visible`, `locked`, `culling`, `opacity`, `drawOrder`, `invertedMask`, `colorComposition`, `multiplyColor`, `screenColor`), native `labelColor`, and optional `labelTextColor` via `turboism.authoring.properties.read` / `write`.
 5. **Fine Facial Rigging & Secondary Blink Polish (Before Head XYZ)**:
-   - **Eyes (`2×2` Open × Smile + Anti-Sclera-Bleed)**: Couple `ParamEyeLOpen/ROpen` × `ParamEyeLSmile/RSmile`; author `0` full closure first with sclera contracted behind the lash line, and add a **`0.2–0.35` mid-blink keyform** (or `[0.0, 0.35, 0.7, 1.0]` for curved lash-tip arc preservation). On `SDK 4.0+`, seal lash-to-sclera seams with **Glue** (`turboism.glues.write`) or **Reversed Masks** (`invertedMask: true`). Add subtle eyelid follow-through on `ParamEyeBallX/Y`.
-   - **Secondary Blink Micro-Motion (`Blend Shape`, `SDK 5.0+`)**: Layer orbital socket/brow dip and cheek-blush lift warps, per-cluster lower-lash root-anchored `RotationDeformer` flutter (3–4 clusters/eye), `2×2` upper-lash catchlight tracking warps, and concentric radial iris topology (`meshes.replace_geometry`) + `wave` `axis: "squash"` jelly-eye rebound.
+   - **Eyes**. Couple open and smile endpoints per eye. Seal the sclera behind the lash line at closure.
+     Add a mid-blink key near 0.3 when the lid arc needs correction. Check mask edges during gaze changes.
+   - **Optional blink polish**. Add subtle lash, cheek or iris follow-through only when the artwork supports independent motion. Recheck full closure.
    - **Eyebrows**: Separate `ParamBrowLY/RY` + `LX/RX` (outer deformer) from `ParamBrowLAngle/RAngle` + `LForm/RForm` (inner deformer or ArtMesh).
-   - **Mouths**: Author standard `3×3` / `3×4` grids (`ParamMouthForm` × `ParamMouthOpenY` with `0, 0.5, 1.0` and optional `0.15`) or Cubism 5 `Blend Shape` vowels (`A/I/U/E/O` with `weightLimits`). When the user requests **VBridger / VB parameters**, consult `docs/skills/turboism-live2d-modeling/references/vbridger-parameters.md` (`JawOpen`, `MouthFunnel`, `MouthPressLipOpen`, `MouthPuckerWiden`, `MouthX`, `MouthShrug`, `CheekPuff`, `TongueOut`, offloading additive modifiers onto `Blend Shape` parameters).
+   - **Mouths**. Follow the nine-cell chart above. Preserve existing vowel controls and weight limits. Add closure keys where the artwork needs them.
 6. **Head & Body 9-Axis Keyforms (`keyforms.manage`)**:
    - Batch up to 256 operations in one Undo transaction via `turboism.authoring.keyforms.manage` (`create_points`, lossless `subdivide_warp` to `16×16`–`24×24`, `project_head_3d`, `project_head_volume`, `adjust_warp`, `adjust_mesh`, `adjust_rotation`):
      - **`project_head_3d` (PREFERRED for 9-axis Head XY/XYZ)**: Supply `headReference: {preset: "anime_standard"|"anime_chibi"|"anime_sharp" | referenceId, landmarks: {centerX, faceHalfWidth, eyeY, chinY, neckBaseY?}, yawDeg?: 34, pitchDeg?: 26, rollDeg?: 14}` (load external `.glb`/`.obj` via `files.request_grant` + `turboism.authoring.head3d.load`). Neutralize unused parent `Head_Warp_XY` (`layer: "head_macro", strength: 0`) first. Project each anatomical `layer` (`face`, `features`, `nose`, `ears`, `hair_front`, `hair_side`, `hair_back`, `neck` bound to BOTH `ParamAngleX` & `ParamAngleY`, and `head_rotation` on a dedicated `Head_XY_Rot` separate from `Head_Z_Rot`).
      - **`project_head_volume`**: Ellipsoidal dome fallback for `Body_Warp_XY` (`profile.anchorBottom: 0.7..0.9`) or standalone props.
      - **`adjust_warp` / `adjust_mesh` / `adjust_rotation`**: Default `fromDefault: true` replaces from default; set `fromDefault: false` to stack refinements after `project_head_3d`. Use `units: "relative"` on `WARP_NORMALIZED` children. `taper` takes positive multipliers centered at `1.0` (never deltas around `0`); `sculpt` uses raised-cosine brushes in `[0..1]` bbox space (`u` left..right, `v` top..bottom); `perspective` takes `[-0.75, 0.75]`.
    - Run `turboism.validation.check` (`checks: ["geometry", "warp", "continuity"]`) and require `local_fold == 0`.
-7. **Blend Shapes & Studio 120 FPS Physics (`blend_shapes.apply`, `physics.*`)**:
+7. **Blend Shapes and target-rate physics (`blend_shapes.apply`, `physics.*`)**
    - Author progressive 3-stage wave targets and toggles via `turboism.authoring.blend_shapes.apply` (`transform.wave: {axis: "x"|"y"|"squash", anchor: "top"|"bottom"|"center", stage: 1|2|3, amplitude, flare?}`, `sculpt`, `opacity`, `weightLimits`).
-   - **Preset-first & multi-stage hair (mandatory)**: Call `turboism.physics.presets({action: "list"})` first; prefer built-in or saved `inputPreset` + `pendulumPreset` (such as 2-stage `##CUB3-1532` or 3-stage `##CUB3-1533` hair). Map progressive stages via `vertexIndex: 1, 2, 3` -> `ParamHairFront/2/3`, `ParamHairSide/2/3`, `ParamHairBack/2/3`, `ParamHairBackY/2/3`. Never ship single-stage rigid hair.
-   - **Positive length & boosted output scale (mandatory)**: Set `length > 0` on every moving node (`index >= 1`), primary output `weight: 100`, and `autoBoostOutput: true` (or `turboism.physics.simulate({action: "boost_output"})`) until peak `maxOutputPercent` reaches **80%–100%** (run `reduce_output` above 115%).
-   - Studio `settingFps: 120` baselines: Hair/Skirts (`4-node`, `y: 0/10/20/28`, `mobility: 0.87..0.94`, `delay: 0.90..0.93`, `accel: 1.0/1.0/0.8`); Jelly Eyes (`3-node`, `ParamEyeLOpen/ROpen` `reverse: true`); Chest (`4-node` V + `2-node` H from `BodyAngleX/Z` + `ParamBreath`); optional damped follow-through recoil from `ParamAngleX/Y/Z`. Control live playback, cursor tracking, playlists, and `.physics3.json` via `turboism.physics.simulate` and `turboism.physics.window`.
+   - Query `turboism.physics.presets({action: "list"})`. Start with one moving segment for short locks or two to three for long hair. Map each output to its moving `vertexIndex`.
+   - Set `length > 0` on each moving node. Measure tip travel with `turboism.physics.simulate`. Adjust scale only after checking reversal and settling.
+   - Treat `settingFps: 120` as an optional profile. Preserve the target rate and verify playback with `turboism.physics.window`.
 8. **Composite Pose-Grid Visual QA & Export**:
    - Render verification grids via `turboism.render.pose_grid` (`crop` in output pixels `[0..width-1]`, keep `width * height * poses.length <= 4,194,304`, optional `headReference` overlay). Always inspect tight bilateral eye crops plus composite stress poses (**half-blink `ParamEyeLOpen/ROpen = 0.3`** and **diagonal wide-open mouth `ParamAngleX/Y = ±30` + `ParamMouthOpenY = 1.0`**).
    - Pack Texture Atlases via `turboism.atlas.read` -> `plan` -> `apply` -> `result`; save via `turboism.editor_commands.execute({kind: "direct", commandId: "save"})` or `turboism.documents.save_as`. Continue executing tool calls until the requested milestone is verified.

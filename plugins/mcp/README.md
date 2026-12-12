@@ -192,6 +192,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.state` | Read the active document/history/pose binding and render budgets without invoking the renderer. |
 | `turboism.render.capture` | Capture a state-bound native model PNG as typed MCP image content. |
 | `turboism.render.pose_grid` | Render up to nine explicit poses and verify mandatory parameter restoration. |
+| `turboism.render.interpolation` | Inspect key intervals, parameter matrices and paths with labeled PNG sheets, individual PNGs or GIF previews. |
 | `turboism.render.pose_grid.status` | Read progress and terminal state without entering the UI queue. |
 | `turboism.render.pose_grid.cancel` | Request cooperative cancellation; do not interrupt a native call or restoration. |
 | `turboism.render.pose_grid.result` | Read retained per-pose typed images, restoration evidence and transaction receipt. |
@@ -297,11 +298,70 @@ This is library CRUD, not arbitrary pixel upload, file import/export or MCP layo
 Version metadata identifies runtime adapters and tests; exact-host acceptance is tracked separately
 and must not be inferred from a capability row or from synthetic tests alone.
 
+### Inspect parameter interpolation
+
+Call `turboism.render.interpolation` with a parameter ID. The tool runs one pose transaction and restores original values.
+It requires write permission and may create one Undo entry. Use a fresh render state and operation ID for each scan.
+The tool releases preview pixels after returning them. Replaying an operation ID cannot regenerate released images.
+Inspect the outcome, receipt, `parametersRestored` and `evidence` before continuing. Refresh state even after successful restoration.
+
+```json
+{
+  "parameterId": "ParamMouthForm",
+  "secondaryParameterId": "ParamMouthOpenY",
+  "sampling": {"mode": "matrix", "count": 5},
+  "fixedParameters": {"ParamAngleX": -30},
+  "output": ["contact_sheet"]
+}
+```
+
+| Sampling mode | Inputs |
+|---|---|
+| `between_keys` (default) | Combine binding keys in ascending order. Use declared keys if bindings provide none. Include both ends and share common endpoints. Set `samplesPerInterval` to 3–49, default 5. Restrict `from` and `to` to actual keys. |
+| `uniform` | Set `count` to 2–49. Omit `from` and `to` for the full parameter range. |
+| `matrix` | Supply `secondaryParameterId`. Use 2–7 samples per side. The first axis spans columns. The second spans rows. |
+| `path` | Supply `secondaryParameterId`. Move both axes together. Both two-axis modes accept `secondaryFrom` and `secondaryTo`. |
+
+Count defaults to five. Set `sampling.refine` to add up to eight midpoints in the most changed intervals.
+Request at most one midpoint per original interval. Matrix scans exclude refinement.
+Read `samples` in display order. `intervals` reports changed pixel counts between neighbors. They cannot establish occlusion or quality.
+Hold up to 24 total axes including `fixedParameters`. Unspecified axes retain their baseline.
+
+Default `region.mode` uses `affected_region` (alias `affected_objects`). It encloses all visible pixel changes with 15% padding per side.
+Set `region.paddingRatio` between zero and one. No visible change returns the full image.
+Use `full_model` for native context or pass a fixed `crop` in source pixels. Cropping preserves native resolution.
+Use `changed_pixels` to clear static pixels across all frames. This mode preserves native compositing at every changed location.
+An unchanged sequence produces transparent PNG frames. Fully hidden objects contribute no visible pixels.
+
+Request any combination of `contact_sheet`, `frames` and `gif` in `output`. The default returns a sheet.
+PNG frames preserve alpha. Sheets and GIFs use a dark background. GIFs advance every 120 ms without physics.
+Use `attachments[].imageContentIndex` to locate each image. Sheet labels show axis values or a sample index when space runs out.
+The tool limits scans to 49 samples, 9 individual PNGs, 1024 pixels per side and 4,194,304 source pixels total.
+Explicit dimensions include the refinement budget. The tool chooses smaller defaults for dense grids.
+The combined attachment budget is 3 MiB. Reduce dimensions or formats on overflow and check the transaction receipt.
+
 ### Resources
+
+Read `turboism://active/document` for identity. Append `?view=full` for the previous full snapshot.
+Use `turboism://active/model/overview?contains=Eye&page=2&pageSize=10` for the second page of matching objects.
+The `clip-masks` and `parameters` lists accept the same query. Encode special characters in UTF-8 with percent escapes.
+The server matches IDs or names without case sensitivity before pagination. Mask rows retain all ordered sources.
+Any query enables pagination. Pages start at 1. Page size defaults to 32 and accepts 1 through 64.
+Read `pagination.total` for matches and follow `pagination.nextPage` until it disappears. Out-of-range pages contain no rows.
+Omit query fields for the original list behavior. Restart pagination after edits or document switches.
+
+Use the same fields in `turboism.authoring.spatial_summary.read` and `turboism.authoring.masks.import_psd` previews.
+Spatial pages span enabled ArtMeshes, Parts, Warp deformers and Rotation deformers in order. Bounds and counts describe the model.
+PSD queries require `dryRun:true` and exclude `layerOffset`. They match layer names, layer IDs and ArtMesh IDs.
+Each page includes matching bindings and their target assignments. Plan counts cover all selected PSDs.
+Review the complete plan before applying it. Never use a preview filter to restrict a write.
+
+Single property and BlendShape reads return fields directly. Use `targets` for an `objects` array.
+`turboism.parameters.apply` returns operation receipts. Set `includeParameters:true` to request the final list.
 
 | Resource URI | Purpose |
 |---|---|
-| `turboism://active/document` | Active project, document, model, selection, workspace, and theme snapshot. |
+| `turboism://active/document` | Project, document and model identity, nonempty selection and workspace summary. |
 | `turboism://active/model/overview` | Compact active model and selection overview. |
 | `turboism://active/model/hierarchy` | Active model object hierarchy. |
 | `turboism://active/model/clip-masks` | Active model ArtMesh clip-mask records. |
