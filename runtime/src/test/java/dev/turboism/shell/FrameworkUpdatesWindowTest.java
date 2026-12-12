@@ -41,6 +41,8 @@ class FrameworkUpdatesWindowTest {
 
     private static final String ID = "dev.turboism.plugin.demo";
     private static final int CENTER_TOLERANCE_PX = 2;
+    private static final String IDLE_TITLE = "updates.install.title";
+    private static final String DOWNLOAD_TITLE = IDLE_TITLE + " updates.install.state.downloading";
     private static final PluginLocalization I18N = FakePluginContext.passThroughLocalization(Locale.ENGLISH);
     private static final PluginUpdateRow ROW = new PluginUpdateRow(
             ID,
@@ -401,6 +403,8 @@ class FrameworkUpdatesWindowTest {
             edt(() -> {
                 f.window.render();
                 assertTrue(f.window.progressBar().isIndeterminate());
+                final var dialog = (javax.swing.JDialog) SwingUtilities.getRoot(f.window.progressBar());
+                assertEquals(DOWNLOAD_TITLE, dialog.getTitle());
                 assertEquals(
                         "updates.install.progress.preparing",
                         f.window.progressBar().getString());
@@ -885,12 +889,14 @@ class FrameworkUpdatesWindowTest {
     }
 
     @Test
-    void channelAndVersionShareOneHeaderLineWithTheVersionBlockTrailing() throws Exception {
+    void progressFillsTheHeaderBetweenChannelAndVersionAtMinimumSize() throws Exception {
         try (Fixture f = new Fixture(target -> List.of(), List.of(new CoreUpdateService.VersionOption("0.44.0", 1)))) {
             f.planned();
             await(() -> f.window.versionRow().isVisible());
             final java.awt.Component root = edt(() -> {
-                final java.awt.Component laid = SwingUtilities.getRoot(f.window.channelSelector());
+                final var laid = (javax.swing.JDialog) SwingUtilities.getRoot(f.window.channelSelector());
+                assertEquals(IDLE_TITLE, laid.getTitle());
+                laid.setSize(laid.getMinimumSize());
                 laid.validate();
                 return laid;
             });
@@ -904,13 +910,13 @@ class FrameworkUpdatesWindowTest {
                     root));
             final java.awt.Rectangle versionBlock = edt(() -> SwingUtilities.convertRectangle(
                     f.window.versionRow().getParent(), f.window.versionRow().getBounds(), root));
-            // The progress bar fills the same header column as the channel row, so it marks the
-            // content's right edge that the version block has to end on.
             final java.awt.Rectangle bar = edt(() -> SwingUtilities.convertRectangle(
                     f.window.progressBar().getParent(), f.window.progressBar().getBounds(), root));
             assertEquals(channel.getCenterY(), target.getCenterY(), CENTER_TOLERANCE_PX, "one header line");
-            assertTrue(channel.getMaxX() < versionBlock.getX(), "the version block trails the channel");
-            assertEquals(bar.getMaxX(), versionBlock.getMaxX(), CENTER_TOLERANCE_PX, "version block trailing edge");
+            assertEquals(channel.getCenterY(), bar.getCenterY(), CENTER_TOLERANCE_PX);
+            assertTrue(channel.getMaxX() < bar.getX());
+            assertTrue(bar.getMaxX() < versionBlock.getX());
+            assertTrue(bar.width >= edt(() -> f.window.progressBar().getPreferredSize().width));
         }
     }
 
