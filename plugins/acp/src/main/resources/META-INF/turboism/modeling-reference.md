@@ -50,6 +50,25 @@ Use one hyphen-delimited naming pattern for all created or renamed display `name
 - **Locale consistency**: Match `<Object>`, the physics tag, and `<Action>` to the user's language and the active Cubism Editor UI locale (inspect built-in parameter display names in `turboism.parameters.structure.read` or built-in presets in `turboism.physics.presets`) while keeping the single hyphen (`-`) separator.
 
 ## 4. End-to-End Turboism MCP Workflow
+
+### Optional reference model
+
+1. Confirm the active source with `turboism.documents.read`. Keep this MCP session open.
+2. Ask before exporting a persistent local template with `turboism.templates.create` for native rig transfer.
+3. Pin the source with `turboism.documents.set_reference({documentId,modelId,snapshotId})` before PSD import. Keep `referenceId`.
+4. Import the PSD with a one-use grant and a fresh `documentSnapshotId`. Rediscover the target IDs.
+5. Poll `turboism.documents.wait_ready({documentId,modelId})` with a bounded timeout. Never retry import to check readiness.
+6. Read `turboism.reference.analyze({referenceId})` without switching tabs. Compare the active target with `turboism.reference.compare`.
+7. Review ambiguous matches manually. Use `transfer_parameters` for missing definitions and `transfer_deformers` for individual target fits.
+8. Alternatively, preview the source template with `turboism.templates.preview`. Use `turboism.reference.transfer_rigging` only with explicit mesh pairs.
+9. Obtain a fresh target snapshot before each transfer. Verify the active model after each edit.
+10. Save the target separately. Release the reference with `turboism.documents.clear_reference({referenceId})` after verification.
+
+For live source details, use `turboism.documents.activate` on Cubism 5.3. Refresh the inventory after each switch.
+A reference snapshot does not track manual edits. MCP write protection ends when the session releases its reference.
+
+### Target authoring
+
 1. **Import PSD, Clipping Masks & Auto-Mesh**:
    - Call `turboism.documents.read` to inspect open documents. For dialog-free PSD import: `turboism.files.request_grant` (`mode: "READ"`, `allowedExtensions: ["psd"]`) -> poll `turboism.files.grant_status` -> `turboism.documents.import_psd`.
    - Sync PSD clipping masks in one batch: `turboism.authoring.masks.import_psd` (`overwritePolicy: "OVERWRITE_EXISTING"`). Adjust or clear masks (including inverted masks) with `turboism.authoring.masks.write` (`maskIds: []` clears masks).

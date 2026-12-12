@@ -129,6 +129,15 @@ final class DynamicRuntimeHostAdapters {
                     }
 
                     @Override
+                    public boolean controlModelTab(
+                            String expectedId,
+                            String targetId,
+                            dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
+                        return call(
+                                adapters -> adapters.projectWorkspace().controlModelTab(expectedId, targetId, action));
+                    }
+
+                    @Override
                     public AdapterResult<java.util.Optional<dev.turboism.sdk.cubism.WorkspaceSnapshot>> workspace() {
                         return call(adapters -> adapters.projectWorkspace().workspace());
                     }

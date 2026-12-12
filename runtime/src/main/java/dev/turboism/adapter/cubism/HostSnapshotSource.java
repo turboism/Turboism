@@ -49,6 +49,12 @@ public interface HostSnapshotSource {
      */
     Optional<HostDocument> activeDocument();
 
+    /** Rejects tab changes when the host cannot confirm the active document. */
+    default boolean controlModelTab(
+            String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
+        return false;
+    }
+
     /**
      * Returns whether the Cubism process currently owns the active desktop window.
      *

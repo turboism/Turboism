@@ -219,7 +219,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(69, toolDefinitions.size());
+            assertEquals(80, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -242,7 +242,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(69, toolDefinitions.size());
+            assertEquals(80, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.APPLY,
                     object(toolDefinitions.get(0)).get("name"));
@@ -316,6 +316,18 @@ final class McpHttpServerIntegrationTest {
                     McpMocExportDomain.RESULT)));
             assertFalse(toolNames.contains("turboism.history.move"));
             assertFalse(toolNames.contains(McpKeyformWriteDomain.WRITE));
+            assertTrue(toolNames.containsAll(Set.of(
+                    McpReferenceDomain.ACTIVATE,
+                    McpReferenceDomain.CLOSE,
+                    McpReferenceDomain.READY,
+                    McpReferenceDomain.SET,
+                    McpReferenceDomain.CLEAR,
+                    McpReferenceDomain.ANALYZE,
+                    McpReferenceDomain.MATCH,
+                    McpReferenceDomain.COMPARE,
+                    McpReferenceTransfers.PARAMETERS,
+                    McpReferenceTransfers.DEFORMERS,
+                    McpReferenceTransfers.RIGGING)));
             assertFalse(toolNames.contains(McpPoseGridDomain.STATUS));
 
             final Map<String, Object> applied = structuredResult(toolCall(

@@ -1387,6 +1387,17 @@ public final class CubismFacadeImpl implements CubismFacade {
     }
 
     @Override
+    public boolean controlModelTab(
+            String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
+        requireActiveScope();
+        final String operation = "controlModelTab";
+        permissionGate.require(PROJECT_READ_PERMISSION, operation);
+        permissionGate.require(MODEL_READ_PERMISSION, operation);
+        permissionGate.require(MODEL_WRITE_PERMISSION, operation);
+        return source.controlModelTab(expectedId, targetId, action);
+    }
+
+    @Override
     public Optional<ModelSnapshot> activeModel() {
         requireActiveScope();
         permissionGate.require(MODEL_READ_PERMISSION, "activeModel");

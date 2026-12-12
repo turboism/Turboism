@@ -193,6 +193,13 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
     }
 
     @Override
+    public boolean controlModelTab(
+            String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
+        return ModelTabOperations.control(
+                resolver, identities, modelingDocumentType, hostVersion, expectedId, targetId, action);
+    }
+
+    @Override
     public ProjectWorkspaceAdapter.ActiveProjectDocument activeProjectAndDocument() {
         final Object appController;
         final Object currentDocument;

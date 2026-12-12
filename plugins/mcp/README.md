@@ -146,8 +146,17 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.meshes.create` | Create the batch and optionally bind images in one owned transaction with scoped CAS/readback. |
 | `turboism.authoring.meshes.create_result` | Read retained creation outcome without host reads. |
 | `turboism.documents.read` | Read bounded project document identities, including empty sessions, without paths. |
-| `turboism.documents.new_model` | Invoke typed NEW_MODEL once and inspect actual new active authoring identity. |
-| `turboism.documents.new_result` | Read retained new-model outcome without host reads or redispatch. |
+| `turboism.documents.activate` | Select a single-view model tab on Cubism 5.3. |
+| `turboism.documents.close` | Close only a clean, active model with an existing file and one view. |
+| `turboism.documents.wait_ready` | Check stable active authoring identity once. |
+| `turboism.documents.set_reference` | Capture an active source model and block MCP writes to it. |
+| `turboism.documents.clear_reference` | Release this session's reference. |
+| `turboism.reference.analyze` | Read the frozen structure without changing tabs. |
+| `turboism.reference.match_parts` | Find unique exact part names and report ambiguity. |
+| `turboism.reference.compare` | Compare names and parameter IDs against the active model. |
+| `turboism.reference.transfer_parameters` | Create independent normal parameter definitions in a target model. |
+| `turboism.reference.transfer_deformers` | Fit a warp grid or rotation pivot to one target part. |
+| `turboism.reference.transfer_rigging` | Apply explicit mesh pairs from a matching native template in ADD mode. |
 | `turboism.parameter_bindings.apply` | Applies typed parameter-binding operations and native atomic transfers. |
 | `turboism.glues.read` | Lists or reads exact-version Glue authoring state. |
 | `turboism.glues.write` | Applies one Undo-aware Glue mutation. |
@@ -202,7 +211,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.request_grant` | Request a user-chosen session file grant asynchronously. |
 | `turboism.files.grant_status` | Poll authorization without waiting for the native chooser. |
 | `turboism.files.revoke_grant` | Withdraw a grant and discard any late native authorization. |
-| `turboism.documents.open` | Dispatch authorized CMO3 OPEN on reviewed exact 5.3.03; rediscover readiness. |
+| `turboism.documents.open` | Open a CMO3 or PSD with a one-use READ grant. |
+| `turboism.documents.import_psd` | Import a PSD into a new modeling document. |
 | `turboism.documents.save` | Save the expected active model in place with CAS verification. |
 | `turboism.documents.save_as` | Save the expected active model to a user-authorized destination (`REJECT_EXISTING` or `REPLACE_EXISTING`). |
 | `turboism.documents.file_result` | Read a retained native file-command outcome without waiting for UI. |
@@ -535,7 +545,7 @@ Requests and grants expire five minutes after admission, without renewal. `files
 
 `documents.save_as` takes operationId, a same-session WRITE grantId restricted to allowedExtensions=["cmo3"], expectedState (the six-field state from stored authoring reads), and overwritePolicy=REJECT_EXISTING. Document/model/history are checked before grant consumption and again immediately before native dispatch. One-use bridge consumption reports CONSUMED; the native handle remains pinned through the invocation and is released on every completion path. READ, foreign, expired and spent grants fail closed. The operation is an external filesystem effect with no Undo; it cannot run inside transaction.execute.
 
-Use `documents.file_result({operationId})` after response loss. Up to 128 operation identities are retained without eviction, isolated by session; identical replay never dispatches again. UI queue admission respects MCP cancellation, while an admitted native call is awaited to its actual result. EXECUTED records native SAVE_AS success, including possible no-op; FAILED/exception after dispatch yields OUTCOME_UNKNOWN. Readback changes produce STATE_READBACK_WARNING. persistenceVerified and reopenVerified remain false: no byte/hash or reopen validation is implied. CMO3 OPEN is limited to exact 5.3.03; PSD import remains unavailable. Replacement is excluded until a user-visible overwrite-approval contract exists; the ordinary file chooser alone does not establish it.
+Use `documents.file_result({operationId})` after response loss. Up to 128 operation identities are retained without eviction, isolated by session; identical replay never dispatches again. UI queue admission respects MCP cancellation, while an admitted native call is awaited to its actual result. EXECUTED records native SAVE_AS success, including possible no-op; FAILED/exception after dispatch yields OUTCOME_UNKNOWN. Readback changes produce STATE_READBACK_WARNING. persistenceVerified and reopenVerified remain false: no byte/hash or reopen validation is implied. Check the live command permissions and version before opening a CMO3 or PSD. Replacement is excluded until a user-visible overwrite-approval contract exists; the ordinary file chooser alone does not establish it.
 
 ## Authorized file observation
 
@@ -617,13 +627,46 @@ Apply documentId/modelId/planId/operationId inside one owned SDK authoring trans
 
 `authoring.meshes.create` uses planId+operationId inside one owned SDK transaction for batch creation and optional image binding. It checks full declared state, actual IDs/GUIDs/default forms, source/default/UV/topology and preservation of existing scoped objects. Returned default draw order/nullable opacity are observations, not rendered visibility. `create_result` and exact replay perform zero host reads;256 operation identities without eviction or restart recovery. All createdMeshes rows are historical observations: verified=true means readback succeeded then, not that the ID survives rollback. Use overall outcome/readbackVerified/rollbackStateVerified. expectedAfterHash is the request payload hash. Unknown outcome or committed readback warning is not retry-safe. Bridge cancellation only prevents admission; no native cancel or transaction.execute nesting. Real-host render/Undo/Redo/save/reopen acceptance remains pending.
 
-### Document identity and guarded creation
+### Reference modeling across tabs
+
+Use the `turboism.` prefix for every tool below. Keep the same authenticated MCP session throughout the task.
+
+1. Open the source model. Call `documents.read({})` and confirm its identity with the user.
+2. For native rig transfer, ask before creating a persistent local template with `templates.create`. Do not overwrite existing templates.
+3. Call `documents.set_reference({documentId,modelId,snapshotId})` with the current source identity. Keep the returned `referenceId`.
+4. Request a `READ` grant with `allowedExtensions:["psd"]`. Let the user choose the target PSD.
+5. Poll `files.grant_status`. Pass the grant and a fresh inventory snapshot to `documents.import_psd({operationId,grantId,documentSnapshotId})`.
+6. Rediscover the new document and model IDs. Poll `documents.wait_ready({documentId,modelId})` until `ready:true`. Stop after a bounded timeout.
+7. Inspect `reference.analyze({referenceId})`. Call `reference.match_parts` or `reference.compare` with `referenceId`, `documentId` and `modelId` for the active target.
+8. Review the candidates. Choose either native template transfer or individual structural edits. Inspect the target after each change.
+9. Save the target to a new file. Call `documents.clear_reference({referenceId})` after verification.
+
+Each transfer requires `referenceId`, target `documentId`, target `modelId` and a fresh target `documents.read` `snapshotId`.
+
+| Transfer | Additional arguments | Limits |
+| --- | --- | --- |
+| `reference.transfer_parameters` | `parameterIds` | Up to 128 unique, missing normal parameters. No folder or pair migration. |
+| `reference.transfer_deformers` | `sourceDeformerId`, `targetPartId` | Creates one deformer. Does not copy keyforms, reparent meshes or reconstruct a tree. |
+| `reference.transfer_rigging` | `templateId`, `artMeshMappings:[{templateArtMeshId,targetArtMeshId}]` | Preview the template first. Supply up to 128 explicit one-to-one pairs. |
+
+The rig tool checks template mesh and deformer IDs. It checks parameter IDs when the reference contains parameter structure.
+Matching IDs do not prove template provenance or deformation quality. Confirm the template and inspect the result in Cubism.
+The native writers return their usual tool results. Never replay uncertain writes without inspecting target state and Undo history.
+
+Each session can pin one source. The server accepts eight references with a 2 MiB limit per reference.
+The snapshot includes spatial summaries, available bindings and optional parameter structure. It excludes live keyforms, pixels and physics.
+Check `artMeshesTruncated` and `incomplete` before interpreting missing data. Release and recapture after source changes.
+The server blocks model writes to pinned documents across its MCP sessions. Session cleanup releases that session's protection.
+The guard does not prevent manual edits, other plugins or previously admitted native work.
+
+Use `documents.activate({snapshotId,expectedActiveDocumentId,documentId})` for live inspection. Refresh the inventory after every switch.
+`documents.close` takes the same arguments. Activate the target first. The host rejects ambiguous views and unsaved changes.
+If confirmation fails, inspect the inventory before taking further action. Never infer file persistence from readiness.
+
+### Document identity
 
 `documents.read({})` works with empty/no-document sessions. It returns bounded path-free project/document/content identity metadata and active document; active model authoring/history binding is nullable when unavailable. Names are user-visible; no paths, resource pixels or native handles. It checks declared fields twice, not full model geometry or native document GUID identity. Max128 documents/128 contents/256 associations/192KiB,16 session snapshots/5min TTL; native snapshot allocation precedes budget checks. The content projection is not a full asset inventory.
 
-`documents.new_model({snapshotId,operationId})` checks captured metadata/active binding twice and live NEW_MODEL command availability before one typed dispatch. Native defaults/UI apply; no arbitrary command, path, name or canvas arguments. READY requires exactly one newly observed active MODEL document with a unique new model ID and usable authoring/history binding, with prior document metadata/order and content metadata preserved. It proves identity admission readiness only, not existing full model contents, canvas configuration, pixels, rendering or persistence. EXECUTED without a confirmed new target becomes EXECUTED_NOT_READY/isError=true; FAILED, lost response or unreadable post-state is OUTCOME_UNKNOWN. Native dialogs may need user interaction followed by fresh documents.read, never another create as a readiness probe.
-
-`documents.new_result` and exact replay read no host state and never dispatch again;128 retained identities without eviction/restart recovery. Results are not live polls of later UI completion. Bridge cancellation prevents admission only; no native cancel/Undo/transaction nesting. OPEN dispatch has its own limited contract below; first-open readiness must be rediscovered. Real-host document creation acceptance remains pending.
 
 ### Initialize an ordinary parameter grid
 
@@ -658,9 +701,9 @@ Mesh/Warp require equal point counts and an explicit full permutation sourcePoin
 
 All nondefault target forms are replaced by this policy, not merged with existing rig values. Both full native snapshots/identities/parents/history are checked before and after planning. Output state/default identities document that observation. sourceReadScope=VERIFIED_AT_PLAN_ONLY: generated values are historical; subsequent write CAS guards only target, not later source changes. Max4096 points/form,262144 combined stored samples,4096 planned samples (one form/origin sample per Rotation),768KiB request/240KiB output; native allocation precedes checks. Read-only, no operation reservation, snapshot invalidation, transactions, writes, pose/selection/render. Preview, separate write authorization/admission, geometry and rendered-pose checks remain required. This is not complete rig-copy or visual acceptance.
 
-### Authorized CMO3 OPEN
+### Authorized CMO3 and PSD OPEN
 
-`documents.open({operationId,grantId,documentSnapshotId})` consumes a same-session READ grant restricted to `["cmo3"]` and a current `documents.read` snapshot. Full document inventory and authoring state are checked before consumption and native dispatch, with TTL and capacity limits. Runtime requires model read/write and file read permissions; only exact 5.3.03 is admitted. No paths, handles, arbitrary formats, close operations or overwrite are accepted.
+`documents.open({operationId,grantId,documentSnapshotId})` consumes a same-session READ grant restricted to `["cmo3"]` or `["psd"]` and a current `documents.read` snapshot. Full document inventory and authoring state are checked before consumption and native dispatch, with TTL and capacity limits. Runtime requires model read/write and file read permissions; the host must support the file command. No paths, handles, arbitrary formats, close operations or overwrite are accepted.
 
 `EXECUTED` / `NATIVE_OPEN_DISPATCHED_REDISCOVER_DOCUMENTS` means only native dispatch returned, including focus of an existing tab. Rediscover with `documents.read`; it proves neither first-open readiness nor file identity, persistence or reopened content. Query `documents.file_result` after uncertainty. OPEN and SAVE_AS share session-bound operation identities; replay does not redispatch. No Undo or native cancellation is promised.
 

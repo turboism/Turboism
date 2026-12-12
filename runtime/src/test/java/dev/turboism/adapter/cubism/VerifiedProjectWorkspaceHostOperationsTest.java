@@ -416,6 +416,35 @@ class VerifiedProjectWorkspaceHostOperationsTest {
         return type.getName().replace('.', '/');
     }
 
+    @Test
+    void modelTabsRejectStaleFocusAndDirtyClose(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp)
+            throws Exception {
+        var source = new SyntheticDocument(new SyntheticFileContent(null));
+        var saved = java.nio.file.Files.createFile(temp.resolve("model.cmo3")).toFile();
+        var target = new SyntheticDocument(new SyntheticFileContent(saved));
+        var controller = new SyntheticAppCtrl(new SyntheticProject("project", List.of(source, target)), source, null);
+        SyntheticAppCtrl.instance = controller;
+        var ids = new HostSessionIdentityRegistry();
+        var first = ids.idFor(source, "document");
+        var second = ids.idFor(target, "document");
+        var resolver = resolver();
+        Optional<Class<?>> model = Optional.of(SyntheticDocument.class);
+        var activate = dev.turboism.sdk.cubism.CubismFacade.ModelTabAction.ACTIVATE;
+        var close = dev.turboism.sdk.cubism.CubismFacade.ModelTabAction.CLOSE_CLEAN;
+        java.awt.EventQueue.invokeAndWait(() -> {
+            assertFalse(ModelTabOperations.control(resolver, ids, model, "5.3.02", second, second, activate));
+            assertTrue(ModelTabOperations.control(resolver, ids, model, "5.3.02", first, second, activate));
+            assertEquals(target, controller.currentDocument);
+            assertFalse(ModelTabOperations.control(resolver, ids, model, "5.3.02", second, second, close));
+            assertEquals(target, controller.currentDocument);
+            controller.dirty = false;
+            assertTrue(ModelTabOperations.control(resolver, ids, model, "5.3.02", second, second, close));
+            assertEquals(null, controller.currentDocument);
+        });
+    }
+
+    public record SyntheticView(SyntheticDocument getDoc) {}
+
     public static final class SyntheticAppCtrl {
         private static SyntheticAppCtrl instance;
         private static final java.util.concurrent.atomic.AtomicInteger instanceCalls =
@@ -423,7 +452,24 @@ class VerifiedProjectWorkspaceHostOperationsTest {
         private static final java.util.concurrent.atomic.AtomicInteger currentDocumentCalls =
                 new java.util.concurrent.atomic.AtomicInteger();
         private final SyntheticProject project;
-        private final SyntheticDocument currentDocument;
+        private SyntheticDocument currentDocument;
+        private boolean dirty = true;
+
+        public SyntheticView getCurrentViewContext() {
+            return new SyntheticView(currentDocument);
+        }
+
+        public void setCurrentViewContext(SyntheticView view) {
+            currentDocument = view.getDoc();
+        }
+
+        public void command_bringCurrentViewContextToFront() {}
+
+        public void command_close(SyntheticDocument doc) {
+            assertEquals(doc, currentDocument);
+            currentDocument = null;
+        }
+
         private final SyntheticMainFrame mainFrame;
 
         SyntheticAppCtrl(SyntheticProject project, SyntheticMainFrame mainFrame) {
@@ -496,12 +542,24 @@ class VerifiedProjectWorkspaceHostOperationsTest {
             return fileContent;
         }
 
+        public List<SyntheticView> getViewContexts() {
+            return List.of(new SyntheticView(this));
+        }
+
         public void setFileContent(SyntheticFileContent fileContent) {
             this.fileContent = fileContent;
         }
     }
 
-    public record SyntheticFileContent(File file) {}
+    public record SyntheticFileContent(File file) {
+        public boolean isModifiedAfterSaving() {
+            return SyntheticAppCtrl.instance.dirty;
+        }
+
+        public List<SyntheticDocument> getFileContentDocs() {
+            return List.of(SyntheticAppCtrl.instance.currentDocument);
+        }
+    }
 
     public record SyntheticMainFrame(SyntheticDockWrapper dockManager) {}
 

@@ -521,6 +521,11 @@ final class McpHttpServer implements AutoCloseable {
                 runtimeDiagnostics,
                 parameterResources,
                 execution);
+        final McpReferenceDomain references = new McpReferenceDomain(
+                checked.cubism(),
+                execution,
+                documents,
+                McpToolCatalog.combine(spatialSummary.tools(), parameterStructure.tools()));
         final McpToolCatalog tools = McpTransactionDomain.attach(
                 McpToolCatalog.combine(
                         production.tools(),
@@ -548,10 +553,12 @@ final class McpHttpServer implements AutoCloseable {
                         mocExport.tools(),
                         fileGrants.tools(),
                         head3d.tools(),
-                        documentFiles.tools()),
+                        documentFiles.tools(),
+                        references.tools()),
                 optionalAuthoringTransactions(checked.cubism()),
                 execution,
-                runtimeDiagnostics::observe);
+                catalog -> runtimeDiagnostics.observe(references.protect(McpToolCatalog.combine(
+                        catalog, new McpReferenceTransfers(references, catalog, execution).tools()))));
         final McpResourceCatalog resources = runtimeDiagnostics.observe(McpResourceCatalog.combine(
                 production.resourceCatalog(),
                 diagnostics.resourceCatalog(),
@@ -571,6 +578,7 @@ final class McpHttpServer implements AutoCloseable {
                 properties::dropSession,
                 blendShapes::dropSession,
                 parameterStructure::dropSession,
+                references::dropSession,
                 documents::dropSession,
                 documentFiles::dropSession);
         final McpSessionRegistry sessions =
