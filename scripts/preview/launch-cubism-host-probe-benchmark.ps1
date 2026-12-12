@@ -295,7 +295,9 @@ $reorderNativeBaseline = @(
 )
 
 $workloadOptions = New-Object System.Collections.Generic.List[string]
-$workloadOptions.Add("-Dturboism.validation.fixtureName=$(Split-Path -Leaf $sourceProject)")
+# JAVA_TOOL_OPTIONS must preserve the complete fixture name as one JVM argument.
+$fixtureOption = '"-Dturboism.validation.fixtureName={0}"' -f (Split-Path -Leaf $sourceProject)
+$workloadOptions.Add($fixtureOption)
 $recordOutputFull = ""
 switch ($Workload) {
     "wheel" {
@@ -334,6 +336,12 @@ switch ($Workload) {
     }
 }
 foreach ($option in $mirroredBaseline) { $workloadOptions.Add($option) }
+# The drag probe requires uniform query counters. The standalone deferred GL path cannot supply them.
+$dragWorkloads = @('pan', 'artmesh')
+$dragOptions = @('-Dturboism.optimization.uniformLocationCache=true', '-Dturboism.optimization.mesaGlThread=false')
+if ($Workload -in $dragWorkloads) {
+    foreach ($option in $dragOptions) { $workloadOptions.Add($option) }
+}
 if ($Calibration) {
     $workloadOptions.Add("-Dturboism.validation.modelUpdateCalibration=true")
 }

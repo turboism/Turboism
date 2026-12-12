@@ -24,6 +24,14 @@ import javax.swing.SwingUtilities;
 
 /** Real continuous mouse drags, not SDK geometry replacement or direct camera mutation. */
 final class NativeInteractionWorkload {
+    private static final String ISOLATED_DESKTOP = "turboism.validation.isolatedDesktop";
+    private static final String PAINT_METHOD = "paint";
+    private static final String MESH_DRAG = "artmesh";
+    private static final long HANDLE_TRANSITION_MILLIS = 600L;
+    private static final int CENTER_DIVISOR = 2;
+    private static final int NO_MODIFIERS = 0;
+    private static final int MIN_CANVAS_SIZE = 100;
+    private static final String INVALID_CANVAS = "invalid canvas";
     private final String fixture, kind;
     private final Path state;
     private final boolean calibration = Boolean.getBoolean("turboism.validation.modelUpdateCalibration");
@@ -136,6 +144,7 @@ final class NativeInteractionWorkload {
                 edt(() -> { discover(); return null; }, 180);
                 preparation.stage("focus");
                 acquireFocus();
+                prepareCanvas();
                 preparation.stage("attach-counter");
                 edt(() -> { requireFocus(); hook = NarrowUniformTrial.attach(canvas, matrixComparison); return null; });
                 preparation.stage("scene-inventory");
@@ -217,10 +226,11 @@ final class NativeInteractionWorkload {
 
     private void gesture(boolean enabled, int steps, StringBuilder report, String prefix) throws Exception {
         if (kind.equals("artmesh")) acquireNativeTarget(enabled);
-        else startPoint = new Point(width / 2, height / 2);
+        else startPoint = new Point(width / CENTER_DIVISOR, height / CENTER_DIVISOR);
         drain();
         final var baseline = edt(host::geometry);
         final var cameraBefore = edt(host::camera);
+        final var transformBefore = edt(host::cameraTransform);
         final String undoBefore = edt(host::undoState);
         final int undoPosition = edt(host::undoPosition);
         final List<Object> authoringBefore = edt(host::appliedAuthoringEdits);
@@ -335,7 +345,7 @@ final class NativeInteractionWorkload {
                     || !undoBefore.equals(edt(host::undoState)) || dirtyBefore != edt(host::modified)) {
                     throw new IllegalStateException("pan did not exclusively change camera: changedMeshes=" + changed);
                 }
-                edt(() -> { host.restoreCamera(cameraBefore); return null; }); drain();
+                edt(() -> { host.restoreCamera(cameraBefore, transformBefore); return null; }); drain();
                 final var restored = edt(host::geometry);
                 if (!cameraBefore.equals(edt(host::camera)) || !NativeInteractionHost.changed(baseline, restored).isEmpty()) {
                     throw new IllegalStateException("pan restoration mismatch");
@@ -510,8 +520,8 @@ final class NativeInteractionWorkload {
                     .append(prefix).append("canvasCursor=").append(legCanvasCursor).append('\n');
                 // Window-level parity: geometry/pixel digests do not observe
                 // the on-screen composite. Capture the canvas parent region
-                // via Robot; fall back to an offscreen printAll render when
-                // Robot is unavailable — printAll proves the Swing paint
+                // via Robot; fall back to an offscreen paint render when
+                // Robot is unavailable — paint proves the Swing paint
                 // result but cannot see the real screen blit.
                 final String[] windowShot = edt(this::windowSnapshot);
                 legWindowDigests.add(windowShot[0]);
@@ -552,12 +562,12 @@ final class NativeInteractionWorkload {
                 release();
                 edt(() -> { mouse(MouseEvent.MOUSE_CLICKED, point.x, point.y, 0, MouseEvent.BUTTON1); return null; });
                 drain();
-                if (edt(host::adoptSelectedTarget)) { selected = true; break; }
+                if (edt(() -> host.adoptSelectedTarget() && host.clearsVertexHandles(point))) { selected = true; break; }
             }
             Files.writeString(state.resolve("interaction-target.txt"), "nativePickAttempts=" + attempts
                 + "\nselected=" + selected + "\npoint=" + startPoint + "\n");
             if (!selected) throw new IllegalStateException("native picker found no editable single-ArtMesh target");
-            Thread.sleep(600L);
+            Thread.sleep(HANDLE_TRANSITION_MILLIS);
         } finally { edt(() -> { hook.setEnabled(elision || stateElision || inputPath || composite || enabled); return null; }); }
     }
 
@@ -575,6 +585,8 @@ final class NativeInteractionWorkload {
     private void verifyPixelsAtCurrentState(String label) throws Exception {
         // One EDT turn prevents queued hover/action transitions between the controls.
         // It does not disable input processing or alter any measured drag event.
+        // Cubism advances the handle highlight on paint, not on wall time.
+        if (MESH_DRAG.equals(kind)) edt(() -> hook.capture(canvas));
         final List<ParityCapture> captures = NativeParitySequence.capture(this::captureParity);
         final ParityCapture original = captures.get(0), repeat = captures.get(1),
             cached = captures.get(2), restored = captures.get(3);
@@ -667,8 +679,33 @@ final class NativeInteractionWorkload {
         window = matching.get(0);
         List<JComponent> canvases = new ArrayList<>(); collect(window, canvases, 0);
         if (canvases.size() != 1) throw new IllegalStateException("task GLJPanel count=" + canvases.size());
-        canvas = canvases.get(0); width = canvas.getWidth(); height = canvas.getHeight();
-        if (width < 100 || height < 100 || SwingUtilities.getWindowAncestor(canvas) != window) throw new IllegalStateException("invalid canvas");
+        canvas = canvases.get(0);
+        bindCanvas();
+    }
+    /** The first hover can resize the canvas. Freeze the measurement dimensions after Cubism processes that event. */
+    private void prepareCanvas() throws Exception {
+        edt(() -> {
+            requireFocus();
+            mouse(MouseEvent.MOUSE_MOVED, width / CENTER_DIVISOR, height / CENTER_DIVISOR, NO_MODIFIERS, MouseEvent.NOBUTTON);
+            return null;
+        });
+        drain();
+        edt(() -> {
+            bindCanvas();
+            final float meshPickZoom = 3.0f;
+            if (MESH_DRAG.equals(kind)) {
+                final var camera = host.camera();
+                host.restoreCamera(new NativeInteractionHost.Camera(
+                    camera.scale() * meshPickZoom, camera.x(), camera.y(), camera.z()));
+            }
+            return null;
+        });
+    }
+    private void bindCanvas() throws Exception {
+        width = canvas.getWidth(); height = canvas.getHeight();
+        if (width < MIN_CANVAS_SIZE || height < MIN_CANVAS_SIZE || SwingUtilities.getWindowAncestor(canvas) != window) {
+            throw new IllegalStateException(INVALID_CANVAS);
+        }
         host = new NativeInteractionHost(fixture, window, canvas);
     }
     private static void collect(Component component, List<JComponent> found, int depth) {
@@ -810,30 +847,37 @@ final class NativeInteractionWorkload {
      * {@code {digest, method, distinctColors}}: {@code robot} captures real
      * on-screen pixels (preferred — proves the Wine/GDI composite result);
      * when Robot is unavailable the fallback re-renders the canvas parent
-     * tree via {@code printAll} (proves the Swing paint result but cannot
+     * tree via {@code paint} (proves the Swing paint result but cannot
      * observe the actual screen blit).
      */
     private String[] windowSnapshot() {
         final Component parent = canvas.getParent() != null ? canvas.getParent() : canvas;
+        if (Boolean.getBoolean(ISOLATED_DESKTOP)) return paintSnapshot(parent);
         try {
             final java.awt.Rectangle bounds =
                 new java.awt.Rectangle(parent.getLocationOnScreen(), parent.getSize());
             final java.awt.image.BufferedImage image =
                 new java.awt.Robot().createScreenCapture(bounds);
             return imageResult(image, "robot");
-        } catch (Throwable robotFailure) {
-            final int w = Math.max(1, parent.getWidth());
-            final int h = Math.max(1, parent.getHeight());
-            final java.awt.image.BufferedImage image =
-                new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
-            final java.awt.Graphics2D g = image.createGraphics();
-            try {
-                parent.printAll(g);
-            } finally {
-                g.dispose();
-            }
-            return imageResult(image, "printAll");
+        } catch (java.awt.AWTException | SecurityException robotFailure) {
+            return paintSnapshot(parent);
         }
+    }
+
+    /** Isolated desktops can expose unrelated windows to Robot. Only certify Swing output in that environment. */
+    private static String[] paintSnapshot(Component parent) {
+        final int w = Math.max(1, parent.getWidth());
+        final int h = Math.max(1, parent.getHeight());
+        final java.awt.image.BufferedImage image =
+            new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        final java.awt.Graphics2D g = image.createGraphics();
+        try {
+            g.setClip(0, 0, w, h);
+            parent.paint(g);
+        } finally {
+            g.dispose();
+        }
+        return imageResult(image, PAINT_METHOD);
     }
 
     private static String[] imageResult(final java.awt.image.BufferedImage image,
