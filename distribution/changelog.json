@@ -71,6 +71,30 @@
   },
   "releases": [
     {
+      "version": "0.70.9",
+      "channel": "stable",
+      "date": "2026-12-12",
+      "previousVersion": "0.70.8",
+      "sections": {
+        "changed": [
+          {
+            "en": "**MCP** can switch model tabs, protect reference models and transfer parameters and deformers. It also edits Warp and Rotation Inspector properties. **ACP** guides agents through PSD import.",
+            "zh": "**MCP** 支持切换模型工程、保护参考模型、迁移参数和变形器，并可编辑弯曲与旋转变形器的检查器属性。**ACP** 新增参考模型与 PSD 导入指引。",
+            "ja": "**MCP** でモデルタブの切り替え、参照モデルの保護、パラメータとデフォーマの転送、ワープと回転デフォーマのインスペクタ編集ができます。**ACP** に PSD 読み込み手順を追加しました。",
+            "ko": "**MCP**에서 모델 탭 전환, 참조 모델 보호, 파라미터와 디포머 전송, 워프 및 회전 디포머 인스펙터 편집을 지원합니다. **ACP**에 PSD 가져오기 안내를 추가했습니다."
+          }
+        ],
+        "fixed": [
+          {
+            "en": "Canvas hints stay visible when Cubism skips frames. Mesh mirror handles now align with the mirror axis.",
+            "zh": "跳帧时画布提示仍然可见，网格镜像手柄与镜像轴对齐。",
+            "ja": "フレームをスキップしてもキャンバスのヒントが残り、メッシュのミラーハンドルが反転軸に揃います。",
+            "ko": "프레임을 건너뛸 때도 캔버스 힌트가 유지되며 메시 미러 핸들이 대칭축에 맞게 표시됩니다."
+          }
+        ]
+      }
+    },
+    {
       "version": "0.70.8",
       "channel": "stable",
       "date": "2026-12-11",
@@ -94,12 +118,6 @@
             "zh": "**ACP** 每个会话仅发送一次建模指引，**MCP** 补充模型资源查找说明。更新窗口在版本号旁显示更新通道。",
             "ja": "**ACP** はセッションごとに一度だけモデリングガイドを送信します。**MCP** にモデルリソースの検索手順を追加し、更新画面ではバージョンの横にチャンネルを表示します。",
             "ko": "**ACP**는 세션마다 한 번만 모델링 안내를 보냅니다. **MCP**에 모델 리소스 검색 방법을 추가하고 업데이트 창에서 버전 옆에 채널을 표시합니다."
-          },
-          {
-            "en": "**MCP** can switch model tabs, protect reference models and transfer parameters and deformers. It also edits Warp and Rotation Inspector properties. **ACP** guides agents through PSD import.",
-            "zh": "**MCP** 支持切换模型工程、保护参考模型、迁移参数和变形器，并可编辑弯曲与旋转变形器的检查器属性。**ACP** 新增参考模型与 PSD 导入指引。",
-            "ja": "**MCP** でモデルタブの切り替え、参照モデルの保護、パラメータとデフォーマの転送、ワープと回転デフォーマのインスペクタ編集ができます。**ACP** に PSD 読み込み手順を追加しました。",
-            "ko": "**MCP**에서 모델 탭 전환, 참조 모델 보호, 파라미터와 디포머 전송, 워프 및 회전 디포머 인스펙터 편집을 지원합니다. **ACP**에 PSD 가져오기 안내를 추가했습니다."
           }
         ],
         "fixed": [
@@ -126,12 +144,6 @@
             "zh": "优化模块等待 Cubism 选定设置目录后再读取配置。PNG 和 MOTION3 导出会记住目录。**最近项目看板** 在删除缩略图后立即清空预览。",
             "ja": "最適化処理は Cubism が設定先を決めてから設定を読み込みます。PNG と MOTION3 の出力先を記憶し、**Recent Project Board** は削除したサムネイルをすぐに消去します。",
             "ko": "Cubism이 설정 폴더를 선택한 뒤 최적화 모듈이 설정을 읽습니다. PNG와 MOTION3 내보내기 폴더를 기억하고 **Recent Project Board**에서 삭제한 썸네일을 즉시 지웁니다."
-          },
-          {
-            "en": "Canvas hints stay visible when Cubism skips frames. Mesh mirror handles now align with the mirror axis.",
-            "zh": "跳帧时画布提示仍然可见，网格镜像手柄与镜像轴对齐。",
-            "ja": "フレームをスキップしてもキャンバスのヒントが残り、メッシュのミラーハンドルが反転軸に揃います。",
-            "ko": "프레임을 건너뛸 때도 캔버스 힌트가 유지되며 메시 미러 핸들이 대칭축에 맞게 표시됩니다."
           }
         ]
       }

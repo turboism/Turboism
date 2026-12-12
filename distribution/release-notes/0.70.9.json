@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "version": "0.70.9",
+  "locales": {
+    "en": "### Changed\n\n- **MCP** can switch model tabs, protect reference models and transfer parameters and deformers. It also edits Warp and Rotation Inspector properties. **ACP** guides agents through PSD import.\n\n### Fixed\n\n- Canvas hints stay visible when Cubism skips frames. Mesh mirror handles now align with the mirror axis.\n",
+    "zh": "### 变更\n\n- **MCP** 支持切换模型工程、保护参考模型、迁移参数和变形器，并可编辑弯曲与旋转变形器的检查器属性。**ACP** 新增参考模型与 PSD 导入指引。\n\n### 修复\n\n- 跳帧时画布提示仍然可见，网格镜像手柄与镜像轴对齐。\n",
+    "ja": "### 変更\n\n- **MCP** でモデルタブの切り替え、参照モデルの保護、パラメータとデフォーマの転送、ワープと回転デフォーマのインスペクタ編集ができます。**ACP** に PSD 読み込み手順を追加しました。\n\n### 修正\n\n- フレームをスキップしてもキャンバスのヒントが残り、メッシュのミラーハンドルが反転軸に揃います。\n",
+    "ko": "### 변경\n\n- **MCP**에서 모델 탭 전환, 참조 모델 보호, 파라미터와 디포머 전송, 워프 및 회전 디포머 인스펙터 편집을 지원합니다. **ACP**에 PSD 가져오기 안내를 추가했습니다.\n\n### 수정\n\n- 프레임을 건너뛸 때도 캔버스 힌트가 유지되며 메시 미러 핸들이 대칭축에 맞게 표시됩니다.\n"
+  }
+}

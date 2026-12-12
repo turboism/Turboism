@@ -25,6 +25,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.9] - 2026-12-12
+
+### Changed
+
+- **MCP** can switch model tabs, protect reference models and transfer parameters and deformers. It also edits Warp and Rotation Inspector properties. **ACP** guides agents through PSD import.
+
+### Fixed
+
+- Canvas hints stay visible when Cubism skips frames. Mesh mirror handles now align with the mirror axis.
+
 ## [0.70.8] - 2026-12-11
 
 ### Changed
@@ -32,7 +42,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Enhanced **MCP** and SDK/runtime texture atlas window control, occupancy metrics, and 16384px texture support, and improved **Turbo Mesh** texture-region seam placement across color transitions and shaded surfaces.
 - Updated **History Panel** to show object names first, removed history flyout window chrome, and added recognition for warp deformer translations.
 - **ACP** now sends modeling guidance once per session. **MCP** explains how to find model resources. The updater shows the channel beside the version.
-- **MCP** can switch model tabs, protect reference models and transfer parameters and deformers. It also edits Warp and Rotation Inspector properties. **ACP** guides agents through PSD import.
 
 ### Fixed
 
@@ -40,7 +49,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed **Recent Project Board** to display all recent entries instead of only the first eight, and updated the framework updater to show retry state and confirmed download totals.
 - Polygon packing now respects the layout target. The Parts palette refreshes visibility and lock icons after external changes.
 - Cubism selects its settings directory before optimization callbacks read settings. PNG and MOTION3 exports remember their directories. **Recent Project Board** clears deleted thumbnails immediately.
-- Canvas hints stay visible when Cubism skips frames. Mesh mirror handles now align with the mirror axis.
 
 ## [0.70.7] - 2026-12-09
 
