@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.uitheme
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
 category: appearance
 tags: theme, colors, user-interface
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.10,)"
 requiresCubism: false
 interface: none
 ---
@@ -20,7 +20,7 @@ interface: none
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.3` |
+| 버전 | `0.68.4` |
 | 플러그인 ID | `dev.turboism.plugin.uitheme` |
 | カテゴリー | `appearance` |
 | 태그 | theme, colors, user-interface |
@@ -36,7 +36,7 @@ interface: none
 
 ## 요구 사항 및 호환성
 
-- **SDK API 範囲:** `[0.67.0,)`。
+- **SDK API 範囲:** `[0.70.10,)`。
 - **Cubism:** このプラグインは Cubism なしでも初期化できます。Cubism にテーマを適用するには、正確にレビュー済みの Editor アーティファクト（`5.0.00` から `5.3.04`）とセマンティック外観サービスが引き続き必要です。
 - **インターフェースモード:** `none`。
 - **プラグイン依存関係:** 宣言されていません。

@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.uitheme
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
 category: appearance
 tags: theme, colors, user-interface
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.10,)"
 requiresCubism: false
 interface: none
 ---
@@ -20,7 +20,7 @@ Manages built-in and user theme packages and applies reviewed semantic appearanc
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.3` |
+| Version | `0.68.4` |
 | Plugin ID | `dev.turboism.plugin.uitheme` |
 | Category | `appearance` |
 | Tags | theme, colors, user-interface |
@@ -36,7 +36,7 @@ Manages built-in and user theme packages and applies reviewed semantic appearanc
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.67.0,)`.
+- **SDK API range:** `[0.70.10,)`.
 - **Cubism:** The plugin can initialize without Cubism. Applying a theme to Cubism still requires an exact reviewed Editor artifact (`5.0.00` through `5.3.04`) and the semantic appearance service.
 - **Interface mode:** `none`.
 - **Plugin dependencies:** None declared.
@@ -108,6 +108,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Theme is missing after restart | Check `ui-theme/selection.cfg` and confirm the selected user package still exists in plugin data. |
 
 ## Changelog
+
+### 0.68.4
+
+- Preview deformer colors and opacity while you edit them.
 
 ### 0.68.3
 

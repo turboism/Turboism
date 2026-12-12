@@ -8,6 +8,7 @@
     "dev.turboism.sdk.appearance.AppearanceChangedEvent$After": "0.70.4",
     "dev.turboism.sdk.appearance.AppearanceChangedEvent$Before": "0.70.4",
     "dev.turboism.sdk.appearance.AppearanceChangedEvent$On": "0.70.4",
+    "dev.turboism.sdk.appearance.DeformerPart": "0.70.10",
     "dev.turboism.sdk.config.PluginConfigChangedEvent": "0.70.4",
     "dev.turboism.sdk.config.PluginConfigChangedEvent$After": "0.70.4",
     "dev.turboism.sdk.config.PluginConfigChangedEvent$Before": "0.70.4",
@@ -276,6 +277,10 @@
     "dev.turboism.sdk.ui.window.TurboismProgressDialog": "0.67.4"
   },
   "members": {
+    "dev.turboism.sdk.appearance.AppearanceRequest#<init>:(Ljava/lang/String;Ldev/turboism/sdk/appearance/AppearanceBase;Ldev/turboism/sdk/appearance/AppearancePalette;JLjava/util/Map;)V": "0.70.10",
+    "dev.turboism.sdk.appearance.AppearanceRequest#NATIVE_ID": "0.70.10",
+    "dev.turboism.sdk.appearance.AppearanceRequest#deformerColors:()Ljava/util/Map;": "0.70.10",
+    "dev.turboism.sdk.appearance.AppearanceRequest#usesNativeInterface:()Z": "0.70.10",
     "dev.turboism.sdk.cubism.CubismFacade#activity:()Ldev/turboism/sdk/cubism/CubismActivitySnapshot;": "0.70.0",
     "dev.turboism.sdk.cubism.CubismFacade#controlModelTab:(Ljava/lang/String;Ljava/lang/String;Ldev/turboism/sdk/cubism/CubismFacade$ModelTabAction;)Z": "0.70.9",
     "dev.turboism.sdk.cubism.CubismFacade#isEditorForeground:()Z": "0.70.0",
@@ -367,6 +372,7 @@
     "dev.turboism.sdk.runtime.PluginLifecycleEvent$Phase#ENABLE": "0.70.4",
     "dev.turboism.sdk.ui.BoundingBoxOverlayButton#<init>:(Ljava/lang/String;Ljava/lang/String;Ldev/turboism/sdk/ui/BoundingBoxOverlayButton$IconVariants;ILjava/lang/Runnable;Ljava/util/Set;)V": "0.70.0",
     "dev.turboism.sdk.ui.BoundingBoxOverlayButton#targetKinds:()Ljava/util/Set;": "0.70.0",
+    "dev.turboism.sdk.ui.FormFieldKind#DEFORMER_COLOR": "0.70.10",
     "dev.turboism.sdk.ui.PanelView#card:(Ljava/lang/String;Ljava/lang/String;Ldev/turboism/sdk/ui/PanelView;)Ldev/turboism/sdk/ui/PanelView$Card;": "0.70.0",
     "dev.turboism.sdk.ui.PanelView#centered:(Ldev/turboism/sdk/ui/PanelView;)Ldev/turboism/sdk/ui/PanelView$Centered;": "0.70.0",
     "dev.turboism.sdk.ui.PanelView#centered:(Ldev/turboism/sdk/ui/PanelView;II)Ldev/turboism/sdk/ui/PanelView$Centered;": "0.70.0",

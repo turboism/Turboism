@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.uitheme
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
 category: appearance
 tags: theme, colors, user-interface
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.10,)"
 requiresCubism: false
 interface: none
 ---
@@ -20,7 +20,7 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.3` |
+| 版本 | `0.68.4` |
 | 插件 ID | `dev.turboism.plugin.uitheme` |
 | 类别 | `appearance` |
 | 标签 | theme, colors, user-interface |
@@ -36,7 +36,7 @@ interface: none
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.67.0,)`。
+- **SDK API 范围：** `[0.70.10,)`。
 - **Cubism：**本插件可在没有 Cubism 的情况下初始化。将主题应用到 Cubism 仍需要精确审核过的 Editor 构件（`5.0.00` 至 `5.3.04`）以及语义外观服务。
 - **界面模式：**`none`。
 - **插件依赖：**未声明。

@@ -25,6 +25,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.10] - 2026-12-12
+
+### Changed
+
+- **MCP** previews PSD masks. Cubism and MCP can import clipping masks from multiple PSD files.
+- **UI Theme** previews deformer colors and opacity as you edit. **ACP** lets you jump between messages and reuse prompts.
+
+### Fixed
+
+- Mirroring preserves editable ArtMesh data and matches overlapping copies. MCP now reads dependencies and applies ArtMesh blending correctly.
+
 ## [0.70.9] - 2026-12-12
 
 ### Changed

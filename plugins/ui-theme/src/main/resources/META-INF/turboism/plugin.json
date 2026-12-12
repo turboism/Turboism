@@ -3,12 +3,12 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.uitheme",
   "name": "UI Theme Plugin",
-  "version": "0.68.3",
+  "version": "0.68.4",
   "description": "Legacy-compatible theme packages, built-in themes, theme manager workflow, and exact-version Cubism appearance application.",
   "entrypoints": [
     "dev.turboism.plugin.uitheme.UiThemePlugin"
   ],
-  "turboismApi": "[0.67.0,)",
+  "turboismApi": "[0.70.10,)",
   "authors": [
     { "name": "Turboism Contributors" }
   ],
