@@ -8,7 +8,7 @@
   "entrypoints": [
     "dev.turboism.plugin.psdclipmaskimport.PsdClipMaskImportPlugin"
   ],
-  "turboismApi": "[0.67.4,)",
+  "turboismApi": "[0.70.9,)",
   "authors": [
     {
       "name": "Turboism Contributors"
