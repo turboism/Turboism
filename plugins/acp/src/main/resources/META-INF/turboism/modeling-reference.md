@@ -81,7 +81,20 @@ A reference snapshot does not track manual edits. MCP write protection ends when
    - Use **`16×16`–`24×24` conversion grids** (`quadTransform: true`) on head, face, features, front/side hair domes, back hair, and neck warps (`6×6`–`10×10` for localized eye/brow/mouth/ear warps).
 4. **Parameters, Parameter Groups & Label Colors**:
    - Inspect structure via `turboism.parameters.structure.read({})` or `turboism://active/model/parameters`.
-   - Author groups and parameters via `turboism.parameters.apply`: `create_group` (with optional native `labelColor` and optional palette `labelTextColor`), `rename_group`, `delete_group`, `move_to_group`, `set_group_label_color`, `set_parameter_label_text_color`, `combine`, `uncombine`, and `create` / `create_many` (`groupId`, `type: "normal" | "blend_shape"`, `repeat`).
+   - Send `{"operations":[{"operation":"help"}]}` alone to inspect batch tools such as `turboism.model_objects.apply` and `turboism.parameters.apply`.
+   - Use this template for `turboism.parameters.apply` to create a group and a parameter together.
+
+     ```json
+     {"operations":[
+       {"operation":"create_group","tempId":"RigHead","name":"Head","labelColor":"#697CE4"},
+       {"operation":"create","groupId":"RigHead","definition":{"id":"ParamPendant","name":"Pendant","minimumValue":-1,"defaultValue":0,"maximumValue":1}}
+     ],"stopOnError":true}
+     ```
+
+   - Use the alias only within this batch. Save `results[0].result.groupId` for subsequent calls.
+   - Use `definitions` for `create_many`. Creation defaults to `type: "normal"` and `repeat: false`. Specify `type: "blend_shape"` for a blend shape.
+   - Inspect each receipt before retrying. A runtime failure can leave earlier writes in place.
+   - Use `rename_group`, `delete_group`, `move_to_group`, `set_group_label_color`, `set_parameter_label_text_color`, `combine`, and `uncombine` for further edits.
    - Label colors accept `"default"`/`"none"`, presets (`"red"`, `"orange"`, `"yellow"`, `"green"`, `"blue"`, `"purple"`, `"gray"`), `#RRGGBB[#AA]`, or `{type, preset|hex|red,green,blue,alpha?}`. Batch static appearance (`visible`, `locked`, `culling`, `opacity`, `drawOrder`, `invertedMask`, `colorComposition`, `multiplyColor`, `screenColor`), native `labelColor`, and optional `labelTextColor` via `turboism.authoring.properties.read` / `write`.
 5. **Fine Facial Rigging & Secondary Blink Polish (Before Head XYZ)**:
    - **Eyes (`2×2` Open × Smile + Anti-Sclera-Bleed)**: Couple `ParamEyeLOpen/ROpen` × `ParamEyeLSmile/RSmile`; author `0` full closure first with sclera contracted behind the lash line, and add a **`0.2–0.35` mid-blink keyform** (or `[0.0, 0.35, 0.7, 1.0]` for curved lash-tip arc preservation). On `SDK 4.0+`, seal lash-to-sclera seams with **Glue** (`turboism.glues.write`) or **Reversed Masks** (`invertedMask: true`). Add subtle eyelid follow-through on `ParamEyeBallX/Y`.

@@ -58,6 +58,24 @@ final class McpJsonSchema {
         return explain(value, schema, definitions instanceof Map<?, ?> raw ? asSchema(raw) : null, "$", 0);
     }
 
+    private static final List<String> DISCRIMINATORS = List.of("operation", "action", "kind");
+
+    private static int relevance(final Object value, final Map<String, Object> schema) {
+        final Map<String, Object> fields = objectMap(schema.get("properties"));
+        if (!(value instanceof Map<?, ?> supplied) || fields == null) return 0;
+        int score = 0;
+        for (String field : fields.keySet()) {
+            if (!supplied.containsKey(field)) continue;
+            score++;
+            if (DISCRIMINATORS.contains(field)
+                    && fields.get(field) instanceof Map<?, ?> property
+                    && property.get("enum") instanceof List<?> allowed
+                    && supplied.get(field) != null
+                    && allowed.contains(supplied.get(field))) score += supplied.size();
+        }
+        return score;
+    }
+
     private static String explain(
             final Object value,
             final Map<String, Object> schema,
@@ -73,12 +91,14 @@ final class McpJsonSchema {
         if (resolved.get("oneOf") instanceof List<?> alternatives) {
             int matches = 0;
             String bestHint = null;
+            int bestScore = -1;
             for (Object alternative : alternatives) {
                 if (alternative instanceof Map<?, ?> candidate) {
                     final Map<String, Object> candidateSchema = asSchema(candidate);
                     if (validates(value, candidateSchema, definitions, depth + 1)) {
                         matches++;
-                    } else if (bestHint == null) {
+                    } else if (relevance(value, candidateSchema) > bestScore) {
+                        bestScore = relevance(value, candidateSchema);
                         bestHint = explain(value, candidateSchema, definitions, path, depth + 1);
                     }
                 }

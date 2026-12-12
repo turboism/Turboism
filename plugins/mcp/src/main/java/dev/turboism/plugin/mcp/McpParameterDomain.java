@@ -38,6 +38,20 @@ import java.util.Optional;
 final class McpParameterDomain {
 
     static final String PARAMETERS_APPLY = "turboism.parameters.apply";
+    private static final String CREATE_GROUP = "create_group";
+    private static final String GROUP = "groupId";
+    private static final String TEMP = "tempId";
+    private static final String ID = "id";
+    private static final String PARAMETER = "parameterId";
+    private static final String CREATE = "create";
+    private static final String MANY = "create_many";
+    private static final String DEFINITION = "definition";
+    private static final String DEFINITIONS = "definitions";
+    private static final String TYPE = "type";
+    private static final String NORMAL = "normal";
+    private static final String REPEAT = "repeat";
+    private static final String OP = "operation";
+    private static final int ID_LIMIT = 256;
     static final String BINDINGS_APPLY = "turboism.parameter_bindings.apply";
     static final String PARAMETERS_URI = "turboism://active/model/parameters";
     private static final String PARAMETER_URI_PREFIX = "turboism://active/model/parameters/";
@@ -114,7 +128,9 @@ final class McpParameterDomain {
                         PARAMETERS_APPLY,
                         "Apply parameter operations",
                         "Runs ordered parameter operations against the active Cubism model. Each completed write returns re-read actual state. "
-                                + "create_many and remove_many retain their native atomic semantics.",
+                                + "create_many and remove_many retain their native atomic semantics. "
+                                + "Use id or parameterId in a flat create or nested definition. Defaults: type=normal, repeat=false. "
+                                + "create_group accepts tempId or groupId as a batch alias. Use result.groupId in later calls.",
                         applySchema(parameterOperationSchema()),
                         Map.of("readOnlyHint", false, "destructiveHint", true, "idempotentHint", false)),
                 tool(
@@ -181,20 +197,37 @@ final class McpParameterDomain {
     private Map<String, Object> applyParameters(final Map<String, Object> arguments) {
         validateBatchArguments(arguments, parameterOperationSchema());
         only(arguments, "operations", "stopOnError");
-        final List<Object> operations = array(required(arguments, "operations"), "operations");
+        final Map<String, String> aliases = new LinkedHashMap<>();
+        final List<Map<String, Object>> operations =
+                prepare(array(required(arguments, "operations"), "operations"), aliases);
         final boolean stopOnError = optionalBoolean(arguments, "stopOnError").orElse(false);
         final CubismModel model = activeModel();
+        if (!aliases.isEmpty()
+                && model.parameterGroups().all().stream()
+                        .anyMatch(group -> aliases.containsKey(group.id().value()))) {
+            throw new InputException("A group alias conflicts with an existing group ID. Choose a unique alias.");
+        }
         final List<Map<String, Object>> results = new ArrayList<>();
         boolean failed = false;
         for (int index = 0; index < operations.size(); index++) {
             if (failed && stopOnError) break;
-            final Map<String, Object> operation = copyObject(operations.get(index), "operations[" + index + "]");
+            final Map<String, Object> operation = operations.get(index);
             try {
+                final String alias = (String) operation.remove(TEMP);
+                final Object group = operation.get(GROUP);
+                if (aliases.containsKey(group)) {
+                    final String actual = aliases.get(group);
+                    if (actual == null)
+                        throw new InputException("The group alias has no successful create_group result");
+                    operation.put(GROUP, actual);
+                }
+                final Map<String, Object> result = applyParameter(model, operation);
+                if (alias != null) aliases.put(alias, (String) result.get(GROUP));
                 results.add(linked(
                         entry("index", index),
                         entry("operation", operationName(operation)),
                         entry("ok", true),
-                        entry("result", applyParameter(model, operation))));
+                        entry("result", result)));
             } catch (java.util.concurrent.CancellationException failure) {
                 throw failure;
             } catch (WriteOutcomeUnknownException failure) {
@@ -323,7 +356,7 @@ final class McpParameterDomain {
                         },
                         identity -> identity);
             }
-            case "create_group" -> {
+            case CREATE_GROUP -> {
                 only(
                         operation,
                         "operation",
@@ -963,6 +996,83 @@ final class McpParameterDomain {
         return new ParameterBindingPointId(requireText(values.get("pointId"), "pointId", 256));
     }
 
+    private static List<Map<String, Object>> prepare(final List<Object> input, final Map<String, String> aliases) {
+        final List<Map<String, Object>> batch = new ArrayList<>();
+        final java.util.Set<String> references = new java.util.HashSet<>();
+        final java.util.Set<String> created = new java.util.HashSet<>();
+        for (Object item : input) {
+            final Map<String, Object> op = copyObject(item, OP);
+            try {
+                final String action = operationName(op);
+                if (CREATE_GROUP.equals(action)) {
+                    requireText(op.get("name"), "name", ID_LIMIT);
+                    final Object alias = op.containsKey(TEMP) ? op.get(TEMP) : op.remove(GROUP);
+                    if (alias != null) {
+                        final String key = requireText(alias, TEMP, ID_LIMIT);
+                        if (aliases.containsKey(key) || references.contains(key)) {
+                            throw new InputException("Declare each group alias once before use");
+                        }
+                        aliases.put(key, null);
+                        op.put(TEMP, key);
+                    }
+                } else if (op.containsKey(GROUP)) {
+                    final String key = requireText(op.get(GROUP), GROUP, ID_LIMIT);
+                    references.add(key);
+                    op.put(GROUP, key);
+                }
+                if (op.containsKey(McpLabelStyleSupport.FIELD_LABEL_COLOR)) {
+                    McpLabelStyleSupport.parseNativeLabelColor(op.get(McpLabelStyleSupport.FIELD_LABEL_COLOR));
+                }
+                if (op.containsKey(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR)) {
+                    McpLabelStyleSupport.parseOptionalTextColor(op.get(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR));
+                }
+                switch (action) {
+                    case CREATE -> {
+                        final Map<String, Object> fields;
+                        if (op.containsKey(DEFINITION)) {
+                            fields = requiredObject(op, DEFINITION);
+                        } else {
+                            fields = new LinkedHashMap<>(op);
+                            fields.remove(OP);
+                            fields.remove(GROUP);
+                            op.keySet().removeAll(fields.keySet());
+                        }
+                        op.put(DEFINITION, prepareDefinition(fields, created));
+                    }
+                    case MANY -> {
+                        final List<Map<String, Object>> definitions = new ArrayList<>();
+                        for (Object value : array(op.get(DEFINITIONS), DEFINITIONS)) {
+                            definitions.add(prepareDefinition(copyObject(value, DEFINITION), created));
+                        }
+                        op.put(DEFINITIONS, definitions);
+                    }
+                    case "remove" -> created.remove(op.get(PARAMETER));
+                    case "remove_many" -> created.removeAll(array(op.get("parameterIds"), "parameterIds"));
+                    case "update_definition" -> {
+                        final ParameterDefinition replacement = definition(requiredObject(op, DEFINITION));
+                        if (created.remove(op.get(PARAMETER)))
+                            created.add(replacement.id().value());
+                    }
+                }
+            } catch (InputException | IllegalArgumentException failure) {
+                throw new InputException(
+                        "operations[" + batch.size() + "]: " + safeMessage(failure) + ". No operation was submitted.");
+            }
+            batch.add(op);
+        }
+        return batch;
+    }
+
+    private static Map<String, Object> prepareDefinition(
+            final Map<String, Object> fields, final java.util.Set<String> created) {
+        if (fields.containsKey(PARAMETER)) fields.put(ID, fields.remove(PARAMETER));
+        fields.putIfAbsent(TYPE, NORMAL);
+        fields.putIfAbsent(REPEAT, false);
+        if (!created.add(definition(fields).id().value()))
+            throw new InputException("Duplicate parameter ID in create operations");
+        return fields;
+    }
+
     private static ParameterDefinition definition(final Map<String, Object> values) {
         only(values, "id", "name", "minimumValue", "defaultValue", "maximumValue", "type", "repeat");
         final String type =
@@ -1054,13 +1164,14 @@ final class McpParameterDomain {
                         "reset_default", properties(entry("parameterId", stringSchema())), List.of("parameterId")),
                 parameterOperation(
                         "create",
-                        properties(entry("definition", definitionSchema()), entry("groupId", stringSchema())),
+                        properties(entry(DEFINITION, creationSchema()), entry(GROUP, stringSchema())),
                         List.of("definition")),
+                creationVariant(ID, true),
+                creationVariant(PARAMETER, true),
                 parameterOperation(
                         "create_many",
                         properties(
-                                entry("definitions", arraySchema(definitionSchema(), 1)),
-                                entry("groupId", stringSchema())),
+                                entry(DEFINITIONS, arraySchema(creationSchema(), 1)), entry("groupId", stringSchema())),
                         List.of("definitions")),
                 parameterOperation(
                         "copy",
@@ -1084,17 +1195,8 @@ final class McpParameterDomain {
                         "remove_many",
                         properties(entry("parameterIds", arraySchema(stringSchema(), 1))),
                         List.of("parameterIds")),
-                parameterOperation(
-                        "create_group",
-                        properties(
-                                entry("name", stringSchema()),
-                                entry(
-                                        McpLabelStyleSupport.FIELD_LABEL_COLOR,
-                                        McpLabelStyleSupport.labelColorInputSchema()),
-                                entry(
-                                        McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
-                                        McpLabelStyleSupport.labelTextColorInputSchema())),
-                        List.of("name")),
+                groupVariant(GROUP, List.of("name")),
+                groupVariant(TEMP, List.of("name", TEMP)),
                 parameterOperation(
                         "set_group_label_color",
                         properties(
@@ -1204,17 +1306,46 @@ final class McpParameterDomain {
                 List.of("sourceParameterId", "targetParameterId", "targets"));
     }
 
+    private static Map<String, Object> groupVariant(final String alias, final List<String> required) {
+        return parameterOperation(
+                CREATE_GROUP,
+                properties(
+                        entry("name", stringSchema()),
+                        entry(alias, stringSchema()),
+                        entry(McpLabelStyleSupport.FIELD_LABEL_COLOR, McpLabelStyleSupport.labelColorInputSchema()),
+                        entry(
+                                McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
+                                McpLabelStyleSupport.labelTextColorInputSchema())),
+                required);
+    }
+
+    private static Map<String, Object> creationSchema() {
+        return oneOf(creationVariant(ID, false), creationVariant(PARAMETER, false));
+    }
+
+    private static Map<String, Object> creationVariant(final String key, final boolean flat) {
+        final Map<String, Object> fields = definitionFields(key);
+        final List<String> required = List.of(key, "name", "minimumValue", "defaultValue", "maximumValue");
+        if (!flat) return object(fields, required);
+        fields.put(GROUP, stringSchema());
+        return parameterOperation(CREATE, fields, required);
+    }
+
     private static Map<String, Object> definitionSchema() {
         return object(
-                properties(
-                        entry("id", stringSchema()),
-                        entry("name", stringSchema()),
-                        entry("minimumValue", Map.of("type", "number")),
-                        entry("defaultValue", Map.of("type", "number")),
-                        entry("maximumValue", Map.of("type", "number")),
-                        entry("type", enumSchema(List.of("normal", "blend_shape"))),
-                        entry("repeat", Map.of("type", "boolean"))),
+                definitionFields(ID),
                 List.of("id", "name", "minimumValue", "defaultValue", "maximumValue", "type", "repeat"));
+    }
+
+    private static Map<String, Object> definitionFields(final String key) {
+        return new LinkedHashMap<>(properties(
+                entry(key, stringSchema()),
+                entry("name", stringSchema()),
+                entry("minimumValue", Map.of("type", "number")),
+                entry("defaultValue", Map.of("type", "number")),
+                entry("maximumValue", Map.of("type", "number")),
+                entry("type", enumSchema(List.of("normal", "blend_shape"))),
+                entry("repeat", Map.of("type", "boolean"))));
     }
 
     private static Map<String, Object> targetSchema() {

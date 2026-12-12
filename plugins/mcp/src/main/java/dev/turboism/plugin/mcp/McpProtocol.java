@@ -151,6 +151,8 @@ final class McpProtocol {
             return Outcome.response(200, resourceFailure(id, failure));
         } catch (MethodNotFound failure) {
             return Outcome.response(200, error(id, -32601, "Method not found", failure.getMessage()));
+        } catch (McpToolCatalog.SchemaMismatch failure) {
+            return Outcome.response(200, error(id, -32602, failure.getMessage(), failure.getMessage()));
         } catch (IllegalArgumentException failure) {
             return Outcome.response(200, error(id, -32602, "Invalid params", failure.getMessage()));
         } catch (java.util.concurrent.CancellationException failure) {

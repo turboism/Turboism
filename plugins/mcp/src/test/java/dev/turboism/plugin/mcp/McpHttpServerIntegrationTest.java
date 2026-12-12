@@ -330,6 +330,28 @@ final class McpHttpServerIntegrationTest {
                     McpReferenceTransfers.RIGGING)));
             assertFalse(toolNames.contains(McpPoseGridDomain.STATUS));
 
+            final var discovery = Map.<String, Object>of("operations", List.of(Map.of("operation", "help")));
+            int helpId = 300;
+            for (String name : List.of(
+                    McpProductionDomainCatalog.APPLY,
+                    McpParameterDomain.PARAMETERS_APPLY,
+                    McpParameterDomain.BINDINGS_APPLY,
+                    McpBlendShapeDomain.APPLY,
+                    McpKeyformWriteDomain.MANAGE)) {
+                final var tool = toolDefinitions.stream()
+                        .map(McpHttpServerIntegrationTest::object)
+                        .filter(item -> name.equals(item.get("name")))
+                        .findFirst()
+                        .orElseThrow();
+                final var schema = object(tool.get("inputSchema"));
+                assertTrue(McpJsonSchema.validates(discovery, schema), name);
+                final var reply = structuredResult(toolCall(server.endpoint(), helpId++, name, discovery));
+                assertTrue(McpJsonSchema.validates(reply, object(tool.get("outputSchema"))), name);
+                final var help = object(reply.get("help"));
+                assertFalse(array(help.get("operations")).isEmpty());
+                assertTrue(McpJsonSchema.validates(help.get("example"), schema), name);
+            }
+
             final Map<String, Object> applied = structuredResult(toolCall(
                     server.endpoint(),
                     3,
@@ -516,6 +538,10 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, response.statusCode());
             final Map<String, Object> body = object(Json.parseObject(response.body()));
             assertEquals(expectedErrorCode, integer(object(body.get("error")).get("code")));
+            if ("malformed_tail".equals(caseKind)) {
+                final String message = object(body.get("error")).get("message").toString();
+                assertTrue(message.contains("operations[1]") && message.contains("help"), message);
+            }
             assertEquals("Head", objects.find(ModelObjectKind.PART, "PartHead").name());
         }
     }

@@ -226,6 +226,31 @@ url = "http://127.0.0.1:43123/mcp"
 
 The complete batch is checked against its input schema before the first write. A malformed later entry rejects the request without applying earlier entries. Valid-shaped batches can still partially succeed when a runtime operation fails; completed results are preserved and `stopOnError` controls subsequent execution. A native atomic sub-operation does not make the whole MCP batch a transaction.
 
+##### Batch help and parameter creation
+
+Send `{"operations":[{"operation":"help"}]}` alone to request operation signatures and a sample without accessing the model.
+The model object, parameter, binding, blend shape, and keyform batch tools support this request.
+
+This example calls `turboism.parameters.apply` with a group alias and a flat definition.
+
+```json
+{
+  "operations": [
+    {"operation":"create_group","groupId":"RigHead","name":"Head","labelColor":"#697CE4"},
+    {"operation":"create","groupId":"RigHead","parameterId":"ParamPendant","name":"Pendant","minimumValue":-1,"defaultValue":0,"maximumValue":1}
+  ],
+  "stopOnError": true
+}
+```
+
+Cubism assigns the group ID. Use `tempId` or `groupId` on `create_group` to declare a unique alias for subsequent operations in this batch.
+Use the returned `results[0].result.groupId` in later requests.
+
+Supply creation fields directly or under `definition`. Choose one identifier field, `id` or `parameterId`.
+For `create_many`, supply an array of these definitions in `definitions`.
+Creation defaults to `type: "normal"` and `repeat: false`. Supply all fields for `update_definition`.
+The server checks creation ranges before writes. Runtime failures can leave earlier changes in place. Check receipts before retrying.
+
 ##### Write outcomes and inversion migration
 
 Confirmed parameter writes retain `outcome`, `retryable: false`, and their identity even when subsequent reads fail. A detail read failure returns `APPLIED_WITH_READBACK_WARNING`. If the optional final parameter snapshot fails, `parameters` is `null` and `parameterSnapshotWarning` explains why; completed `results` remain intact. Do not retry a confirmed write just because its readback is unavailable.
