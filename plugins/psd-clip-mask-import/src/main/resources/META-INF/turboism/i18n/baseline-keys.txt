@@ -32,5 +32,6 @@ psd.clip-mask-import.sources
 psd.clip-mask-import.sources.add
 psd.clip-mask-import.sources.confirm
 psd.clip-mask-import.sources.overwrite
+psd.clip-mask-import.sources.relationship
 psd.clip-mask-import.sources.summary
 psd.clip-mask-import.title
