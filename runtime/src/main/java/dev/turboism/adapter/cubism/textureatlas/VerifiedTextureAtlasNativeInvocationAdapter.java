@@ -4,6 +4,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutlineSource;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPlacement;
 import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Exact-version adapter for one temporary Cubism packing invocation. */
 final class VerifiedTextureAtlasNativeInvocationAdapter {
@@ -191,6 +193,10 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
         private final IdentityHashMap<Object, Object> originalLayerTransforms;
         private final IdentityHashMap<Object, java.util.List<java.awt.Shape>> drawShapesByItem =
                 new IdentityHashMap<>();
+        private final IdentityHashMap<Object, Object> imageLayers = new IdentityHashMap<>();
+        private final IdentityHashMap<Object, Optional<TextureAtlasOutlineExtractor.Extraction>> imageOutlines =
+                new IdentityHashMap<>();
+        private static final String IMAGE_ALPHA = "imageAlpha";
         private boolean mutated;
 
         Session(
@@ -236,17 +242,16 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final Object ref = refsByLayer.get(editLayer);
                 if (ref == null) throw new IllegalArgumentException("Native item has no visual layer reference.");
                 layerByItem.put(item, ref);
-                if (!modelImage) {
+                if (modelImage) {
+                    imageLayers.put(item, editLayer);
+                } else {
                     extractDrawShapes(editLayer, item);
                 }
             }
             this.originalLayerTransforms = originalLayerTransforms;
         }
 
-        /**
-         * Provides material-local contours for the mesh target. The model-image
-         * target reserves the full image bounds, including transparent pixels.
-         */
+        /** Mesh layouts can omit image pixels outside the drawable contours. */
         private void extractDrawShapes(final Object editLayer, final Object item) {
             try {
                 final Object shapes = resolver.invoke(EDIT_LAYER_DRAW_DATA_SHAPES, editLayer);
@@ -285,12 +290,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                     new TextureAtlasLayoutPlan(width, height, 1, List.of()));
         }
 
-        /**
-         * Polygon-aware snapshot: item outlines come from the model-image contour
-         * source ({@code drawDataShapes}, material-local) or the flagged bounds
-         * fallback; issued transforms are read per item so fixed-position/angle
-         * policies can be enforced.
-         */
+        /** Planning and validation must use the same image contours within one invocation. */
         PolygonSessionState polygonState() {
             final List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonItem> items = new ArrayList<>();
             final List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlacement> current = new ArrayList<>();
@@ -300,17 +300,26 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final SourceRect rect = sourceRects.get(entry.getKey());
                 final int itemWidth = roundedUp(rect.width());
                 final int itemHeight = roundedUp(rect.height());
-                final TextureAtlasOutlineExtractor.Extraction extraction =
-                        TextureAtlasOutlineExtractor.extract(drawShapesByItem.get(item));
+                final Object layer = imageLayers.get(item);
+                final TextureAtlasOutlineExtractor.Extraction extraction = layer == null
+                        ? TextureAtlasOutlineExtractor.extract(drawShapesByItem.get(item))
+                        : imageOutlines
+                                .computeIfAbsent(
+                                        item,
+                                        ignored -> Optional.ofNullable(TextureAtlasModelImageOutline.read(
+                                                resolver, layer, itemWidth, itemHeight)))
+                                .orElse(null);
                 final dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline outline;
-                final dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutlineSource source;
+                final TextureAtlasOutlineSource source;
                 if (extraction != null) {
                     outline = extraction.outline();
-                    source = dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutlineSource.DRAW_DATA_SHAPES;
+                    source = layer == null
+                            ? TextureAtlasOutlineSource.DRAW_DATA_SHAPES
+                            : TextureAtlasOutlineSource.EXPLICIT;
                     anyHolesFilled |= extraction.holesFilled();
                 } else {
                     outline = dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline.rect(itemWidth, itemHeight);
-                    source = dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutlineSource.BOUNDS_FALLBACK;
+                    source = TextureAtlasOutlineSource.BOUNDS_FALLBACK;
                 }
                 final double[] matrix = currentMatrix(item);
                 final boolean placed = !overflow.contains(item);
@@ -336,12 +345,13 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
             }
             final java.util.Map<String, String> diagnostics = new java.util.LinkedHashMap<>();
             final long shapeCount = items.stream()
-                    .filter(i -> i.outlineSource()
-                            == dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutlineSource.DRAW_DATA_SHAPES)
+                    .filter(i -> i.outlineSource() != TextureAtlasOutlineSource.BOUNDS_FALLBACK)
                     .count();
             diagnostics.put(
                     "outlineSource",
-                    shapeCount == items.size() ? "drawDataShapes" : (shapeCount == 0 ? "boundsFallback" : "mixed"));
+                    shapeCount == items.size()
+                            ? (imageLayers.isEmpty() ? "drawDataShapes" : IMAGE_ALPHA)
+                            : (shapeCount == 0 ? "boundsFallback" : "mixed"));
             if (anyHolesFilled) {
                 diagnostics.put("holesFilled", "true");
             }

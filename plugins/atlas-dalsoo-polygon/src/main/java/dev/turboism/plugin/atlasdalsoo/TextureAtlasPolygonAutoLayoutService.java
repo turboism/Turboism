@@ -108,7 +108,7 @@ final class TextureAtlasPolygonAutoLayoutService {
         for (final TextureAtlasPolygonItem item : items) {
             if (item.outlineSource() == TextureAtlasOutlineSource.DRAW_DATA_SHAPES) {
                 drawDataShapes++;
-            } else {
+            } else if (item.outlineSource() == TextureAtlasOutlineSource.BOUNDS_FALLBACK) {
                 boundsFallback++;
             }
             ringTotal += item.outline().rings().size();
