@@ -53,7 +53,7 @@ final class McpOutputSchemas {
                         entry("results", array(parameterOperationResult())),
                         entry("parameters", nullableArray(parameter())),
                         entry("parameterSnapshotWarning", error())),
-                List.of("ok", "stopOnError", "results", "parameters")));
+                List.of("ok", "stopOnError", "results")));
     }
 
     static Map<String, Object> bindingBatch() {

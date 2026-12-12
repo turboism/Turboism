@@ -66,6 +66,22 @@ final class McpMaskDomainTest {
                                 "clipping",
                                 false)),
                 preview.get("layerBindings"));
+        var page =
+                f.call(McpMaskDomain.IMPORT_PSD, Map.of("dryRun", true, "contains", "IRIS", "pageSize", 1, "page", 2));
+        assertEquals(2L, ((Map<?, ?>) page.get("pagination")).get("total"));
+        assertEquals(preview.get("assignmentsPreview"), page.get("assignmentsPreview"));
+        assertFalse(page.containsKey("nextLayerOffset"));
+        assertEquals(
+                List.of(),
+                f.call(McpMaskDomain.IMPORT_PSD, Map.of("dryRun", true, "contains", "highlight"))
+                        .get("assignmentsPreview"));
+        assertEquals(
+                false,
+                f.call(McpMaskDomain.IMPORT_PSD, Map.of("contains", "iris")).get("ok"));
+        assertEquals(
+                false,
+                f.call(McpMaskDomain.IMPORT_PSD, Map.of("dryRun", true, "page", 1, "layerOffset", 0))
+                        .get("ok"));
         assertEquals(
                 false,
                 f.call(McpMaskDomain.IMPORT_PSD, Map.of("layerOffset", 1)).get("ok"));

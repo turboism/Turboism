@@ -33,6 +33,7 @@ class McpBlendShapeDomainTest {
         final var beforeRead = f.call(McpBlendShapeDomain.READ, Map.of("kind", kind, "objectId", "object"));
         assertEquals(true, beforeRead.get("ok"), beforeRead.toString());
         assertEquals(List.of(), beforeRead.get("parameters"));
+        assertFalse(beforeRead.containsKey("objects"));
 
         final Map<String, Object> op = new LinkedHashMap<>();
         op.put("kind", kind);

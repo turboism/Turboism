@@ -52,6 +52,9 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private static final String SESSION_GUIDANCE =
             "For Cubism tasks, use Turboism MCP to inspect the active document and model as needed. "
                     + "For rigging guidance, read turboism://guides/modeling-reference when available. "
+                    + "Calibrate motion to neutral proportions and visible attachments. Verify endpoint travel, physics and atlas layout. "
+                    + "Use turboism.render.interpolation when available to inspect between-key occlusion and confirm parameter restoration. "
+                    + "Keep private reference identifiers out of reusable guidance. "
                     + "When modeling from a PSD, import clipping masks and review ArtMesh blending before meshing. "
                     + "Use MULTIPLY for shadows and ADD for luminous highlights such as lower iris reflections. "
                     + "Preserve intentional artwork and manual settings. "

@@ -19,6 +19,119 @@ import org.junit.jupiter.api.Test;
 
 final class McpPoseGridDomainTest {
     @Test
+    void interpolationFindsAnInteriorFlashAndPreservesTheCompositeAndBindingKeys() throws Exception {
+        var f = new Fixture();
+        f.flash = true;
+        var args = Map.<String, Object>of(
+                "parameterId",
+                "X",
+                "fixedParameters",
+                Map.of("Y", 0.75),
+                "width",
+                16,
+                "height",
+                12,
+                "operationId",
+                "blink",
+                "output",
+                List.of("contact_sheet", "frames", "gif"),
+                "region",
+                Map.of("mode", "affected_region", "paddingRatio", 0));
+        var response = f.call(McpInterpolationSchemas.TOOL, args);
+        var meta = output(response);
+        assertEquals(true, meta.get("ok"), meta::toString);
+        assertEquals(true, meta.get("parametersRestored"));
+        assertEquals(Map.of("x", 4, "y", 3, "width", 4, "height", 3), meta.get("crop"));
+        assertEquals(9, f.renders);
+        assertEquals(1, f.transactions);
+        assertEquals(
+                List.of(-1f, -.75f, -.5f, -.25f, 0f, .25f, .5f, .75f, 1f),
+                f.renderedValues.stream().map(p -> p.get(0)).toList());
+        assertTrue(f.renderedValues.stream().allMatch(p -> p.get(1) == .75f));
+        assertArrayEquals(new float[] {.2f, .4f}, f.values);
+        var blocks = (List<?>) response.get("content");
+        assertEquals(12, blocks.size());
+        var png = ImageIO.read(new ByteArrayInputStream(bytes(blocks.get(4))));
+        assertEquals(0xffffffff, png.getRGB(0, 0));
+        assertEquals(0xff123456, png.getRGB(1, 1));
+        assertEquals("image/gif", ((Map<?, ?>) blocks.get(11)).get("mimeType"));
+        try (var source = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes(blocks.get(11))))) {
+            var reader = ImageIO.getImageReaders(source).next();
+            try {
+                reader.setInput(source);
+                assertEquals(9, reader.getNumImages(true));
+                assertEquals(4, reader.getWidth(0));
+            } finally {
+                reader.dispose();
+            }
+        }
+        assertEquals(
+                "RELEASED", output(f.call(McpInterpolationSchemas.TOOL, args)).get("evidence"));
+        assertEquals(1, f.transactions);
+    }
+
+    private static byte[] bytes(Object block) {
+        return Base64.getDecoder().decode((String) ((Map<?, ?>) block).get("data"));
+    }
+
+    @Test
+    void interpolationSeparatesMatrixNeighborsAndRefinesInPlaybackOrder() {
+        var f = new Fixture();
+        var matrix = output(f.call(
+                McpInterpolationSchemas.TOOL,
+                Map.of(
+                        "parameterId",
+                        "X",
+                        "secondaryParameterId",
+                        "Y",
+                        "width",
+                        8,
+                        "height",
+                        8,
+                        "sampling",
+                        Map.of("mode", "matrix", "count", 5))));
+        assertEquals(true, matrix.get("ok"), matrix::toString);
+        assertEquals(25, f.renders);
+        assertEquals(40, ((List<?>) matrix.get("intervals")).size());
+        var path = output(f.call(
+                McpInterpolationSchemas.TOOL,
+                Map.of(
+                        "parameterId",
+                        "X",
+                        "secondaryParameterId",
+                        "Y",
+                        "width",
+                        8,
+                        "height",
+                        8,
+                        "sampling",
+                        Map.of("mode", "path", "count", 3, "refine", 1, "secondaryFrom", 1, "secondaryTo", -1))));
+        assertEquals(true, path.get("ok"), path::toString);
+        var row = (Map<?, ?>) ((List<?>) path.get("samples")).get(1);
+        assertEquals(true, row.get("refined"));
+        assertEquals(List.of(-.5f, .5f), row.get("values"));
+        assertEquals(29, f.renders);
+        assertArrayEquals(new float[] {.2f, .4f}, f.values);
+    }
+
+    @Test
+    void interpolationRejectsConflictsAndExcessPixelsBeforeWritesAndRestoresAfterFailure() {
+        var f = new Fixture();
+        for (var invalid : List.of(
+                Map.<String, Object>of("parameterId", "X", "fixedParameters", Map.of("X", 0)),
+                Map.<String, Object>of("parameterId", "X", "width", 1024, "height", 1024))) {
+            assertEquals("INVALID_ARGUMENT", error(f.call(McpInterpolationSchemas.TOOL, invalid)));
+        }
+        assertEquals(0, f.transactions);
+        f.failRender = 2;
+        var failed = output(f.call(McpInterpolationSchemas.TOOL, Map.of("parameterId", "X", "width", 8, "height", 8)));
+        assertEquals(false, failed.get("ok"));
+        assertEquals(true, failed.get("parametersRestored"));
+        assertEquals("ROLLED_BACK", failed.get("transactionOutcome"));
+        assertArrayEquals(new float[] {.2f, .4f}, f.values);
+    }
+
+    @Test
     void ninePosesReturnNineRealPngsWithExactAttachmentMappingAndRestoreBaseline() throws Exception {
         var f = new Fixture();
         var request = f.request("nine", f.grid());
@@ -438,6 +551,7 @@ final class McpPoseGridDomainTest {
         int renders, writes, transactions, wrongDocumentWrites, failRender, failWrite;
         long revision = 2;
         boolean duplicateIds, readFailure, unavailable, loseResult, noise, forbidHost, recover = true;
+        boolean flash;
         Runnable duringRender = () -> {};
         final AtomicLong clock = new AtomicLong();
         final Parameter x = parameter(0), y = parameter(1);
@@ -458,6 +572,13 @@ final class McpPoseGridDomainTest {
                 int width = (int) a[0], height = (int) a[1];
                 int[] pixels = new int[width * height];
                 Arrays.fill(pixels, color(values[0], values[1]));
+                if (flash) {
+                    Arrays.fill(pixels, 0xff123456);
+                    if (values[0] == -.5f) {
+                        pixels[3 * width + 4] = 0xffffffff;
+                        pixels[5 * width + 7] = 0xffffffff;
+                    }
+                }
                 if (noise) {
                     var random = new Random(renders);
                     for (int i = 0; i < pixels.length; i++) pixels[i] = random.nextInt();
@@ -529,6 +650,15 @@ final class McpPoseGridDomainTest {
                 case "getMinimumValue" -> -1F;
                 case "getMaximumValue" -> 1F;
                 case "getDefaultValue" -> 0F;
+                case "getParameterBindings" ->
+                    List.of(new ParameterBinding(
+                            new ParameterBindingTarget(ParameterBindingTargetType.ART_MESH, "eye"),
+                            new ParameterId(index == 0 ? "X" : "Y"),
+                            ParameterBindingFamily.KEYFORM_GRID,
+                            List.of(
+                                    new ParameterBindingPoint(new ParameterBindingPointId("high"), 1f),
+                                    new ParameterBindingPoint(new ParameterBindingPointId("low"), -1f),
+                                    new ParameterBindingPoint(new ParameterBindingPointId("middle"), 0f))));
                 case "setValue" -> {
                     if (!document.equals("document-1")) {
                         wrongDocumentWrites++;

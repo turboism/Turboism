@@ -208,6 +208,7 @@ final class McpParameterDomainTest {
         assertTrue(model.values.containsKey("ParamNew"));
         assertFalse(model.values.containsKey("ParamOld"));
         assertEquals(List.of("ParamNew"), model.order);
+        assertFalse(output.containsKey("parameters"));
     }
 
     @Test
@@ -219,6 +220,15 @@ final class McpParameterDomainTest {
         assertEquals("Param99", object(list(resource.get("parameters")).get(99)).get("id"));
         assertEquals(0, model.findCalls, "a full read already has the parameter references");
         assertEquals(1, model.definitionAllCalls, "definitions are joined once per bulk read");
+        final var page = domain(model).read(McpParameterDomain.PARAMETERS_URI + "?contains=p9&page=2&pageSize=5");
+        assertEquals("Param94", object(list(page.get("parameters")).get(0)).get("id"));
+        assertEquals(11L, object(page.get("pagination")).get("total"));
+        assertEquals(3, object(page.get("pagination")).get("nextPage"));
+        for (String invalid : List.of("?page=0", "?pageSize=65", "?contains=", "?page=1&page=2", "?unknown=q")) {
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    McpResourceCatalog.ResourceFailure.class,
+                    () -> domain(model).read(McpParameterDomain.PARAMETERS_URI + invalid));
+        }
     }
 
     @Test
@@ -229,6 +239,12 @@ final class McpParameterDomainTest {
         final McpResourceCatalog resources = domain.resourceCatalog();
 
         assertEquals(2, resources.templates().size());
+        model.add("ParamEye", "\u773c+L", 1, 0, 10, ParameterType.NORMAL);
+        final var matched = resources.read(McpParameterDomain.PARAMETERS_URI + "?contains=%E7%9C%BC%2Bl");
+        final var filtered = Json.parseObject(
+                matched.get(0).get("text").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("ParamEye", object(list(filtered.get("parameters")).get(0)).get("id"));
+        assertFalse(object(filtered.get("pagination")).containsKey("nextPage"));
         final List<Map<String, Object>> detail = resources.read("turboism://active/model/parameters/Param%20A%2BB");
         final Map<String, Object> content = object(detail.get(0));
         final Map<String, Object> payload = object(
@@ -918,7 +934,11 @@ final class McpParameterDomainTest {
                 .toolCatalog()
                 .call(
                         McpParameterDomain.PARAMETERS_APPLY,
-                        Map.of("operations", List.of(Map.of("operation", "copy", "parameterId", "ParamA"))));
+                        Map.of(
+                                "includeParameters",
+                                true,
+                                "operations",
+                                List.of(Map.of("operation", "copy", "parameterId", "ParamA"))));
         final Map<String, Object> output = object(envelope.get("structuredContent"));
         assertEquals(Boolean.FALSE, envelope.get("isError"));
         assertEquals(Boolean.TRUE, output.get("ok"));

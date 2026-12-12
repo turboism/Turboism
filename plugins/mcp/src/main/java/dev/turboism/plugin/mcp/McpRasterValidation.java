@@ -215,7 +215,7 @@ final class McpRasterValidation {
         return true;
     }
 
-    private static boolean differs(int a, int b, int tolerance) {
+    static boolean differs(int a, int b, int tolerance) {
         int aa = a >>> 24, ba = b >>> 24;
         if (Math.abs(aa - ba) > tolerance) return true;
         // Integer products preserve exact comparison of premultiplied byte differences.

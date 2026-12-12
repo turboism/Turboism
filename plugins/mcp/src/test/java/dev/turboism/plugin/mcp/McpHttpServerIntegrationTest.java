@@ -219,7 +219,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(80, toolDefinitions.size());
+            assertEquals(81, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -242,7 +242,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(80, toolDefinitions.size());
+            assertEquals(81, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.APPLY,
                     object(toolDefinitions.get(0)).get("name"));
@@ -290,6 +290,7 @@ final class McpHttpServerIntegrationTest {
                     McpRenderDomain.STATE,
                     McpRenderDomain.CAPTURE,
                     McpPoseGridDomain.SCAN,
+                    McpInterpolationSchemas.TOOL,
                     McpStoredAuthoringDomain.MESHES_READ,
                     McpArtMeshGeometryDomain.INSPECT_TEXTURE,
                     McpArtMeshGeometryDomain.REPLACE_GEOMETRY,
@@ -1202,6 +1203,7 @@ final class McpHttpServerIntegrationTest {
                     McpPhysicsSimulatorTools.SIMULATE,
                     McpPhysicsSimulatorTools.WINDOW,
                     McpPoseGridDomain.SCAN,
+                    McpInterpolationSchemas.TOOL,
                     McpMaskDomain.WRITE,
                     McpSourcePropertiesDomain.WRITE,
                     McpAtlasDomain.APPLY,
@@ -1433,6 +1435,12 @@ final class McpHttpServerIntegrationTest {
                     readResourceJson(server, sessionId, 11, McpProductionDomainCatalog.ACTIVE_DOCUMENT);
             assertEquals(Boolean.TRUE, documentResource.get("ok"));
             assertEquals("DocA", object(documentResource.get("document")).get("documentId"));
+            assertFalse(documentResource.containsKey("clipMasks"));
+            assertFalse(object(documentResource.get("document")).containsKey("model"));
+            final var full =
+                    readResourceJson(server, sessionId, 111, McpProductionDomainCatalog.ACTIVE_DOCUMENT + "?view=full");
+            assertTrue(full.containsKey("clipMasks"));
+            assertTrue(McpDomainSupport.bytes(documentResource) < McpDomainSupport.bytes(full));
 
             final Map<String, Object> hierarchyResource =
                     readResourceJson(server, sessionId, 12, McpProductionDomainCatalog.MODEL_HIERARCHY);
@@ -1449,6 +1457,18 @@ final class McpHttpServerIntegrationTest {
             assertEquals("AVAILABLE", overview.get("availability"));
             assertEquals(2, array(overview.get("objects")).size());
             assertFalse(overview.containsKey("modelObjects"));
+            final var filtered = readResourceJson(
+                    server,
+                    sessionId,
+                    121,
+                    McpProductionDomainCatalog.MODEL_OVERVIEW + "?contains=partbody&pageSize=1");
+            assertEquals(1L, integer(object(filtered.get("pagination")).get("total")));
+            assertEquals(
+                    "PartBody", object(array(filtered.get("objects")).get(0)).get("id"));
+            final var beyond = readResourceJson(
+                    server, sessionId, 122, McpProductionDomainCatalog.CLIP_MASKS + "?page=2147483647");
+            assertEquals(0L, integer(beyond.get("count")));
+            assertEquals(1L, integer(object(beyond.get("pagination")).get("total")));
 
             final Map<String, Object> masks =
                     readResourceJson(server, sessionId, 13, McpProductionDomainCatalog.CLIP_MASKS);

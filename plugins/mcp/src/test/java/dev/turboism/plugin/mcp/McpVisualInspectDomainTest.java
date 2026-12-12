@@ -21,6 +21,35 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 final class McpVisualInspectDomainTest {
+    @Test
+    void isolatedInterpolationKeepsTheSameViewportAcrossParentAndChildPoses() {
+        var f = new Fixture();
+        var scope = Set.of(new ParameterBindingTarget(ParameterBindingTargetType.WARP_DEFORMER, "arm_root"));
+        var sequence = new McpInterpolationIsolation(f.model, scope, 2);
+        sequence.capture(f.model);
+        f.drawables.put(
+                "mesh_hand",
+                f.drawable(
+                        "mesh_hand",
+                        "Hand",
+                        "hand_rot",
+                        200,
+                        1f,
+                        true,
+                        new float[] {1, -.5f, 2, -.5f, 2, .5f, 1, .5f},
+                        new float[] {.55f, 0, 1, 0, 1, 1, .55f, 1},
+                        new int[] {0, 1, 2, 0, 2, 3}));
+        sequence.capture(f.model);
+        var frames = sequence.render(120, 0);
+        var start = frames.get(0);
+        var end = frames.get(1);
+        assertEquals(start.getWidth(), end.getWidth());
+        assertEquals(start.getHeight(), end.getHeight());
+        int y = start.getHeight() / 2;
+        assertEquals(0, start.getRGB(100, y));
+        assertEquals(start.getRGB(40, y), end.getRGB(100, y));
+        assertNotEquals(start.getRGB(40, y), end.getRGB(40, y));
+    }
 
     @Test
     void rendersArtMeshTextureWithMaskAndDeformedMode() throws Exception {
@@ -128,6 +157,7 @@ final class McpVisualInspectDomainTest {
     }
 
     private static final class Fixture {
+        final CubismModel model;
         final TexturePixels atlasRaster;
         final Map<String, Drawable> drawables = new LinkedHashMap<>();
         final Map<String, Deformer> deformers = new LinkedHashMap<>();
@@ -215,7 +245,7 @@ final class McpVisualInspectDomainTest {
                 default -> throw new AssertionError("Unexpected ModelTextures call: " + m);
             });
 
-            final CubismModel model = proxy(CubismModel.class, (m, a) -> switch (m) {
+            model = proxy(CubismModel.class, (m, a) -> switch (m) {
                 case "id" -> new ModelId("model");
                 case "parameters" -> proxy(Parameters.class, (pm, pa) -> List.of());
                 case "textures" -> textures;

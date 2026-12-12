@@ -26,7 +26,7 @@ final class McpMaskDomain {
     private static final String DEPENDENCY_LIMIT = "Mask dependencies exceed " + MAX_EXPANDED_OBJECTS
             + " objects. Read with includeDependencies:false and request maskIds in separate batches.";
     private static final String SOURCE_LIMIT = "An ArtMesh has more than " + MAX_EXPANDED_OBJECTS + " mask sources.";
-    static final int MAX_IMPORT_PREVIEW_ROWS = 64;
+    static final int MAX_IMPORT_PREVIEW_ROWS = McpListQuery.MAX_SIZE;
     static final String DRY_RUN = "dryRun";
     static final String POLICY = "overwritePolicy";
     static final String DOCUMENT = "documentId";
@@ -151,12 +151,13 @@ final class McpMaskDomain {
     private Map<String, Object> importPsdClipMasks(Map<String, Object> args) {
         try {
             String policy = POLICY_SKIP_EXISTING;
+            final var query = new McpListQuery(args);
             boolean dryRun = false;
             int offset = FIRST_BINDING;
             List<String> documents = List.of(), grantIds = List.of();
             for (var entry : args.entrySet()) {
                 switch (entry.getKey()) {
-                    case DOCUMENT, MODEL -> {}
+                    case DOCUMENT, MODEL, McpListQuery.CONTAINS, McpListQuery.PAGE, McpListQuery.SIZE -> {}
                     case OFFSET -> offset = McpDomainSupport.integer(entry.getValue());
                     case PSD_IDS -> documents = ids(entry.getValue(), MAX_OBJECTS, false);
                     case GRANTS -> grantIds = ids(entry.getValue(), PsdSources.MAX_FILES, false);
@@ -175,6 +176,7 @@ final class McpMaskDomain {
                 }
             }
             if (offset < FIRST_BINDING || (!dryRun && args.containsKey(OFFSET))) throw new IllegalArgumentException();
+            if (query.paged() && (!dryRun || args.containsKey(OFFSET))) throw new IllegalArgumentException();
             var external = new ArrayList<PsdClipMaskDocumentSnapshot>();
             var expected = grantIds.isEmpty()
                     ? null
@@ -192,7 +194,7 @@ final class McpMaskDomain {
             final String requestedPolicy = policy;
             final boolean previewOnly = dryRun;
             final int start = offset;
-            return execution.ui(() -> applyPsd(selection, requestedPolicy, previewOnly, expected, args, start));
+            return execution.ui(() -> applyPsd(selection, requestedPolicy, previewOnly, expected, args, start, query));
         } catch (RuntimeException e) {
             return envelope(Map.of("ok", false, "error", code(e)));
         }
@@ -205,11 +207,14 @@ final class McpMaskDomain {
             final Set<ArtMeshId> modelIds,
             int count,
             final int offset,
+            final McpListQuery query,
             final List<Map<String, Object>> page) {
         for (var layer : layers) {
             for (var id : layer.artMeshIds()) {
                 if (!modelIds.contains(id)) continue;
-                if (count >= offset && page.size() < MAX_IMPORT_PREVIEW_ROWS) {
+                if (query.accept(layer.name(), layer.layerId(), id.value())
+                        && count >= offset
+                        && page.size() < MAX_IMPORT_PREVIEW_ROWS) {
                     page.add(Map.of(
                             PSD_ID,
                             document,
@@ -234,7 +239,8 @@ final class McpMaskDomain {
             boolean dryRun,
             Map<String, Object> expected,
             Map<String, Object> args,
-            int offset) {
+            int offset,
+            McpListQuery query) {
         var initial = context.get();
         requireOptionalScope(args, initial);
         if (expected != null && !expected.equals(initial.binding())) throw new IllegalStateException();
@@ -256,7 +262,13 @@ final class McpMaskDomain {
             indexPsdLayers(doc.layers(), layersById);
             if (dryRun) {
                 bindingCount = collectBindings(
-                        doc.documentId(), layersById.values(), drawableById.keySet(), bindingCount, offset, bindings);
+                        doc.documentId(),
+                        layersById.values(),
+                        drawableById.keySet(),
+                        bindingCount,
+                        offset,
+                        query,
+                        bindings);
             }
             skippedCount += collectPsdClipCandidates(
                     doc.documentId(), doc.layers(), layersById, drawableById.keySet(), candidateDocs, mergedMasks);
@@ -288,8 +300,10 @@ final class McpMaskDomain {
                 if (!overwrite) continue;
             }
             plannedCount++;
-            replacements.add(new ClipMaskReplacement(target, existing, existingInverted, planned, false));
-            if (preview.size() < MAX_IMPORT_PREVIEW_ROWS) {
+            if (!dryRun) replacements.add(new ClipMaskReplacement(target, existing, existingInverted, planned, false));
+            if (preview.size() < MAX_IMPORT_PREVIEW_ROWS
+                    && (!query.paged()
+                            || bindings.stream().anyMatch(row -> target.value().equals(row.get(MESH_ID))))) {
                 preview.add(Map.of(
                         "targetId",
                         target.value(),
@@ -320,9 +334,9 @@ final class McpMaskDomain {
         out.put("assignmentsPreview", preview);
         if (dryRun) {
             out.put(LAYERS, bindings);
-            if (bindingCount > offset + bindings.size()) out.put(NEXT, offset + bindings.size());
+            if (!query.paged() && bindingCount > offset + bindings.size()) out.put(NEXT, offset + bindings.size());
         }
-        return envelope(out);
+        return envelope(query.finish(out));
     }
 
     private static void indexPsdLayers(List<PsdLayerSnapshot> layers, Map<String, PsdLayerSnapshot> byId) {

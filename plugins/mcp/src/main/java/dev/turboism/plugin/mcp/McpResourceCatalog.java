@@ -130,6 +130,7 @@ final class McpResourceCatalog {
 
     static final class ResourceFailure extends RuntimeException {
         enum Kind {
+            INVALID_QUERY,
             PERMISSION_DENIED,
             UNAVAILABLE,
             TIMEOUT,

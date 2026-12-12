@@ -121,12 +121,13 @@ final class McpPromptCatalog {
                         "Read "
                                 + McpGuideResources.MODELING_REFERENCE
                                 + ", turboism://active/document, and turboism.authoring.spatial_summary.read before "
-                                + "mutating the model. Enforce the anatomical deformer hierarchy (separating nose and "
-                                + "ears for depth parallax), the hyphenated display naming standard matching Editor "
-                                + "locale, local facial rigging before Head XYZ, project_head_3d nine-axis turns, "
-                                + "preset-first multi-stage Blend Shape physics with boosted output scale, and verify "
-                                + "every milestone with turboism.validation.check and turboism.render.pose_grid "
-                                + "(including half-blink and diagonal wide-open mouth composite poses).")));
+                                + "mutating the model. Measure neutral proportions and calibrate turns to the artwork. "
+                                + "Check eyes, brows and the 3x3 mouth grid before head and body XYZ. "
+                                + "Fit optional attachments and physics to visible anatomy and the target frame rate. "
+                                + "Check atlas names, placement and detail. Verify each milestone with turboism.validation.check "
+                                + "and turboism.render.pose_grid, including half-blink and diagonal open-mouth poses. "
+                                + "Use turboism.render.interpolation for between-key occlusion. Inspect intermediate poses and verify restoration. "
+                                + "Report measured travel and pending checks without private reference identifiers.")));
     }
 
     List<Map<String, Object>> definitions() {

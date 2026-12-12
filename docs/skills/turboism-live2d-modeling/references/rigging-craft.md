@@ -67,7 +67,7 @@ Layer secondary blink micro-motions on **Blend Shape parameters** (`type: "blend
 5. **Upper-Lash Arc Preservation**:
    - In Cubism Editor, enable `Extended Interpolation` (`Ellipse Interpolation`, `Points: 2–3`, `Scale: 1.0`) on wing lash tufts and trace a `Deform Path` along the main upper lash line.
    - In Turboism MCP, bind explicit intermediate keys (`[0.0, 0.35, 0.7, 1.0]`) on `ParamEyeLOpen / ROpen` and author curved `bend` (`archY`) + `sculpt` arcs at `0.35` and `0.7` with `local_fold == 0`.
-6. **Concentric Iris & Catchlight Jelly Rebound**: Author concentric radial rings on the iris (`meshes.replace_geometry`), wrap prominent catchlights in a `2×2` Blend Shape `WarpDeformer`, apply volume-preserving squash (`blend_shapes.apply` with `transform.wave` `axis: "squash", anchor: "center"`), and drive rebound with a `3-node` 120 FPS pendulum (`mobility: 0.95/0.94`, `delay: 0.80`, `accel: 1.5`) taking `ParamEyeLOpen / ROpen` (`X`, weight `100`, `reverse: true`).
+6. **Optional iris rebound**. Use radial topology for flexible irises. Test a subtle blink response at the target frame rate.
 7. **Macro Orbital Unification & Bilateral QA**: Optionally add a broad forehead-to-cheek Blend Shape `WarpDeformer` (`8×8` conversion grid) for subtle orbital squash-and-stretch, then verify both eyes together with front hair visible across Neutral Open (`1.0`), Mid-Blink (`0.7`, `0.35`), Normal Closed (`0.0`), Smiling Closed (`EyeOpen = 0.0, EyeSmile = 1.0`), and Happy Open + Mouth Open (`MouthOpenY = 1.0`).
 
 | Blink Polish Stage | Target Elements | Recommended Turboism MCP Operations |
@@ -77,7 +77,7 @@ Layer secondary blink micro-motions on **Blend Shape parameters** (`type: "blend
 | **Orbital / Blush / Accent Warps** | Socket warp, blush warp, `2×2` highlight warps | `turboism.model_objects.apply` (`kind: "warp_deformer"`, `quadTransform: true`) + `blend_shapes.apply` (`sculpt`, `translate`, `scale`) |
 | **Upper-Lash Arcs** | Main upper lash + wing lash tufts | `turboism.authoring.keyforms.manage` (`create_points` `[0.0, 0.35, 0.7, 1.0]`, `adjust_mesh` / `adjust_warp` with `bend` + `sculpt`) |
 | **Iris Topology & Squash** | Iris, pupil, catchlights | `turboism.authoring.meshes.replace_geometry` (concentric rings) + `blend_shapes.apply` (`wave` `axis: "squash", anchor: "center"`) |
-| **Blink Rebound Physics** | Jelly iris, highlights, lash flutter | `turboism.physics.presets` -> `physics.apply` (`3-node`, `settingFps: 120`, `autoBoostOutput: true`, `reverse: true`) -> `physics.simulate` |
+| **Blink Rebound Physics** | Optional iris, highlights or lash movement | Check the target frame rate and verify complete closure after simulation. |
 | **Geometry & Visual QA** | All modified eye deformers and ArtMeshes | `turboism.validation.check` (`local_fold == 0`) + `turboism.render.pose_grid` (tight bilateral eye crop) |
 
 ---
@@ -105,13 +105,13 @@ When sculpting lip curves with Deform Paths or local deformers, pulling only the
 ## 6. 2.5D Sculpting, Multi-Stage Physics & Composite QA
 
 ### 6.1 Head & Body 2.5D Sculpting Targets
-- **Horizontal Yaw (`ParamAngleX`, `±30`)**: Enforce depth parallax (`Nose +7–9%` > `Bangs +5–7%` > `Eyes/Mouth +4–6%` > `Face Midline +2–3%` > `Pivot 0%` > `Ears -3–5%` > `Lower Back Hair -6–10%`). Compress far eye width to `62%–75%`, sculpt a 3-phase far-cheek S-contour (outer socket indent -> cheekbone curve -> tapered jaw), and keep `5–8 px` of clean skin between nose tip and far inner eye corner.
+- **Horizontal yaw**. Use the calibration table in `turboism://guides/modeling-reference`. Measure both eyes independently. Test cheek clearance and nose travel at ±15 and ±30.
 - **Profile Line Fading**: Place front-only chin tip lines or nostril accents on separate micro-layers and fade their `Opacity` down as `|ParamAngleX| -> 30` while fading in profile bridge highlights.
-- **Vertical Pitch (`ParamAngleY`, `±30`) & Diagonals**: Up-tilt (`+30`) rounds the chin into a soft U-arc and arches features upward (`∩`); down-tilt (`-30`) sharpens the chin into a V-taper, arches features downward (`∪`), and locks the back-hair crown onto the skull. On all four diagonals `(±30, ±30)`, align glabella -> nose -> philtrum -> chin along one smooth meridian with zero collar detachment.
-- **Torso Nine-Axis (`ParamBodyAngleX/Y/Z`, `±10`)**: Shift collarbone, tie, and chest toward the turn side on `Body X` while compressing the far shoulder and counter-balancing the skirt/hips; expand ribcage subtly on `+Body Y`; rotate `8°–11°` around the waist/hip pivot on `Body Z`.
+- **Pitch and diagonals**. Preserve the original chin contour and skull volume. Check the facial centerline, hair roots and collar at each corner.
+- **Body XYZ**. Hold the pelvis and compress the far shoulder on turns. Start with 3–6 degrees of waist roll at Z endpoints.
 
 ### 6.2 Multi-Stage Physics & Damped Follow-Through
-- **Preset-First Multi-Stage Waves**: Query `turboism.physics.presets({action: "list"})` before authoring raw pendulum numbers. Drive front, side, and back hair, skirts, sleeves, and chest with 3–4 node `settingFps: 120` pendulums mapped to additive `Blend Shape` stages (`vertexIndex: 1, 2, 3`), setting positive segment `length` (`> 0`) on every moving node and running `autoBoostOutput: true` or `boost_output` until peak `maxOutputPercent` lands in **`80%–100%`**.
+- **Physics**. Query `turboism.physics.presets` first. Choose the target frame rate. Tune each positive-length segment to actual movement and clearance.
 - **Damped Follow-Through (Elastic Recoil)**: Optionally route secondary layers (subtle torso counter-twist, ear flutter, hat/headband inertia, or soft cheek settle) through damped physics groups driven by `ParamAngleX / Y / Z` (`Angle` or `Position X`, moderate mobility) so rapid turns settle with natural inertia.
 
 ### 6.3 Composite Stress QA & Runtime Hygiene

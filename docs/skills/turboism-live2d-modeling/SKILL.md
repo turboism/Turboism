@@ -61,9 +61,9 @@ Before planning offsets, derive `sY` from `turboism.authoring.spatial_summary.re
 
 | Parameter ID | Range (Default) | Visual Target at Positive (`+`) Extreme |
 | :--- | :--- | :--- |
-| `ParamAngleX` | `-30..30` (`0`) | Head turns **viewer-right (`+X`)**: front features shift `+X`, far side foreshortens, near side widens, ears & back hair shift `-X`. |
-| `ParamAngleY` | `-30..30` (`0`) | Head tilts **UP (`+sY`)**: chin rises into a soft U-arc, features arch upward (`∩`), forehead compresses, ears & back hair dip (`-sY`). |
-| `ParamAngleZ` | `-30..30` (`0`) | Head rolls toward **viewer-right shoulder** (`~12°–16°`; verify sign on pose grid). |
+| `ParamAngleX` | `-30..30` (`0`) | Positive X turns screen-right. Rear layers lag relative to the face. |
+| `ParamAngleY` | `-30..30` (`0`) | Positive Y lifts the nose. Check the crown, jaw and collar. |
+| `ParamAngleZ` | `-30..30` (`0`) | Try 10–15 degrees of composed head roll. Check the neck pivot. |
 | `ParamBodyAngleX` | `-10..10` (`0`) | Torso turns **viewer-right (`+X`)**: collarbone/chest shifts `+X`, far shoulder compresses, skirt counter-settles. |
 | `ParamBodyAngleY` | `-10..10` (`0`) | Chest lifts / leans back slightly (`+sY`), ribcage expands subtly. |
 | `ParamBodyAngleZ` | `-10..10` (`0`) | Upper body sways right around waist/hip pivot (`~8°–11°`). |
@@ -88,13 +88,15 @@ Enforce three naming invariants:
 ## 3. Core Aesthetic & Rigging Invariants
 
 1. **Head 9-Axis Anatomy** (details in `references/rigging-craft.md` Section 6):
-   - **Depth Parallax at `ParamAngleX = ±30`**: `Nose (+7–9% headW)` > `Bangs (+5–7%)` > `Eyes & Mouth (+4–6%)` > `Face Midline (+2–3%)` > `Pivot (0%)` > `Ears (-3–5%)` > `Lower Back Hair (-6–10%)`.
-   - **Far-Cheek S-Curve**: Sculpt a smooth 3-phase outer-socket indent -> cheekbone curve -> tapered jaw (never a round bulge or polygonal kink); widen the near cheek `4%–8%`.
-   - **Nose Clearance & Profile Fade**: Keep `5–8 px` clean skin between nose tip and far inner eye corner; fade front-only chin/nostril lines via `Opacity` as `|ParamAngleX| -> 30`.
-   - **Chin Meridian & Pitch U/V**: Soft U-chin on `(0, +30)`, crisp V-chin on `(0, -30)`, and smooth glabella -> nose -> philtrum -> chin alignment across all four diagonals `(±30, ±30)`.
-   - **Feature Wrap & Ear Tuck**: Compress far eye width to `62%–75%` of near eye, arch brows/eyes/mouth concentrically on pitch, and tuck `40%–60%` of the far ear behind the far cheek.
+   - Read `turboism://guides/modeling-reference` before choosing amplitudes. Measure neutral cheek width, eye spacing, jaw proportions and attachment points.
+   - Match cheek curvature to the silhouette. Preserve round, angular and nonhuman anatomy.
+   - Check nose clearance against the far eye at delivery zoom. Use actual occlusion for projecting muzzles.
+   - Keep the facial centerline continuous across all four diagonals. Preserve the original jaw shape.
+   - Compare each eye against its own neutral width. Check ear visibility and the mouth grid on both turns.
 2. **Fine Facial Rigging & Production Guardrails** (full SOP in `references/rigging-craft.md` Sections 2, 4, 5):
-   - Author local facial expressions before Head XYZ turns (`2×2` `EyeOpen × EyeSmile` with `0.2–0.35` mid-blink key, Reversed Mask / Glue anti-sclera-bleed, separated brow layers, 7-stage additive Blend Shape blink polish, `3×3`/`3×4` or Blend Shape `AIUEO` `weightLimits` mouths). When the user requests **VBridger / VB parameters**, consult `references/vbridger-parameters.md`.
+   - Test open and smiling blinks, independent brows and all nine mouth poses before head XYZ.
+   - Add intermediate keys or secondary motion only where the artwork needs correction.
+   - Consult `references/vbridger-parameters.md` for VBridger requests.
    - Enforce double-row sandwich meshing along thin dark strokes, dual-track boundary anchoring on lip-cover skin, Glue unbinding before mesh edits, `RotationDeformer` for rigid arcs, mask caps (`<= 36` Web/Native), and `.exp3.json` **`Multiply`** (never positive `Add`) on `ParamEyeLOpen/ROpen`.
 
 ---
@@ -117,12 +119,12 @@ When no user reference is supplied, proportions are unusual (chibi, sharp mature
 
 1. **Blend Shapes for Additive Layering (`SDK 5.0+`)**: Always use `type: "blend_shape"` parameters (`turboism.authoring.blend_shapes.read` / `apply` supporting `TARGET`, `DELTA`, `transform`, `opacity`, and `weightLimits`) for physics outputs, secondary blink micro-motion, and visibility/prop toggles so they layer over Head/Body XYZ without Cartesian keyform explosion.
 2. **Preset-First Policy (Mandatory)**: Call `turboism.physics.presets({action: "list"})` before writing raw pendulum values. Prefer Cubism built-in or saved `inputPreset` (Head, Body, Chest) and `pendulumPreset` (2-stage Hair, 3-stage Hair, Light/Heavy Cloth, Small/Large Chest). Create custom presets only when the design demands it.
-3. **Multi-Stage Hair Physics (Mandatory)**: Drive front hair, side hair, back hair, tails, and ahoge with chained 2-stage or 3-stage pendulums (for example `##CUB3-1532`, `##CUB3-1533`) mapped via `vertexIndex: 1, 2, 3` -> `ParamHairFront/2/3`, `ParamHairSide/2/3`, `ParamHairBack/2/3`, `ParamHairBackY/2/3`. Never ship single-stage rigid hair.
+3. **Hair motion**. Match chain length to free hair length. Keep rigid ornaments fixed. Delay flexible tips.
 4. **Progressive 3-Stage Wave Targets**: Author smooth waves in one batch via `turboism.authoring.blend_shapes.apply` with `transform: { wave: { axis: "x"|"y"|"squash", anchor: "top"|"bottom"|"center", stage: 1|2|3, amplitude, flare? } }`.
-5. **Positive Pendulum Length & Boosted Output Scale (Mandatory)**:
+5. **Pendulum length and travel**
    - Set positive **`length > 0`** on every moving node (`index >= 1`). Never pass `radius: 0` or `length: 0`.
-   - Set primary output `weight: 100`. Never leave output `scale` at raw `1.0`: pass `autoBoostOutput: true` on `turboism.physics.apply` or run `turboism.physics.simulate({action: "boost_output"})` until peak `maxOutputPercent` reaches **80%–100%** (run `reduce_output` if it exceeds 115%).
-6. **Studio 120 FPS Profiles & Damped Follow-Through**:
+   - Fit output scale to measured travel. Check roots, reversals and settling at the target frame rate.
+6. **Optional 120 FPS examples for compatible targets**
    - **Hair & Skirts (`4-node`, `y: 0/10/20/28`, `mobility: 0.87..0.94`, `delay: 0.90..0.93`, `accel: 1.0/1.0/0.8`)** -> 3 outputs (`vertexIndex: 1, 2, 3`).
    - **Jelly Eyes (`3-node`, `y: 0/10/18`, `mobility: 0.95/0.94`, `delay: 0.80`, `accel: 1.5`)** driven by `ParamEyeLOpen/ROpen` (`reverse: true`) -> outputs `vertexIndex: 1, 2`.
    - **Chest (`4-node` V + `2-node` H, `mobility: 0.95`, `delay: 0.80`, `accel: 1.5`)** driven by `ParamBodyAngleX/Z` + `ParamBreath`.
@@ -150,6 +152,13 @@ When no user reference is supplied, proportions are unusual (chibi, sharp mature
 5. Enforce Target SDK rules (`references/live2d-official-modeling.md`), organize parameters/groups/label colors via `turboism.parameters.apply` (`create_group`, `rename_group`, `delete_group`, `move_to_group`, `set_group_label_color`, `set_parameter_label_text_color`, `combine`, `uncombine`), update batched properties and label colors via `turboism.authoring.properties.read`/`write`, and stitch seams or skin chains via `turboism.glues.*` and `turboism.authoring.skinning.*`.
 
 ### Phase 2: One-Call Spatial & Parameter Discovery
+
+For focused reads, check identity with `turboism://active/document`.
+Query `turboism://active/model/overview?contains=Eye&page=1&pageSize=10` for matching IDs or names.
+Use the same fields with `clip-masks`, `parameters`, spatial summaries and PSD previews.
+Follow `pagination.nextPage` until it disappears. Omit `layerOffset` for paged PSD previews.
+Preview filters never restrict writes. Review the full PSD plan before applying masks.
+
 1. Call `turboism.authoring.spatial_summary.read({})` to collect canvas bounds, per-part bboxes, and compute `sY`; bucket Parts into `head_face`, `head_nose`, `head_ears`, `head_features`, `hair_front`, `hair_side`, `hair_back`, `neck`, `upper_body`, and `lower_body`.
 2. Call `turboism.parameters.structure.read({})` to inspect existing groups, display names (confirming Editor UI locale), and native `guid`/range metadata.
 
@@ -177,14 +186,20 @@ Use `turboism.authoring.keyforms.manage` (up to 256 operations per Undo transact
    - Neutralize any unused parent `Head_Warp_XY` (`layer: "head_macro", strength: 0`) to prevent double-transforms.
    - Project per anatomical `layer` in one batch (`face`, `features`, `nose`, `ears`, `hair_front`, `hair_side`, `hair_back`, `neck` bound to BOTH `ParamAngleX` & `ParamAngleY`, and optional `head_rotation` on a dedicated `Head_XY_Rot` separate from `Head_Z_Rot`), then stack character polish via `adjust_warp` (`fromDefault: false`, `units: "relative"`, `sculpt`).
 4. **Body & Rotations**: Project `Body_Warp_XY` with `project_head_volume` (`profile.anchorBottom: 0.7..0.9`); author `Head_Rot_Z`, `Neck_Rot_Z`, `Body_Rot_Z` via `adjust_rotation`.
-5. Author additive secondary blink micro-motions, multi-stage hair/cloth/chest wave targets, and toggles via `turboism.authoring.blend_shapes.apply`, then configure 120 FPS pendulums via `turboism.physics.presets` -> `physics.apply` -> `physics.simulate`.
+5. Fit secondary motion to actual attachments and the target simulation rate. Verify breathing and independent inertia separately.
 6. Validate geometry with `turboism.validation.check` (`checks: ["geometry", "warp", "continuity"]`), requiring **`local_fold == 0`** and zero default-form drift.
 
-### Phase 5: Two-Tier Composite Pose-Grid Visual QA
+### Phase 5: Composite poses and texture review
+
+Use the atlas checklist in `turboism://guides/modeling-reference`. Check page names, padding, detail, memory and costume coverage.
+Inspect intermediate poses with `turboism.render.interpolation` before accepting motion. Follow the shared guide's interpolation checklist.
+Check native PNGs between keys, paired-axis matrices and diagonal paths. Confirm restoration and refresh state before edits.
+Review pixel changes as leads. Verify physics separately during playback.
+
 1. Render tightly cropped verification sheets via `turboism.render.pose_grid` (`autoRelease: true`):
    - **Grid 1 — Head XY 3×3 Matrix (9 poses)**: Full `{-30, 0, +30} × {-30, 0, +30}` head/neck crop with `headReference` overlay (`mode: "overlay"` or `"side_by_side"`), plus a clean final render without overlay.
    - **Grid 2 — Z Roll, Body XYZ, Expressions & Composite Stress Poses (9+ poses)**: Default `(0,0)`, `AngleZ ±30`, `BodyX/Y/Z ±10`, **half-blink (`ParamEyeLOpen = 0.3, ParamEyeROpen = 0.3`)**, full blink & smiling closed eye, **diagonal wide-open mouth (`ParamAngleX = ±30, ParamAngleY = ±30, ParamMouthOpenY = 1.0`)**, and toggle checks.
 2. **Verify Both QA Tiers Before Sign-Off**:
    - **Tier 1 (Mechanical & Topological)**: Sign accuracy (`+X` viewer-right, `+Y` up, `+Z` neck-continuous roll); zero orphaned ArtMeshes at `(0,0)`; zero clipping or composite leaks (pupils inside sclera at half-blink `0.3` and full blink; teeth/tongue inside mouth mask on diagonal wide-open mouth).
-   - **Tier 2 (Aesthetic & 2.5D Anatomy)**: Smooth far-cheek S-curve; U-chin up / V-chin down / centered diagonal chin meridian; `5–8 px` nose-to-far-eye clearance; seamless neck-chin continuity with pinned collar; far eye `~62%–75%` width; concentric feature pitch arch; far-ear tuck and opposite back-hair parallax.
+   - **Tier 2 (Aesthetic and anatomical)**. Verify cheek, jaw, collar and eye clearance against the calibrated proportions at intermediate poses.
    - Iterate with `project_head_3d` or stacked `adjust_warp` (`fromDefault: false`), re-run `validation.check`, and re-render `pose_grid` until every pose passes cleanly.

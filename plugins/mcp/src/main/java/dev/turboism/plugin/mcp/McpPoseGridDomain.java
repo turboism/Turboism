@@ -88,10 +88,42 @@ final class McpPoseGridDomain {
             var cancellation = McpRequestRegistry.currentCancellation();
             return execution.ui(() -> scan(args, cancellation));
         });
-        return McpToolCatalog.of(List.of(scan));
+        var interpolation = McpRegisteredTool.typed(
+                        McpInterpolationSchemas.definition(),
+                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.render.read",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                McpInterpolationSchemas.OPERATION,
+                                                McpOperationEffect.TRANSACTION_CONTROL,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Samples native poses in one transaction. Restoration can create one Undo entry."))),
+                        execution,
+                        args -> {
+                            var inspection = new McpInterpolation();
+                            return inspection.finish(scan(args, McpRequestRegistry.currentCancellation(), inspection));
+                        })
+                .withPublicHandler(args -> {
+                    var cancellation = McpRequestRegistry.currentCancellation();
+                    var inspection = new McpInterpolation();
+                    var response = execution.ui(() -> scan(args, cancellation, inspection));
+                    return inspection.finish(response);
+                });
+        return McpToolCatalog.of(List.of(scan, interpolation));
     }
 
     private Map<String, Object> scan(Map<String, Object> args, McpRequestRegistry.Cancellation cancellation) {
+        return scan(args, cancellation, null);
+    }
+
+    private Map<String, Object> scan(
+            Map<String, Object> args, McpRequestRegistry.Cancellation cancellation, McpInterpolation inspection) {
         String id = "";
         Job job = null;
         boolean admitted = false;
@@ -108,13 +140,13 @@ final class McpPoseGridDomain {
                     "crop",
                     "autoRelease",
                     "headReference");
-            if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet()))
+            if (inspection == null && (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet())))
                 throw new IllegalArgumentException("Unexpected or missing pose_grid arguments");
             id = args.containsKey("operationId") && args.get("operationId") != null
                     ? text(args.get("operationId"), 128)
                     : UUID.randomUUID().toString();
             final boolean autoRelease = !Boolean.FALSE.equals(args.get("autoRelease"));
-            String signature = canonicalJson(args);
+            String signature = (inspection == null ? SCAN : McpInterpolationSchemas.TOOL) + canonicalJson(args);
             var key = new Key(McpRequestRegistry.currentSessionId(), id);
             synchronized (jobs) {
                 var previous = jobs.get(key);
@@ -132,8 +164,9 @@ final class McpPoseGridDomain {
             final Object restorePolicy = args.get("restorePolicy");
             if (restorePolicy != null && !"always".equals(restorePolicy))
                 throw new IllegalArgumentException("restorePolicy must be 'always'");
-            int width = McpRenderDomain.dimension(args.get("width")),
-                    height = McpRenderDomain.dimension(args.get("height"));
+            if (inspection != null) inspection.prepare(args, initial.model());
+            int width = inspection == null ? McpRenderDomain.dimension(args.get("width")) : inspection.width,
+                    height = inspection == null ? McpRenderDomain.dimension(args.get("height")) : inspection.height;
             var crop = args.containsKey("crop")
                     ? McpRenderDomain.crop(args.get("crop"), width, height)
                     : new McpRenderDomain.Crop(0, 0, width, height);
@@ -141,7 +174,7 @@ final class McpPoseGridDomain {
             int timeMs = args.containsKey("timeBudgetMs") && args.get("timeBudgetMs") != null
                     ? integer(args.get("timeBudgetMs"), 1, MAX_TIME_BUDGET_MS)
                     : DEFAULT_TIME_BUDGET_MS;
-            var poses = parsePoses(args.get("poses"));
+            var poses = inspection == null ? parsePoses(args.get("poses")) : inspection.poses;
             if ((long) width * height * poses.size() > MAX_TOTAL_PIXELS)
                 throw new IllegalArgumentException("Total pixel budget exceeded ("
                         + ((long) width * height * poses.size()) + " > " + MAX_TOTAL_PIXELS + ")");
@@ -238,6 +271,12 @@ final class McpPoseGridDomain {
                                 requirePose(initial, history, expected, byId);
                                 running.boundary(cancellation, clock.getAsLong() - start, timeMs);
                                 running.phase = "RENDERING";
+                                if (inspection != null) {
+                                    inspection.capture(initial.model());
+                                    requirePose(initial, history, expected, byId);
+                                    running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+                                    continue;
+                                }
                                 var state = render.context().state();
                                 var capture = render.capture(Map.of(
                                         "expectedState",
@@ -695,7 +734,7 @@ final class McpPoseGridDomain {
 
     private record Key(String session, String id) {}
 
-    private record Pose(String label, Map<String, Float> values) {}
+    record Pose(String label, Map<String, Float> values) {}
 
     private static final class ScanFailed extends IllegalStateException {
         final String code;
@@ -730,7 +769,7 @@ final class McpPoseGridDomain {
         return (Map<String, Object>) content.get(1);
     }
 
-    private static Map<String, Object> envelope(Map<String, Object> output, List<Map<String, Object>> images) {
+    static Map<String, Object> envelope(Map<String, Object> output, List<Map<String, Object>> images) {
         var safe = McpJsonSupport.encodable(output);
         var content = new ArrayList<Map<String, Object>>();
         content.add(Map.of("type", "text", "text", Json.stringify(safe)));

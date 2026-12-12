@@ -458,6 +458,48 @@ final class McpTools {
                                 .toList()));
     }
 
+    Map<String, Object> activeDocumentSummary() {
+        return readService(() -> {
+            final var result = linked(
+                    entry("ok", true),
+                    entry(
+                            "project",
+                            read.activeProject()
+                                    .map(p -> linked(entry("projectId", p.projectId()), entry("name", p.name())))
+                                    .orElse(null)),
+                    entry(
+                            "document",
+                            read.activeDocument()
+                                    .map(McpTools::documentIdentity)
+                                    .orElse(null)),
+                    entry(
+                            "model",
+                            read.activeModel().map(McpTools::modelIdentity).orElse(null)));
+            final var selected = selection(read.selection());
+            selected.values().removeIf(value -> value == null || value instanceof List<?> list && list.isEmpty());
+            if (!selected.isEmpty()) result.put("selection", selected);
+            read.workspace()
+                    .ifPresent(w -> result.put(
+                            "workspace",
+                            linked(entry("workspaceId", w.workspaceId()), entry("displayName", w.displayName()))));
+            return result;
+        });
+    }
+
+    private static Map<String, Object> documentIdentity(final DocumentSnapshot value) {
+        final var fields = linked(
+                entry("documentId", value.documentId()),
+                entry("name", value.name()),
+                entry("kind", value.kind().name()),
+                entry("relativePath", value.relativePath()));
+        value.contentId().ifPresent(id -> fields.put("contentId", id));
+        return fields;
+    }
+
+    private static Map<String, Object> modelIdentity(final ModelSnapshot value) {
+        return linked(entry("modelId", value.modelId()), entry("name", value.name()));
+    }
+
     private Map<String, Object> modelSnapshotGet(final Map<String, Object> arguments) {
         only(arguments);
         return readService(this::modelSnapshotOnUi);
@@ -496,13 +538,20 @@ final class McpTools {
      */
     private Map<String, Object> modelOverviewRead(final Map<String, Object> arguments) {
         only(arguments);
-        return readService(this::modelOverviewOnUi);
+        return overview(new McpListQuery(arguments));
     }
 
-    private Map<String, Object> modelOverviewOnUi() {
+    Map<String, Object> overview(final McpListQuery query) {
+        return readService(() -> modelOverviewOnUi(query));
+    }
+
+    private Map<String, Object> modelOverviewOnUi(final McpListQuery query) {
         final List<Map<String, Object>> objects;
         try {
-            objects = service.list().stream().map(McpTools::descriptor).toList();
+            objects = service.list().stream()
+                    .filter(row -> query.accept(row.reference().id(), row.name()))
+                    .map(McpTools::descriptor)
+                    .toList();
         } catch (ModelObjectOperationException failure) {
             if (failure.code() != ModelObjectOperationException.Code.UNAVAILABLE
                     && failure.code() != ModelObjectOperationException.Code.STALE) {
@@ -512,21 +561,32 @@ final class McpTools {
                     entry("ok", true),
                     entry(
                             "document",
-                            read.activeDocument().map(McpTools::document).orElse(null)),
+                            read.activeDocument()
+                                    .map(McpTools::documentIdentity)
+                                    .orElse(null)),
+                    entry("availability", "UNAVAILABLE"),
+                    entry("diagnosticCode", "MODEL_OBJECT_PROVIDER_UNAVAILABLE"),
                     entry("model", null),
                     entry("selection", selection(read.selection())),
                     entry("objects", null));
         }
-        return linked(
+        return query.finish(linked(
                 entry("ok", true),
-                entry("document", read.activeDocument().map(McpTools::document).orElse(null)),
-                entry("model", read.activeModel().map(McpTools::model).orElse(null)),
+                entry("availability", "AVAILABLE"),
+                entry(
+                        "document",
+                        read.activeDocument().map(McpTools::documentIdentity).orElse(null)),
+                entry("model", read.activeModel().map(McpTools::modelIdentity).orElse(null)),
                 entry("selection", selection(read.selection())),
-                entry("objects", objects));
+                entry("objects", objects)));
     }
 
     private Map<String, Object> clipMasksList(final Map<String, Object> arguments) {
         only(arguments, "id", "guid", "name");
+        return clipMasksList(arguments, new McpListQuery(arguments));
+    }
+
+    Map<String, Object> clipMasksList(final Map<String, Object> arguments, final McpListQuery query) {
         final Optional<String> idFilter = optionalString(arguments, "id");
         final Optional<String> guidFilter = optionalString(arguments, "guid");
         final Optional<String> nameFilter = optionalString(arguments, "name");
@@ -535,13 +595,14 @@ final class McpTools {
                 .filter(record -> guidFilter.isEmpty() || record.guid().equals(guidFilter.orElseThrow()))
                 .filter(record ->
                         nameFilter.isEmpty() || containsIgnoreCase(record.displayName(), nameFilter.orElseThrow()))
+                .filter(record -> query.accept(record.id(), record.guid(), record.displayName()))
                 .toList();
-        return linked(
+        return query.finish(linked(
                 entry("ok", true),
                 entry("count", records.size()),
                 entry(
                         "clipMasks",
-                        records.stream().map(McpTools::clipMaskRecord).toList()));
+                        records.stream().map(McpTools::clipMaskRecord).toList())));
     }
 
     private static final class ModelObjectHierarchy {

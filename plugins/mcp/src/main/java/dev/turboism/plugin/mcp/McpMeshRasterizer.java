@@ -236,11 +236,17 @@ final class McpMeshRasterizer {
      */
     static CompositeResult rasterizeDeformedMeshes(
             final List<RenderMesh> meshes, final int maxDimension, final int padding, final boolean showBounds) {
+        return rasterizeDeformedMeshes(meshes, maxDimension, padding, showBounds, meshes);
+    }
+
+    /** A common viewport preserves translation and scale across a sequence. */
+    static CompositeResult rasterizeDeformedMeshes(
+            List<RenderMesh> meshes, int maxDimension, int padding, boolean showBounds, List<RenderMesh> viewport) {
         double minX = Double.POSITIVE_INFINITY;
         double maxX = Double.NEGATIVE_INFINITY;
         double minY = Double.POSITIVE_INFINITY;
         double maxY = Double.NEGATIVE_INFINITY;
-        for (RenderMesh mesh : meshes) {
+        for (RenderMesh mesh : viewport) {
             final float[] pos = mesh.positions();
             for (int i = 0; i + 1 < pos.length; i += 2) {
                 final double x = pos[i];
