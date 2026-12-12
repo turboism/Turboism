@@ -209,7 +209,7 @@ Agent icon sources, upstream revisions, modifications, and licenses are document
 
 ### Initial instructions and references
 
-The initial prompt field uses a role description as placeholder text; it is not saved as a user edit. Every request includes the bundled [modeling reference context](src/main/resources/META-INF/turboism/modeling-reference.md): a short modeling workflow summary and verified Live2D official tutorial/manual and Turboism documentation links. This is an offline summary and index, not a full website snapshot. User-authored initial instructions are appended after the fixed context.
+On the first turn of a new session, ACP sends a short guide, the target SDK, and any user-configured initial instructions. The guide points to the MCP resource `turboism://guides/modeling-reference` and the Turboism and Live2D documentation. The agent can read these references when the task calls for them. Later turns carry the user's message and attachments. When the user changes the target SDK during a session, ACP includes the new constraint with the next message.
 
 Functional icons use Lucide v0.468.0 consistently; provider marks retain their own branding. Draft images use cropped thumbnail cards. File cards show a middle-truncated filename, a file-type label, and the complete filename in the removal tooltip.
 
