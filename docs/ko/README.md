@@ -42,11 +42,15 @@ Turboism은 **Live2D Cubism Editor**를 위한 Windows 중심의 런타임 확�
 
 #### JVM 런타임
 
-설정 → 성능에서 Cubism에 내장된 Java(기본값) 또는 GraalVM을 선택하세요. 다음 실행부터 적용됩니다.
+Cubism은 기본적으로 내장 Java를 사용합니다. 다른 Java 런타임인 GraalVM으로 전환하면 복잡한 모델을 편집할 때 프레임 속도가 향상될 수 있습니다.
+
+설정 → 성능에서 **GraalVM**을 선택하세요. Windows x64에서는 Turboism 전용 GraalVM을 설치하거나 기존 설치 경로를 지정할 수 있습니다. Turboism을 통해 Cubism을 다시 시작하면 설정이 적용됩니다.
 
 #### JavaScript 스크립트
 
-Turboism은 별도 프로세스에서 JavaScript를 실행합니다. 설정 → 성능에서 **GraalJS 다운로드**를 선택한 후 호환되는 GraalVM으로 Cubism을 다시 시작하세요.
+GraalJS는 플러그인이 반복 작업을 자동화할 때 사용하는 JavaScript 엔진입니다. 예를 들어 [현재 모델의 파라미터를 한꺼번에 읽어](../../validation/graal-script-host-probe/scripts/validation-bulk-api) 필요한 ID가 빠졌는지 확인할 수 있습니다. Turboism은 별도 프로세스에서 스크립트를 실행하고 Cubism에 접근할 때 권한을 확인합니다.
+
+설정 → 성능에서 **GraalJS 다운로드**를 선택한 후 호환되는 GraalVM으로 Cubism을 다시 시작하세요. 플러그인 개발자는 Turboism의 `scripts/` 아래에 하위 폴더를 만들고 `script.json`과 `main.js`를 넣으세요. `context.scripts().run(...)`에서 스크립트 ID를 지정해 실행하세요.
 
 ## 플랫폼 지원
 
