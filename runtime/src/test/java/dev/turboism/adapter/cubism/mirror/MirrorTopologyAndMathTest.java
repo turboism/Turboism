@@ -23,6 +23,11 @@ final class MirrorTopologyAndMathTest {
         final float[] leftPos = {-2.0f, 0.0f, -1.0f, 0.0f, -1.0f, 1.0f, -2.0f, 1.0f};
         final int[] leftIdx = {0, 1, 2, 0, 2, 3};
 
+        final TopologyCheckResult copy = MirrorTopologyValidator.validateArtMesh(
+                leftPos, leftIdx, leftPos.clone(), leftIdx.clone(), MirrorAxisSpec.midpointVertical());
+        assertTrue(copy.compatible());
+        assertEquals(List.of(0, 1, 2, 3), copy.vertexMapAtoB());
+
         // Mirrored quad on right with permuted vertex order: B0=A1, B1=A0, B2=A3, B3=A2.
         final float[] rightPos = {1.0f, 0.0f, 2.0f, 0.0f, 2.0f, 1.0f, 1.0f, 1.0f};
         final int[] rightIdxValid = {1, 0, 3, 1, 3, 2};

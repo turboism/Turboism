@@ -169,11 +169,11 @@ public final class MirrorTopologyValidator {
                 axis.mirrorPosition() ? MirrorGeometryMath.reflectPoints(line, leftPositions) : leftPositions;
         final float[] alignedReflectedA = alignCentroid(referenceA, rightPositions);
 
-        // Fast path: identity index order (typical for mirrored clones) when topology is 100% isomorphic
-        // and spatially consistent.
+        // Overlapping copies retain vertex order even when reflection would exchange their diagonals.
         final int[] identity = identityMap(leftV);
         if (matchesGraphIsomorphism(graphA, graphB, identity)
-                && isSpatiallyConsistent(alignedReflectedA, rightPositions, identity)) {
+                && (Arrays.equals(leftPositions, rightPositions)
+                        || isSpatiallyConsistent(alignedReflectedA, rightPositions, identity))) {
             return compatibleResult(leftV, leftE, leftT, identity);
         }
 
