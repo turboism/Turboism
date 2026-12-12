@@ -34,6 +34,7 @@ public interface CubismFacade {
     /** Returns the focused document, or empty when none is focused. */
     Optional<DocumentSnapshot> activeDocument();
 
+    /** Identifies tab commands that preserve unsaved work. */
     enum ModelTabAction {
         ACTIVATE,
         CLOSE_CLEAN

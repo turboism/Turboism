@@ -33,6 +33,7 @@ public interface ProjectWorkspaceAdapter {
      */
     AdapterResult<Optional<DocumentSnapshot>> activeDocument();
 
+    /** Rejects tab changes when the host cannot confirm the active document. */
     default boolean controlModelTab(
             String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
         return false;
@@ -128,6 +129,7 @@ public interface ProjectWorkspaceAdapter {
             return Optional.empty();
         }
 
+        /** Rejects tab changes when the host cannot confirm the active document. */
         default boolean controlModelTab(
                 String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
             return false;

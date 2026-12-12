@@ -13,7 +13,7 @@ import java.util.Set;
 
 /** Limits native tab commands to unambiguous model views. Never discards unsaved work. */
 final class ModelTabOperations {
-    private static final Set<String> SUPPORTED = ReviewedVersions.line("5.3");
+    private static final Set<String> SUPPORTED = ReviewedVersions.since("5.3.00");
     private static final String DOCUMENT = "document";
     private static final String CURRENT_VIEW = "getCurrentViewContext";
 
