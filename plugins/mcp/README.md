@@ -479,7 +479,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.1
 
-- Raised the minimum Turboism API to [0.70.9,), matching the SDK members this plugin uses.
+- Raised the minimum Turboism API to [0.70.10,), matching the SDK members this plugin uses.
 
 ### 0.1.0
 
