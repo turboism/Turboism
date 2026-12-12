@@ -19,14 +19,13 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /**
- * Rewrites the reviewed model-update entry so unchanged frames return before any update
- * work and completed updates snapshot their inputs afterwards.
+ * Preserves native canvas hints on unchanged frames without repeating model evaluation.
  *
  * <p>Two guarded injection sites, both delegated through JDK functional interfaces stored
  * in {@link System#getProperties()}:</p>
  * <ul>
  *   <li>at method entry — {@code Predicate<Object[]>} receiving {@code this} plus every
- *   argument (booleans boxed); {@code true} makes the method return immediately;</li>
+ *   argument (booleans boxed); {@code true} retains only the native hint passes;</li>
  *   <li>before every {@code RETURN} — {@code Consumer<Object>} receiving the
  *   {@code CModel} argument.</li>
  * </ul>
@@ -43,6 +42,17 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
     private final Path artifact;
     private final List<String> shape;
     private final List<String> directShape;
+    private final List<HintPass> hints;
+    private static final String CANVAS_HINTS = "a";
+    private static final String CONFLICT_HINTS = "b";
+    private static final int RECEIVER_SLOT = 0;
+    private static final int VIEW_SLOT = 1;
+    private static final int MODEL_SLOT = 2;
+    private static final int UPDATE_SLOT = 4;
+    private static final String MISSING_HINT_PASS = "Missing native model-update hint pass";
+    private static final String HINT_SHAPE_MISMATCH = "Native model-update hint shape mismatch";
+
+    private record HintPass(String name, String descriptor, List<String> shape) {}
     private volatile String failure;
     private volatile int matches;
 
@@ -69,6 +79,21 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
         if (directShape == null) {
             throw new IllegalArgumentException("reviewed direct model-update entry absent");
         }
+        final Type[] args = Type.getArgumentTypes(target.methodDescriptor());
+        final String hintDescriptor = Type.getMethodDescriptor(
+                Type.VOID_TYPE, args[MODEL_SLOT - 1], args[UPDATE_SLOT - 1], args[VIEW_SLOT - 1]);
+        final List<HintPass> passes = new ArrayList<>();
+        for (String name : List.of(CANVAS_HINTS, CONFLICT_HINTS)) {
+            if (ReviewedMethodShape.invokesSpecial(directShape, target.owner(), name, hintDescriptor)) {
+                final List<String> body = ReviewedMethodShape.read(reference, target.owner(), name, hintDescriptor);
+                if (body == null) throw new IllegalArgumentException(MISSING_HINT_PASS);
+                passes.add(new HintPass(name, hintDescriptor, body));
+            }
+        }
+        if (passes.isEmpty() || !CANVAS_HINTS.equals(passes.get(0).name())) {
+            throw new IllegalArgumentException(MISSING_HINT_PASS);
+        }
+        hints = List.copyOf(passes);
     }
 
     /** Rewritten methods observed so far. */
@@ -104,6 +129,12 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                 failure = "model-update entry method shape mismatch";
                 return null;
             }
+            for (HintPass pass : hints) {
+                if (!pass.shape().equals(ReviewedMethodShape.read(bytes, name, pass.name(), pass.descriptor()))) {
+                    failure = HINT_SHAPE_MISMATCH;
+                    return null;
+                }
+            }
             final ClassReader reader = new ClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             reader.accept(
@@ -121,7 +152,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                                 return visitor;
                             }
                             if (target.methodDescriptor().equals(descriptor)) {
-                                return new EntryVisitor(visitor, descriptor);
+                                return new EntryVisitor(visitor, descriptor, target.owner(), hints);
                             }
                             if (target.directUpdateDescriptor().equals(descriptor)) {
                                 return new DirectUpdateResetVisitor(visitor);
@@ -142,20 +173,14 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
     private static final class EntryVisitor extends MethodVisitor {
         private final List<Handler> handlers = new ArrayList<>();
         private final Type[] arguments;
-        private final int modelSlot;
+        private final String owner;
+        private final List<HintPass> hints;
 
-        EntryVisitor(final MethodVisitor visitor, final String descriptor) {
+        EntryVisitor(final MethodVisitor visitor, final String descriptor, String owner, List<HintPass> hints) {
             super(Opcodes.ASM9, visitor);
+            this.owner = owner;
+            this.hints = hints;
             arguments = Type.getArgumentTypes(descriptor);
-            int slot = 1;
-            int model = -1;
-            for (final Type argument : arguments) {
-                if ("Lcom/live2d/cubism/doc/model/CModel;".equals(argument.getDescriptor())) {
-                    model = slot;
-                }
-                slot += argument.getSize();
-            }
-            modelSlot = model;
         }
 
         @Override
@@ -184,8 +209,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
         }
 
         /**
-         * Emits {@code if (predicate.test(args)) return;} inside a {@code Throwable} guard
-         * that always falls through to the unmodified body.
+         * Retains native evaluation if the skip predicate or a hint pass fails.
          */
         private void emitEntryGuard() {
             final Label start = new Label(), end = new Label(), handler = new Label();
@@ -201,6 +225,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             super.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, "java/util/function/Predicate", "test", "(Ljava/lang/Object;)Z", true);
             super.visitJumpInsn(Opcodes.IFEQ, nativePath);
+            emitHintRefresh();
             super.visitInsn(Opcodes.RETURN);
             super.visitLabel(end);
             super.visitLabel(discard);
@@ -209,6 +234,17 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             super.visitLabel(handler);
             super.visitInsn(Opcodes.POP);
             super.visitLabel(nativePath);
+        }
+
+        /** Cubism owns each hint's condition, click handler, position and expiry. */
+        private void emitHintRefresh() {
+            for (HintPass pass : hints) {
+                super.visitVarInsn(Opcodes.ALOAD, RECEIVER_SLOT);
+                super.visitVarInsn(Opcodes.ALOAD, MODEL_SLOT);
+                super.visitVarInsn(Opcodes.ALOAD, UPDATE_SLOT);
+                super.visitVarInsn(Opcodes.ALOAD, VIEW_SLOT);
+                super.visitMethodInsn(Opcodes.INVOKESPECIAL, owner, pass.name(), pass.descriptor(), false);
+            }
         }
 
         /** Emits {@code consumer.accept(model)} inside the same always-fall-through guard. */
@@ -222,7 +258,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
             super.visitJumpInsn(Opcodes.IFEQ, discard);
             super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Consumer");
-            super.visitVarInsn(Opcodes.ALOAD, modelSlot);
+            super.visitVarInsn(Opcodes.ALOAD, MODEL_SLOT);
             super.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, "java/util/function/Consumer", "accept", "(Ljava/lang/Object;)V", true);
             super.visitLabel(end);

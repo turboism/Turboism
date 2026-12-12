@@ -658,11 +658,13 @@ final class EditSubtreeCoordinator {
                     }
                 }
             }
-            if (formMutated) {
+            // Canvas edits can change descendant geometry without changing local forms or keyform versions.
+            final boolean refreshCanvas = c.lastEditing && c.isWarp[i] && activeEditSources.containsKey(src);
+            if (formMutated || refreshCanvas) {
                 rootDirty[i] = true;
                 dirtyDef[i] = true;
                 needsReinterp[i] = versionOrKeyformChanged
-                        || !(boolean) h.updaterOptimizeUpdateParam.invokeExact(h.updaterInstance);
+                        || (formMutated && !(boolean) h.updaterOptimizeUpdateParam.invokeExact(h.updaterInstance));
             }
         }
         return true;
