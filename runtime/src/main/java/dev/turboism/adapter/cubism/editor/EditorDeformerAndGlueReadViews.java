@@ -278,12 +278,14 @@ final class EditorDeformerAndGlueReadViews {
 
         @Override
         public Color multiplyColor() {
-            return core.readColor(resolver.invoke(MULTIPLY_COLOR, core.deformerForm(current().instance())));
+            return core.readColor(
+                    resolver.invoke(MULTIPLY_COLOR, core.deformerForm(current().instance())));
         }
 
         @Override
         public Color screenColor() {
-            return core.readColor(resolver.invoke(SCREEN_COLOR, core.deformerForm(current().instance())));
+            return core.readColor(
+                    resolver.invoke(SCREEN_COLOR, core.deformerForm(current().instance())));
         }
 
         @Override

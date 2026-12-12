@@ -53,8 +53,8 @@ final class ArtMeshMirrorRenderingTest {
             final String imageField = "image";
             var center = entities.get(centerName);
             assertTrue(isEntityEnabled(center));
-            assertArrayEquals(pixels(MirrorAxisIcons.centerHandleIcon(false)),
-                    pixels((BufferedImage) imageEntity.getField(imageField).get(center)));
+            assertArrayEquals(pixels(MirrorAxisIcons.centerHandleIcon(false)), pixels((BufferedImage)
+                    imageEntity.getField(imageField).get(center)));
             var unlocked = entities.get("MeshEditMirrorUnlockButton");
             assertTrue(isEntityEnabled(unlocked));
             assertArrayEquals(pixels(MirrorAxisIcons.lockIcon(false)), pixels((BufferedImage)
@@ -69,8 +69,8 @@ final class ArtMeshMirrorRenderingTest {
             var lockedCenter = entities.get(lockedCenterName);
             assertFalse(isEntityEnabled(center));
             assertTrue(isEntityEnabled(lockedCenter));
-            assertArrayEquals(pixels(MirrorAxisIcons.centerHandleIcon(true)),
-                    pixels((BufferedImage) imageEntity.getField(imageField).get(lockedCenter)));
+            assertArrayEquals(pixels(MirrorAxisIcons.centerHandleIcon(true)), pixels((BufferedImage)
+                    imageEntity.getField(imageField).get(lockedCenter)));
             var locked = entities.get("MeshEditMirrorLockButton");
             assertFalse(isEntityEnabled(unlocked));
             assertTrue(isEntityEnabled(locked));

@@ -90,7 +90,8 @@ public class ModelUpdateSkipTransformerTest {
         w.visit(V17, ACC_PUBLIC, target.owner(), null, "java/lang/Object", null);
         w.visitField(ACC_PUBLIC | ACC_STATIC, "calls", "I", null, null).visitEnd();
         w.visitField(ACC_PUBLIC | ACC_STATIC, "directCalls", "I", null, null).visitEnd();
-        w.visitField(ACC_PUBLIC | ACC_STATIC, HINT_CALLS, HINT_COUNTER_TYPE, null, null).visitEnd();
+        w.visitField(ACC_PUBLIC | ACC_STATIC, HINT_CALLS, HINT_COUNTER_TYPE, null, null)
+                .visitEnd();
         final String hintDescriptor = Type.getMethodDescriptor(
                 Type.VOID_TYPE,
                 Type.getObjectType(MODEL),

@@ -53,6 +53,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
     private static final String HINT_SHAPE_MISMATCH = "Native model-update hint shape mismatch";
 
     private record HintPass(String name, String descriptor, List<String> shape) {}
+
     private volatile String failure;
     private volatile int matches;
 
