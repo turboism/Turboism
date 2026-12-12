@@ -265,7 +265,9 @@ final class AcpClient implements AutoCloseable {
         final LinkedHashMap<String, Object> params = new LinkedHashMap<>();
         params.put("sessionId", requireText(sessionId, "sessionId", 512));
         final List<Map<String, Object>> blocks = new ArrayList<>();
-        blocks.add(Map.of("type", "text", "text", requireText(text, "text", 1024 * 1024)));
+        if (!text.isEmpty() || attachments.isEmpty()) {
+            blocks.add(Map.of("type", "text", "text", requireText(text, "text", 1024 * 1024)));
+        }
         if (attachments.size() > AcpAttachment.MAX_COUNT
                 || attachments.stream().mapToLong(AcpAttachment::byteSize).sum() > AcpAttachment.MAX_BYTES)
             throw new IllegalArgumentException("Attachments exceed 4 MiB total or 8 files");

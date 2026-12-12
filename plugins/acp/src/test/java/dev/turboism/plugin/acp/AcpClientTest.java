@@ -95,6 +95,8 @@ final class AcpClientTest {
                             .map(block -> object(block).get("type"))
                             .toList());
             assertTrue(received.await(2, TimeUnit.SECONDS));
+            assertEquals("end_turn", client.prompt("s1", "", List.of(image)).get(2, TimeUnit.SECONDS));
+            assertEquals(List.of(image.promptBlock(true, true)), blocks.get());
         }
     }
 

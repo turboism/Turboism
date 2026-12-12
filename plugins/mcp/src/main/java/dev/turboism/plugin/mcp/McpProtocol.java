@@ -15,6 +15,14 @@ final class McpProtocol {
 
     static final String VERSION = "2025-11-25";
     static final Set<String> SUPPORTED_VERSIONS = Set.of(VERSION, "2025-06-18", "2025-03-26");
+    private static final String RESOURCE_INSTRUCTIONS =
+            "For Cubism tasks, discover resource URIs with resources/list and resources/templates/list. "
+                    + "Read turboism://active/document for the current document or "
+                    + "turboism://active/model/overview for the model and selection when the task needs them. "
+                    + "For rigging guidance, read " + McpGuideResources.MODELING_REFERENCE + " when advertised. "
+                    + "Resource not found indicates an unknown URI. "
+                    + "Read relevant resources before writes. Use stable Cubism IDs and respect returned "
+                    + "generation and revision preconditions. Read the relevant resources again after writes.";
 
     /**
      * Default list page size. The full production catalog fits one page, so a client needs one
@@ -232,16 +240,7 @@ final class McpProtocol {
                                 entry(
                                         "description",
                                         "Typed Turboism Cubism resources, workflows, and authoring operations."))),
-                entry(
-                        "instructions",
-                        "Discover resource URIs with resources/list and resources/templates/list; do not guess URIs. "
-                                + "Read turboism://active/document for the current document, "
-                                + "turboism://active/model/overview for the model and current selection, and "
-                                + McpGuideResources.MODELING_REFERENCE
-                                + " for Live2D rigging rules when advertised. "
-                                + "Resource not found means the URI is unknown, not that Cubism is closed or disconnected. "
-                                + "Read resources before mutations. Use stable Cubism IDs, respect returned "
-                                + "generation/revision preconditions, and re-read resources after writes."));
+                entry("instructions", RESOURCE_INSTRUCTIONS));
     }
 
     private Map<String, Object> listTools(final Map<String, Object> params, final String sessionId) {

@@ -45,11 +45,17 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     static final long MAX_PENDING_LOAD_TEXT_BYTES = 1024L * 1024L;
     static final int MAX_PROMPT_CHARS = 1024 * 1024;
     private static final String USER_REQUEST_MARKER = "\n\nUser request:\n";
-    private static final String MODELING_REFERENCE_RESOURCE = "/META-INF/turboism/modeling-reference.md";
-    static final String SYSTEM_BOUNDARY =
+    private static final String LEGACY_PROMPT_BOUNDARY =
             "Use the Turboism MCP tools for Cubism automation. Also fetch documents from turboism.dev and live2d "
                     + "cubism official website if you need";
-    private static final String BUNDLED_MODELING_REFERENCE = loadModelingReference();
+    static final String SYSTEM_BOUNDARY = "Turboism session context:\n";
+    private static final String SESSION_GUIDANCE =
+            "For Cubism tasks, use Turboism MCP to inspect the active document and model as needed. "
+                    + "For rigging guidance, read turboism://guides/modeling-reference when available. "
+                    + "Consult https://turboism.dev or https://docs.live2d.com/en/cubism-editor-manual/top/ as needed. "
+                    + "If the request has no clear subject in the conversation or attachments, ask what the user means.";
+    private static final String TARGET_SDK_HEADER = "Target Cubism SDK constraint";
+    private static final String USER_INSTRUCTIONS_HEADER = "\n\nUser-configured initial instructions:\n";
 
     private final PluginContext context;
     private final AcpPluginSettings settings;
@@ -76,6 +82,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private volatile AgentLaunchSpec launchSpec;
     private volatile String activeHarnessId;
     private volatile boolean prompting;
+    private boolean initialPromptPending = true;
+    private AcpTargetSdk promptedTargetSdk;
     private volatile PermissionMode permissionMode = PermissionMode.ASK;
     private final java.util.Set<String> sessionApprovedTools = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final AtomicReference<dev.turboism.sdk.plugin.Registration> mcpSubscription = new AtomicReference<>();
@@ -830,6 +838,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
 
     private void activateSession(final AcpSession created) {
         sessionApprovedTools.clear();
+        initialPromptPending = true;
+        promptedTargetSdk = null;
         if (created.durableSessionsAvailable()) rememberSession(created.sessionId(), "");
         synchronized (stateLock) {
             session = created;
@@ -887,6 +897,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             }
             return false;
         }
+        initialPromptPending = false;
+        promptedTargetSdk = settings.targetSdk();
         if (restored.durableSessionsAvailable()) rememberSession(restored.sessionId(), "");
         saveSessionIdSafely(restored.durableSessionsAvailable() ? restored.sessionId() : null);
         return true;
@@ -938,27 +950,17 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     static String promptPrefix(final String initial, final AcpTargetSdk targetSdk) {
-        final AcpTargetSdk effectiveSdk = targetSdk == null ? AcpTargetSdk.AUTO : targetSdk;
-        return SYSTEM_BOUNDARY
-                + (BUNDLED_MODELING_REFERENCE.isEmpty() ? "" : "\n\n" + BUNDLED_MODELING_REFERENCE)
-                + "\n\nTarget Cubism SDK constraint (" + effectiveSdk.label() + "): " + effectiveSdk.promptGuidance()
-                + (initial.isEmpty() ? "" : "\n\nUser-configured initial instructions:\n" + initial)
+        return SYSTEM_BOUNDARY + SESSION_GUIDANCE + "\n\n" + targetSdkGuidance(targetSdk)
+                + (initial.isEmpty() ? "" : USER_INSTRUCTIONS_HEADER + initial)
                 + USER_REQUEST_MARKER;
     }
 
-    private static String loadModelingReference() {
-        try (java.io.InputStream stream = AcpChatController.class.getResourceAsStream(MODELING_REFERENCE_RESOURCE)) {
-            if (stream == null) {
-                return "";
-            }
-            return new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
-        } catch (IOException ignored) {
-            return "";
-        }
+    private static String targetSdkGuidance(final AcpTargetSdk targetSdk) {
+        return TARGET_SDK_HEADER + " (" + targetSdk.label() + "): " + targetSdk.promptGuidance();
     }
 
     static String stripPromptPrefix(final String text) {
-        if (text == null || !text.startsWith(SYSTEM_BOUNDARY)) {
+        if (text == null || (!text.startsWith(SYSTEM_BOUNDARY) && !text.startsWith(LEGACY_PROMPT_BOUNDARY))) {
             return Objects.requireNonNullElse(text, "");
         }
         final int marker = text.indexOf(USER_REQUEST_MARKER);
@@ -969,8 +971,13 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         final AcpClient active = client.get();
         final AcpSession current = session;
         if (active == null || current == null || prompting) return;
-        final String initial = settings.initialPrompt().orElse("").strip();
-        final String prefix = promptPrefix(initial, settings.targetSdk());
+        final AcpTargetSdk targetSdk = settings.targetSdk();
+        String prefix = "";
+        if (initialPromptPending) {
+            prefix = promptPrefix(settings.initialPrompt().orElse("").strip(), targetSdk);
+        } else if (promptedTargetSdk != targetSdk) {
+            prefix = SYSTEM_BOUNDARY + targetSdkGuidance(targetSdk) + USER_REQUEST_MARKER;
+        }
         if (text.length() > MAX_PROMPT_CHARS - prefix.length()) {
             context.logger().warn("ACP text limit exceeded; prompt was not sent");
             ui(() -> view.showSessionFailure("status.prompt-failed"));
@@ -1005,7 +1012,11 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             if (failure != null) {
                 context.logger().error("ACP prompt failed", unwrap(failure));
                 ui(() -> view.showSessionFailure("status.prompt-failed", AcpClient.failureDetails(unwrap(failure))));
-            } else if ("end_turn".equals(stopReason) && receivedOutput.get() == outputBefore) {
+                return;
+            }
+            initialPromptPending = false;
+            promptedTargetSdk = targetSdk;
+            if ("end_turn".equals(stopReason) && receivedOutput.get() == outputBefore) {
                 context.logger().warn("ACP agent returned end_turn without text, thought, image, or tool output");
                 ui(() -> view.showSessionFailure("status.prompt-empty-response"));
             } else {

@@ -164,7 +164,7 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 
 ### 初期プロンプトと参考資料
 
-初期プロンプト欄の役割説明はプレースホルダーであり、ユーザーの編集内容として保存されません。各リクエストには同梱の[モデリング参考情報](src/main/resources/context/modeling-reference.md)を注入します。内容は作業の概要、Live2D 公式チュートリアル／マニュアル、Turboism ドキュメントへの確認済みリンクです。サイト全文のコピーではなく、オフラインの要約と索引です。ユーザーの初期指示は固定コンテキストの後に追加します。
+[Initial instructions and references](README.md#initial-instructions-and-references)
 
 機能アイコンには Lucide v0.468.0 を統一使用し、Agent のブランドマークは維持します。添付画像はトリミングしたサムネイル、ファイルは中央省略した名前と種類を表示し、完全な名前は削除ツールチップで確認できます。
 

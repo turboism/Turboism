@@ -308,7 +308,7 @@ final class AcpChatControllerTest {
     }
 
     @Test
-    void userInitialPromptIsPersistedAndAppendedAfterTheFixedBoundary() throws Exception {
+    void userInitialPromptAndReferencesAppearOnlyOnTheFirstTurn() throws Exception {
         final Fixture fixture = new Fixture();
         fixture.config.values.put("initialPrompt", "Prefer concise Cubism edits.");
         final CapturingTransport transport = new CapturingTransport();
@@ -326,9 +326,40 @@ final class AcpChatControllerTest {
             final String text = (String) prompt.get("text");
             assertTrue(text.startsWith(AcpChatController.SYSTEM_BOUNDARY));
             assertTrue(text.indexOf("Prefer concise Cubism edits.") > text.indexOf(AcpChatController.SYSTEM_BOUNDARY));
-            assertFalse(text.contains("docs.live2d.com"));
-            assertFalse(text.contains("docs.turboism.dev"));
+            assertTrue(text.contains("turboism://guides/modeling-reference"));
+            assertFalse(text.contains("Head_XY_Rot"));
+            assertFalse(text.contains("local_fold"));
             assertTrue(text.endsWith("rename the object"));
+
+            writeAgentMessage(
+                    transport,
+                    Map.of("jsonrpc", "2.0", "id", request.get("id"), "result", Map.of("stopReason", "max_tokens")));
+            fixture.view.awaitTimeline("complete:max_tokens");
+
+            controller.sendPrompt("如何评价");
+            final Map<String, Object> followUpRequest = transport.requestAt(1);
+            final Map<String, Object> followUp = object(followUpRequest.get("params"));
+            assertEquals(List.of(Map.of("type", "text", "text", "如何评价")), followUp.get("prompt"));
+
+            writeAgentMessage(
+                    transport,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            followUpRequest.get("id"),
+                            "result",
+                            Map.of("stopReason", "cancelled")));
+            fixture.view.awaitTimeline("complete:cancelled");
+            controller.setTargetSdk(AcpTargetSdk.SDK_5_0);
+            controller.sendPrompt("Check compatibility");
+
+            final Map<String, Object> sdkUpdate = object(transport.requestAt(2).get("params"));
+            final String sdkText =
+                    (String) object(list(sdkUpdate.get("prompt")).get(0)).get("text");
+            assertTrue(sdkText.contains("Target Cubism SDK constraint (SDK 5.0)"));
+            assertFalse(sdkText.contains("turboism://guides/modeling-reference"));
+            assertEquals("Check compatibility", AcpChatController.stripPromptPrefix(sdkText));
         }
     }
 
@@ -1849,7 +1880,9 @@ final class AcpChatControllerTest {
                                 object(dev.turboism.sdk.json.Json.parseObject(line.toByteArray()));
                         line.reset();
                         if (!"session/resume".equals(req.get("method"))) return;
-                        final String userPayload = AcpChatController.promptPrefix("Be brief.") + "Check the model";
+                        final String userPayload = "Use the Turboism MCP tools for Cubism automation. Also fetch "
+                                + "documents from turboism.dev and live2d cubism official website if you need"
+                                + "\n\nLegacy modeling guide\n\nUser request:\nCheck the model";
                         for (String part : List.of(userPayload.substring(0, 20), userPayload.substring(20))) {
                             serverStdout.write((dev.turboism.sdk.json.Json.stringify(Map.of(
                                                     "jsonrpc",
