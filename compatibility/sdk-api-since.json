@@ -302,6 +302,7 @@
     "dev.turboism.sdk.cubism.model.Drawable#ordinaryKeyformWriteSupport:()Ldev/turboism/sdk/cubism/model/OrdinaryKeyformWriteSupport;": "0.68.0",
     "dev.turboism.sdk.cubism.model.Drawable#setOrdinaryKeyformValues:(Ldev/turboism/sdk/cubism/model/ArtMeshAuthoringSnapshot;Ljava/util/List;)V": "0.68.0",
     "dev.turboism.sdk.cubism.model.Drawable#texturePixels:()Ljava/util/Optional;": "0.70.0",
+    "dev.turboism.sdk.cubism.model.Drawable#textureThumbnail:()Ljava/util/Optional;": "0.70.10",
     "dev.turboism.sdk.cubism.model.ModelTextures#atlasPixels:(Ldev/turboism/sdk/cubism/id/TextureAtlasId;)Ljava/util/Optional;": "0.70.8",
     "dev.turboism.sdk.cubism.model.Parameter#guid:()Ljava/lang/String;": "0.68.0",
     "dev.turboism.sdk.cubism.model.ParameterBindingOperations#bindValues:(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;Ljava/util/List;)V": "0.68.0",
@@ -389,6 +390,7 @@
     "dev.turboism.sdk.ui.UiHostCapabilityService#openSelectionTableDialog:(Ldev/turboism/sdk/ui/SelectionTableDialogRequest;Ldev/turboism/sdk/ui/SelectionTableDialogResultListener;)Ldev/turboism/sdk/plugin/Registration;": "0.68.0",
     "dev.turboism.sdk.ui.UiHostCapabilityService#openSelectionTableDialog:(Ldev/turboism/sdk/ui/SelectionTableDialogRequest;Ldev/turboism/sdk/ui/SelectionTableFooter;Ldev/turboism/sdk/ui/SelectionTableDialogResultListener;)Ldev/turboism/sdk/plugin/Registration;": "0.70.0",
     "dev.turboism.sdk.ui.UiScheduler#runUiTeardown:(Ljava/lang/Runnable;Ljava/time/Duration;)Z": "0.68.1",
+    "dev.turboism.sdk.ui.UserFileAccessService#readPsdLayers:(Ldev/turboism/sdk/ui/UserFileHandle;)Ljava/util/concurrent/CompletionStage;": "0.70.10",
     "dev.turboism.sdk.ui.UserFileAccessService#writeBytesAtomicBounded:(Ldev/turboism/sdk/ui/UserFileHandle;[BI)Ljava/util/concurrent/CompletionStage;": "0.68.0",
     "dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry#contributeStateButtons:(Ldev/turboism/sdk/ui/viewcontext/ViewContextMenuRegistry$StateButtonContribution;I)Ldev/turboism/sdk/plugin/Registration;": "0.70.0",
     "dev.turboism.sdk.ui.window.TurboismProgressDialog#flush:()V": "0.70.0"
