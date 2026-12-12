@@ -1,22 +1,22 @@
 package dev.turboism.adapter.cubism.deformer;
 
 import dev.turboism.sdk.appearance.DeformerPart;
+import dev.turboism.ui.appearance.DeformerPalette;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
 import java.util.Map;
+import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
 /** The theme can load before the runtime installs the Cubism drawing hooks. */
 public final class DeformerColors implements AutoCloseable {
     private static final String UNSUPPORTED = "Cubism does not support these deformer colors.";
-    private static DeformerColors current;
-    private static Map<DeformerPart, Integer> theme = Map.of();
+    private final Consumer<Map<DeformerPart, Integer>> sink = this::apply;
     private final Instrumentation instrumentation;
     private final ClassLoader loader;
     private final DeformerColorTransformer transformer;
     private final Runnable repaint;
     private Class<?>[] targets;
-    private Object previewOwner;
 
     private DeformerColors(Instrumentation instrumentation, ClassLoader loader) {
         this.instrumentation = instrumentation;
@@ -30,37 +30,11 @@ public final class DeformerColors implements AutoCloseable {
         final var session = new DeformerColors(instrumentation, loader);
         instrumentation.addTransformer(session.transformer, true);
         try {
-            session.apply(theme);
-            current = session;
+            DeformerPalette.bind(session.sink);
             return session;
         } catch (RuntimeException | Error failure) {
             session.close();
             throw failure;
-        }
-    }
-
-    /** Sets the committed palette and supersedes any active preview. */
-    public static synchronized void theme(Map<DeformerPart, Integer> palette) {
-        final var snapshot = Map.copyOf(palette);
-        if (current != null) {
-            current.apply(snapshot);
-            current.previewOwner = null;
-        }
-        theme = snapshot;
-    }
-
-    /** Shows temporary colors until the owner ends the preview or a theme replaces it. */
-    public static synchronized void preview(Object owner, Map<DeformerPart, Integer> palette) {
-        if (current == null) return;
-        current.previewOwner = owner;
-        current.apply(Map.copyOf(palette));
-    }
-
-    /** Restores the committed palette only if this owner still controls the preview. */
-    public static synchronized void endPreview(Object owner) {
-        if (current != null && current.previewOwner == owner) {
-            current.previewOwner = null;
-            current.apply(theme);
         }
     }
 
@@ -96,10 +70,7 @@ public final class DeformerColors implements AutoCloseable {
     @Override
     public void close() {
         synchronized (DeformerColors.class) {
-            if (current == this) {
-                current = null;
-                theme = Map.of();
-            }
+            DeformerPalette.unbind(sink);
             instrumentation.removeTransformer(transformer);
             try {
                 apply(Map.of());

@@ -1,11 +1,11 @@
 package dev.turboism.ui;
 
-import dev.turboism.adapter.cubism.deformer.DeformerColors;
 import dev.turboism.sdk.appearance.DeformerPart;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.FormDialogField;
 import dev.turboism.sdk.ui.FormDialogRequest;
 import dev.turboism.sdk.ui.FormFieldKind;
+import dev.turboism.ui.appearance.DeformerPalette;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -182,7 +182,7 @@ final class DeformerColorPanel implements AutoCloseable {
     }
 
     private void preview() {
-        DeformerColors.preview(this, draft);
+        DeformerPalette.preview(this, draft);
     }
 
     Map<String, String> collect(Map<String, String> fields) {
@@ -193,6 +193,6 @@ final class DeformerColorPanel implements AutoCloseable {
 
     @Override
     public void close() {
-        DeformerColors.endPreview(this);
+        DeformerPalette.endPreview(this);
     }
 }

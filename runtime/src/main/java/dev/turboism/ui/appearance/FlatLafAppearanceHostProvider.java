@@ -51,7 +51,7 @@ public final class FlatLafAppearanceHostProvider implements AppearanceHostProvid
             host.replace(defaults(request.palette()));
             host.refresh();
         }
-        dev.turboism.adapter.cubism.deformer.DeformerColors.theme(request.deformerColors());
+        DeformerPalette.theme(request.deformerColors());
         lastRequest = request;
         status = new AppearanceStatus(
                 AppearanceStatus.Availability.AVAILABLE,
@@ -71,7 +71,7 @@ public final class FlatLafAppearanceHostProvider implements AppearanceHostProvid
         if (lastRequest == null || !lastRequest.usesNativeInterface()) {
             restoreInterface(point);
         }
-        dev.turboism.adapter.cubism.deformer.DeformerColors.theme(java.util.Map.of());
+        DeformerPalette.theme(java.util.Map.of());
         lastRequest = null;
         status = nativeStatus(status.revision() + 1);
     }
