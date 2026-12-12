@@ -230,6 +230,41 @@ class UiThemePluginTest {
         assertEquals(dev.turboism.sdk.appearance.AppearanceRestoreResult.Outcome.NO_OWNED_OVERRIDE, restored.outcome());
     }
 
+    @Test
+    void nativeEditorOnlyPersistsCanvasControls() throws Exception {
+        final var context = new RecordingPluginContext();
+        context.appearanceService().applyOutcome(AppearanceApplyResult.Outcome.APPLIED);
+        final var plugin = new UiThemePlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute("ui-theme.manager.open");
+        final var manager = context.uiHost().lastChoiceRequest();
+        assertEquals(
+                AppearanceRequest.NATIVE_ID,
+                manager.refresher().orElseThrow().refresh().get(0).id());
+        context.uiHost().lastChoiceListener().onResult(AppearanceRequest.NATIVE_ID, "edit-theme");
+        final var form = awaitFormRequest(context.uiHost(), 5);
+        assertEquals("theme.gen.title", form.title());
+        assertEquals(
+                dev.turboism.sdk.appearance.DeformerPart.values().length,
+                form.fields().size());
+        assertTrue(form.fields().stream()
+                .allMatch(field -> field.kind() == dev.turboism.sdk.ui.FormFieldKind.DEFORMER_COLOR));
+        final var part = dev.turboism.sdk.appearance.DeformerPart.EDGE;
+        context.uiHost().lastFormListener().onResult(true, null, Map.of(part.key(), "#12345680", "accent", "#FFFFFF"));
+        final var request = awaitAppearanceRequest(context.appearanceService(), 5);
+        assertTrue(request.usesNativeInterface());
+        assertEquals(Map.of(part, 0x80123456), request.deformerColors());
+        plugin.disable();
+        final var next = new UiThemePlugin();
+        context.appearanceService().lastRequest = null;
+        next.init(context);
+        next.enable();
+        assertEquals(
+                request.deformerColors(),
+                context.appearanceService().lastRequest().deformerColors());
+    }
+
     private static dev.turboism.sdk.appearance.AppearanceRestoreResult awaitAppearanceRestore(
             final RecordingAppearanceService service, final int seconds) {
         Await.condition(() -> service.lastRestore() != null, Duration.ofSeconds(seconds));
@@ -338,6 +373,9 @@ class UiThemePluginTest {
         final List<StatusNotification> notifications = awaitNotifications(context.uiHost(), 5);
         assertEquals("ui-theme.editor.saved-applied", notifications.get(0).id());
         assertEquals(
+                Map.of(dev.turboism.sdk.appearance.DeformerPart.ARM, 0x80336699),
+                context.appearanceService().lastRequest().deformerColors());
+        assertEquals(
                 "Theme applied: Fresh Theme. Restart Cubism Editor to ensure the theme is applied correctly.",
                 notifications.get(0).message());
     }
@@ -346,6 +384,7 @@ class UiThemePluginTest {
         final Map<String, String> values = new java.util.LinkedHashMap<>();
         request.fields().forEach(field -> values.put(field.id(), field.value()));
         values.put("slug", "fresh-theme");
+        values.put(dev.turboism.sdk.appearance.DeformerPart.ARM.key(), "#33669980");
         values.put("name", "Fresh Theme");
         values.put("author", "Test Author");
         return Map.copyOf(values);

@@ -496,7 +496,10 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(listener, "listener");
         permissionChecker.check(UI_DIALOG_CONTRIBUTE, "ui.dialog.contribute");
-        RuntimeFormDialogs.openAsync(request, listener);
+        if (request.fields().stream().anyMatch(DeformerColorPanel::isColor)) {
+            permissionChecker.check(PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY, DeformerColorPanel.PREVIEW);
+        }
+        RuntimeFormDialogs.openAsync(request, listener, localization);
     }
 
     @Override

@@ -3,8 +3,10 @@ package dev.turboism.plugin.uitheme.service;
 import dev.turboism.plugin.uitheme.domain.LegacyThemePaletteResolver;
 import dev.turboism.plugin.uitheme.domain.ThemePackageData;
 import dev.turboism.sdk.appearance.AppearanceApplyResult;
+import dev.turboism.sdk.appearance.AppearanceRequest;
 import dev.turboism.sdk.appearance.AppearanceRestoreResult;
 import dev.turboism.sdk.appearance.AppearanceService;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -34,16 +36,29 @@ public final class ThemeSelectionService {
     public SelectionResult select(final ThemePackageData theme) {
         Objects.requireNonNull(theme, "theme");
         final long revision = appearance.current().toCompletableFuture().join().revision();
-        final AppearanceApplyResult applied = appearance
-                .apply(LegacyThemePaletteResolver.resolve(theme, revision))
-                .toCompletableFuture()
-                .join();
+        final AppearanceApplyResult applied = apply(LegacyThemePaletteResolver.resolve(theme, revision));
         if (applied.outcome() == AppearanceApplyResult.Outcome.APPLIED
                 || applied.outcome() == AppearanceApplyResult.Outcome.NO_CHANGE) {
             selections.saveSelectedThemeId(theme.metadata().id());
             return new SelectionResult(SelectionOutcome.SELECTED, applied.diagnosticId());
         }
         return new SelectionResult(SelectionOutcome.APPLY_FAILED, applied.diagnosticId());
+    }
+
+    private AppearanceApplyResult apply(AppearanceRequest request) {
+        return appearance.apply(request).toCompletableFuture().join();
+    }
+
+    SelectionResult restoreNative(Map<String, String> colors) {
+        if (colors.isEmpty()) return restoreNative();
+        final long revision = appearance.current().toCompletableFuture().join().revision();
+        final var applied = apply(LegacyThemePaletteResolver.nativeDeformers(colors, revision));
+        if (applied.outcome() != AppearanceApplyResult.Outcome.APPLIED
+                && applied.outcome() != AppearanceApplyResult.Outcome.NO_CHANGE) {
+            return new SelectionResult(SelectionOutcome.RESTORE_FAILED, applied.diagnosticId());
+        }
+        if (selections.selectedThemeId().isPresent()) selections.clearSelectedThemeId();
+        return new SelectionResult(SelectionOutcome.RESTORED_NATIVE, applied.diagnosticId());
     }
 
     /** Restores the host's native appearance and clears the persisted selection. */

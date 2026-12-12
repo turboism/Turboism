@@ -1,0 +1,48 @@
+package dev.turboism.sdk.appearance;
+
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/** Theme archives use #RRGGBBAA. The runtime uses packed ARGB. Missing entries retain native colors. */
+public enum DeformerPart {
+    EDGE,
+    DETAIL,
+    CORNER,
+    POINT,
+    SELECTED,
+    ANCHOR,
+    ARM,
+    TIP,
+    RING,
+    AXIS,
+    BONE,
+    HANDLE;
+
+    private static final String PREFIX = "theme.deformer.";
+    private static final Pattern RGBA = Pattern.compile("#[a-fA-F0-9]{8}");
+    private static final String HEX = "#%08X";
+    private static final int FIRST_DIGIT = 1;
+    private static final int HEX_RADIX = 16;
+
+    public String key() {
+        return PREFIX + name().toLowerCase(Locale.ROOT);
+    }
+
+    public String format(int argb) {
+        return HEX.formatted(Integer.rotateLeft(argb, Byte.SIZE));
+    }
+
+    public static Map<DeformerPart, Integer> read(Map<String, String> values) {
+        final var result = new EnumMap<DeformerPart, Integer>(DeformerPart.class);
+        for (final var part : values()) {
+            final String value = values.get(part.key());
+            if (value != null && RGBA.matcher(value).matches()) {
+                final int packed = Integer.parseUnsignedInt(value.substring(FIRST_DIGIT), HEX_RADIX);
+                result.put(part, Integer.rotateRight(packed, Byte.SIZE));
+            }
+        }
+        return Map.copyOf(result);
+    }
+}

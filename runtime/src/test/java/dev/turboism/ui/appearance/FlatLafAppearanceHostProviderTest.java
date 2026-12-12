@@ -73,6 +73,28 @@ class FlatLafAppearanceHostProviderTest {
         assertEquals(0, host.nativeRestores);
     }
 
+    @Test
+    void nativeCanvasChangesLeaveInterfaceDefaultsUntouched() {
+        final var initial = Map.of("Panel.background", "#445566");
+        final var host = new RecordingHost(initial);
+        final var provider = new FlatLafAppearanceHostProvider("5.3.04", host);
+        final var baseline = provider.captureRestorePoint();
+        final var nativeRequest = new AppearanceRequest(
+                AppearanceRequest.NATIVE_ID,
+                AppearanceBase.NATIVE,
+                request().palette(),
+                0,
+                Map.of(dev.turboism.sdk.appearance.DeformerPart.EDGE, 0x80123456));
+        provider.apply(nativeRequest);
+        assertEquals(initial, host.values);
+        provider.restore(baseline);
+        assertEquals(0, host.refreshes);
+        provider.apply(request());
+        provider.apply(nativeRequest);
+        assertEquals(1, host.nativeRestores);
+        provider.restore(baseline);
+    }
+
     private static AppearanceRequest request() {
         return new AppearanceRequest(
                 "nord",

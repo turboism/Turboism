@@ -31,12 +31,15 @@ final class RuntimeFormDialogs {
 
     private RuntimeFormDialogs() {}
 
-    static void openAsync(final FormDialogRequest request, final FormDialogResultListener listener) {
+    static void openAsync(
+            final FormDialogRequest request,
+            final FormDialogResultListener listener,
+            final dev.turboism.sdk.i18n.PluginLocalization localization) {
         if (java.awt.GraphicsEnvironment.isHeadless()) {
             listener.onResult(false, null, Map.of());
             return;
         }
-        final Runnable showTask = () -> show(request, listener);
+        final Runnable showTask = () -> show(request, listener, localization);
         if (SwingUtilities.isEventDispatchThread()) {
             showTask.run();
         } else {
@@ -44,7 +47,10 @@ final class RuntimeFormDialogs {
         }
     }
 
-    private static void show(final FormDialogRequest request, final FormDialogResultListener listener) {
+    private static void show(
+            final FormDialogRequest request,
+            final FormDialogResultListener listener,
+            final dev.turboism.sdk.i18n.PluginLocalization localization) {
         final Window owner = activeOwner();
         final JDialog dialog = TurboismWindowFactory.dialog(owner, request.title(), true);
         if (dialog == null) {
@@ -55,7 +61,9 @@ final class RuntimeFormDialogs {
         final JPanel content = new JPanel(new BorderLayout(0, 10));
         content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
-        final JPanel fields = new JPanel(new GridBagLayout());
+        final JPanel appearance = new JPanel(new GridBagLayout());
+        final JPanel metadata = new JPanel(new GridBagLayout());
+        final boolean themeEditor = request.fields().stream().anyMatch(DeformerColorPanel::isColor);
         final GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(4, 4, 4, 8);
         gbc.anchor = GridBagConstraints.WEST;
@@ -64,6 +72,9 @@ final class RuntimeFormDialogs {
         final Map<String, JComboBox<String>> selectFields = new LinkedHashMap<>();
         int row = 0;
         for (FormDialogField field : request.fields()) {
+            if (DeformerColorPanel.isColor(field)) continue;
+            final JPanel fields =
+                    themeEditor && field.kind() != dev.turboism.sdk.ui.FormFieldKind.COLOR ? metadata : appearance;
             gbc.gridx = 0;
             gbc.gridy = row;
             gbc.weightx = 0;
@@ -119,24 +130,36 @@ final class RuntimeFormDialogs {
             }
             row++;
         }
-        content.add(fields, BorderLayout.CENTER);
+        final var preview = DeformerColorPanel.attach(request, appearance, metadata, content, localization);
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent event) {
+                preview.close();
+                dialog.dispose();
+                listener.onResult(false, null, Map.of());
+            }
+        });
 
         final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         final JButton accept = new JButton(request.acceptLabel());
         final JButton cancel = new JButton(request.cancelLabel());
         accept.addActionListener(ignored -> {
+            preview.close();
             dialog.dispose();
-            listener.onResult(true, null, collect(request, textFields, colorButtons, selectFields));
+            listener.onResult(true, null, preview.collect(collect(request, textFields, colorButtons, selectFields)));
         });
         cancel.addActionListener(ignored -> {
+            preview.close();
             dialog.dispose();
             listener.onResult(false, null, Map.of());
         });
         for (ChoiceDialogAction action : request.actions()) {
             final JButton button = new JButton(action.label());
             button.addActionListener(ignored -> {
+                preview.close();
                 dialog.dispose();
-                listener.onResult(true, action.id(), collect(request, textFields, colorButtons, selectFields));
+                listener.onResult(
+                        true, action.id(), preview.collect(collect(request, textFields, colorButtons, selectFields)));
             });
             buttons.add(button);
         }
@@ -149,7 +172,11 @@ final class RuntimeFormDialogs {
         dialog.pack();
         dialog.setMinimumSize(new Dimension(420, 320));
         dialog.setLocationRelativeTo(owner);
-        dialog.setVisible(true);
+        try {
+            dialog.setVisible(true);
+        } finally {
+            preview.close();
+        }
     }
 
     private static Map<String, String> collect(
@@ -159,6 +186,7 @@ final class RuntimeFormDialogs {
             final Map<String, JComboBox<String>> selectFields) {
         final LinkedHashMap<String, String> values = new LinkedHashMap<>();
         for (FormDialogField field : request.fields()) {
+            if (DeformerColorPanel.isColor(field)) continue;
             if (field.kind() == dev.turboism.sdk.ui.FormFieldKind.COLOR) {
                 final JButton picker = colorButtons.get(field.id());
                 values.put(field.id(), picker == null ? field.value() : normalizeColor(picker.getText()));

@@ -4,5 +4,6 @@ package dev.turboism.sdk.ui;
 public enum FormFieldKind {
     TEXT,
     COLOR,
-    SELECT
+    SELECT,
+    DEFORMER_COLOR
 }

@@ -126,7 +126,8 @@ final class HookManifestTest {
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         PartsTreeCustomObjectHookContributor.class,
-                        MirrorSyncHookContributor.class),
+                        MirrorSyncHookContributor.class,
+                        DeformerColorHookContributor.class),
                 contributors.stream().map(HookContributor::getClass).toList());
     }
 
