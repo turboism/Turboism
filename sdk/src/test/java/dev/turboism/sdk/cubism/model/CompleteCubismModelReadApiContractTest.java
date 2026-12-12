@@ -151,6 +151,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setVisible",
                 "textureIndex",
                 "texturePixels",
+                "textureThumbnail",
                 "ui",
                 "userData",
                 "vertexPositions",

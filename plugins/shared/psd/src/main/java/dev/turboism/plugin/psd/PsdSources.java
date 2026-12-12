@@ -23,6 +23,7 @@ public record PsdSources(Set<String> documentIds, List<PsdClipMaskDocumentSnapsh
         if (external.size() > MAX_FILES) throw new IllegalArgumentException(INVALID);
     }
 
+    /** Requires a worker thread because the authorized metadata read blocks until completion. */
     public static PsdClipMaskDocumentSnapshot read(UserFileAccessService files, UserFileHandle handle, int ordinal) {
         String name = handle.displayName();
         var result = files.readPsdLayers(handle).toCompletableFuture().join();
@@ -31,6 +32,7 @@ public record PsdSources(Set<String> documentIds, List<PsdClipMaskDocumentSnapsh
                 result.value().orElseThrow());
     }
 
+    /** Uses all model PSDs for an empty selection and rejects stale document IDs. */
     public List<PsdClipMaskDocumentSnapshot> resolve(List<PsdClipMaskDocumentSnapshot> documents, List<Drawable> meshes) {
         if (documentIds.isEmpty() && external.isEmpty()) return documents;
         var result = new ArrayList<PsdClipMaskDocumentSnapshot>();

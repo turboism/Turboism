@@ -24,6 +24,8 @@ class PsdClipMaskImportPluginDescriptorTest {
             "turboism.cubism.model.read",
             "turboism.cubism.model.write",
             "turboism.action.register",
+            "turboism.file.read",
+            "turboism.ui.file-chooser.request",
             "turboism.ui.panel.contribute",
             "turboism.ui.dialog.contribute",
             "turboism.ui.status.notify");
