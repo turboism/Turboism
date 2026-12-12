@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpWriteResults.*;
 
+import dev.turboism.plugin.psd.PsdSources;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
 import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
@@ -39,6 +40,9 @@ final class McpMaskDomain {
     static final String MESH_ID = "objectId";
     static final String CLIPPED = "clipping";
     private static final int FIRST_BINDING = 0;
+    static final String PSD_IDS = "psdDocumentIds", GRANTS = "grantIds";
+    static final String SOURCES = "availablePsdDocuments", SOURCE_ID = "documentId", SOURCE_NAME = "fileName";
+    private final McpFileGrantDomain grants;
     private static final String POLICY_SKIP_EXISTING = "SKIP_EXISTING";
     private static final String POLICY_OVERWRITE_EXISTING = "OVERWRITE_EXISTING";
     static final long TTL = java.time.Duration.ofMinutes(5).toNanos();
@@ -59,6 +63,16 @@ final class McpMaskDomain {
             McpExecutionBridge execution,
             Supplier<McpStoredAuthoringDomain.Context> context,
             LongSupplier clock) {
+        this(cubism, execution, context, clock, null);
+    }
+
+    McpMaskDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            Supplier<McpStoredAuthoringDomain.Context> context,
+            LongSupplier clock,
+            McpFileGrantDomain grants) {
+        this.grants = grants;
         this.cubism = Objects.requireNonNull(cubism);
         this.execution = Objects.requireNonNull(execution);
         this.context = Objects.requireNonNull(context);
@@ -95,7 +109,7 @@ final class McpMaskDomain {
                 McpRegisteredTool.typed(
                         McpMaskSchemas.definition(IMPORT_PSD),
                         McpOperationEffect.UNDOABLE_WRITE,
-                        McpExecutionAffinity.UI_THREAD,
+                        McpExecutionAffinity.DIRECT,
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
@@ -107,7 +121,7 @@ final class McpMaskDomain {
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Imports all PSD clipping relationships from active model PSD sources in one atomic single-Undo batch."))),
+                                                "Imports selected model and authorized external PSD relationships in one Undo batch."))),
                         execution,
                         this::importPsdClipMasks)));
     }
@@ -139,10 +153,13 @@ final class McpMaskDomain {
             String policy = POLICY_SKIP_EXISTING;
             boolean dryRun = false;
             int offset = FIRST_BINDING;
+            List<String> documents = List.of(), grantIds = List.of();
             for (var entry : args.entrySet()) {
                 switch (entry.getKey()) {
                     case DOCUMENT, MODEL -> {}
                     case OFFSET -> offset = McpDomainSupport.integer(entry.getValue());
+                    case PSD_IDS -> documents = ids(entry.getValue(), MAX_OBJECTS, false);
+                    case GRANTS -> grantIds = ids(entry.getValue(), PsdSources.MAX_FILES, false);
                     case McpMaskDomain.POLICY -> {
                         if (!(entry.getValue() instanceof String s)
                                 || (!POLICY_SKIP_EXISTING.equals(s) && !POLICY_OVERWRITE_EXISTING.equals(s))) {
@@ -158,91 +175,24 @@ final class McpMaskDomain {
                 }
             }
             if (offset < FIRST_BINDING || (!dryRun && args.containsKey(OFFSET))) throw new IllegalArgumentException();
-            var initial = context.get();
-            requireOptionalScope(args, initial);
-            var model = initial.model();
-            List<PsdClipMaskDocumentSnapshot> psdDocs = model.psdDocuments();
-            final var bindings = new ArrayList<Map<String, Object>>();
-            int bindingCount = FIRST_BINDING;
-            List<Drawable> drawables = model.drawables().all();
-            var drawableById = new LinkedHashMap<ArtMeshId, Drawable>(drawables.size());
-            for (var d : drawables) {
-                drawableById.put(d.id(), d);
+            var external = new ArrayList<PsdClipMaskDocumentSnapshot>();
+            var expected = grantIds.isEmpty()
+                    ? null
+                    : execution.ui(() -> {
+                        var initial = context.get();
+                        requireOptionalScope(args, initial);
+                        return initial.binding();
+                    });
+            for (var id : grantIds) {
+                McpRequestRegistry.throwIfCancelled();
+                if (grants == null) throw new IllegalArgumentException();
+                external.add(grants.readPsd(id, external.size()));
             }
-            var candidateDocs = new LinkedHashMap<ArtMeshId, Set<String>>();
-            var mergedMasks = new LinkedHashMap<ArtMeshId, LinkedHashSet<ArtMeshId>>();
-            int skippedCount = 0;
-            for (var doc : psdDocs) {
-                var layersById = new LinkedHashMap<String, PsdLayerSnapshot>();
-                indexPsdLayers(doc.layers(), layersById);
-                if (dryRun) {
-                    bindingCount = collectBindings(
-                            doc.documentId(),
-                            layersById.values(),
-                            drawableById.keySet(),
-                            bindingCount,
-                            offset,
-                            bindings);
-                }
-                skippedCount += collectPsdClipCandidates(
-                        doc.documentId(), doc.layers(), layersById, drawableById.keySet(), candidateDocs, mergedMasks);
-            }
-            var replacements = new ArrayList<ClipMaskReplacement>();
-            var preview = new ArrayList<Map<String, Object>>();
-            int conflictCount = 0;
-            int plannedCount = 0;
-            boolean overwrite = POLICY_OVERWRITE_EXISTING.equals(policy);
-            for (var entry : candidateDocs.entrySet()) {
-                ArtMeshId target = entry.getKey();
-                if (entry.getValue().size() > 1) {
-                    skippedCount++;
-                    continue;
-                }
-                var masksSet = mergedMasks.get(target);
-                if (masksSet == null || masksSet.isEmpty()) continue;
-                var planned = List.copyOf(masksSet);
-                var drawable = drawableById.get(target);
-                var existing = drawable.maskIds();
-                boolean existingInverted = drawable.invertedMask();
-                if (existing.equals(planned) && !existingInverted) {
-                    skippedCount++;
-                    continue;
-                }
-                boolean isConflict = !existing.isEmpty() || existingInverted;
-                if (isConflict) {
-                    conflictCount++;
-                    if (!overwrite) continue;
-                }
-                plannedCount++;
-                replacements.add(new ClipMaskReplacement(target, existing, existingInverted, planned, false));
-                if (preview.size() < MAX_IMPORT_PREVIEW_ROWS) {
-                    preview.add(Map.of(
-                            "targetId",
-                            target.value(),
-                            "maskIds",
-                            planned.stream().map(ArtMeshId::value).toList()));
-                }
-            }
-            int appliedCount = 0;
-            if (!dryRun && !replacements.isEmpty()) {
-                model.replaceArtMeshClipMasks(replacements);
-                appliedCount = replacements.size();
-            }
-            var out = new LinkedHashMap<String, Object>();
-            out.put("ok", true);
-            out.put(McpMaskDomain.DRY_RUN, dryRun);
-            out.put(McpMaskDomain.POLICY, policy);
-            out.put("psdDocumentCount", psdDocs.size());
-            out.put("appliedCount", appliedCount);
-            out.put("plannedCount", plannedCount);
-            out.put("conflictCount", conflictCount);
-            out.put("skippedCount", skippedCount);
-            out.put("assignmentsPreview", preview);
-            if (dryRun) {
-                out.put(LAYERS, bindings);
-                if (bindingCount > offset + bindings.size()) out.put(NEXT, offset + bindings.size());
-            }
-            return envelope(out);
+            var selection = new PsdSources(Set.copyOf(documents), external);
+            final String requestedPolicy = policy;
+            final boolean previewOnly = dryRun;
+            final int start = offset;
+            return execution.ui(() -> applyPsd(selection, requestedPolicy, previewOnly, expected, args, start));
         } catch (RuntimeException e) {
             return envelope(Map.of("ok", false, "error", code(e)));
         }
@@ -278,6 +228,103 @@ final class McpMaskDomain {
         return count;
     }
 
+    private Map<String, Object> applyPsd(
+            PsdSources selection,
+            String policy,
+            boolean dryRun,
+            Map<String, Object> expected,
+            Map<String, Object> args,
+            int offset) {
+        var initial = context.get();
+        requireOptionalScope(args, initial);
+        if (expected != null && !expected.equals(initial.binding())) throw new IllegalStateException();
+        var model = initial.model();
+        var available = model.psdDocuments();
+        final var bindings = new ArrayList<Map<String, Object>>();
+        int bindingCount = FIRST_BINDING;
+        List<Drawable> drawables = model.drawables().all();
+        var psdDocs = selection.resolve(available, drawables);
+        var drawableById = new LinkedHashMap<ArtMeshId, Drawable>(drawables.size());
+        for (var d : drawables) {
+            drawableById.put(d.id(), d);
+        }
+        var candidateDocs = new LinkedHashMap<ArtMeshId, Set<String>>();
+        var mergedMasks = new LinkedHashMap<ArtMeshId, LinkedHashSet<ArtMeshId>>();
+        int skippedCount = 0;
+        for (var doc : psdDocs) {
+            var layersById = new LinkedHashMap<String, PsdLayerSnapshot>();
+            indexPsdLayers(doc.layers(), layersById);
+            if (dryRun) {
+                bindingCount = collectBindings(
+                        doc.documentId(), layersById.values(), drawableById.keySet(), bindingCount, offset, bindings);
+            }
+            skippedCount += collectPsdClipCandidates(
+                    doc.documentId(), doc.layers(), layersById, drawableById.keySet(), candidateDocs, mergedMasks);
+        }
+        var replacements = new ArrayList<ClipMaskReplacement>();
+        var preview = new ArrayList<Map<String, Object>>();
+        int conflictCount = 0;
+        int plannedCount = 0;
+        boolean overwrite = POLICY_OVERWRITE_EXISTING.equals(policy);
+        for (var entry : candidateDocs.entrySet()) {
+            ArtMeshId target = entry.getKey();
+            if (entry.getValue().size() > 1) {
+                skippedCount++;
+                continue;
+            }
+            var masksSet = mergedMasks.get(target);
+            if (masksSet == null || masksSet.isEmpty()) continue;
+            var planned = List.copyOf(masksSet);
+            var drawable = drawableById.get(target);
+            var existing = drawable.maskIds();
+            boolean existingInverted = drawable.invertedMask();
+            if (existing.equals(planned) && !existingInverted) {
+                skippedCount++;
+                continue;
+            }
+            boolean isConflict = !existing.isEmpty() || existingInverted;
+            if (isConflict) {
+                conflictCount++;
+                if (!overwrite) continue;
+            }
+            plannedCount++;
+            replacements.add(new ClipMaskReplacement(target, existing, existingInverted, planned, false));
+            if (preview.size() < MAX_IMPORT_PREVIEW_ROWS) {
+                preview.add(Map.of(
+                        "targetId",
+                        target.value(),
+                        "maskIds",
+                        planned.stream().map(ArtMeshId::value).toList()));
+            }
+        }
+        int appliedCount = 0;
+        if (!dryRun && !replacements.isEmpty()) {
+            model.replaceArtMeshClipMasks(replacements);
+            appliedCount = replacements.size();
+        }
+        var out = new LinkedHashMap<String, Object>();
+        out.put("ok", true);
+        out.put(McpMaskDomain.DRY_RUN, dryRun);
+        out.put(McpMaskDomain.POLICY, policy);
+        out.put("psdDocumentCount", psdDocs.size());
+        if (dryRun)
+            out.put(
+                    SOURCES,
+                    available.stream()
+                            .map(doc -> Map.of(SOURCE_ID, doc.documentId(), SOURCE_NAME, doc.relativePath()))
+                            .toList());
+        out.put("appliedCount", appliedCount);
+        out.put("plannedCount", plannedCount);
+        out.put("conflictCount", conflictCount);
+        out.put("skippedCount", skippedCount);
+        out.put("assignmentsPreview", preview);
+        if (dryRun) {
+            out.put(LAYERS, bindings);
+            if (bindingCount > offset + bindings.size()) out.put(NEXT, offset + bindings.size());
+        }
+        return envelope(out);
+    }
+
     private static void indexPsdLayers(List<PsdLayerSnapshot> layers, Map<String, PsdLayerSnapshot> byId) {
         for (var layer : layers) {
             byId.putIfAbsent(layer.layerId(), layer);
@@ -295,6 +342,7 @@ final class McpMaskDomain {
         int skips = 0;
         for (var layer : layers) {
             if (layer.clipping()) {
+                if (layer.artMeshIds().isEmpty()) skips++;
                 String baseId = layer.clippingBaseLayerId().orElse(null);
                 PsdLayerSnapshot baseLayer = baseId == null ? null : byId.get(baseId);
                 for (var target : layer.artMeshIds()) {

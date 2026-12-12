@@ -2132,6 +2132,21 @@ class EditorObjectReadAccessTest {
         assertEquals(4, pixels.width());
         assertEquals(4, pixels.height());
         assertArrayEquals(argb, pixels.argb());
+        assertArrayEquals(argb, mesh.textureThumbnail().orElseThrow().argb());
+    }
+
+    @Test
+    void samplesOnlyTheVisibleUvRegionWithinTheThumbnailBudget() {
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        var thumbnail = TextureThumbnail.sample(
+                        8192, 8192, new float[] {0.5F, 0, 1, 0.25F}, new double[] {8192, 0, 0, 0, 8192, 0}, (x, y) -> {
+                            assertTrue(x >= 4096 && y < 2048);
+                            return reads.incrementAndGet();
+                        })
+                .orElseThrow();
+        assertEquals(32, thumbnail.width());
+        assertEquals(16, thumbnail.height());
+        assertEquals(512, reads.get());
     }
 
     @ParameterizedTest

@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.psd.PsdSources;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
+import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.ui.DialogRequest;
@@ -18,6 +20,83 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 final class PsdClipMaskImportServiceTest {
+    @Test
+    void keepsThumbnailsCheckboxAndTextInsideTheRelationshipRow() throws Exception {
+        var host = new RecordingHost();
+        var rows = PsdRelationshipRows.rows(RecordingHost.psdFace());
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            try (var thumbnails = new PsdThumbnails(List.of())) {
+                var list = new PsdRelationshipList(
+                        rows, host.context.localization(), java.util.Set.of(), () -> {}, thumbnails);
+                var cell = (java.awt.Container)
+                        list.getCellRenderer().getListCellRendererComponent(list, rows.get(0), 0, false, false);
+                cell.setSize(list.getFixedCellWidth(), list.getFixedCellHeight());
+                cell.doLayout();
+                for (var control : cell.getComponents()) {
+                    assertTrue(control.getHeight() > 0);
+                    assertTrue(
+                            control.getY() >= 0 && control.getY() + control.getHeight() <= cell.getHeight(),
+                            () -> "Clipped relationship control " + control.getBounds());
+                }
+            }
+        });
+    }
+
+    @Test
+    void showsEachClippingLayerInOrderAndUpdatesWarningsForTheSelectedDocuments() {
+        var host = new RecordingHost();
+        var face = RecordingHost.psdFace();
+        var copy = new PsdClipMaskDocumentSnapshot("copy", "copy.psd", face.layers());
+        var documents = List.of(face, copy);
+        var state = PsdClipMaskPlanner.snapshot(
+                documents, host.modelAccess.active().drawables().all());
+        var rows = PsdRelationshipRows.rows(face);
+        assertEquals(5, rows.size());
+        assertEquals("Clipped A  →  Mask Base", rows.get(0).relation());
+        var i18n = host.context.localization();
+        var planner = new PsdClipMaskPlanner();
+        var multiple = PsdRelationshipRows.notes(planner.planSelection(documents, state), i18n);
+        var single = PsdRelationshipRows.notes(planner.planSelection(List.of(face), state), i18n);
+        var conflict = rows.get(2);
+        assertTrue(
+                conflict.display(multiple, i18n).contains(i18n.text("psd.clip-mask-import.skip.ambiguous-document")));
+        assertTrue(conflict.display(single, i18n).contains("Overwrite ArtMeshOverwrite"));
+        assertEquals(rows.get(0).relation(), rows.get(0).display(single, i18n));
+        var selected = java.util.Set.of(
+                rows.get(0).ref(), PsdRelationshipRows.rows(copy).get(1).ref());
+        var mixed = planner.planSelection(documents, state, selected::contains);
+        assertEquals(
+                List.of(TARGET_A, TARGET_B),
+                mixed.assignments().stream()
+                        .map(PsdClipMaskPlan.Assignment::targetArtMeshId)
+                        .toList());
+        assertEquals(
+                selected,
+                mixed.assignments().stream()
+                        .flatMap(item -> item.sourceLayers().stream())
+                        .collect(java.util.stream.Collectors.toSet()));
+        assertTrue(mixed.conflicts().isEmpty());
+        assertTrue(mixed.skips().isEmpty());
+    }
+
+    @Test
+    void keepsOnlySelectedRelationshipsDuringPreviewAndCommit() {
+        var host = new RecordingHost();
+        var face = RecordingHost.psdFace();
+        var copy = new PsdClipMaskDocumentSnapshot("copy", "copy.psd", face.layers());
+        host.psds.add(copy);
+        var external = new PsdClipMaskDocumentSnapshot(
+                "external", "face.psd", face.layers().subList(0, 2));
+        var selection = new PsdSources(java.util.Set.of("copy"), List.of(external));
+        var result = service(host).importClipMasks(selection);
+        assertEquals(2, result.applied());
+        assertEquals(1, host.batches.size());
+        assertEquals(
+                List.of(TARGET_B, TARGET_OVERWRITE),
+                host.batches.get(0).stream()
+                        .map(ClipMaskReplacement::targetArtMeshId)
+                        .toList());
+    }
 
     @Test
     void cancelledPreviewReturnsCancelledResultWithZeroCountsAndZeroBatchCalls() {

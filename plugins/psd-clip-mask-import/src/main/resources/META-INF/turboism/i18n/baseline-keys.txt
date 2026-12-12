@@ -28,4 +28,9 @@ psd.clip-mask-import.skip.base-layer-unresolved
 psd.clip-mask-import.skip.mask-unresolved
 psd.clip-mask-import.skip.no-resolved-masks
 psd.clip-mask-import.skip.target-unresolved
+psd.clip-mask-import.sources
+psd.clip-mask-import.sources.add
+psd.clip-mask-import.sources.confirm
+psd.clip-mask-import.sources.overwrite
+psd.clip-mask-import.sources.summary
 psd.clip-mask-import.title

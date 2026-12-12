@@ -2828,6 +2828,17 @@
       "reason": "Single-use session READ grant consumed for asynchronous bounded read/hash observation, 1..128MiB with runtime fallback authoritative. Only complete-read byte count/SHA-256 is exposed, no file content/paths. No filesystem mutation; external effect class records grant consumption. Stability and document association remain unproven."
     },
     {
+      "sdkMethod": "dev.turboism.sdk.ui.UserFileAccessService#readPsdLayers(Ldev/turboism/sdk/ui/UserFileHandle;)Ljava/util/concurrent/CompletionStage;",
+      "classification": "MCP_COMMAND_NON_UNDOABLE",
+      "endpoint": "turboism.authoring.masks.import_psd",
+      "operation": "read_psd_layers",
+      "effect": "EXTERNAL_SIDE_EFFECT",
+      "transactionEligible": false,
+      "undoVerification": "NOT_APPLICABLE",
+      "supportedVersions": [],
+      "reason": "Each external PSD read consumes one session READ grant, including dry runs. Undo restores model masks but cannot restore grants."
+    },
+    {
       "sdkMethod": "dev.turboism.sdk.ui.UserFileAccessService#writeUtf8Atomic(Ldev/turboism/sdk/ui/UserFileHandle;Ljava/lang/String;)Ljava/util/concurrent/CompletionStage;",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",

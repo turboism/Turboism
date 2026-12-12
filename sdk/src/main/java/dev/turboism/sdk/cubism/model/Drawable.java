@@ -151,6 +151,14 @@ public interface Drawable {
         return Optional.empty();
     }
 
+    /**
+     * Samples the current ArtMesh texture inside its UV bounds for small list icons.
+     * The result preserves aspect ratio and limits both dimensions to 32 pixels.
+     */
+    default Optional<TexturePixels> textureThumbnail() {
+        return Optional.empty();
+    }
+
     /** Returns this ArtMesh's keyform draw order. */
     int drawOrder();
 

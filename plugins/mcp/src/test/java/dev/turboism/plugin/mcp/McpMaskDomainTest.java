@@ -131,6 +131,74 @@ final class McpMaskDomainTest {
     }
 
     @Test
+    void selectsModelSourcesAndRejectsStaleOrEmptySelections() {
+        var f = new Fixture();
+        f.sources = List.of(document("first", "b"), document("second", "c"));
+        var preview = f.call(McpMaskDomain.IMPORT_PSD, Map.of("dryRun", true));
+        assertEquals(
+                List.of(
+                        Map.of("documentId", "first", "fileName", "first.psd"),
+                        Map.of("documentId", "second", "fileName", "second.psd")),
+                preview.get("availablePsdDocuments"));
+        assertEquals(2, preview.get("plannedCount"));
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> f.call(McpMaskDomain.IMPORT_PSD, Map.of("psdDocumentIds", List.of())));
+        for (var ids : List.of(List.of("stale"), List.of("first", "first")))
+            assertEquals(
+                    false,
+                    f.call(McpMaskDomain.IMPORT_PSD, Map.of("psdDocumentIds", ids))
+                            .get("ok"));
+        assertEquals(0, f.writes);
+        var result = f.call(McpMaskDomain.IMPORT_PSD, Map.of("psdDocumentIds", List.of("first")));
+        assertEquals(1, result.get("appliedCount"), result.toString());
+        assertEquals(List.of("a"), f.objects.get("b").masks);
+    }
+
+    @Test
+    void readsTwoAuthorizedFilesInOneBatchAndRejectsGrantReplay() {
+        var f = new Fixture();
+        f.sources = List.of(document("first", "b"), document("second", "c"));
+        var files = new McpFileGrantDomainTest.Fixture();
+        files.layers = document("source", "b").layers();
+        var grants = new java.util.ArrayList<String>();
+        for (String id : List.of("first", "second")) {
+            var request = new LinkedHashMap<>(files.args(id));
+            request.put("allowedExtensions", List.of("psd"));
+            files.call(McpFileGrantDomain.REQUEST, request);
+            files.grant(new McpFileGrantDomainTest.Handle() {
+                public String displayName() {
+                    return id + ".psd";
+                }
+            });
+            grants.add((String) files.status(id).get("grantId"));
+        }
+        var tools = new McpMaskDomain(
+                        f.facade,
+                        f.execution,
+                        () -> new McpStoredAuthoringDomain.Context(f.model, f.binding()),
+                        () -> f.now,
+                        files.domain)
+                .tools();
+        var args = Map.<String, Object>of("grantIds", grants);
+        var result = McpRequestRegistry.inSession(files.session, () -> tools.call(McpMaskDomain.IMPORT_PSD, args));
+        var output = (Map<?, ?>) result.get("structuredContent");
+        assertEquals(2, output.get("appliedCount"), output.toString());
+        assertEquals(1, f.writes);
+        var replay = McpRequestRegistry.inSession(files.session, () -> tools.call(McpMaskDomain.IMPORT_PSD, args));
+        assertEquals(false, ((Map<?, ?>) replay.get("structuredContent")).get("ok"));
+        assertEquals(1, f.writes);
+        files.domain.close();
+    }
+
+    private static PsdClipMaskDocumentSnapshot document(String id, String target) {
+        var base = new PsdLayerSnapshot("base", "a", true, List.of(new ArtMeshId("a")), Optional.empty(), List.of());
+        var child = new PsdLayerSnapshot(
+                "child", "b", true, List.of(new ArtMeshId(target)), Optional.of("base"), List.of());
+        return new PsdClipMaskDocumentSnapshot(id, id + ".psd", List.of(base, child));
+    }
+
+    @Test
     void readsWritesAndClearsMasksInSingleTransaction() {
         var f = new Fixture();
         var read = f.read("a", "b");

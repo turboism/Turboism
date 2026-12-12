@@ -319,6 +319,7 @@ class McpFileGrantDomainTest {
     }
 
     static class Fixture {
+        List<dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot.PsdLayerSnapshot> layers;
         Instant now = Instant.parse("2026-10-24T00:00:00Z");
         String session = "session";
         boolean available = true, throwRequest, immediate;
@@ -329,6 +330,9 @@ class McpFileGrantDomainTest {
                 new Class<?>[] {UserFileAccessService.class},
                 (p, m, a) -> {
                     if (m.getName().equals("isAvailable")) return available;
+                    if (m.getName().equals("readPsdLayers") && layers != null)
+                        return CompletableFuture.completedFuture(
+                                new UserFileReadResult<>(Optional.of(layers), Optional.empty(), false));
                     if (!m.getName().equals("request")) throw new AssertionError(m.getName());
                     calls++;
                     if (throwRequest) throw new IllegalStateException("secret");

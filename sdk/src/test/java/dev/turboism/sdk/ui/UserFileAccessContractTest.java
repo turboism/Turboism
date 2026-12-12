@@ -34,7 +34,7 @@ class UserFileAccessContractTest {
                 names(UserFileErrorCode.values()));
 
         assertEquals(
-                9,
+                10,
                 Arrays.stream(UserFileAccessService.class.getDeclaredMethods())
                         .filter(method -> !method.isSynthetic())
                         .count());
@@ -47,6 +47,11 @@ class UserFileAccessContractTest {
                 CompletionStage.class,
                 UserFileAccessService.class
                         .getMethod("readBytesBounded", UserFileHandle.class, int.class)
+                        .getReturnType());
+        assertEquals(
+                CompletionStage.class,
+                UserFileAccessService.class
+                        .getMethod("readPsdLayers", UserFileHandle.class)
                         .getReturnType());
         assertEquals(
                 CompletionStage.class,

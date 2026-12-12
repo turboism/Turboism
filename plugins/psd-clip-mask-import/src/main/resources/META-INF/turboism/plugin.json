@@ -8,7 +8,7 @@
   "entrypoints": [
     "dev.turboism.plugin.psdclipmaskimport.PsdClipMaskImportPlugin"
   ],
-  "turboismApi": "[0.67.4,)",
+  "turboismApi": "[0.70.10,)",
   "authors": [
     {
       "name": "Turboism Contributors"
@@ -29,6 +29,16 @@
   },
   "dependencies": [],
   "permissions": [
+    {
+      "id": "turboism.ui.file-chooser.request",
+      "scope": "application",
+      "reason": "Let users select external PSD sources for clipping relationships."
+    },
+    {
+      "id": "turboism.file.read",
+      "scope": "application",
+      "reason": "Read layer metadata from PSD files that the user selects."
+    },
     {
       "id": "turboism.cubism.model.read",
       "scope": "application",

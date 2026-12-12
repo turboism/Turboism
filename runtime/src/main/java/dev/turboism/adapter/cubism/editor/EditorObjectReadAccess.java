@@ -656,6 +656,11 @@ final class EditorObjectReadAccess {
         }
 
         @Override
+        public Optional<TexturePixels> textureThumbnail() {
+            return core.textureThumbnail(current().source());
+        }
+
+        @Override
         public boolean invertedMask() {
             core.requireClipMaskReadAuthorized();
             return core.sourceFlag(
