@@ -4040,13 +4040,18 @@ final class AcpChatWindow implements AcpChatController.View {
 
         @Override
         public void paintBorder(
-                final Component component, final java.awt.Graphics graphics,
-                final int x, final int y, final int width, final int height) {
+                final Component component,
+                final java.awt.Graphics graphics,
+                final int x,
+                final int y,
+                final int width,
+                final int height) {
             final Layout rail = layout(height);
             if (rail == null) return;
             final int right = x + width - GAP;
             final Color accent = AcpChatTheme.accent();
-            final Color current = accent.equals(AcpChatTheme.foreground()) ? AcpChatTheme.selectionBackground() : accent;
+            final Color current =
+                    accent.equals(AcpChatTheme.foreground()) ? AcpChatTheme.selectionBackground() : accent;
             final Color idle = new Color(current.getRed(), current.getGreen(), current.getBlue(), INACTIVE_ALPHA);
             for (int row = 0; row < rail.count(); row++) {
                 final boolean active = rail.first() + row == rail.current();
