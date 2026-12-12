@@ -19,6 +19,7 @@ final class PsdSourceDialog {
     private static final String TITLE = "psd.clip-mask-import.sources";
     private static final String ADD = "psd.clip-mask-import.sources.add";
     private static final String CONFIRM = "psd.clip-mask-import.sources.confirm";
+    private static final String RELATIONSHIP = "psd.clip-mask-import.sources.relationship";
     private static final String SUMMARY = "psd.clip-mask-import.sources.summary";
     private static final String EMPTY = "psd.clip-mask-import.no-write.none";
     private static final String HEADER = "%s  %s  (%d/%d)";
@@ -146,8 +147,12 @@ final class PsdSourceDialog {
             scroll.setPreferredSize(new Dimension(VIEW_WIDTH, VIEW_HEIGHT));
             scroll.getVerticalScrollBar().setUnitIncrement(SCROLL_STEP);
             body.add(scroll, BorderLayout.CENTER);
+            var heading = new JPanel(new BorderLayout(GAP, GAP));
+            heading.setOpaque(false);
+            heading.add(new JLabel(i18n.text(RELATIONSHIP)), BorderLayout.WEST);
             summary = new JLabel();
-            body.add(summary, BorderLayout.NORTH);
+            heading.add(summary, BorderLayout.EAST);
+            body.add(heading, BorderLayout.NORTH);
             var buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING));
             var add = new JButton(COUNT.formatted(i18n.text(ADD), count, PsdSources.MAX_FILES));
             add.setEnabled(count < PsdSources.MAX_FILES);
