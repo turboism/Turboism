@@ -8,7 +8,7 @@
   "entrypoints": [
     "dev.turboism.plugin.mcp.McpPlugin"
   ],
-  "turboismApi": "[0.70.8,)",
+  "turboismApi": "[0.70.9,)",
   "authors": [
     {
       "name": "Turboism Contributors"
