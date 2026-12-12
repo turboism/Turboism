@@ -32,6 +32,62 @@ import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 
 final class McpSourcePropertiesDomainTest {
+    @Test
+    void requiresStandaloneConsentForApplicationWideBezierMode() {
+        var f = new Fixture();
+        var target =
+                Map.of("kind", "warp_deformer", "objectId", "warp", "properties", Map.of("bezierEditType", "SMOOTH_1"));
+        assertEquals(false, f.write(Map.of("targets", List.of(target))).get("ok"));
+        assertEquals(
+                false,
+                f.write(Map.of("targets", List.of(target, target), "confirmGlobalSetting", true))
+                        .get("ok"));
+        assertEquals(WarpDeformer.BezierEditType.KEEP_RELATION, f.mode);
+        var result = f.write(Map.of("targets", List.of(target), "confirmGlobalSetting", true));
+        assertEquals("NOT_REQUIRED", result.get("transactionOutcome"), result.toString());
+        assertEquals(WarpDeformer.BezierEditType.SMOOTH_1, f.mode);
+    }
+
+    @Test
+    void editsIndependentInspectorFieldsWithoutReplacingUnrelatedFormValues() {
+        var f = new Fixture();
+        var result = f.write(Map.of(
+                "targets",
+                List.of(
+                        Map.of(
+                                "kind",
+                                "rotation_deformer",
+                                "objectId",
+                                "rotation",
+                                "properties",
+                                Map.of("angle", 30, "baseAngle", 12, "scale", 1.5)),
+                        Map.of(
+                                "kind",
+                                "warp_deformer",
+                                "objectId",
+                                "warp",
+                                "properties",
+                                Map.of("bezierColumns", 3)))));
+        assertEquals(true, result.get("ok"), result.toString());
+        assertEquals(new RotationDeformerForm(30, 4, 5, 1.5f, true, false), f.entities.get("rotation").form);
+        var rotation = (Map<?, ?>) f.read("rotation_deformer", "rotation").get("properties");
+        assertEquals(12f, ((Number) rotation.get("baseAngle")).floatValue());
+        var warp = (Map<?, ?>) f.read("warp_deformer", "warp").get("properties");
+        assertEquals(3, warp.get("bezierColumns"));
+        assertEquals(2, warp.get("bezierRows"));
+        assertEquals(
+                false,
+                f.write(Map.of(
+                                "targets",
+                                List.of(Map.of(
+                                        "kind",
+                                        "warp_deformer",
+                                        "objectId",
+                                        "warp",
+                                        "properties",
+                                        Map.of("angle", 30)))))
+                        .get("ok"));
+    }
 
     @Test
     void readsAndWritesExtendedArtMeshAndDeformerPropertiesInSingleTransaction() {
@@ -249,6 +305,9 @@ final class McpSourcePropertiesDomainTest {
     }
 
     private static final class Entity {
+        RotationDeformerForm form = new RotationDeformerForm(0, 4, 5, 1, true, false);
+        float base;
+        WarpDeformer.BezierGrid bezier = new WarpDeformer.BezierGrid(2, 2, 2);
         String name = "Obj";
         boolean visible = true;
         boolean locked = false;
@@ -266,6 +325,9 @@ final class McpSourcePropertiesDomainTest {
 
         Entity copy() {
             var e = new Entity();
+            e.form = form;
+            e.base = base;
+            e.bezier = bezier;
             e.name = name;
             e.visible = visible;
             e.locked = locked;
@@ -285,6 +347,7 @@ final class McpSourcePropertiesDomainTest {
     }
 
     private static final class Fixture {
+        WarpDeformer.BezierEditType mode = WarpDeformer.BezierEditType.KEEP_RELATION;
         long revision = 1;
         int transactions;
         final Map<String, Entity> entities = new LinkedHashMap<>();
@@ -507,6 +570,16 @@ final class McpSourcePropertiesDomainTest {
             return proxy(type, (name, a) -> {
                 var e = entities.get(id);
                 return switch (name) {
+                    case "parentPartId", "parentDeformerId" -> Optional.empty();
+                    case "form" -> e.form;
+                    case "baseAngle" -> e.base;
+                    case "replaceForm" -> e.form = (RotationDeformerForm) a[0];
+                    case "setBaseAngle" -> e.base = (float) a[0];
+                    case "grid" -> throw new UnsupportedOperationException();
+                    case "globalBezierEditType" -> mode;
+                    case "setGlobalBezierEditType" -> mode = (WarpDeformer.BezierEditType) a[0];
+                    case "bezierGrid" -> Optional.of(e.bezier).filter(g -> a[0].equals(g.level()));
+                    case "replaceBezierGrid" -> e.bezier = (WarpDeformer.BezierGrid) a[0];
                     case "name" ->
                         type == ParameterGroup.class || type == Parameter.class ? Optional.of(e.name) : e.name;
                     case "ui" -> appearance(id, type);

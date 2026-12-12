@@ -295,6 +295,7 @@ final class EditorObjectWriteAccess {
             writeWarpGrid(
                     modelSource,
                     value.source(),
+                    Optional.empty(),
                     apply,
                     () -> matchesWarpGrid(
                             value.source(), grid.rows(), grid.columns(), grid.quadTransform(), formResizes, true),
@@ -487,16 +488,48 @@ final class EditorObjectWriteAccess {
         return true;
     }
 
+    Optional<dev.turboism.sdk.cubism.model.WarpDeformer.BezierGrid> bezierGrid(Object source, int level) {
+        return NativeWarpBezierBridge.read(resolver, source, level);
+    }
+
+    void replaceBezierGrid(
+            Object modelSource, Object source, dev.turboism.sdk.cubism.model.WarpDeformer.BezierGrid grid) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch(BEZIER_EDIT, () -> {
+                replaceBezierGrid(modelSource, source, grid);
+                return null;
+            });
+            return;
+        }
+        requireWriteAuthorized(Kind.WARP);
+        var before = bezierGrid(source, grid.level()).orElseThrow();
+        if (before.equals(grid)) return;
+        Objects.requireNonNull(authoringCoordinator);
+        writeWarpGrid(
+                modelSource,
+                source,
+                Optional.of(NativeWarpBezierBridge.extension(resolver, source, grid.level()).orElseThrow()),
+                () -> NativeWarpBezierBridge.update(resolver, source, grid),
+                () -> bezierGrid(source, grid.level()).equals(Optional.of(grid)),
+                () -> NativeWarpBezierBridge.update(resolver, source, before),
+                () -> bezierGrid(source, before.level()).equals(Optional.of(before)));
+    }
+
+    private static final String BEZIER_EDIT = "Replace Warp Bezier divisions";
+    private static final String EXTENSION_UNDO = "cubism.editor-model.simple-undo.create";
+
+    /** Cubism stores Bezier divisions outside the Warp handler's Undo snapshot. */
     private void writeWarpGrid(
             final Object modelSource,
             final Object source,
+            final Optional<Object> extension,
             final Runnable mutation,
             final BooleanSupplier applied,
             final Runnable compensation,
             final BooleanSupplier restored) {
         final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
         final String operationId = "cubism.warp-deformer.replace-grid";
-        final String label = "Replace Warp grid";
+        final String label = extension.isPresent() ? BEZIER_EDIT : "Replace Warp grid";
         final HistoryEntryDetail detail = new HistoryEntryDetail(
                 label,
                 HistoryAction.DetailLevel.PARTIAL,
@@ -522,10 +555,14 @@ final class EditorObjectWriteAccess {
                         binding.modelIdentity() + ":warp:" + core.objectId(source),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-source.handler", source);
-                            final Object undo =
-                                    resolver.invoke(undoAlias(UndoKind.ALL_EDIT), handler, transactionLabel);
+                            final Object undo;
+                            if (extension.isPresent()) {
+                                undo = resolver.construct(EXTENSION_UNDO, transactionLabel, extension.get(), null);
+                            } else {
+                                final Object handler = resolver.invoke(
+                                        "cubism.editor-model.parameter-controllable-source.handler", source);
+                                undo = resolver.invoke(undoAlias(UndoKind.ALL_EDIT), handler, transactionLabel);
+                            }
                             if (!Boolean.TRUE.equals(
                                     resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Warp grid Undo admission failed");
@@ -1564,11 +1601,7 @@ final class EditorObjectWriteAccess {
             throw unavailable("Editor drawable color is unavailable.");
         }
         if (equalsColor(hostColor, color)) return;
-        final Color original = new Color(
-                number(resolver.invoke("cubism.editor-model.float-color.red", hostColor), "red"),
-                number(resolver.invoke("cubism.editor-model.float-color.green", hostColor), "green"),
-                number(resolver.invoke("cubism.editor-model.float-color.blue", hostColor), "blue"),
-                number(resolver.invoke("cubism.editor-model.float-color.alpha", hostColor), "alpha"));
+        final Color original = core.readColor(hostColor);
         final String property =
                 colorAlias.equals("cubism.editor-model.drawable-form.multiply-color") ? "multiplyColor" : "screenColor";
         writeArtMeshProperty(

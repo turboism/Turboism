@@ -1275,13 +1275,18 @@ public final class NativeWarpAltMirrorBridge {
      * .getCurrentWarpEditType()}.
      */
     private static Object currentWarpEditType(final ClassLoader loader) throws ReflectiveOperationException {
+        final Object warp = warpSettings(loader);
+        return warp == null ? null : invoke(warp, "getCurrentWarpEditType", new Class<?>[0]);
+    }
+
+    /** Locates the shared Inspector preference owner for the active host loader. */
+    public static Object warpSettings(final ClassLoader loader) throws ReflectiveOperationException {
         final Class<?> settingsType = Class.forName("com.live2d.cubism.setting.AppSetting", false, loader);
         final Field instanceField = settingsType.getDeclaredField("INSTANCE");
         ReflectAccess.open(instanceField);
         final Object settings = instanceField.get(null);
         final Object deformer = settings == null ? null : invoke(settings, "getDeformer", new Class<?>[0]);
-        final Object warp = deformer == null ? null : invoke(deformer, "getWarpDeformer", new Class<?>[0]);
-        return warp == null ? null : invoke(warp, "getCurrentWarpEditType", new Class<?>[0]);
+        return deformer == null ? null : invoke(deformer, "getWarpDeformer", new Class<?>[0]);
     }
 
     /**

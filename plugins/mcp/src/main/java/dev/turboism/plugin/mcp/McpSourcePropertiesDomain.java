@@ -135,6 +135,16 @@ final class McpSourcePropertiesDomain {
                 }
                 @SuppressWarnings("unchecked")
                 final Map<String, Object> props = (Map<String, Object>) rawProps;
+                if (KIND_WARP_DEFORMER.equals(kind) && props.containsKey(McpDeformerInspector.MODE)) {
+                    McpDeformerInspector.changeGlobalMode(
+                            scope(args).model(),
+                            objectId,
+                            props,
+                            rawTargets.size(),
+                            args.get(McpDeformerInspector.CONFIRM));
+                    return envelope(Map.of(
+                            "ok", true, "appliedCount", rawTargets.size(), "transactionOutcome", OUTCOME_UI_ONLY));
+                }
                 final WriteItem parsed = parseWriteItem(kind, objectId, props);
                 if (!parsed.nativeProperties().isEmpty()) {
                     hasNativeWrites = true;
@@ -226,6 +236,7 @@ final class McpSourcePropertiesDomain {
                 if (KIND_WARP_DEFORMER.equals(kind) ? !(d instanceof WarpDeformer) : !(d instanceof RotationDeformer)) {
                     throw new IllegalArgumentException("Deformer kind mismatch for " + id);
                 }
+                McpDeformerInspector.read(d, out);
                 out.put("name", safeCall(d::name, id));
                 out.put("visible", safeCall(d::visible, true));
                 out.put("locked", safeCall(d::locked, false));
@@ -349,7 +360,9 @@ final class McpSourcePropertiesDomain {
                         : !(d instanceof RotationDeformer)) {
                     throw new IllegalArgumentException("Deformer kind mismatch for " + item.objectId());
                 }
+                McpDeformerInspector.apply(model, d, item.objectId(), item.nativeProperties());
                 for (Map.Entry<String, Object> entry : ordered) {
+                    if (McpDeformerInspector.handles(entry.getKey())) continue;
                     switch (entry.getKey()) {
                         case "name" -> d.setName(McpDomainSupport.text(entry.getValue(), MAX_NAME_LENGTH));
                         case "id" -> d.setId(new DeformerId(McpDomainSupport.text(entry.getValue(), MAX_ID_LENGTH)));

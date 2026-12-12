@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.IntSequence;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -21,6 +22,19 @@ import java.util.Optional;
 
 /** Exact-version Editor read projection for ArtMesh, Deformer, and Glue object state. */
 final class EditorObjectReadCore {
+    private static final String COLOR_PREFIX = "cubism.editor-model.float-color.";
+    private static final String RED = "red";
+    private static final String GREEN = "green";
+    private static final String BLUE = "blue";
+    private static final String ALPHA = "alpha";
+
+    Color readColor(Object hostColor) {
+        return new Color(
+                number(resolver.invoke(COLOR_PREFIX + RED, hostColor), RED),
+                number(resolver.invoke(COLOR_PREFIX + GREEN, hostColor), GREEN),
+                number(resolver.invoke(COLOR_PREFIX + BLUE, hostColor), BLUE),
+                number(resolver.invoke(COLOR_PREFIX + ALPHA, hostColor), ALPHA));
+    }
 
     private static final String DIAGNOSTIC_COMPONENT = "EditorTexturePixels";
     private static final String ART_MESH_TEXTURE_INPUT_EXTENSION_ALIAS =
