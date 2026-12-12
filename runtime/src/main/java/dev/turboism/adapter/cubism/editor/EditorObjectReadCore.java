@@ -22,7 +22,10 @@ import java.util.Optional;
 
 /** Exact-version Editor read projection for ArtMesh, Deformer, and Glue object state. */
 final class EditorObjectReadCore {
-    private static final String COLOR_PREFIX = "cubism.editor-model.float-color.";
+    private static final String ALIAS_RED = "cubism.editor-model.float-color.red";
+    private static final String ALIAS_GREEN = "cubism.editor-model.float-color.green";
+    private static final String ALIAS_BLUE = "cubism.editor-model.float-color.blue";
+    private static final String ALIAS_ALPHA = "cubism.editor-model.float-color.alpha";
     private static final String RED = "red";
     private static final String GREEN = "green";
     private static final String BLUE = "blue";
@@ -30,10 +33,10 @@ final class EditorObjectReadCore {
 
     Color readColor(Object hostColor) {
         return new Color(
-                number(resolver.invoke(COLOR_PREFIX + RED, hostColor), RED),
-                number(resolver.invoke(COLOR_PREFIX + GREEN, hostColor), GREEN),
-                number(resolver.invoke(COLOR_PREFIX + BLUE, hostColor), BLUE),
-                number(resolver.invoke(COLOR_PREFIX + ALPHA, hostColor), ALPHA));
+                number(resolver.invoke(ALIAS_RED, hostColor), RED),
+                number(resolver.invoke(ALIAS_GREEN, hostColor), GREEN),
+                number(resolver.invoke(ALIAS_BLUE, hostColor), BLUE),
+                number(resolver.invoke(ALIAS_ALPHA, hostColor), ALPHA));
     }
 
     private static final String DIAGNOSTIC_COMPONENT = "EditorTexturePixels";

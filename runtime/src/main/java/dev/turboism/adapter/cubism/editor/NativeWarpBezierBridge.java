@@ -38,11 +38,10 @@ final class NativeWarpBezierBridge {
     private NativeWarpBezierBridge() {}
 
     private static final String EXTENSIONS = "cubism.editor-model.parameter-controllable-source.extensions";
-    private static final String PREFIX = "cubism.editor-model.warp-bezier-extension.";
-    private static final String TYPE = PREFIX + "class";
-    private static final String LEVEL = PREFIX + "edit-level";
-    private static final String COLUMNS = PREFIX + "bezier-col";
-    private static final String ROWS = PREFIX + "bezier-row";
+    private static final String TYPE = "cubism.editor-model.warp-bezier-extension.class";
+    private static final String LEVEL = "cubism.editor-model.warp-bezier-extension.edit-level";
+    private static final String COLUMNS = "cubism.editor-model.warp-bezier-extension.bezier-col";
+    private static final String ROWS = "cubism.editor-model.warp-bezier-extension.bezier-row";
     private static final String SET_COLUMNS = "setBezierCol";
     private static final String SET_ROWS = "setBezierRow";
     private static final String INVALID_EXTENSION = "Cannot identify a unique native Bezier edit level";
