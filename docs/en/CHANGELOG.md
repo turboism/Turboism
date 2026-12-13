@@ -25,6 +25,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.11] - 2026-12-13
+
+### Changed
+
+- **Sidebar Panels** opens Cubism palettes and custom tabs from the vertical toolbar in one shared window.
+- **ACP** supports conversation handoff and interruptions. Antigravity can access more tools.
+
+### Fixed
+
+- Mirror relations now return when you reopen a model. You can edit both endpoints together without changing their shape.
+- Warp grids retain their theme colors during accelerated drawing.
+
 ## [0.70.10] - 2026-12-12
 
 ### Changed

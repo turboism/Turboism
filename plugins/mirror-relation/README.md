@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
-version: 0.70.7
+version: 0.70.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Glue-inspired bidirectional Mirror Relations for ArtMeshes, Warp Deformers, and 
 
 | Detail | Value |
 |---|---|
-| Version | `0.70.7` |
+| Version | `0.70.8` |
 | Plugin ID | `dev.turboism.plugin.mirror-relation` |
 | Category | `modeling` |
 | Tags | mirror, symmetry, deformer, artmesh, parts-tree |
@@ -60,6 +60,7 @@ Mirror Relation ships bundled in standard Turboism release packages and is also 
 - `ui.status.notify`
 - `cubism.model.read`
 - `cubism.model.write`
+- `cubism.model.observe`
 - `file.read`
 - `file.write`
 
@@ -90,6 +91,10 @@ This plugin ships in preview as both a bundled release plugin and an official Pl
 - **Conflict dialog appears during editing:** Both mirrored endpoints were selected or mutated at the same time. Select only one endpoint before editing, pause sync via the Parts tree eye icon, or unbind the relation.
 
 ## Changelog
+
+### 0.70.8
+
+- Restore saved mirror relations with the persistent model GUID.
 
 ### 0.70.7
 

@@ -33,7 +33,6 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
 
     static final String TOOLBAR_ID = "palette.flyout.toolstrip";
     static final String ACTION_ID_PREFIX = "palette.flyout.toggle.";
-    static final String TOOLTIP_FORMAT_KEY = "palette.flyout.tooltip.format";
     static final String ACTION_FORMAT_KEY = "palette.flyout.action.format";
     private static final String SYNC_TASK_ID = "palette-flyout-sync";
     private static final Duration SYNC_DELAY = Duration.ofSeconds(2);
@@ -114,7 +113,7 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
                 final String buttonId = PaletteIconCatalog.buttonIdFor(tab.paletteId());
                 final String actionId = ACTION_ID_PREFIX + buttonId;
                 final String actionLabel = localization.format(ACTION_FORMAT_KEY, tab.title());
-                final String tooltip = localization.format(TOOLTIP_FORMAT_KEY, tab.title());
+                final String tooltip = tab.title();
                 final String iconPath = PaletteIconCatalog.iconPathFor(tab);
                 actionRegistrations.add(context.actions()
                         .register(

@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.mirror-relation",
   "name": "Mirror Relation",
-  "version": "0.70.7",
+  "version": "0.70.8",
   "description": "Glue-inspired bidirectional Mirror Relations for ArtMeshes, Warp Deformers, and Rotation Deformers with real-time sync, topology verification, configurable parameter mapping, and Parts tree custom nodes.",
   "entrypoints": [
     "dev.turboism.plugin.mirrorrelation.MirrorRelationPlugin"

@@ -71,6 +71,42 @@
   },
   "releases": [
     {
+      "version": "0.70.11",
+      "channel": "stable",
+      "date": "2026-12-13",
+      "previousVersion": "0.70.10",
+      "sections": {
+        "changed": [
+          {
+            "en": "**Sidebar Panels** opens Cubism palettes and custom tabs from the vertical toolbar in one shared window.",
+            "zh": "新增**侧边栏面板**插件，可从竖向工具栏打开 Cubism 原生面板和自定义标签页，共用一个浮窗。",
+            "ja": "**サイドバーパネル**では、縦型ツールバーから Cubism のパレットとカスタムタブを共通のウィンドウに開けます。",
+            "ko": "**사이드바 패널**을 통해 세로 도구 모음에서 Cubism 팔레트와 사용자 지정 탭을 하나의 창에 열 수 있습니다."
+          },
+          {
+            "en": "**ACP** supports conversation handoff and interruptions. Antigravity can access more tools.",
+            "zh": "**ACP** 支持会话交接和中断，改进了 Antigravity 的工具访问。",
+            "ja": "**ACP** が会話の引き継ぎと中断に対応しました。Antigravity からのツール利用も改善しました。",
+            "ko": "**ACP**에서 대화 인계와 중단을 지원합니다. Antigravity의 도구 접근도 개선했습니다."
+          }
+        ],
+        "fixed": [
+          {
+            "en": "Mirror relations now return when you reopen a model. You can edit both endpoints together without changing their shape.",
+            "zh": "重新打开模型时可恢复镜像关系。同时选中镜像双方时，可进行不涉及变形的编辑。",
+            "ja": "モデルを開き直すとミラー関係が復元されます。両側を同時に選択しても変形以外の編集ができます。",
+            "ko": "모델을 다시 열면 미러 관계를 복원합니다. 양쪽을 동시에 선택해도 변형 이외의 편집이 가능합니다."
+          },
+          {
+            "en": "Warp grids retain their theme colors during accelerated drawing.",
+            "zh": "修复加速绘制时弯曲变形器网格未应用主题颜色的问题。",
+            "ja": "高速描画時もワープデフォーマのグリッドにテーマ色が反映されます。",
+            "ko": "가속 렌더링 시 워프 디포머 격자에 테마 색상을 적용합니다."
+          }
+        ]
+      }
+    },
+    {
       "version": "0.70.10",
       "channel": "stable",
       "date": "2026-12-12",
