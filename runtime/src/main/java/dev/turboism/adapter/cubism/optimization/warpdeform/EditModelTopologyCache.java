@@ -39,6 +39,7 @@ final class EditModelTopologyCache {
     boolean lastUpdCtxSubDiv;
     boolean lastUpdCtxA;
     boolean lastUpdCtxF;
+    int lastUpdCtxGlueIntensityBits;
     boolean lastHighLightDeformerChild;
     boolean lastHideSelectedState;
     boolean lastMaskWarning;
@@ -179,6 +180,7 @@ final class EditModelTopologyCache {
         final boolean ctxSubDiv = (boolean) h.updCtxGetSubDivision.invokeExact(updCtx);
         final boolean ctxA = (boolean) h.updCtxGetBoolA.invokeExact(updCtx);
         final boolean ctxF = (boolean) h.updCtxGetBoolF.invokeExact(updCtx);
+        final int ctxGlueIntensityBits = Float.floatToRawIntBits((float) h.updCtxGetGlueIntensity.invokeExact(updCtx));
         if (opacityBits != lastModelOpacityBits
                 || baseHash != lastBaseColorHash
                 || renderType != lastRenderType
@@ -189,6 +191,7 @@ final class EditModelTopologyCache {
                 || ctxSubDiv != lastUpdCtxSubDiv
                 || ctxA != lastUpdCtxA
                 || ctxF != lastUpdCtxF
+                || ctxGlueIntensityBits != lastUpdCtxGlueIntensityBits
                 || !matchesAppearanceGlobals(viewCtx, updCtx, h)) {
             return false;
         }
@@ -437,6 +440,7 @@ final class EditModelTopologyCache {
         lastUpdCtxSubDiv = (boolean) h.updCtxGetSubDivision.invokeExact(updCtx);
         lastUpdCtxA = (boolean) h.updCtxGetBoolA.invokeExact(updCtx);
         lastUpdCtxF = (boolean) h.updCtxGetBoolF.invokeExact(updCtx);
+        lastUpdCtxGlueIntensityBits = Float.floatToRawIntBits((float) h.updCtxGetGlueIntensity.invokeExact(updCtx));
         captureAppearanceGlobals(viewCtx, updCtx, h);
 
         final Object aliasesObj =

@@ -146,6 +146,7 @@ final class EditSubtreeHandles {
     final MethodHandle updCtxGetSubParam;
     final MethodHandle updCtxGetBoolA;
     final MethodHandle updCtxGetBoolF;
+    final MethodHandle updCtxGetGlueIntensity;
     final MethodHandle updCtxGetSelection;
 
     final MethodHandle modelGetAllDeformers;
@@ -613,6 +614,7 @@ final class EditSubtreeHandles {
         updCtxGetSubParam = tryOptionalVirtual(updater.updateContextClass(), "m", "()Ljava/lang/Integer;", objUnary);
         updCtxGetBoolA = HostHandles.virtual(updater.updateContextClass(), "a", "()Z", boolUnary);
         updCtxGetBoolF = HostHandles.virtual(updater.updateContextClass(), "f", "()Z", boolUnary);
+        updCtxGetGlueIntensity = HostHandles.virtual(updater.updateContextClass(), "c", "()F", floatUnary);
         updCtxGetSelection = tryOptionalVirtual(updater.updateContextClass(), "i", "()Ljava/util/List;", objUnary);
 
         modelGetAllDeformers = HostHandles.virtual(modelClass, "getAllDeformers", "()Ljava/util/List;", objUnary);

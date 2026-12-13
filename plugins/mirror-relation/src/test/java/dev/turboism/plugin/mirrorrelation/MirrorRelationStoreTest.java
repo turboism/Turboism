@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
 import dev.turboism.sdk.cubism.mirror.MirrorBoundParameterInfo;
@@ -301,7 +303,7 @@ final class MirrorRelationStoreTest {
 
         plugin.shutdown();
 
-        // Simulate cold restart where model loads after startup without firing onModelOpened.
+        // Simulate cold restart where document activation arrives via ProjectDocumentLifecycleEvent.
         activated.clear();
         upsertedNodes.clear();
         activeGuid.set(null);
@@ -312,7 +314,11 @@ final class MirrorRelationStoreTest {
         assertTrue(activated.isEmpty());
 
         activeGuid.set(persistentModelGuid);
-        restarted.pollActiveModel();
+        restarted.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
+                ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                true,
+                Optional.of("model:3333"),
+                Optional.of(DocumentKind.MODEL)));
         restarted.awaitStorageIdleForTest();
         assertEquals(1, activated.size());
         assertEquals(def, activated.get(0));

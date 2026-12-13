@@ -1741,7 +1741,7 @@ class ExternalPsdEditPluginTest {
 
     @ParameterizedTest(name = "operation failure on {0}")
     @ValueSource(strings = {"export", "open"})
-    void operationFailureFailsVisiblyAndReleasesSession(String operation) {
+    void operationFailureFailsVisiblyAndReleasesSession(String operation) throws Exception {
         final RecordingPluginContext context = new RecordingPluginContext(new TestPluginLogger());
         context.cubism().relations(relations(BINDING, List.of(artMesh("mesh-1", IMAGE_A))));
         if ("export".equals(operation)) {
@@ -1760,9 +1760,16 @@ class ExternalPsdEditPluginTest {
                                 BINDING,
                                 ContextMenuRegistry.Location.PART_TAB,
                                 item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
+        if (!java.awt.GraphicsEnvironment.isHeadless()) {
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+        }
 
         assertTrue(context.uiHost().notifications().stream()
                 .anyMatch(n -> n.id().equals("external-psd-edit.error.session-failed")));
+        assertTrue(
+                context.uiHost().dialogs().stream()
+                        .anyMatch(d -> d.id().equals("external-psd-edit.error.session-failed")),
+                "export and open failures must surface a visible dialog, not only a transient status line");
         if ("export".equals(operation)) {
             assertTrue(context.uiHost().notifications().stream()
                     .anyMatch(n -> n.id().equals("external-psd-edit.error.session-failed")

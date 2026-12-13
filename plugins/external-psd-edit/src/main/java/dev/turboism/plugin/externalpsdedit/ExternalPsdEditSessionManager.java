@@ -277,7 +277,7 @@ final class ExternalPsdEditSessionManager {
         if (fresh.isEmpty()) {
             return;
         }
-        final JDialog progress = GraphicsEnvironment.isHeadless() ? null : newExportProgressDialog(fresh.size());
+        final JDialog progress = GraphicsEnvironment.isHeadless() ? null : createExportProgressDialog(fresh.size());
         if (progress != null) {
             exportProgressDialog = progress;
             showExportProgress(progress);
@@ -286,16 +286,24 @@ final class ExternalPsdEditSessionManager {
             try {
                 beginSession(textures, target);
             } catch (RuntimeException exportRefused) {
-                notifyStatus(
-                        "external-psd-edit.error.session-failed",
-                        "ERROR",
-                        format(
-                                "external-psd-edit.error.export-failed",
-                                target.rawImageId().value()));
+                context.logger()
+                        .error(
+                                "External PSD export request rejected for raw image "
+                                        + target.rawImageId().value(),
+                                exportRefused);
+                final String message = format(
+                        "external-psd-edit.error.export-failed",
+                        target.rawImageId().value());
+                notifyStatus("external-psd-edit.error.session-failed", "ERROR", message);
+                showErrorDialog("external-psd-edit.error.session-failed", message);
             }
         }
         if (pendingExportOperations.get() <= 0) {
+            final JDialog stranded = exportProgressDialog;
             exportProgressDialog = null;
+            if (stranded != null) {
+                SwingUtilities.invokeLater(stranded::dispose);
+            }
         }
     }
 
@@ -326,6 +334,25 @@ final class ExternalPsdEditSessionManager {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** Creates the progress dialog on the EDT so Swing hierarchy construction stays thread-safe. */
+    private JDialog createExportProgressDialog(final int count) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            return newExportProgressDialog(count);
+        }
+        final java.util.concurrent.atomic.AtomicReference<JDialog> holder =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            SwingUtilities.invokeAndWait(() -> holder.set(newExportProgressDialog(count)));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (java.lang.reflect.InvocationTargetException creationFailure) {
+            context.logger().error("Failed to create external PSD export progress dialog", creationFailure.getCause());
+            return null;
+        }
+        return holder.get();
     }
 
     private JDialog newExportProgressDialog(final int count) {
@@ -445,13 +472,15 @@ final class ExternalPsdEditSessionManager {
             }
             pendingExportOperations.incrementAndGet();
             export.whenComplete((result, failure) -> {
-                try {
-                    onExportComplete(session, result, failure);
-                } finally {
-                    onExportSettled();
-                }
+                onExportSettled();
+                onExportComplete(session, result, failure);
             });
         } catch (RuntimeException exportFailure) {
+            context.logger()
+                    .error(
+                            "External PSD export threw synchronously for raw image "
+                                    + target.rawImageId().value(),
+                            exportFailure);
             failSession(
                     session,
                     format(
@@ -722,17 +751,21 @@ final class ExternalPsdEditSessionManager {
             }
         }
         if (failure != null || result == null || result.status() != PsdFileOperationResult.Status.OPENED) {
-            notifyStatus(
-                    "external-psd-edit.error.open-failed",
-                    "ERROR",
-                    format(
-                            "external-psd-edit.error.open-failed",
-                            session.rawImageId().value()));
+            logOperationFailure("reopen", session.rawImageId().value(), result, failure);
+            final String message = format(
+                    "external-psd-edit.error.open-failed", session.rawImageId().value());
+            notifyStatus("external-psd-edit.error.open-failed", "ERROR", message);
+            showErrorDialog("external-psd-edit.error.open-failed", message);
         }
     }
 
     private void onExportComplete(final Session session, final PsdExportResult result, final Throwable failure) {
         if (failure != null) {
+            context.logger()
+                    .error(
+                            "External PSD export failed with exception for raw image "
+                                    + session.rawImageId().value(),
+                            failure);
             failSession(
                     session,
                     format(
@@ -741,6 +774,13 @@ final class ExternalPsdEditSessionManager {
             return;
         }
         if (result == null || result.status() != PsdExportResult.Status.EXPORTED) {
+            context.logger()
+                    .error("External PSD export did not succeed for raw image "
+                            + session.rawImageId().value()
+                            + ": status="
+                            + (result == null ? "null" : result.status())
+                            + " diagnostic="
+                            + (result == null ? "none" : result.diagnostic()));
             failSession(
                     session,
                     format(
@@ -750,6 +790,9 @@ final class ExternalPsdEditSessionManager {
         }
         final PsdEditFile exportedFile = result.file().orElse(null);
         if (exportedFile == null) {
+            context.logger()
+                    .error("External PSD export returned no file handle for raw image "
+                            + session.rawImageId().value());
             failSession(
                     session,
                     format(
@@ -778,6 +821,11 @@ final class ExternalPsdEditSessionManager {
                 throw new IllegalStateException("save observation returned no registration");
             }
         } catch (RuntimeException subscribeFailure) {
+            context.logger()
+                    .error(
+                            "External PSD save observation failed for raw image "
+                                    + session.rawImageId().value(),
+                            subscribeFailure);
             failSession(
                     session,
                     format(
@@ -807,6 +855,11 @@ final class ExternalPsdEditSessionManager {
             }
             open.whenComplete((openResult, openFailure) -> onOpenComplete(session, openResult, openFailure));
         } catch (RuntimeException openFailure) {
+            context.logger()
+                    .error(
+                            "External PSD open threw synchronously for raw image "
+                                    + session.rawImageId().value(),
+                            openFailure);
             failSession(
                     session,
                     format(
@@ -822,6 +875,7 @@ final class ExternalPsdEditSessionManager {
             }
         }
         if (failure != null || result == null || result.status() != PsdFileOperationResult.Status.OPENED) {
+            logOperationFailure("open", session.rawImageId().value(), result, failure);
             failSession(
                     session,
                     format(
@@ -1238,7 +1292,43 @@ final class ExternalPsdEditSessionManager {
         }
         session.stop();
         notifyStatus("external-psd-edit.error.session-failed", "ERROR", message);
+        showErrorDialog("external-psd-edit.error.session-failed", message);
         stopRefreshIfNoLiveSessions();
+    }
+
+    private void logOperationFailure(
+            final String phase, final String rawImageId, final PsdFileOperationResult result, final Throwable failure) {
+        if (failure != null) {
+            context.logger()
+                    .error("External PSD " + phase + " failed with exception for raw image " + rawImageId, failure);
+            return;
+        }
+        context.logger()
+                .error("External PSD " + phase + " did not succeed for raw image "
+                        + rawImageId
+                        + ": status="
+                        + (result == null ? "null" : result.status())
+                        + " diagnostic="
+                        + (result == null ? "none" : result.diagnostic()));
+    }
+
+    /** Surfaces export and editor-launch failures in a dialog so dismissed progress bars never fail silently. */
+    private void showErrorDialog(final String id, final String message) {
+        final Runnable openDialog = () -> {
+            try {
+                context.services()
+                        .find(UiHostCapabilityService.class)
+                        .orElse(UiHostCapabilityService.unavailable())
+                        .openDialog(new DialogRequest(id, text("external-psd-edit.error.dialog-title"), message));
+            } catch (RuntimeException ignored) {
+                // Status notification and error log already record this failure.
+            }
+        };
+        if (GraphicsEnvironment.isHeadless() || SwingUtilities.isEventDispatchThread()) {
+            openDialog.run();
+        } else {
+            SwingUtilities.invokeLater(openDialog);
+        }
     }
 
     private void pauseForRelationRefresh(final Session session, final long expectedVersion, final String reason) {

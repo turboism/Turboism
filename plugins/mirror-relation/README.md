@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
-version: 0.70.9
+version: 0.70.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Glue-inspired bidirectional Mirror Relations for ArtMeshes, Warp Deformers, and 
 
 | Detail | Value |
 |---|---|
-| Version | `0.70.9` |
+| Version | `0.70.10` |
 | Plugin ID | `dev.turboism.plugin.mirror-relation` |
 | Category | `modeling` |
 | Tags | mirror, symmetry, deformer, artmesh, parts-tree |
