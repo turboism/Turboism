@@ -1,14 +1,14 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationBridge;
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationTarget;
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,6 +28,36 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
 
     private static final String FEATURE_NAME = "physics acceleration";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("physics acceleration");
+    private static final String FLOAT_RETURN_DESCRIPTOR = "()F";
+    private static final String FLOAT_BINARY_OP_DESCRIPTOR = "(FF)F";
+
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    PhysicsAccelerationTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>(target.targetClasses());
+                        owners.add(target.evaluatorOwner());
+                        owners.add(target.mathUtilsOwner());
+                        return owners;
+                    },
+                    target -> List.of(
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.evaluatorOwner(),
+                                    PhysicsAccelerationTarget.TARGET_METHOD_NAME,
+                                    PhysicsAccelerationTarget.APPLY_INPUT_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.evaluatorOwner(),
+                                    PhysicsAccelerationTarget.TARGET_METHOD_NAME,
+                                    PhysicsAccelerationTarget.APPLY_OUTPUT_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.mathUtilsOwner(),
+                                    PhysicsAccelerationTarget.MATH_WRAP_ANGLE_METHOD,
+                                    FLOAT_BINARY_OP_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.mathUtilsOwner(),
+                                    PhysicsAccelerationTarget.MATH_SINGLETON_ANGLE_METHOD,
+                                    FLOAT_RETURN_DESCRIPTOR)),
+                    target -> List.of(target.evaluatorOwner(), target.mathUtilsOwner(), target.targetClasses()));
 
     private final InstallContext context;
     private PhysicsAccelerationBridge bridge;
@@ -38,13 +68,7 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
         return admitted(artifact, config, requested, Runtime.version().feature());
@@ -53,12 +77,12 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvmFeature)
             throws IOException {
-        if (artifact == null
-                || !Files.isRegularFile(artifact)
-                || !VerifiedInstall.admits(ADMISSION, config, requested, jvmFeature)) {
-            return false;
-        }
-        return PhysicsAccelerationTarget.of(HostArtifactDigest.cached(artifact)).isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION,
+                config,
+                requested,
+                jvmFeature,
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     /**
@@ -75,11 +99,9 @@ final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable {
         return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedPhysicsAccelerationInstaller::resolve);
     }
 
-    private static Optional<PhysicsAccelerationTarget> resolve(final InstallContext context) throws Exception {
-        if (!Files.isRegularFile(context.artifact())) {
-            return Optional.empty();
-        }
-        return context.hostProfile(PhysicsAccelerationTarget::of, PhysicsAccelerationTarget::forReviewedVersion);
+    private static Optional<PhysicsAccelerationTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, PhysicsAccelerationTarget::forReviewedVersion);
     }
 
     private WeaveSpec<PhysicsAccelerationTarget> spec() {

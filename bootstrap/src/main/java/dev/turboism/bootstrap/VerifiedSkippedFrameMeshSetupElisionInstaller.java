@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupElisionBridge;
 import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupElisionTarget;
@@ -7,6 +8,7 @@ import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupE
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +42,28 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
     /** The close proof restores the one rewritten class; pinned by {@code WeaveSpecTest}. */
     static final int EXPECTED_OWNERS = 1;
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    SkippedFrameMeshSetupElisionTarget::forReviewedVersion,
+                    List.of(
+                            SkippedFrameMeshSetupElisionTarget.OWNER,
+                            SkippedFrameMeshSetupElisionTarget.FRAME_OWNER,
+                            SkippedFrameMeshSetupElisionTarget.BASE_OWNER),
+                    List.of(
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    SkippedFrameMeshSetupElisionTarget.OWNER,
+                                    SkippedFrameMeshSetupElisionTarget.METHOD,
+                                    SkippedFrameMeshSetupElisionTarget.DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    SkippedFrameMeshSetupElisionTarget.FRAME_OWNER,
+                                    SkippedFrameMeshSetupElisionTarget.FRAME_METHOD,
+                                    SkippedFrameMeshSetupElisionTarget.FRAME_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    SkippedFrameMeshSetupElisionTarget.BASE_OWNER,
+                                    SkippedFrameMeshSetupElisionTarget.DIRTY_METHOD,
+                                    SkippedFrameMeshSetupElisionTarget.DIRTY_DESCRIPTOR)),
+                    HOOK_ID);
+
     private final InstallContext context;
     private SkippedFrameMeshSetupElisionBridge bridge;
     private final VerifiedHookHandle<SkippedFrameMeshSetupElisionTarget> handle = new VerifiedHookHandle<>(
@@ -49,11 +73,21 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
         this.context = context;
     }
 
-    /**
-     * Production admission: the operator requested the hook, the JVM can
-     * retransform, the startup policy did not disable the id, and the host
-     * artifact is a reviewed version.
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
+    static boolean admitted(
+            final Path artifact,
+            final RuntimeStartupConfig config,
+            final boolean requested,
+            final int jvm) {
+        return VerifiedInstall.admits(
+                ADMISSION,
+                config,
+                requested,
+                jvm,
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
+    }
+
+    /** Digest-keyed admission overload retained for parity matrix tests. */
     static boolean admitted(
             final HostArtifactDigest digest,
             final RuntimeStartupConfig config,
@@ -96,9 +130,9 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
                 WeaveEffects.none());
     }
 
-    private static Optional<SkippedFrameMeshSetupElisionTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(
-                SkippedFrameMeshSetupElisionTarget::of, SkippedFrameMeshSetupElisionTarget::forReviewedVersion);
+    private static Optional<SkippedFrameMeshSetupElisionTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, SkippedFrameMeshSetupElisionTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final SkippedFrameMeshSetupElisionTarget target, final WeaveSource source)

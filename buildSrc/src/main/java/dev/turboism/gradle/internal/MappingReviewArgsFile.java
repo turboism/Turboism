@@ -23,6 +23,7 @@ public final class MappingReviewArgsFile {
     private static final int MAX_LINES = 256;
     private static final int MAX_ENCODED_LINE_BYTES = 128 * 1024;
     private static final int MAX_DECODED_ARGUMENT_BYTES = 64 * 1024;
+    private static final int READ_BUFFER_BYTES = 8192;
 
     private MappingReviewArgsFile() {
     }
@@ -63,7 +64,7 @@ public final class MappingReviewArgsFile {
                 ownedSize = openedSize;
 
                 ByteArrayOutputStream output = new ByteArrayOutputStream((int) Math.min(openedSize, MAX_FILE_BYTES));
-                ByteBuffer buffer = ByteBuffer.allocate(8192);
+                ByteBuffer buffer = ByteBuffer.allocate(READ_BUFFER_BYTES);
                 long total = 0;
                 while (true) {
                     buffer.clear();
@@ -97,10 +98,7 @@ public final class MappingReviewArgsFile {
                 if (ownedKey != null && ownedSize != null) {
                     BasicFileAttributes current = safeAttributes(path);
                     if (sameOwnedFile(current, ownedKey, ownedSize)) {
-                        BasicFileAttributes confirmed = safeAttributes(path);
-                        if (sameOwnedFile(confirmed, ownedKey, ownedSize)) {
-                            Files.delete(path);
-                        }
+                        Files.delete(path);
                     }
                 }
             } catch (Exception ignored) {

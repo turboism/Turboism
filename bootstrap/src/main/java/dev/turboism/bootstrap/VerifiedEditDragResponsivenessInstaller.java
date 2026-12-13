@@ -1,13 +1,12 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -32,6 +31,38 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
     private static final String FEATURE_NAME = "edit drag responsiveness";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("edit drag responsiveness");
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    EditDragResponsivenessTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>(target.targetClasses());
+                        owners.add(EditDragResponsivenessTarget.CANVAS_WIDGET_OWNER);
+                        owners.add(EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER);
+                        owners.add(EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER);
+                        owners.add(EditDragResponsivenessTarget.MOUSE_DELEGATE_OWNER);
+                        owners.add(EditDragResponsivenessTarget.WIDGET_OWNER);
+                        owners.add(EditDragResponsivenessTarget.CURSOR_OWNER);
+                        owners.add(EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER);
+                        owners.add(EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER);
+                        owners.add(EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER);
+                        owners.add(EditDragResponsivenessTarget.DEFORMER_VIEW_CTRL_OWNER);
+                        return owners;
+                    },
+                    ignored -> List.of(
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER,
+                                    EditDragResponsivenessTarget.MOUSE_DRAGGED_METHOD,
+                                    EditDragResponsivenessTarget.MOUSE_EVENT_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER,
+                                    EditDragResponsivenessTarget.UPDATE_METHOD,
+                                    EditDragResponsivenessTarget.UPDATE_DELAY_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    EditDragResponsivenessTarget.DEFORMER_VIEW_CTRL_OWNER,
+                                    EditDragResponsivenessTarget.UPDATE_METHOD,
+                                    EditDragResponsivenessTarget.UPDATE_DEFORMER_DESCRIPTOR)),
+                    EditDragResponsivenessTarget::targetClasses);
+
     private final InstallContext context;
     private EditDragResponsivenessBridge bridge;
     private final VerifiedHookHandle<EditDragResponsivenessTarget> handle =
@@ -41,13 +72,7 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
         return admitted(artifact, config, requested, Runtime.version().feature());
@@ -56,13 +81,12 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvmFeature)
             throws IOException {
-        if (artifact == null
-                || !Files.isRegularFile(artifact)
-                || !VerifiedInstall.admits(ADMISSION, config, requested, jvmFeature)) {
-            return false;
-        }
-        return EditDragResponsivenessTarget.of(HostArtifactDigest.cached(artifact))
-                .isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION,
+                config,
+                requested,
+                jvmFeature,
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     /**
@@ -79,11 +103,9 @@ final class VerifiedEditDragResponsivenessInstaller implements AutoCloseable {
         return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedEditDragResponsivenessInstaller::resolve);
     }
 
-    private static Optional<EditDragResponsivenessTarget> resolve(final InstallContext context) throws Exception {
-        if (!Files.isRegularFile(context.artifact())) {
-            return Optional.empty();
-        }
-        return context.hostProfile(EditDragResponsivenessTarget::of, EditDragResponsivenessTarget::forReviewedVersion);
+    private static Optional<EditDragResponsivenessTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, EditDragResponsivenessTarget::forReviewedVersion);
     }
 
     private WeaveSpec<EditDragResponsivenessTarget> spec() {

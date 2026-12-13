@@ -1,12 +1,13 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.extinterpsibling.ExtendedInterpolationSiblingTarget;
 import dev.turboism.adapter.cubism.optimization.extinterpsibling.ExtendedInterpolationSiblingTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,6 +28,24 @@ final class VerifiedExtendedInterpolationSiblingInstaller implements VerifiedHoo
     private static final String REFUSED_MESSAGE =
             VerifiedInstall.refusedMessage("sibling extended-interpolation elision");
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    ExtendedInterpolationSiblingTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>();
+                        owners.add(ExtendedInterpolationSiblingTarget.OWNER);
+                        owners.add(ExtendedInterpolationSiblingTarget.GUID_OWNER);
+                        for (final ExtendedInterpolationSiblingTarget.MethodDep dep : target.methodDependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    target -> target.methodDependencies().stream()
+                            .map(dep -> new ReviewedHostContract.MethodSignatureSpec(
+                                    dep.owner(), dep.name(), dep.descriptor()))
+                            .toList(),
+                    ignored -> HOOK_ID);
+
     static final WeaveSpec<ExtendedInterpolationSiblingTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,
@@ -45,24 +64,20 @@ final class VerifiedExtendedInterpolationSiblingInstaller implements VerifiedHoo
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
         return VerifiedInstall.admits(
-                        ADMISSION, config, requested, Runtime.version().feature())
-                && ExtendedInterpolationSiblingTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+                ADMISSION,
+                config,
+                requested,
+                Runtime.version().feature(),
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<ExtendedInterpolationSiblingTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(
-                ExtendedInterpolationSiblingTarget::of, ExtendedInterpolationSiblingTarget::forReviewedVersion);
+    private static Optional<ExtendedInterpolationSiblingTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, ExtendedInterpolationSiblingTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final ExtendedInterpolationSiblingTarget target, final WeaveSource source)

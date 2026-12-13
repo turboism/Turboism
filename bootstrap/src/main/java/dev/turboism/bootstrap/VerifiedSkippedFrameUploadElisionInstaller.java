@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionBridge;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTarget;
@@ -52,6 +53,44 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
     /** The close proof restores both rewritten wrappers; pinned by {@code WeaveSpecTest}. */
     static final int EXPECTED_OWNERS = 2;
 
+    private static final String INT_BUFFER_RETURN_DESCRIPTOR = "()Ljava/nio/IntBuffer;";
+    private static final String BOOLEAN_RETURN_DESCRIPTOR = "()Z";
+    private static final String BUFFER_RETURN_DESCRIPTOR = "()Ljava/nio/Buffer;";
+    private static final String BUFFER_SIZE_DESCRIPTOR = "(Ljava/nio/Buffer;)J";
+
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    SkippedFrameUploadElisionTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>(SkippedFrameUploadElisionTarget.OWNERS);
+                        owners.add(SkippedFrameUploadElisionTarget.BASE_OWNER);
+                        owners.add(target.sizeOwner());
+                        return owners;
+                    },
+                    target -> {
+                        final List<ReviewedHostContract.MethodSignatureSpec> required = new ArrayList<>();
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                SkippedFrameUploadElisionTarget.BASE_OWNER,
+                                SkippedFrameUploadElisionTarget.BUFFER_NAME_METHOD,
+                                INT_BUFFER_RETURN_DESCRIPTOR));
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                SkippedFrameUploadElisionTarget.BASE_OWNER,
+                                SkippedFrameUploadElisionTarget.DIRTY_METHOD,
+                                BOOLEAN_RETURN_DESCRIPTOR));
+                        for (final String owner : SkippedFrameUploadElisionTarget.OWNERS) {
+                            required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                    owner,
+                                    SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD,
+                                    BUFFER_RETURN_DESCRIPTOR));
+                        }
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                target.sizeOwner(),
+                                SkippedFrameUploadElisionTarget.PAYLOAD_SIZE_METHOD,
+                                BUFFER_SIZE_DESCRIPTOR));
+                        return required;
+                    },
+                    SkippedFrameUploadElisionTarget::sizeOwner);
+
     private final InstallContext context;
     private final boolean production;
     private SkippedFrameUploadElisionBridge bridge;
@@ -68,11 +107,21 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
         this.production = production;
     }
 
-    /**
-     * Production admission: the operator requested the hook, the JVM can
-     * retransform, the startup policy did not disable the id, and the host
-     * artifact is a reviewed version.
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
+    static boolean admitted(
+            final Path artifact,
+            final dev.turboism.config.RuntimeStartupConfig config,
+            final boolean requested,
+            final int jvm) {
+        return VerifiedInstall.admits(
+                ADMISSION,
+                config,
+                requested,
+                jvm,
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
+    }
+
+    /** Digest-keyed admission overload retained for parity matrix tests. */
     static boolean admitted(
             final HostArtifactDigest digest,
             final dev.turboism.config.RuntimeStartupConfig config,
@@ -101,9 +150,9 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
                 WeaveEffects.none());
     }
 
-    private static Optional<SkippedFrameUploadElisionTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(
-                SkippedFrameUploadElisionTarget::of, SkippedFrameUploadElisionTarget::forReviewedVersion);
+    private static Optional<SkippedFrameUploadElisionTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, SkippedFrameUploadElisionTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final SkippedFrameUploadElisionTarget target, final WeaveSource source)

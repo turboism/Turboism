@@ -10,6 +10,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Canonical text format of one persisted typed-config document.
@@ -27,6 +28,18 @@ import java.util.Map;
 public final class TypedConfigDocumentCodec {
 
     private static final String HEADER = "turboism-typed-config-v1";
+    private static final String SCHEMA_VERSION_PREFIX = "schemaVersion=";
+    private static final String REVISION_PREFIX = "revision=";
+    private static final String COUNT_PREFIX = "count=";
+    private static final String LINE_SPLIT_REGEX = "\\n";
+    private static final char ENTRY_SEPARATOR = ':';
+    private static final int SCHEMA_VERSION_LINE_INDEX = 1;
+    private static final int REVISION_LINE_INDEX = 2;
+    private static final int COUNT_LINE_INDEX = 3;
+    private static final int HEADER_LINE_COUNT = 4;
+    private static final int MIN_DOCUMENT_LINES = HEADER_LINE_COUNT + 1;
+    private static final int MIN_SCHEMA_VERSION = 1;
+    private static final Pattern CANONICAL_UNSIGNED_INTEGER = Pattern.compile("0|[1-9][0-9]*");
 
     private TypedConfigDocumentCodec() {}
 
@@ -41,13 +54,13 @@ public final class TypedConfigDocumentCodec {
         keys.sort(String::compareTo);
         final StringBuilder output = new StringBuilder();
         output.append(HEADER).append('\n');
-        output.append("schemaVersion=").append(document.schemaVersion()).append('\n');
-        output.append("revision=").append(document.revision()).append('\n');
-        output.append("count=").append(keys.size()).append('\n');
+        output.append(SCHEMA_VERSION_PREFIX).append(document.schemaVersion()).append('\n');
+        output.append(REVISION_PREFIX).append(document.revision()).append('\n');
+        output.append(COUNT_PREFIX).append(keys.size()).append('\n');
         final Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
         for (String key : keys) {
             output.append(encoder.encodeToString(key.getBytes(StandardCharsets.UTF_8)))
-                    .append(':')
+                    .append(ENTRY_SEPARATOR)
                     .append(encoder.encodeToString(
                             document.encodedValues().get(key).getBytes(StandardCharsets.UTF_8)))
                     .append('\n');
@@ -63,22 +76,22 @@ public final class TypedConfigDocumentCodec {
      * @throws IOException when the framing, metadata, entry encoding or canonical form is invalid
      */
     public static StoredDocument decode(final String text) throws IOException {
-        final String[] lines = text.split("\\n", -1);
-        if (lines.length < 5 || !lines[0].equals(HEADER) || !lines[lines.length - 1].isEmpty()) {
+        final String[] lines = text.split(LINE_SPLIT_REGEX, -1);
+        if (lines.length < MIN_DOCUMENT_LINES || !lines[0].equals(HEADER) || !lines[lines.length - 1].isEmpty()) {
             throw new IOException("typed config document header is invalid");
         }
-        final int version = parseInt(lines[1], "schemaVersion=");
-        final long revision = parseLong(lines[2], "revision=");
-        final int count = parseInt(lines[3], "count=");
-        if (version < 1 || revision < 0 || count < 0 || lines.length != count + 5) {
+        final int version = parseInt(lines[SCHEMA_VERSION_LINE_INDEX], SCHEMA_VERSION_PREFIX);
+        final long revision = parseLong(lines[REVISION_LINE_INDEX], REVISION_PREFIX);
+        final int count = parseInt(lines[COUNT_LINE_INDEX], COUNT_PREFIX);
+        if (version < MIN_SCHEMA_VERSION || revision < 0 || count < 0 || lines.length != count + MIN_DOCUMENT_LINES) {
             throw new IOException("typed config document metadata is invalid");
         }
         final Base64.Decoder decoder = Base64.getUrlDecoder();
         final Map<String, String> values = new LinkedHashMap<>();
         for (int index = 0; index < count; index++) {
-            final String line = lines[index + 4];
-            final int separator = line.indexOf(':');
-            if (separator <= 0 || separator != line.lastIndexOf(':')) {
+            final String line = lines[index + HEADER_LINE_COUNT];
+            final int separator = line.indexOf(ENTRY_SEPARATOR);
+            if (separator <= 0 || separator != line.lastIndexOf(ENTRY_SEPARATOR)) {
                 throw new IOException("typed config entry is invalid");
             }
             try {
@@ -124,7 +137,7 @@ public final class TypedConfigDocumentCodec {
             throw new IOException("typed config metadata is missing");
         }
         final String raw = line.substring(prefix.length());
-        if (!raw.matches("0|[1-9][0-9]*")) {
+        if (!CANONICAL_UNSIGNED_INTEGER.matcher(raw).matches()) {
             throw new IOException("typed config metadata is noncanonical");
         }
         try {

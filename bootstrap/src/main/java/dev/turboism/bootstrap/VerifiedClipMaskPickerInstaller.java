@@ -1,11 +1,11 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerBridge;
 import dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerTarget;
 import dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,6 +28,26 @@ final class VerifiedClipMaskPickerInstaller implements VerifiedHookInstaller {
     private static final String FEATURE_NAME = "clip mask picker";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage(FEATURE_NAME);
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    ClipMaskPickerTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>(target.rewrittenOwners());
+                        for (final ClipMaskPickerTarget.MethodDep dep : target.methodDependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    target -> target.methodDependencies().stream()
+                            .map(dep -> new ReviewedHostContract.MethodSignatureSpec(
+                                    dep.owner(), dep.name(), dep.descriptor()))
+                            .toList(),
+                    target -> List.of(
+                            target.popupOwner(),
+                            target.rendererOwner(),
+                            target.openedOwner(),
+                            target.treeNodeChildrenMethod()));
+
     static final WeaveSpec<ClipMaskPickerTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,
@@ -47,16 +67,17 @@ final class VerifiedClipMaskPickerInstaller implements VerifiedHookInstaller {
         this.context = context;
     }
 
-    /** Digest-only admission: the exact reviewed artifact or nothing. */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)
             throws IOException {
-        return VerifiedInstall.admits(ADMISSION, config, requested, jvm)
-                && ClipMaskPickerTarget.of(HostArtifactDigest.cached(artifact)).isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<ClipMaskPickerTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(ClipMaskPickerTarget::of, ClipMaskPickerTarget::forReviewedVersion);
+    private static Optional<ClipMaskPickerTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, ClipMaskPickerTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final ClipMaskPickerTarget target, final WeaveSource source)

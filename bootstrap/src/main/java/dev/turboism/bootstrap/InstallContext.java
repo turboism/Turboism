@@ -102,23 +102,29 @@ record InstallContext(
     }
 
     /**
-     * Resolves a digest-keyed hook profile through the generation this launch admission bound, with
-     * the fallback rule {@link HookEnvironment} owns.
+     * Resolves a hook profile from the bound generation first and falls back to the artifact digest.
      *
-     * <p>A compatibility-bound host carries a digest no review covers, so an installer that consults
-     * the digest alone silently loses its hook. The generation branch is reachable only when the
-     * launch admission bound one, so this widens no admission gate.</p>
+     * <p>Checking the declared generation first avoids repeated whole-JAR digest lookups on every hook
+     * when launch admission already bound a reviewed generation.</p>
      *
      * @param exact resolves a profile from an exact reviewed artifact digest
      * @param generation resolves a profile from a reviewed Cubism version string
      * @param <P> the profile type the hook installs with
-     * @return the exact profile, else the bound generation's profile, else empty
+     * @return the bound generation profile, else the exact digest profile, else empty
      * @throws java.io.IOException when the host artifact cannot be measured
      */
     <P> Optional<P> hostProfile(
             final Function<HostArtifactDigest, Optional<P>> exact, final Function<String, Optional<P>> generation)
             throws java.io.IOException {
-        return HookEnvironment.hostProfile(HostArtifactDigest.cached(artifact), declaredGeneration, exact, generation);
+        Objects.requireNonNull(exact, "exact");
+        Objects.requireNonNull(generation, "generation");
+        if (declaredGeneration.isPresent()) {
+            final Optional<P> byGeneration = generation.apply(declaredGeneration.get());
+            if (byGeneration.isPresent()) {
+                return byGeneration;
+            }
+        }
+        return exact.apply(HostArtifactDigest.cached(artifact));
     }
 
     /**

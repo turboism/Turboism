@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransformer;
+import dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheTarget;
 import dev.turboism.compatibility.policy.ReviewedCubismReleases;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
@@ -43,9 +44,11 @@ class RepackedHostHookAdmissionTest {
                 CubismEditorReleaseDetector.probe(original).identity().orElseThrow();
         assertTrue(ReviewedCubismReleases.isReviewed(identity.version(), identity.build()));
         final Map<String, Boolean> expected = admissions(original);
-        assertTrue(expected.get("matrix"));
-        assertTrue(expected.get("warp"));
-        assertTrue(expected.get("mesh"));
+        final var refusedOnOriginal = expected.entrySet().stream()
+                .filter(entry -> !entry.getValue())
+                .map(Map.Entry::getKey)
+                .toList();
+        assertEquals(java.util.List.of(), refusedOnOriginal, "original reviewed host must admit all hooks");
 
         final Path repacked = copy(original, "repacked.jar", Map.of());
         final CubismHostIdentity repackedIdentity =
@@ -79,9 +82,21 @@ class RepackedHostHookAdmissionTest {
         assertTrue(
                 WarpAltMirrorHookContributor.resolveProfile(altered) instanceof ReviewedHostContract.Bound<?>,
                 "changing matrix targets must not deny an independent mirror contract");
+        assertTrue(
+                VerifiedInputPathElisionInstaller.admitted(altered, POLICY, true, 17),
+                "changing matrix targets must not deny an independent input-path contract");
+
+        final Path alteredSorting = copy(
+                original,
+                "changed-sorting.jar",
+                Map.of(SortingInfoCacheTarget.SORTING_OWNER + ".class", RepackedHostHookAdmissionTest::alterClass));
+        assertFalse(VerifiedSortingInfoCacheInstaller.admitted(alteredSorting, POLICY, true));
+        assertTrue(
+                VerifiedCameraMatrixCacheInstaller.admitted(alteredSorting, POLICY, true, 17),
+                "changing sorting targets must not deny an independent camera-matrix contract");
     }
 
-    private static Map<String, Boolean> admissions(final Path artifact) {
+    private static Map<String, Boolean> admissions(final Path artifact) throws Exception {
         final Map<String, Boolean> admitted = new LinkedHashMap<>();
         admitted.put("matrix", VerifiedMatrixScratchInstaller.admitted(artifact, POLICY, true, 17));
         admitted.put("uniform", VerifiedUniformLocationInstaller.admitted(artifact, POLICY, true, 17));
@@ -92,6 +107,33 @@ class RepackedHostHookAdmissionTest {
         admitted.put("float-array", VerifiedFloatArrayParseCacheInstaller.admitted(artifact, POLICY, true));
         admitted.put("reinit-pair", VerifiedReinitPairElisionInstaller.admitted(artifact, POLICY, true));
         admitted.put("image-archive", VerifiedImageArchiveReuseInstaller.admitted(artifact, POLICY, true));
+        admitted.put("render-pass", VerifiedRenderPassTraversalInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("animation", VerifiedAnimationAccelerationInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("atlas-interactive", VerifiedAtlasInteractiveRenderInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("camera-matrix", VerifiedCameraMatrixCacheInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("clip-mask-picker", VerifiedClipMaskPickerInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("cursor-validation", VerifiedCursorValidationElisionInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("deferred-gl-error", VerifiedDeferredGlErrorCheckInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("edit-drag", VerifiedEditDragResponsivenessInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put(
+                "ext-interp-sibling", VerifiedExtendedInterpolationSiblingInstaller.admitted(artifact, POLICY, true));
+        admitted.put("input-path", VerifiedInputPathElisionInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("line-upload-split", VerifiedLineRendererUploadSplitInstaller.admitted(artifact, POLICY, true));
+        admitted.put("physics", VerifiedPhysicsAccelerationInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("sorting-info", VerifiedSortingInfoCacheInstaller.admitted(artifact, POLICY, true));
+        admitted.put("scene-handler", VerifiedSceneHandlerCacheInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("warp-deform-edit", VerifiedWarpDeformEditAccelerationInstaller.admitted(artifact, POLICY, true));
+        admitted.put("warp-grid", VerifiedWarpGridInterpolationInstaller.admitted(artifact, POLICY, true));
+        admitted.put("warp-normal-point", VerifiedWarpNormalPointElisionInstaller.admitted(artifact, POLICY, true));
+        admitted.put("mesh-hit-test", VerifiedMeshHitTestInstaller.admitted(artifact, POLICY, true));
+        admitted.put(
+                "parameter-row-repaint", VerifiedParameterRowRepaintInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("memory-leak", VerifiedMemoryLeakMitigationInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put(
+                "mesh-setup-elision",
+                VerifiedSkippedFrameMeshSetupElisionInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put(
+                "upload-elision", VerifiedSkippedFrameUploadElisionInstaller.admitted(artifact, POLICY, true, 17));
         admitted.put(
                 "warp", WarpAltMirrorHookContributor.resolveProfile(artifact) instanceof ReviewedHostContract.Bound<?>);
         admitted.put(
