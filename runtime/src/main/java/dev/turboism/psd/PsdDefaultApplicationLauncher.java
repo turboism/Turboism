@@ -1,9 +1,9 @@
 package dev.turboism.psd;
 
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Desktop;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -86,28 +86,16 @@ interface PsdDefaultApplicationLauncher {
             return;
         }
         final AtomicReference<IOException> ioFailure = new AtomicReference<>();
-        final AtomicReference<RuntimeException> runtimeFailure = new AtomicReference<>();
-        try {
-            SwingUtilities.invokeAndWait(() -> {
-                try {
-                    Desktop.getDesktop().open(target.toFile());
-                } catch (IOException ex) {
-                    ioFailure.set(ex);
-                } catch (RuntimeException ex) {
-                    runtimeFailure.set(ex);
-                }
-            });
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while opening PSD in default application", interrupted);
-        } catch (InvocationTargetException invocationFailure) {
-            throw new IOException("Failed to dispatch PSD open on EDT", invocationFailure.getCause());
-        }
+        EdtDispatch.call("psd-default-app-open", () -> {
+            try {
+                Desktop.getDesktop().open(target.toFile());
+            } catch (IOException ex) {
+                ioFailure.set(ex);
+            }
+            return null;
+        });
         if (ioFailure.get() != null) {
             throw ioFailure.get();
-        }
-        if (runtimeFailure.get() != null) {
-            throw runtimeFailure.get();
         }
     }
 }

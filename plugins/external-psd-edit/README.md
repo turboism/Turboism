@@ -137,6 +137,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log with t
 
 ## Changelog
 
+### 0.68.4
+
+- Run Windows default-app PSD launch on the COM-STA EDT, log export and launch failures, and surface errors in a visible dialog after dismissing the progress dialog.
+
 ### 0.68.3
 
 - Update the Cubism 5.3.05 compatibility declaration.
