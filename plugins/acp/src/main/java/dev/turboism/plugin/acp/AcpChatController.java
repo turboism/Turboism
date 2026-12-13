@@ -353,6 +353,21 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         submit(() -> selectSessionNow(sessionId));
     }
 
+    void reloadSession() {
+        final AcpClient source;
+        final String sessionId;
+        final long generation;
+        synchronized (stateLock) {
+            source = client.get();
+            if (source == null || session == null || prompting) return;
+            sessionId = session.sessionId();
+            generation = sessionGeneration;
+        }
+        submit(() -> {
+            if (activeGeneration(source, sessionId, generation)) selectSessionNow(sessionId, true);
+        });
+    }
+
     void refreshSessions() {
         submit(this::refreshSessionsNow);
     }
@@ -738,19 +753,24 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     private void selectSessionNow(final String sessionId) {
+        selectSessionNow(sessionId, false);
+    }
+
+    private void selectSessionNow(final String sessionId, final boolean reload) {
         final AcpClient active = client.get();
         final McpHttpConnection connection = mcpConnection;
         final AcpSession current = session;
         if (active == null
                 || current == null
                 || prompting
-                || current.sessionId().equals(sessionId)) {
+                || (!reload && current.sessionId().equals(sessionId))) {
             return;
         }
         if (launchSpec != null) {
             try {
-                if (sessionIndex().sessions().stream()
-                        .noneMatch(owned -> owned.sessionId().equals(sessionId))) {
+                if (!reload
+                        && sessionIndex().sessions().stream()
+                                .noneMatch(owned -> owned.sessionId().equals(sessionId))) {
                     ui(() -> view.showSessionFailure("status.session-load-failed"));
                     return;
                 }
@@ -766,7 +786,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                 final AcpSession loaded =
                         active.loadSession(sessionId, context.paths().stateDir(), connection, REQUEST_TIMEOUT);
                 if (!completeLoadTransaction(load, loaded, () -> {
-                    view.clearTranscript();
+                    if (!reload || load.hasTranscript()) view.clearTranscript();
                     view.showConfigOptions(loaded.configOptions());
                 })) {
                     return;
@@ -785,7 +805,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             final AcpSession restored =
                     active.resumeSession(sessionId, context.paths().stateDir(), connection, REQUEST_TIMEOUT);
             if (!completeLoadTransaction(load, restored, () -> {
-                view.clearTranscript();
+                if (!reload || load.hasTranscript()) view.clearTranscript();
                 view.showConfigOptions(restored.configOptions());
             })) {
                 return;
@@ -1511,6 +1531,10 @@ final class AcpChatController implements AutoCloseable, AcpListener {
 
         private List<ReplayEvent> events() {
             return List.copyOf(events);
+        }
+
+        private boolean hasTranscript() {
+            return events.stream().anyMatch(AcpChatController::hasOutput);
         }
 
         private void add(final AcpClient eventSource, final String eventSessionId, final ReplayEvent event) {

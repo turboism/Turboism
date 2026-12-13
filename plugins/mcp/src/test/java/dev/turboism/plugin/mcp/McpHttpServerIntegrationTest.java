@@ -1577,6 +1577,10 @@ final class McpHttpServerIntegrationTest {
                     denied.headers().firstValue("WWW-Authenticate").orElse("").contains("turboism-mcp"));
             assertEquals("Head", objects.find(ModelObjectKind.PART, "PartHead").name());
 
+            final HttpResponse<byte[]> restricted =
+                    requestWithAuthorization(server.endpoint(), "Bearer " + bearer(), sessionId, rename, true);
+            assertEquals(403, restricted.statusCode());
+            assertEquals("Head", objects.find(ModelObjectKind.PART, "PartHead").name());
             final HttpResponse<byte[]> granted =
                     requestWithAuthorization(server.endpoint(), "Bearer " + bearer(), sessionId, rename);
             assertEquals(200, granted.statusCode());
@@ -2185,8 +2189,19 @@ final class McpHttpServerIntegrationTest {
     private static HttpResponse<byte[]> requestWithAuthorization(
             final URI endpoint, final String authorization, final String sessionId, final Map<String, Object> body)
             throws Exception {
-        final HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(Duration.ofSeconds(10))
+        return requestWithAuthorization(endpoint, authorization, sessionId, body, false);
+    }
+
+    private static HttpResponse<byte[]> requestWithAuthorization(
+            final URI endpoint,
+            final String authorization,
+            final String sessionId,
+            final Map<String, Object> body,
+            final boolean readOnly)
+            throws Exception {
+        final var builder = HttpRequest.newBuilder(endpoint);
+        if (readOnly) builder.header("X-Turboism-Read-Only", "true");
+        final HttpRequest request = builder.timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/json, text/event-stream")
                 .header("Content-Type", "application/json")
                 .header("Authorization", authorization)

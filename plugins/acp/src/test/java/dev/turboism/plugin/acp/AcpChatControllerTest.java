@@ -699,12 +699,18 @@ final class AcpChatControllerTest {
                             List.of(),
                             new AcpClient.AcpCapabilities(true, false, false, false, false, true, false)));
 
+            setCapabilities(source, session(controller).capabilities());
             selectSessionNow(controller, "selected-session");
             fixture.view.awaitTimeline("agent:restored");
             flushUi();
 
             assertEquals(List.of("clear", "config", "agent:restored"), fixture.view.timeline);
             assertEquals("selected-session", session(controller).sessionId());
+            fixture.view.timeline.clear();
+            controller.reloadSession();
+            fixture.view.awaitTimeline("agent:restored");
+            flushUi();
+            assertEquals(List.of("clear", "config", "agent:restored"), fixture.view.timeline);
         }
     }
 

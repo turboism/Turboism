@@ -30,6 +30,15 @@ import org.junit.jupiter.api.Test;
 /** Run with xvfb-run when no desktop display is available. */
 final class AcpChatWindowRenderingTest {
     @Test
+    void resizingFromTopLeftKeepsOppositeCornerAtMinimumSize() {
+        final var bounds = new java.awt.Rectangle(-1200, 60, 1040, 720);
+        final var minimum = new java.awt.Dimension(900, 640);
+        assertEquals(
+                new java.awt.Rectangle(-1060, 140, 900, 640),
+                AcpTitleBar.resized(bounds, minimum, java.awt.Cursor.NW_RESIZE_CURSOR, 320, 150));
+    }
+
+    @Test
     void promptHistorySkipsRepliesAndRestoresDraft() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
@@ -224,6 +233,14 @@ final class AcpChatWindowRenderingTest {
                 assertTrue(SwingUtilities.isDescendingFrom(connect, settings));
                 assertTrue(SwingUtilities.isDescendingFrom(saveSettings, settings));
                 assertTrue(SwingUtilities.isDescendingFrom(quickConnect, agentWindow));
+                assertTrue(agentWindow.isUndecorated());
+                final var bar = component(window, "titleBar", AcpTitleBar.class);
+                final JButton reload = component(window, "reloadSession", JButton.class);
+                final JButton settingsButton = component(window, "openSettings", JButton.class);
+                assertTrue(SwingUtilities.isDescendingFrom(reload, bar));
+                assertTrue(SwingUtilities.isDescendingFrom(settingsButton, bar));
+                assertEquals(localization().text("button.reload-session"), reload.getToolTipText());
+                assertEquals(localization().text("button.settings"), settingsButton.getToolTipText());
                 assertEquals("saved instructions", instructions.getText());
                 assertEquals(
                         "You are an Agent assisting users with Live2D modeling. You can operate Live2D Cubism Editor through MCP.",
@@ -244,6 +261,12 @@ final class AcpChatWindowRenderingTest {
 
                 window.showConnecting("Codex");
                 assertEquals(localization().text("button.connecting"), connect.getText());
+                assertFalse(quickConnect.isVisible());
+                assertFalse(connect.isVisible());
+                assertTrue(component(window, "quickConnecting", javax.swing.JLabel.class)
+                        .isVisible());
+                assertTrue(component(window, "settingsConnecting", javax.swing.JLabel.class)
+                        .isVisible());
                 assertEquals(connect.getText(), quickConnect.getText());
                 assertFalse(connect.isEnabled());
                 assertFalse(quickConnect.isEnabled());
@@ -334,7 +357,7 @@ final class AcpChatWindowRenderingTest {
                 window.showConnected(AcpClient.AcpAgentInfo.UNKNOWN, List.of(), false, AcpClient.McpAttachment.NONE);
                 window.showPrompting();
                 assertTrue(timer.isRunning());
-                assertEquals("Working 0s", status.getText());
+                assertEquals("Warming up the gears 0s", status.getText());
                 assertEquals("●", dot.getText());
                 assertEquals(AcpChatTheme.success(), dot.getForeground());
                 final java.awt.Dimension dotSize = dot.getPreferredSize();
@@ -344,10 +367,10 @@ final class AcpChatWindowRenderingTest {
                 assertEquals(dotSize, dot.getPreferredSize());
                 clock.set(750_000_000_000L);
                 window.refreshTaskStatus();
-                assertEquals("Working 12m30s", status.getText());
+                assertEquals("Connecting the dots 12m30s", status.getText());
                 // A duplicate start callback must not reset the running clock.
                 window.showPrompting();
-                assertEquals("Working 12m30s", status.getText());
+                assertEquals("Connecting the dots 12m30s", status.getText());
                 clock.set(1_203_000_000_000L);
                 window.showPromptComplete("end_turn");
                 assertFalse(timer.isRunning());
@@ -357,7 +380,7 @@ final class AcpChatWindowRenderingTest {
                 window.refreshTaskStatus();
                 assertEquals("Completed 20m3s", status.getText());
                 window.showPrompting();
-                assertEquals("Working 0s", status.getText());
+                assertEquals("Warming up the gears 0s", status.getText());
                 clock.addAndGet(1_000_000_000L);
                 window.showSessionFailure("status.prompt-failed", "API unavailable\nretry later");
                 assertFalse(timer.isRunning());
@@ -849,15 +872,16 @@ final class AcpChatWindowRenderingTest {
                 for (int index = 0; index < keys.length; index++)
                     javax.swing.UIManager.put(keys[index], palette[index]);
                 window.refreshTheme();
-                assertEquals(palette[0], transcript.getBackground());
+                assertEquals(palette[1], transcript.getBackground());
                 assertEquals(palette[2], prompt.getBackground());
                 assertEquals(palette[3], prompt.getForeground());
                 assertEquals(palette[5], AcpChatTheme.accent());
                 assertEquals(palette[6], AcpChatTheme.border());
                 assertEquals("未发送的草稿", prompt.getText());
                 assertTrue(transcriptText(transcript).contains("保留展开的思考"));
+                assertNotEquals(transcript.getBackground(), AcpChatTheme.messageSurface());
                 assertEquals(
-                        palette[1],
+                        AcpChatTheme.messageSurface(),
                         transcript
                                 .getStyledDocument()
                                 .getParagraphElement(0)
@@ -1254,7 +1278,7 @@ final class AcpChatWindowRenderingTest {
     }
 
     @Test
-    void composerHasNoPlaceholderAndTodoPopoverPreservesSurfaceAndSemanticColors() throws Exception {
+    void composerShowsLocalizedHintAndTodoPopoverPreservesSurfaceAndSemanticColors() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
             final String[] keys = {
@@ -1282,7 +1306,10 @@ final class AcpChatWindowRenderingTest {
             final AcpChatWindow window = new AcpChatWindow(localization(), "codex", "", "");
             try {
                 final JTextArea prompt = component(window, "prompt", JTextArea.class);
-                assertEquals(null, prompt.getClientProperty(AcpComposerPanel.PLACEHOLDER_PROPERTY));
+                assertEquals(
+                        localization().text("composer.message-hint"),
+                        prompt.getClientProperty(AcpComposerPanel.PLACEHOLDER_PROPERTY));
+                assertTrue(prompt.getText().isEmpty());
 
                 window.showPlan(List.of(
                         new AcpPlanTracker.Item("Step 1", "", AcpPlanTracker.Status.COMPLETED),

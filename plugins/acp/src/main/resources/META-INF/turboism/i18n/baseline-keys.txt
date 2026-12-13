@@ -1,3 +1,6 @@
+access.hint
+access.read
+access.write
 action.open-agent
 action.open-settings
 agent.custom
@@ -18,6 +21,7 @@ button.new-session-short
 button.reconnect
 button.refresh-sessions
 button.refresh-short
+button.reload-session
 button.save-settings
 button.send
 button.settings
@@ -26,6 +30,7 @@ button.sign-in
 button.stop
 composer.effort
 composer.filter-options
+composer.message-hint
 composer.model
 composer.option-unavailable
 composer.permissions
@@ -170,6 +175,8 @@ status.settings-save-failed
 status.settings-saved
 status.task-complete
 status.task-failed
+status.task-gears
+status.task-pixels
 status.task-working
 tab.agent
 tab.instructions
@@ -189,6 +196,7 @@ tps.tooltip
 tps.ttft
 transcript.agent-info
 transcript.auth-required
+transcript.mcp-project-read
 transcript.mcp-read-only
 transcript.mcp-unavailable
 transcript.mcp-writable
@@ -198,4 +206,8 @@ transcript.tools-other-only
 transcript.tools-running
 transcript.tools-summary
 window.agent-title
+window.close
+window.maximize
+window.minimize
+window.restore
 window.settings-title

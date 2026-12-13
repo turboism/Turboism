@@ -13,12 +13,12 @@ import javax.swing.text.ViewFactory;
 /** Keeps messages selectable native text while painting user-message panels across the viewport. */
 final class AcpTranscriptEditorKit extends StyledEditorKit {
     static final String USER_BACKGROUND = "acp.user-background";
-    static final String USER_ACCENT = "acp.user-accent";
     static final String USER_CARD_FIRST = "acp.user-card-first";
     static final String USER_CARD_LAST = "acp.user-card-last";
     private static final int USER_CARD_MARGIN_TOP = 8;
     private static final int USER_CARD_MARGIN_BOTTOM = 6;
-    private static final int ACCENT_STRIPE_WIDTH = 2;
+    private static final int MESSAGE_ARC = 24;
+    private static final int BUBBLE_PADDING = 28;
 
     @Override
     public ViewFactory getViewFactory() {
@@ -37,8 +37,7 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
         public void paint(final Graphics graphics, final Shape allocation) {
             final var attrs = getElement().getAttributes();
             final Object background = attrs.getAttribute(USER_BACKGROUND);
-            final Object accent = attrs.getAttribute(USER_ACCENT);
-            if (background instanceof Color fill && accent instanceof Color edge) {
+            if (background instanceof Color fill) {
                 final Rectangle bounds = allocation.getBounds();
                 final int topInset =
                         Boolean.TRUE.equals(attrs.getAttribute(USER_CARD_FIRST)) ? USER_CARD_MARGIN_TOP : 0;
@@ -46,13 +45,25 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
                         Boolean.TRUE.equals(attrs.getAttribute(USER_CARD_LAST)) ? USER_CARD_MARGIN_BOTTOM : 0;
                 final int y = bounds.y + topInset;
                 final int h = Math.max(0, bounds.height - topInset - bottomInset);
+                if (topInset > 0 && bottomInset > 0 && getViewCount() == 1) {
+                    final int text = (int) Math.ceil(getView(0).getPreferredSpan(X_AXIS));
+                    final int spare = Math.max(0, bounds.width - text - BUBBLE_PADDING);
+                    bounds.x += spare;
+                    bounds.width -= spare;
+                }
                 if (h > 0) {
-                    final Color previous = graphics.getColor();
-                    graphics.setColor(fill);
-                    graphics.fillRect(bounds.x, y, bounds.width, h);
-                    graphics.setColor(edge);
-                    graphics.fillRect(bounds.x + bounds.width - ACCENT_STRIPE_WIDTH, y, ACCENT_STRIPE_WIDTH, h);
-                    graphics.setColor(previous);
+                    final var g = (java.awt.Graphics2D) graphics.create();
+                    try {
+                        g.setRenderingHint(
+                                java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                        g.setColor(fill);
+                        g.clipRect(bounds.x, y, bounds.width, h);
+                        final int above = topInset == 0 ? MESSAGE_ARC : 0;
+                        final int below = bottomInset == 0 ? MESSAGE_ARC : 0;
+                        g.fillRoundRect(bounds.x, y - above, bounds.width, h + above + below, MESSAGE_ARC, MESSAGE_ARC);
+                    } finally {
+                        g.dispose();
+                    }
                 }
             }
             super.paint(graphics, allocation);

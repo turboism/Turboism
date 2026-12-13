@@ -29,6 +29,18 @@ import org.junit.jupiter.api.Test;
 final class AcpPluginSettingsTest {
 
     @Test
+    void projectAccessPersistsAcrossSessions(@org.junit.jupiter.api.io.TempDir final java.nio.file.Path state)
+            throws Exception {
+        final AcpProjectAccess access = new AcpProjectAccess(state);
+        assertFalse(access.writable());
+        access.save(true);
+        final AcpProjectAccess reopened = new AcpProjectAccess(state);
+        assertTrue(reopened.writable());
+        reopened.save(false);
+        assertFalse(access.writable());
+    }
+
+    @Test
     void defaultsComeFromTheCatalog() {
         try (AcpPluginSettings settings = new AcpPluginSettings(new MemoryConfig(), logger())) {
             assertEquals(AcpPluginSettings.defaultAgentId(), settings.agentId());

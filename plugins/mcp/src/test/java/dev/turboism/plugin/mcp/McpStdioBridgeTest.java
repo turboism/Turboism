@@ -21,6 +21,17 @@ final class McpStdioBridgeTest {
     Path stateDir;
 
     @Test
+    void liveBridgeRequiresExplicitProjectWriteAccess() throws Exception {
+        final Path preference = stateDir.resolve("project-access");
+        assertFalse(TurboismMcpBridge.permitsWrites(preference));
+        Files.writeString(preference, "write");
+        assertTrue(TurboismMcpBridge.permitsWrites(preference));
+        Files.writeString(preference, "read");
+        assertFalse(TurboismMcpBridge.permitsWrites(preference));
+        assertTrue(TurboismMcpBridge.permitsWrites(null));
+    }
+
+    @Test
     void publishesABridgeSourceBoundToTheStateDirectory() throws Exception {
         final Path bridge = McpStdioBridge.publish(stateDir);
 

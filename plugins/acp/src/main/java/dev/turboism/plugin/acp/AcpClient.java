@@ -223,7 +223,7 @@ final class AcpClient implements AutoCloseable {
         if (sessionId != null) params.put(SESSION_ID_KEY, sessionId);
         params.put(CWD_KEY, absolute(cwd));
         final McpAttachment attachment = mcpAttachment(connection, capabilities);
-        params.put(MCP_SERVERS_KEY, mcpServers(connection, attachment));
+        params.put(MCP_SERVERS_KEY, mcpServers(connection, attachment, cwd));
         cancelAllPermissions();
         try {
             return sessionResponse(sessionId, await(request(method, params), timeout), attachment);
@@ -1011,9 +1011,10 @@ final class AcpClient implements AutoCloseable {
         }
     }
 
-    private static List<Object> mcpServers(final McpHttpConnection connection, final McpAttachment attachment) {
+    private static List<Object> mcpServers(
+            final McpHttpConnection connection, final McpAttachment attachment, final Path directory) {
         return switch (attachment) {
-            case STDIO -> List.of(stdioMcpServer(connection.stdioLaunch().orElseThrow()));
+            case STDIO -> List.of(stdioMcpServer(connection.stdioLaunch().orElseThrow(), directory));
             case HTTP_READ_ONLY -> List.of(httpMcpServer(connection));
             case NONE -> List.of();
         };
@@ -1043,11 +1044,13 @@ final class AcpClient implements AutoCloseable {
         HTTP_READ_ONLY
     }
 
-    private static Map<String, Object> stdioMcpServer(final McpStdioLaunch launch) {
+    private static Map<String, Object> stdioMcpServer(final McpStdioLaunch launch, final Path directory) {
         final LinkedHashMap<String, Object> server = new LinkedHashMap<>();
         server.put("name", "turboism");
         server.put("command", launch.command());
-        server.put("args", new ArrayList<>(launch.args()));
+        final List<String> arguments = new ArrayList<>(launch.args());
+        arguments.add(new AcpProjectAccess(directory).file().toString());
+        server.put("args", arguments);
         server.put("env", List.of());
         return server;
     }

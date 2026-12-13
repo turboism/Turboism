@@ -56,12 +56,18 @@ public final class TurboismMcpBridge {
     private static final int MAX_ATTEMPTS = 2;
     private static final int HTTP_OK = 200;
     private static final int HTTP_UNAUTHORIZED = 401;
+    private static final int HTTP_FORBIDDEN = 403;
+    private static final String READ_ONLY_MESSAGE = "ACP project access is read-only. Ask the user to enable Write.";
     private static final int HTTP_NOT_FOUND = 404;
     private static final int AUTH_FAILURE_CODE = -32001;
     private static final int RELAY_FAILURE_CODE = -32000;
     private static final String SESSION_HEADER = "MCP-Session-Id";
     private static final String PROTOCOL_HEADER = "MCP-Protocol-Version";
     private static final String AUTHORIZATION_HEADER = "Authorization";
+    private static final int ACCESS_FILE_INDEX = 1;
+    private static final String READ_ONLY_HEADER = "X-Turboism-Read-Only";
+    private static final String WRITE_MODE = "write";
+    private final Path accessFile;
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String METHOD_INITIALIZE = "initialize";
     private static final String METHOD_INITIALIZED = "notifications/initialized";
@@ -89,7 +95,8 @@ public final class TurboismMcpBridge {
      */
     public static void main(final String[] arguments) {
         try {
-            new TurboismMcpBridge(stateDirOf(arguments)).run();
+            final Path access = arguments.length > ACCESS_FILE_INDEX ? Path.of(arguments[ACCESS_FILE_INDEX]) : null;
+            new TurboismMcpBridge(stateDirOf(arguments), access).run();
         } catch (Throwable failure) {
             // @containment-exempt: a bridge process must report every failure to stderr and
             // exit non-zero; there is no framework logger or fatal-error policy to delegate to.
@@ -116,7 +123,8 @@ public final class TurboismMcpBridge {
         return EMBEDDED_STATE_DIR;
     }
 
-    private TurboismMcpBridge(final Path stateDir) throws IOException, InterruptedException {
+    private TurboismMcpBridge(final Path stateDir, final Path accessFile) throws IOException, InterruptedException {
+        this.accessFile = accessFile;
         this.stateDir = stateDir;
         this.token = readToken();
         this.endpoint = awaitEndpoint();
@@ -181,9 +189,14 @@ public final class TurboismMcpBridge {
         final String id = batch ? null : jsonMember(line, "id");
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             try {
+                final HttpRequest outgoing = request(line);
                 final HttpResponse<String> response =
-                        client.send(request(line), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                        client.send(outgoing, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
                 final int status = response.statusCode();
+                if (status == HTTP_FORBIDDEN
+                        && outgoing.headers().firstValue(READ_ONLY_HEADER).isPresent()) {
+                    return id == null ? null : error(id, AUTH_FAILURE_CODE, READ_ONLY_MESSAGE);
+                }
                 final String body = response.body() == null ? "" : response.body();
                 if (status == HTTP_UNAUTHORIZED) {
                     // Authentication is checked before dispatch, so this rejected request
@@ -220,12 +233,23 @@ public final class TurboismMcpBridge {
         return id == null ? null : error(id, RELAY_FAILURE_CODE, UNREACHABLE_MESSAGE);
     }
 
+    /** Each ACP request uses the current plugin preference, even during a long turn. */
+    static boolean permitsWrites(final Path accessFile) {
+        if (accessFile == null) return true;
+        try {
+            return WRITE_MODE.equals(Files.readString(accessFile));
+        } catch (IOException | SecurityException unavailable) {
+            return false;
+        }
+    }
+
     private HttpRequest request(final String line) {
         final HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(endpoint))
                 .timeout(REQUEST_TIMEOUT)
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json, text/event-stream")
                 .header(AUTHORIZATION_HEADER, BEARER_PREFIX + token);
+        if (!permitsWrites(accessFile)) builder.header(READ_ONLY_HEADER, Boolean.TRUE.toString());
         final String currentSession = sessionId;
         if (currentSession != null) builder.header(SESSION_HEADER, currentSession);
         final String currentProtocol = protocolVersion;

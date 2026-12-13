@@ -219,7 +219,13 @@ final class AcpClientTest {
                         assertEquals(java.util.Set.of("name", "command", "args", "env"), server.keySet());
                         assertEquals("turboism", server.get("name"));
                         assertEquals(stdioLaunch().command(), server.get("command"));
-                        assertEquals(stdioLaunch().args(), server.get("args"));
+                        final var expected =
+                                new java.util.ArrayList<>(stdioLaunch().args());
+                        expected.add(
+                                new AcpProjectAccess(Path.of(params.get("cwd").toString()))
+                                        .file()
+                                        .toString());
+                        assertEquals(expected, server.get("args"));
                         assertEquals(List.of(), server.get("env"));
                         output.response(id, Map.of("sessionId", "sess-stdio"));
                     }
