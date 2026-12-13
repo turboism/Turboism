@@ -24,6 +24,16 @@ public final class TypedConfigCodecSupport {
     private static final Pattern INTEGER_CODEC = Pattern.compile("int:(-?[0-9]+):(-?[0-9]+)");
     private static final Pattern LIST_CODEC = Pattern.compile("string-list:([0-9]+):([1-9][0-9]*)");
     private static final Pattern STRING_CODEC = Pattern.compile("string:([1-9][0-9]*)");
+    private static final Pattern CONTROL_ESCAPE_HEX = Pattern.compile("00[0-9a-f]{2}");
+
+    private static final String BOOLEAN_TYPE_ID = "boolean";
+    private static final String ENUM_TYPE_PREFIX = "enum:";
+    private static final String TRUE_LITERAL = "true";
+    private static final String FALSE_LITERAL = "false";
+    private static final int FIRST_PRINTABLE_ASCII = 0x20;
+    private static final int UNICODE_ESCAPE_HEX_LENGTH = 4;
+    private static final int HEX_RADIX = 16;
+    private static final String UNICODE_ESCAPE_FORMAT = "\\u%04x";
 
     private TypedConfigCodecSupport() {}
 
@@ -38,9 +48,9 @@ public final class TypedConfigCodecSupport {
             return false;
         }
         final String id = codec.typeId();
-        return id.equals("boolean")
+        return id.equals(BOOLEAN_TYPE_ID)
                 || INTEGER_CODEC.matcher(id).matches()
-                || id.startsWith("enum:") && id.length() > "enum:".length()
+                || id.startsWith(ENUM_TYPE_PREFIX) && id.length() > ENUM_TYPE_PREFIX.length()
                 || LIST_CODEC.matcher(id).matches()
                 || STRING_CODEC.matcher(id).matches();
     }
@@ -65,7 +75,7 @@ public final class TypedConfigCodecSupport {
     public static Optional<String> encode(final ConfigKey<?> key, final Object value) {
         Objects.requireNonNull(key, "key");
         final String id = key.codec() == null ? "" : key.codec().typeId();
-        if (id.equals("boolean")) {
+        if (id.equals(BOOLEAN_TYPE_ID)) {
             return value instanceof Boolean booleanValue ? Optional.of(booleanValue.toString()) : Optional.empty();
         }
         final Matcher stringCodec = STRING_CODEC.matcher(id);
@@ -86,11 +96,12 @@ public final class TypedConfigCodecSupport {
                     ? Optional.of(Integer.toString(integerValue))
                     : Optional.empty();
         }
-        if (id.startsWith("enum:")) {
+        if (id.startsWith(ENUM_TYPE_PREFIX)) {
             if (!(key.defaultValue() instanceof Enum<?> defaultEnum)
                     || !(value instanceof Enum<?> enumValue)
                     || enumValue.getDeclaringClass() != defaultEnum.getDeclaringClass()
-                    || !id.equals("enum:" + defaultEnum.getDeclaringClass().getName())) {
+                    || !id.equals(
+                            ENUM_TYPE_PREFIX + defaultEnum.getDeclaringClass().getName())) {
                 return Optional.empty();
             }
             return Optional.of(enumValue.name());
@@ -124,10 +135,10 @@ public final class TypedConfigCodecSupport {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(encoded, "encoded");
         final String id = key.codec() == null ? "" : key.codec().typeId();
-        if (id.equals("boolean")) {
+        if (id.equals(BOOLEAN_TYPE_ID)) {
             return switch (encoded) {
-                case "true" -> Optional.of(Boolean.TRUE);
-                case "false" -> Optional.of(Boolean.FALSE);
+                case TRUE_LITERAL -> Optional.of(Boolean.TRUE);
+                case FALSE_LITERAL -> Optional.of(Boolean.FALSE);
                 default -> Optional.empty();
             };
         }
@@ -152,8 +163,8 @@ public final class TypedConfigCodecSupport {
                 return Optional.empty();
             }
         }
-        if (id.startsWith("enum:") && key.defaultValue() instanceof Enum<?> defaultEnum) {
-            if (!id.equals("enum:" + defaultEnum.getDeclaringClass().getName())) {
+        if (id.startsWith(ENUM_TYPE_PREFIX) && key.defaultValue() instanceof Enum<?> defaultEnum) {
+            if (!id.equals(ENUM_TYPE_PREFIX + defaultEnum.getDeclaringClass().getName())) {
                 return Optional.empty();
             }
             for (Object constant : defaultEnum.getDeclaringClass().getEnumConstants()) {
@@ -210,8 +221,8 @@ public final class TypedConfigCodecSupport {
                 case '\r' -> output.append("\\r");
                 case '\t' -> output.append("\\t");
                 default -> {
-                    if (character < 0x20) {
-                        output.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) character));
+                    if (character < FIRST_PRINTABLE_ASCII) {
+                        output.append(String.format(java.util.Locale.ROOT, UNICODE_ESCAPE_FORMAT, (int) character));
                     } else {
                         output.append(character);
                     }
@@ -286,7 +297,7 @@ public final class TypedConfigCodecSupport {
                 if (character == '"') {
                     return value.toString();
                 }
-                if (character < 0x20) {
+                if (character < FIRST_PRINTABLE_ASCII) {
                     throw invalid();
                 }
                 if (character != '\\') {
@@ -312,16 +323,21 @@ public final class TypedConfigCodecSupport {
         }
 
         private char parseControlEscape() {
-            if (index + 4 > text.length()) {
+            if (index + UNICODE_ESCAPE_HEX_LENGTH > text.length()) {
                 throw invalid();
             }
-            final String hex = text.substring(index, index + 4);
-            index += 4;
-            if (!hex.matches("00[0-9a-f]{2}")) {
+            final String hex = text.substring(index, index + UNICODE_ESCAPE_HEX_LENGTH);
+            index += UNICODE_ESCAPE_HEX_LENGTH;
+            if (!CONTROL_ESCAPE_HEX.matcher(hex).matches()) {
                 throw invalid();
             }
-            final char value = (char) Integer.parseInt(hex, 16);
-            if (value >= 0x20 || value == '\b' || value == '\f' || value == '\n' || value == '\r' || value == '\t') {
+            final char value = (char) Integer.parseInt(hex, HEX_RADIX);
+            if (value >= FIRST_PRINTABLE_ASCII
+                    || value == '\b'
+                    || value == '\f'
+                    || value == '\n'
+                    || value == '\r'
+                    || value == '\t') {
                 throw invalid();
             }
             return value;

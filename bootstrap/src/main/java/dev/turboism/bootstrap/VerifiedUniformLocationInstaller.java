@@ -11,7 +11,7 @@ import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycle
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationTarget;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -90,15 +90,13 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
                 ReviewedHostContract.requireBound(ReviewedHostContract.resolve(artifact, CANDIDATES), "uniform cache");
         final String editorVersion = contract.sourceVersion();
         final HostArtifactDigest editor = HostArtifactDigest.cached(artifact);
-        if (context.jvmFeature() < 17 || !context.instrumentation().isRetransformClassesSupported()) {
+        if (!ADMISSION.jvmCheck().admits(context.jvmFeature())
+                || !context.instrumentation().isRetransformClassesSupported()) {
             throw new IllegalStateException("uniform cache requires JVM17+ retransformation");
         }
-        Path joglArtifact = artifact.toAbsolutePath()
-                .getParent()
-                .resolve("jogl/jogl-all.jar")
-                .normalize();
-        if (!ReviewedHostArtifacts.CUBISM_5_3_03_JOGL.equals(HostArtifactDigest.cached(joglArtifact))) {
-            throw new IllegalArgumentException("uniform cache bundled JOGL identity mismatch");
+        final Path joglArtifact = VerifiedHookInstallerSupport.resolveBundledJoglArtifact(artifact);
+        if (!Files.isRegularFile(joglArtifact)) {
+            throw new IllegalArgumentException("uniform cache bundled JOGL artifact missing: " + joglArtifact);
         }
         bridge = new UniformLocationHookBridge(loader);
         Map<Class<?>, byte[]> observed = new HashMap<>();
@@ -107,17 +105,37 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
             final JarFile cubism = cubismHandle.jar();
             final JarFile jogl = joglHandle.jar();
             verifyMutationInventory(jogl);
-            Class<?> shader = Class.forName(
+            final Class<?> shader = Class.forName(
                     VerifiedHookInstallerSupport.toBinaryName(UniformLocationCallSiteTransformer.OWNER), false, loader);
             VerifiedHookInstallerSupport.attestClassSource(
                     shader, loader, artifact, "uniform dependency loader/source mismatch: " + shader.getName());
-            byte[] before = VerifiedHookInstallerSupport.captureLoadedBytes(
+            final var roles = UniformLocationLifecycleTransformer.Role.values();
+            final Class<?>[] roleTypes = new Class<?>[roles.length];
+            final Path[] roleSources = new Path[roles.length];
+            final ClassLoader[] roleLoaders = new ClassLoader[roles.length];
+            final List<Class<?>> captureTargets = new ArrayList<>(roles.length + 1);
+            captureTargets.add(shader);
+            for (int index = 0; index < roles.length; index++) {
+                final var role = roles[index];
+                final Class<?> type = Class.forName(
+                        VerifiedHookInstallerSupport.toBinaryName(role.ownerForVersion(editorVersion)), false, loader);
+                final Path source = role.programMutations() ? joglArtifact : artifact;
+                final ClassLoader ownerLoader = role.programMutations() ? type.getClassLoader() : loader;
+                VerifiedHookInstallerSupport.attestClassSource(
+                        type, ownerLoader, source, "uniform dependency loader/source mismatch: " + type.getName());
+                roleTypes[index] = type;
+                roleSources[index] = source;
+                roleLoaders[index] = ownerLoader;
+                captureTargets.add(type);
+            }
+            observed.putAll(VerifiedHookInstallerSupport.captureLoadedBytes(
                     context.instrumentation(),
-                    shader,
-                    "uniform target is not modifiable: " + shader.getName(),
-                    "uniform class capture absent: " + shader.getName());
-            observed.put(shader, before);
-            byte[] shaderReference = VerifiedHookInstallerSupport.readReferenceBytes(
+                    captureTargets,
+                    "uniform target is not modifiable",
+                    "uniform class capture absent",
+                    null));
+            final byte[] before = observed.get(shader);
+            final byte[] shaderReference = VerifiedHookInstallerSupport.readReferenceBytes(
                     cubism, shader, "uniform reference class missing: " + shader.getName());
             final List<String> composedQuery = composedQueryShape(loader, shaderReference);
             seamComposed = composedQuery != null;
@@ -128,7 +146,7 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
                     UniformLocationCallSiteTransformer.METHOD,
                     UniformLocationCallSiteTransformer.DESCRIPTOR,
                     composedQuery);
-            UniformLocationCallSiteTransformer query =
+            final UniformLocationCallSiteTransformer query =
                     new UniformLocationCallSiteTransformer(loader, artifact, shaderReference);
             if (composedQuery != null) {
                 query.acceptComposedShape(
@@ -138,24 +156,18 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
                         ShaderUniformTransformer.BRIDGE_LOOKUP_DESCRIPTOR);
             }
             targets.add(WeaveTarget.single(shader, query, EXPECTED_MATCHES, query::matches, query::failure));
-            for (var role : UniformLocationLifecycleTransformer.Role.values()) {
-                Class<?> type = Class.forName(
-                        VerifiedHookInstallerSupport.toBinaryName(role.ownerForVersion(editorVersion)), false, loader);
-                Path source = role.programMutations() ? joglArtifact : artifact;
-                ClassLoader ownerLoader = role.programMutations() ? type.getClassLoader() : loader;
-                VerifiedHookInstallerSupport.attestClassSource(
-                        type, ownerLoader, source, "uniform dependency loader/source mismatch: " + type.getName());
-                byte[] actual = VerifiedHookInstallerSupport.captureLoadedBytes(
-                        context.instrumentation(),
-                        type,
-                        "uniform target is not modifiable: " + type.getName(),
-                        "uniform class capture absent: " + type.getName());
-                observed.put(type, actual);
-                JarFile jar = role.programMutations() ? jogl : cubism;
-                Map<String, List<String>> composed = composedShapes(jar, type, source, ownerLoader, role, editor);
-                for (var method : role.methods().entrySet())
+            for (int index = 0; index < roles.length; index++) {
+                final var role = roles[index];
+                final Class<?> type = roleTypes[index];
+                final Path source = roleSources[index];
+                final ClassLoader ownerLoader = roleLoaders[index];
+                final byte[] actual = observed.get(type);
+                final JarFile jar = role.programMutations() ? jogl : cubism;
+                final Map<String, List<String>> composed = composedShapes(jar, type, source, ownerLoader, role, editor);
+                for (final var method : role.methods().entrySet()) {
                     verify(jar, type, actual, method.getKey(), method.getValue(), composed.get(method.getKey()));
-                UniformLocationLifecycleTransformer transformer = new UniformLocationLifecycleTransformer(
+                }
+                final UniformLocationLifecycleTransformer transformer = new UniformLocationLifecycleTransformer(
                         ownerLoader,
                         source,
                         VerifiedHookInstallerSupport.readReferenceBytes(

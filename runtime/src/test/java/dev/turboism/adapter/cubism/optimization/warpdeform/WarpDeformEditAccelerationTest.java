@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationBridge;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTarget;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTransformer;
@@ -168,7 +169,7 @@ class WarpDeformEditAccelerationTest {
 
     @Test
     void weakIdentityCacheUsesReferenceIdentityAndClearsCleanly() {
-        final WeakIdentityCache<List<String>, String> cache = new WeakIdentityCache<>();
+        final WeakIdentityMap<List<String>, String> cache = new WeakIdentityMap<>();
         final List<String> a = new ArrayList<>();
         final List<String> b = new ArrayList<>();
         assertEquals("first", cache.getOrCompute(a, () -> "first"));

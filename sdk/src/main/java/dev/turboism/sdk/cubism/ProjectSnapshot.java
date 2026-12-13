@@ -21,8 +21,8 @@ public record ProjectSnapshot(
         List<DocumentSnapshot> documents,
         List<ProjectContentSnapshot> contents) {
     public ProjectSnapshot {
-        projectId = requireText(projectId, "projectId");
-        name = requireText(name, "name");
+        projectId = ProjectContracts.requireText(projectId, "projectId");
+        name = ProjectContracts.requireText(name, "name");
         projectDirectory = Objects.requireNonNull(projectDirectory, "projectDirectory");
         documents = List.copyOf(Objects.requireNonNull(documents, "documents"));
         contents = List.copyOf(Objects.requireNonNull(contents, "contents"));
@@ -44,8 +44,8 @@ public record ProjectSnapshot(
      * Looks up a project content entry by identifier.
      *
      * @param contentId identifier to match exactly against {@link ProjectContentSnapshot#contentId()}
-     * @return the first matching entry, empty when this snapshot captured no such content — which
-     *     includes snapshots built through the legacy constructor, whose content list is always empty
+     * @return the first matching entry, or empty when this snapshot captured no such content
+     *     (including snapshots built through the legacy constructor, whose content list is always empty)
      * @throws NullPointerException if {@code contentId} is null
      */
     public Optional<ProjectContentSnapshot> content(final String contentId) {
@@ -53,11 +53,5 @@ public record ProjectSnapshot(
         return contents.stream()
                 .filter(content -> content.contentId().equals(contentId))
                 .findFirst();
-    }
-
-    private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) throw new IllegalArgumentException(name + " must not be blank");
-        return value;
     }
 }

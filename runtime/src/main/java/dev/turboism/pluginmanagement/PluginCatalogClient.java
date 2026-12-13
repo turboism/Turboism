@@ -68,6 +68,9 @@ public final class PluginCatalogClient {
             "/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^/?#]+/[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
     private static final Pattern SHA256_PATTERN = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern ARTIFACT_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
+    private static final int RESPONSE_READ_BUFFER_BYTES = 8192;
+    private static final int ARTIFACT_READ_BUFFER_BYTES = 16 * 1024;
+    private static final int ARTIFACT_WRITE_BUFFER_BYTES = 64 * 1024;
     private static final int CANCEL_DISCONNECT_WORKERS = 2;
     private static final int CANCEL_DISCONNECT_QUEUE_CAPACITY = 16;
     private static final long CANCEL_DISCONNECT_KEEP_ALIVE_SECONDS = 30L;
@@ -662,7 +665,7 @@ public final class PluginCatalogClient {
             throws IOException {
         if (stream == null) return new byte[0];
         final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        final byte[] chunk = new byte[8192];
+        final byte[] chunk = new byte[RESPONSE_READ_BUFFER_BYTES];
         int total = 0;
         for (int read; ; ) {
             checkDeadline(deadlineNanos);
@@ -697,7 +700,7 @@ public final class PluginCatalogClient {
         }
         final MessageDigest digest = Sha256.digest();
         long total = 0L;
-        final byte[] buffer = new byte[16 * 1024];
+        final byte[] buffer = new byte[ARTIFACT_READ_BUFFER_BYTES];
         boolean completed = false;
         boolean opened = false;
         try {
@@ -707,7 +710,7 @@ public final class PluginCatalogClient {
                             StandardOpenOption.CREATE,
                             StandardOpenOption.TRUNCATE_EXISTING,
                             StandardOpenOption.WRITE),
-                    64 * 1024)) {
+                    ARTIFACT_WRITE_BUFFER_BYTES)) {
                 opened = true;
                 notifyProgress(progress, 0, expectedSize);
                 for (int read; ; ) {

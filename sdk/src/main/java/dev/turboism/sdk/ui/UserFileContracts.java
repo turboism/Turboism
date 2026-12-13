@@ -7,6 +7,11 @@ import java.util.regex.Pattern;
 
 final class UserFileContracts {
 
+    static final int MAX_MESSAGE_LENGTH = 1024;
+    static final int MAX_LEGACY_READ_BYTES = 16 * 1024 * 1024;
+    static final int MAX_BOUNDED_WRITE_BYTES = 128 * 1024 * 1024;
+    static final int MAX_LEGACY_WRITE_BYTES = 8 * 1024 * 1024;
+
     private static final int MAX_ID_LENGTH = 128;
     private static final int MAX_TITLE_LENGTH = 256;
     private static final int MAX_EXTENSION_LENGTH = 32;

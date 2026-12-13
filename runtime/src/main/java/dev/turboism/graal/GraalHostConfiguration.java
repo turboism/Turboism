@@ -45,6 +45,32 @@ public record GraalHostConfiguration(
 
     public static final String DEFAULT_MAIN_CLASS = "dev.turboism.graalhost.GraalHostMain";
 
+    private static final long DEFAULT_STARTUP_TIMEOUT_MILLIS = 10_000L;
+    private static final long MAX_STARTUP_TIMEOUT_MILLIS = 60_000L;
+    private static final long MAX_RELEASE_FILE_BYTES = 64 * 1024L;
+
+    private static final String PROP_ENABLED = "turboism.graal.enabled";
+    private static final String PROP_JAVA = "turboism.graal.java";
+    private static final String PROP_CLASSPATH = "turboism.graal.classpath";
+    private static final String PROP_MAIN_CLASS = "turboism.graal.mainClass";
+    private static final String PROP_STARTUP_TIMEOUT_MILLIS = "turboism.graal.startupTimeoutMillis";
+
+    private static final String ENV_TURBOISM_GRAALVM_HOME = "TURBOISM_GRAALVM_HOME";
+    private static final String ENV_GRAALVM_HOME = "GRAALVM_HOME";
+    private static final String ENV_TURBOISM_GRAAL_CLASSPATH = "TURBOISM_GRAAL_CLASSPATH";
+
+    private static final String LEGACY_GRAALVM_DIR = "graalvm";
+    private static final String GRAAL_DIR = "graal";
+    private static final String LIB_DIR = "lib";
+    private static final String BIN_DIR = "bin";
+    private static final String RELEASE_FILE_NAME = "release";
+    private static final String RELEASE_IMPLEMENTOR = "GraalVM Community";
+    private static final String RELEASE_KEY_IMPLEMENTOR = "IMPLEMENTOR";
+    private static final String RELEASE_KEY_GRAALVM_VERSION = "GRAALVM_VERSION";
+    private static final String RELEASE_KEY_JAVA_VERSION = "JAVA_VERSION";
+    private static final String JAVA_EXE_WINDOWS = "java.exe";
+    private static final String JAVA_EXE_POSIX = "java";
+
     public GraalHostConfiguration {
         javaBinary = Objects.requireNonNullElse(javaBinary, "").trim();
         classpath = Objects.requireNonNullElse(classpath, "").trim();
@@ -65,8 +91,9 @@ public record GraalHostConfiguration(
         if (mainClass.isEmpty()) {
             throw new IllegalArgumentException("Graal host main class must not be blank");
         }
-        if (startupTimeoutMillis <= 0L || startupTimeoutMillis > 60_000L) {
-            throw new IllegalArgumentException("Graal host startup timeout must be in (0, 60000]");
+        if (startupTimeoutMillis <= 0L || startupTimeoutMillis > MAX_STARTUP_TIMEOUT_MILLIS) {
+            throw new IllegalArgumentException(
+                    "Graal host startup timeout must be in (0, " + MAX_STARTUP_TIMEOUT_MILLIS + "]");
         }
     }
 
@@ -80,16 +107,14 @@ public record GraalHostConfiguration(
         final Path home = Objects.requireNonNull(turboismHome, "turboismHome")
                 .toAbsolutePath()
                 .normalize();
-        final boolean explicitlyDisabled =
-                "false".equalsIgnoreCase(System.getProperty("turboism.graal.enabled", "true"));
+        final boolean explicitlyDisabled = "false".equalsIgnoreCase(System.getProperty(PROP_ENABLED, "true"));
         if (explicitlyDisabled) {
             return disabled();
         }
 
-        final String explicitJava =
-                System.getProperty("turboism.graal.java", "").trim();
+        final String explicitJava = System.getProperty(PROP_JAVA, "").trim();
         final String externalGraalHome =
-                firstNonBlank(System.getenv("TURBOISM_GRAALVM_HOME"), System.getenv("GRAALVM_HOME"));
+                firstNonBlank(System.getenv(ENV_TURBOISM_GRAALVM_HOME), System.getenv(ENV_GRAALVM_HOME));
         final Selection selection;
         if (!explicitJava.isBlank()) {
             selection = validatedExplicitJava(explicitJava)
@@ -98,7 +123,7 @@ public record GraalHostConfiguration(
         } else {
             selection = managedJava(home)
                     .map(java -> new Selection(java, Source.MANAGED))
-                    .or(() -> javaFromHome(home.resolve("graalvm").toString())
+                    .or(() -> javaFromHome(home.resolve(LEGACY_GRAALVM_DIR).toString())
                             .map(java -> new Selection(java, Source.LEGACY_PACKAGED)))
                     .or(() -> javaFromHome(externalGraalHome).map(java -> new Selection(java, Source.EXTERNAL)))
                     .orElse(null);
@@ -108,25 +133,25 @@ public record GraalHostConfiguration(
         }
         final String javaBinary = selection.javaBinary();
 
-        final String explicitClasspath = firstNonBlank(
-                System.getProperty("turboism.graal.classpath", ""), System.getenv("TURBOISM_GRAAL_CLASSPATH"));
+        final String explicitClasspath =
+                firstNonBlank(System.getProperty(PROP_CLASSPATH, ""), System.getenv(ENV_TURBOISM_GRAAL_CLASSPATH));
         final String classpath = explicitClasspath.isBlank()
-                ? home.resolve("graal").resolve("lib").toString() + File.separator + "*"
+                ? home.resolve(GRAAL_DIR).resolve(LIB_DIR).toString() + File.separator + "*"
                 : explicitClasspath;
-        final String mainClass = System.getProperty("turboism.graal.mainClass", DEFAULT_MAIN_CLASS);
-        final long timeout = Long.getLong("turboism.graal.startupTimeoutMillis", 10_000L);
+        final String mainClass = System.getProperty(PROP_MAIN_CLASS, DEFAULT_MAIN_CLASS);
+        final long timeout = Long.getLong(PROP_STARTUP_TIMEOUT_MILLIS, DEFAULT_STARTUP_TIMEOUT_MILLIS);
         return new GraalHostConfiguration(true, javaBinary, classpath, mainClass, timeout, selection.source());
     }
 
     /** @return a configuration that keeps the external Graal host disabled */
     public static GraalHostConfiguration disabled() {
-        return new GraalHostConfiguration(false, "", "", DEFAULT_MAIN_CLASS, 10_000L, Source.DISABLED);
+        return new GraalHostConfiguration(
+                false, "", "", DEFAULT_MAIN_CLASS, DEFAULT_STARTUP_TIMEOUT_MILLIS, Source.DISABLED);
     }
 
     private static Optional<String> managedJava(final Path turboismHome) {
-        final String executable =
-                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? "java.exe" : "java";
-        return ManagedGraalRuntimeService.managedJavaExecutableIfReady(turboismHome, "bin/" + executable)
+        final String executable = javaExecutableName();
+        return ManagedGraalRuntimeService.managedJavaExecutableIfReady(turboismHome, BIN_DIR + "/" + executable)
                 .map(Path::toString);
     }
 
@@ -150,24 +175,24 @@ public record GraalHostConfiguration(
             return Optional.empty();
         }
         final Path home = Path.of(rawHome).toAbsolutePath().normalize();
-        final String executable =
-                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? "java.exe" : "java";
-        final Path candidate = home.resolve("bin").resolve(executable);
+        final Path candidate = home.resolve(BIN_DIR).resolve(javaExecutableName());
         if (Files.isSymbolicLink(candidate) || !Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
         }
-        final Path release = home.resolve("release");
+        final Path release = home.resolve(RELEASE_FILE_NAME);
         if (Files.isSymbolicLink(release) || !Files.isRegularFile(release, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
         }
         try {
-            if (Files.size(release) > 64 * 1024L) return Optional.empty();
+            if (Files.size(release) > MAX_RELEASE_FILE_BYTES) return Optional.empty();
             final String metadata = Files.readString(release, StandardCharsets.UTF_8);
-            return exactReleaseValue(metadata, "IMPLEMENTOR").orElse("").equals("GraalVM Community")
-                            && exactReleaseValue(metadata, "GRAALVM_VERSION")
+            return exactReleaseValue(metadata, RELEASE_KEY_IMPLEMENTOR)
+                                    .orElse("")
+                                    .equals(RELEASE_IMPLEMENTOR)
+                            && exactReleaseValue(metadata, RELEASE_KEY_GRAALVM_VERSION)
                                     .orElse("")
                                     .equals(ManagedGraalRuntimeService.GRAAL_VERSION)
-                            && exactReleaseValue(metadata, "JAVA_VERSION")
+                            && exactReleaseValue(metadata, RELEASE_KEY_JAVA_VERSION)
                                     .orElse("")
                                     .equals(ManagedGraalRuntimeService.JAVA_VERSION)
                     ? Optional.of(candidate.toString())
@@ -175,6 +200,12 @@ public record GraalHostConfiguration(
         } catch (java.io.IOException | RuntimeException invalid) {
             return Optional.empty();
         }
+    }
+
+    private static String javaExecutableName() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
+                ? JAVA_EXE_WINDOWS
+                : JAVA_EXE_POSIX;
     }
 
     private static Optional<String> exactReleaseValue(final String metadata, final String key) {

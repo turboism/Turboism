@@ -30,6 +30,20 @@ final class MeshCanvasOverlayPanel extends JPanel {
     private static final Color EDGE_COLOR = new Color(0x21, 0xB8, 0xFF, 0xF0);
     private static final Color VERTEX_FILL_COLOR = new Color(0xFF, 0xFF, 0xFF, 0xF5);
     private static final Color ANCHOR_COLOR = new Color(0xFF, 0x9F, 0x1C, 0xFA);
+    private static final BasicStroke SHADOW_STROKE =
+            new BasicStroke(3.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+    private static final BasicStroke EDGE_STROKE = new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+    private static final BasicStroke VERTEX_STROKE = new BasicStroke(1.5f);
+    private static final BasicStroke ANCHOR_STROKE =
+            new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+    private static final float VERTEX_HALF_SIZE = 3.5f;
+    private static final float VERTEX_SIZE = VERTEX_HALF_SIZE * 2.0f;
+    private static final float ANCHOR_DIAMOND_RADIUS = 9.0f;
+    private static final float ANCHOR_CROSS_ARM = 13.0f;
+    private static final float ANCHOR_DOT_RADIUS = 2.5f;
+    private static final float ANCHOR_DOT_DIAMETER = ANCHOR_DOT_RADIUS * 2.0f;
+    private static final int MIN_TRIANGLE_VERTICES = 3;
+    private static final int EDGE_STRIDE = 2;
 
     private final InputRegion inputRegion;
     private Point2 anchorComponent;
@@ -107,7 +121,7 @@ final class MeshCanvasOverlayPanel extends JPanel {
         final Graphics2D g2 = (Graphics2D) graphics.create();
         try {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            if (currentVertices.size() >= 3) {
+            if (currentVertices.size() >= MIN_TRIANGLE_VERTICES) {
                 paintEdges(g2, currentVertices, currentEdges);
                 paintVertices(g2, currentVertices);
             }
@@ -118,10 +132,10 @@ final class MeshCanvasOverlayPanel extends JPanel {
     }
 
     private static void paintEdges(final Graphics2D g2, final List<Point2> vertexPoints, final int[] edges) {
-        if (edges.length < 2) return;
+        if (edges.length < EDGE_STRIDE) return;
         final Path2D.Float path = new Path2D.Float();
         final int size = vertexPoints.size();
-        for (int index = 0; index + 1 < edges.length; index += 2) {
+        for (int index = 0; index + 1 < edges.length; index += EDGE_STRIDE) {
             final int u = edges[index];
             final int v = edges[index + 1];
             if (u >= 0 && u < size && v >= 0 && v < size) {
@@ -133,23 +147,22 @@ final class MeshCanvasOverlayPanel extends JPanel {
         }
 
         g2.setColor(SHADOW_COLOR);
-        g2.setStroke(new BasicStroke(3.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.setStroke(SHADOW_STROKE);
         g2.draw(path);
 
         g2.setColor(EDGE_COLOR);
-        g2.setStroke(new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.setStroke(EDGE_STROKE);
         g2.draw(path);
     }
 
     private static void paintVertices(final Graphics2D g2, final List<Point2> vertexPoints) {
-        final float half = 3.5f;
-        final float size = half * 2.0f;
+        g2.setStroke(VERTEX_STROKE);
         for (Point2 vertex : vertexPoints) {
-            final Rectangle2D.Float box = new Rectangle2D.Float(vertex.x() - half, vertex.y() - half, size, size);
+            final Rectangle2D.Float box = new Rectangle2D.Float(
+                    vertex.x() - VERTEX_HALF_SIZE, vertex.y() - VERTEX_HALF_SIZE, VERTEX_SIZE, VERTEX_SIZE);
             g2.setColor(VERTEX_FILL_COLOR);
             g2.fill(box);
             g2.setColor(SHADOW_COLOR);
-            g2.setStroke(new BasicStroke(1.5f));
             g2.draw(box);
         }
     }
@@ -157,27 +170,26 @@ final class MeshCanvasOverlayPanel extends JPanel {
     private static void paintAnchor(final Graphics2D g2, final Point2 anchor) {
         final float cx = anchor.x();
         final float cy = anchor.y();
-        final float diamondRadius = 9.0f;
-        final float crossArm = 13.0f;
 
         final Path2D.Float diamond = new Path2D.Float();
-        diamond.moveTo(cx, cy - diamondRadius);
-        diamond.lineTo(cx + diamondRadius, cy);
-        diamond.lineTo(cx, cy + diamondRadius);
-        diamond.lineTo(cx - diamondRadius, cy);
+        diamond.moveTo(cx, cy - ANCHOR_DIAMOND_RADIUS);
+        diamond.lineTo(cx + ANCHOR_DIAMOND_RADIUS, cy);
+        diamond.lineTo(cx, cy + ANCHOR_DIAMOND_RADIUS);
+        diamond.lineTo(cx - ANCHOR_DIAMOND_RADIUS, cy);
         diamond.closePath();
 
         g2.setColor(SHADOW_COLOR);
-        g2.setStroke(new BasicStroke(3.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.setStroke(SHADOW_STROKE);
         g2.draw(diamond);
-        g2.draw(new Line2D.Float(cx - crossArm, cy, cx + crossArm, cy));
-        g2.draw(new Line2D.Float(cx, cy - crossArm, cx, cy + crossArm));
+        g2.draw(new Line2D.Float(cx - ANCHOR_CROSS_ARM, cy, cx + ANCHOR_CROSS_ARM, cy));
+        g2.draw(new Line2D.Float(cx, cy - ANCHOR_CROSS_ARM, cx, cy + ANCHOR_CROSS_ARM));
 
         g2.setColor(ANCHOR_COLOR);
-        g2.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.setStroke(ANCHOR_STROKE);
         g2.draw(diamond);
-        g2.draw(new Line2D.Float(cx - crossArm, cy, cx + crossArm, cy));
-        g2.draw(new Line2D.Float(cx, cy - crossArm, cx, cy + crossArm));
-        g2.fill(new Ellipse2D.Float(cx - 2.5f, cy - 2.5f, 5.0f, 5.0f));
+        g2.draw(new Line2D.Float(cx - ANCHOR_CROSS_ARM, cy, cx + ANCHOR_CROSS_ARM, cy));
+        g2.draw(new Line2D.Float(cx, cy - ANCHOR_CROSS_ARM, cx, cy + ANCHOR_CROSS_ARM));
+        g2.fill(new Ellipse2D.Float(
+                cx - ANCHOR_DOT_RADIUS, cy - ANCHOR_DOT_RADIUS, ANCHOR_DOT_DIAMETER, ANCHOR_DOT_DIAMETER));
     }
 }

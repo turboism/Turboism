@@ -170,7 +170,7 @@ public final class AtlasCacheReuseTransformer implements ClassFileTransformer {
     /** The validation evidence path, or {@code null} when the property is unset. */
     private static String evidenceFile() {
         try {
-            return System.getProperty("turboism.atlasCacheReuse.evidenceFile");
+            return System.getProperty(AtlasCacheReuseDelegate.EVIDENCE_FILE_PROPERTY);
         } catch (RuntimeException unavailable) {
             return null;
         }

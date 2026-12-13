@@ -93,6 +93,20 @@ final class FrameworkUpdateApplier {
     /** Bounds of the mutable receipt state read back during backup and rollback. */
     private static final int MAX_RECEIPT_INDEX_BYTES = 4096;
 
+    private static final int MAX_IDENTITY_BYTES = 16_384;
+    private static final int MAX_JOURNAL_BYTES = 1024 * 1024;
+    private static final long MIN_APPLY_HEADROOM_BYTES = 16L * 1024 * 1024;
+    private static final String AGENT_JAR_NAME = "turboism-agent.jar";
+    private static final String BACKUP_DIR_NAME = "backup";
+    private static final String PREPARED_DIR_NAME = "prepared";
+    private static final String STATE_DIR_NAME = "state";
+    private static final String RECEIPT_INDEX_BACKUP_NAME = "receipt-index.json";
+    private static final String RECEIPT_DOCUMENTS_BACKUP_NAME = "receipt-documents";
+    private static final String INSTALLED_RECEIPT_FILE_NAME = "installed-receipt.json";
+    private static final Set<String> VALID_JOURNAL_STATES =
+            Set.of("PREPARED", "APPLYING", "AWAITING_HEALTH", "STARTING_HEALTH", "COMMITTED");
+    private static final Set<String> HEALTH_CONFIRMATION_STATES = Set.of("AWAITING_HEALTH", "STARTING_HEALTH");
+
     private static final int MAX_RECEIPT_DOCUMENT_BYTES =
             Math.max(UpdateManifest.MAX_MANIFEST_BYTES, UpdateManifestVerifier.MAX_ENVELOPE_BYTES);
 
@@ -162,7 +176,7 @@ final class FrameworkUpdateApplier {
         this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
         this.work = Objects.requireNonNull(work, "work").toAbsolutePath().normalize();
         this.faults = Objects.requireNonNull(faults, "faults");
-        if (this.work.startsWith(this.root) && !this.work.startsWith(this.root.resolve("state"))) {
+        if (this.work.startsWith(this.root) && !this.work.startsWith(this.root.resolve(STATE_DIR_NAME))) {
             throw new IllegalArgumentException("Work directory must be outside framework-owned paths");
         }
     }
@@ -240,7 +254,7 @@ final class FrameworkUpdateApplier {
         }
         Files.createDirectories(work);
         final List<Step> steps = prepare(manifest, staged.toAbsolutePath().normalize(), previousHashes);
-        final Path backupDir = work.resolve("backup");
+        final Path backupDir = work.resolve(BACKUP_DIR_NAME);
         final ObjectNode journal = UpdateFileSupport.JSON.createObjectNode();
         journal.put("format", JOURNAL_FORMAT);
         journal.put("state", "PREPARED");
@@ -248,7 +262,7 @@ final class FrameworkUpdateApplier {
         journal.put("root", root.toString());
         if (requireHealth) {
             final UpdateManifestEntry agent = manifest.entries().stream()
-                    .filter(e -> e.relativePath().equals("turboism-agent.jar"))
+                    .filter(e -> e.relativePath().equals(AGENT_JAR_NAME))
                     .findFirst()
                     .orElseThrow(() -> new IOException("Health check requires an agent entry"));
             journal.put("agentBytes", agent.bytes());
@@ -259,7 +273,7 @@ final class FrameworkUpdateApplier {
                 && (!identityAttributes.isRegularFile()
                         || identityAttributes.isSymbolicLink()
                         || identityAttributes.isOther()
-                        || identityAttributes.size() > 16384)) {
+                        || identityAttributes.size() > MAX_IDENTITY_BYTES)) {
             throw new IOException("installed-build.json is not a plain file");
         }
         journal.put("identityExisted", identityAttributes != null);
@@ -269,7 +283,7 @@ final class FrameworkUpdateApplier {
                     || !oldIndex.isRegularFile()
                     || oldIndex.isSymbolicLink()
                     || oldIndex.isOther()
-                    || oldIndex.size() > 4096) {
+                    || oldIndex.size() > MAX_RECEIPT_INDEX_BYTES) {
                 throw new IOException("Previously authenticated receipt index is missing or unsafe");
             }
             journal.put("receiptTracked", true);
@@ -286,7 +300,7 @@ final class FrameworkUpdateApplier {
             node.put("sha256", step.entry.sha256());
             node.put("existed", step.existed);
         }
-        long required = 16L * 1024 * 1024 + (identityAttributes == null ? 0 : identityAttributes.size());
+        long required = MIN_APPLY_HEADROOM_BYTES + (identityAttributes == null ? 0 : identityAttributes.size());
         for (final Step step : steps) {
             if (step.existed) required = Math.addExact(required, Files.size(step.target));
             if (!step.retired) required = Math.addExact(required, step.entry.bytes());
@@ -302,12 +316,12 @@ final class FrameworkUpdateApplier {
             FrameworkUpdateCache.installationAncestors(backupDir);
             Files.createDirectories(backupDir);
             if (receipt != null) {
-                final Path receiptBackup = backupDir.resolve("receipt-index.json");
+                final Path receiptBackup = backupDir.resolve(RECEIPT_INDEX_BACKUP_NAME);
                 writePrivateAtomic(receiptBackup, readReceiptState(receipt.indexPath(), MAX_RECEIPT_INDEX_BYTES));
                 // The signed documents now live at one fixed path, so they are mutable installation
                 // state: a rollback must restore the previous bytes instead of leaving a receipt that
                 // describes an update the installation no longer contains.
-                final Path documentBackup = backupDir.resolve("receipt-documents");
+                final Path documentBackup = backupDir.resolve(RECEIPT_DOCUMENTS_BACKUP_NAME);
                 FrameworkUpdateCache.installationAncestors(documentBackup);
                 Files.createDirectories(documentBackup);
                 final Path previousDirectory = previousDocuments != null ? previousDocuments : receiptDocuments();
@@ -389,11 +403,10 @@ final class FrameworkUpdateApplier {
         final Path journalPath = work.resolve(JOURNAL);
         if (!Files.exists(journalPath, LinkOption.NOFOLLOW_LINKS)) return false;
         final ObjectNode journal = readJournal(journalPath);
-        if (!java.util.Set.of("AWAITING_HEALTH", "STARTING_HEALTH")
-                .contains(journal.path("state").asText())) return false;
+        if (!HEALTH_CONFIRMATION_STATES.contains(journal.path("state").asText())) return false;
         if (!root.toString().equals(journal.path("root").asText())
                 || !loadedVersion.equals(journal.path("version").asText())
-                || !root.resolve("turboism-agent.jar")
+                || !root.resolve(AGENT_JAR_NAME)
                         .equals(loadedAgent.toAbsolutePath().normalize())) {
             throw new IOException("Health confirmation identity mismatch");
         }
@@ -415,7 +428,7 @@ final class FrameworkUpdateApplier {
      */
     private static String agentDigest(final ObjectNode journal) throws IOException {
         for (final var entry : journal.path("files")) {
-            if ("turboism-agent.jar".equals(entry.path("path").asText())) {
+            if (AGENT_JAR_NAME.equals(entry.path("path").asText())) {
                 return entry.path("sha256").asText();
             }
         }
@@ -616,7 +629,7 @@ final class FrameworkUpdateApplier {
     }
 
     private void restore(final ObjectNode journal) throws IOException {
-        final Path backupDir = work.resolve("backup");
+        final Path backupDir = work.resolve(BACKUP_DIR_NAME);
         final var files = journal.path("files");
         final List<IOException> failures = new ArrayList<>();
         // Restore in reverse so a partially applied tail is undone first. One locked file must not stop the others
@@ -654,13 +667,13 @@ final class FrameworkUpdateApplier {
         if (journal.path("receiptTracked").asBoolean(false)) {
             try {
                 final Path index =
-                        root.resolve(FrameworkInstallationReceiptLoader.STATE).resolve("installed-receipt.json");
-                restoreReceiptIndex(backupDir.resolve("receipt-index.json"), index, MAX_RECEIPT_INDEX_BYTES);
+                        root.resolve(FrameworkInstallationReceiptLoader.STATE).resolve(INSTALLED_RECEIPT_FILE_NAME);
+                restoreReceiptIndex(backupDir.resolve(RECEIPT_INDEX_BACKUP_NAME), index, MAX_RECEIPT_INDEX_BYTES);
                 final Path documents = root.resolve(journal.path("receiptDirectory")
                         .asText(root.relativize(receiptDocuments()).toString()));
                 for (final String name : RECEIPT_DOCUMENTS) {
                     restoreReceiptIndex(
-                            backupDir.resolve("receipt-documents").resolve(name),
+                            backupDir.resolve(RECEIPT_DOCUMENTS_BACKUP_NAME).resolve(name),
                             documents.resolve(name),
                             MAX_RECEIPT_DOCUMENT_BYTES);
                 }
@@ -706,10 +719,9 @@ final class FrameworkUpdateApplier {
     }
 
     private void cleanup() throws IOException {
-        deleteTree(work.resolve("backup"));
-        // Nothing stages here any more; the step still sweeps a prepared tree left by an interrupted
-        // older publication, which is what the pre-migration applier wrote into.
-        deleteTree(work.resolve("prepared"));
+        deleteTree(work.resolve(BACKUP_DIR_NAME));
+        // Sweep any legacy prepared tree left by an interrupted older publication.
+        deleteTree(work.resolve(PREPARED_DIR_NAME));
         Files.deleteIfExists(work.resolve(JOURNAL));
     }
 
@@ -755,7 +767,7 @@ final class FrameworkUpdateApplier {
     private static ObjectNode readJournal(final Path path, final Path work) throws IOException {
         FrameworkUpdateCache.installationAncestors(work);
         final BasicFileAttributes a = FrameworkUpdateCache.attributes(path);
-        if (a == null || !a.isRegularFile() || a.size() > 1024 * 1024) throw new IOException("Invalid journal");
+        if (a == null || !a.isRegularFile() || a.size() > MAX_JOURNAL_BYTES) throw new IOException("Invalid journal");
         // UpdateFileSupport.JSON already refuses duplicate keys and trailing tokens, so a journal
         // whose bytes disagree with themselves never reaches the field checks below.
         final var parsed = UpdateFileSupport.JSON.readTree(Files.readAllBytes(path));
@@ -769,8 +781,7 @@ final class FrameworkUpdateApplier {
                 throw new IOException("Unrecognized update journal field: " + field);
             }
         }
-        if (!Set.of("PREPARED", "APPLYING", "AWAITING_HEALTH", "STARTING_HEALTH", "COMMITTED")
-                        .contains(object.path("state").asText())
+        if (!VALID_JOURNAL_STATES.contains(object.path("state").asText())
                 || !object.path("files").isArray()
                 || object.path("files").size() > 2 * UpdateManifest.MAX_ENTRIES
                 || object.has("receiptTracked")

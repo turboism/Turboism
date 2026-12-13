@@ -1,6 +1,5 @@
 package dev.turboism.sdk.ui.partstree;
 
-import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
@@ -25,8 +24,8 @@ public record PartsTreeCustomObjectAction(
      * Validates action identity, label, and default predicates.
      */
     public PartsTreeCustomObjectAction {
-        id = requireText(id, "id");
-        label = requireText(label, "label");
+        id = PartsTreeContracts.requireText(id, "id");
+        label = PartsTreeContracts.requireText(label, "label");
         visibleWhen = visibleWhen == null ? ALWAYS_TRUE : visibleWhen;
         enabledWhen = enabledWhen == null ? ALWAYS_TRUE : enabledWhen;
     }
@@ -51,14 +50,5 @@ public record PartsTreeCustomObjectAction(
      */
     public static PartsTreeCustomObjectAction separatedItem(final String id, final String label) {
         return new PartsTreeCustomObjectAction(id, label, true, ALWAYS_TRUE, ALWAYS_TRUE);
-    }
-
-    private static String requireText(final String value, final String fieldName) {
-        Objects.requireNonNull(value, fieldName);
-        final String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
-        }
-        return trimmed;
     }
 }

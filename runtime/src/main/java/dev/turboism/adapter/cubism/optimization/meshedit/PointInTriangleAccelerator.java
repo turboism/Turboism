@@ -724,17 +724,15 @@ public final class PointInTriangleAccelerator {
     }
 
     static boolean hasCachedGridForCurrentThread(final float[] positions, final int[] indices, final int step) {
-        final long digest = MeshArrayFingerprint.fingerprint(positions, indices, step);
-        return findCachedGrid(positions, indices, step, digest) != null;
+        return findCachedGrid(positions, indices, step) != null;
     }
 
     private static TriangleGrid resolveSinglePointGrid(final float[] positions, final int[] indices, final int step) {
-        final long digest = MeshArrayFingerprint.fingerprint(positions, indices, step);
-        final TriangleGrid cached = findCachedGrid(positions, indices, step, digest);
+        final TriangleGrid cached = findCachedGrid(positions, indices, step);
         if (cached != null) {
             return cached;
         }
-        // Single-shot point queries must not pay spatial-grid build cost until repeated hits occur.
+        // Single-shot point queries must not pay fingerprint or grid-build cost until repeated hits occur.
         final PendingGridSlot[] pendingRing = PENDING_CACHE.get();
         for (int i = 0; i < pendingRing.length; i++) {
             final PendingGridSlot slot = pendingRing[i];
@@ -743,9 +741,10 @@ public final class PointInTriangleAccelerator {
                     && slot.idxRef != null
                     && slot.posRef.get() == positions
                     && slot.idxRef.get() == indices) {
-                if (slot.step != step || slot.digest != digest) {
+                if (slot.step != step || slot.posLen != positions.length || slot.idxLen != indices.length) {
                     slot.step = step;
-                    slot.digest = digest;
+                    slot.posLen = positions.length;
+                    slot.idxLen = indices.length;
                     slot.queries = 1;
                     movePendingToFront(pendingRing, i, slot);
                     return null;
@@ -757,6 +756,7 @@ public final class PointInTriangleAccelerator {
                     return null;
                 }
                 removePendingSlot(pendingRing, i);
+                final long digest = MeshArrayFingerprint.fingerprint(positions, indices, step);
                 return buildAndCacheGrid(positions, indices, step, digest);
             }
         }
@@ -765,7 +765,7 @@ public final class PointInTriangleAccelerator {
         if (recycled == null) {
             recycled = new PendingGridSlot();
         }
-        recycled.reset(positions, indices, step, digest);
+        recycled.reset(positions, indices, step);
         pendingRing[0] = recycled;
         return null;
     }
@@ -789,24 +789,26 @@ public final class PointInTriangleAccelerator {
     }
 
     private static TriangleGrid resolveGrid(final float[] positions, final int[] indices, final int step) {
-        final long digest = MeshArrayFingerprint.fingerprint(positions, indices, step);
-        final TriangleGrid cached = findCachedGrid(positions, indices, step, digest);
+        final TriangleGrid cached = findCachedGrid(positions, indices, step);
         if (cached != null) {
             return cached;
         }
+        final long digest = MeshArrayFingerprint.fingerprint(positions, indices, step);
         return buildAndCacheGrid(positions, indices, step, digest);
     }
 
-    private static TriangleGrid findCachedGrid(
-            final float[] positions, final int[] indices, final int step, final long digest) {
+    private static TriangleGrid findCachedGrid(final float[] positions, final int[] indices, final int step) {
         final GridCacheEntry[] ring = GRID_CACHE.get();
         for (int i = 0; i < ring.length; i++) {
             final GridCacheEntry entry = ring[i];
             if (entry != null
                     && entry.step == step
-                    && entry.digest == digest
                     && entry.posRef.get() == positions
                     && entry.idxRef.get() == indices) {
+                if (entry.digest != MeshArrayFingerprint.fingerprint(positions, indices, step)) {
+                    ring[i] = null;
+                    return null;
+                }
                 if (i > 0) {
                     System.arraycopy(ring, 0, ring, 1, i);
                     ring[0] = entry;
@@ -1089,21 +1091,25 @@ public final class PointInTriangleAccelerator {
     private static final class PendingGridSlot {
         private WeakReference<float[]> posRef;
         private WeakReference<int[]> idxRef;
+        private int posLen;
+        private int idxLen;
         private int step;
-        private long digest;
         private int queries;
 
-        private void reset(final float[] positions, final int[] indices, final int step, final long digest) {
+        private void reset(final float[] positions, final int[] indices, final int step) {
             this.posRef = new WeakReference<>(positions);
             this.idxRef = new WeakReference<>(indices);
+            this.posLen = positions.length;
+            this.idxLen = indices.length;
             this.step = step;
-            this.digest = digest;
             this.queries = 1;
         }
 
         private void clear() {
             this.posRef = null;
             this.idxRef = null;
+            this.posLen = 0;
+            this.idxLen = 0;
             this.queries = 0;
         }
     }

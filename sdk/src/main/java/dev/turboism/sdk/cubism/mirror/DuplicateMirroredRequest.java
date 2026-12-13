@@ -30,22 +30,13 @@ public record DuplicateMirroredRequest(
         MirrorSyncChannels channels) {
     /** Validates request fields and defensively copies parameter rules. */
     public DuplicateMirroredRequest {
-        modelGuid = requireText(modelGuid, "modelGuid");
+        modelGuid = MirrorContracts.requireText(modelGuid, "modelGuid");
         kind = Objects.requireNonNull(kind, "kind");
-        sourceGuid = requireText(sourceGuid, "sourceGuid");
-        mirroredName = requireText(mirroredName, "mirroredName");
+        sourceGuid = MirrorContracts.requireText(sourceGuid, "sourceGuid");
+        mirroredName = MirrorContracts.requireText(mirroredName, "mirroredName");
         targetPartId = Objects.requireNonNull(targetPartId, "targetPartId");
         axis = Objects.requireNonNull(axis, "axis");
         parameterRules = List.copyOf(Objects.requireNonNull(parameterRules, "parameterRules"));
         channels = Objects.requireNonNull(channels, "channels");
-    }
-
-    private static String requireText(final String value, final String fieldName) {
-        Objects.requireNonNull(value, fieldName);
-        final String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
-        }
-        return trimmed;
     }
 }

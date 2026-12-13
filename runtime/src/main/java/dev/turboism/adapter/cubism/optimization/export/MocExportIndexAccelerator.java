@@ -1,13 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.ByteArrayOutputStream;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.ref.Reference;
-import java.lang.ref.ReferenceQueue;
-import java.lang.ref.WeakReference;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -40,14 +38,14 @@ public final class MocExportIndexAccelerator {
             new ZeroArgHandleCache(METHOD_GET_SOURCES, List.class);
     private static final ClassValue<MethodHandle> GET_GUID_HANDLE = new ZeroArgObjectHandleCache(METHOD_GET_GUID);
 
-    private static final ThreadLocal<IdentityWeakCache<List<?>, IndexedList>> LIST_INDEX_CACHE =
-            ThreadLocal.withInitial(IdentityWeakCache::new);
-    private static final ThreadLocal<IdentityWeakCache<Collection<?>, InternedCollection>> INTERN_CACHE =
-            ThreadLocal.withInitial(IdentityWeakCache::new);
-    private static final ThreadLocal<IdentityWeakCache<Object, CachedArtMeshes>> ART_MESH_CACHE =
-            ThreadLocal.withInitial(IdentityWeakCache::new);
-    private static final ThreadLocal<IdentityWeakCache<List<?>, IndexedGuidList>> GUID_INDEX_CACHE =
-            ThreadLocal.withInitial(IdentityWeakCache::new);
+    private static final ThreadLocal<WeakIdentityMap<List<?>, IndexedList>> LIST_INDEX_CACHE =
+            ThreadLocal.withInitial(WeakIdentityMap::new);
+    private static final ThreadLocal<WeakIdentityMap<Collection<?>, InternedCollection>> INTERN_CACHE =
+            ThreadLocal.withInitial(WeakIdentityMap::new);
+    private static final ThreadLocal<WeakIdentityMap<Object, CachedArtMeshes>> ART_MESH_CACHE =
+            ThreadLocal.withInitial(WeakIdentityMap::new);
+    private static final ThreadLocal<WeakIdentityMap<List<?>, IndexedGuidList>> GUID_INDEX_CACHE =
+            ThreadLocal.withInitial(WeakIdentityMap::new);
     private static final ThreadLocal<Integer> BUFFER_CAPACITY_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private MocExportIndexAccelerator() {}
@@ -114,7 +112,7 @@ public final class MocExportIndexAccelerator {
         final int sourcesSize = sources.size();
         final Object first = sourcesSize > 0 ? sources.get(0) : null;
         final Object last = sourcesSize > 0 ? sources.get(sourcesSize - 1) : null;
-        final IdentityWeakCache<Object, CachedArtMeshes> cache = ART_MESH_CACHE.get();
+        final WeakIdentityMap<Object, CachedArtMeshes> cache = ART_MESH_CACHE.get();
         final CachedArtMeshes cached = cache.get(modelSource);
         if (cached != null
                 && cached.sources == sources
@@ -168,7 +166,7 @@ public final class MocExportIndexAccelerator {
         }
         final Object first = list.get(0);
         final Object last = list.get(size - 1);
-        final IdentityWeakCache<List<?>, IndexedGuidList> cache = GUID_INDEX_CACHE.get();
+        final WeakIdentityMap<List<?>, IndexedGuidList> cache = GUID_INDEX_CACHE.get();
         IndexedGuidList indexed = cache.get(list);
         if (indexed == null || indexed.size != size || indexed.first != first || indexed.last != last) {
             indexed = new IndexedGuidList(size, first, last);
@@ -261,7 +259,7 @@ public final class MocExportIndexAccelerator {
         if (size < MIN_INDEXED_SIZE) {
             return list.indexOf(target);
         }
-        final IdentityWeakCache<List<?>, IndexedList> cache = LIST_INDEX_CACHE.get();
+        final WeakIdentityMap<List<?>, IndexedList> cache = LIST_INDEX_CACHE.get();
         IndexedList indexed = cache.get(list);
         if (indexed == null || indexed.indexedCount > size) {
             indexed = new IndexedList(Math.max(INITIAL_INDEX_CAPACITY, size));
@@ -307,7 +305,7 @@ public final class MocExportIndexAccelerator {
             collection.add(candidate);
             return candidate;
         }
-        final IdentityWeakCache<Collection<?>, InternedCollection> cache = INTERN_CACHE.get();
+        final WeakIdentityMap<Collection<?>, InternedCollection> cache = INTERN_CACHE.get();
         InternedCollection interned = cache.get(collection);
         if (interned == null || interned.indexedCount != size) {
             if (interned == null || interned.indexedCount > size) {
@@ -337,99 +335,6 @@ public final class MocExportIndexAccelerator {
         interned.map.putIfAbsent(candidate, candidate);
         interned.indexedCount = collection.size();
         return candidate;
-    }
-
-    private static final class IdentityWeakCache<K, V> {
-        private final Map<IdentityKey, V> entries = new HashMap<>();
-        private final ReferenceQueue<Object> queue = new ReferenceQueue<>();
-        private final ProbeKey probe = new ProbeKey();
-        private WeakReference<K> lastKeyRef;
-        private V lastValue;
-
-        V get(final K key) {
-            if (lastKeyRef != null && lastKeyRef.get() == key) {
-                return lastValue;
-            }
-            probe.target = key;
-            probe.hash = System.identityHashCode(key);
-            final V found = entries.get(probe);
-            probe.target = null;
-            if (found != null) {
-                lastKeyRef = new WeakReference<>(key);
-                lastValue = found;
-            }
-            return found;
-        }
-
-        void put(final K key, final V value) {
-            expungeStale();
-            final WeakIdentityKey weakKey = new WeakIdentityKey(key, queue);
-            entries.put(weakKey, value);
-            lastKeyRef = new WeakReference<>(key);
-            lastValue = value;
-        }
-
-        private void expungeStale() {
-            Reference<?> ref;
-            while ((ref = queue.poll()) != null) {
-                entries.remove(ref);
-            }
-        }
-    }
-
-    private interface IdentityKey {
-        Object referent();
-    }
-
-    private static final class ProbeKey implements IdentityKey {
-        private Object target;
-        private int hash;
-
-        @Override
-        public Object referent() {
-            return target;
-        }
-
-        @Override
-        public int hashCode() {
-            return hash;
-        }
-
-        @Override
-        public boolean equals(final Object obj) {
-            return obj instanceof IdentityKey other && other.referent() == target;
-        }
-    }
-
-    private static final class WeakIdentityKey extends WeakReference<Object> implements IdentityKey {
-        private final int hash;
-
-        WeakIdentityKey(final Object referent, final ReferenceQueue<Object> queue) {
-            super(referent, queue);
-            this.hash = System.identityHashCode(referent);
-        }
-
-        @Override
-        public Object referent() {
-            return get();
-        }
-
-        @Override
-        public int hashCode() {
-            return hash;
-        }
-
-        @Override
-        public boolean equals(final Object obj) {
-            if (this == obj) {
-                return true;
-            }
-            if (!(obj instanceof IdentityKey other)) {
-                return false;
-            }
-            final Object mine = get();
-            return mine != null && mine == other.referent();
-        }
     }
 
     private static final class IndexedList {

@@ -1,13 +1,12 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationBridge;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,6 +26,31 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
 
     private static final String FEATURE_NAME = "animation acceleration";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("animation acceleration");
+    private static final String BOOLEAN_RETURN_DESCRIPTOR = "()Z";
+
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    AnimationAccelerationTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>(target.rewrittenOwners());
+                        owners.add(target.trackContextOwner());
+                        owners.add(target.timelineUtilsOwner());
+                        return owners;
+                    },
+                    target -> List.of(
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.trackContextOwner(),
+                                    AnimationAccelerationTarget.TRACK_CONTEXT_ENABLED_METHOD,
+                                    BOOLEAN_RETURN_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
+                                    AnimationAccelerationTarget.updateTrackInstanceTestImplMethod(),
+                                    target.updateTrackInstanceTestImplDescriptor()),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
+                                    AnimationAccelerationTarget.updateTrackInstanceForFaMethod(),
+                                    target.updateTrackInstanceForFaDescriptor())),
+                    target -> List.of(target.trackContextOwner(), target.timelineUtilsOwner(), target.targetClasses()));
 
     private final InstallContext context;
     private AnimationAccelerationBridge bridge;
@@ -37,13 +61,7 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
         return admitted(artifact, config, requested, Runtime.version().feature());
@@ -52,13 +70,12 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvmFeature)
             throws IOException {
-        if (artifact == null
-                || !Files.isRegularFile(artifact)
-                || !VerifiedInstall.admits(ADMISSION, config, requested, jvmFeature)) {
-            return false;
-        }
-        return AnimationAccelerationTarget.of(HostArtifactDigest.cached(artifact))
-                .isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION,
+                config,
+                requested,
+                jvmFeature,
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     /**
@@ -75,11 +92,9 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
         return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedAnimationAccelerationInstaller::resolve);
     }
 
-    private static Optional<AnimationAccelerationTarget> resolve(final InstallContext context) throws Exception {
-        if (!Files.isRegularFile(context.artifact())) {
-            return Optional.empty();
-        }
-        return context.hostProfile(AnimationAccelerationTarget::of, AnimationAccelerationTarget::forReviewedVersion);
+    private static Optional<AnimationAccelerationTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, AnimationAccelerationTarget::forReviewedVersion);
     }
 
     private WeaveSpec<AnimationAccelerationTarget> spec() {

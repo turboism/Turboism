@@ -32,6 +32,7 @@ public final class AuthorizedImageContent {
     /** Required decoded height in pixels for this slice. */
     public static final int REQUIRED_HEIGHT = 128;
 
+    private static final int MAX_SOURCE_DESCRIPTION_LENGTH = 256;
     private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
     private static final int IHDR_LENGTH = 13;
     private static final int IHDR_OFFSET = 8;
@@ -112,8 +113,9 @@ public final class AuthorizedImageContent {
         final byte[] copy = pngBytes.clone();
         validatePngHeader(copy, width, height, maximumRgbaBytes);
         final String description = Objects.requireNonNull(sourceDescription, "sourceDescription");
-        if (description.length() > 256) {
-            throw new IllegalArgumentException("sourceDescription must not exceed 256 characters");
+        if (description.length() > MAX_SOURCE_DESCRIPTION_LENGTH) {
+            throw new IllegalArgumentException(
+                    "sourceDescription must not exceed " + MAX_SOURCE_DESCRIPTION_LENGTH + " characters");
         }
         if (description.chars().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("sourceDescription must not contain control characters");

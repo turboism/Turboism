@@ -40,6 +40,43 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     private static final String ICON_SET_CLASS = "com.live2d.cubism.view.context.guiEntity.q";
     private static final String RESOURCE_CLASS = "com.live2d.graphics.CImageResource";
     private static final String FUNCTION3_CLASS = "kotlin.jvm.functions.Function3";
+    private static final String GRECT_F_CLASS = "com.live2d.graphics3d.type.GRectF";
+    private static final String GENTITY_CLASS = "com.live2d.graphics3d.entity.GEntity";
+    private static final String GSCENE_GRAPH_CLASS = "com.live2d.graphics3d.sceneGraph.GSceneGraph";
+    private static final String FACTORY_METHOD_NAME = "a";
+    private static final int FACTORY_PARAM_COUNT = 9;
+    private static final int FACTORY_ICON_SET_PARAM_INDEX = 6;
+    private static final int FACTORY_DEFAULT_MASK = 30;
+    private static final String INVOKE_METHOD = "invoke";
+    private static final String SET_ON_ACTION_METHOD = "setOnAction";
+    private static final String SET_BUTTON_ENABLED_METHOD = "setButtonEnabled";
+    private static final String SET_BUTTON_SELECTED_METHOD = "setButtonSelected";
+    private static final String SET_SELECTED_METHOD = "setSelected";
+    private static final String SET_ENABLED_METHOD = "setEnabled";
+    private static final String GET_PARENT_ENTITY_METHOD = "getParentEntity";
+    private static final String GET_OBJECTS_ON_COMPONENT_METHOD = "getObjectsOnComponent";
+    private static final String GET_CHILDREN_METHOD = "getChildren";
+    private static final String GET_LIST_METHOD = "getList";
+    private static final String ADD_METHOD = "add";
+    private static final String REMOVE_METHOD = "remove";
+    private static final String DISPOSE_METHOD = "dispose";
+    private static final String GET_RECT_ON_COMPONENT_METHOD = "getRectOnComponent";
+    private static final String SET_BOUNDS_ON_COMPONENT_METHOD = "setBoundsOnComponent";
+    private static final String GET_WIDTH_METHOD = "getWidth";
+    private static final String GET_HEIGHT_METHOD = "getHeight";
+    private static final String GROUP_FIELD_LEGACY = "E";
+    private static final String GROUP_FIELD_CURRENT = "H";
+    private static final String WARP_ALT_CONTRIBUTION_ID = "warp-deformer-alt-symmetry.axis";
+    private static final String WARP_ALT_ENTITY_PREFIX = "warpAltMirrorAxis";
+    private static final String ARTMESH_MIRROR_CONTRIBUTION_ID = "artmesh-mirror.toggle";
+    private static final String ARTMESH_MIRROR_ENTITY_PREFIX = "artMeshMirrorToggle";
+    private static final String LOG_CATEGORY = "warp-alt-mirror";
+    private static final float DEFAULT_BUTTON_WIDTH = 40f;
+    private static final float DEFAULT_BUTTON_HEIGHT = 24f;
+    private static final float DEFAULT_BOUNDS_SCALE = 1.0f;
+    private static final int APPEND_CHILD_INDEX = -1;
+    private static final Color HOVER_PLATE_COLOR = new Color(128, 128, 128, 32);
+    private static final Color PRESSED_PLATE_COLOR = new Color(128, 128, 128, 64);
     private static final Comparator<OrderedContribution> CONTRIBUTION_ORDER = Comparator.comparingInt(
                     OrderedContribution::order)
             .thenComparing(item -> item.contribution().contributionId());
@@ -129,6 +166,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
                             removeFromGroup(strip, entry.currentButton());
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
+                            // Teardown continues even when the host strip was already disposed.
                         }
                     }
                     removeButton(entry.currentButton());
@@ -160,6 +198,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
                     removeFromGroup(previousStrip, entry.currentButton());
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
+                    // Ignore stale strip removal failures before remounting on the current strip.
                 }
             }
             removeButton(previousStrip, entry.currentButton());
@@ -214,11 +253,11 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     }
 
     static String entityNameFor(final String contributionId, final int state) {
-        if ("warp-deformer-alt-symmetry.axis".equals(contributionId)) {
-            return "warpAltMirrorAxis" + state;
+        if (WARP_ALT_CONTRIBUTION_ID.equals(contributionId)) {
+            return WARP_ALT_ENTITY_PREFIX + state;
         }
-        if ("artmesh-mirror.toggle".equals(contributionId)) {
-            return "artMeshMirrorToggle" + state;
+        if (ARTMESH_MIRROR_CONTRIBUTION_ID.equals(contributionId)) {
+            return ARTMESH_MIRROR_ENTITY_PREFIX + state;
         }
         final StringBuilder sb = new StringBuilder();
         boolean cap = false;
@@ -245,18 +284,18 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         final Class<?> barClass = stripInstance.getClass();
         final Class<?> buttonClass = Class.forName(BUTTON_CLASS, false, hostLoader);
 
-        // private static GToggleIconButtonEntity a(b, String, CFont, GRectF, Z, Z, q, int, Object)
         Method factory = null;
+        final Class<?> rectClass = Class.forName(GRECT_F_CLASS, false, hostLoader);
         for (final Method method : barClass.getDeclaredMethods()) {
-            if (!method.getName().equals("a")
-                    || method.getParameterCount() != 9
+            if (!method.getName().equals(FACTORY_METHOD_NAME)
+                    || method.getParameterCount() != FACTORY_PARAM_COUNT
                     || method.getReturnType() != buttonClass) {
                 continue;
             }
             final Class<?>[] types = method.getParameterTypes();
             if (types[0] == barClass
                     && types[1] == String.class
-                    && types[3] == Class.forName("com.live2d.graphics3d.type.GRectF", false, hostLoader)
+                    && types[3] == rectClass
                     && types[4] == boolean.class
                     && types[5] == boolean.class
                     && types[8] == Object.class) {
@@ -269,7 +308,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         }
         ReflectAccess.open(factory);
 
-        final Class<?> iconSetClass = factory.getParameterTypes()[6];
+        final Class<?> iconSetClass = factory.getParameterTypes()[FACTORY_ICON_SET_PARAM_INDEX];
         final Object iconSet = iconSetFor(
                 rasterImage(contribution.stateIcons().getOrDefault(state, iconImage)), hostLoader, iconSetClass);
         final Object button = factory.invoke(
@@ -281,7 +320,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
                 false,
                 false,
                 iconSet,
-                30,
+                FACTORY_DEFAULT_MASK,
                 null);
 
         setOnAction(button, contribution, state);
@@ -317,15 +356,13 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             throws ReflectiveOperationException {
         final Class<?> resourceClass = Class.forName(RESOURCE_CLASS, false, hostLoader);
         final var resourceCtor = resourceClass.getConstructor(BufferedImage.class, boolean.class);
-        final Color hover = new Color(128, 128, 128, 32);
-        final Color pressedPlate = new Color(128, 128, 128, 64);
         final Object normal = resourceCtor.newInstance(glyph, true);
         final Object selected = resourceCtor.newInstance(glyph, true);
-        final Object rollover = resourceCtor.newInstance(plateImage(glyph, hover), true);
-        final Object pressed = resourceCtor.newInstance(plateImage(glyph, pressedPlate), true);
+        final Object rollover = resourceCtor.newInstance(plateImage(glyph, HOVER_PLATE_COLOR), true);
+        final Object pressed = resourceCtor.newInstance(plateImage(glyph, PRESSED_PLATE_COLOR), true);
         final Object disabled = resourceCtor.newInstance(glyph, true);
-        final Object selRollover = resourceCtor.newInstance(plateImage(glyph, hover), true);
-        final Object selPressed = resourceCtor.newInstance(plateImage(glyph, pressedPlate), true);
+        final Object selRollover = resourceCtor.newInstance(plateImage(glyph, HOVER_PLATE_COLOR), true);
+        final Object selPressed = resourceCtor.newInstance(plateImage(glyph, PRESSED_PLATE_COLOR), true);
         return iconSetClass
                 .getConstructor(
                         resourceClass,
@@ -359,7 +396,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         final Class<?> function3 = Class.forName(FUNCTION3_CLASS, false, hostLoader);
         final Object handler = Proxy.newProxyInstance(
                 function3.getClassLoader(), new Class<?>[] {function3}, (proxy, method, args) -> {
-                    if (!method.getName().equals("invoke")) return null;
+                    if (!method.getName().equals(INVOKE_METHOD)) return null;
                     try {
                         contribution.onClick().accept(state);
                     } catch (Throwable failure) {
@@ -385,44 +422,39 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
                     }
                     return null;
                 });
-        final Method setOnAction = button.getClass().getMethod("setOnAction", function3);
+        final Method setOnAction = button.getClass().getMethod(SET_ON_ACTION_METHOD, function3);
         setOnAction.invoke(button, handler);
     }
 
     /**
-     * Applies the initial state visuals. The button stays ENABLED in every
-     * state — {@code onMouseEvent} returns early for disabled buttons, so
-     * marking the off state disabled would suppress hover/press entirely;
-     * "mirror off" is a toggle-off, not a disabled control. The selected flag
-     * then picks the appearance slot: off → Normal, armed → Selected.
+     * Applies the initial state visuals while keeping the toggle enabled in every state.
+     * The selected flag chooses between Normal (off) and Selected (armed) slots.
      */
     private static void applyInitialState(
             final Object button, final Map<Integer, Object> stateEntities, final int state)
             throws ReflectiveOperationException {
         final Class<?> buttonClass = button.getClass();
-        buttonClass.getMethod("setButtonEnabled", boolean.class).invoke(button, true);
-        buttonClass.getMethod("setButtonSelected", boolean.class).invoke(button, state != 0);
+        buttonClass.getMethod(SET_BUTTON_ENABLED_METHOD, boolean.class).invoke(button, true);
+        buttonClass.getMethod(SET_BUTTON_SELECTED_METHOD, boolean.class).invoke(button, state != 0);
         final Object entity = stateEntities.get(state);
         if (entity != null) {
             buttonClass
-                    .getMethod(
-                            "setSelected",
-                            Class.forName("com.live2d.graphics3d.entity.GEntity", false, buttonClass.getClassLoader()))
+                    .getMethod(SET_SELECTED_METHOD, Class.forName(GENTITY_CLASS, false, buttonClass.getClassLoader()))
                     .invoke(button, entity);
         }
     }
 
     static Field groupField(final Class<?> stripClass) throws NoSuchFieldException {
         try {
-            final Field fieldE = stripClass.getDeclaredField("E");
+            final Field fieldE = stripClass.getDeclaredField(GROUP_FIELD_LEGACY);
             if (List.class.isAssignableFrom(fieldE.getType())) {
                 ReflectAccess.open(fieldE);
                 return fieldE;
             }
         } catch (NoSuchFieldException ignored) {
-            // fall through to H
+            // Cubism 5.3+ stores the left cluster in field H.
         }
-        final Field fieldH = stripClass.getDeclaredField("H");
+        final Field fieldH = stripClass.getDeclaredField(GROUP_FIELD_CURRENT);
         ReflectAccess.open(fieldH);
         return fieldH;
     }
@@ -437,6 +469,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            // Treat an unreadable strip group as unmounted so remount recovers cleanly.
         }
         return -1;
     }
@@ -537,18 +570,19 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     private static void reparentToStrip(final Object stripInstance, final Object button)
             throws ReflectiveOperationException {
         final ClassLoader hostLoader = stripInstance.getClass().getClassLoader();
-        final Class<?> gEntityClass = Class.forName("com.live2d.graphics3d.entity.GEntity", false, hostLoader);
+        final Class<?> gEntityClass = Class.forName(GENTITY_CLASS, false, hostLoader);
         final Object sceneGraph = sceneGraphOf(stripInstance);
         final Object objects =
-                sceneGraph.getClass().getMethod("getObjectsOnComponent").invoke(sceneGraph);
-        final Object children = objects.getClass().getMethod("getChildren").invoke(objects);
-        final Object list = children.getClass().getMethod("getList").invoke(children);
+                sceneGraph.getClass().getMethod(GET_OBJECTS_ON_COMPONENT_METHOD).invoke(sceneGraph);
+        final Object children =
+                objects.getClass().getMethod(GET_CHILDREN_METHOD).invoke(objects);
+        final Object list = children.getClass().getMethod(GET_LIST_METHOD).invoke(children);
         if (list instanceof List<?> entities && entities.contains(button)) {
             diagnostic("BUTTON_REPARENT_SKIP childIndex=" + entities.indexOf(button));
             return;
         }
-        children.getClass().getMethod("add", gEntityClass, int.class).invoke(children, button, -1);
-        final Object after = children.getClass().getMethod("getList").invoke(children);
+        children.getClass().getMethod(ADD_METHOD, gEntityClass, int.class).invoke(children, button, APPEND_CHILD_INDEX);
+        final Object after = children.getClass().getMethod(GET_LIST_METHOD).invoke(children);
         diagnostic(
                 "BUTTON_REPARENTED childIndex=" + (after instanceof List<?> entities ? entities.indexOf(button) : -1));
     }
@@ -561,8 +595,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      */
     static Object sceneGraphOf(final Object stripInstance) throws ReflectiveOperationException {
         final ClassLoader hostLoader = stripInstance.getClass().getClassLoader();
-        final Class<?> sceneGraphClass =
-                Class.forName("com.live2d.graphics3d.sceneGraph.GSceneGraph", false, hostLoader);
+        final Class<?> sceneGraphClass = Class.forName(GSCENE_GRAPH_CLASS, false, hostLoader);
         Method accessor = null;
         for (final Method method : stripInstance.getClass().getMethods()) {
             if (method.getParameterCount() == 0 && method.getReturnType() == sceneGraphClass) {
@@ -586,14 +619,14 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     private static void ensureRect(final Object button) throws ReflectiveOperationException {
         final Object rect = rectOf(button);
         if (rect == null || width(rect) <= 0f || height(rect) <= 0f) {
-            setBoundsOnComponent(button, newRect(0f, 0f, 40f, 24f, button));
+            setBoundsOnComponent(button, newRect(0f, 0f, DEFAULT_BUTTON_WIDTH, DEFAULT_BUTTON_HEIGHT, button));
             diagnostic("BUTTON_RECT_DEFAULTED 40x24");
         }
     }
 
     private static Object rectOf(final Object entity) {
         try {
-            return entity.getClass().getMethod("getRectOnComponent").invoke(entity);
+            return entity.getClass().getMethod(GET_RECT_ON_COMPONENT_METHOD).invoke(entity);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
         }
@@ -601,8 +634,8 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
     private static Object newRect(final float x, final float y, final float w, final float h, final Object sibling)
             throws ReflectiveOperationException {
-        final Class<?> rectClass = Class.forName(
-                "com.live2d.graphics3d.type.GRectF", false, sibling.getClass().getClassLoader());
+        final Class<?> rectClass =
+                Class.forName(GRECT_F_CLASS, false, sibling.getClass().getClassLoader());
         return rectClass
                 .getConstructor(float.class, float.class, float.class, float.class)
                 .newInstance(x, y, w, h);
@@ -611,58 +644,64 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     private static void setBoundsOnComponent(final Object entity, final Object rect)
             throws ReflectiveOperationException {
         entity.getClass()
-                .getMethod("setBoundsOnComponent", rect.getClass(), float.class)
-                .invoke(entity, rect, 1.0f);
+                .getMethod(SET_BOUNDS_ON_COMPONENT_METHOD, rect.getClass(), float.class)
+                .invoke(entity, rect, DEFAULT_BOUNDS_SCALE);
     }
 
     private static float width(final Object rect) throws ReflectiveOperationException {
-        return (Float) rect.getClass().getMethod("getWidth").invoke(rect);
+        return (Float) rect.getClass().getMethod(GET_WIDTH_METHOD).invoke(rect);
     }
 
     private static float height(final Object rect) throws ReflectiveOperationException {
-        return (Float) rect.getClass().getMethod("getHeight").invoke(rect);
+        return (Float) rect.getClass().getMethod(GET_HEIGHT_METHOD).invoke(rect);
     }
 
     static void removeButton(final Object stripInstance, final Object button) {
         if (button == null) return;
         try {
             try {
-                button.getClass().getMethod("setButtonEnabled", boolean.class).invoke(button, false);
+                button.getClass()
+                        .getMethod(SET_BUTTON_ENABLED_METHOD, boolean.class)
+                        .invoke(button, false);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
+                // Best-effort disable before detaching from the scene graph.
             }
             try {
-                button.getClass().getMethod("setEnabled", boolean.class).invoke(button, false);
+                button.getClass().getMethod(SET_ENABLED_METHOD, boolean.class).invoke(button, false);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
+                // Best-effort disable before detaching from the scene graph.
             }
 
             Object children = null;
             try {
                 final Object parent =
-                        button.getClass().getMethod("getParentEntity").invoke(button);
+                        button.getClass().getMethod(GET_PARENT_ENTITY_METHOD).invoke(button);
                 if (parent != null) {
-                    children = parent.getClass().getMethod("getChildren").invoke(parent);
+                    children = parent.getClass().getMethod(GET_CHILDREN_METHOD).invoke(parent);
                 }
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
+                // Fall back to the strip scene graph when the entity has no parent pointer.
             }
             if (children == null && stripInstance != null) {
                 try {
                     final Object sceneGraph = sceneGraphOf(stripInstance);
                     final Object objects = sceneGraph
                             .getClass()
-                            .getMethod("getObjectsOnComponent")
+                            .getMethod(GET_OBJECTS_ON_COMPONENT_METHOD)
                             .invoke(sceneGraph);
-                    children = objects.getClass().getMethod("getChildren").invoke(objects);
+                    children = objects.getClass().getMethod(GET_CHILDREN_METHOD).invoke(objects);
                 } catch (Throwable ignored) {
                     FatalErrors.rethrowIfFatal(ignored);
+                    // Skip scene-graph detach when the strip is already torn down.
                 }
             }
             if (children != null) {
                 Method removeMethod = null;
                 for (final Method method : children.getClass().getMethods()) {
-                    if (method.getName().equals("remove")
+                    if (method.getName().equals(REMOVE_METHOD)
                             && method.getParameterCount() == 1
                             && method.getParameterTypes()[0].isAssignableFrom(button.getClass())) {
                         removeMethod = method;
@@ -675,13 +714,14 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             }
 
             try {
-                button.getClass().getMethod("dispose").invoke(button);
+                button.getClass().getMethod(DISPOSE_METHOD).invoke(button);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
+                // Best-effort native resource disposal during teardown.
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            // best-effort removal
+            // Best-effort button removal never propagates to the host callback.
         }
     }
 
@@ -745,10 +785,10 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
     private static void diagnostic(final String stage) {
         try {
-            dev.turboism.runtime.log.RuntimeDiagnostics.info("warp-alt-mirror", "STRIP_DIAG stage=" + stage);
+            dev.turboism.runtime.log.RuntimeDiagnostics.info(LOG_CATEGORY, "STRIP_DIAG stage=" + stage);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
-            // never reach the host call site
+            // Diagnostic failures never escape into host callbacks.
         }
     }
 

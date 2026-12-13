@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderEntityMaterialTransformer;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalBridge;
@@ -8,9 +9,9 @@ import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalTa
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalTransformer;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderTextureColorPoolTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,6 +34,57 @@ final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstalle
     private static final String ENTITY_MATERIAL_SITES_PREFIX = "entity-material-sites=";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("render pass traversal");
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    RenderPassTraversalTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>();
+                        owners.add(target.renderSystemOwner());
+                        owners.add(target.shaderHelperOwner());
+                        owners.add(RenderTextureColorPoolTransformer.RENDER_TEXTURE_OWNER);
+                        owners.add(RenderPassTraversalTarget.ENTITY_OWNER);
+                        owners.add(RenderEntityMaterialTransformer.MATERIAL_OWNER);
+                        if (target.hasRecursiveTraverseMethod()) {
+                            owners.add(RenderTextureColorPoolTransformer.POOL_LEASE_OWNER);
+                        }
+                        for (final RenderPassTraversalTarget.Dep dep : target.dependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    target -> {
+                        final List<ReviewedHostContract.MethodSignatureSpec> required = new ArrayList<>();
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                target.renderSystemOwner(),
+                                RenderPassTraversalTarget.RENDER_IMPL_METHOD,
+                                target.renderImplDescriptor()));
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                target.shaderHelperOwner(),
+                                RenderPassTraversalTarget.SHADER_DEFAULT_METHOD,
+                                target.shaderDefaultDescriptor()));
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                RenderTextureColorPoolTransformer.RENDER_TEXTURE_OWNER,
+                                RenderTextureColorPoolTransformer.GET_PRESET_COLOR_TYPE_METHOD,
+                                RenderTextureColorPoolTransformer.GET_PRESET_COLOR_TYPE_DESCRIPTOR));
+                        if (target.hasRecursiveTraverseMethod()) {
+                            required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                    RenderTextureColorPoolTransformer.POOL_LEASE_OWNER,
+                                    RenderTextureColorPoolTransformer.ACQUIRE_LEASE_METHOD,
+                                    RenderTextureColorPoolTransformer.ACQUIRE_LEASE_DESCRIPTOR));
+                            required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                    RenderEntityMaterialTransformer.MATERIAL_OWNER,
+                                    RenderEntityMaterialTransformer.CLEAR_VALUES_METHOD,
+                                    RenderEntityMaterialTransformer.CLEAR_VALUES_DESCRIPTOR));
+                        }
+                        return required;
+                    },
+                    target -> List.of(
+                            target.renderSystemOwner(),
+                            target.renderImplDescriptor(),
+                            target.shaderHelperOwner(),
+                            target.hasRecursiveTraverseMethod(),
+                            target.expectedSites()));
+
     static final WeaveSpec<RenderPassTraversalTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,
@@ -53,23 +105,17 @@ final class VerifiedRenderPassTraversalInstaller implements VerifiedHookInstalle
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)
             throws IOException {
-        return VerifiedInstall.admits(ADMISSION, config, requested, jvm)
-                && RenderPassTraversalTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<RenderPassTraversalTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(RenderPassTraversalTarget::of, RenderPassTraversalTarget::forReviewedVersion);
+    private static Optional<RenderPassTraversalTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, RenderPassTraversalTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final RenderPassTraversalTarget target, final WeaveSource source)

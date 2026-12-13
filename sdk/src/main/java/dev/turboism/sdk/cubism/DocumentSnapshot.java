@@ -23,9 +23,9 @@ public record DocumentSnapshot(
         Optional<String> contentId,
         Optional<AnimationSnapshot> animation) {
     public DocumentSnapshot {
-        documentId = requireText(documentId, "documentId");
-        name = requireText(name, "name");
-        relativePath = requireText(relativePath, "relativePath");
+        documentId = ProjectContracts.requireText(documentId, "documentId");
+        name = ProjectContracts.requireText(name, "name");
+        relativePath = ProjectContracts.requireText(relativePath, "relativePath");
         filePath = Objects.requireNonNull(filePath, "filePath");
         model = Objects.requireNonNull(model, "model");
         kind = Objects.requireNonNull(kind, "kind");
@@ -82,11 +82,5 @@ public record DocumentSnapshot(
      */
     public boolean isImageDocument() {
         return kind == DocumentKind.IMAGE;
-    }
-
-    private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) throw new IllegalArgumentException(name + " must not be blank");
-        return value;
     }
 }

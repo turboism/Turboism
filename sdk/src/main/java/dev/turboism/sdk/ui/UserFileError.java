@@ -20,6 +20,6 @@ public record UserFileError(UserFileErrorCode code, String message) {
      */
     public UserFileError {
         code = Objects.requireNonNull(code, "code");
-        message = UserFileContracts.requireText(message, "message", 1024);
+        message = UserFileContracts.requireText(message, "message", UserFileContracts.MAX_MESSAGE_LENGTH);
     }
 }

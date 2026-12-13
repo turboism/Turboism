@@ -57,8 +57,8 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
     private static final int HOST_CALL_ARGUMENT_COUNT = 2;
     /** Largest accepted cause chain when searching for a host call failure. */
     private static final int MAX_CAUSE_CHAIN_DEPTH = 16;
-    /** Largest failure detail copied into a protocol message, in characters. */
-    private static final int MAX_ERROR_DETAIL_CHARS = 1024;
+
+    private static final String EMPTY_TEXT = "";
 
     private static final String BOOTSTRAP = """
         (() => {
@@ -127,8 +127,8 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
             probeContext(created);
             detected = new Availability(
                     true,
-                    System.getProperty("java.vm.name", "unknown") + " / "
-                            + System.getProperty("java.version", "unknown"));
+                    System.getProperty(GraalHostProtocol.PROP_JAVA_VM_NAME, GraalHostProtocol.UNKNOWN_VALUE) + " / "
+                            + System.getProperty(GraalHostProtocol.PROP_JAVA_VERSION, GraalHostProtocol.UNKNOWN_VALUE));
         } catch (ThreadDeath | VirtualMachineError fatal) {
             throw fatal;
         } catch (Throwable failure) {
@@ -136,7 +136,8 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
             created = null;
             detected = new Availability(
                     false,
-                    "UNTRUSTED GraalJS context is unavailable: " + safeMessage(unwrap(failure), "unknown error"));
+                    "UNTRUSTED GraalJS context is unavailable: "
+                            + GraalHostProtocol.safeMessage(unwrap(failure), "unknown error"));
         }
         this.engine = created;
         this.availability = detected;
@@ -156,10 +157,12 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
         Objects.requireNonNull(hostCall, "hostCall");
         Objects.requireNonNull(control, "control");
         if (closed.get()) {
-            return ExecutionResult.failed("GRAAL_RUNTIME_CLOSED", "GraalJS runtime is closed.", "");
+            return ExecutionResult.failed(
+                    GraalHostProtocol.ERROR_RUNTIME_CLOSED, "GraalJS runtime is closed.", EMPTY_TEXT);
         }
         if (!availability.available()) {
-            return ExecutionResult.failed("GRAAL_RUNTIME_UNAVAILABLE", availability.detail(), "");
+            return ExecutionResult.failed(
+                    GraalHostProtocol.ERROR_RUNTIME_UNAVAILABLE, availability.detail(), EMPTY_TEXT);
         }
 
         final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
@@ -180,19 +183,25 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
             if (control.cancelRequested()) {
                 return ExecutionResult.cancelled("Script execution was cancelled.", output);
             }
-            if (polyglotBoolean(cause, "isResourceExhausted")) {
-                return ExecutionResult.timedOut(safeMessage(cause, "Script resource limit exceeded."), output);
+            if (polyglotBoolean(cause, GraalHostProtocol.POLYGLOT_METHOD_IS_RESOURCE_EXHAUSTED)) {
+                return ExecutionResult.timedOut(
+                        GraalHostProtocol.safeMessage(cause, "Script resource limit exceeded."), output);
             }
-            if (polyglotBoolean(cause, "isCancelled")) {
-                return ExecutionResult.cancelled(safeMessage(cause, "Script execution was cancelled."), output);
+            if (polyglotBoolean(cause, GraalHostProtocol.POLYGLOT_METHOD_IS_CANCELLED)) {
+                return ExecutionResult.cancelled(
+                        GraalHostProtocol.safeMessage(cause, "Script execution was cancelled."), output);
             }
             final GraalHostMain.HostCallException hostFailure = hostFailure(cause);
             if (hostFailure != null) {
                 return ExecutionResult.failed(
-                        hostFailure.code(), safeMessage(hostFailure, "Script host call failed."), output);
+                        hostFailure.code(),
+                        GraalHostProtocol.safeMessage(hostFailure, "Script host call failed."),
+                        output);
             }
             return ExecutionResult.failed(
-                    "SCRIPT_EVALUATION_FAILED", safeMessage(cause, "Script evaluation failed."), output);
+                    GraalHostProtocol.ERROR_SCRIPT_EVALUATION_FAILED,
+                    GraalHostProtocol.safeMessage(cause, "Script evaluation failed."),
+                    output);
         } finally {
             control.detach(context);
             closeContext(context, false);
@@ -207,19 +216,28 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
 
     private Object newEngine() throws ReflectiveOperationException {
         final Class<?> engineClass = Class.forName(POLYGLOT_ENGINE);
-        final Object builder =
-                engineClass.getMethod("newBuilder", String[].class).invoke(null, (Object) new String[] {LANGUAGE});
+        final Object builder = engineClass
+                .getMethod(GraalHostProtocol.POLYGLOT_METHOD_NEW_BUILDER, String[].class)
+                .invoke(null, (Object) new String[] {LANGUAGE});
         final Class<?> sandboxClass = Class.forName(POLYGLOT_SANDBOX_POLICY);
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Object untrusted =
                 Enum.valueOf((Class<? extends Enum>) sandboxClass.asSubclass(Enum.class), SANDBOX_POLICY_UNTRUSTED);
-        invokeBuilder(builder, "sandbox", new Class<?>[] {sandboxClass}, untrusted);
+        invokeBuilder(builder, GraalHostProtocol.POLYGLOT_METHOD_SANDBOX, new Class<?>[] {sandboxClass}, untrusted);
         invokeBuilder(
-                builder, "out", new Class<?>[] {java.io.OutputStream.class}, java.io.OutputStream.nullOutputStream());
+                builder,
+                GraalHostProtocol.POLYGLOT_METHOD_OUT,
+                new Class<?>[] {java.io.OutputStream.class},
+                java.io.OutputStream.nullOutputStream());
         invokeBuilder(
-                builder, "err", new Class<?>[] {java.io.OutputStream.class}, java.io.OutputStream.nullOutputStream());
+                builder,
+                GraalHostProtocol.POLYGLOT_METHOD_ERR,
+                new Class<?>[] {java.io.OutputStream.class},
+                java.io.OutputStream.nullOutputStream());
         option(builder, ENGINE_MAX_ISOLATE_MEMORY_OPTION, ENGINE_MAX_ISOLATE_MEMORY_VALUE);
-        return builder.getClass().getMethod("build").invoke(builder);
+        return builder.getClass()
+                .getMethod(GraalHostProtocol.POLYGLOT_METHOD_BUILD)
+                .invoke(builder);
     }
 
     private Object newContext(final ByteArrayOutputStream stdout, final ByteArrayOutputStream stderr)
@@ -231,13 +249,16 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
             final Object selectedEngine, final ByteArrayOutputStream stdout, final ByteArrayOutputStream stderr)
             throws ReflectiveOperationException {
         final Class<?> contextClass = Class.forName(POLYGLOT_CONTEXT);
-        final Object builder =
-                contextClass.getMethod("newBuilder", String[].class).invoke(null, (Object) new String[] {LANGUAGE});
+        final Object builder = contextClass
+                .getMethod(GraalHostProtocol.POLYGLOT_METHOD_NEW_BUILDER, String[].class)
+                .invoke(null, (Object) new String[] {LANGUAGE});
 
         final Class<?> engineClass = Class.forName(POLYGLOT_ENGINE);
-        invokeBuilder(builder, "engine", new Class<?>[] {engineClass}, selectedEngine);
-        invokeBuilder(builder, "out", new Class<?>[] {java.io.OutputStream.class}, stdout);
-        invokeBuilder(builder, "err", new Class<?>[] {java.io.OutputStream.class}, stderr);
+        invokeBuilder(builder, GraalHostProtocol.POLYGLOT_METHOD_ENGINE, new Class<?>[] {engineClass}, selectedEngine);
+        invokeBuilder(
+                builder, GraalHostProtocol.POLYGLOT_METHOD_OUT, new Class<?>[] {java.io.OutputStream.class}, stdout);
+        invokeBuilder(
+                builder, GraalHostProtocol.POLYGLOT_METHOD_ERR, new Class<?>[] {java.io.OutputStream.class}, stderr);
 
         // A fresh Context owns guest globals and bindings for one execution. The shared
         // Engine retains only engine-level metadata/code and remains in this OS process.
@@ -247,14 +268,21 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
         option(builder, SANDBOX_MAX_THREADS_OPTION, SANDBOX_MAX_THREADS_VALUE);
         option(builder, SANDBOX_MAX_OUTPUT_STREAM_SIZE_OPTION, SANDBOX_MAX_STREAM_SIZE_VALUE);
         option(builder, SANDBOX_MAX_ERROR_STREAM_SIZE_OPTION, SANDBOX_MAX_STREAM_SIZE_VALUE);
-        final Object context = builder.getClass().getMethod("build").invoke(builder);
+        final Object context = builder.getClass()
+                .getMethod(GraalHostProtocol.POLYGLOT_METHOD_BUILD)
+                .invoke(builder);
         contextsCreated.incrementAndGet();
         return context;
     }
 
     private static void option(final Object builder, final String key, final String value)
             throws ReflectiveOperationException {
-        invokeBuilder(builder, "option", new Class<?>[] {String.class, String.class}, key, value);
+        invokeBuilder(
+                builder,
+                GraalHostProtocol.POLYGLOT_METHOD_OPTION,
+                new Class<?>[] {String.class, String.class},
+                key,
+                value);
     }
 
     private static void invokeBuilder(
@@ -266,9 +294,11 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
     private void installBindings(final Object context, final Map<String, String> arguments, final HostCall hostCall)
             throws Exception {
         final Class<?> contextClass = context.getClass();
-        final Object bindings =
-                contextClass.getMethod("getBindings", String.class).invoke(context, LANGUAGE);
-        final Method putMember = bindings.getClass().getMethod("putMember", String.class, Object.class);
+        final Object bindings = contextClass
+                .getMethod(GraalHostProtocol.POLYGLOT_METHOD_GET_BINDINGS, String.class)
+                .invoke(context, LANGUAGE);
+        final Method putMember =
+                bindings.getClass().getMethod(GraalHostProtocol.POLYGLOT_METHOD_PUT_MEMBER, String.class, Object.class);
         putMember.invoke(bindings, ARGUMENTS_BINDING, mapper.writeValueAsString(arguments));
 
         final Class<?> executableClass = Class.forName(POLYGLOT_PROXY_EXECUTABLE);
@@ -278,13 +308,13 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
                 (proxy, method, invocationArguments) -> {
                     if (method.getDeclaringClass() == Object.class) {
                         return switch (method.getName()) {
-                            case "toString" -> HOST_CALL_PROXY_NAME;
-                            case "hashCode" -> System.identityHashCode(proxy);
-                            case "equals" -> proxy == invocationArguments[0];
+                            case GraalHostProtocol.OBJECT_METHOD_TO_STRING -> HOST_CALL_PROXY_NAME;
+                            case GraalHostProtocol.OBJECT_METHOD_HASH_CODE -> System.identityHashCode(proxy);
+                            case GraalHostProtocol.OBJECT_METHOD_EQUALS -> proxy == invocationArguments[0];
                             default -> null;
                         };
                     }
-                    if (!"execute".equals(method.getName())) {
+                    if (!GraalHostProtocol.POLYGLOT_METHOD_EXECUTE.equals(method.getName())) {
                         throw new UnsupportedOperationException(method.getName());
                     }
                     final Object values = invocationArguments == null || invocationArguments.length == 0
@@ -301,11 +331,15 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
     }
 
     private static String valueAsString(final Object value) throws ReflectiveOperationException {
-        return (String) value.getClass().getMethod("asString").invoke(value);
+        return (String) value.getClass()
+                .getMethod(GraalHostProtocol.POLYGLOT_METHOD_AS_STRING)
+                .invoke(value);
     }
 
     private static void eval(final Object context, final String source) throws ReflectiveOperationException {
-        context.getClass().getMethod("eval", String.class, CharSequence.class).invoke(context, LANGUAGE, source);
+        context.getClass()
+                .getMethod(GraalHostProtocol.POLYGLOT_METHOD_EVAL, String.class, CharSequence.class)
+                .invoke(context, LANGUAGE, source);
     }
 
     private static void closeContext(final Object context, final boolean cancelIfExecuting) {
@@ -313,7 +347,9 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
             return;
         }
         try {
-            context.getClass().getMethod("close", boolean.class).invoke(context, cancelIfExecuting);
+            context.getClass()
+                    .getMethod(GraalHostProtocol.POLYGLOT_METHOD_CLOSE, boolean.class)
+                    .invoke(context, cancelIfExecuting);
         } catch (ReflectiveOperationException ignored) {
             // Process supervision remains the final cleanup boundary.
         }
@@ -336,7 +372,7 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
             return;
         }
         try {
-            engine.getClass().getMethod("close").invoke(engine);
+            engine.getClass().getMethod(GraalHostProtocol.POLYGLOT_METHOD_CLOSE).invoke(engine);
         } catch (ReflectiveOperationException ignored) {
             // The host process remains the final cleanup boundary.
         }
@@ -382,12 +418,14 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
 
     private static Throwable polyglotHostException(final Throwable failure) {
         try {
-            final Method isHostException = failure.getClass().getMethod("isHostException");
+            final Method isHostException =
+                    failure.getClass().getMethod(GraalHostProtocol.POLYGLOT_METHOD_IS_HOST_EXCEPTION);
             if (!Boolean.TRUE.equals(isHostException.invoke(failure))) {
                 return null;
             }
-            final Object hostException =
-                    failure.getClass().getMethod("asHostException").invoke(failure);
+            final Object hostException = failure.getClass()
+                    .getMethod(GraalHostProtocol.POLYGLOT_METHOD_AS_HOST_EXCEPTION)
+                    .invoke(failure);
             return hostException instanceof Throwable throwable ? throwable : null;
         } catch (ReflectiveOperationException ignored) {
             return null;
@@ -404,17 +442,6 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
         }
     }
 
-    private static String safeMessage(final Throwable failure, final String fallback) {
-        if (failure == null
-                || failure.getMessage() == null
-                || failure.getMessage().isBlank()) {
-            return fallback;
-        }
-        final String value =
-                failure.getMessage().replace('\r', ' ').replace('\n', ' ').trim();
-        return value.length() <= MAX_ERROR_DETAIL_CHARS ? value : value.substring(0, MAX_ERROR_DETAIL_CHARS);
-    }
-
     private static String text(final ByteArrayOutputStream output) {
         return output.toString(StandardCharsets.UTF_8);
     }
@@ -423,7 +450,7 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
 
     record ExecutionResult(Status status, String code, String message, String output) {
         static ExecutionResult success(final String output) {
-            return new ExecutionResult(Status.SUCCEEDED, "", "", output);
+            return new ExecutionResult(Status.SUCCEEDED, EMPTY_TEXT, EMPTY_TEXT, output);
         }
 
         static ExecutionResult failed(final String code, final String message, final String output) {
@@ -431,11 +458,12 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
         }
 
         static ExecutionResult cancelled(final String message, final String output) {
-            return new ExecutionResult(Status.CANCELLED, "SCRIPT_CANCELLED", message, output);
+            return new ExecutionResult(Status.CANCELLED, GraalHostProtocol.ERROR_SCRIPT_CANCELLED, message, output);
         }
 
         static ExecutionResult timedOut(final String message, final String output) {
-            return new ExecutionResult(Status.TIMED_OUT, "SCRIPT_RESOURCE_LIMIT", message, output);
+            return new ExecutionResult(
+                    Status.TIMED_OUT, GraalHostProtocol.ERROR_SCRIPT_RESOURCE_LIMIT, message, output);
         }
     }
 

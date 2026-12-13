@@ -6,33 +6,24 @@ import java.util.Objects;
 /**
  * Runtime-owned observation of one plugin lifecycle verdict.
  *
- * <p>Published by the runtime when a plugin load or unload attempt reaches an outcome:
- * a {@link Phase#LOAD} event reports the verdict of the construct/init/enable/commit
- * sequence, and a {@link Phase#UNLOAD} event reports the verdict of the fenced
- * disable/shutdown/cleanup sequence. The payload is deliberately minimal — stable
- * plugin identity, the admitted event-owner generation, the phase and its outcome —
- * and carries no {@link Throwable}, classloader, scope or other runtime handle.</p>
+ * <p>The runtime publishes this event when a plugin load or unload attempt settles.
+ * A {@link Phase#LOAD} event reports the construct, init, enable, and commit verdict.
+ * A {@link Phase#UNLOAD} event reports the fenced disable, shutdown, and cleanup verdict.
+ * The payload carries only the plugin id, admitted generation, phase, and outcome; it
+ * never exposes a {@link Throwable}, classloader, scope, or runtime handle.</p>
  *
- * <p>Semantics an observer can rely on:</p>
+ * <p>Guarantees for observers:</p>
  * <ul>
- *   <li>{@link Outcome#SUCCEEDED} on {@link Phase#LOAD} is only published when the
- *       generation actually committed and activated — a timed-out load reports
- *       {@link Outcome#TIMED_OUT}, never success, even if its fenced worker later
- *       finishes.</li>
- *   <li>{@link Outcome#SUCCEEDED} on {@link Phase#UNLOAD} is only published once the
- *       generation's cleanup has genuinely completed; a close that overruns its
- *       deadline reports {@link Outcome#TIMED_OUT} and, if the retained cleanup
- *       later finishes, a separate {@link Outcome#SUCCEEDED} observation follows.
- *       No {@link Phase#UNLOAD} success is ever published while retained cleanup
- *       is incomplete.</li>
- *   <li>{@link #generation()} distinguishes reloads of the same plugin id: each
- *       admitted generation gets its own events. A {@link Phase#LOAD} failure that
- *       occurred before an event-owner generation was admitted reports
- *       {@link #NO_ADMITTED_GENERATION}.</li>
- *   <li>Events are live observations only — they are not retained for replay, so a
- *       plugin that subscribes later sees only verdicts reached after it
- *       subscribed. Subscription requires the
- *       {@code turboism.plugin.lifecycle.observe} permission.</li>
+ *   <li>The runtime publishes {@link Outcome#SUCCEEDED} for {@link Phase#LOAD} only after
+ *       the generation commits and activates. A timed-out load reports
+ *       {@link Outcome#TIMED_OUT}, even if its fenced worker later finishes.</li>
+ *   <li>The runtime publishes {@link Outcome#SUCCEEDED} for {@link Phase#UNLOAD} only after
+ *       cleanup completes. A close that exceeds its deadline reports {@link Outcome#TIMED_OUT};
+ *       if retained cleanup finishes later, a separate {@link Outcome#SUCCEEDED} event follows.</li>
+ *   <li>{@link #generation()} separates reloads of the same plugin id. A {@link Phase#LOAD}
+ *       failure before generation admission reports {@link #NO_ADMITTED_GENERATION}.</li>
+ *   <li>The runtime delivers live observations only and does not replay prior verdicts.
+ *       Subscription requires the {@code turboism.plugin.lifecycle.observe} permission.</li>
  * </ul>
  */
 public record PluginLifecycleEvent(String pluginId, long generation, Phase phase, Outcome outcome)
@@ -45,10 +36,7 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
     public static final long NO_ADMITTED_GENERATION = -1L;
 
     public PluginLifecycleEvent {
-        pluginId = Objects.requireNonNull(pluginId, "pluginId");
-        if (pluginId.isBlank()) {
-            throw new IllegalArgumentException("pluginId must not be blank");
-        }
+        pluginId = requireId(pluginId);
         if (generation < NO_ADMITTED_GENERATION) {
             throw new IllegalArgumentException("generation must not be negative");
         }
@@ -104,8 +92,8 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
     }
 
     /**
-     * State published when one lifecycle phase reached its intermediate success point — for
-     * {@link Phase#ENABLE} and {@link Phase#DISABLE} that is the completed entrypoint callbacks.
+     * State published when a lifecycle phase reaches its intermediate success point,
+     * such as completed entrypoint callbacks for {@link Phase#ENABLE} and {@link Phase#DISABLE}.
      *
      * @param pluginId the admitted plugin id, never blank
      * @param admittedGeneration the event-owner generation the phase belongs to

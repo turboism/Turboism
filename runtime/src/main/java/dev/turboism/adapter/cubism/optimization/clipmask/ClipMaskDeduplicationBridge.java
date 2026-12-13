@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
+import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -86,8 +87,6 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
     private static final int MAX_HELD_LEASES = 128;
     private static final int MAX_FRAME_RENDERERS = 4096;
-    private static final long DIGEST_SEED = 0x9E3779B97F4A7C15L;
-    private static final long FNV_PRIME = 0x100000001B3L;
     private static final long DIGEST_LENGTH_MULTIPLIER = 31L;
     private static final Object[] EMPTY_MASKS = new Object[0];
 
@@ -596,7 +595,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     }
 
     static long frameMaskKey(final Object renderSystem, final long digest) {
-        return (digest ^ (System.identityHashCode(renderSystem) * DIGEST_SEED)) * FNV_PRIME;
+        return HashMix64.fnv1a(digest, System.identityHashCode(renderSystem) * HashMix64.SPLITMIX_GAMMA);
     }
 
     private static boolean masksMatch(final List<?> masks, final Object[] snapshot, final int count) {
@@ -645,14 +644,14 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     }
 
     static long digestOf(final List<?> masks) {
-        long digest = DIGEST_SEED;
+        long digest = HashMix64.SPLITMIX_GAMMA;
         if (masks instanceof RandomAccess) {
             for (int index = 0, size = masks.size(); index < size; index++) {
-                digest = (digest ^ System.identityHashCode(masks.get(index))) * FNV_PRIME;
+                digest = HashMix64.fnv1a(digest, System.identityHashCode(masks.get(index)));
             }
         } else {
             for (final Object mask : masks) {
-                digest = (digest ^ System.identityHashCode(mask)) * FNV_PRIME;
+                digest = HashMix64.fnv1a(digest, System.identityHashCode(mask));
             }
         }
         return (digest * DIGEST_LENGTH_MULTIPLIER) + masks.size();

@@ -6,10 +6,7 @@ import java.util.OptionalInt;
 /** One plugin-owned control placed inside a named settings tab. */
 public record SettingsContribution(String id, SettingsTab tab, OptionalInt index, SettingsControl control) {
     public SettingsContribution {
-        Objects.requireNonNull(id, "id");
-        if (!id.matches("[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}")) {
-            throw new IllegalArgumentException("id contains unsupported characters");
-        }
+        id = SettingsContracts.requireContributionId(id);
         tab = Objects.requireNonNull(tab, "tab");
         index = Objects.requireNonNull(index, "index");
         control = Objects.requireNonNull(control, "control");

@@ -1,16 +1,15 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
-import dev.turboism.core.io.Sha256;
+import dev.turboism.adapter.cubism.optimization.HashMix64;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
-import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Bounded SHA-256 content proofs captured before decoded native pixels escape to callers.
- * No image, pixel array, encoded byte array or native owner is retained strongly.
+ * Bounded 64-bit SplitMix64 content proofs captured before decoded native pixels escape to callers.
+ * No image, pixel array, encoded byte array, or native owner is retained strongly.
  */
 final class PngArchiveReuseCache {
     private static final long MAX_PIXELS = 4096L * 4096L;
@@ -42,8 +41,8 @@ final class PngArchiveReuseCache {
                 new WeakReference<>(png),
                 width,
                 height,
-                Sha256.digest().digest(png),
-                pixelDigest(width, height, pixels));
+                HashMix64.fingerprintBytes(png),
+                pixelFingerprint(width, height, pixels));
         synchronized (this) {
             prune();
             while (proofs.size() >= maximumEntries)
@@ -74,8 +73,8 @@ final class PngArchiveReuseCache {
                 && proof.png().get() == png
                 && proof.width() == width
                 && proof.height() == height
-                && MessageDigest.isEqual(proof.encodedDigest(), Sha256.digest().digest(png))
-                && MessageDigest.isEqual(proof.pixelDigest(), pixelDigest(width, height, pixels));
+                && proof.encodedFingerprint() == HashMix64.fingerprintBytes(png)
+                && proof.pixelFingerprint() == pixelFingerprint(width, height, pixels);
         if (!valid)
             synchronized (this) {
                 proofs.remove(key, proof);
@@ -121,30 +120,10 @@ final class PngArchiveReuseCache {
         return true;
     }
 
-    private static byte[] pixelDigest(final int width, final int height, final int[] pixels) {
-        final MessageDigest digest = Sha256.digest();
-        final byte[] scratch = new byte[Math.min(64 * 1024, pixels.length * 4)];
-        digest.update((byte) (width >>> 24));
-        digest.update((byte) (width >>> 16));
-        digest.update((byte) (width >>> 8));
-        digest.update((byte) width);
-        digest.update((byte) (height >>> 24));
-        digest.update((byte) (height >>> 16));
-        digest.update((byte) (height >>> 8));
-        digest.update((byte) height);
-        int used = 0;
-        for (int pixel : pixels) {
-            scratch[used++] = (byte) (pixel >>> 24);
-            scratch[used++] = (byte) (pixel >>> 16);
-            scratch[used++] = (byte) (pixel >>> 8);
-            scratch[used++] = (byte) pixel;
-            if (used == scratch.length) {
-                digest.update(scratch, 0, used);
-                used = 0;
-            }
-        }
-        if (used != 0) digest.update(scratch, 0, used);
-        return digest.digest();
+    private static long pixelFingerprint(final int width, final int height, final int[] pixels) {
+        final long seed = HashMix64.mix(
+                HashMix64.SPLITMIX_GAMMA ^ (((long) width) << Integer.SIZE) ^ (height & HashMix64.LOW_INT_MASK));
+        return HashMix64.fingerprintInts(seed, pixels);
     }
 
     private record Proof(
@@ -152,8 +131,8 @@ final class PngArchiveReuseCache {
             WeakReference<byte[]> png,
             int width,
             int height,
-            byte[] encodedDigest,
-            byte[] pixelDigest) {}
+            long encodedFingerprint,
+            long pixelFingerprint) {}
 
     private static final class IdentityReference extends WeakReference<Object> {
         private final int hash;

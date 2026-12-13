@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.ModelTargetProjection;
-import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -14,10 +13,10 @@ import java.awt.AWTEvent;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
 import java.awt.event.MouseEvent;
-import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -26,17 +25,12 @@ import java.util.Set;
 /** Associates native canvas move gestures with the Undo entry that owns the gesture. */
 final class CanvasMoveGesture {
     private static final String CANVAS = "com.jogamp.opengl.awt.GLJPanel";
-    private static final String BOX_ACTION_SHA256 = "2910bdfac1e8de9a4b5dcdb4b46e0cdd5c6908fe63fe0688abd77cd10f26980c";
-    private static final int MAX_ACTION_CLASS_BYTES = 64 * 1024;
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
     private static final String VIEW = "com.live2d.cubism.view.context.CEViewContext";
     private static final String ACTION_MANAGER = "com.live2d.cubism.view.context.actionManager.CEActionManager";
     private static final String BOX_ACTION = "com.live2d.cubism.view.context.action.h$a";
     private static final String ROTATION_POINT_ACTION = "com.live2d.cubism.view.context.action.U$b";
     private static final String MESH_POINT_ACTION = "com.live2d.cubism.view.context.action.T$e";
-    private static final String ROTATION_POINT_SHA256 =
-            "15ae46f8d70e85b459a9fd37cc073f2624652065e5bdb7ac0fbcb4bf7b9335a4";
-    private static final String MESH_POINT_SHA256 = "b2da5f9aeaf000abd207530d58bec4e1a9666a1e3265bbaee0127586dae66368";
     private static final String POINT_HIT = "com.live2d.doc.selection.m";
     private static final String ROTATION_POINT =
             "com.live2d.cubism.doc.model.deformer.rotation.RotationDeformerPointRef";
@@ -193,36 +187,55 @@ final class CanvasMoveGesture {
         static Access forReviewedHost(final VerifiedMemberResolver resolver) {
             try {
                 final ClassLoader loader = resolver.hostClassLoader();
-                final boolean boxReviewed = matchesReviewedAction(loader, BOX_ACTION, BOX_ACTION_SHA256);
-                final boolean meshReviewed = matchesReviewedAction(loader, MESH_POINT_ACTION, MESH_POINT_SHA256);
-                final boolean rotationReviewed =
-                        matchesReviewedAction(loader, ROTATION_POINT_ACTION, ROTATION_POINT_SHA256);
-                if (!boxReviewed && !meshReviewed && !rotationReviewed) {
+                if (loader == null) {
                     return null;
                 }
-                final Class<?> app = loader.loadClass(APP);
-                return new Access(
-                        app.getMethod(APP_INSTANCE),
-                        app.getMethod(CURRENT_VIEW),
-                        loader.loadClass(VIEW).getMethod(VIEW_ACTION_MANAGER),
-                        loader.loadClass(ACTION_MANAGER).getMethod(CURRENT_ACTION),
-                        boxReviewed ? BoxAccess.create(loader, app) : null,
-                        meshReviewed
-                                ? PointAccess.create(loader, MESH_POINT_ACTION, MESH_UNDO_FIELD, MESH_POINT, true)
-                                : null,
-                        rotationReviewed
-                                ? PointAccess.create(
-                                        loader, ROTATION_POINT_ACTION, ROTATION_UNDO_FIELD, ROTATION_POINT, false)
-                                : null);
-            } catch (IOException | ReflectiveOperationException | RuntimeException unavailable) {
+                final Class<?> app = hostType(loader, APP);
+                final Class<?> view = hostType(loader, VIEW);
+                final Class<?> manager = hostType(loader, ACTION_MANAGER);
+                final Method instance = app.getMethod(APP_INSTANCE);
+                if (!Modifier.isStatic(instance.getModifiers()) || !app.isAssignableFrom(instance.getReturnType())) {
+                    return null;
+                }
+                final Method currentView = app.getMethod(CURRENT_VIEW);
+                final Method actionManager = view.getMethod(VIEW_ACTION_MANAGER);
+                final Method currentAction = manager.getMethod(CURRENT_ACTION);
+                if (currentView.getReturnType() == void.class
+                        || actionManager.getReturnType() == void.class
+                        || currentAction.getReturnType() == void.class) {
+                    return null;
+                }
+                final BoxAccess box = tryBoxAccess(loader, app);
+                final PointAccess mesh = tryPointAccess(loader, MESH_POINT_ACTION, MESH_UNDO_FIELD, MESH_POINT, true);
+                final PointAccess rotation =
+                        tryPointAccess(loader, ROTATION_POINT_ACTION, ROTATION_UNDO_FIELD, ROTATION_POINT, false);
+                if (box == null && mesh == null && rotation == null) {
+                    return null;
+                }
+                return new Access(instance, currentView, actionManager, currentAction, box, mesh, rotation);
+            } catch (ReflectiveOperationException | RuntimeException unavailable) {
                 return null;
             }
         }
 
-        private static boolean matchesReviewedAction(final ClassLoader loader, final String type, final String digest)
-                throws IOException {
-            try (var bytes = loader.getResourceAsStream(type.replace('.', '/') + ".class")) {
-                return bytes != null && digest.equals(Sha256.hex(bytes.readNBytes(MAX_ACTION_CLASS_BYTES)));
+        private static BoxAccess tryBoxAccess(final ClassLoader loader, final Class<?> app) {
+            try {
+                return BoxAccess.create(loader, app);
+            } catch (ReflectiveOperationException | RuntimeException unavailable) {
+                return null;
+            }
+        }
+
+        private static PointAccess tryPointAccess(
+                final ClassLoader loader,
+                final String action,
+                final String undoField,
+                final String referenceType,
+                final boolean vertex) {
+            try {
+                return PointAccess.create(loader, action, undoField, referenceType, vertex);
+            } catch (ReflectiveOperationException | RuntimeException unavailable) {
+                return null;
             }
         }
 
@@ -252,20 +265,29 @@ final class CanvasMoveGesture {
             Method selected) {
 
         static BoxAccess create(final ClassLoader loader, final Class<?> app) throws ReflectiveOperationException {
-            final Class<?> type = loader.loadClass(BOX_ACTION);
-            final Class<?> kind = loader.loadClass(ACTION_KIND);
-            final Class<?> document = loader.loadClass(DOCUMENT);
-            final Class<?> selector = loader.loadClass(SELECTOR);
+            final Class<?> type = hostType(loader, BOX_ACTION);
+            final Class<?> kind = hostType(loader, ACTION_KIND);
+            final Class<?> document = hostType(loader, DOCUMENT);
+            final Class<?> selector = hostType(loader, SELECTOR);
+            final Class<?> undoType = hostType(loader, UNDO);
+            final Method code = kind.getMethod(ACTION_CODE);
+            if (code.getReturnType() != int.class && code.getReturnType() != Integer.class) {
+                throw new NoSuchMethodException(ACTION_CODE);
+            }
+            final Method selected = selector.getMethod(SELECTED_OBJECTS);
+            if (!List.class.isAssignableFrom(selected.getReturnType())) {
+                throw new NoSuchMethodException(SELECTED_OBJECTS);
+            }
             return new BoxAccess(
                     type,
                     field(type, ACTION_KIND_FIELD, kind),
-                    kind.getMethod(ACTION_CODE),
-                    field(type, ACTION_UNDO_FIELD, loader.loadClass(UNDO)),
+                    code,
+                    field(type, ACTION_UNDO_FIELD, undoType),
                     document,
                     app.getMethod(CURRENT_DOCUMENT),
                     selector,
                     document.getMethod(DOCUMENT_SELECTOR),
-                    selector.getMethod(SELECTED_OBJECTS));
+                    selected);
         }
 
         Gesture gesture(final Object app, final Object action, final VerifiedMemberResolver resolver)
@@ -295,16 +317,22 @@ final class CanvasMoveGesture {
                 final String referenceType,
                 final boolean vertex)
                 throws ReflectiveOperationException {
-            final Class<?> type = loader.loadClass(action);
-            final Class<?> hit = loader.loadClass(POINT_HIT);
-            final Class<?> reference = loader.loadClass(referenceType);
+            final Class<?> type = hostType(loader, action);
+            final Class<?> hit = hostType(loader, POINT_HIT);
+            final Class<?> reference = hostType(loader, referenceType);
+            final Class<?> undoType = hostType(loader, UNDO);
+            final Method point = hit.getMethod(POINT_GETTER);
+            final Method source = reference.getMethod(POINT_SOURCE);
+            if (point.getReturnType() == void.class || source.getReturnType() == void.class) {
+                throw new NoSuchMethodException(POINT_GETTER);
+            }
             return new PointAccess(
                     type,
                     field(type, POINT_HIT_FIELD, hit),
-                    field(type, undoField, loader.loadClass(UNDO)),
-                    hit.getMethod(POINT_GETTER),
+                    field(type, undoField, undoType),
+                    point,
                     reference,
-                    reference.getMethod(POINT_SOURCE),
+                    source,
                     vertex);
         }
 
@@ -319,6 +347,14 @@ final class CanvasMoveGesture {
                     .map(target -> new Gesture(new WeakReference<>(entry), target, vertex))
                     .orElse(null);
         }
+    }
+
+    private static Class<?> hostType(final ClassLoader loader, final String name) throws ClassNotFoundException {
+        final Class<?> type = loader.loadClass(name);
+        if (type.getClassLoader() != loader) {
+            throw new ClassNotFoundException(name);
+        }
+        return type;
     }
 
     private static Field field(final Class<?> owner, final String name, final Class<?> type)

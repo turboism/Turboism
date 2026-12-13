@@ -17,7 +17,7 @@ public record TaskFailure(String code, String message) {
      * @throws IllegalArgumentException if a component is blank or over its length limit
      */
     public TaskFailure {
-        code = TaskContracts.requireText(code, "code", 128);
-        message = TaskContracts.requireText(message, "message", 1024);
+        code = TaskContracts.requireText(code, "code", TaskContracts.MAX_FAILURE_CODE_LENGTH);
+        message = TaskContracts.requireText(message, "message", TaskContracts.MAX_FAILURE_MESSAGE_LENGTH);
     }
 }

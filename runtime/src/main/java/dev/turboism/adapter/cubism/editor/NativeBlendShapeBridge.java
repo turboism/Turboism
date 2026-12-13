@@ -617,18 +617,15 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     }
 
     private static List<?> list(Object raw) {
-        if (raw instanceof List<?> values) return values;
-        throw unavailable();
+        return EditorAuthoringCoercions.liveList(raw, NativeBlendShapeBridge::unavailable);
     }
 
     private static float number(Object raw) {
-        if (raw instanceof Number value && Float.isFinite(value.floatValue())) return value.floatValue();
-        throw unavailable();
+        return EditorAuthoringCoercions.requireFiniteNumber(raw, NativeBlendShapeBridge::unavailable);
     }
 
     private static String text(Object raw) {
-        if (raw instanceof String value && !value.isBlank()) return value;
-        throw unavailable();
+        return EditorAuthoringCoercions.requireText(raw, NativeBlendShapeBridge::unavailable);
     }
 
     private static UnsupportedOperationException unavailable() {

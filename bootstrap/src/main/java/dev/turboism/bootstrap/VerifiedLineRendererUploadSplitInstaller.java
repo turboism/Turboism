@@ -1,12 +1,13 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitBridge;
 import dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitTarget;
 import dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +31,31 @@ final class VerifiedLineRendererUploadSplitInstaller implements AutoCloseable {
     /** The close proof restores the one rewritten class; pinned by {@code WeaveSpecTest}. */
     static final int EXPECTED_OWNERS = 1;
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    LineRendererUploadSplitTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>();
+                        owners.add(LineRendererUploadSplitTarget.OWNER);
+                        for (final LineRendererUploadSplitTarget.Dep dep : LineRendererUploadSplitTarget.DEPENDENCIES) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    target -> {
+                        final List<ReviewedHostContract.MethodSignatureSpec> required = new ArrayList<>();
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                LineRendererUploadSplitTarget.OWNER,
+                                LineRendererUploadSplitTarget.METHOD,
+                                LineRendererUploadSplitTarget.DESCRIPTOR));
+                        for (final LineRendererUploadSplitTarget.Dep dep : LineRendererUploadSplitTarget.DEPENDENCIES) {
+                            required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                    dep.owner(), dep.name(), dep.descriptor()));
+                        }
+                        return required;
+                    },
+                    ignored -> HOOK_ID);
+
     private final InstallContext context;
     private LineRendererUploadSplitBridge bridge;
     private final VerifiedHookHandle<LineRendererUploadSplitTarget> handle = new VerifiedHookHandle<>(
@@ -39,20 +65,15 @@ final class VerifiedLineRendererUploadSplitInstaller implements AutoCloseable {
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws java.io.IOException {
-        // The digest read stays after the shared gate so a refused hook never opens the artifact.
         return VerifiedInstall.admits(
-                        ADMISSION, config, requested, Runtime.version().feature())
-                && LineRendererUploadSplitTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+                ADMISSION,
+                config,
+                requested,
+                Runtime.version().feature(),
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     /**
@@ -69,9 +90,9 @@ final class VerifiedLineRendererUploadSplitInstaller implements AutoCloseable {
         return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedLineRendererUploadSplitInstaller::resolve);
     }
 
-    private static Optional<LineRendererUploadSplitTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(
-                LineRendererUploadSplitTarget::of, LineRendererUploadSplitTarget::forReviewedVersion);
+    private static Optional<LineRendererUploadSplitTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, LineRendererUploadSplitTarget::forReviewedVersion);
     }
 
     private WeaveSpec<LineRendererUploadSplitTarget> spec() {

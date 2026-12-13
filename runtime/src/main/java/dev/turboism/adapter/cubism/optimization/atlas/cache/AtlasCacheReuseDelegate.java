@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
-import dev.turboism.core.io.Sha256;
+import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
@@ -9,7 +9,6 @@ import java.awt.image.DataBufferInt;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -83,10 +82,27 @@ public final class AtlasCacheReuseDelegate {
      * whole table is dropped with the document whose pages it holds
      * ({@link #releaseRetainedOutputs()}).
      */
+    /** System property enabling optional validation evidence output. */
+    static final String EVIDENCE_FILE_PROPERTY = "turboism.atlasCacheReuse.evidenceFile";
+
+    /** System property overriding the retained atlas image byte budget. */
+    static final String RETAINED_IMAGE_BYTES_PROPERTY = "turboism.atlasCacheReuse.retainedImageBytes";
+
     private static final int MAX_OUTPUTS = 128;
+    private static final int INITIAL_OUTPUTS_CAPACITY = 64;
+    private static final float OUTPUTS_LOAD_FACTOR = 0.75f;
+    private static final long DEFAULT_MAX_RETAINED_BYTES = 1024L * 1024L * 1024L;
+    private static final long MAX_HEAP_DIVISOR = 8L;
+    private static final int AFFINE_MATRIX_LENGTH = 6;
+    private static final int SHORT_DIGEST_LENGTH = 8;
+    private static final int HEX_DIGITS_PER_LONG = 16;
+    private static final int HEX_RADIX = 16;
+    private static final int NIBBLE_BITS = 4;
+    private static final int NIBBLE_MASK = 0xF;
 
     private static final long MAX_RETAINED_BYTES = retainedBudget();
-    private static final Map<Object, Output> OUTPUTS = new LinkedHashMap<>(64, 0.75f, false);
+    private static final Map<Object, Output> OUTPUTS =
+            new LinkedHashMap<>(INITIAL_OUTPUTS_CAPACITY, OUTPUTS_LOAD_FACTOR, false);
     private static long retainedBytes;
 
     private static volatile HostAccess access;
@@ -96,10 +112,9 @@ public final class AtlasCacheReuseDelegate {
     private static final ThreadLocal<PreparedPageReuse> ACTIVE_PREPARED = new ThreadLocal<>();
 
     /**
-     * Optional file mirror for verdicts; set once via
-     * {@code -Dturboism.atlasCacheReuse.evidenceFile=<path>}. Validation runs only.
+     * Optional file mirror for verdicts; set once via {@link #EVIDENCE_FILE_PROPERTY}.
      */
-    private static final String evidenceFile = System.getProperty("turboism.atlasCacheReuse.evidenceFile");
+    private static final String evidenceFile = System.getProperty(EVIDENCE_FILE_PROPERTY);
 
     private AtlasCacheReuseDelegate() {}
 
@@ -440,7 +455,7 @@ public final class AtlasCacheReuseDelegate {
     /** First 8 hex chars of a digest for bounded verdict diagnostics. */
     private static String shortDigest(final String digest) {
         if (digest == null) return "null";
-        return digest.length() <= 8 ? digest : digest.substring(0, 8);
+        return digest.length() <= SHORT_DIGEST_LENGTH ? digest : digest.substring(0, SHORT_DIGEST_LENGTH);
     }
 
     private static Output output(final Object signature) {
@@ -527,9 +542,9 @@ public final class AtlasCacheReuseDelegate {
      * meaningful share of the heap the document itself needs.
      */
     static long retainedBudget() {
-        final String override = System.getProperty("turboism.atlasCacheReuse.retainedImageBytes");
+        final String override = System.getProperty(RETAINED_IMAGE_BYTES_PROPERTY);
         if (override != null) return Math.max(0L, Long.parseLong(override));
-        return Math.min(1024L * 1024L * 1024L, Runtime.getRuntime().maxMemory() / 8L);
+        return Math.min(DEFAULT_MAX_RETAINED_BYTES, Runtime.getRuntime().maxMemory() / MAX_HEAP_DIVISOR);
     }
 
     /**
@@ -563,48 +578,42 @@ public final class AtlasCacheReuseDelegate {
     }
 
     /**
-     * The complete draw-input signature, or {@code null} when any part cannot be read —
-     * the caller then rebuilds, which is always safe. An unreadable part must never
-     * degenerate into a comparable placeholder: two unknown contents are not equal
-     * contents, so any uncomputable component discards the whole signature.
+     * Builds the complete draw-input signature, or returns {@code null} when any component is
+     * unreadable so the caller safely falls back to a host rebuild.
      */
-    private static Object signature(
+    private static AtlasSignature signature(
             final HostAccess host, final Object atlas, final boolean privatePath, final BatchDigestCache batchCache)
             throws Exception {
-        final List<Object> sig = new ArrayList<>();
-        sig.add(host.width.getInt(atlas));
-        sig.add(host.height.getInt(atlas));
-        sig.add(privatePath);
+        final int width = host.width.getInt(atlas);
+        final int height = host.height.getInt(atlas);
         final Object entries = host.modelImages.get(atlas);
         if (!(entries instanceof Iterable<?> list)) return null;
+        final List<EntryTerm> terms = new ArrayList<>();
         for (final Object entry : list) {
             if (entry == null) return null;
-            final List<Object> term = new ArrayList<>(4);
             final Object guid = host.entryGuid.invoke(entry);
-            term.add(guid == null ? "guid:null" : String.valueOf(host.guidUuid.invoke(guid)));
+            final String guidKey = guid == null ? null : String.valueOf(host.guidUuid.invoke(guid));
             final Object affine = host.entryTransform.invoke(entry);
-            final Object transform = affine == null ? null : matrixKey(host, affine);
+            final AffineKey transform = affine == null ? null : matrixKey(host, affine);
             if (transform == null) return null;
-            term.add(transform);
             final Object modelImage = host.entryModelImage.invoke(entry);
+            final ModelImageTerm imageTerm;
             if (modelImage == null) {
-                term.add("mi:null");
+                imageTerm = null;
             } else {
-                final Object imageTerm = modelImageTerm(host, modelImage, batchCache);
+                imageTerm = modelImageTerm(host, modelImage, batchCache);
                 if (imageTerm == null) return null;
-                term.add(imageTerm);
             }
-            sig.add(term);
+            terms.add(new EntryTerm(guidKey, transform, imageTerm));
         }
-        return sig;
+        return new AtlasSignature(width, height, privatePath, List.copyOf(terms));
     }
 
     /**
-     * The content term for one resolved model image, or {@code null} when its filtered
-     * pixels cannot be read or hashed within budget — the signature then cannot prove
-     * what would be drawn and must be discarded.
+     * Builds the content term for one resolved model image, or returns {@code null} when its
+     * filtered pixels cannot be hashed within budget.
      */
-    private static Object modelImageTerm(
+    private static ModelImageTerm modelImageTerm(
             final HostAccess host, final Object modelImage, final BatchDigestCache batchCache) throws Exception {
         final Object resource = host.miFiltered.invoke(modelImage);
         if (resource == null) return null;
@@ -612,12 +621,7 @@ public final class AtlasCacheReuseDelegate {
         if (pixels == null) return null;
         final String digest = batchCache == null ? pixelDigest(pixels) : batchCache.digestOf(pixels);
         if (digest == null) return null;
-        final List<Object> term = new ArrayList<>(4);
-        term.add(host.miVersion.invoke(modelImage));
-        term.add(pixels.getWidth());
-        term.add(pixels.getHeight());
-        term.add(digest);
-        return term;
+        return new ModelImageTerm(host.miVersion.invoke(modelImage), pixels.getWidth(), pixels.getHeight(), digest);
     }
 
     private static BufferedImage bufferedImage(final HostAccess host, final Object resource) throws Exception {
@@ -627,75 +631,69 @@ public final class AtlasCacheReuseDelegate {
         return image instanceof BufferedImage buffered ? buffered : null;
     }
 
-    /** Canonical float[6] key — bit-exact compare, no tolerance; null if unreadable. */
-    private static Object matrixKey(final HostAccess host, final Object affine) throws Exception {
+    /** Builds a bit-exact canonical affine key without string allocation; returns null if unreadable. */
+    private static AffineKey matrixKey(final HostAccess host, final Object affine) throws Exception {
         final Object matrix = host.affineMatrix.invoke(affine);
-        if (!(matrix instanceof float[] m) || m.length != 6) return null;
-        final StringBuilder key = new StringBuilder(6 * 9);
-        for (final float v : m) {
-            key.append(Integer.toHexString(Float.floatToIntBits(v))).append(',');
-        }
-        return key.toString();
+        if (!(matrix instanceof float[] m) || m.length != AFFINE_MATRIX_LENGTH) return null;
+        return new AffineKey(
+                Float.floatToIntBits(m[0]),
+                Float.floatToIntBits(m[1]),
+                Float.floatToIntBits(m[2]),
+                Float.floatToIntBits(m[3]),
+                Float.floatToIntBits(m[4]),
+                Float.floatToIntBits(m[5]));
     }
 
     /**
-     * SHA-256 over the image's ARGB int raster; DataBufferInt fast path when available.
-     * Returns {@code null} for a degenerate or over-budget pixel count: the digest is
-     * then uncomputable and must never act as a comparable cache key. Package-private for
-     * the reference-implementation parity tests.
+     * Computes a deterministic 64-bit SplitMix64 digest over an image's ARGB int raster using the
+     * {@link DataBufferInt} fast path when available.
+     *
+     * <p>Returns {@code null} for degenerate or over-budget pixel counts so uncomputable images
+     * never act as comparable cache keys. Package-private for parity tests.</p>
      */
     static String pixelDigest(final BufferedImage image) {
         if (image == null) {
             return null;
         }
-        final long pixels = (long) image.getWidth() * image.getHeight();
+        final int width = image.getWidth();
+        final int height = image.getHeight();
+        final long pixels = (long) width * height;
         if (pixels <= 0 || pixels > MAX_PIXELS) return null;
-        final MessageDigest sha = Sha256.digest();
-        final byte[] scratch = new byte[64 * 1024];
-        int used = 0;
+        long hash = HashMix64.mix(
+                HashMix64.SPLITMIX_GAMMA ^ (((long) width) << Integer.SIZE) ^ (height & HashMix64.LOW_INT_MASK));
         // Guard against concurrent in-place worker DirectEdgeFillOp writes on shared source images.
         synchronized (image) {
             final DataBuffer buffer = image.getRaster().getDataBuffer();
-            if (buffer instanceof DataBufferInt ints && buffer.getSize() == image.getWidth() * image.getHeight()) {
-                used = updatePixels(sha, scratch, used, ints.getData());
+            if (buffer instanceof DataBufferInt ints && buffer.getSize() == width * height) {
+                hash = HashMix64.fingerprintInts(hash, ints.getData());
             } else {
-                final int[] row = new int[image.getWidth()];
-                for (int y = 0; y < image.getHeight(); y++) {
-                    image.getRGB(0, y, image.getWidth(), 1, row, 0, image.getWidth());
-                    used = updatePixels(sha, scratch, used, row);
+                final int[] row = new int[width];
+                for (int y = 0; y < height; y++) {
+                    image.getRGB(0, y, width, 1, row, 0, width);
+                    hash = HashMix64.fingerprintInts(hash, row);
                 }
             }
         }
-        if (used != 0) sha.update(scratch, 0, used);
-        final byte[] digest = sha.digest();
-        final StringBuilder hex = new StringBuilder(64);
-        for (final byte b : digest) {
-            hex.append(Character.forDigit((b >> 4) & 0xF, 16));
-            hex.append(Character.forDigit(b & 0xF, 16));
-        }
-        return hex.toString();
+        return formatHex64(hash);
     }
 
-    /**
-     * Appends {@code values} to {@code sha} big-endian (one ARGB int = 4 bytes, most
-     * significant first) through {@code scratch}, flushing full blocks via
-     * {@code update(byte[],int,int)}. Returns the scratch fill level so callers can chain
-     * batches and flush the remainder once — the hashed byte stream is identical to four
-     * per-byte {@code update(byte)} calls per int, only chunked.
-     */
-    private static int updatePixels(final MessageDigest sha, final byte[] scratch, int used, final int[] values) {
-        for (final int v : values) {
-            scratch[used++] = (byte) (v >>> 24);
-            scratch[used++] = (byte) (v >>> 16);
-            scratch[used++] = (byte) (v >>> 8);
-            scratch[used++] = (byte) v;
-            if (used == scratch.length) {
-                sha.update(scratch, 0, used);
-                used = 0;
-            }
+    private static String formatHex64(final long value) {
+        final char[] hex = new char[HEX_DIGITS_PER_LONG];
+        long remaining = value;
+        for (int i = HEX_DIGITS_PER_LONG - 1; i >= 0; i--) {
+            hex[i] = Character.forDigit((int) (remaining & NIBBLE_MASK), HEX_RADIX);
+            remaining >>>= NIBBLE_BITS;
         }
-        return used;
+        return new String(hex);
     }
+
+    private record AtlasSignature(int width, int height, boolean privatePath, List<EntryTerm> entries) {}
+
+    private record EntryTerm(String guid, AffineKey transform, ModelImageTerm modelImage) {}
+
+    private record ModelImageTerm(Object version, int width, int height, String pixelDigest) {}
+
+    private record AffineKey(int m0, int m1, int m2, int m3, int m4, int m5) {}
 
     private static HostAccess resolve(final Class<?> hostClass) {
         HostAccess resolved = access;

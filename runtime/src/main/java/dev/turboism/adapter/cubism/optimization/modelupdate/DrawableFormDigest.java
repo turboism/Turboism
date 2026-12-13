@@ -12,6 +12,11 @@ import java.util.Objects;
 public final class DrawableFormDigest {
 
     private static final int BUFFER_BYTES = 8192;
+    private static final int TAG_NULL_FORM = 0;
+    private static final int TAG_MESH_FORM = 1;
+    private static final int TAG_PATH_FORM = 2;
+    private static final int TAG_PRESENT = 1;
+    private static final int TAG_ABSENT = -1;
 
     private final Class<?> meshFormType;
     private final Class<?> pathFormType;
@@ -126,12 +131,12 @@ public final class DrawableFormDigest {
     /** Serializes one mesh or path form; {@code null} writes a distinct absent tag. */
     public void putForm(final MessageDigest md, final ByteBuffer buffer, final Object form) throws Throwable {
         if (form == null) {
-            putInt(md, buffer, 0);
+            putInt(md, buffer, TAG_NULL_FORM);
         } else if (meshFormType.isInstance(form)) {
             final float[] positions = (float[]) (Object) meshPositions.invokeExact(form);
-            putInt(md, buffer, 1);
+            putInt(md, buffer, TAG_MESH_FORM);
             if (positions == null) {
-                putInt(md, buffer, -1);
+                putInt(md, buffer, TAG_ABSENT);
             } else {
                 putInt(md, buffer, positions.length);
                 for (final float position : positions) {
@@ -140,9 +145,9 @@ public final class DrawableFormDigest {
             }
         } else if (pathFormType.isInstance(form)) {
             final Object points = (Object) pathPositions.invokeExact(form);
-            putInt(md, buffer, 2);
+            putInt(md, buffer, TAG_PATH_FORM);
             if (points == null) {
-                putInt(md, buffer, -1);
+                putInt(md, buffer, TAG_ABSENT);
             } else if (!(points instanceof List)) {
                 throw new IllegalStateException(
                         "path points of unexpected type " + points.getClass().getName());
@@ -150,13 +155,13 @@ public final class DrawableFormDigest {
                 putInt(md, buffer, ((List<?>) points).size());
                 for (final Object point : (List<?>) points) {
                     if (point == null) {
-                        putInt(md, buffer, -1);
+                        putInt(md, buffer, TAG_ABSENT);
                         continue;
                     }
-                    putInt(md, buffer, 1);
+                    putInt(md, buffer, TAG_PRESENT);
                     final Object curve = (Object) pointCurve.invokeExact(point);
                     if (curve == null) {
-                        putInt(md, buffer, -1);
+                        putInt(md, buffer, TAG_ABSENT);
                     } else {
                         putVector(md, buffer, (Object) spPoint.invokeExact(curve));
                         putVector(md, buffer, (Object) spStart.invokeExact(curve));
@@ -172,13 +177,13 @@ public final class DrawableFormDigest {
         }
     }
 
-    /** Serializes a 2D vector, writing {@code -1} when absent. */
+    /** Serializes a 2D vector, writing {@link #TAG_ABSENT} when absent. */
     public void putVector(final MessageDigest md, final ByteBuffer buffer, final Object vector) throws Throwable {
         if (vector == null) {
-            putInt(md, buffer, -1);
+            putInt(md, buffer, TAG_ABSENT);
             return;
         }
-        putInt(md, buffer, 1);
+        putInt(md, buffer, TAG_PRESENT);
         putFloat(md, buffer, (float) vecX.invokeExact(vector));
         putFloat(md, buffer, (float) vecY.invokeExact(vector));
     }

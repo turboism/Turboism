@@ -9,18 +9,10 @@ public record ScriptDescriptor(
 
     public ScriptDescriptor {
         id = Objects.requireNonNull(id, "id");
-        name = requireText(name, "name", 256);
-        version = requireText(version, "version", 128);
+        name = ScriptContracts.requireTrimmedText(name, "name", ScriptContracts.MAX_NAME_LENGTH);
+        version = ScriptContracts.requireTrimmedText(version, "version", ScriptContracts.MAX_IDENTIFIER_LENGTH);
         language = Objects.requireNonNull(language, "language");
-        entry = requireText(entry, "entry", 512);
+        entry = ScriptContracts.requireTrimmedText(entry, "entry", ScriptContracts.MAX_ENTRY_LENGTH);
         permissions = List.copyOf(Objects.requireNonNull(permissions, "permissions"));
-    }
-
-    private static String requireText(final String value, final String field, final int max) {
-        final String normalized = Objects.requireNonNull(value, field).trim();
-        if (normalized.isEmpty() || normalized.length() > max) {
-            throw new IllegalArgumentException(field + " must contain 1-" + max + " characters");
-        }
-        return normalized;
     }
 }

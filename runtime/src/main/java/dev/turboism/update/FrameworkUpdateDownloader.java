@@ -64,12 +64,36 @@ public final class FrameworkUpdateDownloader {
     private static final int REQUEST_DEADLINE_SECONDS = 30;
     private static final int STREAM_BUFFER_BYTES = 32768;
     private static final int MAX_TRANSIENT_RETRIES = 2;
+    private static final int MAX_FETCH_ATTEMPTS = 4;
+    private static final int MAX_RESOURCE_RESTARTS = 1;
+    private static final long BASE_RETRY_BACKOFF_MILLIS = 100L;
+    private static final long MAX_RETRY_DELAY_MILLIS = 2000L;
+    private static final long RETRY_WAIT_GRACE_MILLIS = 250L;
+    private static final long MILLIS_PER_SECOND = 1000L;
+    private static final int MAX_ETAG_LENGTH = 512;
+    private static final long MAX_SESSION_EXPANDED_BYTES = 1024L * 1024 * 1024;
+    private static final Duration DEFAULT_SESSION_DEADLINE = Duration.ofMinutes(10);
     private static final long PROGRESS_EMIT_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
     private static final long PROGRESS_EMIT_MIN_DELTA_BYTES = 262_144L;
     private static final Pattern STRONG_ETAG_PATTERN = Pattern.compile("\"[\\x21\\x23-\\x7E]*\"");
     private static final String JAR_SUFFIX = ".jar";
     private static final String OBJECT_KIND = "object";
-    private static final Set<Integer> TRANSIENT_HTTP_STATUSES = Set.of(408, 429, 500, 502, 503, 504);
+    private static final int HTTP_OK = 200;
+    private static final int HTTP_PARTIAL_CONTENT = 206;
+    private static final int HTTP_REQUEST_TIMEOUT = 408;
+    private static final int HTTP_RANGE_NOT_SATISFIABLE = 416;
+    private static final int HTTP_TOO_MANY_REQUESTS = 429;
+    private static final int HTTP_INTERNAL_SERVER_ERROR = 500;
+    private static final int HTTP_BAD_GATEWAY = 502;
+    private static final int HTTP_SERVICE_UNAVAILABLE = 503;
+    private static final int HTTP_GATEWAY_TIMEOUT = 504;
+    private static final Set<Integer> TRANSIENT_HTTP_STATUSES = Set.of(
+            HTTP_REQUEST_TIMEOUT,
+            HTTP_TOO_MANY_REQUESTS,
+            HTTP_INTERNAL_SERVER_ERROR,
+            HTTP_BAD_GATEWAY,
+            HTTP_SERVICE_UNAVAILABLE,
+            HTTP_GATEWAY_TIMEOUT);
 
     /** Per-resource extent plus verified target bytes and network delta progress; totals are zero until plan validation. */
     public record Progress(
@@ -133,7 +157,7 @@ public final class FrameworkUpdateDownloader {
             final UpdateManifestVerifier verifier,
             final ExecutorService io,
             final ScheduledExecutorService timer) {
-        this(cacheRoot, source, verifier, io, timer, Duration.ofMinutes(10));
+        this(cacheRoot, source, verifier, io, timer, DEFAULT_SESSION_DEADLINE);
     }
 
     FrameworkUpdateDownloader(
@@ -163,7 +187,7 @@ public final class FrameworkUpdateDownloader {
         this.io = Objects.requireNonNull(io, "io");
         this.timer = Objects.requireNonNull(timer, "timer");
         this.deadline = Objects.requireNonNull(deadline, "deadline");
-        if (deadline.isZero() || deadline.isNegative() || deadline.compareTo(Duration.ofMinutes(10)) > 0) {
+        if (deadline.isZero() || deadline.isNegative() || deadline.compareTo(DEFAULT_SESSION_DEADLINE) > 0) {
             throw new IllegalArgumentException("Invalid session deadline");
         }
     }
@@ -333,7 +357,7 @@ public final class FrameworkUpdateDownloader {
                         final Long old = closure.putIfAbsent(entry.sha256(), entry.bytes());
                         if (old != null && old != entry.bytes()) throw new IOException("Conflicting object lengths");
                     }
-                    if (total > 1024L * 1024 * 1024)
+                    if (total > MAX_SESSION_EXPANDED_BYTES)
                         throw new IOException("Manifest expanded size exceeds session budget");
                     final ArrayNode inventory = UpdateFileSupport.JSON.createArrayNode();
                     closure.forEach((hash, bytes) ->
@@ -778,7 +802,7 @@ public final class FrameworkUpdateDownloader {
                                 "Temporary HTTP status " + status, retryAfter(opened.getHeaderField("Retry-After")));
                     }
                     final String returnedEtag = opened.getHeaderField("ETag");
-                    if (status != 206
+                    if (status != HTTP_PARTIAL_CONTENT
                             || !strong(returnedEtag)
                             || (expectedEtag != null && !expectedEtag.equals(returnedEtag))
                             || !expectedContentRange.equals(opened.getHeaderField("Content-Range"))
@@ -824,7 +848,7 @@ public final class FrameworkUpdateDownloader {
                     if (streamedAnyBytes || ++retries > MAX_TRANSIENT_RETRIES || attempt == MAX_TRANSIENT_RETRIES) {
                         return false;
                     }
-                    backoff(Math.max(100L << (retries - 1), failure.delayMillis));
+                    backoff(Math.max(BASE_RETRY_BACKOFF_MILLIS << (retries - 1), failure.delayMillis));
                 } finally {
                     requestTimeout.cancel(false);
                     if (completedCleanly) {
@@ -862,7 +886,7 @@ public final class FrameworkUpdateDownloader {
             final Path validator = cache.path(kind, hash, "etag");
             int restarts = 0;
             int retries = 0;
-            for (int attempt = 0; attempt < 4; attempt++) {
+            for (int attempt = 0; attempt < MAX_FETCH_ATTEMPTS; attempt++) {
                 active();
                 long offset = cache.present(part) ? Files.size(part) : 0;
                 String etag = cache.etag(validator);
@@ -892,13 +916,14 @@ public final class FrameworkUpdateDownloader {
                     }
                     connection = opened;
                 }
-                final long requestEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-                final ScheduledFuture<?> requestTimeout = timer.schedule(() -> stop(true), 30, TimeUnit.SECONDS);
+                final long requestEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(REQUEST_DEADLINE_SECONDS);
+                final ScheduledFuture<?> requestTimeout =
+                        timer.schedule(() -> stop(true), REQUEST_DEADLINE_SECONDS, TimeUnit.SECONDS);
                 try {
                     opened.setInstanceFollowRedirects(false);
                     opened.setUseCaches(false);
-                    opened.setConnectTimeout(5000);
-                    opened.setReadTimeout(5000);
+                    opened.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                    opened.setReadTimeout(READ_TIMEOUT_MS);
                     opened.setRequestMethod("GET");
                     opened.setRequestProperty("Accept-Encoding", "identity");
                     // Each request is single-use. Teardown stays worker-owned even if the server
@@ -920,28 +945,30 @@ public final class FrameworkUpdateDownloader {
                             && !"identity".equalsIgnoreCase(opened.getHeaderField("Content-Encoding"))) {
                         throw new IOException("Encoded framework response rejected");
                     }
-                    if (Set.of(408, 429, 500, 502, 503, 504).contains(status)) {
+                    if (TRANSIENT_HTTP_STATUSES.contains(status)) {
                         throw new TransientFailure(
                                 "Temporary HTTP status " + status, retryAfter(opened.getHeaderField("Retry-After")));
                     }
                     final String returnedEtag = opened.getHeaderField("ETag");
                     if (offset > 0
-                            && (status == 200
-                                    || status == 416
-                                    || (status == 206 && !Objects.equals(etag, returnedEtag)))) {
-                        if (++restarts > 1) throw new IOException("Resource restart budget exhausted");
+                            && (status == HTTP_OK
+                                    || status == HTTP_RANGE_NOT_SATISFIABLE
+                                    || (status == HTTP_PARTIAL_CONTENT && !Objects.equals(etag, returnedEtag)))) {
+                        if (++restarts > MAX_RESOURCE_RESTARTS) {
+                            throw new IOException("Resource restart budget exhausted");
+                        }
                         cache.remove(part);
                         cache.remove(validator);
                         emit(Phase.RESTARTING, hash, 0, size);
                         continue; // Shares the four-request budget with transient retries.
                     }
                     if (offset > 0) {
-                        if (status != 206
+                        if (status != HTTP_PARTIAL_CONTENT
                                 || !("bytes " + offset + "-" + (size - 1) + "/" + size)
                                         .equals(opened.getHeaderField("Content-Range"))) {
                             throw new IOException("Invalid resumed response range");
                         }
-                    } else if (status != 200 || opened.getHeaderField("Content-Range") != null) {
+                    } else if (status != HTTP_OK || opened.getHeaderField("Content-Range") != null) {
                         throw new IOException("Unexpected framework response status/range");
                     }
                     if (opened.getContentLengthLong() != size - offset)
@@ -1002,9 +1029,9 @@ public final class FrameworkUpdateDownloader {
                 } catch (TransientFailure failure) {
                     requestTimeout.cancel(false);
                     closeResponse();
-                    if (++retries > 2 || attempt == 3) throw failure;
+                    if (++retries > MAX_TRANSIENT_RETRIES || attempt == MAX_FETCH_ATTEMPTS - 1) throw failure;
                     emit(Phase.RETRYING, hash, cache.present(part) ? Files.size(part) : 0, size);
-                    backoff(Math.max(100L << (retries - 1), failure.delayMillis));
+                    backoff(Math.max(BASE_RETRY_BACKOFF_MILLIS << (retries - 1), failure.delayMillis));
                 } finally {
                     requestTimeout.cancel(false);
                     closeResponse();
@@ -1017,9 +1044,10 @@ public final class FrameworkUpdateDownloader {
 
         private void backoff(final long millis) throws IOException, InterruptedException {
             active();
-            final Future<?> wait = timer.schedule(() -> {}, Math.min(2000, millis), TimeUnit.MILLISECONDS);
+            final long clampedMillis = Math.min(MAX_RETRY_DELAY_MILLIS, millis);
+            final Future<?> wait = timer.schedule(() -> {}, clampedMillis, TimeUnit.MILLISECONDS);
             try {
-                wait.get(Math.min(2000, millis) + 250, TimeUnit.MILLISECONDS);
+                wait.get(clampedMillis + RETRY_WAIT_GRACE_MILLIS, TimeUnit.MILLISECONDS);
             } catch (ExecutionException | TimeoutException | CancellationException failure) {
                 throw new IOException("Retry timer unavailable", failure);
             } finally {
@@ -1171,14 +1199,16 @@ public final class FrameworkUpdateDownloader {
     private static long retryAfter(final String header) {
         if (header == null) return 0;
         try {
-            return Math.min(2000, Math.max(0, Math.multiplyExact(Long.parseLong(header), 1000)));
+            return Math.min(
+                    MAX_RETRY_DELAY_MILLIS, Math.max(0, Math.multiplyExact(Long.parseLong(header), MILLIS_PER_SECOND)));
         } catch (NumberFormatException | ArithmeticException ignored) {
             try {
                 final Instant date = java.time.ZonedDateTime.parse(
                                 header, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
                         .toInstant();
                 return Math.min(
-                        2000, Math.max(0, Duration.between(Instant.now(), date).toMillis()));
+                        MAX_RETRY_DELAY_MILLIS,
+                        Math.max(0, Duration.between(Instant.now(), date).toMillis()));
             } catch (java.time.DateTimeException failure) {
                 return 0;
             }
@@ -1195,7 +1225,7 @@ public final class FrameworkUpdateDownloader {
 
     private static boolean strong(final String etag) {
         return etag != null
-                && etag.length() <= 512
+                && etag.length() <= MAX_ETAG_LENGTH
                 && STRONG_ETAG_PATTERN.matcher(etag).matches();
     }
 }

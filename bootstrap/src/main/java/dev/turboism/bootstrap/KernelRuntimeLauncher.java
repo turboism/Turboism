@@ -24,6 +24,25 @@ import java.util.Optional;
  */
 final class KernelRuntimeLauncher {
 
+    private static final String CORE_ARTIFACT_FILE_NAME = "Live2DCubismCore.jar";
+    private static final String STATE_DIR = "state";
+    private static final String VERIFICATION_DIR = "verification";
+
+    private static final String SLICE_PROJECT_WORKSPACE = "project-workspace";
+    private static final String SLICE_EDITOR_MODEL = "editor-model";
+    private static final String SLICE_CORE_MODEL_READ = "core-model-read";
+    private static final String SLICE_UI_MAIN_TOOLBAR = "ui-main-toolbar";
+    private static final String SLICE_UI_EMBEDDED_PANEL = "ui-embedded-panel";
+    private static final String SLICE_UI_TOP_MENU = "ui-top-menu";
+    private static final String SLICE_EDITOR_FILE_COMMANDS = "editor-file-commands";
+    private static final String SLICE_UI_CONTROL_APPEARANCE = "ui-control-appearance";
+    private static final String SLICE_INTEGRATION_EXTERNAL_APP = "integration-external-app";
+    private static final String SLICE_UI_BOUNDING_BOX_OVERLAY = "ui-bounding-box-overlay";
+    private static final String SLICE_UI_STATUS_BAR = "ui-status-bar";
+    private static final String SLICE_CLIPMASK = "clipmask";
+    private static final String SLICE_AUTOBACKUP = "autobackup";
+    private static final String SLICE_PROTECTED_EXPORT = "protected-export";
+
     private KernelRuntimeLauncher() {}
 
     /**
@@ -64,7 +83,7 @@ final class KernelRuntimeLauncher {
         }
         final HostClassLocator.LocatedHost host = located.orElseThrow();
         final Path coreCandidate = host.artifact()
-                .resolveSibling("Live2DCubismCore.jar")
+                .resolveSibling(CORE_ARTIFACT_FILE_NAME)
                 .toAbsolutePath()
                 .normalize();
         final Path coreArtifact = Files.isRegularFile(coreCandidate) ? coreCandidate : null;
@@ -186,24 +205,24 @@ final class KernelRuntimeLauncher {
         final CompatibilityResolution resolution = resolved.resolution();
         return KernelRuntime.start(
                 home,
-                extractContract(home, resolution, "project-workspace"),
-                extractContract(home, resolution, "editor-model"),
-                extractContract(home, resolution, "core-model-read"),
-                extractContract(home, resolution, "ui-main-toolbar"),
-                extractContract(home, resolution, "ui-embedded-panel"),
-                extractContract(home, resolution, "ui-top-menu"),
-                extractContract(home, resolution, "editor-file-commands"),
+                extractContract(home, resolution, SLICE_PROJECT_WORKSPACE),
+                extractContract(home, resolution, SLICE_EDITOR_MODEL),
+                extractContract(home, resolution, SLICE_CORE_MODEL_READ),
+                extractContract(home, resolution, SLICE_UI_MAIN_TOOLBAR),
+                extractContract(home, resolution, SLICE_UI_EMBEDDED_PANEL),
+                extractContract(home, resolution, SLICE_UI_TOP_MENU),
+                extractContract(home, resolution, SLICE_EDITOR_FILE_COMMANDS),
                 // Palette filtering reads native member names from the control-appearance record.
-                extractContract(home, resolution, "ui-control-appearance"),
+                extractContract(home, resolution, SLICE_UI_CONTROL_APPEARANCE),
                 // The typed external-application commands own the WebSocket selectors.
-                extractContract(home, resolution, "integration-external-app"),
-                extractContract(home, resolution, "ui-bounding-box-overlay"),
-                Optional.ofNullable(extractContract(home, resolution, "ui-status-bar")),
-                Optional.ofNullable(extractContract(home, resolution, "clipmask")),
-                extractContract(home, resolution, "autobackup"),
+                extractContract(home, resolution, SLICE_INTEGRATION_EXTERNAL_APP),
+                extractContract(home, resolution, SLICE_UI_BOUNDING_BOX_OVERLAY),
+                Optional.ofNullable(extractContract(home, resolution, SLICE_UI_STATUS_BAR)),
+                Optional.ofNullable(extractContract(home, resolution, SLICE_CLIPMASK)),
+                extractContract(home, resolution, SLICE_AUTOBACKUP),
                 // The protected-export record supplies the export-settings hook's chooser-redirect
                 // seam; the bound slice contract decides whether this host carries it.
-                Optional.ofNullable(extractContract(home, resolution, "protected-export")),
+                Optional.ofNullable(extractContract(home, resolution, SLICE_PROTECTED_EXPORT)),
                 resolved.host().artifact(),
                 resolved.coreArtifact(),
                 resolved.host().classLoader(),
@@ -236,6 +255,6 @@ final class KernelRuntimeLauncher {
     }
 
     private static Path extract(final Path home, final String fileName) throws IOException {
-        return HookEnvironment.extractVerificationRecord(home.resolve("state").resolve("verification"), fileName);
+        return HookEnvironment.extractVerificationRecord(home.resolve(STATE_DIR).resolve(VERIFICATION_DIR), fileName);
     }
 }

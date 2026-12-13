@@ -19,27 +19,17 @@ public record ModelStatistics(
         OptionalInt offscreenRenderingCount,
         OptionalInt maxOffscreenDepth) {
     public ModelStatistics {
-        requireNonNegative(parameterCount, "parameterCount");
-        requireNonNegative(partCount, "partCount");
-        requireNonNegative(drawableCount, "drawableCount");
-        requireNonNegative(artMeshCount, "artMeshCount");
-        requireNonNegative(deformerCount, "deformerCount");
-        requireNonNegative(vertexCount, "vertexCount");
-        requireNonNegative(triangleCount, "triangleCount");
-        requireNonNegative(textureCount, "textureCount");
-        requireNonNegative(maskedDrawableCount, "maskedDrawableCount");
-        requireNonNegative(maskGroupCount, "maskGroupCount");
-        offscreenRenderingCount = requireNonNegative(offscreenRenderingCount, "offscreenRenderingCount");
-        maxOffscreenDepth = requireNonNegative(maxOffscreenDepth, "maxOffscreenDepth");
-    }
-
-    private static void requireNonNegative(final int value, final String name) {
-        if (value < 0) throw new IllegalArgumentException(name + " must not be negative");
-    }
-
-    private static OptionalInt requireNonNegative(final OptionalInt value, final String name) {
-        if (value == null) throw new NullPointerException(name);
-        if (value.isPresent()) requireNonNegative(value.getAsInt(), name);
-        return value;
+        ModelContracts.requireNonNegative(parameterCount, "parameterCount");
+        ModelContracts.requireNonNegative(partCount, "partCount");
+        ModelContracts.requireNonNegative(drawableCount, "drawableCount");
+        ModelContracts.requireNonNegative(artMeshCount, "artMeshCount");
+        ModelContracts.requireNonNegative(deformerCount, "deformerCount");
+        ModelContracts.requireNonNegative(vertexCount, "vertexCount");
+        ModelContracts.requireNonNegative(triangleCount, "triangleCount");
+        ModelContracts.requireNonNegative(textureCount, "textureCount");
+        ModelContracts.requireNonNegative(maskedDrawableCount, "maskedDrawableCount");
+        ModelContracts.requireNonNegative(maskGroupCount, "maskGroupCount");
+        offscreenRenderingCount = ModelContracts.requireNonNegative(offscreenRenderingCount, "offscreenRenderingCount");
+        maxOffscreenDepth = ModelContracts.requireNonNegative(maxOffscreenDepth, "maxOffscreenDepth");
     }
 }

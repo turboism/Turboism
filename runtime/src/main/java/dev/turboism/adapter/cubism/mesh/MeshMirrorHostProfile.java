@@ -1,8 +1,10 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -164,7 +166,71 @@ public record MeshMirrorHostProfile(
         return REVIEWED_CLASSES;
     }
 
+    /** Returns required host method signatures for structural admission of a reviewed version. */
+    public static List<ReviewedHostContract.MethodSignatureSpec> requiredMethodsForVersion(final String version) {
+        return forReviewedVersion(version)
+                .map(MeshMirrorHostProfile::requiredMethods)
+                .orElse(List.of());
+    }
+
+    /** Returns required host method signatures that distinguish this profile across generations. */
+    public List<ReviewedHostContract.MethodSignatureSpec> requiredMethods() {
+        final List<ReviewedHostContract.MethodSignatureSpec> methods = new ArrayList<>();
+        methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                meshEditorOwner, mirrorPointMethod, mirrorPointDescriptor));
+        methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                meshEditorOwner, mirrorAxisPointMethod, mirrorPointDescriptor));
+        methods.add(
+                new ReviewedHostContract.MethodSignatureSpec(meshEditorOwner, mirrorHitMethod, mirrorHitDescriptor));
+        methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                mirrorWidgetOwner, mirrorWidgetMethod, mirrorWidgetDescriptor));
+        if (legacyAxisDraw != null) {
+            methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                    legacyAxisDraw.enclosingOwner(),
+                    legacyAxisDraw.enclosingMethod(),
+                    legacyAxisDraw.enclosingDescriptor()));
+            if (LEGACY_51_GUIDE_CONTEXT_OWNER.equals(legacyAxisDraw.enclosingOwner())) {
+                methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                        legacyAxisDraw.enclosingOwner(), LEGACY_51_GUIDE_PREDICATE_METHOD, BOOLEAN_GETTER_DESCRIPTOR));
+            }
+        } else if (mirrorAxisDrawOwner != null) {
+            methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                    mirrorAxisDrawOwner, mirrorAxisDrawMethod, mirrorAxisDrawDescriptor));
+        }
+        if (toolEligibility != null) {
+            methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                    meshEditorOwner, toolEligibility.method(), toolEligibility.descriptor()));
+        }
+        if (selectedPointMove != null) {
+            methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                    selectedPointMove.owner(), selectedPointMove.method(), selectedPointMove.descriptor()));
+        }
+        if (linkedDeletion != null) {
+            methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                    linkedDeletion.pointActionOwner(),
+                    linkedDeletion.pointActionMethod(),
+                    linkedDeletion.pointActionDescriptor()));
+            methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                    linkedDeletion.edgeActionOwner(),
+                    linkedDeletion.edgeActionMethod(),
+                    linkedDeletion.edgeActionDescriptor()));
+            methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                    linkedDeletion.eraserActionOwner(),
+                    linkedDeletion.eraserActionMethod(),
+                    linkedDeletion.eraserActionDescriptor()));
+        } else {
+            methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                    mirrorWidgetOwner, NATIVE_DEFORM_BRUSH_GETTER, ICON_BUTTON_GETTER_DESCRIPTOR));
+        }
+        return List.copyOf(methods);
+    }
+
     private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load(TABLE);
+    private static final String LEGACY_51_GUIDE_CONTEXT_OWNER = "com/live2d/cubism/view/context/K";
+    private static final String LEGACY_51_GUIDE_PREDICATE_METHOD = "E";
+    private static final String BOOLEAN_GETTER_DESCRIPTOR = "()Z";
+    private static final String NATIVE_DEFORM_BRUSH_GETTER = "getBtn_deform_brush";
+    private static final String ICON_BUTTON_GETTER_DESCRIPTOR = "()Lcom/live2d/ui/control/CIconButton;";
 
     /** Palette mirror-edit target of the reviewed mesh-editor tool mode. */
     private static final String MIRROR_POINT_OWNER = "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g";

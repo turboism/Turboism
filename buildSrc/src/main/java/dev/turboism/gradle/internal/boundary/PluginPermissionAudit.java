@@ -37,10 +37,36 @@ public final class PluginPermissionAudit {
 
     private static final byte[] CLASS_FILE_MAGIC = {(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE};
 
-    /*
-     * The boundary permissions are named by the shared vocabulary resource rather than by a second
-     * copy of the strings, so a rename in :sdk breaks this gate instead of silently disabling a rule.
-     */
+    private static final int CONSTANT_POOL_COUNT_OFFSET = 8;
+    private static final int CONSTANT_POOL_START_OFFSET = 10;
+    private static final int UNSIGNED_BYTE_MASK = 0xFF;
+    private static final int BYTE_SHIFT = 8;
+
+    private static final int CONSTANT_UTF8 = 1;
+    private static final int CONSTANT_INTEGER = 3;
+    private static final int CONSTANT_FLOAT = 4;
+    private static final int CONSTANT_LONG = 5;
+    private static final int CONSTANT_DOUBLE = 6;
+    private static final int CONSTANT_CLASS = 7;
+    private static final int CONSTANT_STRING = 8;
+    private static final int CONSTANT_FIELDREF = 9;
+    private static final int CONSTANT_METHODREF = 10;
+    private static final int CONSTANT_INTERFACE_METHODREF = 11;
+    private static final int CONSTANT_NAME_AND_TYPE = 12;
+    private static final int CONSTANT_METHOD_HANDLE = 15;
+    private static final int CONSTANT_METHOD_TYPE = 16;
+    private static final int CONSTANT_DYNAMIC = 17;
+    private static final int CONSTANT_INVOKE_DYNAMIC = 18;
+    private static final int CONSTANT_MODULE = 19;
+    private static final int CONSTANT_PACKAGE = 20;
+
+    private static final int UTF8_HEADER_BYTES = 3;
+    private static final int U2_ENTRY_BYTES = 3;
+    private static final int METHOD_HANDLE_ENTRY_BYTES = 4;
+    private static final int U4_ENTRY_BYTES = 5;
+    private static final int U8_ENTRY_BYTES = 9;
+
+    // Gate verification checks these boundary permission identifiers against the SDK vocabulary.
     private static final String NETWORK_PERMISSION = "turboism.network.fetch";
 
     private static final String PROCESS_PERMISSION = "turboism.process.run";
@@ -214,52 +240,53 @@ public final class PluginPermissionAudit {
         byte[] bytes = file.bytes();
         // Fail closed: a .class file that cannot be parsed must break the audit rather than
         // silently contribute zero member references to it.
-        if (bytes.length < 10 || !startsWithMagic(bytes)) {
+        if (bytes.length < CONSTANT_POOL_START_OFFSET || !startsWithMagic(bytes)) {
             throw new UnparseableClassException(file, "not a valid class file header");
         }
-        int count = u2(bytes, 8);
+        int count = u2(bytes, CONSTANT_POOL_COUNT_OFFSET);
         String[] utf8 = new String[count];
         int[] classNameIndex = new int[count];
         int[] nameAndTypeName = new int[count];
         int[] nameAndTypeDescriptor = new int[count];
         int[] memberRefOwner = new int[count];
         int[] memberRefNameAndType = new int[count];
-        int position = 10;
+        int position = CONSTANT_POOL_START_OFFSET;
         int index = 1;
         try {
             while (index < count) {
-                switch (bytes[position] & 0xFF) {
-                    case 1 -> {
+                int tag = bytes[position] & UNSIGNED_BYTE_MASK;
+                switch (tag) {
+                    case CONSTANT_UTF8 -> {
                         int length = u2(bytes, position + 1);
-                        utf8[index] = new String(bytes, position + 3, length, StandardCharsets.ISO_8859_1);
-                        position += 3 + length;
+                        utf8[index] = new String(
+                                bytes, position + UTF8_HEADER_BYTES, length, StandardCharsets.ISO_8859_1);
+                        position += UTF8_HEADER_BYTES + length;
                     }
-                    case 3, 4 -> position += 5;
-                    case 5, 6 -> {
-                        position += 9;
+                    case CONSTANT_INTEGER, CONSTANT_FLOAT -> position += U4_ENTRY_BYTES;
+                    case CONSTANT_LONG, CONSTANT_DOUBLE -> {
+                        position += U8_ENTRY_BYTES;
                         index++;
                     }
-                    case 7 -> {
+                    case CONSTANT_CLASS -> {
                         classNameIndex[index] = u2(bytes, position + 1);
-                        position += 3;
+                        position += U2_ENTRY_BYTES;
                     }
-                    case 8 -> position += 3;
-                    case 9, 10, 11 -> {
+                    case CONSTANT_STRING -> position += U2_ENTRY_BYTES;
+                    case CONSTANT_FIELDREF, CONSTANT_METHODREF, CONSTANT_INTERFACE_METHODREF -> {
                         memberRefOwner[index] = u2(bytes, position + 1);
-                        memberRefNameAndType[index] = u2(bytes, position + 3);
-                        position += 5;
+                        memberRefNameAndType[index] = u2(bytes, position + UTF8_HEADER_BYTES);
+                        position += U4_ENTRY_BYTES;
                     }
-                    case 12 -> {
+                    case CONSTANT_NAME_AND_TYPE -> {
                         nameAndTypeName[index] = u2(bytes, position + 1);
-                        nameAndTypeDescriptor[index] = u2(bytes, position + 3);
-                        position += 5;
+                        nameAndTypeDescriptor[index] = u2(bytes, position + UTF8_HEADER_BYTES);
+                        position += U4_ENTRY_BYTES;
                     }
-                    case 15 -> position += 4;
-                    case 16 -> position += 3;
-                    case 17, 18 -> position += 5;
-                    case 19, 20 -> position += 3;
+                    case CONSTANT_METHOD_HANDLE -> position += METHOD_HANDLE_ENTRY_BYTES;
+                    case CONSTANT_METHOD_TYPE, CONSTANT_MODULE, CONSTANT_PACKAGE -> position += U2_ENTRY_BYTES;
+                    case CONSTANT_DYNAMIC, CONSTANT_INVOKE_DYNAMIC -> position += U4_ENTRY_BYTES;
                     default -> throw new UnparseableClassException(
-                            file, "unknown constant-pool tag " + (bytes[position] & 0xFF) + " at entry " + index);
+                            file, "unknown constant-pool tag " + tag + " at entry " + index);
                 }
                 index++;
             }
@@ -423,7 +450,7 @@ public final class PluginPermissionAudit {
     }
 
     private static int u2(byte[] bytes, int offset) {
-        return ((bytes[offset] & 0xFF) << 8) | (bytes[offset + 1] & 0xFF);
+        return ((bytes[offset] & UNSIGNED_BYTE_MASK) << BYTE_SHIFT) | (bytes[offset + 1] & UNSIGNED_BYTE_MASK);
     }
 
     /** A class file already read from disk; the caller owns IO, order and relative paths. */

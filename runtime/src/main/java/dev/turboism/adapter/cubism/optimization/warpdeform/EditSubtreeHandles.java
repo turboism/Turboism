@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
@@ -103,9 +104,6 @@ final class EditSubtreeHandles {
     private static final String INSTANCE_FIELD = "INSTANCE";
     private static final String COMPANION_FIELD = "Companion";
     private static final MethodType SINGLETON_GETTER = MethodType.methodType(Object.class);
-    private static final long COLOR_HASH_MIX_A = 0x9E3779B97F4A7C15L;
-    private static final long COLOR_HASH_MIX_B = 0xBF58476D1CE4E5B9L;
-    private static final long COLOR_HASH_MIX_C = 0x94D049BB133111EBL;
 
     final Class<?> modelingDocClass;
     final Class<?> modelingViewClass;
@@ -1376,10 +1374,7 @@ final class EditSubtreeHandles {
         final int g = Float.floatToRawIntBits(h.acc.colorGetG(floatColor));
         final int b = Float.floatToRawIntBits(h.acc.colorGetB(floatColor));
         final int a = Float.floatToRawIntBits(h.acc.colorGetA(floatColor));
-        long hash = r * COLOR_HASH_MIX_A;
-        hash = (hash ^ g) * COLOR_HASH_MIX_B;
-        hash = (hash ^ b) * COLOR_HASH_MIX_C;
-        return hash ^ a;
+        return HashMix64.mixRgba(r, g, b, a);
     }
 
     static long packCColorRgba(final EditSubtreeHandles h, final Object color) throws Throwable {
@@ -1390,10 +1385,7 @@ final class EditSubtreeHandles {
         final int g = Float.floatToRawIntBits((float) h.colorGetGreen.invokeExact(color));
         final int b = Float.floatToRawIntBits((float) h.colorGetBlue.invokeExact(color));
         final int a = Float.floatToRawIntBits((float) h.colorGetAlpha.invokeExact(color));
-        long hash = r * COLOR_HASH_MIX_A;
-        hash = (hash ^ g) * COLOR_HASH_MIX_B;
-        hash = (hash ^ b) * COLOR_HASH_MIX_C;
-        return hash ^ a;
+        return HashMix64.mixRgba(r, g, b, a);
     }
 
     static boolean sameFloatColor(

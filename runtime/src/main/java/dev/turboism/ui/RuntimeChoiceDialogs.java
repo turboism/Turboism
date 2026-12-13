@@ -8,7 +8,6 @@ import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.Frame;
 import java.awt.Window;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -72,7 +71,7 @@ final class RuntimeChoiceDialogs {
     }
 
     private static DialogResult show(final ChoiceDialogRequest request, final AtomicReference<JDialog> active) {
-        final Window owner = activeOwner();
+        final Window owner = SwingDialogSupport.activeOwner();
         final JDialog dialog = TurboismWindowFactory.dialog(owner, request.title(), true);
         if (dialog == null) {
             return DialogResult.decode(null);
@@ -334,26 +333,5 @@ final class RuntimeChoiceDialogs {
                 return;
             }
         }
-    }
-
-    private static Window activeOwner() {
-        final Window active =
-                java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
-        if (active != null && active.isShowing()) {
-            return active;
-        }
-        for (Window window : Window.getWindows()) {
-            if (window.isShowing() && window.isActive()) {
-                return window;
-            }
-        }
-        // Fall back to the first showing frame (e.g. the Cubism main window) so
-        // dialogs opened right after another dialog closes keep a stable owner.
-        for (Window window : Window.getWindows()) {
-            if (window instanceof Frame frame && frame.isShowing()) {
-                return frame;
-            }
-        }
-        return null;
     }
 }

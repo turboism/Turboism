@@ -13,11 +13,14 @@ import java.util.Objects;
  * @param message human-readable detail, never blank and never longer than 256 characters
  */
 public record AsyncHostReadError(AsyncHostReadErrorCode code, String message) {
+    private static final int MAX_MESSAGE_LENGTH = 256;
+
     public AsyncHostReadError {
         code = Objects.requireNonNull(code, "code");
         message = Objects.requireNonNull(message, "message");
-        if (message.isBlank() || message.length() > 256) {
-            throw new IllegalArgumentException("message must be non-blank and at most 256 characters");
+        if (message.isBlank() || message.length() > MAX_MESSAGE_LENGTH) {
+            throw new IllegalArgumentException(
+                    "message must be non-blank and at most " + MAX_MESSAGE_LENGTH + " characters");
         }
     }
 }

@@ -39,8 +39,8 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
          * @param key the written key, empty for a whole-document write
          */
         public Before(final String pluginId, final String documentPath, final Optional<String> key) {
-            this.pluginId = requireText(pluginId, "pluginId");
-            this.documentPath = requireText(documentPath, "documentPath");
+            this.pluginId = ConfigContracts.requireText(pluginId, "pluginId");
+            this.documentPath = ConfigContracts.requireText(documentPath, "documentPath");
             this.key = Objects.requireNonNull(key, "key");
         }
 
@@ -64,7 +64,7 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
             if (cancellationReason != null) {
                 return;
             }
-            cancellationReason = requireText(reason, "reason");
+            cancellationReason = ConfigContracts.requireText(reason, "reason");
         }
 
         @Override
@@ -87,8 +87,8 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
      */
     record On(String pluginId, String documentPath, Optional<String> key) implements PluginConfigChangedEvent {
         public On {
-            pluginId = requireText(pluginId, "pluginId");
-            documentPath = requireText(documentPath, "documentPath");
+            pluginId = ConfigContracts.requireText(pluginId, "pluginId");
+            documentPath = ConfigContracts.requireText(documentPath, "documentPath");
             key = Objects.requireNonNull(key, "key");
         }
     }
@@ -104,17 +104,9 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
     record After(String pluginId, String documentPath, Optional<String> key, boolean succeeded)
             implements PluginConfigChangedEvent {
         public After {
-            pluginId = requireText(pluginId, "pluginId");
-            documentPath = requireText(documentPath, "documentPath");
+            pluginId = ConfigContracts.requireText(pluginId, "pluginId");
+            documentPath = ConfigContracts.requireText(documentPath, "documentPath");
             key = Objects.requireNonNull(key, "key");
         }
-    }
-
-    private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) {
-            throw new IllegalArgumentException(name + " must not be blank");
-        }
-        return value;
     }
 }

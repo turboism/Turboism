@@ -10,7 +10,7 @@ import java.util.Optional;
  *
  * <p><strong>Deliberate deviation from the snapshot-path convention:</strong> unlike
  * {@link dev.turboism.sdk.cubism.DocumentSnapshot}, {@code AnimationSnapshot}, and
- * {@code ProjectContentSnapshot} — which never carry absolute paths — this record
+ * {@code ProjectContentSnapshot} (which never carry absolute paths), this record
  * intentionally exposes {@link #path()} as the full normalized absolute path of the
  * project file. The recent-files projection is a host-menu read surface (permission
  * {@code turboism.cubism.recent-file.read}) whose consumers need the path to key
@@ -26,14 +26,17 @@ import java.util.Optional;
 @CubismEditor
 public record RecentFileSummary(
         RecentFileId id, String displayName, Optional<Instant> lastModified, Optional<String> path) {
+    private static final int MAX_DISPLAY_NAME_LENGTH = 512;
+
     public RecentFileSummary {
         id = Objects.requireNonNull(id, "id");
         displayName = Objects.requireNonNull(displayName, "displayName");
         if (displayName.isBlank()) {
             throw new IllegalArgumentException("displayName must not be blank");
         }
-        if (displayName.length() > 512) {
-            throw new IllegalArgumentException("displayName must not exceed 512 characters");
+        if (displayName.length() > MAX_DISPLAY_NAME_LENGTH) {
+            throw new IllegalArgumentException(
+                    "displayName must not exceed " + MAX_DISPLAY_NAME_LENGTH + " characters");
         }
         lastModified = Objects.requireNonNull(lastModified, "lastModified");
         path = Objects.requireNonNull(path, "path");

@@ -164,18 +164,18 @@ final class EditorArtMeshAuthoringReadAccess {
     }
 
     private static String text(final Object value) {
-        if (value instanceof String text && !text.isBlank()) return text;
-        throw new IllegalStateException("missing stored authoring identity");
+        return EditorAuthoringCoercions.requireText(
+                value, () -> new IllegalStateException("missing stored authoring identity"));
     }
 
     private static List<?> list(final Object value) {
-        if (value instanceof List<?> list) return List.copyOf(list);
-        throw new IllegalStateException("stored authoring collection is not a list");
+        return EditorAuthoringCoercions.copyList(
+                value, () -> new IllegalStateException("stored authoring collection is not a list"));
     }
 
     private static float number(final Object value) {
-        if (value instanceof Float number && Float.isFinite(number)) return number;
-        throw new IllegalStateException("stored authoring value is not a finite float");
+        return EditorAuthoringCoercions.requireFiniteFloat(
+                value, () -> new IllegalStateException("stored authoring value is not a finite float"));
     }
 
     private static List<Point2> points(final Object value) {

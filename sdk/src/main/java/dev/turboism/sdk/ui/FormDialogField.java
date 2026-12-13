@@ -6,22 +6,14 @@ import java.util.Objects;
 /** One bounded text, select, or color field of a runtime-rendered form dialog. */
 public record FormDialogField(String id, String label, String value, FormFieldKind kind, List<String> options) {
     public FormDialogField {
-        Objects.requireNonNull(id, "id");
-        if (id.isBlank() || id.length() > 128) {
-            throw new IllegalArgumentException("id must contain 1-128 characters");
-        }
-        Objects.requireNonNull(label, "label");
-        if (label.isBlank() || label.length() > 128) {
-            throw new IllegalArgumentException("label must contain 1-128 characters");
-        }
-        Objects.requireNonNull(value, "value");
-        if (value.length() > 4_096) {
-            throw new IllegalArgumentException("value exceeds 4096 characters");
-        }
+        id = UiContracts.requireRangeText(id, "id", UiContracts.MAX_ID_LENGTH);
+        label = UiContracts.requireRangeText(label, "label", UiContracts.MAX_LABEL_LENGTH);
+        value = UiContracts.requireLengthAtMost(value, "value", UiContracts.MAX_TEXT_VALUE_LENGTH);
         kind = Objects.requireNonNull(kind, "kind");
         options = List.copyOf(Objects.requireNonNull(options, "options"));
-        if (options.size() > 32) {
-            throw new IllegalArgumentException("options must contain at most 32 entries");
+        if (options.size() > UiContracts.MAX_FIELD_OPTIONS) {
+            throw new IllegalArgumentException(
+                    "options must contain at most " + UiContracts.MAX_FIELD_OPTIONS + " entries");
         }
         if (kind == FormFieldKind.SELECT && options.isEmpty()) {
             throw new IllegalArgumentException("select fields require at least one option");

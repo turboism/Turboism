@@ -17,15 +17,13 @@ public record ChoiceDialogRequest(
         Optional<ChoiceDialogRefresher> refresher,
         String reloadLabel) {
     public ChoiceDialogRequest {
-        id = requireText(id, "id", 128);
-        title = requireText(title, "title", 256);
-        notice = Objects.requireNonNull(notice, "notice");
-        if (notice.length() > 4_096) {
-            throw new IllegalArgumentException("notice exceeds 4096 characters");
-        }
+        id = UiContracts.requireBoundedText(id, "id", UiContracts.MAX_ID_LENGTH);
+        title = UiContracts.requireBoundedText(title, "title", UiContracts.MAX_TITLE_LENGTH);
+        notice = UiContracts.requireLengthAtMost(notice, "notice", UiContracts.MAX_TEXT_VALUE_LENGTH);
         options = List.copyOf(Objects.requireNonNull(options, "options"));
-        if (options.isEmpty() || options.size() > 128) {
-            throw new IllegalArgumentException("options must contain between 1 and 128 entries");
+        if (options.isEmpty() || options.size() > UiContracts.MAX_CHOICES) {
+            throw new IllegalArgumentException(
+                    "options must contain between 1 and " + UiContracts.MAX_CHOICES + " entries");
         }
         if (options.stream().map(ChoiceDialogOption::id).distinct().count() != options.size()) {
             throw new IllegalArgumentException("option ids must be unique");
@@ -44,20 +42,17 @@ public record ChoiceDialogRequest(
                 throw new IllegalArgumentException("selectedOptionId must reference an option");
             }
         }
-        acceptLabel = requireText(acceptLabel, "acceptLabel", 64);
-        cancelLabel = requireText(cancelLabel, "cancelLabel", 64);
+        acceptLabel = UiContracts.requireBoundedText(acceptLabel, "acceptLabel", UiContracts.MAX_ACTION_LABEL_LENGTH);
+        cancelLabel = UiContracts.requireBoundedText(cancelLabel, "cancelLabel", UiContracts.MAX_ACTION_LABEL_LENGTH);
         actions = List.copyOf(Objects.requireNonNull(actions, "actions"));
-        if (actions.size() > 4) {
-            throw new IllegalArgumentException("actions must contain at most 4 entries");
+        if (actions.size() > UiContracts.MAX_ACTIONS) {
+            throw new IllegalArgumentException("actions must contain at most " + UiContracts.MAX_ACTIONS + " entries");
         }
         if (actions.stream().map(ChoiceDialogAction::id).distinct().count() != actions.size()) {
             throw new IllegalArgumentException("action ids must be unique");
         }
         refresher = Objects.requireNonNull(refresher, "refresher");
-        reloadLabel = Objects.requireNonNull(reloadLabel, "reloadLabel");
-        if (reloadLabel.length() > 64) {
-            throw new IllegalArgumentException("reloadLabel exceeds 64 characters");
-        }
+        reloadLabel = UiContracts.requireLengthAtMost(reloadLabel, "reloadLabel", UiContracts.MAX_ACTION_LABEL_LENGTH);
     }
 
     public ChoiceDialogRequest(
@@ -81,13 +76,5 @@ public record ChoiceDialogRequest(
             final String acceptLabel,
             final String cancelLabel) {
         this(id, title, notice, options, selectedOptionId, acceptLabel, cancelLabel, List.of());
-    }
-
-    private static String requireText(final String value, final String name, final int maxLength) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank() || value.length() > maxLength) {
-            throw new IllegalArgumentException(name + " must be bounded non-blank text");
-        }
-        return value;
     }
 }

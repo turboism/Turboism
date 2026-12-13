@@ -63,20 +63,20 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         final Class<?> nativeMaterial = type(facts.binaryClassName(MATERIAL_ID), loader, source);
         final Class<?> nativeColor = type(facts.binaryClassName(NATIVE_COLOR_ID), loader, source);
         final Class<?> updates = type(facts.binaryClassName(UPDATE_MANAGER_ID), loader, source);
-        appInstance = app.getMethod("access$get_instance$cp");
-        completePack = app.getMethod("getCompletePack");
-        allViews = pack.getMethod("getAllViewContext");
-        appearance = view.getMethod("getAppearanceSetting");
+        appInstance = app.getMethod(APP_INSTANCE_METHOD);
+        completePack = app.getMethod(COMPLETE_PACK_METHOD);
+        allViews = pack.getMethod(ALL_VIEWS_METHOD);
+        appearance = view.getMethod(APPEARANCE_SETTING_METHOD);
         if (appearance.getReturnType() != settings) {
             throw new IllegalArgumentException("Off-canvas appearance settings contract changed");
         }
         backgroundPanel = settings.getMethod(facts.value(BACKGROUND_PANEL_METHOD_ID));
-        meshRenderer = panel.getMethod("getMeshRenderer");
-        material = rendererBase.getMethod("getMaterial");
+        meshRenderer = panel.getMethod(MESH_RENDERER_METHOD);
+        material = rendererBase.getMethod(MATERIAL_METHOD);
         color = nativeColor.getConstructor(Color.class);
         setColor = materialColorSetter(facts.version(), nativeMaterial, nativeColor);
-        updateManager = pack.getMethod("getUpdateManager");
-        repaintCanvas = updates.getMethod("repaintCanvas", boolean.class);
+        updateManager = pack.getMethod(UPDATE_MANAGER_METHOD);
+        repaintCanvas = updates.getMethod(REPAINT_CANVAS_METHOD, boolean.class);
         if (backgroundPanel.getReturnType() != panel || meshRenderer.getReturnType() != renderer) {
             throw new IllegalArgumentException("Off-canvas background panel contract changed");
         }
@@ -242,6 +242,30 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
 
     /** Getter on {@link #SYNCHRONIZED_LAZY_CLASS} forcing initial evaluation before replacement. */
     private static final String LAZY_GETTER_METHOD = "getValue";
+
+    /** Static accessor on the application controller returning the active singleton. */
+    private static final String APP_INSTANCE_METHOD = "access$get_instance$cp";
+
+    /** Accessor on the application controller returning the loaded pack. */
+    private static final String COMPLETE_PACK_METHOD = "getCompletePack";
+
+    /** Accessor on the loaded pack returning all view contexts. */
+    private static final String ALL_VIEWS_METHOD = "getAllViewContext";
+
+    /** Accessor on a view context returning its appearance settings. */
+    private static final String APPEARANCE_SETTING_METHOD = "getAppearanceSetting";
+
+    /** Accessor on a mesh entity returning its mesh renderer. */
+    private static final String MESH_RENDERER_METHOD = "getMeshRenderer";
+
+    /** Accessor on a renderer base returning its native material. */
+    private static final String MATERIAL_METHOD = "getMaterial";
+
+    /** Accessor on the loaded pack returning its update manager. */
+    private static final String UPDATE_MANAGER_METHOD = "getUpdateManager";
+
+    /** Method on the update manager scheduling a native canvas repaint. */
+    private static final String REPAINT_CANVAS_METHOD = "repaintCanvas";
 
     /** Material setter name updating shader color uniforms. */
     private static final String SET_COLOR_METHOD = "setColor";

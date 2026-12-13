@@ -13,6 +13,7 @@ import com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas;
 import com.live2d.graphics.CImageResource;
 import com.live2d.graphics.CWritableImage;
 import com.live2d.type.CAffine;
+import dev.turboism.adapter.cubism.optimization.HashMix64;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
@@ -20,7 +21,6 @@ import java.awt.image.DataBufferInt;
 import java.awt.image.DirectColorModel;
 import java.awt.image.Raster;
 import java.awt.image.WritableRaster;
-import java.security.MessageDigest;
 import java.util.Random;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -407,48 +407,28 @@ final class AtlasCacheReuseDelegateTest {
     // --- T041-DIGEST: the batched digest must hash the byte-identical stream ---
 
     /**
-     * The original byte-at-a-time algorithm, kept verbatim as the parity reference for
-     * the chunked implementation. Both branches — the raw {@code DataBufferInt} array
-     * and the per-row {@code getRGB} fallback — and the budget guard are reproduced
-     * exactly.
+     * Reference SplitMix64 digest matching both the raw {@code DataBufferInt} fast path and
+     * per-row {@code getRGB} fallback along with the pixel budget guard.
      */
     private static String referenceDigest(final BufferedImage image) {
-        final long pixels = (long) image.getWidth() * image.getHeight();
+        final int width = image.getWidth();
+        final int height = image.getHeight();
+        final long pixels = (long) width * height;
         if (pixels <= 0 || pixels > 64L * 1024L * 1024L) return null;
-        final MessageDigest sha;
-        try {
-            sha = MessageDigest.getInstance("SHA-256");
-        } catch (java.security.NoSuchAlgorithmException unavailable) {
-            throw new IllegalStateException("SHA-256 is unavailable", unavailable);
-        }
+        long hash = HashMix64.mix(
+                HashMix64.SPLITMIX_GAMMA ^ (((long) width) << Integer.SIZE) ^ (height & HashMix64.LOW_INT_MASK));
         final DataBuffer buffer = image.getRaster().getDataBuffer();
         if (buffer instanceof DataBufferInt ints
-                && image.getRaster().getDataBuffer().getSize() == image.getWidth() * image.getHeight()) {
-            for (final int v : ints.getData()) {
-                sha.update((byte) (v >>> 24));
-                sha.update((byte) (v >>> 16));
-                sha.update((byte) (v >>> 8));
-                sha.update((byte) v);
-            }
+                && image.getRaster().getDataBuffer().getSize() == width * height) {
+            hash = HashMix64.fingerprintInts(hash, ints.getData());
         } else {
-            final int[] row = new int[image.getWidth()];
-            for (int y = 0; y < image.getHeight(); y++) {
-                image.getRGB(0, y, image.getWidth(), 1, row, 0, image.getWidth());
-                for (final int v : row) {
-                    sha.update((byte) (v >>> 24));
-                    sha.update((byte) (v >>> 16));
-                    sha.update((byte) (v >>> 8));
-                    sha.update((byte) v);
-                }
+            final int[] row = new int[width];
+            for (int y = 0; y < height; y++) {
+                image.getRGB(0, y, width, 1, row, 0, width);
+                hash = HashMix64.fingerprintInts(hash, row);
             }
         }
-        final byte[] digest = sha.digest();
-        final StringBuilder hex = new StringBuilder(64);
-        for (final byte b : digest) {
-            hex.append(Character.forDigit((b >> 4) & 0xF, 16));
-            hex.append(Character.forDigit(b & 0xF, 16));
-        }
-        return hex.toString();
+        return String.format("%016x", hash);
     }
 
     private static BufferedImage randomImage(final int width, final int height, final int type, final long seed) {

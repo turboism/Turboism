@@ -45,32 +45,33 @@ public record ConfigSchemaEditor(List<Field> fields) {
     /** Boolean key rendered as a toggle. */
     public record Toggle(String key, String label, OptionalInt index) implements Field {
         public Toggle {
-            key = requireKey(key);
-            label = requireText(label, "label", 256);
-            index = requireIndex(index);
+            key = ConfigContracts.requireKey(key);
+            label = ConfigContracts.requireText(label, "label", ConfigContracts.MAX_LABEL_LENGTH);
+            index = ConfigContracts.requireIndex(index);
         }
     }
 
     /** String or bounded-integer key rendered as a text field. */
     public record Text(String key, String label, int columns, OptionalInt index) implements Field {
         public Text {
-            key = requireKey(key);
-            label = requireText(label, "label", 256);
-            if (columns < 1 || columns > 128) {
-                throw new IllegalArgumentException("columns must be between 1 and 128");
+            key = ConfigContracts.requireKey(key);
+            label = ConfigContracts.requireText(label, "label", ConfigContracts.MAX_LABEL_LENGTH);
+            if (columns < 1 || columns > ConfigContracts.MAX_COLUMNS) {
+                throw new IllegalArgumentException("columns must be between 1 and " + ConfigContracts.MAX_COLUMNS);
             }
-            index = requireIndex(index);
+            index = ConfigContracts.requireIndex(index);
         }
     }
 
     /** String or enum key rendered as an explicitly-labelled choice. */
     public record Choice(String key, String label, List<Option> options, OptionalInt index) implements Field {
         public Choice {
-            key = requireKey(key);
-            label = requireText(label, "label", 256);
+            key = ConfigContracts.requireKey(key);
+            label = ConfigContracts.requireText(label, "label", ConfigContracts.MAX_LABEL_LENGTH);
             options = List.copyOf(Objects.requireNonNull(options, "options"));
-            if (options.isEmpty() || options.size() > 128) {
-                throw new IllegalArgumentException("options must contain between 1 and 128 entries");
+            if (options.isEmpty() || options.size() > ConfigContracts.MAX_OPTIONS) {
+                throw new IllegalArgumentException(
+                        "options must contain between 1 and " + ConfigContracts.MAX_OPTIONS + " entries");
             }
             final HashSet<String> values = new HashSet<>();
             for (Option option : options) {
@@ -79,39 +80,15 @@ public record ConfigSchemaEditor(List<Field> fields) {
                     throw new IllegalArgumentException("option values must be unique");
                 }
             }
-            index = requireIndex(index);
+            index = ConfigContracts.requireIndex(index);
         }
     }
 
     /** One stored choice value and its localized display label. */
     public record Option(String value, String label) {
         public Option {
-            value = requireText(value, "value", 256);
-            label = requireText(label, "label", 256);
+            value = ConfigContracts.requireText(value, "value", ConfigContracts.MAX_LABEL_LENGTH);
+            label = ConfigContracts.requireText(label, "label", ConfigContracts.MAX_LABEL_LENGTH);
         }
-    }
-
-    private static String requireKey(final String value) {
-        final String key = requireText(value, "key", 128);
-        if (!key.matches("[a-z0-9][a-z0-9._-]{0,127}")) {
-            throw new IllegalArgumentException("key must be a lowercase config key");
-        }
-        return key;
-    }
-
-    private static String requireText(final String value, final String name, final int maximum) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank() || value.length() > maximum) {
-            throw new IllegalArgumentException(name + " must contain 1-" + maximum + " characters");
-        }
-        return value;
-    }
-
-    private static OptionalInt requireIndex(final OptionalInt value) {
-        final OptionalInt index = Objects.requireNonNull(value, "index");
-        if (index.isPresent() && index.getAsInt() < 0) {
-            throw new IllegalArgumentException("index must not be negative");
-        }
-        return index;
     }
 }

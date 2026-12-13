@@ -28,6 +28,7 @@ import java.util.Objects;
  * deleted, including on failure.
  */
 public final class LocalPluginPackageInspector implements PluginPackageInspector {
+    private static final int SNAPSHOT_BUFFER_BYTES = 64 * 1024;
     private static final StrictZipArchive.Limits LIMITS = new StrictZipArchive.Limits(
             PluginArchiveLimits.RAW_MAX,
             PluginArchiveLimits.ENTRY_MAX,
@@ -166,7 +167,7 @@ public final class LocalPluginPackageInspector implements PluginPackageInspector
     private RawObservation snapshot(Path source, Path target) throws Exception {
         MessageDigest digest = Sha256.digest();
         long size = 0;
-        byte[] buffer = new byte[64 * 1024];
+        byte[] buffer = new byte[SNAPSHOT_BUFFER_BYTES];
         try (InputStream input = access.open(source);
                 OutputStream output = Files.newOutputStream(target)) {
             for (int read; (read = input.read(buffer)) >= 0; ) {

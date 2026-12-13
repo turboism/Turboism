@@ -1062,12 +1062,12 @@ final class EditModelTopologyCache {
                 final EditSubtreeHandles h,
                 final LongAdder fullArrayHashes)
                 throws Throwable {
+            if (curForm != interpForm) {
+                return DIFF_LOCAL;
+            }
             final int curKfSig = computeDeformerKeyformSignature(src, isWarp, isRotation, h, fullArrayHashes);
             if (curKfSig != keyformSig) {
                 return DIFF_KEYFORM;
-            }
-            if (curForm != interpForm) {
-                return DIFF_LOCAL;
             }
             if (curForm == null) {
                 return DIFF_NONE;
@@ -1140,7 +1140,10 @@ final class EditModelTopologyCache {
         boolean matches(
                 final Object src, final Object curForm, final EditSubtreeHandles h, final LongAdder fullArrayHashes)
                 throws Throwable {
-            if (computeMeshKeyformSignature(src, h, fullArrayHashes) != keyformSig || curForm != interpForm) {
+            if (curForm != interpForm) {
+                return false;
+            }
+            if (computeMeshKeyformSignature(src, h, fullArrayHashes) != keyformSig) {
                 return false;
             }
             if (curForm == null) {

@@ -230,9 +230,11 @@ record PluginArchiveMetadata(
 
     private record ReadmeLookup(boolean present, Optional<String> content) {}
 
+    private static final int READ_BUFFER_BYTES = 8192;
+
     private static Optional<String> readUtf8(final InputStream input) throws java.io.IOException {
         final ByteArrayOutputStream output = new ByteArrayOutputStream();
-        final byte[] buffer = new byte[8192];
+        final byte[] buffer = new byte[READ_BUFFER_BYTES];
         int count;
         while ((count = input.read(buffer)) >= 0) {
             if (output.size() + count > MAX_README_BYTES) return Optional.empty();

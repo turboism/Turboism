@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -85,30 +87,49 @@ public final class CubismEditorReleaseDetector {
     /** Version-build integers are nine-digit values assigned verbatim by the host. */
     private static final long VERSION_BUILD_FLOOR = 100_000_000L;
 
-    /**
-     * Probes retained for one process. Each entry is keyed by the canonical artifact path plus the
-     * artifact digest, so a replaced or rewritten JAR misses and is probed again.
-     */
+    /** Probes retained for one process, keyed by canonical path and metadata stamp. */
     private static final int MAX_CACHED_PROBES = 32;
 
-    private static final Map<ProbeKey, HostIdentityProbe> PROBES = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(final Map.Entry<ProbeKey, HostIdentityProbe> eldest) {
-            return size() > MAX_CACHED_PROBES;
-        }
-    };
+    private static final int PROBE_CACHE_INITIAL_CAPACITY = 16;
+    private static final float PROBE_CACHE_LOAD_FACTOR = 0.75f;
 
-    /** Identity of one probed artifact; the digest makes a replaced JAR a distinct key. */
-    private record ProbeKey(Path realPath, HostArtifactDigest digest) {}
+    private static final Map<ProbeKey, HostIdentityProbe> PROBES =
+            new LinkedHashMap<>(PROBE_CACHE_INITIAL_CAPACITY, PROBE_CACHE_LOAD_FACTOR, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<ProbeKey, HostIdentityProbe> eldest) {
+                    return size() > MAX_CACHED_PROBES;
+                }
+            };
+
+    /** Keys one probed archive by canonical path and file metadata stamp. */
+    private record ProbeKey(Path realPath, ArchiveStamp stamp) {}
+
+    private record ArchiveStamp(long size, FileTime modified, FileTime created, Object fileKey, FileTime changed) {
+        private static final String UNIX_ATTRIBUTE_VIEW = "unix";
+        private static final String UNIX_CTIME_ATTRIBUTE = "unix:ctime";
+
+        static ArchiveStamp from(final Path path) throws IOException {
+            final BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class);
+            final FileTime changed =
+                    path.getFileSystem().supportedFileAttributeViews().contains(UNIX_ATTRIBUTE_VIEW)
+                            ? (FileTime) Files.getAttribute(path, UNIX_CTIME_ATTRIBUTE)
+                            : null;
+            return new ArchiveStamp(
+                    attributes.size(),
+                    attributes.lastModifiedTime(),
+                    attributes.creationTime(),
+                    attributes.fileKey(),
+                    changed);
+        }
+    }
 
     private CubismEditorReleaseDetector() {}
 
     /**
      * Probes the declared identity of the Editor JAR without pinning a version.
      *
-     * <p>The verdict is cached per process for the artifact's canonical path and digest, so
-     * repeated admission checks read the archive once. A replaced or rewritten JAR carries a
-     * different digest and is probed again.</p>
+     * <p>The verdict is cached per process for the artifact's canonical path and metadata stamp,
+     * so repeated admission checks return immediately without re-hashing or re-opening the archive.</p>
      *
      * @param editorJar located Editor JAR
      * @return the probe verdict and, on success, the declared identity
@@ -118,24 +139,33 @@ public final class CubismEditorReleaseDetector {
         if (!Files.isRegularFile(editorJar)) {
             return HostIdentityProbe.rejected(HostIdentityProbe.Status.UNREADABLE, "artifact missing or not a file");
         }
-        final HostArtifactDigest artifact;
+        final Path realPath;
+        final ArchiveStamp stamp;
         try {
-            artifact = HostArtifactDigest.cached(editorJar);
+            realPath = editorJar.toRealPath();
+            stamp = ArchiveStamp.from(realPath);
         } catch (IOException | RuntimeException failure) {
             return HostIdentityProbe.rejected(HostIdentityProbe.Status.UNREADABLE, "artifact unreadable");
         }
-        final ProbeKey key;
-        try {
-            key = new ProbeKey(editorJar.toRealPath(), artifact);
-        } catch (IOException | RuntimeException failure) {
-            return HostIdentityProbe.rejected(HostIdentityProbe.Status.UNREADABLE, "artifact unreadable");
-        }
+        final ProbeKey key = new ProbeKey(realPath, stamp);
         final HostIdentityProbe cached = cachedProbe(key);
         if (cached != null) {
             return cached;
         }
-        final HostIdentityProbe probed = probeArchive(editorJar, artifact);
-        storeProbe(key, probed);
+        final HostArtifactDigest artifact;
+        try {
+            artifact = HostArtifactDigest.cached(realPath);
+        } catch (IOException | RuntimeException failure) {
+            return HostIdentityProbe.rejected(HostIdentityProbe.Status.UNREADABLE, "artifact unreadable");
+        }
+        final HostIdentityProbe probed = probeArchive(realPath, artifact);
+        try {
+            if (stamp.equals(ArchiveStamp.from(realPath))) {
+                storeProbe(key, probed);
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Skip caching when the artifact changes or disappears during probing.
+        }
         return probed;
     }
 
@@ -313,14 +343,8 @@ public final class CubismEditorReleaseDetector {
         if (!Files.isRegularFile(editorJar)) {
             return Optional.empty();
         }
-        final HostArtifactDigest artifact;
-        try {
-            artifact = HostArtifactDigest.cached(editorJar);
-        } catch (IOException | RuntimeException failure) {
-            return Optional.empty();
-        }
         try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(editorJar)) {
-            final HostIdentityProbe probe = scanDeclaration(handle.jar(), artifact);
+            final HostIdentityProbe probe = scanDeclaration(handle.jar(), null);
             if (!probe.declared() || probe.identity().orElseThrow().date().isEmpty()) {
                 return Optional.empty();
             }

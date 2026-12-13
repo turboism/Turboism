@@ -30,9 +30,9 @@ public final class CubismEditorApiUnavailableException extends UnsupportedOperat
     public CubismEditorApiUnavailableException(
             final String apiId, final Optional<String> activeVersion, final List<String> supportedVersions) {
         super(message(apiId, activeVersion, supportedVersions));
-        this.apiId = requireText(apiId, "apiId");
+        this.apiId = ProjectContracts.requireText(apiId, "apiId");
         this.activeVersion = Objects.requireNonNull(activeVersion, "activeVersion")
-                .map(version -> requireText(version, "activeVersion"));
+                .map(version -> ProjectContracts.requireText(version, "activeVersion"));
         this.supportedVersions = List.copyOf(Objects.requireNonNull(supportedVersions, "supportedVersions"));
     }
 
@@ -56,19 +56,11 @@ public final class CubismEditorApiUnavailableException extends UnsupportedOperat
 
     private static String message(
             final String apiId, final Optional<String> activeVersion, final List<String> supportedVersions) {
-        final String id = requireText(apiId, "apiId");
+        final String id = ProjectContracts.requireText(apiId, "apiId");
         final Optional<String> version = Objects.requireNonNull(activeVersion, "activeVersion");
         final List<String> supported = List.copyOf(Objects.requireNonNull(supportedVersions, "supportedVersions"));
         return "Cubism SDK API " + id + " is unavailable on Editor "
                 + version.orElse("<no verified host>") + "; supported exact versions: "
                 + String.join(", ", supported) + ".";
-    }
-
-    private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) {
-            throw new IllegalArgumentException(name + " must not be blank");
-        }
-        return value;
     }
 }

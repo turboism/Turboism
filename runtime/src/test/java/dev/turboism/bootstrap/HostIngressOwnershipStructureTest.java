@@ -491,7 +491,8 @@ class HostIngressOwnershipStructureTest {
 
         static List<String> inspectPaths(final List<Path> paths) throws IOException {
             final JavaCompiler compiler = requiredCompiler();
-            try (StandardJavaFileManager files = compiler.getStandardFileManager(null, null, null)) {
+            try (StandardJavaFileManager files =
+                    compiler.getStandardFileManager(null, null, java.nio.charset.StandardCharsets.UTF_8)) {
                 return inspect(compiler, files.getJavaFileObjectsFromPaths(paths));
             }
         }

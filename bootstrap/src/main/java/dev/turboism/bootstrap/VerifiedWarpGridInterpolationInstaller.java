@@ -1,13 +1,14 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationBridge;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTarget;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -30,6 +31,28 @@ final class VerifiedWarpGridInterpolationInstaller implements VerifiedHookInstal
     private static final String FEATURE_NAME = "warp grid interpolation";
     private static final String DEP_SOURCE_MISMATCH = "warp grid dependency loader/source mismatch";
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    WarpGridInterpolationTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>();
+                        owners.add(WarpGridInterpolationTarget.OWNER);
+                        owners.add(WarpGridInterpolationTarget.SIMPLE_GRID_OWNER);
+                        owners.add(WarpGridInterpolationTarget.BORDER_GRID_OWNER);
+                        owners.add(WarpGridInterpolationTarget.BORDER_GRID_ITEM_OWNER);
+                        owners.add(WarpGridInterpolationTarget.GRECTF_OWNER);
+                        owners.add(WarpGridInterpolationTarget.GVECTOR2_OWNER);
+                        for (final WarpGridInterpolationTarget.Dep dep : target.dependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    target -> target.dependencies().stream()
+                            .map(dep -> new ReviewedHostContract.MethodSignatureSpec(
+                                    dep.owner(), dep.name(), dep.descriptor()))
+                            .toList(),
+                    ignored -> HOOK_ID);
+
     static final WeaveSpec<WarpGridInterpolationTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,
@@ -49,24 +72,20 @@ final class VerifiedWarpGridInterpolationInstaller implements VerifiedHookInstal
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
-        // Evaluate shared admission before opening the artifact digest.
         return VerifiedInstall.admits(
-                        ADMISSION, config, requested, Runtime.version().feature())
-                && WarpGridInterpolationTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+                ADMISSION,
+                config,
+                requested,
+                Runtime.version().feature(),
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<WarpGridInterpolationTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(WarpGridInterpolationTarget::of, WarpGridInterpolationTarget::forReviewedVersion);
+    private static Optional<WarpGridInterpolationTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, WarpGridInterpolationTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final WarpGridInterpolationTarget target, final WeaveSource source)

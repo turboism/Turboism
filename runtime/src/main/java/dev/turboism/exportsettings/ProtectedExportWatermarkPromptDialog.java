@@ -1,12 +1,12 @@
 package dev.turboism.exportsettings;
 
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.ui.SwingDialogSupport;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -200,7 +200,7 @@ public final class ProtectedExportWatermarkPromptDialog {
     private static Optional<WatermarkInput> showOnEdt(
             final PromptRequest request, final AtomicReference<JDialog> active) {
         final ResourceBundle bundle = loadBundle(request.locale());
-        final Window owner = activeOwner();
+        final Window owner = SwingDialogSupport.activeOwner();
         final String title = text(bundle, KEY_TITLE, FALLBACK_TITLE);
         JDialog dialog = TurboismWindowFactory.dialog(owner, title, true);
         if (dialog == null) {
@@ -381,20 +381,6 @@ public final class ProtectedExportWatermarkPromptDialog {
         constraints.fill = GridBagConstraints.HORIZONTAL;
         constraints.insets = new Insets(0, 0, FIELD_INSET, FIELD_INSET);
         panel.add(component, constraints);
-    }
-
-    private static Window activeOwner() {
-        for (Window window : Window.getWindows()) {
-            if (window.isShowing() && window.isActive()) {
-                return window;
-            }
-        }
-        for (Frame frame : Frame.getFrames()) {
-            if (frame.isShowing()) {
-                return frame;
-            }
-        }
-        return null;
     }
 
     private static ResourceBundle loadBundle(final Locale locale) {

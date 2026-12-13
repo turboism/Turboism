@@ -2,6 +2,7 @@ package dev.turboism.mapping.verification;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.core.io.Sha256;
 import dev.turboism.core.schema.SchemaValidationError;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
@@ -11,8 +12,8 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,15 +23,21 @@ import java.util.Objects;
 final class StaticVerificationRecordLoader {
 
     private static final int MAX_CACHED_RECORDS = 128;
-    private static final Map<String, LoadedRecord> BY_SHA256 =
-            Collections.synchronizedMap(new LinkedHashMap<>(32, 0.75f, true) {
+    private static final int CACHE_INITIAL_CAPACITY = 32;
+    private static final float CACHE_LOAD_FACTOR = 0.75f;
+    private static final long FNV1A_OFFSET_BASIS = 0xcbf29ce484222325L;
+    private static final long FNV1A_PRIME = 0x100000001b3L;
+    private static final int BYTE_MASK = 0xFF;
+
+    private static final Map<ContentKey, ContentEntry> BY_CONTENT =
+            Collections.synchronizedMap(new LinkedHashMap<>(CACHE_INITIAL_CAPACITY, CACHE_LOAD_FACTOR, true) {
                 @Override
-                protected boolean removeEldestEntry(final Map.Entry<String, LoadedRecord> eldest) {
+                protected boolean removeEldestEntry(final Map.Entry<ContentKey, ContentEntry> eldest) {
                     return size() > MAX_CACHED_RECORDS;
                 }
             });
     private static final Map<Path, PathEntry> BY_PATH =
-            Collections.synchronizedMap(new LinkedHashMap<>(32, 0.75f, true) {
+            Collections.synchronizedMap(new LinkedHashMap<>(CACHE_INITIAL_CAPACITY, CACHE_LOAD_FACTOR, true) {
                 @Override
                 protected boolean removeEldestEntry(final Map.Entry<Path, PathEntry> eldest) {
                     return size() > MAX_CACHED_RECORDS;
@@ -83,12 +90,11 @@ final class StaticVerificationRecordLoader {
     LoadedRecord load(final byte[] bytes, final String sourceName) throws IOException {
         Objects.requireNonNull(bytes, "bytes");
         Objects.requireNonNull(sourceName, "sourceName");
-        final String sha256 =
-                HexFormat.of().formatHex(HostArtifactDigest.sha256Digest().digest(bytes));
+        final ContentKey key = sharedCacheEnabled ? new ContentKey(bytes.length, fnv1a64(bytes)) : null;
         if (sharedCacheEnabled) {
-            final LoadedRecord cached = BY_SHA256.get(sha256);
-            if (cached != null) {
-                return cached;
+            final ContentEntry cached = BY_CONTENT.get(key);
+            if (cached != null && Arrays.equals(cached.bytes(), bytes)) {
+                return cached.loaded();
             }
         }
         final JsonNode root = mapper.readTree(bytes);
@@ -125,12 +131,26 @@ final class StaticVerificationRecordLoader {
                 Instant.parse(root.get("verifiedAt").asText()),
                 root.get("safeMode").asText(),
                 selectors);
-        final LoadedRecord loaded = new LoadedRecord(record, sha256);
+        final byte[] snapshot = bytes.clone();
+        final LoadedRecord loaded = new LoadedRecord(record, snapshot);
         if (sharedCacheEnabled) {
-            BY_SHA256.put(sha256, loaded);
+            BY_CONTENT.put(key, new ContentEntry(snapshot, loaded));
         }
         return loaded;
     }
+
+    private static long fnv1a64(final byte[] bytes) {
+        long hash = FNV1A_OFFSET_BASIS;
+        for (final byte value : bytes) {
+            hash ^= value & BYTE_MASK;
+            hash *= FNV1A_PRIME;
+        }
+        return hash;
+    }
+
+    private record ContentKey(int length, long hash64) {}
+
+    private record ContentEntry(byte[] bytes, LoadedRecord loaded) {}
 
     private record PathEntry(FileStamp stamp, LoadedRecord loaded) {}
 
@@ -159,10 +179,28 @@ final class StaticVerificationRecordLoader {
                 node.get("forbiddenAccessFlags").asInt());
     }
 
-    record LoadedRecord(StaticVerificationRecord record, String sha256) {
-        LoadedRecord {
-            record = Objects.requireNonNull(record, "record");
-            sha256 = Objects.requireNonNull(sha256, "sha256");
+    static final class LoadedRecord {
+        private final StaticVerificationRecord record;
+        private final byte[] sourceBytes;
+        private volatile String sha256;
+
+        LoadedRecord(final StaticVerificationRecord record, final byte[] sourceBytes) {
+            this.record = Objects.requireNonNull(record, "record");
+            this.sourceBytes = Objects.requireNonNull(sourceBytes, "sourceBytes");
+        }
+
+        StaticVerificationRecord record() {
+            return record;
+        }
+
+        /** Computes the record SHA-256 lazily so startup parsing avoids unnecessary cryptographic hashing. */
+        String sha256() {
+            String value = sha256;
+            if (value == null) {
+                value = Sha256.hex(sourceBytes);
+                sha256 = value;
+            }
+            return value;
         }
     }
 }

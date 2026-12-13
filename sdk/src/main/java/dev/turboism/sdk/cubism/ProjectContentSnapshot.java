@@ -22,8 +22,8 @@ public record ProjectContentSnapshot(
         List<String> documentIds,
         List<ProjectResourceSnapshot> resources) {
     public ProjectContentSnapshot {
-        contentId = requireText(contentId, "contentId");
-        name = requireText(name, "name");
+        contentId = ProjectContracts.requireText(contentId, "contentId");
+        name = ProjectContracts.requireText(name, "name");
         kind = Objects.requireNonNull(kind, "kind");
         filePath = Objects.requireNonNull(filePath, "filePath");
         documentIds = List.copyOf(Objects.requireNonNull(documentIds, "documentIds"));
@@ -40,11 +40,5 @@ public record ProjectContentSnapshot(
             final Optional<Path> filePath,
             final List<String> documentIds) {
         this(contentId, name, kind, filePath, documentIds, List.of());
-    }
-
-    private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) throw new IllegalArgumentException(name + " must not be blank");
-        return value;
     }
 }

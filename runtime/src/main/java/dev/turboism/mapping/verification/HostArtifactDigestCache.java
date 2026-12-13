@@ -82,19 +82,21 @@ public final class HostArtifactDigestCache {
 
     private record FileStamp(
             long size, FileTime modified, FileTime created, Object fileKey, FileTime changed, long contentSample) {
-        private static final long FULL_CONTENT_LIMIT = 8192;
+        private static final String UNIX_ATTRIBUTE_VIEW = "unix";
+        private static final String UNIX_CTIME_ATTRIBUTE = "unix:ctime";
+        private static final long FULL_CONTENT_LIMIT = 8192L;
         private static final int EDGE_SAMPLE_BYTES = 4096;
+        private static final long NO_CONTENT_SAMPLE = 0L;
 
         static FileStamp from(final Path path) throws IOException {
             final BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class);
-            // Unix change time also detects in-place rewrites that restore the modification time.
             final FileTime changed =
-                    path.getFileSystem().supportedFileAttributeViews().contains("unix")
-                            ? (FileTime) Files.getAttribute(path, "unix:ctime")
+                    path.getFileSystem().supportedFileAttributeViews().contains(UNIX_ATTRIBUTE_VIEW)
+                            ? (FileTime) Files.getAttribute(path, UNIX_CTIME_ATTRIBUTE)
                             : null;
-            // Sample edge bytes unconditionally so coarse ctime ticks on Unix and NTFS tunneling
-            // cannot hide same-size in-place replacements behind matching timestamps.
-            final long contentSample = sampleContent(path, attributes.size());
+            // Sample edge bytes only when the filesystem exposes no inode fileKey (such as Windows NTFS tunneling).
+            final long contentSample =
+                    attributes.fileKey() == null ? sampleContent(path, attributes.size()) : NO_CONTENT_SAMPLE;
             return new FileStamp(
                     attributes.size(),
                     attributes.lastModifiedTime(),
@@ -112,7 +114,7 @@ public final class HostArtifactDigestCache {
             }
             final ByteBuffer sample = ByteBuffer.allocate(EDGE_SAMPLE_BYTES);
             try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ)) {
-                readFully(channel, sample, 0);
+                readFully(channel, sample, 0L);
                 checksum.update(sample.flip());
                 sample.clear();
                 readFully(channel, sample, size - EDGE_SAMPLE_BYTES);

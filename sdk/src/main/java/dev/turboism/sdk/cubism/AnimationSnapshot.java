@@ -15,8 +15,8 @@ public record AnimationSnapshot(
         List<String> sceneDocumentIds,
         Optional<String> activeSceneDocumentId) {
     public AnimationSnapshot {
-        animationId = requireText(animationId, "animationId");
-        name = requireText(name, "name");
+        animationId = ProjectContracts.requireText(animationId, "animationId");
+        name = ProjectContracts.requireText(name, "name");
         filePath = Objects.requireNonNull(filePath, "filePath");
         sceneDocumentIds = List.copyOf(Objects.requireNonNull(sceneDocumentIds, "sceneDocumentIds"));
         activeSceneDocumentId = Objects.requireNonNull(activeSceneDocumentId, "activeSceneDocumentId");
@@ -26,11 +26,5 @@ public record AnimationSnapshot(
         if (activeSceneDocumentId.isPresent() && !sceneDocumentIds.contains(activeSceneDocumentId.orElseThrow())) {
             throw new IllegalArgumentException("activeSceneDocumentId must identify one of sceneDocumentIds");
         }
-    }
-
-    private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) throw new IllegalArgumentException(name + " must not be blank");
-        return value;
     }
 }

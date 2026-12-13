@@ -50,7 +50,7 @@ import org.objectweb.asm.Opcodes;
  */
 public final class AtlasTileBboxDelegate {
 
-    private static final int TYPE_BYTE_GRAY = 10;
+    private static final int TYPE_BYTE_GRAY = BufferedImage.TYPE_BYTE_GRAY;
     private static final long PARALLEL_TRANSFORM_PIXELS = 65_536L;
     private static final int PUBLIC_STATIC_FLAGS = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
     private static final String CLASS_RESOURCE_SUFFIX = ".class";

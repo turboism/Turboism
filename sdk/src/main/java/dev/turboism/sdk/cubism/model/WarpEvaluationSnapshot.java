@@ -27,7 +27,7 @@ public record WarpEvaluationSnapshot(
 
     public WarpEvaluationSnapshot {
         Objects.requireNonNull(deformerId, "deformerId");
-        sourceGuid = requireNonBlank(sourceGuid, "sourceGuid");
+        sourceGuid = ModelContracts.requireText(sourceGuid, "sourceGuid");
         if (rows < 1 || columns < 1) {
             throw new IllegalArgumentException("Warp grid dimensions must be positive");
         }
@@ -38,14 +38,7 @@ public record WarpEvaluationSnapshot(
         canvasControlPoints = copyFinitePoints(canvasControlPoints, expectedCount, "canvasControlPoints");
         localControlPoints = copyFinitePoints(localControlPoints, expectedCount, "localControlPoints");
         currentKeyformGuid = Objects.requireNonNull(currentKeyformGuid, "currentKeyformGuid")
-                .map(value -> requireNonBlank(value, "currentKeyformGuid"));
-    }
-
-    private static String requireNonBlank(final String value, final String field) {
-        if (Objects.requireNonNull(value, field).isBlank()) {
-            throw new IllegalArgumentException(field + " must not be blank");
-        }
-        return value;
+                .map(value -> ModelContracts.requireText(value, "currentKeyformGuid"));
     }
 
     private static List<Point2> copyFinitePoints(

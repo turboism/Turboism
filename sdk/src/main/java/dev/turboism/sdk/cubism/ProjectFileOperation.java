@@ -22,12 +22,7 @@ public record ProjectFileOperation(
         displayName = Objects.requireNonNull(displayName, "displayName");
         fileName = Objects.requireNonNull(fileName, "fileName");
         if (displayName.isBlank()) displayName = "Untitled";
-        contentId.ifPresent(value -> requireText(value, "contentId"));
-        fileName.ifPresent(value -> requireText(value, "fileName"));
-    }
-
-    private static void requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) throw new IllegalArgumentException(name + " must not be blank");
+        contentId.ifPresent(value -> ProjectContracts.requireText(value, "contentId"));
+        fileName.ifPresent(value -> ProjectContracts.requireText(value, "fileName"));
     }
 }

@@ -33,7 +33,6 @@ public final class UpdateManifestVerifier {
     public static final int ED25519_SIGNATURE_BYTES = 64;
 
     private static final Pattern KEY_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
-    private static final Pattern SHA256_PATTERN = Pattern.compile("[0-9a-f]{64}");
 
     private static final Set<String> REQUIRED_ENVELOPE_KEYS =
             Set.of("format", "schemaVersion", "algorithm", "keyId", "manifestSha256", "signature");
@@ -107,7 +106,7 @@ public final class UpdateManifestVerifier {
         }
 
         // Step 3: Constant-time hash check over exact manifest bytes
-        final byte[] computedHash = sha256Bytes(manifestBytes);
+        final byte[] computedHash = Sha256.bytes(manifestBytes);
         final byte[] expectedHash = HexFormat.of().parseHex(envelope.manifestSha256());
         if (!MessageDigest.isEqual(computedHash, expectedHash)) {
             throw new UpdateManifestVerificationException(
@@ -202,7 +201,7 @@ public final class UpdateManifestVerifier {
             throw new UpdateManifestVerificationException("INVALID_HASH", "manifestSha256 must be string");
         }
         final String manifestSha256 = hashNode.textValue().toLowerCase(Locale.ROOT);
-        if (!SHA256_PATTERN.matcher(manifestSha256).matches()) {
+        if (!Sha256.isHex(manifestSha256)) {
             throw new UpdateManifestVerificationException("INVALID_HASH", "Invalid manifestSha256 hex string");
         }
 
@@ -316,10 +315,6 @@ public final class UpdateManifestVerifier {
         } catch (NoSuchAlgorithmException | InvalidKeyException | SignatureException e) {
             return false;
         }
-    }
-
-    private static byte[] sha256Bytes(final byte[] input) {
-        return Sha256.bytes(input);
     }
 
     private record SignatureEnvelope(

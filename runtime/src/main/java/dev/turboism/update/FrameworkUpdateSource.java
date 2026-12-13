@@ -1,5 +1,6 @@
 package dev.turboism.update;
 
+import dev.turboism.core.io.Sha256;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -47,7 +48,7 @@ public final class FrameworkUpdateSource {
 
     HttpURLConnection open(final String kind, final String hash) throws IOException {
         if (base == null) throw new IOException("Framework downloads disabled pending endpoint contract");
-        if (!(kind.equals("document") || kind.equals("object")) || !hash.matches("[a-f0-9]{64}")) {
+        if (!(kind.equals("document") || kind.equals("object")) || !Sha256.isHex(hash)) {
             throw new IllegalArgumentException("Invalid resource identity");
         }
         // Relative names are a local adapter contract, not a claim that production serves these URLs.

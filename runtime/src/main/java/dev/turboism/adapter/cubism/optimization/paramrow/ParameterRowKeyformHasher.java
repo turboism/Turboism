@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
+import dev.turboism.adapter.cubism.optimization.HashMix64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
@@ -23,16 +24,10 @@ import java.util.Objects;
  */
 final class ParameterRowKeyformHasher {
 
-    private static final long SPLITMIX_GAMMA = 0x9E3779B97F4A7C15L;
-    private static final long SPLITMIX_MUL_1 = 0xBF58476D1CE4E5B9L;
-    private static final long SPLITMIX_MUL_2 = 0x94D049BB133111EBL;
-    private static final int SPLITMIX_SHIFT_1 = 30;
-    private static final int SPLITMIX_SHIFT_2 = 27;
-    private static final int SPLITMIX_SHIFT_3 = 31;
-
     private static final long KEYFORM_PRIMARY_SALT = 0x243F6A8885A308D3L;
     private static final long KEYFORM_EXTENDED_SALT = 0x13198A2E03707344L;
     private static final long KEYFORM_MORPH_SALT = 0xA4093822299F31D0L;
+    private static final long KEYFORM_EXTENDED_MORPH_SALT = 0x082EFA98EC4E6C89L;
 
     private static final long SINGLE_ROW_KIND_TAG = 1L;
     private static final long DOUBLE_ROW_KIND_TAG = 2L;
@@ -72,10 +67,7 @@ final class ParameterRowKeyformHasher {
 
     /** Mixes one value into a signature. */
     static long mix(final long seed, final long value) {
-        long z = seed + value + SPLITMIX_GAMMA;
-        z = (z ^ (z >>> SPLITMIX_SHIFT_1)) * SPLITMIX_MUL_1;
-        z = (z ^ (z >>> SPLITMIX_SHIFT_2)) * SPLITMIX_MUL_2;
-        return z ^ (z >>> SPLITMIX_SHIFT_3);
+        return HashMix64.mixStep(seed, value);
     }
 
     /** Mixes one flag into a signature with distinct true and false values. */
@@ -140,7 +132,7 @@ final class ParameterRowKeyformHasher {
             accumulateGrid(signatures, host.keyformGrid(source), index, KEYFORM_PRIMARY_SALT);
             accumulateGrid(signatures, host.extendedKeyformGrid(source), index, KEYFORM_EXTENDED_SALT);
             accumulateMorphs(signatures, host.morphTargetSet(source), index, KEYFORM_MORPH_SALT);
-            accumulateMorphs(signatures, host.extendedMorphTargetSet(source), index, KEYFORM_EXTENDED_SALT);
+            accumulateMorphs(signatures, host.extendedMorphTargetSet(source), index, KEYFORM_EXTENDED_MORPH_SALT);
         }
     }
 
@@ -231,7 +223,7 @@ final class ParameterRowKeyformHasher {
             signatures.put(guid, bucket);
         }
         final long previous = bucket[0];
-        bucket[0] = mix(previous == NO_KEYFORM_SIGNATURE ? SPLITMIX_GAMMA : previous, hash);
+        bucket[0] = mix(previous == NO_KEYFORM_SIGNATURE ? HashMix64.SPLITMIX_GAMMA : previous, hash);
     }
 
     /** Returns the raw bits of one keyform key; a non-float key contributes zero. */

@@ -409,7 +409,7 @@ public final class PendingPluginOperations {
             // The journal is committed first. Cleanup may leave an orphan, never delete user/live files.
             for (Operation op : current) {
                 try {
-                    if (!op.type.equals("INSTALL") || !op.jarSha256.matches("[0-9a-f]{64}")) continue;
+                    if (!op.type.equals("INSTALL") || !Sha256.isHex(op.jarSha256)) continue;
                     final Path owned = packages.resolve(op.pluginId + "-" + op.jarSha256 + ".jar")
                             .normalize();
                     if (owned.getParent().equals(packages)

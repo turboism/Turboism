@@ -35,6 +35,8 @@ import java.util.zip.ZipFile;
  * read outside the entry's declared compressed region).</p>
  */
 public final class StrictZipArchive implements AutoCloseable {
+    private static final int STREAM_BUFFER_BYTES = 64 * 1024;
+
     private final Source source;
     private final List<Entry> entries;
     private final Map<String, Entry> byName;
@@ -116,7 +118,7 @@ public final class StrictZipArchive implements AutoCloseable {
 
     private long stream(final Entry entry, final OutputStream target, final CRC32 crc) throws Exception {
         long size = 0;
-        final byte[] buffer = new byte[64 * 1024];
+        final byte[] buffer = new byte[STREAM_BUFFER_BYTES];
         try (InputStream input = stream(entry)) {
             for (int read; (read = input.read(buffer)) >= 0; ) {
                 if (read == 0) continue;

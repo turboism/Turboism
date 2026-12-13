@@ -1,12 +1,11 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationBridge;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTarget;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +25,45 @@ final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHookInstall
 
     static final int EXPECTED_OWNERS = 23;
 
+    private static final String VOID_DESCRIPTOR = "()V";
+
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    MemoryLeakMitigationTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>(target.targetClasses());
+                        owners.addAll(target.rewrittenOwners());
+                        return owners;
+                    },
+                    target -> List.of(
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    MemoryLeakMitigationTarget.PARTS_PANEL_OWNER,
+                                    MemoryLeakMitigationTarget.PARTS_REBUILD_METHOD,
+                                    MemoryLeakMitigationTarget.PARTS_BOOLEAN_PAIR_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    MemoryLeakMitigationTarget.PARTS_PANEL_OWNER,
+                                    MemoryLeakMitigationTarget.PARTS_UPDATE_METHOD,
+                                    MemoryLeakMitigationTarget.PARTS_BOOLEAN_PAIR_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    MemoryLeakMitigationTarget.PARTS_PANEL_OWNER,
+                                    target.partsCloseMethod(),
+                                    VOID_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.deformerPanelOwner(), target.deformerCloseMethod(), VOID_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.partsTraversalOwner(),
+                                    MemoryLeakMitigationTarget.PARTS_TRAVERSAL_METHOD,
+                                    target.partsTraversalDescriptor())),
+                    target -> List.of(
+                            target.keyRegistryOwner(),
+                            target.renderingCacheOwner(),
+                            target.partsCloseMethod(),
+                            target.deformerPanelOwner(),
+                            target.deformerCloseMethod(),
+                            target.deformerInitFlagField(),
+                            target.staticHolders(),
+                            target.targetClasses()));
+
     private final InstallContext context;
     private final VerifiedHookHandle<MemoryLeakMitigationTarget> handle = new VerifiedHookHandle<>(
             () -> new IllegalStateException(VerifiedInstall.refusedMessage("memory leak mitigation")));
@@ -34,20 +72,12 @@ final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHookInstall
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)
             throws IOException {
-        return VerifiedInstall.admits(ADMISSION, config, requested, jvm)
-                && Files.isRegularFile(artifact)
-                && MemoryLeakMitigationTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     private WeaveSpec<MemoryLeakMitigationTarget> spec() {
@@ -66,8 +96,9 @@ final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHookInstall
                 WeaveEffects.none());
     }
 
-    private static Optional<MemoryLeakMitigationTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(MemoryLeakMitigationTarget::of, MemoryLeakMitigationTarget::forReviewedVersion);
+    private static Optional<MemoryLeakMitigationTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, MemoryLeakMitigationTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final MemoryLeakMitigationTarget target, final WeaveSource source)

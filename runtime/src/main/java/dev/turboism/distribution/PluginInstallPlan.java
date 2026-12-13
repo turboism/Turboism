@@ -1,5 +1,6 @@
 package dev.turboism.distribution;
 
+import dev.turboism.core.io.Sha256;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.util.List;
 import java.util.Objects;
@@ -27,7 +28,7 @@ public final class PluginInstallPlan {
         this.packageIdentity = Objects.requireNonNull(identity, "packageIdentity");
         this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
         this.descriptorSha256 = Objects.requireNonNull(descriptorSha256, "descriptorSha256");
-        if (!descriptorSha256.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid descriptorSha256");
+        if (!Sha256.isHex(descriptorSha256)) throw new IllegalArgumentException("Invalid descriptorSha256");
         this.files = List.copyOf(files);
         if (this.files.isEmpty()) throw new IllegalArgumentException("plugin files required");
         this.requirement = Objects.requireNonNull(requirement, "requirement");

@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionBridge;
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTarget;
@@ -50,13 +51,37 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
     /** The close proof restores the one rewritten class; pinned by {@code WeaveSpecTest}. */
     static final int EXPECTED_OWNERS = 1;
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    InputPathElisionTarget::forReviewedVersion,
+                    List.of(InputPathElisionTarget.OWNER, InputPathElisionTarget.CURSOR_OWNER),
+                    List.of(
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    InputPathElisionTarget.OWNER,
+                                    InputPathElisionTarget.FOCUS_METHOD,
+                                    InputPathElisionTarget.FOCUS_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    InputPathElisionTarget.OWNER,
+                                    InputPathElisionTarget.CURSOR_METHOD,
+                                    InputPathElisionTarget.CURSOR_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    InputPathElisionTarget.OWNER,
+                                    InputPathElisionTarget.COMPONENT_METHOD,
+                                    InputPathElisionTarget.COMPONENT_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    InputPathElisionTarget.CURSOR_OWNER,
+                                    InputPathElisionTarget.CURSOR_ACCESSOR,
+                                    InputPathElisionTarget.CURSOR_ACCESSOR_DESCRIPTOR)),
+                    HOOK_ID);
+
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
+    static boolean admitted(
+            final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm) {
+        return VerifiedInstall.admits(
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
+    }
+
+    /** Digest-keyed admission overload retained for parity matrix tests. */
     static boolean admitted(
             final HostArtifactDigest digest,
             final RuntimeStartupConfig config,
@@ -112,8 +137,9 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
                 WeaveEffects.none());
     }
 
-    private static Optional<InputPathElisionTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(InputPathElisionTarget::of, InputPathElisionTarget::forReviewedVersion);
+    private static Optional<InputPathElisionTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, InputPathElisionTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final InputPathElisionTarget target, final WeaveSource source)

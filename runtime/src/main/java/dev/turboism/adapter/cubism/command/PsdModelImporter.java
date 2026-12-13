@@ -19,6 +19,18 @@ final class PsdModelImporter {
     private static final String PSD_IMPORT_MODE_CLASS = "com.live2d.cubism.process.psd.CEPsdImport_Import$a";
     private static final String GROUP_UNDO_CLASS = "com.live2d.undo.GroupUndo";
     private static final String PROGRESS_CLASS = "com.live2d.util.a.a";
+    private static final String GET_TEXTURE_MANAGER_METHOD = "getTextureManager";
+    private static final String SET_PREVIEW_REDUCTION_RATIO_METHOD = "setPreviewReductionRatio";
+    private static final String OPEN_MODEL_DOCUMENT_METHOD = "openModelDocument";
+    private static final String GET_UPDATE_MANAGER_METHOD = "getUpdateManager";
+    private static final String UPDATE_PROJECT_METHOD = "updateProject";
+    private static final String UPDATE_PART_METHOD = "updatePart";
+    private static final String UPDATE_DEFORMER_METHOD = "updateDeformer";
+    private static final String GET_WIDTH_METHOD = "getWidth";
+    private static final String GET_HEIGHT_METHOD = "getHeight";
+    private static final String OBFUSCATED_STATIC_INSTANCE_FIELD = "a";
+    private static final String OBFUSCATED_INVOKE_METHOD = "a";
+    private static final char EXTENSION_SEPARATOR = '.';
 
     private static final int FULL_RESOLUTION_MAX_EDGE = 2048;
     private static final int HALF_RESOLUTION_MAX_EDGE = 4096;
@@ -66,13 +78,14 @@ final class PsdModelImporter {
 
         final int ratio = recommendedPreviewRatio(layeredImage);
         final Object textureManager =
-                modelSourceClass.getMethod("getTextureManager").invoke(modelSource);
+                modelSourceClass.getMethod(GET_TEXTURE_MANAGER_METHOD).invoke(modelSource);
         textureManager
                 .getClass()
-                .getMethod("setPreviewReductionRatio", int.class)
+                .getMethod(SET_PREVIEW_REDUCTION_RATIO_METHOD, int.class)
                 .invoke(textureManager, ratio);
 
-        final Object importer = psdImportClass.getField("a").get(null);
+        final Object importer =
+                psdImportClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD).get(null);
         final Object groupUndo = groupUndoClass.getDeclaredConstructor().newInstance();
         invokePsdImport(
                 psdImportClass,
@@ -88,7 +101,12 @@ final class PsdModelImporter {
 
         final Method openModelDocument = appCtrl.getClass()
                 .getMethod(
-                        "openModelDocument", String.class, modelSourceClass, File.class, boolean.class, progressClass);
+                        OPEN_MODEL_DOCUMENT_METHOD,
+                        String.class,
+                        modelSourceClass,
+                        File.class,
+                        boolean.class,
+                        progressClass);
         openModelDocument.invoke(appCtrl, psdFile.getName(), modelSource, null, true, null);
 
         refreshEditorPalettes(appCtrl);
@@ -96,9 +114,10 @@ final class PsdModelImporter {
     }
 
     private static Object loadPsdDocument(final Class<?> psdDocClass, final File psdFile) throws Exception {
-        final Field companionField = psdDocClass.getField("a");
+        final Field companionField = psdDocClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD);
         final Object companion = companionField.get(null);
-        final Method loader = companion.getClass().getMethod("a", File.class, boolean.class, boolean.class);
+        final Method loader =
+                companion.getClass().getMethod(OBFUSCATED_INVOKE_METHOD, File.class, boolean.class, boolean.class);
         return loader.invoke(companion, psdFile, false, false);
     }
 
@@ -128,27 +147,33 @@ final class PsdModelImporter {
         if (modeClass != null) {
             try {
                 final Method fiveArg = psdImportClass.getMethod(
-                        "a", modelSourceClass, File.class, layeredImageClass, modeClass, groupUndoClass);
-                final Object defaultMode = modeClass.getField("a").get(null);
+                        OBFUSCATED_INVOKE_METHOD,
+                        modelSourceClass,
+                        File.class,
+                        layeredImageClass,
+                        modeClass,
+                        groupUndoClass);
+                final Object defaultMode =
+                        modeClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD).get(null);
                 fiveArg.invoke(importer, modelSource, psdFile, layeredImage, defaultMode, groupUndo);
                 return;
             } catch (NoSuchMethodException ignored) {
                 // Fall back to the 4-argument 5.2/5.3.00 signature.
             }
         }
-        final Method fourArg =
-                psdImportClass.getMethod("a", modelSourceClass, File.class, layeredImageClass, groupUndoClass);
+        final Method fourArg = psdImportClass.getMethod(
+                OBFUSCATED_INVOKE_METHOD, modelSourceClass, File.class, layeredImageClass, groupUndoClass);
         fourArg.invoke(importer, modelSource, psdFile, layeredImage, groupUndo);
     }
 
     private static void refreshEditorPalettes(final Object appCtrl) {
         try {
             final Object updateManager =
-                    appCtrl.getClass().getMethod("getUpdateManager").invoke(appCtrl);
+                    appCtrl.getClass().getMethod(GET_UPDATE_MANAGER_METHOD).invoke(appCtrl);
             if (updateManager == null) return;
-            invokeIfPresent(updateManager, "updateProject");
-            invokeBooleanIfPresent(updateManager, "updatePart", false);
-            invokeBooleanIfPresent(updateManager, "updateDeformer", false);
+            invokeIfPresent(updateManager, UPDATE_PROJECT_METHOD);
+            invokeBooleanIfPresent(updateManager, UPDATE_PART_METHOD, false);
+            invokeBooleanIfPresent(updateManager, UPDATE_DEFORMER_METHOD, false);
         } catch (Exception ignored) {
             // Best-effort UI refresh after the document is already open.
         }
@@ -158,6 +183,7 @@ final class PsdModelImporter {
         try {
             target.getClass().getMethod(methodName).invoke(target);
         } catch (Exception ignored) {
+            // Optional palette refresh method may be absent on older Cubism builds.
         }
     }
 
@@ -165,14 +191,17 @@ final class PsdModelImporter {
         try {
             target.getClass().getMethod(methodName, boolean.class).invoke(target, arg);
         } catch (Exception ignored) {
+            // Optional palette refresh method may be absent on older Cubism builds.
         }
     }
 
     private static int recommendedPreviewRatio(final Object layeredImage) {
         int maxEdge = 0;
         try {
-            final Object width = layeredImage.getClass().getMethod("getWidth").invoke(layeredImage);
-            final Object height = layeredImage.getClass().getMethod("getHeight").invoke(layeredImage);
+            final Object width =
+                    layeredImage.getClass().getMethod(GET_WIDTH_METHOD).invoke(layeredImage);
+            final Object height =
+                    layeredImage.getClass().getMethod(GET_HEIGHT_METHOD).invoke(layeredImage);
             if (width instanceof Number w && height instanceof Number h) {
                 maxEdge = Math.max(w.intValue(), h.intValue());
             }
@@ -186,7 +215,7 @@ final class PsdModelImporter {
     }
 
     private static String stripExtension(final String fileName) {
-        final int dot = fileName.lastIndexOf('.');
+        final int dot = fileName.lastIndexOf(EXTENSION_SEPARATOR);
         return dot > 0 ? fileName.substring(0, dot) : fileName;
     }
 

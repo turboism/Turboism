@@ -67,7 +67,7 @@ public interface UserFileAccessService {
      */
     default CompletionStage<UserFileReadResult<byte[]>> readBytesBounded(
             final UserFileHandle handle, final int maxBytes) {
-        if (maxBytes <= 16 * 1024 * 1024) {
+        if (maxBytes <= UserFileContracts.MAX_LEGACY_READ_BYTES) {
             return readBytes(handle, maxBytes);
         }
         return CompletableFuture.completedFuture(new UserFileReadResult<>(
@@ -103,13 +103,13 @@ public interface UserFileAccessService {
             final UserFileHandle handle, final byte[] content, final int maxBytes) {
         java.util.Objects.requireNonNull(content, "content");
         if (maxBytes < 1) throw new IllegalArgumentException("maxBytes must be positive");
-        if (maxBytes > 128 * 1024 * 1024 || content.length > maxBytes)
+        if (maxBytes > UserFileContracts.MAX_BOUNDED_WRITE_BYTES || content.length > maxBytes)
             return CompletableFuture.completedFuture(new UserFileWriteResult(
                     false,
                     Optional.of(new UserFileError(
                             UserFileErrorCode.SIZE_LIMIT_EXCEEDED,
                             "Bounded user-file write exceeds its byte budget."))));
-        if (maxBytes <= 8 * 1024 * 1024) return writeBytesAtomic(handle, content);
+        if (maxBytes <= UserFileContracts.MAX_LEGACY_WRITE_BYTES) return writeBytesAtomic(handle, content);
         return CompletableFuture.completedFuture(new UserFileWriteResult(
                 false,
                 Optional.of(new UserFileError(

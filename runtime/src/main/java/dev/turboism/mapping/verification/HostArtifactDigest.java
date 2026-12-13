@@ -61,14 +61,10 @@ public record HostArtifactDigest(long size, String sha256) {
         return HostArtifactDigestCache.shared().digest(artifact);
     }
 
-    static MessageDigest sha256Digest() {
-        return Sha256.digest();
-    }
-
     private static String requireSha256(final String value) {
         Objects.requireNonNull(value, "sha256");
         final String normalized = value.toLowerCase(Locale.ROOT);
-        if (!normalized.matches("[0-9a-f]{64}")) {
+        if (!Sha256.isHex(normalized)) {
             throw new IllegalArgumentException("sha256 must be 64 lowercase hexadecimal characters");
         }
         return normalized;

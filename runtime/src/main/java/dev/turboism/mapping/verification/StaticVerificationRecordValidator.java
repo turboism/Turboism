@@ -260,7 +260,7 @@ public final class StaticVerificationRecordValidator extends AbstractJsonValidat
         }
         if (!artifact.has("sha256")
                 || !artifact.get("sha256").isTextual()
-                || !artifact.get("sha256").asText().matches("[0-9a-f]{64}")) {
+                || !dev.turboism.core.io.Sha256.isHex(artifact.get("sha256").asText())) {
             errors.add(error(
                     "STATIC_VERIFICATION_RECORD_BAD_ARTIFACT",
                     "artifact.sha256 must be 64 lowercase hexadecimal characters",

@@ -13,16 +13,10 @@ public record OwnedCanvasInfo(
         implements Canvas {
 
     public OwnedCanvasInfo {
-        requireFinite(widthPixels, "widthPixels");
-        requireFinite(heightPixels, "heightPixels");
-        requireFinite(originXPixels, "originXPixels");
-        requireFinite(originYPixels, "originYPixels");
-        requireFinite(pixelsPerUnit, "pixelsPerUnit");
-    }
-
-    private static void requireFinite(final float value, final String name) {
-        if (!Float.isFinite(value)) {
-            throw new IllegalArgumentException(name + " must be finite");
-        }
+        CoreModelContracts.requireFinite(widthPixels, "widthPixels");
+        CoreModelContracts.requireFinite(heightPixels, "heightPixels");
+        CoreModelContracts.requireFinite(originXPixels, "originXPixels");
+        CoreModelContracts.requireFinite(originYPixels, "originYPixels");
+        CoreModelContracts.requireFinite(pixelsPerUnit, "pixelsPerUnit");
     }
 }

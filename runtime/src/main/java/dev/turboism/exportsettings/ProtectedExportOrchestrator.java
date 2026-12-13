@@ -12,6 +12,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -522,7 +524,11 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         // the census, so they run on the worker thread — never on the EDT.
         session.plan = admitPlan(session);
         try {
-            session.sourceSha256 = Sha256.hexOf(session.sourceFile.toPath());
+            final Path sourcePath = session.sourceFile.toPath();
+            session.sourceMetadata = readSourceMetadata(sourcePath);
+            if (session.modelGuid == null || session.modelGuid.isBlank()) {
+                session.sourceSha256 = Sha256.hex(sourcePath);
+            }
         } catch (IOException failure) {
             throw new SessionRejection(PREFLIGHT_FAILED_KEY);
         }
@@ -1737,7 +1743,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 if (host.currentDocument() != session.document || !host.projectContains(session.document)) {
                     return false;
                 }
-                if (session.sourceSha256 == null) {
+                if (session.sourceMetadata == null) {
                     return true;
                 }
                 try {
@@ -1753,7 +1759,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         }
     }
 
-    /** Session-invariant comparison: original file sha, dirty flag, undo, selection. */
+    /** Compares snapshotted dirty flag, undo position, selection, and source file metadata on the EDT. */
     private boolean verifyInvariants(final Session session) throws IOException {
         final Object content = host.documentFileContent(session.document);
         final boolean modified = content != null && host.fileContentModified(content);
@@ -1765,7 +1771,12 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 || !Objects.equals(session.originalSelectionSignature, selectionSignature)) {
             return false;
         }
-        return Sha256.hexOf(session.sourceFile.toPath()).equals(session.sourceSha256);
+        return readSourceMetadata(session.sourceFile.toPath()).equals(session.sourceMetadata);
+    }
+
+    private static SourceFileMetadata readSourceMetadata(final Path path) throws IOException {
+        final BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class);
+        return new SourceFileMetadata(attributes.fileKey(), attributes.size(), attributes.lastModifiedTime());
     }
 
     private void snapshotInvariants(final Session session) throws IOException {
@@ -1861,6 +1872,8 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         session.deliverReport();
     }
 
+    private record SourceFileMetadata(Object fileKey, long size, FileTime lastModifiedTime) {}
+
     /** Mutable per-run session state; only the worker thread mutates after arming. */
     private final class Session {
         final long id;
@@ -1885,6 +1898,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         /** Plan admitted at preflight; the copy's flatten and obfuscation targets. */
         volatile ProtectedExportPlan plan;
 
+        volatile SourceFileMetadata sourceMetadata;
         volatile String sourceSha256;
         volatile String modelGuid;
         volatile Instant exportedAt;

@@ -16,13 +16,6 @@ public record ModelObjectDescriptor(
     }
 
     static String normalizeName(final String value) {
-        final String normalized = Objects.requireNonNull(value, "name").strip();
-        if (normalized.isEmpty()) {
-            throw new IllegalArgumentException("name must not be blank");
-        }
-        if (normalized.length() > 256) {
-            throw new IllegalArgumentException("name must not exceed 256 characters");
-        }
-        return normalized;
+        return ModelContracts.requireStrippedText(value, "name", ModelContracts.MAX_IDENTIFIER_LENGTH);
     }
 }

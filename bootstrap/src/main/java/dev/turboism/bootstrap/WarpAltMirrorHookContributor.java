@@ -23,6 +23,10 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class WarpAltMirrorHookContributor implements HookContributor {
 
+    private static final String LEGACY_STRIP_MOUNT_METHOD = "L";
+    private static final String LEGACY_STRIP_LAZY_ACCESSOR = "r";
+    private static final String MODERN_STRIP_LAZY_ACCESSOR = "L";
+    private static final String KOTLIN_LAZY_ACCESSOR_DESCRIPTOR = "()Lkotlin/Lazy;";
     static final String HOOK_ID = "cubism.warp.alt-symmetry";
     static final AtomicReference<VerifiedWarpAltMirrorHookInstaller> CURRENT = new AtomicReference<>();
 
@@ -48,13 +52,39 @@ final class WarpAltMirrorHookContributor implements HookContributor {
                         version -> WarpAltMirrorHostProfile.forReviewedVersion(version)
                                 .map(profile -> List.of(
                                         new ReviewedHostContract.MethodSignatureSpec(
+                                                profile.pointMoveOwner(),
+                                                profile.pointMoveMethod(),
+                                                profile.pointMoveDescriptor()),
+                                        new ReviewedHostContract.MethodSignatureSpec(
+                                                profile.dragTickOwner(),
+                                                profile.dragTickMethod(),
+                                                profile.dragTickDescriptor()),
+                                        new ReviewedHostContract.MethodSignatureSpec(
                                                 profile.stripOwner(),
                                                 profile.stripMountMethod(),
                                                 profile.stripMountDescriptor()),
                                         new ReviewedHostContract.MethodSignatureSpec(
                                                 profile.stripOwner(),
+                                                LEGACY_STRIP_MOUNT_METHOD.equals(profile.stripMountMethod())
+                                                        ? LEGACY_STRIP_LAZY_ACCESSOR
+                                                        : MODERN_STRIP_LAZY_ACCESSOR,
+                                                KOTLIN_LAZY_ACCESSOR_DESCRIPTOR),
+                                        new ReviewedHostContract.MethodSignatureSpec(
+                                                profile.stripOwner(),
                                                 profile.stripLayoutMethod(),
-                                                profile.stripLayoutDescriptor())))
+                                                profile.stripLayoutDescriptor()),
+                                        new ReviewedHostContract.MethodSignatureSpec(
+                                                profile.greenTickOwner(),
+                                                profile.greenTickMethod(),
+                                                profile.greenTickDescriptor()),
+                                        new ReviewedHostContract.MethodSignatureSpec(
+                                                profile.actionDispatchOwner(),
+                                                profile.actionDispatchMethod(),
+                                                profile.actionDispatchDescriptor()),
+                                        new ReviewedHostContract.MethodSignatureSpec(
+                                                profile.actionDispatchOwner(),
+                                                profile.actionClaimMethod(),
+                                                profile.actionClaimDescriptor())))
                                 .orElse(List.of())));
     }
 

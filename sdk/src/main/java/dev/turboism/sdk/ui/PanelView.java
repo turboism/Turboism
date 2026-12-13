@@ -695,15 +695,15 @@ public sealed interface PanelView
 
     private static byte[] checkedPngBytes(final byte[] value) {
         final byte[] pngBytes = Objects.requireNonNull(value, "pngBytes").clone();
-        if (pngBytes.length == 0 || pngBytes.length > 1024 * 1024) {
-            throw new IllegalArgumentException("pngBytes must contain between 1 and 1048576 bytes");
+        if (pngBytes.length == 0 || pngBytes.length > UiContracts.MAX_PNG_BYTES) {
+            throw new IllegalArgumentException(
+                    "pngBytes must contain between 1 and " + UiContracts.MAX_PNG_BYTES + " bytes");
         }
-        final byte[] signature = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
-        if (pngBytes.length < signature.length) {
+        if (pngBytes.length < UiContracts.PNG_SIGNATURE.length) {
             throw new IllegalArgumentException("pngBytes must start with the PNG signature");
         }
-        for (int index = 0; index < signature.length; index++) {
-            if (pngBytes[index] != signature[index]) {
+        for (int index = 0; index < UiContracts.PNG_SIGNATURE.length; index++) {
+            if (pngBytes[index] != UiContracts.PNG_SIGNATURE[index]) {
                 throw new IllegalArgumentException("pngBytes must start with the PNG signature");
             }
         }
@@ -719,10 +719,6 @@ public sealed interface PanelView
     }
 
     private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) {
-            throw new IllegalArgumentException(name + " must not be blank");
-        }
-        return value;
+        return UiContracts.requireText(value, name);
     }
 }

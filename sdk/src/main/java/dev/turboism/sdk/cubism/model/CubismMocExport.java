@@ -25,6 +25,12 @@ public record CubismMocExport(
 
     public static final int MAX_DISPLAY_INFO_CHARS = 16 * 1024 * 1024;
 
+    private static final int MIN_MOC_HEADER_BYTES = 64;
+    private static final byte MOC_MAGIC_0 = 'M';
+    private static final byte MOC_MAGIC_1 = 'O';
+    private static final byte MOC_MAGIC_2 = 'C';
+    private static final byte MOC_MAGIC_3 = '3';
+
     /** Creates a result for export settings that request only MOC3 and textures. */
     public CubismMocExport(
             final byte[] moc3, final List<CubismExportTexture> textures, final CubismMocExportSettings settings) {
@@ -43,12 +49,12 @@ public record CubismMocExport(
                 throw new IllegalArgumentException("Official export must contain bounded display information.");
             }
         });
-        if (moc3.length < 64
+        if (moc3.length < MIN_MOC_HEADER_BYTES
                 || moc3.length > MAX_MOC_BYTES
-                || moc3[0] != 'M'
-                || moc3[1] != 'O'
-                || moc3[2] != 'C'
-                || moc3[3] != '3') {
+                || moc3[0] != MOC_MAGIC_0
+                || moc3[1] != MOC_MAGIC_1
+                || moc3[2] != MOC_MAGIC_2
+                || moc3[3] != MOC_MAGIC_3) {
             throw new IllegalArgumentException("Official export must contain bounded MOC3 bytes: length=" + moc3.length
                     + ", maximum=" + MAX_MOC_BYTES + ".");
         }

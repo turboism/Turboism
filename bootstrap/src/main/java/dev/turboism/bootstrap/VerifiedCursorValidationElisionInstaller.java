@@ -1,10 +1,11 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.cursor.CursorValidationElisionBridge;
 import dev.turboism.adapter.cubism.optimization.cursor.CursorValidationElisionTarget;
 import dev.turboism.adapter.cubism.optimization.cursor.CursorValidationElisionTransformer;
+import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTarget;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.FileSystems;
@@ -30,6 +31,16 @@ final class VerifiedCursorValidationElisionInstaller implements VerifiedHookInst
 
     private static final URI JRT_ROOT_URI = URI.create("jrt:/");
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    CursorValidationElisionTarget::forReviewedVersion,
+                    List.of(InputPathElisionTarget.OWNER),
+                    List.of(new ReviewedHostContract.MethodSignatureSpec(
+                            InputPathElisionTarget.OWNER,
+                            InputPathElisionTarget.CURSOR_METHOD,
+                            InputPathElisionTarget.CURSOR_DESCRIPTOR)),
+                    HOOK_ID);
+
     private final InstallContext context;
     private final VerifiedHookHandle<CursorValidationElisionTarget> handle = new VerifiedHookHandle<>(
             () -> new IllegalStateException(VerifiedInstall.refusedMessage("cursor validation elision")));
@@ -38,19 +49,12 @@ final class VerifiedCursorValidationElisionInstaller implements VerifiedHookInst
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a Cubism host archive whose UI cursor seam matches a reviewed contract. */
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)
             throws IOException {
-        return VerifiedInstall.admits(ADMISSION, config, requested, jvm)
-                && CursorValidationElisionTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     private WeaveSpec<CursorValidationElisionTarget> spec() {
@@ -68,9 +72,9 @@ final class VerifiedCursorValidationElisionInstaller implements VerifiedHookInst
                 WeaveEffects.none());
     }
 
-    private static Optional<CursorValidationElisionTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(
-                CursorValidationElisionTarget::of, CursorValidationElisionTarget::forReviewedVersion);
+    private static Optional<CursorValidationElisionTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, CursorValidationElisionTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final CursorValidationElisionTarget contract, final WeaveSource source)

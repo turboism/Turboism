@@ -5,15 +5,16 @@ import dev.turboism.core.version.VersionRange;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.util.Objects;
 
 /** Safely inspects and stages a plugin JAR selected directly from local disk. */
 public final class LocalPluginJarPreparer {
+    private static final int COPY_BUFFER_BYTES = 64 * 1024;
+    private static final String JAR_SUFFIX = ".jar";
+
     private final PackageAccess access;
 
     /** Creates a preparer backed by the local filesystem. */
@@ -35,19 +36,19 @@ public final class LocalPluginJarPreparer {
     public Preparation prepare(final Path jarPath, final Path stagingDirectory) {
         Objects.requireNonNull(jarPath, "jarPath");
         Objects.requireNonNull(stagingDirectory, "stagingDirectory");
-        Path snapshot = null;
+        ConfinedStagingFiles.DeferredTarget deferred = null;
         try {
             final BasicFileAttributes initial = access.attributes(jarPath);
             ArchivePolicy.validatePackagePath(jarPath, initial);
             require(initial.size() <= PluginArchiveLimits.RAW_MAX, "PACKAGE_TOO_LARGE", jarPath.toString());
 
-            snapshot = privateSnapshot();
-            final Digest observed = snapshot(jarPath, snapshot);
+            deferred = ConfinedStagingFiles.createDeferred(stagingDirectory);
+            final Digest observed = snapshot(jarPath, deferred.output());
             access.afterInitialHash(jarPath);
             unchanged(jarPath, initial);
 
             final PluginJarInspector.Inspected inspected =
-                    new PluginJarInspector().inspect(snapshot, jarPath.toString());
+                    new PluginJarInspector().inspect(deferred.temporary(), jarPath.toString());
             require(
                     strictApi(inspected.descriptor().turboismApi()),
                     "PLUGIN_META_BAD_VERSION_RANGE",
@@ -55,8 +56,8 @@ public final class LocalPluginJarPreparer {
             access.afterInspection(jarPath);
             unchanged(jarPath, initial);
 
-            final Path staged =
-                    stage(snapshot, stagingDirectory, inspected.descriptor().id(), observed);
+            final String name = inspected.descriptor().id() + "-" + observed.sha256() + JAR_SUFFIX;
+            final Path staged = deferred.publishAs(name);
             return new Prepared(new PreparedPluginJar(
                     inspected.descriptor(), inspected.descriptorSha256(), staged, observed.sha256(), observed.size()));
         } catch (DistributionValidationException rejected) {
@@ -66,20 +67,18 @@ public final class LocalPluginJarPreparer {
         } catch (Exception rejected) {
             return new PreparationRejected("PLUGIN_STAGE_FAILED");
         } finally {
-            if (snapshot != null)
-                try {
-                    Files.deleteIfExists(snapshot);
-                } catch (IOException ignored) {
-                }
+            if (deferred != null) {
+                deferred.cleanup();
+            }
         }
     }
 
-    private Digest snapshot(final Path source, final Path target) throws Exception {
+    private Digest snapshot(final Path source, final OutputStream targetOutput) throws Exception {
         final MessageDigest digest = Sha256.digest();
         long size = 0L;
-        final byte[] buffer = new byte[64 * 1024];
+        final byte[] buffer = new byte[COPY_BUFFER_BYTES];
         try (InputStream input = access.open(source);
-                OutputStream output = Files.newOutputStream(target)) {
+                OutputStream output = targetOutput) {
             for (int read; (read = input.read(buffer)) >= 0; ) {
                 if (read == 0) continue;
                 require(size <= PluginArchiveLimits.RAW_MAX - read, "PACKAGE_TOO_LARGE", source.toString());
@@ -100,42 +99,6 @@ public final class LocalPluginJarPreparer {
                         && Objects.equals(initial.fileKey(), current.fileKey()),
                 DistributionErrors.PACKAGE_CHANGED,
                 path.toString());
-    }
-
-    private static Path stage(
-            final Path snapshot, final Path stagingDirectory, final String pluginId, final Digest expected)
-            throws Exception {
-        final String name = pluginId + "-" + expected.sha256() + ".jar";
-        final ConfinedStagingFiles.Target target = ConfinedStagingFiles.create(stagingDirectory, name);
-        final MessageDigest digest = Sha256.digest();
-        long size = 0L;
-        final byte[] buffer = new byte[64 * 1024];
-        try (InputStream input = Files.newInputStream(snapshot);
-                OutputStream output = Sha256.digestingOutput(target.output(), digest)) {
-            for (int read; (read = input.read(buffer)) >= 0; ) {
-                if (read == 0) continue;
-                size += read;
-                output.write(buffer, 0, read);
-            }
-            require(size == expected.size(), "ARTIFACT_SIZE_MISMATCH", snapshot.toString());
-            require(Sha256.hex(digest).equals(expected.sha256()), "ARTIFACT_HASH_MISMATCH", snapshot.toString());
-            target.publish();
-            return target.target();
-        } catch (Exception failure) {
-            target.cleanup();
-            throw failure;
-        }
-    }
-
-    private static Path privateSnapshot() throws IOException {
-        try {
-            return Files.createTempFile(
-                    "turboism-plugin-jar-",
-                    ".jar",
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        } catch (UnsupportedOperationException ignored) {
-            return Files.createTempFile("turboism-plugin-jar-", ".jar");
-        }
     }
 
     private static boolean strictApi(final String value) {

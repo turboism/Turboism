@@ -1,12 +1,11 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBridge;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTarget;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,6 +24,34 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
 
     private static final String FEATURE_NAME = "warp deform edit acceleration";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("warp deform edit acceleration");
+
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    WarpDeformEditTarget::forReviewedVersion,
+                    WarpDeformEditTarget::targetClasses,
+                    target -> List.of(
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    WarpDeformEditTarget.WARP_FORM_OWNER,
+                                    WarpDeformEditTarget.REINIT_METHOD,
+                                    WarpDeformEditTarget.REINIT_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    WarpDeformEditTarget.WARP_FORM_OWNER,
+                                    WarpDeformEditTarget.FORM_IS_INSIDE_METHOD,
+                                    WarpDeformEditTarget.FORM_IS_INSIDE_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.updaterOwner(),
+                                    WarpDeformEditTarget.UPDATE_MODEL_METHOD,
+                                    target.coreUpdateDescriptor()),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.updaterOwner(),
+                                    WarpDeformEditTarget.UPDATE_MODEL_METHOD,
+                                    target.artMeshAppearanceDescriptor())),
+                    target -> List.of(
+                            target.targetClasses(),
+                            target.coreUpdateDescriptor(),
+                            target.artMeshAppearanceDescriptor(),
+                            target.overlayOwner(),
+                            target.overlayMethodDescriptor()));
 
     static final WeaveSpec<WarpDeformEditTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
@@ -47,29 +74,20 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
-        if (artifact == null
-                || !Files.isRegularFile(artifact)
-                || !VerifiedInstall.admits(
-                        ADMISSION, config, requested, Runtime.version().feature())) {
-            return false;
-        }
-        return WarpDeformEditTarget.of(HostArtifactDigest.cached(artifact)).isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION,
+                config,
+                requested,
+                Runtime.version().feature(),
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<WarpDeformEditTarget> resolve(final InstallContext context) throws Exception {
-        if (!Files.isRegularFile(context.artifact())) {
-            return Optional.empty();
-        }
-        return context.hostProfile(WarpDeformEditTarget::of, WarpDeformEditTarget::forReviewedVersion);
+    private static Optional<WarpDeformEditTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, WarpDeformEditTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final WarpDeformEditTarget target, final WeaveSource source)

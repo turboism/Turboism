@@ -41,10 +41,11 @@ final class MeshMirrorHookContributor implements HookContributor {
     static ReviewedHostContract.Resolution<MeshMirrorHostProfile> resolveProfile(final Path artifact) {
         return ReviewedHostContract.resolve(
                 artifact,
-                ReviewedHostContract.candidates(
+                ReviewedHostContract.candidatesWithMethods(
                         MeshMirrorHostProfile.targetClasses(),
                         version -> MeshMirrorHostProfile.forReviewedVersion(version)
-                                .orElse(null)));
+                                .orElse(null),
+                        MeshMirrorHostProfile::requiredMethodsForVersion));
     }
 
     static void closeCurrent(final VerifiedMeshMirrorHookInstaller candidate) {

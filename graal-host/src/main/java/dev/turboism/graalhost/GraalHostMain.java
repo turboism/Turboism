@@ -53,10 +53,11 @@ public final class GraalHostMain {
 
     private static final int MAX_ARGUMENT_KEY_CHARS = 128;
     private static final int MAX_ARGUMENT_VALUE_CHARS = 4096;
-    /** Largest failure detail copied into a protocol message, in characters. */
-    private static final int MAX_ERROR_DETAIL_CHARS = 1024;
     /** Grace period that lets running executions stop during shutdown. */
     private static final long SHUTDOWN_GRACE_SECONDS = 2L;
+
+    private static final String CALL_ID_SEPARATOR = ":";
+    private static final String EMPTY_TEXT = "";
 
     private static final String EXECUTION_THREAD_NAME = "turboism-graal-execution";
 
@@ -119,7 +120,8 @@ public final class GraalHostMain {
                 try {
                     line = input.readLine();
                 } catch (BoundedLineReader.LineTooLongException oversized) {
-                    send(protocolFailure("MESSAGE_TOO_LARGE", "Protocol message exceeded the size limit."));
+                    send(protocolFailure(
+                            GraalHostProtocol.ERROR_MESSAGE_TOO_LARGE, "Protocol message exceeded the size limit."));
                     closing = true;
                     break;
                 }
@@ -133,7 +135,7 @@ public final class GraalHostMain {
                 try {
                     message = mapper.readTree(line);
                 } catch (IOException malformed) {
-                    send(protocolFailure("INVALID_JSON", "Malformed protocol JSON."));
+                    send(protocolFailure(GraalHostProtocol.ERROR_INVALID_JSON, "Malformed protocol JSON."));
                     continue;
                 }
                 handle(message);
@@ -158,45 +160,62 @@ public final class GraalHostMain {
     }
 
     private void handle(final JsonNode message) throws IOException {
-        final String type = text(message, "type");
+        final String type = text(message, GraalHostProtocol.FIELD_TYPE);
         switch (type) {
-            case "RUN" -> scheduleRun(message);
-            case "CANCEL" -> cancel(message);
-            case "HOST_RESULT" -> hostResult(message);
-            case "HOST_ERROR" -> hostError(message);
-            case "PING" -> send(simple("PONG"));
-            case "SHUTDOWN" -> closing = true;
-            default -> send(protocolFailure("UNKNOWN_MESSAGE", "Unknown protocol message type: " + type));
+            case GraalHostProtocol.TYPE_RUN -> scheduleRun(message);
+            case GraalHostProtocol.TYPE_CANCEL -> cancel(message);
+            case GraalHostProtocol.TYPE_HOST_RESULT -> hostResult(message);
+            case GraalHostProtocol.TYPE_HOST_ERROR -> hostError(message);
+            case GraalHostProtocol.TYPE_PING -> send(simple(GraalHostProtocol.TYPE_PONG));
+            case GraalHostProtocol.TYPE_SHUTDOWN -> closing = true;
+            default ->
+                send(protocolFailure(
+                        GraalHostProtocol.ERROR_UNKNOWN_MESSAGE, "Unknown protocol message type: " + type));
         }
     }
 
     private void scheduleRun(final JsonNode message) throws IOException {
-        final String executionId = text(message, "executionId");
-        final String scriptId = text(message, "scriptId");
-        final String source = text(message, "source");
+        final String executionId = text(message, GraalHostProtocol.FIELD_EXECUTION_ID);
+        final String scriptId = text(message, GraalHostProtocol.FIELD_SCRIPT_ID);
+        final String source = text(message, GraalHostProtocol.FIELD_SOURCE);
         if (executionId.isBlank() || executionId.length() > MAX_EXECUTION_ID_CHARS) {
-            send(executionFailure(executionId, "FAILED", "INVALID_EXECUTION_ID", "Invalid execution id.", ""));
+            send(executionFailure(
+                    executionId,
+                    GraalHostProtocol.STATUS_FAILED,
+                    GraalHostProtocol.ERROR_INVALID_EXECUTION_ID,
+                    "Invalid execution id.",
+                    EMPTY_TEXT));
             return;
         }
         if (source.length() > MAX_SOURCE_CHARS) {
             send(executionFailure(
                     executionId,
-                    "FAILED",
-                    "SCRIPT_TOO_LARGE",
+                    GraalHostProtocol.STATUS_FAILED,
+                    GraalHostProtocol.ERROR_SCRIPT_TOO_LARGE,
                     "Script source exceeded " + MAX_SOURCE_KIB + " KiB.",
-                    ""));
+                    EMPTY_TEXT));
             return;
         }
         final Map<String, String> arguments;
         try {
-            arguments = arguments(message.path("arguments"));
+            arguments = arguments(message.path(GraalHostProtocol.FIELD_ARGUMENTS));
         } catch (IllegalArgumentException invalid) {
-            send(executionFailure(executionId, "FAILED", "INVALID_ARGUMENTS", invalid.getMessage(), ""));
+            send(executionFailure(
+                    executionId,
+                    GraalHostProtocol.STATUS_FAILED,
+                    GraalHostProtocol.ERROR_INVALID_ARGUMENTS,
+                    invalid.getMessage(),
+                    EMPTY_TEXT));
             return;
         }
         final ReflectiveGraalJsRuntime.ExecutionControl control = new ReflectiveGraalJsRuntime.ExecutionControl();
         if (active.putIfAbsent(executionId, control) != null) {
-            send(executionFailure(executionId, "FAILED", "DUPLICATE_EXECUTION", "Execution id is already active.", ""));
+            send(executionFailure(
+                    executionId,
+                    GraalHostProtocol.STATUS_FAILED,
+                    GraalHostProtocol.ERROR_DUPLICATE_EXECUTION,
+                    "Execution id is already active.",
+                    EMPTY_TEXT));
             return;
         }
         final Runnable task = new ExecutionTask(executionId, scriptId, source, arguments, control);
@@ -208,10 +227,10 @@ public final class GraalHostMain {
             active.remove(executionId, control);
             send(executionFailure(
                     executionId,
-                    "REJECTED",
-                    "GRAAL_HOST_EXECUTION_QUEUE_FULL",
+                    GraalHostProtocol.STATUS_REJECTED,
+                    GraalHostProtocol.ERROR_EXECUTION_QUEUE_FULL,
                     "Graal host execution queue is full.",
-                    ""));
+                    EMPTY_TEXT));
         }
     }
 
@@ -230,15 +249,15 @@ public final class GraalHostMain {
             final ObjectNode message;
             if (result.status() == ReflectiveGraalJsRuntime.Status.SUCCEEDED) {
                 message = mapper.createObjectNode();
-                message.put("type", "COMPLETE");
-                message.put("executionId", executionId);
-                message.put("scriptId", scriptId);
-                message.put("status", "SUCCEEDED");
-                message.put("output", result.output());
+                message.put(GraalHostProtocol.FIELD_TYPE, GraalHostProtocol.TYPE_COMPLETE);
+                message.put(GraalHostProtocol.FIELD_EXECUTION_ID, executionId);
+                message.put(GraalHostProtocol.FIELD_SCRIPT_ID, scriptId);
+                message.put(GraalHostProtocol.FIELD_STATUS, GraalHostProtocol.STATUS_SUCCEEDED);
+                message.put(GraalHostProtocol.FIELD_OUTPUT, result.output());
             } else {
                 message = executionFailure(
                         executionId, result.status().name(), result.code(), result.message(), result.output());
-                message.put("scriptId", scriptId);
+                message.put(GraalHostProtocol.FIELD_SCRIPT_ID, scriptId);
             }
             send(message);
         } catch (ThreadDeath | VirtualMachineError fatal) {
@@ -247,10 +266,10 @@ public final class GraalHostMain {
             try {
                 send(executionFailure(
                         executionId,
-                        "FAILED",
-                        "GRAAL_HOST_EXECUTION_FAILED",
-                        safeMessage(failure, "Graal host execution failed."),
-                        ""));
+                        GraalHostProtocol.STATUS_FAILED,
+                        GraalHostProtocol.ERROR_EXECUTION_FAILED,
+                        GraalHostProtocol.safeMessage(failure, "Graal host execution failed."),
+                        EMPTY_TEXT));
             } catch (IOException ignored) {
                 closing = true;
             }
@@ -272,15 +291,15 @@ public final class GraalHostMain {
         if (closing || control == null || control.cancelRequested()) {
             throw new ExecutionCancelledException();
         }
-        final String callId = executionId + ":" + callSequence.getAndIncrement();
+        final String callId = executionId + CALL_ID_SEPARATOR + callSequence.getAndIncrement();
         final CompletableFuture<String> future = new CompletableFuture<>();
         hostCalls.put(callId, future);
         final ObjectNode request = mapper.createObjectNode();
-        request.put("type", "HOST_CALL");
-        request.put("executionId", executionId);
-        request.put("callId", callId);
-        request.put("operation", operation);
-        request.put("payload", payloadJson);
+        request.put(GraalHostProtocol.FIELD_TYPE, GraalHostProtocol.TYPE_HOST_CALL);
+        request.put(GraalHostProtocol.FIELD_EXECUTION_ID, executionId);
+        request.put(GraalHostProtocol.FIELD_CALL_ID, callId);
+        request.put(GraalHostProtocol.FIELD_OPERATION, operation);
+        request.put(GraalHostProtocol.FIELD_PAYLOAD, payloadJson);
         try {
             if (closing || control.cancelRequested() || active.get(executionId) != control) {
                 throw new ExecutionCancelledException();
@@ -301,23 +320,24 @@ public final class GraalHostMain {
     }
 
     private void hostResult(final JsonNode message) {
-        final String callId = text(message, "callId");
+        final String callId = text(message, GraalHostProtocol.FIELD_CALL_ID);
         final CompletableFuture<String> future = hostCalls.remove(callId);
         if (future != null) {
-            future.complete(text(message, "result"));
+            future.complete(text(message, GraalHostProtocol.FIELD_RESULT));
         }
     }
 
     private void hostError(final JsonNode message) {
-        final String callId = text(message, "callId");
+        final String callId = text(message, GraalHostProtocol.FIELD_CALL_ID);
         final CompletableFuture<String> future = hostCalls.remove(callId);
         if (future != null) {
-            future.completeExceptionally(new HostCallException(text(message, "code"), text(message, "message")));
+            future.completeExceptionally(new HostCallException(
+                    text(message, GraalHostProtocol.FIELD_CODE), text(message, GraalHostProtocol.FIELD_MESSAGE)));
         }
     }
 
     private void cancel(final JsonNode message) {
-        final String executionId = text(message, "executionId");
+        final String executionId = text(message, GraalHostProtocol.FIELD_EXECUTION_ID);
         final ReflectiveGraalJsRuntime.ExecutionControl control = active.get(executionId);
         if (control == null) {
             return;
@@ -338,7 +358,7 @@ public final class GraalHostMain {
     }
 
     private void settleHostCalls(final String executionId, final Throwable failure) {
-        final String prefix = executionId + ":";
+        final String prefix = executionId + CALL_ID_SEPARATOR;
         hostCalls.forEach((callId, future) -> {
             if (callId.startsWith(prefix) && hostCalls.remove(callId, future)) {
                 future.completeExceptionally(failure);
@@ -382,10 +402,10 @@ public final class GraalHostMain {
             try {
                 send(executionFailure(
                         executionId,
-                        "CANCELLED",
-                        "SCRIPT_CANCELLED",
+                        GraalHostProtocol.STATUS_CANCELLED,
+                        GraalHostProtocol.ERROR_SCRIPT_CANCELLED,
                         "Script execution was cancelled before it started.",
-                        ""));
+                        EMPTY_TEXT));
             } catch (IOException failure) {
                 closing = true;
             }
@@ -395,26 +415,30 @@ public final class GraalHostMain {
     private ObjectNode ready() {
         final ReflectiveGraalJsRuntime.Availability availability = runtime.availability();
         final ObjectNode node = mapper.createObjectNode();
-        node.put("type", "READY");
-        node.put("protocolVersion", PROTOCOL_VERSION);
-        node.put("graalAvailable", availability.available());
-        node.put("detail", availability.detail());
-        node.put("javaVersion", System.getProperty("java.version", "unknown"));
-        node.put("javaVmName", System.getProperty("java.vm.name", "unknown"));
+        node.put(GraalHostProtocol.FIELD_TYPE, GraalHostProtocol.TYPE_READY);
+        node.put(GraalHostProtocol.FIELD_PROTOCOL_VERSION, PROTOCOL_VERSION);
+        node.put(GraalHostProtocol.FIELD_GRAAL_AVAILABLE, availability.available());
+        node.put(GraalHostProtocol.FIELD_DETAIL, availability.detail());
+        node.put(
+                GraalHostProtocol.FIELD_JAVA_VERSION,
+                System.getProperty(GraalHostProtocol.PROP_JAVA_VERSION, GraalHostProtocol.UNKNOWN_VALUE));
+        node.put(
+                GraalHostProtocol.FIELD_JAVA_VM_NAME,
+                System.getProperty(GraalHostProtocol.PROP_JAVA_VM_NAME, GraalHostProtocol.UNKNOWN_VALUE));
         return node;
     }
 
     private ObjectNode simple(final String type) {
         final ObjectNode node = mapper.createObjectNode();
-        node.put("type", type);
-        node.put("protocolVersion", PROTOCOL_VERSION);
+        node.put(GraalHostProtocol.FIELD_TYPE, type);
+        node.put(GraalHostProtocol.FIELD_PROTOCOL_VERSION, PROTOCOL_VERSION);
         return node;
     }
 
     private ObjectNode protocolFailure(final String code, final String message) {
-        final ObjectNode node = simple("PROTOCOL_ERROR");
-        node.put("code", code);
-        node.put("message", message);
+        final ObjectNode node = simple(GraalHostProtocol.TYPE_PROTOCOL_ERROR);
+        node.put(GraalHostProtocol.FIELD_CODE, code);
+        node.put(GraalHostProtocol.FIELD_MESSAGE, message);
         return node;
     }
 
@@ -425,12 +449,12 @@ public final class GraalHostMain {
             final String message,
             final String outputText) {
         final ObjectNode node = mapper.createObjectNode();
-        node.put("type", "FAILED");
-        node.put("executionId", executionId == null ? "" : executionId);
-        node.put("status", status);
-        node.put("code", code);
-        node.put("message", message);
-        node.put("output", outputText == null ? "" : outputText);
+        node.put(GraalHostProtocol.FIELD_TYPE, GraalHostProtocol.TYPE_FAILED);
+        node.put(GraalHostProtocol.FIELD_EXECUTION_ID, executionId == null ? EMPTY_TEXT : executionId);
+        node.put(GraalHostProtocol.FIELD_STATUS, status);
+        node.put(GraalHostProtocol.FIELD_CODE, code);
+        node.put(GraalHostProtocol.FIELD_MESSAGE, message);
+        node.put(GraalHostProtocol.FIELD_OUTPUT, outputText == null ? EMPTY_TEXT : outputText);
         return node;
     }
 
@@ -469,23 +493,10 @@ public final class GraalHostMain {
 
     private static String text(final JsonNode node, final String field) {
         if (node == null) {
-            return "";
+            return EMPTY_TEXT;
         }
         final JsonNode value = node.get(field);
-        return value != null && value.isTextual() ? value.textValue() : "";
-    }
-
-    private static String safeMessage(final Throwable failure, final String fallback) {
-        if (failure == null
-                || failure.getMessage() == null
-                || failure.getMessage().isBlank()) {
-            return fallback;
-        }
-        final String normalized =
-                failure.getMessage().replace('\r', ' ').replace('\n', ' ').trim();
-        return normalized.length() <= MAX_ERROR_DETAIL_CHARS
-                ? normalized
-                : normalized.substring(0, MAX_ERROR_DETAIL_CHARS);
+        return value != null && value.isTextual() ? value.textValue() : EMPTY_TEXT;
     }
 
     static final class ExecutionCancelledException extends Exception {
@@ -499,7 +510,7 @@ public final class GraalHostMain {
 
         HostCallException(final String code, final String message) {
             super(Objects.requireNonNullElse(message, "Host call failed."));
-            this.code = code == null || code.isBlank() ? "HOST_CALL_FAILED" : code;
+            this.code = code == null || code.isBlank() ? GraalHostProtocol.ERROR_HOST_CALL_FAILED : code;
         }
 
         String code() {

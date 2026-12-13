@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.bytecode.export.ProtectedExportChooserRedirec
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.Instrumentation;
+import java.lang.reflect.Modifier;
 import java.util.Objects;
 import java.util.Set;
 
@@ -105,7 +106,7 @@ final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
 
     private static boolean isPrivateInstance(final StaticSelector selector) {
         return selector.kind() == StaticSelector.Kind.METHOD
-                && (selector.requiredAccessFlags() & 0x0002) != 0
+                && (selector.requiredAccessFlags() & Modifier.PRIVATE) != 0
                 && (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) != 0;
     }
 

@@ -17,7 +17,18 @@ import java.util.jar.JarFile;
 /** Shared admission, capture and restoration primitives for the verified hook installers. */
 final class VerifiedHookInstallerSupport {
 
+    static final String BUNDLED_JOGL_RELATIVE_PATH = "jogl/jogl-all.jar";
+
     private VerifiedHookInstallerSupport() {}
+
+    /** Resolves the bundled JOGL archive relative to the located Cubism host artifact. */
+    static Path resolveBundledJoglArtifact(final Path hostArtifact) {
+        return Objects.requireNonNull(hostArtifact, "hostArtifact")
+                .toAbsolutePath()
+                .getParent()
+                .resolve(BUNDLED_JOGL_RELATIVE_PATH)
+                .normalize();
+    }
 
     /**
      * Converts a JVM internal class name to the binary name a class loader resolves.

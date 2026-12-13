@@ -507,7 +507,7 @@ final class EditorTexturePsdCoordinator {
     }
 
     private static String message(final Throwable failure) {
-        return failure.getMessage() == null ? failure.getClass().getName() : failure.getMessage();
+        return EditorAuthoringCoercions.messageOrClassName(failure);
     }
 
     private static final class ExportDiagnosticGate {

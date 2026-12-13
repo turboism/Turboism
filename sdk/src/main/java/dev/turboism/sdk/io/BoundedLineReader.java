@@ -13,6 +13,8 @@ import java.util.Objects;
  */
 public final class BoundedLineReader implements AutoCloseable {
 
+    private static final int INITIAL_LINE_CAPACITY = 256;
+
     private final Reader source;
     private final int maximumChars;
     private int pushedBack = -1;
@@ -33,7 +35,7 @@ public final class BoundedLineReader implements AutoCloseable {
      *     call {@link #discardLine()} before reading the next line.
      */
     public String readLine() throws IOException {
-        final StringBuilder line = new StringBuilder(Math.min(maximumChars, 256));
+        final StringBuilder line = new StringBuilder(Math.min(maximumChars, INITIAL_LINE_CAPACITY));
         int character;
         while ((character = readCharacter()) != -1) {
             if (isLineTerminator(character)) {
@@ -53,7 +55,7 @@ public final class BoundedLineReader implements AutoCloseable {
      * at EOF. The returned flag records whether the complete line was larger.
      */
     public Line readLineTruncated() throws IOException {
-        final StringBuilder line = new StringBuilder(Math.min(maximumChars, 256));
+        final StringBuilder line = new StringBuilder(Math.min(maximumChars, INITIAL_LINE_CAPACITY));
         boolean truncated = false;
         int character;
         while ((character = readCharacter()) != -1) {

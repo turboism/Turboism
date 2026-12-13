@@ -49,14 +49,7 @@ public record ExportSettingsDecision(Outcome outcome, String messageKey) {
             throw new IllegalArgumentException("REJECT decision requires a message key");
         }
         if (outcome == Outcome.REJECT) {
-            messageKey = requireKey(messageKey, "messageKey");
+            messageKey = ExportContracts.requireKey(messageKey, "messageKey");
         }
-    }
-
-    private static String requireKey(final String value, final String name) {
-        if (value.length() > 128 || !value.matches("[a-z0-9][a-z0-9._-]{0,127}")) {
-            throw new IllegalArgumentException(name + " must be a lowercase config key");
-        }
-        return value;
     }
 }

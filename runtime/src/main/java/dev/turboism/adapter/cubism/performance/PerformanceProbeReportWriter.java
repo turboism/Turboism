@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Serializes a probe capture to a pretty-printed JSON report on disk.
@@ -22,6 +23,8 @@ import java.util.Map;
  * temporary file, atomically where the filesystem allows.</p>
  */
 public final class PerformanceProbeReportWriter {
+
+    private static final Pattern SHA256_HEX_PATTERN = Pattern.compile("[0-9a-f]{64}");
 
     private static final int MAX_BYTES = 256 * 1024;
     /** A report is evidence, not live state: a plain replacing move is better than no report. */
@@ -64,7 +67,7 @@ public final class PerformanceProbeReportWriter {
         if (images
                 && (!ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)
                         || artifactSha256 == null
-                        || !artifactSha256.matches("[0-9a-f]{64}"))) {
+                        || !SHA256_HEX_PATTERN.matcher(artifactSha256).matches())) {
             throw new IllegalArgumentException(
                     "image diagnostics require a reviewed contract and actual artifact digest");
         }
