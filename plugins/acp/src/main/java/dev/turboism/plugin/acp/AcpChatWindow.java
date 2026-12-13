@@ -169,6 +169,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private Window guideOwner;
     private final JComboBox<AgentItem> agentSelector = new JComboBox<>();
     private final JTextField customCommand = new JTextField(30);
+    private final JTextField proxyAddress = new JTextField(30);
     private final JButton connect = new JButton();
     private final JButton quickConnect = new JButton();
     private final JLabel quickConnecting = new JLabel();
@@ -178,6 +179,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private final JButton agentLogout = new JButton();
     private final JLabel agentDetection = new JLabel();
     private final JLabel agentHint = new JLabel();
+    private final JLabel proxyHint = new JLabel();
     private final StatusDotLabel settingsConnectionDot = new StatusDotLabel();
     private final JLabel settingsStatus = new JLabel();
     private final JTextArea initialPrompt = new AcpComposerPanel.PromptArea();
@@ -313,7 +315,22 @@ final class AcpChatWindow implements AcpChatController.View {
             final String selectedAgentId,
             final String savedCustomCommand,
             final String savedInitialPrompt) {
-        this(localization, selectedAgentId, savedCustomCommand, savedInitialPrompt, System::nanoTime);
+        this(localization, selectedAgentId, savedCustomCommand, savedInitialPrompt, "", System::nanoTime);
+    }
+
+    AcpChatWindow(
+            final PluginLocalization localization,
+            final String selectedAgentId,
+            final String savedCustomCommand,
+            final String savedInitialPrompt,
+            final String savedProxyAddress) {
+        this(
+                localization,
+                selectedAgentId,
+                savedCustomCommand,
+                savedInitialPrompt,
+                savedProxyAddress,
+                System::nanoTime);
     }
 
     AcpChatWindow(
@@ -322,7 +339,24 @@ final class AcpChatWindow implements AcpChatController.View {
             final String savedCustomCommand,
             final String savedInitialPrompt,
             final java.util.function.LongSupplier taskClock) {
-        this(localization, selectedAgentId, savedCustomCommand, savedInitialPrompt, ensureSwingUis(taskClock), true);
+        this(localization, selectedAgentId, savedCustomCommand, savedInitialPrompt, "", taskClock);
+    }
+
+    AcpChatWindow(
+            final PluginLocalization localization,
+            final String selectedAgentId,
+            final String savedCustomCommand,
+            final String savedInitialPrompt,
+            final String savedProxyAddress,
+            final java.util.function.LongSupplier taskClock) {
+        this(
+                localization,
+                selectedAgentId,
+                savedCustomCommand,
+                savedInitialPrompt,
+                savedProxyAddress,
+                ensureSwingUis(taskClock),
+                true);
     }
 
     private AcpChatWindow(
@@ -330,6 +364,7 @@ final class AcpChatWindow implements AcpChatController.View {
             final String selectedAgentId,
             final String savedCustomCommand,
             final String savedInitialPrompt,
+            final String savedProxyAddress,
             final java.util.function.LongSupplier taskClock,
             final boolean ignored) {
         this.taskClock = Objects.requireNonNull(taskClock, "taskClock");
@@ -341,7 +376,7 @@ final class AcpChatWindow implements AcpChatController.View {
         projectAccess.setName("turboism-acp.project-access");
         agentFrame = frame("window.agent-title");
         settingsFrame = frame("window.settings-title");
-        configureComponents(selectedAgentId, savedCustomCommand, savedInitialPrompt);
+        configureComponents(selectedAgentId, savedCustomCommand, savedInitialPrompt, savedProxyAddress);
         titleBar = new AcpTitleBar(localization, reloadSession, openSettings);
         configureFrames();
         bindComponentEvents();
@@ -467,6 +502,10 @@ final class AcpChatWindow implements AcpChatController.View {
 
     String initialPrompt() {
         return initialPrompt.getText();
+    }
+
+    String proxyAddress() {
+        return proxyAddress.getText().strip();
     }
 
     boolean claimAutoConnect() {
@@ -1120,9 +1159,13 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void configureComponents(
-            final String selectedAgentId, final String savedCustomCommand, final String savedInitialPrompt) {
+            final String selectedAgentId,
+            final String savedCustomCommand,
+            final String savedInitialPrompt,
+            final String savedProxyAddress) {
         agentSelector.setName("turboism-acp.agent-selector");
         customCommand.setName("turboism-acp.custom-command");
+        proxyAddress.setName("turboism-acp.proxy-address");
         connect.setName("turboism-acp.connect");
         quickConnect.setName("turboism-acp.quick-connect");
         detectAgents.setName("turboism-acp.detect-agents");
@@ -1300,10 +1343,15 @@ final class AcpChatWindow implements AcpChatController.View {
         }
         AcpThemeControls.styleMutedLabel(agentDetection);
         AcpThemeControls.styleMutedLabel(agentHint);
+        AcpThemeControls.styleMutedLabel(proxyHint);
         AcpThemeControls.styleMutedLabel(settingsStatus);
         AcpThemeControls.styleTextField(customCommand);
+        AcpThemeControls.styleTextField(proxyAddress);
         AcpThemeControls.styleComboBox(agentSelector);
         customCommand.setText(Objects.requireNonNullElse(savedCustomCommand, ""));
+        proxyAddress.setText(Objects.requireNonNullElse(savedProxyAddress, ""));
+        proxyAddress.putClientProperty("JTextField.placeholderText", "http://127.0.0.1:7897");
+        proxyHint.setText(localization.text("label.proxy-detail"));
         initialPrompt.setText(savedInitialPrompt);
         initialPrompt.putClientProperty(
                 AcpComposerPanel.PLACEHOLDER_PROPERTY, localization.text("settings.initial-prompt-placeholder"));
@@ -1772,6 +1820,22 @@ final class AcpChatWindow implements AcpChatController.View {
         constraints.gridwidth = 3;
         constraints.weightx = 1;
         panel.add(agentHint, constraints);
+
+        constraints.gridy++;
+        constraints.gridx = 0;
+        constraints.gridwidth = 1;
+        constraints.weightx = 0;
+        panel.add(new JLabel(localization.text("label.proxy")), constraints);
+        constraints.gridx = 1;
+        constraints.gridwidth = 2;
+        constraints.weightx = 1;
+        panel.add(proxyAddress, constraints);
+
+        constraints.gridy++;
+        constraints.gridx = 0;
+        constraints.gridwidth = 3;
+        constraints.weightx = 1;
+        panel.add(proxyHint, constraints);
 
         constraints.gridy++;
         constraints.gridx = 0;

@@ -4,13 +4,18 @@ import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /**
- * Propagates the operating system's configured network proxy into spawned agent environments.
+ * Propagates a configured or OS-level network proxy into spawned agent environments.
  *
  * <p>Turboism enables {@code java.net.useSystemProxies=true} for the host JVM, but external CLI
  * runtimes such as Go, Node, and Rust read {@code HTTP_PROXY}, {@code HTTPS_PROXY}, and
@@ -22,12 +27,17 @@ final class SystemProxyEnvironment {
     private static final URI HTTPS_PROBE_URI = URI.create("https://example.com");
     private static final String HTTP_SCHEME = "http://";
     private static final String SOCKS5_SCHEME = "socks5://";
+    private static final String SCHEME_DELIMITER = "://";
+    private static final Set<String> ALLOWED_SCHEMES = Set.of("http", "https", "socks5", "socks5h", "socks4");
+    private static final int MIN_PORT = 1;
+    private static final int MAX_PORT = 65535;
     private static final String HTTP_PROXY = "HTTP_PROXY";
     private static final String HTTPS_PROXY = "HTTPS_PROXY";
     private static final String ALL_PROXY = "ALL_PROXY";
     private static final String NO_PROXY = "NO_PROXY";
     private static final String LOWER_HTTP_PROXY = "http_proxy";
     private static final String LOWER_HTTPS_PROXY = "https_proxy";
+    private static final String LOWER_ALL_PROXY = "all_proxy";
     private static final String LOWER_NO_PROXY = "no_proxy";
     private static final List<String> LOOPBACK_BYPASS = List.of("localhost", "127.0.0.1", "::1");
     private static final String COMMA = ",";
@@ -36,6 +46,67 @@ final class SystemProxyEnvironment {
     private static final String CLOSE_BRACKET = "]";
 
     private SystemProxyEnvironment() {}
+
+    /**
+     * Validates and normalizes a user-configured proxy address.
+     *
+     * <p>Accepts {@code host:port} (defaulting to {@code http://}) or a proxy URL with an allowed
+     * scheme and explicit port. Returns empty when blank, malformed, or containing credentials.</p>
+     */
+    static Optional<String> normalizeConfiguredProxy(final String raw) {
+        if (raw == null) return Optional.empty();
+        final String trimmed = raw.strip();
+        if (trimmed.isEmpty() || containsControlOrWhitespace(trimmed)) {
+            return Optional.empty();
+        }
+        final String candidate = trimmed.contains(SCHEME_DELIMITER) ? trimmed : HTTP_SCHEME + trimmed;
+        final URI parsed;
+        try {
+            parsed = new URI(candidate);
+        } catch (URISyntaxException failure) {
+            return Optional.empty();
+        }
+        final String scheme =
+                parsed.getScheme() == null ? "" : parsed.getScheme().toLowerCase(Locale.ROOT);
+        if (!ALLOWED_SCHEMES.contains(scheme)) return Optional.empty();
+        if (parsed.getRawUserInfo() != null) return Optional.empty();
+        if ((parsed.getRawPath() != null && !parsed.getRawPath().isEmpty())
+                || parsed.getRawQuery() != null
+                || parsed.getRawFragment() != null) {
+            return Optional.empty();
+        }
+        final String host = parsed.getHost();
+        final int port = parsed.getPort();
+        if (host == null || host.isBlank() || port < MIN_PORT || port > MAX_PORT) {
+            return Optional.empty();
+        }
+        return Optional.of(scheme + SCHEME_DELIMITER + formatHost(host) + COLON + port);
+    }
+
+    /** Builds environment overrides for a validated user-configured proxy URL. */
+    static Map<String, String> environmentForConfiguredProxy(final String rawProxy) {
+        return environmentForConfiguredProxy(rawProxy, AgentLocator.isWindows());
+    }
+
+    static Map<String, String> environmentForConfiguredProxy(final String rawProxy, final boolean windows) {
+        final Optional<String> normalized = normalizeConfiguredProxy(rawProxy);
+        if (normalized.isEmpty()) return Map.of();
+        final String proxyUrl = normalized.get();
+        final LinkedHashMap<String, String> overrides = new LinkedHashMap<>();
+        putVariable(overrides, HTTP_PROXY, LOWER_HTTP_PROXY, proxyUrl, windows);
+        putVariable(overrides, HTTPS_PROXY, LOWER_HTTPS_PROXY, proxyUrl, windows);
+        putVariable(overrides, ALL_PROXY, LOWER_ALL_PROXY, proxyUrl, windows);
+        ensureLoopbackBypass(overrides, windows);
+        return Map.copyOf(overrides);
+    }
+
+    private static boolean containsControlOrWhitespace(final String value) {
+        for (int index = 0; index < value.length(); index++) {
+            final char current = value.charAt(index);
+            if (current <= 0x20 || current == 0x7F) return true;
+        }
+        return false;
+    }
 
     /** Injects OS-resolved proxy variables into {@code environment} when absent. */
     static void apply(final Map<String, String> environment) {

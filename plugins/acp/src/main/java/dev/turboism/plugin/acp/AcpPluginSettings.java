@@ -24,6 +24,7 @@ final class AcpPluginSettings implements AutoCloseable {
     private static final String CUSTOM_COMMAND = "customCommand";
     private static final String SESSION_ID = "acpSessionId";
     private static final String INITIAL_PROMPT = "initialPrompt";
+    private static final String PROXY_ADDRESS = "proxyAddress";
     private static final String TARGET_SDK = "targetSdk";
     private static final String GUIDE_SHOWN = "guideShown";
     private static final int MAX_STORED_CHARS = 8192;
@@ -37,6 +38,7 @@ final class AcpPluginSettings implements AutoCloseable {
     private String customCommandSnapshot;
     private String sessionIdSnapshot;
     private String initialPromptSnapshot = "";
+    private String proxyAddressSnapshot = "";
     private AcpTargetSdk targetSdkSnapshot = AcpTargetSdk.AUTO;
     private boolean guideShownSnapshot;
     private String inferredAgentId;
@@ -68,6 +70,7 @@ final class AcpPluginSettings implements AutoCloseable {
             }
             sessionIdSnapshot = normalizeStored(read(SESSION_ID, null));
             initialPromptSnapshot = boundedPrompt(read(INITIAL_PROMPT, ""));
+            proxyAddressSnapshot = Objects.requireNonNullElse(normalizeStored(read(PROXY_ADDRESS, null)), "");
             targetSdkSnapshot = AcpTargetSdk.fromId(read(TARGET_SDK, null));
             guideShownSnapshot = Boolean.parseBoolean(read(GUIDE_SHOWN, null));
         } catch (RuntimeException | Error failure) {
@@ -137,6 +140,16 @@ final class AcpPluginSettings implements AutoCloseable {
         return Optional.ofNullable(initialPromptSnapshot).filter(text -> !text.isBlank());
     }
 
+    /** Returns the raw user-entered proxy address text shown in Settings. */
+    synchronized String proxyAddress() {
+        return proxyAddressSnapshot;
+    }
+
+    /** Returns the validated proxy URL when configured; blank or invalid input stays disabled. */
+    synchronized Optional<String> proxyUrl() {
+        return SystemProxyEnvironment.normalizeConfiguredProxy(proxyAddressSnapshot);
+    }
+
     /** Returns the selected Live2D Cubism target SDK compatibility profile. */
     synchronized AcpTargetSdk targetSdk() {
         return targetSdkSnapshot;
@@ -184,6 +197,15 @@ final class AcpPluginSettings implements AutoCloseable {
      */
     synchronized boolean writeUserSettings(
             final String agentId, final String customCommand, final String initialPrompt) {
+        return writeUserSettings(agentId, customCommand, initialPrompt, proxyAddressSnapshot);
+    }
+
+    /**
+     * Persists the user-edited agent selection, custom command, standing prompt, and optional
+     * proxy address in one rollback-safe write; returns {@code false} when persistence fails.
+     */
+    synchronized boolean writeUserSettings(
+            final String agentId, final String customCommand, final String initialPrompt, final String proxyAddress) {
         final String nextAgentId = normalizeStored(agentId);
         if (nextAgentId != null
                 && !AgentCatalog.CUSTOM_AGENT_ID.equals(nextAgentId)
@@ -196,9 +218,11 @@ final class AcpPluginSettings implements AutoCloseable {
         if (nextPrompt.indexOf('\0') >= 0) {
             throw new IllegalArgumentException("initialPrompt contains a NUL character");
         }
+        final String nextProxy = normalizeStored(proxyAddress);
         final String previousAgent = agentIdSnapshot;
         final String previousCommand = customCommandSnapshot;
         final String previousPrompt = initialPromptSnapshot;
+        final String previousProxy = proxyAddressSnapshot;
         final String nextSessionId = Objects.equals(nextAgentId, previousAgent)
                         && (!AgentCatalog.CUSTOM_AGENT_ID.equals(nextAgentId)
                                 || Objects.equals(nextCommand, previousCommand))
@@ -208,12 +232,14 @@ final class AcpPluginSettings implements AutoCloseable {
             write(AGENT_ID, nextAgentId);
             write(CUSTOM_COMMAND, nextCommand);
             write(INITIAL_PROMPT, nextPrompt);
+            write(PROXY_ADDRESS, nextProxy);
             write(SESSION_ID, nextSessionId);
         } catch (PluginConfigException failure) {
             try {
                 write(AGENT_ID, previousAgent);
                 write(CUSTOM_COMMAND, previousCommand);
                 write(INITIAL_PROMPT, previousPrompt);
+                write(PROXY_ADDRESS, previousProxy.isEmpty() ? null : previousProxy);
                 write(SESSION_ID, sessionIdSnapshot);
             } catch (PluginConfigException rollbackFailure) {
                 logger.warn("Turboism ACP settings rollback could not be persisted");
@@ -223,6 +249,7 @@ final class AcpPluginSettings implements AutoCloseable {
         agentIdSnapshot = nextAgentId;
         customCommandSnapshot = nextCommand;
         initialPromptSnapshot = nextPrompt;
+        proxyAddressSnapshot = Objects.requireNonNullElse(nextProxy, "");
         sessionIdSnapshot = nextSessionId;
         return true;
     }

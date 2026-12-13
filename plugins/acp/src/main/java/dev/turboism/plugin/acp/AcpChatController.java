@@ -151,11 +151,17 @@ final class AcpChatController implements AutoCloseable, AcpListener {
 
     /** Persists the editor state, then connects to the selected agent. */
     void connect(final String agentId, final String customCommand, final String initialPrompt) {
-        final PendingSettings pending = new PendingSettings(agentId, customCommand, initialPrompt);
+        connect(agentId, customCommand, initialPrompt, settings.proxyAddress());
+    }
+
+    /** Persists the editor state including proxy configuration, then connects to the selected agent. */
+    void connect(
+            final String agentId, final String customCommand, final String initialPrompt, final String proxyAddress) {
+        final PendingSettings pending = new PendingSettings(agentId, customCommand, initialPrompt, proxyAddress);
         pendingSettings.set(pending);
         submit(() -> {
             try {
-                if (!saveSettingsNow(agentId, customCommand, initialPrompt)) return;
+                if (!saveSettingsNow(agentId, customCommand, initialPrompt, proxyAddress)) return;
                 ui(() -> view.showConnecting(agentLabel(settings.agentId())));
                 connectNow();
             } finally {
@@ -166,11 +172,17 @@ final class AcpChatController implements AutoCloseable, AcpListener {
 
     /** Persists the editor state without reconnecting. */
     void saveSettings(final String agentId, final String customCommand, final String initialPrompt) {
-        final PendingSettings pending = new PendingSettings(agentId, customCommand, initialPrompt);
+        saveSettings(agentId, customCommand, initialPrompt, settings.proxyAddress());
+    }
+
+    /** Persists the editor state including proxy configuration without reconnecting. */
+    void saveSettings(
+            final String agentId, final String customCommand, final String initialPrompt, final String proxyAddress) {
+        final PendingSettings pending = new PendingSettings(agentId, customCommand, initialPrompt, proxyAddress);
         pendingSettings.set(pending);
         submit(() -> {
             try {
-                if (saveSettingsNow(agentId, customCommand, initialPrompt)) {
+                if (saveSettingsNow(agentId, customCommand, initialPrompt, proxyAddress)) {
                     ui(view::showSettingsSaved);
                 }
             } finally {
@@ -413,9 +425,10 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         });
     }
 
-    private boolean saveSettingsNow(final String agentId, final String customCommand, final String initialPrompt) {
+    private boolean saveSettingsNow(
+            final String agentId, final String customCommand, final String initialPrompt, final String proxyAddress) {
         try {
-            if (settings.writeUserSettings(agentId, customCommand, initialPrompt)) return true;
+            if (settings.writeUserSettings(agentId, customCommand, initialPrompt, proxyAddress)) return true;
             context.logger().warn("Turboism ACP settings could not be persisted");
             ui(() -> view.showFailure("status.settings-save-failed"));
         } catch (IllegalArgumentException failure) {
@@ -428,6 +441,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     /** Builds the launch spec for the currently selected agent. */
     private AgentLaunchSpec resolveLaunchSpec() {
         final String agentId = settings.agentId();
+        final Map<String, String> proxyEnvironment =
+                SystemProxyEnvironment.environmentForConfiguredProxy(settings.proxyAddress());
         final java.util.ArrayList<String> argv = new java.util.ArrayList<>();
         if (AgentCatalog.CUSTOM_AGENT_ID.equals(agentId)) {
             final String command = settings.customCommand();
@@ -445,9 +460,9 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             final AgentProtocol protocol = AgentProtocol.forExecutable(profile, executable);
             argv.add(executable.toString());
             if (protocol == AgentProtocol.ACP) argv.addAll(profile.argumentsFor(executable));
-            return new AgentLaunchSpec(List.copyOf(argv), context.paths().stateDir(), Map.of(), protocol);
+            return new AgentLaunchSpec(List.copyOf(argv), context.paths().stateDir(), proxyEnvironment, protocol);
         }
-        return new AgentLaunchSpec(List.copyOf(argv), context.paths().stateDir());
+        return new AgentLaunchSpec(List.copyOf(argv), context.paths().stateDir(), proxyEnvironment, AgentProtocol.ACP);
     }
 
     private void connectNow() {
@@ -687,9 +702,14 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             final String executable, final List<String> arguments, final Map<String, String> environment) {
         final ArrayList<String> terminalCommand = new ArrayList<>(List.of(executable));
         terminalCommand.addAll(arguments);
+        final Map<String, String> mergedEnvironment = new java.util.LinkedHashMap<>(
+                SystemProxyEnvironment.environmentForConfiguredProxy(settings.proxyAddress()));
+        if (environment != null) mergedEnvironment.putAll(environment);
         try {
             AgentTerminalLauncher.open(
-                    List.copyOf(terminalCommand), environment, context.paths().stateDir());
+                    List.copyOf(terminalCommand),
+                    mergedEnvironment,
+                    context.paths().stateDir());
             ui(() -> view.showSessionFailure("status.auth-terminal-opened"));
         } catch (IOException | RuntimeException failure) {
             context.logger().error("Turboism ACP could not open an agent login terminal", failure);
@@ -1952,11 +1972,12 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         return null;
     }
 
-    private record PendingSettings(String agentId, String customCommand, String initialPrompt) {
+    private record PendingSettings(String agentId, String customCommand, String initialPrompt, String proxyAddress) {
         private PendingSettings {
             agentId = Objects.requireNonNullElse(agentId, "");
             customCommand = Objects.requireNonNullElse(customCommand, "");
             initialPrompt = Objects.requireNonNullElse(initialPrompt, "");
+            proxyAddress = Objects.requireNonNullElse(proxyAddress, "");
         }
     }
 
@@ -2089,7 +2110,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         if (closed.get()) return;
         final PendingSettings pending = pendingSettings.getAndSet(null);
         if (pending != null) {
-            saveSettingsNow(pending.agentId(), pending.customCommand(), pending.initialPrompt());
+            saveSettingsNow(
+                    pending.agentId(), pending.customCommand(), pending.initialPrompt(), pending.proxyAddress());
         }
         if (!closed.compareAndSet(false, true)) return;
         stopDetection();

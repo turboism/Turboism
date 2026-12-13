@@ -208,6 +208,36 @@ final class AcpProcessTransportTest {
         assertEquals("localhost,127.0.0.1,::1", withHttpsOnly.get("NO_PROXY"));
     }
 
+    @Test
+    void configuredProxyBuildsEnvironmentOrDisablesWhenBlankOrInvalid() {
+        final java.util.Map<String, String> bareHostPort =
+                SystemProxyEnvironment.environmentForConfiguredProxy("127.0.0.1:7897", true);
+        assertEquals("http://127.0.0.1:7897", bareHostPort.get("HTTP_PROXY"));
+        assertEquals("http://127.0.0.1:7897", bareHostPort.get("HTTPS_PROXY"));
+        assertEquals("http://127.0.0.1:7897", bareHostPort.get("ALL_PROXY"));
+        assertEquals("localhost,127.0.0.1,::1", bareHostPort.get("NO_PROXY"));
+
+        final java.util.Map<String, String> socksUnix =
+                SystemProxyEnvironment.environmentForConfiguredProxy("socks5://[::1]:1080", false);
+        assertEquals("socks5://[::1]:1080", socksUnix.get("ALL_PROXY"));
+        assertEquals("socks5://[::1]:1080", socksUnix.get("all_proxy"));
+
+        for (String invalid : java.util.List.of(
+                "",
+                "   ",
+                "127.0.0.1",
+                "127.0.0.1:0",
+                "127.0.0.1:70000",
+                "ftp://127.0.0.1:7897",
+                "http://user:pass@127.0.0.1:7897",
+                "http://127.0.0.1:7897/path")) {
+            assertTrue(
+                    SystemProxyEnvironment.environmentForConfiguredProxy(invalid, true)
+                            .isEmpty(),
+                    "Expected disabled proxy for: " + invalid);
+        }
+    }
+
     private static java.net.ProxySelector fixedProxySelector(final java.net.Proxy proxy) {
         return new java.net.ProxySelector() {
             @Override

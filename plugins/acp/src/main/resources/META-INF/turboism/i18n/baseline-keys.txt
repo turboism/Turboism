@@ -82,6 +82,8 @@ label.custom-command
 label.custom-command-detail
 label.initial-prompt
 label.options-unavailable
+label.proxy
+label.proxy-detail
 label.session-options-detail
 label.sessions
 menu.acp-settings

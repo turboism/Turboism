@@ -152,6 +152,24 @@ final class AcpPluginSettingsTest {
     }
 
     @Test
+    void persistsProxyAddressAndIgnoresBlankOrInvalidValues() {
+        final MemoryConfig config = new MemoryConfig();
+        try (AcpPluginSettings settings = new AcpPluginSettings(config, logger())) {
+            assertTrue(settings.writeUserSettings("antigravity", "", "", "127.0.0.1:7897"));
+            assertEquals("127.0.0.1:7897", settings.proxyAddress());
+            assertEquals(Optional.of("http://127.0.0.1:7897"), settings.proxyUrl());
+
+            assertTrue(settings.writeUserSettings("antigravity", "", "", "not-a-valid-proxy"));
+            assertEquals("not-a-valid-proxy", settings.proxyAddress());
+            assertTrue(settings.proxyUrl().isEmpty());
+
+            assertTrue(settings.writeUserSettings("antigravity", "", "", "   "));
+            assertEquals("", settings.proxyAddress());
+            assertTrue(settings.proxyUrl().isEmpty());
+        }
+    }
+
+    @Test
     void closePrioritizesFatalErrorWhenBothScopesFail() {
         final MemoryConfig config = new MemoryConfig();
         final OutOfMemoryError writeFatal = new OutOfMemoryError("write OOM");
