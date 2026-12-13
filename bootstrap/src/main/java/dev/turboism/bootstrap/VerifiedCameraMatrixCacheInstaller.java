@@ -1,13 +1,14 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.camera.CameraMatrixCacheBridge;
 import dev.turboism.adapter.cubism.optimization.camera.CameraMatrixCacheTarget;
 import dev.turboism.adapter.cubism.optimization.camera.CameraMatrixCacheTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +27,24 @@ final class VerifiedCameraMatrixCacheInstaller implements VerifiedHookInstaller 
 
     private static final int EXPECTED_SITES = 1;
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    CameraMatrixCacheTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>();
+                        owners.add(CameraMatrixCacheTarget.CAMERA_OWNER);
+                        owners.add(CameraMatrixCacheTarget.MATRIX_OWNER);
+                        for (final CameraMatrixCacheTarget.Dep dep : target.dependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    ignored -> List.of(new ReviewedHostContract.MethodSignatureSpec(
+                            CameraMatrixCacheTarget.CAMERA_OWNER,
+                            CameraMatrixCacheTarget.WORLD_TO_CAMERA_METHOD,
+                            CameraMatrixCacheTarget.WORLD_TO_CAMERA_DESCRIPTOR)),
+                    ignored -> HOOK_ID);
+
     private final InstallContext context;
     private final VerifiedHookHandle<CameraMatrixCacheTarget> handle = new VerifiedHookHandle<>(
             () -> new IllegalStateException(VerifiedInstall.refusedMessage("camera matrix cache")));
@@ -34,19 +53,12 @@ final class VerifiedCameraMatrixCacheInstaller implements VerifiedHookInstaller 
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)
             throws IOException {
-        return VerifiedInstall.admits(ADMISSION, config, requested, jvm)
-                && CameraMatrixCacheTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     private WeaveSpec<CameraMatrixCacheTarget> spec() {
@@ -63,8 +75,9 @@ final class VerifiedCameraMatrixCacheInstaller implements VerifiedHookInstaller 
                 WeaveEffects.none());
     }
 
-    private static Optional<CameraMatrixCacheTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(CameraMatrixCacheTarget::of, CameraMatrixCacheTarget::forReviewedVersion);
+    private static Optional<CameraMatrixCacheTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, CameraMatrixCacheTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final CameraMatrixCacheTarget target, final WeaveSource source)

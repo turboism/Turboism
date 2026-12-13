@@ -79,7 +79,20 @@ final class StartupLoadingWindow implements AutoCloseable {
     private static final long SPIN_PERIOD_NANOS = TimeUnit.MILLISECONDS.toNanos(1100L);
 
     private static final long FADE_IN_NANOS = TimeUnit.MILLISECONDS.toNanos(140L);
+    private static final long STARTUP_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(180L);
+    private static final long TERMINAL_DISMISS_NANOS = TimeUnit.SECONDS.toNanos(30L);
+    private static final long FULL_CIRCLE_DEGREES = 360L;
+    private static final int TERMINAL_FRAME_KEY = -1;
+    private static final int FRAME_KEY_DEGREE_SCALE = 100;
+    private static final float FRAME_KEY_ALPHA_STEPS = 98f;
     private static final float MIN_FADE_ALPHA = 0.02f;
+    private static final float FULL_ALPHA = 1f;
+    private static final float SPINNER_STROKE_WIDTH = 3f;
+    private static final int WARNING_X_OFFSET = 6;
+    private static final String WARNING_GLYPH = "!";
+    private static final String WINDOW_NAME = "turboism-startup-loading";
+    private static final String CHINESE_LANGUAGE = "zh";
+    private static final String DESKTOP_FONT_HINTS_PROPERTY = "awt.font.desktophints";
 
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean repaintPending = new AtomicBoolean();
@@ -87,7 +100,7 @@ final class StartupLoadingWindow implements AutoCloseable {
     private final String motto;
 
     private final boolean chinese =
-            Locale.getDefault(Locale.Category.DISPLAY).getLanguage().equals("zh");
+            Locale.getDefault(Locale.Category.DISPLAY).getLanguage().equals(CHINESE_LANGUAGE);
     private final long startedAt = System.nanoTime();
     private volatile Phase phase = Phase.WAITING;
     private volatile long terminalAt;
@@ -134,7 +147,7 @@ final class StartupLoadingWindow implements AutoCloseable {
                 loading.closed.set(true);
                 return loading;
             }
-            loading.timer = new Timer("turboism-startup-loading", true);
+            loading.timer = new Timer(WINDOW_NAME, true);
             loading.timer.scheduleAtFixedRate(
                     new TimerTask() {
                         @Override
@@ -160,11 +173,11 @@ final class StartupLoadingWindow implements AutoCloseable {
     private void tick() {
         if (closed.get()) return;
         final long now = System.nanoTime();
-        if (terminalAt == 0L && now - startedAt >= TimeUnit.SECONDS.toNanos(180)) {
+        if (terminalAt == 0L && now - startedAt >= STARTUP_TIMEOUT_NANOS) {
             phase(Phase.TIMED_OUT);
         }
         // A failed bootstrap must not leave an AWT window keeping the JVM alive.
-        if (terminalAt != 0L && now - terminalAt >= TimeUnit.SECONDS.toNanos(30)) {
+        if (terminalAt != 0L && now - terminalAt >= TERMINAL_DISMISS_NANOS) {
             close();
             return;
         }
@@ -172,7 +185,7 @@ final class StartupLoadingWindow implements AutoCloseable {
         if (key == renderedKey && window != null) return;
         if (!repaintPending.compareAndSet(false, true)) return;
         renderedKey = key;
-        renderedAngle = terminalAt == 0L ? spinnerDegrees(now) : -1;
+        renderedAngle = terminalAt == 0L ? spinnerDegrees(now) : TERMINAL_FRAME_KEY;
         try {
             EventQueue.invokeLater(() -> {
                 try {
@@ -200,14 +213,16 @@ final class StartupLoadingWindow implements AutoCloseable {
      * animation continuous for its whole duration.
      */
     private int frameKey(final long now) {
-        if (terminalAt != 0L) return -1;
+        if (terminalAt != 0L) return TERMINAL_FRAME_KEY;
         final int degrees = spinnerDegrees(now);
         final float alpha = fadeAlpha(now);
-        return alpha >= 1f ? degrees * 100 : degrees * 100 + 1 + (int) (alpha * 98f);
+        return alpha >= FULL_ALPHA
+                ? degrees * FRAME_KEY_DEGREE_SCALE
+                : degrees * FRAME_KEY_DEGREE_SCALE + 1 + (int) (alpha * FRAME_KEY_ALPHA_STEPS);
     }
 
     private int spinnerDegrees(final long now) {
-        return (int) ((now - startedAt) % SPIN_PERIOD_NANOS * 360L / SPIN_PERIOD_NANOS);
+        return (int) ((now - startedAt) % SPIN_PERIOD_NANOS * FULL_CIRCLE_DEGREES / SPIN_PERIOD_NANOS);
     }
 
     /**
@@ -215,17 +230,17 @@ final class StartupLoadingWindow implements AutoCloseable {
      * Terminal states are shown at full opacity so a failure is never dimmed.
      */
     private float fadeAlpha(final long now) {
-        if (terminalAt != 0L) return 1f;
+        if (terminalAt != 0L) return FULL_ALPHA;
         if (shownAt == 0L) return MIN_FADE_ALPHA;
         final long elapsed = now - shownAt;
-        if (elapsed >= FADE_IN_NANOS) return 1f;
+        if (elapsed >= FADE_IN_NANOS) return FULL_ALPHA;
         return Math.max(MIN_FADE_ALPHA, elapsed / (float) FADE_IN_NANOS);
     }
 
     private void showWindow() {
         window = new Dialog((Frame) null, TITLE, false);
         window.setUndecorated(true);
-        window.setName("turboism-startup-loading");
+        window.setName(WINDOW_NAME);
         window.setBackground(BACKGROUND);
         window.setResizable(false);
         window.setAutoRequestFocus(false);
@@ -272,7 +287,7 @@ final class StartupLoadingWindow implements AutoCloseable {
                         .getDevice()
                         .isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.TRANSLUCENT);
         final float initialAlpha = fadeAlpha(System.nanoTime());
-        contentAlpha = windowOpacity ? 1f : initialAlpha;
+        contentAlpha = windowOpacity ? FULL_ALPHA : initialAlpha;
         if (windowOpacity) applyWindowOpacity(initialAlpha);
         window.setVisible(true);
         shownAt = System.nanoTime();
@@ -309,8 +324,8 @@ final class StartupLoadingWindow implements AutoCloseable {
     private void applyWindowOpacity(final float alpha) {
         if (fadeSettled) return;
         try {
-            window.setOpacity(alpha >= 1f ? 1f : alpha);
-            fadeSettled = alpha >= 1f;
+            window.setOpacity(alpha >= FULL_ALPHA ? FULL_ALPHA : alpha);
+            fadeSettled = alpha >= FULL_ALPHA;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             // No compositing support after all: fall back to fading the content.
@@ -445,12 +460,12 @@ final class StartupLoadingWindow implements AutoCloseable {
         graphics.setColor(BACKGROUND);
         graphics.fillRect(0, 0, width, height);
         graphics.setComposite(
-                contentAlpha >= 1f
+                contentAlpha >= FULL_ALPHA
                         ? AlphaComposite.SrcOver
                         : AlphaComposite.getInstance(AlphaComposite.SRC_OVER, contentAlpha));
         boolean hasTextAntialiasingHint = false;
         try {
-            final Object desktopHints = Toolkit.getDefaultToolkit().getDesktopProperty("awt.font.desktophints");
+            final Object desktopHints = Toolkit.getDefaultToolkit().getDesktopProperty(DESKTOP_FONT_HINTS_PROPERTY);
             if (desktopHints instanceof Map<?, ?> hints) {
                 graphics.addRenderingHints(hints);
                 hasTextAntialiasingHint = hints.containsKey(RenderingHints.KEY_TEXT_ANTIALIASING);
@@ -474,9 +489,9 @@ final class StartupLoadingWindow implements AutoCloseable {
         if (terminalAt != 0L) {
             graphics.setColor(WARNING_COLOR);
             graphics.setFont(WARNING_FONT);
-            graphics.drawString("!", PADDING + 6, spinnerY + SPINNER_SIZE);
+            graphics.drawString(WARNING_GLYPH, PADDING + WARNING_X_OFFSET, spinnerY + SPINNER_SIZE);
         } else {
-            graphics.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            graphics.setStroke(new BasicStroke(SPINNER_STROKE_WIDTH, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             graphics.setColor(SPINNER_TRACK);
             graphics.drawOval(PADDING, spinnerY, SPINNER_SIZE, SPINNER_SIZE);
             graphics.setColor(SPINNER_ACCENT);

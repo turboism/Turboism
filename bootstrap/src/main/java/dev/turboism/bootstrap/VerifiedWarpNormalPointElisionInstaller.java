@@ -1,12 +1,13 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.warpdraw.WarpNormalPointElisionTarget;
 import dev.turboism.adapter.cubism.optimization.warpdraw.WarpNormalPointElisionTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,6 +25,23 @@ final class VerifiedWarpNormalPointElisionInstaller implements VerifiedHookInsta
     static final int EXPECTED_OWNERS = 1;
 
     private static final int EXPECTED_SITES = 1;
+
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    WarpNormalPointElisionTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>();
+                        owners.add(WarpNormalPointElisionTarget.OWNER);
+                        for (final WarpNormalPointElisionTarget.MethodDep dep : target.methodDependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    ignored -> List.of(new ReviewedHostContract.MethodSignatureSpec(
+                            WarpNormalPointElisionTarget.OWNER,
+                            WarpNormalPointElisionTarget.DRAW_NORMAL_POINT_METHOD,
+                            WarpNormalPointElisionTarget.DRAW_NORMAL_POINT_DESCRIPTOR)),
+                    ignored -> HOOK_ID);
 
     static final WeaveSpec<WarpNormalPointElisionTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
@@ -43,23 +61,20 @@ final class VerifiedWarpNormalPointElisionInstaller implements VerifiedHookInsta
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
         return VerifiedInstall.admits(
-                        ADMISSION, config, requested, Runtime.version().feature())
-                && WarpNormalPointElisionTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+                ADMISSION,
+                config,
+                requested,
+                Runtime.version().feature(),
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<WarpNormalPointElisionTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(WarpNormalPointElisionTarget::of, WarpNormalPointElisionTarget::forReviewedVersion);
+    private static Optional<WarpNormalPointElisionTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, WarpNormalPointElisionTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final WarpNormalPointElisionTarget target, final WeaveSource source)

@@ -1,13 +1,14 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintTarget;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +27,36 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
 
     private static final String FEATURE_NAME = "parameter row repaint";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("parameter row repaint");
+
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    ParameterRowRepaintTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>(target.rewrittenOwners());
+                        for (final ParameterRowRepaintTarget.MethodDep dep : target.methodDependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    target -> List.of(
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.controllerOwner(),
+                                    ParameterRowRepaintTarget.UPDATE_METHOD,
+                                    ParameterRowRepaintTarget.UPDATE_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.controllerOwner(),
+                                    ParameterRowRepaintTarget.VALUE_SYNC_METHOD,
+                                    ParameterRowRepaintTarget.VALUE_SYNC_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.controllerOwner(),
+                                    target.showKeyformsMethod(),
+                                    ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    ParameterRowRepaintTarget.ROW_INFO_BASE_OWNER,
+                                    ParameterRowRepaintTarget.GET_KEYS_LIST_METHOD,
+                                    ParameterRowRepaintTarget.CARRAY_LIST_GETTER_DESCRIPTOR)),
+                    target -> List.of(
+                            target.controllerOwner(), target.highlightField(), target.showKeyformsMethod()));
 
     static final WeaveSpec<ParameterRowRepaintTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
@@ -47,23 +78,17 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)
             throws IOException {
-        return VerifiedInstall.admits(ADMISSION, config, requested, jvm)
-                && ParameterRowRepaintTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<ParameterRowRepaintTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(ParameterRowRepaintTarget::of, ParameterRowRepaintTarget::forReviewedVersion);
+    private static Optional<ParameterRowRepaintTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, ParameterRowRepaintTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final ParameterRowRepaintTarget target, final WeaveSource source)

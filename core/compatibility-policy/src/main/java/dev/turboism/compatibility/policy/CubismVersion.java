@@ -20,6 +20,15 @@ public final class CubismVersion implements Comparable<CubismVersion> {
     /** Text that separates the three version groups. */
     private static final String GROUP_SEPARATOR = ".";
 
+    /** Character that separates the three version groups. */
+    private static final char GROUP_SEPARATOR_CHAR = '.';
+
+    /** Lowest ASCII decimal digit character. */
+    private static final char ASCII_DIGIT_MIN = '0';
+
+    /** Highest ASCII decimal digit character. */
+    private static final char ASCII_DIGIT_MAX = '9';
+
     /** Number of digit groups an exact release declares. */
     private static final int GROUP_COUNT = 3;
 
@@ -88,13 +97,32 @@ public final class CubismVersion implements Comparable<CubismVersion> {
     }
 
     /**
-     * Tests the exact version shape without allocating a value.
+     * Tests the exact version shape without allocating objects on the heap.
      *
      * @param raw the declared version text
-     * @return {@code true} only for three non-empty digit groups
+     * @return {@code true} only for three non-empty ASCII digit groups
      */
     public static boolean isWellFormed(final String raw) {
-        return tryParse(raw).isPresent();
+        if (raw == null || raw.isEmpty()) {
+            return false;
+        }
+        int groupCount = 1;
+        int digitsInGroup = 0;
+        for (int index = 0; index < raw.length(); index++) {
+            final char ch = raw.charAt(index);
+            if (ch == GROUP_SEPARATOR_CHAR) {
+                if (digitsInGroup == 0 || groupCount == GROUP_COUNT) {
+                    return false;
+                }
+                groupCount++;
+                digitsInGroup = 0;
+            } else if (ch >= ASCII_DIGIT_MIN && ch <= ASCII_DIGIT_MAX) {
+                digitsInGroup++;
+            } else {
+                return false;
+            }
+        }
+        return groupCount == GROUP_COUNT && digitsInGroup > 0;
     }
 
     private static boolean isDigitGroup(final String component) {

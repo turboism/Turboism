@@ -1,13 +1,14 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderBridge;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderTarget;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,6 +28,38 @@ final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHookInsta
 
     private static final String FEATURE_NAME = "atlas interactive render";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("atlas interactive render");
+
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    AtlasInteractiveRenderTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>(target.targetOwners());
+                        owners.add(AtlasInteractiveRenderTarget.ROBOT_OWNER);
+                        for (final AtlasInteractiveRenderTarget.MethodDep dep : target.methodDependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    target -> {
+                        final AtlasInteractiveRenderTarget.Generation gen = target.generation();
+                        final List<ReviewedHostContract.MethodSignatureSpec> required = new ArrayList<>();
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                gen.cameraOwner(), gen.wheelZoomMethod(), gen.wheelZoomDescriptor()));
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                AtlasInteractiveRenderTarget.ROBOT_OWNER,
+                                gen.robotMoveMethod(),
+                                gen.robotMoveDescriptor()));
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                AtlasInteractiveRenderTarget.INSPECTOR_OWNER,
+                                gen.inspectorSyncMethod(),
+                                AtlasInteractiveRenderTarget.VOID_METHOD_DESCRIPTOR));
+                        for (final AtlasInteractiveRenderTarget.MethodDep dep : target.methodDependencies()) {
+                            required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                    dep.owner(), dep.name(), dep.descriptor()));
+                        }
+                        return required;
+                    },
+                    AtlasInteractiveRenderTarget::generation);
 
     static final WeaveSpec<AtlasInteractiveRenderTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
@@ -50,25 +83,17 @@ final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHookInsta
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)
             throws IOException {
-        return VerifiedInstall.admits(ADMISSION, config, requested, jvm)
-                && artifact != null
-                && java.nio.file.Files.isRegularFile(artifact)
-                && AtlasInteractiveRenderTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<AtlasInteractiveRenderTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(AtlasInteractiveRenderTarget::of, AtlasInteractiveRenderTarget::forReviewedVersion);
+    private static Optional<AtlasInteractiveRenderTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, AtlasInteractiveRenderTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final AtlasInteractiveRenderTarget target, final WeaveSource source)

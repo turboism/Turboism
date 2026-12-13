@@ -1,12 +1,13 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.sorting.MeshContainerLookupTransformer;
 import dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheTarget;
 import dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,6 +34,36 @@ final class VerifiedSortingInfoCacheInstaller implements AutoCloseable {
     /** The close proof restores both rewritten classes; pinned by {@code WeaveSpecTest}. */
     static final int EXPECTED_OWNERS = 2;
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    SortingInfoCacheTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>();
+                        owners.add(SortingInfoCacheTarget.SORTING_OWNER);
+                        owners.add(SortingInfoCacheTarget.MESH_RENDERER_OWNER);
+                        for (final SortingInfoCacheTarget.Dep dep : target.dependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    target -> {
+                        final List<ReviewedHostContract.MethodSignatureSpec> required = new ArrayList<>();
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                SortingInfoCacheTarget.SORTING_OWNER,
+                                SortingInfoCacheTarget.SORTING_METHOD,
+                                SortingInfoCacheTarget.SORTING_DESCRIPTOR));
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                SortingInfoCacheTarget.MESH_RENDERER_OWNER,
+                                SortingInfoCacheTarget.MESH_CONTAINER_METHOD,
+                                SortingInfoCacheTarget.MESH_CONTAINER_DESCRIPTOR));
+                        for (final SortingInfoCacheTarget.Dep dep : target.dependencies()) {
+                            required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                    dep.owner(), dep.name(), dep.descriptor()));
+                        }
+                        return required;
+                    },
+                    ignored -> HOOK_ID);
+
     static final WeaveSpec<SortingInfoCacheTarget> SPEC = new WeaveSpec<SortingInfoCacheTarget>(
             ADMISSION,
             "sorting-info cache",
@@ -49,20 +80,15 @@ final class VerifiedSortingInfoCacheInstaller implements AutoCloseable {
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws java.io.IOException {
-        // The digest read stays after the shared gate so a refused hook never opens the artifact.
         return VerifiedInstall.admits(
-                        ADMISSION, config, requested, Runtime.version().feature())
-                && SortingInfoCacheTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+                ADMISSION,
+                config,
+                requested,
+                Runtime.version().feature(),
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     /**
@@ -79,8 +105,9 @@ final class VerifiedSortingInfoCacheInstaller implements AutoCloseable {
         return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedSortingInfoCacheInstaller::resolve);
     }
 
-    private static Optional<SortingInfoCacheTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(SortingInfoCacheTarget::of, SortingInfoCacheTarget::forReviewedVersion);
+    private static Optional<SortingInfoCacheTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, SortingInfoCacheTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final SortingInfoCacheTarget target, final WeaveSource source)

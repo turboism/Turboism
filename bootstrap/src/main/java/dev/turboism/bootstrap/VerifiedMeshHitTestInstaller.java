@@ -1,13 +1,14 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.hittest.MeshHitTestTarget;
 import dev.turboism.adapter.cubism.optimization.hittest.MeshHitTestTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,6 +29,26 @@ final class VerifiedMeshHitTestInstaller implements VerifiedHookInstaller {
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("mesh hit test");
     private static final String SUBCLASS_ERROR_PREFIX = "unexpected mesh subclass contract: ";
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    MeshHitTestTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>();
+                        owners.add(MeshHitTestTarget.OWNER);
+                        owners.add(MeshHitTestTarget.GMESH2_OWNER);
+                        owners.add(MeshHitTestTarget.GMESH3_OWNER);
+                        owners.add(MeshHitTestTarget.BOUNDS_OWNER);
+                        for (final MeshHitTestTarget.MethodDep dep : target.methodDependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    target -> target.methodDependencies().stream()
+                            .map(dep -> new ReviewedHostContract.MethodSignatureSpec(
+                                    dep.owner(), dep.name(), dep.descriptor()))
+                            .toList(),
+                    ignored -> HOOK_ID);
+
     static final WeaveSpec<MeshHitTestTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,
@@ -44,22 +65,20 @@ final class VerifiedMeshHitTestInstaller implements VerifiedHookInstaller {
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(final Path artifact, final RuntimeStartupConfig config, final boolean requested)
             throws IOException {
         return VerifiedInstall.admits(
-                        ADMISSION, config, requested, Runtime.version().feature())
-                && MeshHitTestTarget.of(HostArtifactDigest.cached(artifact)).isPresent();
+                ADMISSION,
+                config,
+                requested,
+                Runtime.version().feature(),
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
-    private static Optional<MeshHitTestTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(MeshHitTestTarget::of, MeshHitTestTarget::forReviewedVersion);
+    private static Optional<MeshHitTestTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, MeshHitTestTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final MeshHitTestTarget target, final WeaveSource source)

@@ -1,13 +1,14 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.scenehandler.SceneHandlerCacheBridge;
 import dev.turboism.adapter.cubism.optimization.scenehandler.SceneHandlerCacheTarget;
 import dev.turboism.adapter.cubism.optimization.scenehandler.SceneHandlerCacheTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +27,34 @@ final class VerifiedSceneHandlerCacheInstaller implements VerifiedHookInstaller 
 
     private static final int EXPECTED_SITES = 8;
 
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    SceneHandlerCacheTarget::forReviewedVersion,
+                    target -> {
+                        final List<String> owners = new ArrayList<>();
+                        owners.add(SceneHandlerCacheTarget.VIEW_CONTEXT_OWNER);
+                        owners.add(SceneHandlerCacheTarget.ENTITIES_OWNER);
+                        owners.add(SceneHandlerCacheTarget.COMPONENTS_OWNER);
+                        owners.add(SceneHandlerCacheTarget.MOUSE_HANDLER_OWNER);
+                        for (final SceneHandlerCacheTarget.Dep dep : target.dependencies()) {
+                            owners.add(dep.owner());
+                        }
+                        return owners;
+                    },
+                    target -> {
+                        final List<ReviewedHostContract.MethodSignatureSpec> required = new ArrayList<>();
+                        required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                SceneHandlerCacheTarget.VIEW_CONTEXT_OWNER,
+                                SceneHandlerCacheTarget.INPUT_EVENT_METHOD,
+                                SceneHandlerCacheTarget.INPUT_EVENT_DESCRIPTOR));
+                        for (final SceneHandlerCacheTarget.Dep dep : target.dependencies()) {
+                            required.add(new ReviewedHostContract.MethodSignatureSpec(
+                                    dep.owner(), dep.name(), dep.descriptor()));
+                        }
+                        return required;
+                    },
+                    ignored -> HOOK_ID);
+
     private final InstallContext context;
     private final VerifiedHookHandle<SceneHandlerCacheTarget> handle = new VerifiedHookHandle<>(
             () -> new IllegalStateException(VerifiedInstall.refusedMessage("scene handler cache")));
@@ -34,19 +63,12 @@ final class VerifiedSceneHandlerCacheInstaller implements VerifiedHookInstaller 
         this.context = context;
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(
             final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm)
             throws IOException {
-        return VerifiedInstall.admits(ADMISSION, config, requested, jvm)
-                && SceneHandlerCacheTarget.of(HostArtifactDigest.cached(artifact))
-                        .isPresent();
+        return VerifiedInstall.admits(
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     private WeaveSpec<SceneHandlerCacheTarget> spec() {
@@ -63,8 +85,9 @@ final class VerifiedSceneHandlerCacheInstaller implements VerifiedHookInstaller 
                 WeaveEffects.none());
     }
 
-    private static Optional<SceneHandlerCacheTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(SceneHandlerCacheTarget::of, SceneHandlerCacheTarget::forReviewedVersion);
+    private static Optional<SceneHandlerCacheTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, SceneHandlerCacheTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final SceneHandlerCacheTarget target, final WeaveSource source)

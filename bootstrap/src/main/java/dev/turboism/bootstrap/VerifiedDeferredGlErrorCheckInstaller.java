@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckBridge;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTarget;
@@ -9,6 +10,7 @@ import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridg
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,6 +43,21 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
 
     /** The close proof restores both rewritten classes; pinned by {@code WeaveSpecTest}. */
     static final int EXPECTED_OWNERS = 2;
+
+    private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
+            ReviewedTargetContractSupport.candidates(
+                    DeferredGlErrorCheckTarget::forReviewedVersion,
+                    target -> List.of(target.errorOwner(), target.frameOwner()),
+                    target -> List.of(
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.errorOwner(),
+                                    DeferredGlErrorCheckTarget.ERROR_METHOD,
+                                    DeferredGlErrorCheckTarget.ERROR_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.frameOwner(),
+                                    DeferredGlErrorCheckTarget.FRAME_METHOD,
+                                    DeferredGlErrorCheckTarget.FRAME_DESCRIPTOR)),
+                    target -> List.of(target.errorOwner(), target.frameOwner()));
 
     static final WeaveSpec<DeferredGlErrorCheckTarget> SPEC = buildSpec(false);
     static final WeaveSpec<DeferredGlErrorCheckTarget> STANDALONE_SPEC = buildSpec(true);
@@ -75,13 +92,21 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
                 WeaveEffects.none());
     }
 
-    /**
-     * Digest-only admission: the exact reviewed artifact or nothing.
-     *
-     * <p>The launch gate {@link #admitted(InstallContext)} also reaches the reviewed generation the
-     * binding declared. This overload stays the narrower truth table of a session that bound no
-     * generation.</p>
-     */
+    /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
+    static boolean admitted(
+            final Path artifact,
+            final RuntimeStartupConfig config,
+            final boolean requested,
+            final int jvm) {
+        return VerifiedInstall.admits(
+                ADMISSION,
+                config,
+                requested,
+                jvm,
+                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
+    }
+
+    /** Digest-keyed admission overload retained for parity matrix tests. */
     static boolean admitted(
             final HostArtifactDigest digest,
             final RuntimeStartupConfig config,
@@ -96,11 +121,7 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
     }
 
     /**
-     * Admission for one launch, including the reviewed generation the compatibility binding declared.
-     *
-     * <p>The generation branch reaches the same resolution {@link #resolve} performs, so a
-     * compatibility-bound host is admitted exactly when this installer could bind its contract. The
-     * shared gate runs first, so a refused launch never opens the artifact.</p>
+     * Admission for one launch, including structural contract resolution.
      *
      * @param context the launch facts for this attempt
      * @return whether the installer's reviewed contract admits the host
@@ -109,8 +130,9 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
         return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedDeferredGlErrorCheckInstaller::resolve);
     }
 
-    private static Optional<DeferredGlErrorCheckTarget> resolve(final InstallContext context) throws Exception {
-        return context.hostProfile(DeferredGlErrorCheckTarget::of, DeferredGlErrorCheckTarget::forReviewedVersion);
+    private static Optional<DeferredGlErrorCheckTarget> resolve(final InstallContext context) {
+        return ReviewedTargetContractSupport.resolveTarget(
+                context, CANDIDATES, DeferredGlErrorCheckTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(

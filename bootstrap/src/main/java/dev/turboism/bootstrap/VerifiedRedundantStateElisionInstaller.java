@@ -3,37 +3,20 @@ package dev.turboism.bootstrap;
 import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionBridge;
 import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionTarget;
 import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionTransformer;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * Exact admission and restoration for the test-only redundant-GL-state elision
- * experiment on the bundled JOGL {@code GL4bcImpl}. The bundled
- * {@code jogl-all.jar} is digest-attested (the pinned artifact is identical
- * across every reviewed Editor), the {@code GL4bcImpl} class must resolve from
- * the JOGL code source, and its pre-rewrite bytes must match the official
- * class entry. On close {@link VerifiedInstall} removes the transformer and
- * retransforms {@code GL4bcImpl} so the JVM restores its original definition.
+ * Verifies and installs redundant GL state elision on bundled JOGL {@code GL4bcImpl}.
  *
- * <p>Composition: the transform touches only JOGL; host wrappers and the
- * upload-elision wrappers stay disjoint in bytecode. The uniform lifecycle
- * transformer shares {@code GL4bcImpl} — its MUTATIONS role wraps exactly the
- * program-lifecycle methods this experiment wraps as entry invalidators.
- * Retransformation replays the transformer chain on the ORIGINAL class bytes
- * in registration order, so the uniform contributor must install first (it is
- * listed earlier in the hook manifest): the lifecycle transformer then always
- * sees clean bytes for its shape checks, while this transform sees
- * lifecycle-instrumented bytes whose 21 tracked setters remain
- * shape-identical to the official ones. The final class carries both:
- * entry-level invalidation notifies ahead of the lifecycle begin/end
- * accounting. Reversing that order would make the lifecycle shape check see
- * this experiment's injected code and fail closed.</p>
+ * <p>Admission requires a regular JOGL archive, matching {@code CodeSource} attestation, and exact
+ * pre-rewrite bytecode verification in {@link RedundantStateElisionTransformer}. Closing removes
+ * the transformer and retransforms {@code GL4bcImpl} to restore its original definition.</p>
  */
 final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
 
@@ -49,7 +32,7 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
     private final InstallContext context;
     private RedundantStateElisionBridge bridge;
     private final VerifiedHookHandle<Path> handle = new VerifiedHookHandle<>(
-            () -> new IllegalArgumentException("state elision bundled JOGL identity mismatch"));
+            () -> new IllegalArgumentException("state elision bundled JOGL artifact missing"));
     private boolean installed;
 
     VerifiedRedundantStateElisionInstaller(
@@ -79,15 +62,9 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
                 });
     }
 
-    private static Optional<Path> resolve(final InstallContext context) throws Exception {
-        final Path artifact = context.artifact();
-        final Path jogl = artifact.toAbsolutePath()
-                .getParent()
-                .resolve("jogl/jogl-all.jar")
-                .normalize();
-        return ReviewedHostArtifacts.CUBISM_5_3_03_JOGL.equals(HostArtifactDigest.cached(jogl))
-                ? Optional.of(jogl)
-                : Optional.empty();
+    private static Optional<Path> resolve(final InstallContext context) {
+        final Path jogl = VerifiedHookInstallerSupport.resolveBundledJoglArtifact(context.artifact());
+        return Files.isRegularFile(jogl) ? Optional.of(jogl) : Optional.empty();
     }
 
     private static List<WeaveTarget> targets(final Path jogl, final WeaveSource source) throws Exception {
