@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -168,7 +170,7 @@ class WarpDeformEditAccelerationTest {
 
     @Test
     void weakIdentityCacheUsesReferenceIdentityAndClearsCleanly() {
-        final WeakIdentityCache<List<String>, String> cache = new WeakIdentityCache<>();
+        final WeakIdentityMap<List<String>, String> cache = new WeakIdentityMap<>();
         final List<String> a = new ArrayList<>();
         final List<String> b = new ArrayList<>();
         assertEquals("first", cache.getOrCompute(a, () -> "first"));

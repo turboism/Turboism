@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.event.MouseListener;

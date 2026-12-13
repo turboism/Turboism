@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -52,8 +54,7 @@ public final class EditableMeshTopologyOptimizer {
 
     private static final AtomicInteger FULL_BUILD_COUNT = new AtomicInteger();
 
-    private static final MeshArrayFingerprint.WeakIdentityCache<MeshIndex> MESH_INDICES =
-            new MeshArrayFingerprint.WeakIdentityCache<>();
+    private static final WeakIdentityMap<Object, MeshIndex> MESH_INDICES = new WeakIdentityMap<>();
 
     private static final ThreadLocal<CrossQueryScratch> CROSS_SCRATCH = ThreadLocal.withInitial(CrossQueryScratch::new);
 
@@ -837,18 +838,12 @@ public final class EditableMeshTopologyOptimizer {
         final PointHandles ph = POINT_HANDLES.get(points.get(0).getClass());
         long h = MeshArrayFingerprint.mix(size);
         for (int i = 0; i < size; i++) {
-            h = MeshArrayFingerprint.mix(h ^ pointSig(ph, points.get(i)));
+            final Object pt = points.get(i);
+            final float x = (float) ph.getX.invokeExact(pt);
+            final float y = (float) ph.getY.invokeExact(pt);
+            h = MeshArrayFingerprint.mixPoint(h, x, y, (long) ph.getUid.invokeExact(pt));
         }
         return h;
-    }
-
-    private static long pointSig(final PointHandles ph, final Object pt) throws Throwable {
-        final float x = (float) ph.getX.invokeExact(pt);
-        final float y = (float) ph.getY.invokeExact(pt);
-        final long uid = (long) ph.getUid.invokeExact(pt);
-        return uid
-                ^ (Float.floatToRawIntBits(x) & LOW_INT_MASK)
-                ^ ((Float.floatToRawIntBits(y) & LOW_INT_MASK) << PACK_SHIFT);
     }
 
     private static Object getOrCreateTriPoint(
@@ -1069,31 +1064,37 @@ public final class EditableMeshTopologyOptimizer {
         void ensureCoordinatesAndGrid(final List<?> points, final int posVer, final boolean needSpatialGrid)
                 throws Throwable {
             boolean coordsChanged = !coordinatesLoaded || coordPosVer != posVer;
+            boolean digestKnown = false;
             long currentDigest = coordPointDigest;
             if (!coordsChanged) {
                 currentDigest = computePointDigest(points);
+                digestKnown = true;
                 if (currentDigest != coordPointDigest) {
                     coordsChanged = true;
                 }
-            } else {
-                currentDigest = computePointDigest(points);
             }
             if (coordsChanged) {
                 if (pointX == null || pointX.length < pointCount) {
                     pointX = new float[pointCount];
                     pointY = new float[pointCount];
                 }
+                long hash = digestKnown ? currentDigest : (pointCount == 0 ? 0L : MeshArrayFingerprint.mix(pointCount));
                 PointHandles ph = null;
                 for (int p = 0; p < pointCount; p++) {
                     final Object pt = points.get(p);
                     if (ph == null) {
                         ph = POINT_HANDLES.get(pt.getClass());
                     }
-                    pointX[p] = (float) ph.getX.invokeExact(pt);
-                    pointY[p] = (float) ph.getY.invokeExact(pt);
+                    final float x = (float) ph.getX.invokeExact(pt);
+                    final float y = (float) ph.getY.invokeExact(pt);
+                    pointX[p] = x;
+                    pointY[p] = y;
+                    if (!digestKnown) {
+                        hash = MeshArrayFingerprint.mixPoint(hash, x, y, (long) ph.getUid.invokeExact(pt));
+                    }
                 }
                 coordPosVer = posVer;
-                coordPointDigest = currentDigest;
+                coordPointDigest = hash;
                 coordinatesLoaded = true;
                 gridCells = null;
             }

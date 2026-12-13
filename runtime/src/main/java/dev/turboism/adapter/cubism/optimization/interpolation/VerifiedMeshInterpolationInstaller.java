@@ -53,13 +53,18 @@ public final class VerifiedMeshInterpolationInstaller {
         }
     }
 
+    private static final String SERIALIZATION_PROJECTION_PROPERTY = "turboism.meshInterpolation.serializationProjection";
+    private static final String SERIALIZATION_GRID_PROJECTION_PROPERTY =
+            "turboism.meshInterpolation.serializationGridProjection";
+    private static final String SERIALIZATION_STREAMING_PROPERTY = "turboism.meshInterpolation.serializationStreaming";
+
     /** Returns null on uncertain/late/duplicate admission; normal host startup continues. */
     public static Installation install(Instrumentation instrumentation, Consumer<String> diagnostic) {
         return install(
                 instrumentation,
                 diagnostic,
                 true,
-                Boolean.getBoolean("turboism.meshInterpolation.serializationProjection"),
+                Boolean.getBoolean(SERIALIZATION_PROJECTION_PROPERTY),
                 false);
     }
 
@@ -107,10 +112,10 @@ public final class VerifiedMeshInterpolationInstaller {
             DerivedCacheSerializationBridge.ready(false);
             DerivedCacheSerializationBridge.modelRootOnly(productMode);
             DerivedCacheSerializationBridge.enabled(serialization);
-            DerivedCacheSerializationBridge.gridEnabled(serialization
-                    && (productMode || Boolean.getBoolean("turboism.meshInterpolation.serializationGridProjection")));
-            NativeXmlStreamingBridge.enabled(serialization
-                    && (productMode || Boolean.getBoolean("turboism.meshInterpolation.serializationStreaming")));
+            DerivedCacheSerializationBridge.gridEnabled(
+                    serialization && (productMode || Boolean.getBoolean(SERIALIZATION_GRID_PROJECTION_PROPERTY)));
+            NativeXmlStreamingBridge.enabled(
+                    serialization && (productMode || Boolean.getBoolean(SERIALIZATION_STREAMING_PROPERTY)));
             return new Installation(instrumentation, transformer);
         } catch (RuntimeException | LinkageError failure) {
             if (registered) {

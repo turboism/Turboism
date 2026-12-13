@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.Arrays;
@@ -29,9 +31,9 @@ final class EditOverlayElisionCoordinator {
     private final EditSubtreeHandles h;
     private final Supplier<EditModelTopologyCache> latestCacheSupplier;
     private final Runnable fullArrayHashRecorder;
-    private final WeakIdentityCache<Object, OverlayEntry> entries = new WeakIdentityCache<>();
-    private final WeakIdentityCache<Object, SelectionDrawState> selectionDrawStates = new WeakIdentityCache<>();
-    private final WeakIdentityCache<Object, ArtMeshSelectionState> artMeshSelectionStates = new WeakIdentityCache<>();
+    private final WeakIdentityMap<Object, OverlayEntry> entries = new WeakIdentityMap<>();
+    private final WeakIdentityMap<Object, SelectionDrawState> selectionDrawStates = new WeakIdentityMap<>();
+    private final WeakIdentityMap<Object, ArtMeshSelectionState> artMeshSelectionStates = new WeakIdentityMap<>();
 
     final LongAdder overlayElisions = new LongAdder();
     final LongAdder overlayUpdates = new LongAdder();

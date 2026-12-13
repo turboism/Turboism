@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -37,7 +39,7 @@ final class EditSubtreeCoordinator {
     private final AtomicLong localMeshEpoch;
     private final AtomicLong directLocalMeshEpoch;
     private final MutatedDeformerRegistry deformerMutationRegistry;
-    private final WeakIdentityCache<Object, EditModelTopologyCache> modelCaches = new WeakIdentityCache<>();
+    private final WeakIdentityMap<Object, EditModelTopologyCache> modelCaches = new WeakIdentityMap<>();
     private final ThreadLocal<Boolean> inFastPath = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final ThreadLocal<Boolean> fastMeshTransformThread;
     private final ThreadLocal<IdentityHashMap<Object, Boolean>> activeEditSourcesScratch =

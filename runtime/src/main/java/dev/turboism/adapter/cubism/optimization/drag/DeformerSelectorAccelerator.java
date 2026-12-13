@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
+import dev.turboism.adapter.cubism.optimization.HashMix64;
+
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -67,8 +69,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
     private static final int HASH_INITIAL_BUCKET_CAP = 16;
     private static final float HASH_LOAD_FACTOR = 0.75f;
     private static final int INITIAL_FRAME_STACK_CAP = 16;
-    private static final long FNV_OFFSET_BASIS = 0xcbf29ce484222325L;
-    private static final long FNV_PRIME = 0x100000001b3L;
+    private static final long FNV_OFFSET_BASIS = HashMix64.FNV_OFFSET_BASIS;
     private static final long BOOL_TRUE_MIX = 1231L;
     private static final long BOOL_FALSE_MIX = 1237L;
 
@@ -482,7 +483,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
     }
 
     private static long mixLong(final long hash, final long value) {
-        return (hash ^ value) * FNV_PRIME;
+        return HashMix64.fnv1a(hash, value);
     }
 
     private static long mixObject(final long hash, final Object value) {

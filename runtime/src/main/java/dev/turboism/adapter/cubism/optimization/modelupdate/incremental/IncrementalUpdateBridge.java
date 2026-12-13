@@ -729,12 +729,19 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
      * A coarse fingerprint of the inputs that legitimately change drawable output between
      * adjacent epochs: parameter-set version and values plus the document timestamp.
      */
+    private static final int TAG_ABSENT_PARAMETER_SET = -1;
+    private static final int TAG_ABSENT_PARAMETER = -1;
+    private static final int TAG_INVALID_PARAMETERS = -2;
+    private static final int TAG_EDITING_TRUE = 1;
+    private static final int TAG_EDITING_FALSE = 0;
+    private static final long ABSENT_DOCUMENT_TIMESTAMP = Long.MIN_VALUE;
+
     private byte[] inputsVersion(final Object model, final Object ctx) throws Throwable {
         final MessageDigest md = Sha256.digest();
         final ByteBuffer buffer = DrawableFormDigest.newBuffer();
         final Object parameterSet = (Object) getParameterSet.invokeExact(model);
         if (parameterSet == null) {
-            DrawableFormDigest.putInt(md, buffer, -1);
+            DrawableFormDigest.putInt(md, buffer, TAG_ABSENT_PARAMETER_SET);
         } else {
             DrawableFormDigest.putInt(md, buffer, (int) getUpdateVersion.invokeExact(parameterSet));
             final Object parameters = (Object) getParameters.invokeExact(parameterSet);
@@ -745,22 +752,24 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                             md,
                             buffer,
                             parameter == null
-                                    ? -1
+                                    ? TAG_ABSENT_PARAMETER
                                     : Float.floatToRawIntBits((float) paramValue.invokeExact(parameter)));
                 }
             } else {
-                DrawableFormDigest.putInt(md, buffer, -2);
+                DrawableFormDigest.putInt(md, buffer, TAG_INVALID_PARAMETERS);
             }
         }
         Object document = ctx == null ? null : (Object) getDoc.invokeExact(ctx);
         if (!modelingDocumentType.isInstance(document)) document = null;
         DrawableFormDigest.putLong(
-                md, buffer, document == null ? Long.MIN_VALUE : (long) getLastModifiedTime.invokeExact(document));
+                md,
+                buffer,
+                document == null ? ABSENT_DOCUMENT_TIMESTAMP : (long) getLastModifiedTime.invokeExact(document));
         final Object editMode = ctx == null ? null : (Object) getCurrentEditMode.invokeExact(ctx);
         final boolean editing = editMode != null
                 && editModeType.isInstance(editMode)
                 && (boolean) isEditModeEditing.invokeExact(editMode);
-        DrawableFormDigest.putInt(md, buffer, editing ? 1 : 0);
+        DrawableFormDigest.putInt(md, buffer, editing ? TAG_EDITING_TRUE : TAG_EDITING_FALSE);
         return DrawableFormDigest.finish(md, buffer);
     }
 

@@ -1,10 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -15,7 +16,6 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Thread-safe, per-instance spatial and hash indices accelerating Cubism Delaunay triangulation
@@ -44,9 +44,9 @@ public final class TriangulationSpatialIndex {
     private static final int INITIAL_ENTRIES_CAPACITY = 32;
     private static final int INITIAL_HASH_CAPACITY = 16;
     private static final int HASH_LOAD_DIVISOR = 2;
-    private static final long HASH_MIX_CONSTANT = 0x9E3779B97F4A7C15L;
+    private static final long HASH_MIX_CONSTANT = HashMix64.SPLITMIX_GAMMA;
     private static final int INT_MASK_SHIFT = 32;
-    private static final long LOW_INT_MASK = 0xffffffffL;
+    private static final long LOW_INT_MASK = HashMix64.LOW_INT_MASK;
     private static final float MIN_CELL_SPAN = 1.0e-4f;
     private static final float AABB_REL_PAD = 1.0e-3f;
     private static final float AABB_MIN_PAD = 1.0e-3f;
@@ -60,8 +60,8 @@ public final class TriangulationSpatialIndex {
     private static final int CONTAINS_FALSE = 0;
     private static final int CONTAINS_FALLBACK = -1;
 
-    private static final WeakIdentityMap<TriGridState> TRI_STATES = new WeakIdentityMap<>();
-    private static final WeakIdentityMap<EdgeSetState> EDGE_STATES = new WeakIdentityMap<>();
+    private static final WeakIdentityMap<Object, TriGridState> TRI_STATES = new WeakIdentityMap<>();
+    private static final WeakIdentityMap<Object, EdgeSetState> EDGE_STATES = new WeakIdentityMap<>();
 
     private static final ClassValue<TriangleAccess> TRIANGLE_ACCESS = new ClassValue<>() {
         @Override
@@ -130,7 +130,7 @@ public final class TriangulationSpatialIndex {
             state.addEntry(entry);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            TRI_STATES.invalidate(list);
+            TRI_STATES.remove(list);
         }
     }
 
@@ -140,7 +140,7 @@ public final class TriangulationSpatialIndex {
             return;
         }
         try {
-            final TriGridState state = TRI_STATES.peek(list);
+            final TriGridState state = TRI_STATES.get(list);
             if (state == null || state.dirty) {
                 return;
             }
@@ -153,7 +153,7 @@ public final class TriangulationSpatialIndex {
             state.removeEntry(removed);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            TRI_STATES.invalidate(list);
+            TRI_STATES.remove(list);
         }
     }
 
@@ -163,14 +163,14 @@ public final class TriangulationSpatialIndex {
             return;
         }
         try {
-            final TriGridState state = TRI_STATES.peek(list);
+            final TriGridState state = TRI_STATES.get(list);
             if (state != null) {
                 state.bindSet(set);
                 state.reset();
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            TRI_STATES.invalidate(list);
+            TRI_STATES.remove(list);
         }
     }
 
@@ -198,7 +198,7 @@ public final class TriangulationSpatialIndex {
             return state.findContaining(px, py, pointIndex);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            TRI_STATES.invalidate(list);
+            TRI_STATES.remove(list);
             return FALLBACK;
         }
     }
@@ -228,7 +228,7 @@ public final class TriangulationSpatialIndex {
             return state.findIntersectingEdges(constraintList);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            TRI_STATES.invalidate(list);
+            TRI_STATES.remove(list);
             return null;
         }
     }
@@ -248,7 +248,7 @@ public final class TriangulationSpatialIndex {
             return;
         }
         try {
-            final EdgeSetState state = EDGE_STATES.peek(edgeSet);
+            final EdgeSetState state = EDGE_STATES.get(edgeSet);
             if (state == null) {
                 return;
             }
@@ -262,7 +262,7 @@ public final class TriangulationSpatialIndex {
             state.indexedSize++;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            EDGE_STATES.invalidate(edgeSet);
+            EDGE_STATES.remove(edgeSet);
         }
     }
 
@@ -272,7 +272,7 @@ public final class TriangulationSpatialIndex {
             return;
         }
         try {
-            final EdgeSetState state = EDGE_STATES.peek(edgeSet);
+            final EdgeSetState state = EDGE_STATES.get(edgeSet);
             if (state != null) {
                 state.bindList(list);
                 state.dirty = true;
@@ -280,7 +280,7 @@ public final class TriangulationSpatialIndex {
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            EDGE_STATES.invalidate(edgeSet);
+            EDGE_STATES.remove(edgeSet);
         }
     }
 
@@ -305,7 +305,7 @@ public final class TriangulationSpatialIndex {
             return state.contains(ia, ib, directed) ? CONTAINS_TRUE : CONTAINS_FALSE;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            EDGE_STATES.invalidate(edgeSet);
+            EDGE_STATES.remove(edgeSet);
             return CONTAINS_FALLBACK;
         }
     }
@@ -337,7 +337,7 @@ public final class TriangulationSpatialIndex {
             return state.queryCollinearCandidates(px, py, pointIndex);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            EDGE_STATES.invalidate(edgeSet);
+            EDGE_STATES.remove(edgeSet);
             return FALLBACK;
         }
     }
@@ -413,13 +413,13 @@ public final class TriangulationSpatialIndex {
     }
 
     private static TriGridState triState(final Object list, final LinkedHashSet set) {
-        final TriGridState existing = TRI_STATES.getOrCreate(list, TriGridState::new);
+        final TriGridState existing = TRI_STATES.getOrCompute(list, TriGridState::new);
         existing.bindSet(set);
         return existing;
     }
 
     private static TriGridState syncTriState(final Object list) throws Throwable {
-        final TriGridState state = TRI_STATES.getOrCreate(list, TriGridState::new);
+        final TriGridState state = TRI_STATES.getOrCompute(list, TriGridState::new);
         final int actualSize = state.readActualSize(list);
         if (state.dirty || state.activeCount != actualSize) {
             state.rebuildFromIterable((Iterable<?>) list);
@@ -428,7 +428,7 @@ public final class TriangulationSpatialIndex {
     }
 
     private static EdgeSetState edgeState(final Object edgeSet, final ArrayList<?> list) {
-        final EdgeSetState state = EDGE_STATES.getOrCreate(edgeSet, EdgeSetState::new);
+        final EdgeSetState state = EDGE_STATES.getOrCompute(edgeSet, EdgeSetState::new);
         if (list != null) {
             state.bindList(list);
         }
@@ -1945,122 +1945,6 @@ public final class TriangulationSpatialIndex {
             final float uy = upY[i];
             final float cross = (downX[i] - ux) * (cy - uy) - (downY[i] - uy) * (cx - ux);
             return cross < 0.0f ? 1 : 0;
-        }
-    }
-
-    /** Weak identity registry pairing host solver instances with per-instance auxiliary state. */
-    private static final class WeakIdentityMap<V> {
-        private final ConcurrentHashMap<Key, V> entries = new ConcurrentHashMap<>();
-        private final ReferenceQueue<Object> queue = new ReferenceQueue<>();
-        private final ThreadLocal<Lookup> probe = ThreadLocal.withInitial(Lookup::new);
-
-        V peek(final Object host) {
-            drain();
-            final Lookup lookup = probe.get();
-            lookup.target = host;
-            lookup.hash = System.identityHashCode(host);
-            try {
-                return entries.get(lookup);
-            } finally {
-                lookup.target = null;
-            }
-        }
-
-        V getOrCreate(final Object host, final java.util.function.Supplier<V> factory) {
-            final V existing = peek(host);
-            if (existing != null) {
-                return existing;
-            }
-            final Key key = new WeakKey(host, queue);
-            final V created = factory.get();
-            final V raced = entries.putIfAbsent(key, created);
-            return raced != null ? raced : created;
-        }
-
-        void invalidate(final Object host) {
-            if (host == null) {
-                return;
-            }
-            drain();
-            final Lookup lookup = probe.get();
-            lookup.target = host;
-            lookup.hash = System.identityHashCode(host);
-            try {
-                entries.remove(lookup);
-            } finally {
-                lookup.target = null;
-            }
-        }
-
-        private void drain() {
-            WeakKey dead;
-            while ((dead = (WeakKey) queue.poll()) != null) {
-                entries.remove(dead);
-            }
-        }
-
-        private interface Key {
-            Object target();
-
-            int hash();
-        }
-
-        private static final class Lookup implements Key {
-            Object target;
-            int hash;
-
-            @Override
-            public Object target() {
-                return target;
-            }
-
-            @Override
-            public int hash() {
-                return hash;
-            }
-
-            @Override
-            public int hashCode() {
-                return hash;
-            }
-
-            @Override
-            public boolean equals(final Object other) {
-                return other instanceof Key key && target == key.target();
-            }
-        }
-
-        private static final class WeakKey extends WeakReference<Object> implements Key {
-            final int hash;
-
-            WeakKey(final Object referent, final ReferenceQueue<Object> queue) {
-                super(referent, queue);
-                this.hash = System.identityHashCode(referent);
-            }
-
-            @Override
-            public Object target() {
-                return get();
-            }
-
-            @Override
-            public int hash() {
-                return hash;
-            }
-
-            @Override
-            public int hashCode() {
-                return hash;
-            }
-
-            @Override
-            public boolean equals(final Object other) {
-                if (this == other) {
-                    return true;
-                }
-                final Object self = get();
-                return self != null && other instanceof Key key && self == key.target();
-            }
         }
     }
 }
