@@ -20,6 +20,9 @@ public final class CubismPaletteHostProfile {
     /** Table value naming the frame class prefix every Editor palette window carries. */
     private static final String FRAME_PREFIX_ID = "framePrefix";
 
+    /** Table value naming the native palette identifier prefix. */
+    private static final String PALETTE_ID_PREFIX_ID = "paletteIdPrefix";
+
     /** Table value naming the deformer palette tree-table class prefix. */
     private static final String DEFORMER_TABLE_PREFIX_ID = "deformerTablePrefix";
 
@@ -39,6 +42,7 @@ public final class CubismPaletteHostProfile {
     private static final String PARAMETER_MENU_DESCRIPTOR_ID = "parameterMenuDescriptor";
 
     public static final String FRAME_PREFIX = ReviewedResourceTable.baselineValue(TABLE, FRAME_PREFIX_ID);
+    public static final String PALETTE_ID_PREFIX = ReviewedResourceTable.baselineValue(TABLE, PALETTE_ID_PREFIX_ID);
     public static final String DEFORMER_TABLE_PREFIX =
             ReviewedResourceTable.baselineValue(TABLE, DEFORMER_TABLE_PREFIX_ID);
     public static final String SCENE_LISTENER_CLASS =
@@ -55,10 +59,10 @@ public final class CubismPaletteHostProfile {
         if (custom) {
             return PaletteTabInfo.Kind.CUSTOM;
         }
-        if (paletteId == null || !paletteId.startsWith(FRAME_PREFIX)) {
+        if (paletteId == null || !paletteId.startsWith(PALETTE_ID_PREFIX)) {
             return PaletteTabInfo.Kind.OTHER;
         }
-        return switch (paletteId.substring(FRAME_PREFIX.length())) {
+        return switch (paletteId.substring(PALETTE_ID_PREFIX.length())) {
             case "Project" -> PaletteTabInfo.Kind.PROJECT;
             case "Parts" -> PaletteTabInfo.Kind.PARTS;
             case "Deformer" -> PaletteTabInfo.Kind.DEFORMER;
