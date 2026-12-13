@@ -56,13 +56,25 @@ final class PaletteFlyoutPluginTest {
                 PaletteIconCatalog.iconPathFor(
                         new PaletteTabInfo("native.inspector", "Inspector", false, PaletteTabInfo.Kind.INSPECTOR)));
         assertEquals(
+                PaletteIconCatalog.ICON_PERF_STATS,
+                PaletteIconCatalog.iconPathFor(new PaletteTabInfo(
+                        "turboism:dev.turboism.plugin.perf-stats:perf-stats.chart",
+                        "Performance",
+                        true,
+                        PaletteTabInfo.Kind.CUSTOM)));
+        assertEquals(
                 PaletteIconCatalog.ICON_TURBOISM,
                 PaletteIconCatalog.iconPathFor(
                         new PaletteTabInfo("turboism:demo:panel", "Demo", true, PaletteTabInfo.Kind.CUSTOM)));
         assertFalse(PaletteIconCatalog.buttonIdFor("turboism:demo:panel").contains(":"));
 
         final List<PaletteTabInfo> sorted = PaletteIconCatalog.sortTabs(List.of(
-                new PaletteTabInfo("turboism:demo:main", "Turboism", true, PaletteTabInfo.Kind.CUSTOM),
+                new PaletteTabInfo(
+                        "turboism:dev.turboism.plugin.perf-stats:perf-stats.chart",
+                        "Performance",
+                        true,
+                        PaletteTabInfo.Kind.CUSTOM),
+                new PaletteTabInfo("turboism:core:turboism.panel.main", "Turboism", true, PaletteTabInfo.Kind.CUSTOM),
                 new PaletteTabInfo("native.log", "Log", false, PaletteTabInfo.Kind.LOG),
                 new PaletteTabInfo("native.tool", "Tool Details", false, PaletteTabInfo.Kind.TOOL_DETAILS),
                 new PaletteTabInfo("native.inspector", "Inspector", false, PaletteTabInfo.Kind.INSPECTOR),
@@ -79,7 +91,8 @@ final class PaletteFlyoutPluginTest {
                         "native.inspector",
                         "native.tool",
                         "native.log",
-                        "turboism:demo:main"),
+                        "turboism:core:turboism.panel.main",
+                        "turboism:dev.turboism.plugin.perf-stats:perf-stats.chart"),
                 sorted.stream().map(PaletteTabInfo::paletteId).toList());
     }
 

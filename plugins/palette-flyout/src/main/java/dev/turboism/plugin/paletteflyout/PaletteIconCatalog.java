@@ -22,6 +22,7 @@ final class PaletteIconCatalog {
     static final String ICON_LOG = "native:LOG";
     static final String ICON_TREE = "native:TREE";
     static final String ICON_TOOL_DETAILS = "icons/tool-details.png";
+    static final String ICON_PERF_STATS = "icons/perf-stats.png";
     static final String ICON_TURBOISM = "builtin:turboism";
 
     private static final int ORDER_PROJECT = 10;
@@ -33,8 +34,11 @@ final class PaletteIconCatalog {
     private static final int ORDER_TOOL_DETAILS = 60;
     private static final int ORDER_LOG = 70;
     private static final int ORDER_OTHER_NATIVE = 80;
+    private static final int ORDER_TURBOISM_MAIN = 90;
     private static final int ORDER_CUSTOM = 100;
     private static final String CUSTOM_PREFIX = "turboism:";
+    private static final String PERF_STATS_PALETTE_PREFIX = "turboism:dev.turboism.plugin.perf-stats:";
+    private static final String TURBOISM_MAIN_PANEL_SUFFIX = ":turboism.panel.main";
     private static final String BUTTON_ID_PREFIX = "tab-";
 
     private PaletteIconCatalog() {}
@@ -42,6 +46,9 @@ final class PaletteIconCatalog {
     /** Resolves the vertical-toolbar icon resource path for a native or custom palette tab. */
     static String iconPathFor(final PaletteTabInfo tab) {
         Objects.requireNonNull(tab, "tab");
+        if (tab.paletteId().startsWith(PERF_STATS_PALETTE_PREFIX)) {
+            return ICON_PERF_STATS;
+        }
         if (tab.custom() || tab.kind() == Kind.CUSTOM || tab.paletteId().startsWith(CUSTOM_PREFIX)) {
             return ICON_TURBOISM;
         }
@@ -69,6 +76,9 @@ final class PaletteIconCatalog {
     }
 
     private static int orderFor(final PaletteTabInfo tab) {
+        if (tab.paletteId().endsWith(TURBOISM_MAIN_PANEL_SUFFIX)) {
+            return ORDER_TURBOISM_MAIN;
+        }
         if (tab.custom() || tab.kind() == Kind.CUSTOM || tab.paletteId().startsWith(CUSTOM_PREFIX)) {
             return ORDER_CUSTOM;
         }

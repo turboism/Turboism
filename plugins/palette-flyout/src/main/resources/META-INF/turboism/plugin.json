@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.paletteflyout",
   "name": "Sidebar Panels",
-  "version": "0.68.8",
+  "version": "0.68.9",
   "description": "Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes and custom Turboism tabs, sharing one reusable flyout window with real-time live content.",
   "entrypoints": [
     "dev.turboism.plugin.paletteflyout.PaletteFlyoutPlugin"
