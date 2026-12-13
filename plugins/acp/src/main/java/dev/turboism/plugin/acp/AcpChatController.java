@@ -24,15 +24,14 @@ import java.util.concurrent.atomic.AtomicReference;
  * Serial lifecycle controller joining the paired Swing view, the MCP registry, and one external
  * ACP agent process.
  *
- * <p>All process and session transitions run on one daemon executor. Session catalogs and any
- * durable-session rows come only from the agent over ACP. When the agent advertises only ephemeral
- * sessions, the controller creates a fresh session and exposes only its active opaque id without
- * calling unsupported lifecycle methods. Turboism never stores agent credentials or the MCP
- * bearer.</p>
+ * <p>One serial executor owns local conversations and their provider-specific session bindings.</p>
  */
 final class AcpChatController implements AutoCloseable, AcpListener {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
+    private static final String HISTORY_FAILURE = "status.history-failed";
+    private ConversationHistory history;
+    private HistoryTurn recording;
     private static final Duration CLIENT_START_TIMEOUT = Duration.ofSeconds(25);
     /**
      * Backstop only: detection normally finishes in seconds per installed CLI. A first connect
@@ -90,7 +89,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private volatile boolean prompting;
     private boolean initialPromptPending = true;
     private AcpTargetSdk promptedTargetSdk;
-    private volatile PermissionMode permissionMode = PermissionMode.ASK;
+    private volatile PermissionMode permissionMode = PermissionMode.DEFAULT;
     private final java.util.Set<String> sessionApprovedTools = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final AtomicReference<dev.turboism.sdk.plugin.Registration> mcpSubscription = new AtomicReference<>();
     private final AtomicReference<java.util.Optional<McpHttpConnection>> lastMcpSnapshot =
@@ -378,7 +377,9 @@ final class AcpChatController implements AutoCloseable, AcpListener {
 
     enum PermissionMode {
         ASK,
-        AUTO
+        AUTO;
+
+        static final PermissionMode DEFAULT = AUTO;
     }
 
     PermissionMode permissionMode() {
@@ -450,6 +451,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     private void connectNow() {
+        if (prompting) return;
         context.logger().info("ACP connection: starting");
         disconnectNow();
         try {
@@ -475,6 +477,15 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             }
             launchSpec = spec;
             activeHarnessId = settings.agentId();
+            if (history == null) loadHistory();
+            if (history != null) {
+                history.useAgent(LocalSessionIndex.identity(activeHarnessId, spec), agentLabel(activeHarnessId));
+                try {
+                    history.importIndex(sessionIndex().sessions(), settings.sessionId());
+                } catch (IOException | RuntimeException failure) {
+                    historyFailure(failure);
+                }
+            }
             context.logger().info("ACP connection: starting agent process");
             final AcpClient connected = startClient(spec);
             context.logger().info("ACP connection: ACP initialized");
@@ -507,8 +518,16 @@ final class AcpChatController implements AutoCloseable, AcpListener {
      * Restores the durable session when the agent supports it, otherwise creates a new one.
      */
     private void establishSession(final AcpClient connected, final McpHttpConnection connection) throws AcpException {
+        establishSession(
+                connected,
+                connection,
+                history != null && history.id() != null ? history.nativeId() : settings.sessionId());
+    }
+
+    private void establishSession(
+            final AcpClient connected, final McpHttpConnection connection, final String savedSessionId)
+            throws AcpException {
         final AcpClient.AcpCapabilities capabilities = connected.capabilities();
-        final String savedSessionId = settings.sessionId();
         if (savedSessionId != null && !capabilities.loadSession() && !capabilities.resumeSession()) {
             saveSessionIdSafely(null);
         }
@@ -520,11 +539,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             final AcpSession created = connected.newSession(context.paths().stateDir(), connection, REQUEST_TIMEOUT);
             activateSession(created);
             context.logger().info("ACP connection: session ready");
-            ui(() -> view.showConnected(
-                    connected.agentInfo(),
-                    created.configOptions(),
-                    created.durableSessionsAvailable(),
-                    created.mcpAttachment()));
+            showCreated(connected, created);
             refreshSessionsNow();
             return;
         }
@@ -588,11 +603,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         final AcpSession created = connected.newSession(context.paths().stateDir(), connection, REQUEST_TIMEOUT);
         activateSession(created);
         context.logger().info("ACP connection: session ready");
-        ui(() -> view.showConnected(
-                connected.agentInfo(),
-                created.configOptions(),
-                created.durableSessionsAvailable(),
-                created.mcpAttachment()));
+        showCreated(connected, created);
         refreshSessionsNow();
     }
 
@@ -725,10 +736,196 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         ui(() -> view.showFailure(localizationKey));
     }
 
+    void openHistory() {
+        submit(this::loadHistory);
+    }
+
+    private void loadHistory() {
+        if (history != null) return;
+        try {
+            history = new ConversationHistory(context.paths().stateDir(), this::historyFailure);
+            if (!history.sessions().isEmpty()) showLocalConversation(false);
+        } catch (IOException | RuntimeException failure) {
+            historyFailure(failure);
+        }
+    }
+
+    private void historyFailure(Exception failure) {
+        context.logger().error("ACP could not read or save conversation history", failure);
+        ui(() -> view.showSessionFailure(HISTORY_FAILURE));
+    }
+
+    private void showLocalConversation(boolean animate) {
+        final var rows = history.messages();
+        final var sessions = history.sessions();
+        final var selected = history.id();
+        ui(() -> {
+            view.clearTranscript();
+            view.showHistory(rows, null);
+            view.showSessions(sessions, selected, true);
+            if (animate) view.animateSessionSwitch();
+        });
+    }
+
+    private void showCreated(AcpClient connected, AcpSession created) {
+        final var rows = bindHistory(created, false, List.of());
+        final String label = history == null ? null : history.agent();
+        ui(() -> {
+            if (label != null) view.clearTranscript();
+            view.showConnected(
+                    connected.agentInfo(),
+                    created.configOptions(),
+                    created.durableSessionsAvailable(),
+                    created.mcpAttachment());
+            if (label != null) view.showHistory(rows, label);
+        });
+    }
+
+    private List<ConversationHistory.Message> bindHistory(
+            AcpSession current, boolean restored, List<ReplayEvent> replay) {
+        if (history == null) return List.of();
+        try {
+            history.bind(current, restored);
+            if (restored && history.messages().isEmpty() && !replay.isEmpty()) {
+                final var imported = new HistoryTurn(history.agent());
+                for (var event : replay) imported.accept(event);
+                history.append(imported.finish(), true);
+            }
+            return history.messages();
+        } catch (IOException | RuntimeException failure) {
+            historyFailure(failure);
+            history = null;
+            return List.of();
+        }
+    }
+
+    private void openConversation(String id, boolean reload) {
+        final String previous = history.id();
+        if (!reload && Objects.equals(previous, id) && id != null) return;
+        final AcpClient active = client.get();
+        final AcpSession before = session;
+        try {
+            history.select(id);
+            if (active == null || before == null) {
+                history.rememberSelection();
+                showLocalConversation(true);
+                return;
+            }
+            establishSession(active, mcpConnection, history.nativeId());
+            if (!reload) ui(view::animateSessionSwitch);
+        } catch (IOException | AcpException | RuntimeException failure) {
+            context.logger().error("ACP conversation switch failed", failure);
+            try {
+                if (history != null && Objects.equals(before, session)) history.select(previous);
+            } catch (IOException | RuntimeException restoreFailure) {
+                history = null;
+                historyFailure(restoreFailure);
+            }
+            ui(() -> view.showSessionFailure("status.session-load-failed"));
+            refreshSessionsNow();
+        }
+    }
+
+    /** A turn buffers stream fragments so disk writes never block the ACP reader. */
+    private static final class HistoryTurn {
+        private final String agent;
+        private final String namespace = java.util.UUID.randomUUID().toString();
+        private final List<ConversationHistory.Message> rows = new ArrayList<>();
+        private final StringBuilder reply = new StringBuilder();
+
+        HistoryTurn(String agent) {
+            this.agent = agent;
+        }
+
+        void accept(ReplayEvent event) {
+            if (event instanceof AgentTextEvent output) {
+                reply.append(output.text());
+                return;
+            }
+            if (event instanceof AgentThoughtEvent
+                    || event instanceof ToolInputEvent
+                    || event instanceof PlanEvent
+                    || event instanceof UsageEvent) return;
+            flushReply();
+            if (event instanceof UserTextEvent user) {
+                rows.add(ConversationHistory.Message.text(
+                        ConversationHistory.USER, agent, stripPromptPrefix(user.text())));
+            } else if (event instanceof ToolCallEvent tool) {
+                rows.add(new ConversationHistory.Message(
+                        ConversationHistory.TOOL,
+                        agent,
+                        java.time.Instant.now().toString(),
+                        tool.title(),
+                        namespace + tool.toolCallId(),
+                        tool.kind(),
+                        tool.status()));
+            } else if (event instanceof ToolCallUpdateEvent result) {
+                rows.add(new ConversationHistory.Message(
+                        ConversationHistory.UPDATE,
+                        agent,
+                        java.time.Instant.now().toString(),
+                        result.content(),
+                        namespace + result.toolCallId(),
+                        "",
+                        result.status()));
+            } else if (event instanceof ImageEvent image) {
+                final String name = image.image().name();
+                final String key = AcpToolImageLabel.toolId(name);
+                rows.add(new ConversationHistory.Message(
+                        ConversationHistory.ATTACHMENT,
+                        agent,
+                        java.time.Instant.now().toString(),
+                        name,
+                        key.isEmpty() ? "" : namespace + key,
+                        "",
+                        ""));
+            } else if (event instanceof UserImageEvent image) {
+                final String previous =
+                        rows.isEmpty() ? "" : rows.get(rows.size() - 1).role();
+                final boolean grouped = ConversationHistory.USER.equals(previous)
+                        || ConversationHistory.ATTACHMENT.equals(previous)
+                        || ConversationHistory.USER_ATTACHMENT.equals(previous);
+                rows.add(ConversationHistory.Message.text(
+                        grouped ? ConversationHistory.ATTACHMENT : ConversationHistory.USER_ATTACHMENT,
+                        agent,
+                        image.image().name()));
+            }
+        }
+
+        private void flushReply() {
+            if (reply.isEmpty()) return;
+            rows.add(ConversationHistory.Message.text(ConversationHistory.ASSISTANT, agent, reply.toString()));
+            reply.setLength(0);
+        }
+
+        List<ConversationHistory.Message> finish() {
+            flushReply();
+            return rows;
+        }
+    }
+
+    private void finishRecording(boolean complete) {
+        final HistoryTurn turn;
+        synchronized (stateLock) {
+            turn = recording;
+            recording = null;
+        }
+        if (history == null || turn == null) return;
+        try {
+            history.append(turn.finish(), complete);
+        } catch (IOException | RuntimeException failure) {
+            historyFailure(failure);
+        }
+    }
+
     private void newSessionNow() {
         final AcpClient active = client.get();
         final McpHttpConnection connection = mcpConnection;
         if (active == null || prompting) return;
+        if (history != null) {
+            openConversation(null, false);
+            return;
+        }
         try {
             activateSession(active.newSession(context.paths().stateDir(), connection, REQUEST_TIMEOUT));
             final AcpSession created = session;
@@ -757,6 +954,15 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     private void selectSessionNow(final String sessionId, final boolean reload) {
+        if (prompting) return;
+        if (history != null) {
+            if (!reload && !history.contains(sessionId)) {
+                ui(() -> view.showSessionFailure("status.session-load-failed"));
+                return;
+            }
+            openConversation(reload ? history.id() : sessionId, reload);
+            return;
+        }
         final AcpClient active = client.get();
         final McpHttpConnection connection = mcpConnection;
         final AcpSession current = session;
@@ -819,6 +1025,12 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     private void refreshSessionsNow() {
+        if (history != null && !prompting) {
+            final var sessions = history.sessions();
+            final var selected = history.id();
+            ui(() -> view.showSessions(sessions, selected, true));
+            return;
+        }
         final AcpClient active = client.get();
         final AcpSession current = session;
         if (active == null || current == null || prompting) return;
@@ -851,12 +1063,12 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         if (launchSpec == null) return;
         try {
             final var index = sessionIndex();
-            final String storedTitle = index.sessions().stream()
+            final var storedTitle = index.sessions().stream()
                     .filter(entry -> entry.sessionId().equals(id))
                     .map(AcpSessionSummary::title)
-                    .findFirst()
-                    .orElse("");
-            index.remember(id, storedTitle.isBlank() ? title : "");
+                    .findFirst();
+            if (storedTitle.isPresent() && title.isBlank()) return;
+            index.remember(id, storedTitle.orElse("").isBlank() ? title : "");
         } catch (IOException | RuntimeException failure) {
             context.logger().error("Could not save local session index", failure);
         }
@@ -866,7 +1078,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         sessionApprovedTools.clear();
         initialPromptPending = true;
         promptedTargetSdk = null;
-        if (created.durableSessionsAvailable()) rememberSession(created.sessionId(), "");
+        if (history == null && created.durableSessionsAvailable()) rememberSession(created.sessionId(), "");
         synchronized (stateLock) {
             session = created;
             sessionGeneration = generationCounter;
@@ -908,13 +1120,24 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             replay = load.events();
         }
         sessionApprovedTools.clear();
+        final var saved = bindHistory(restored, true, replay);
+        final String label = history == null ? null : history.agent();
         if (!enqueueUi(
                 () -> {
+                    if (label != null) view.clearTranscript();
                     onComplete.run();
+                    if (label != null) view.showHistory(saved, label);
                     for (ReplayEvent event : replay) {
+                        if (label != null && !(event instanceof PlanEvent || event instanceof UsageEvent)) continue;
                         if (activeGeneration(load.source(), load.sessionId(), generation)) {
                             event.deliver(view);
                         }
+                    }
+                    if (label == null
+                            && previous != null
+                            && !previous.sessionId().equals(restored.sessionId())
+                            && activeGeneration(load.source(), load.sessionId(), generation)) {
+                        view.animateSessionSwitch();
                     }
                 },
                 false)) {
@@ -925,7 +1148,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         }
         initialPromptPending = false;
         promptedTargetSdk = settings.targetSdk();
-        if (restored.durableSessionsAvailable()) rememberSession(restored.sessionId(), "");
+        if (history == null && restored.durableSessionsAvailable()) rememberSession(restored.sessionId(), "");
         saveSessionIdSafely(restored.durableSessionsAvailable() ? restored.sessionId() : null);
         return true;
     }
@@ -1004,6 +1227,16 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         } else if (promptedTargetSdk != targetSdk) {
             prefix = SYSTEM_BOUNDARY + targetSdkGuidance(targetSdk) + USER_REQUEST_MARKER;
         }
+        if (history != null) {
+            final String handoff = history.handoff();
+            if (!handoff.isEmpty()) {
+                prefix = (prefix.isEmpty()
+                                ? SYSTEM_BOUNDARY
+                                : prefix.substring(0, prefix.length() - USER_REQUEST_MARKER.length()))
+                        + handoff
+                        + USER_REQUEST_MARKER;
+            }
+        }
         if (text.length() > MAX_PROMPT_CHARS - prefix.length()) {
             context.logger().warn("ACP text limit exceeded; prompt was not sent");
             ui(() -> view.showSessionFailure("status.prompt-failed"));
@@ -1011,21 +1244,44 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         }
         final long outputBefore = receivedOutput.get();
         final CompletableFuture<String> prompt;
+        if (history != null) {
+            synchronized (stateLock) {
+                recording = new HistoryTurn(history.agent());
+            }
+        }
         try {
-            prompt = active.prompt(current.sessionId(), prefix + text, attachments);
+            prompt = active.prompt(
+                    current.sessionId(), prefix + text, attachments, permissionMode == PermissionMode.AUTO);
         } catch (RuntimeException failure) {
+            finishRecording(false);
             context.logger().error("ACP prompt failed before dispatch", failure);
             ui(() -> view.showSessionFailure("status.prompt-failed", AcpClient.failureDetails(failure)));
             return;
         }
-        rememberSession(
-                current.sessionId(),
-                text.strip()
-                        .replaceAll("\\s+", " ")
-                        .substring(
-                                0,
-                                Math.min(
-                                        80, text.strip().replaceAll("\\s+", " ").length())));
+        if (history != null) {
+            final var submitted = new ArrayList<ConversationHistory.Message>();
+            if (!text.isBlank())
+                submitted.add(ConversationHistory.Message.text(ConversationHistory.USER, history.agent(), text));
+            for (var item : attachments) {
+                final String role =
+                        submitted.isEmpty() ? ConversationHistory.USER_ATTACHMENT : ConversationHistory.ATTACHMENT;
+                submitted.add(ConversationHistory.Message.text(role, history.agent(), item.name()));
+            }
+            try {
+                history.append(submitted, false);
+            } catch (IOException | RuntimeException failure) {
+                historyFailure(failure);
+            }
+        } else
+            rememberSession(
+                    current.sessionId(),
+                    text.strip()
+                            .replaceAll("\\s+", " ")
+                            .substring(
+                                    0,
+                                    Math.min(
+                                            80,
+                                            text.strip().replaceAll("\\s+", " ").length())));
         prompting = true;
         ui(() -> {
             view.appendUser(text);
@@ -1034,6 +1290,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         });
         prompt.whenComplete((stopReason, failure) -> submit(() -> {
             if (client.get() != active) return;
+            finishRecording(failure == null);
             prompting = false;
             if (failure != null) {
                 context.logger().error("ACP prompt failed", unwrap(failure));
@@ -1212,6 +1469,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         discardLoadTransaction(source);
         submit(() -> {
             if (!client.compareAndSet(source, null)) return;
+            finishRecording(false);
             discardLoadTransaction(source);
             sessionApprovedTools.clear();
             synchronized (stateLock) {
@@ -1292,6 +1550,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                 return;
             }
             if (!activeSession(source, sessionId)) return;
+            if (recording != null && !(event instanceof UserTextEvent || event instanceof UserImageEvent))
+                recording.accept(event);
             if (hasOutput(event)) receivedOutput.incrementAndGet();
             generation = sessionGeneration;
             enqueueStreamEvent(source, sessionId, generation, event);
@@ -1797,6 +2057,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     private void disconnectNow() {
+        finishRecording(false);
         discardLoadTransaction();
         sessionApprovedTools.clear();
         final AcpClient active = client.getAndSet(null);
@@ -1947,6 +2208,10 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         default void showAgentSelected(final String agentId) {}
 
         void clearTranscript();
+
+        default void showHistory(List<ConversationHistory.Message> rows, String agent) {}
+
+        default void animateSessionSwitch() {}
 
         void showPrompting();
 

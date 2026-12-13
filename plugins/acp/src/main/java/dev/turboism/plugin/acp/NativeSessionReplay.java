@@ -85,14 +85,7 @@ final class NativeSessionReplay {
                 : item.containsKey("command")
                         ? item.get("command")
                         : item.containsKey("changes") ? item.get("changes") : item.get("query");
-        final Object result = item.get("error") != null
-                ? item.get("error")
-                : item.containsKey("result")
-                        ? item.get("result")
-                        : item.containsKey("aggregatedOutput")
-                                ? item.get("aggregatedOutput")
-                                : item.get("contentItems");
-        provider.tool(id, title, status, input, result);
+        provider.tool(id, title, status, input, NativeToolContent.codexResult(item));
     }
 
     /** Emits ACP session updates for Pi RPC {@code get_messages} entries. */

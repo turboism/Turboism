@@ -26,6 +26,12 @@ final class McpRenderDomain {
     static final String STATE = "turboism.render.state";
     static final String CAPTURE = "turboism.render.capture";
     static final int MAX_DIMENSION = 1024;
+    static final int DEFAULT_DIMENSION = 512;
+    private static final String WIDTH = "width";
+    private static final String HEIGHT = "height";
+    private static final java.util.Set<String> CAPTURE_FIELDS =
+            java.util.Set.of("expectedState", WIDTH, HEIGHT, "crop");
+    private static final String INVALID_FIELDS = "Unknown capture field";
     static final int MAX_PIXELS = 1_048_576;
     static final int MAX_PNG_BYTES = 3 * 1024 * 1024;
     private static final int MAX_PARAMETERS = 2048;
@@ -71,7 +77,11 @@ final class McpRenderDomain {
                         execution,
                         this::state),
                 McpRegisteredTool.typed(
-                        definition(CAPTURE, "Render the current model pose", captureInputSchema(), captureSchema()),
+                        definition(
+                                CAPTURE,
+                                "Render the current model pose (default 512 x 512)",
+                                captureInputSchema(),
+                                captureSchema()),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         false,
@@ -106,13 +116,9 @@ final class McpRenderDomain {
 
     Map<String, Object> capture(final Map<String, Object> arguments) {
         try {
-            var required = java.util.Set.of("width", "height");
-            var allowed = java.util.Set.of("expectedState", "width", "height", "crop");
-            if (!arguments.keySet().containsAll(required) || !allowed.containsAll(arguments.keySet()))
-                throw new IllegalArgumentException(
-                        "capture requires width, height and optional expectedState or pixel crop only");
-            int width = dimension(arguments.get("width"));
-            int height = dimension(arguments.get("height"));
+            if (!CAPTURE_FIELDS.containsAll(arguments.keySet())) throw new IllegalArgumentException(INVALID_FIELDS);
+            int width = dimension(arguments.getOrDefault(WIDTH, DEFAULT_DIMENSION));
+            int height = dimension(arguments.getOrDefault(HEIGHT, DEFAULT_DIMENSION));
             if ((long) width * height > MAX_PIXELS) throw new IllegalArgumentException("render pixel budget exceeded");
             var crop = arguments.containsKey("crop")
                     ? crop(arguments.get("crop"), width, height)
@@ -267,9 +273,7 @@ final class McpRenderDomain {
         fields.put("width", dimension());
         fields.put("height", dimension());
         fields.put("crop", cropSchema());
-        var input = new LinkedHashMap<>(object(fields));
-        input.put("required", List.of("width", "height"));
-        return input;
+        return object(fields, List.of());
     }
 
     private static String hash(final byte[] bytes) {

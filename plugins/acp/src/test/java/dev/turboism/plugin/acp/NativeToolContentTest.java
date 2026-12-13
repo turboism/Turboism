@@ -8,6 +8,13 @@ import org.junit.jupiter.api.Test;
 
 final class NativeToolContentTest {
     @Test
+    void codexFailureShowsTheServerErrorInsteadOfAnEmptyResult() {
+        var error = Map.of("message", "Missing width", "code", -32602);
+        var result = NativeToolContent.codexResult(Map.of("result", Map.of(), "error", error));
+        assertTrue(NativeToolContent.from(result).toString().contains("Missing width"));
+    }
+
+    @Test
     void embeddedImageAndResourceLinkRetainTypesAndIdentity() {
         var resource = Map.of("uri", "turboism://render/7", "mimeType", "image/png", "blob", "cGl4ZWxz");
         var result = NativeToolContent.from(Map.of(

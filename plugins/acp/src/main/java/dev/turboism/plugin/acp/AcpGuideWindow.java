@@ -8,10 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-/**
- * Three-page onboarding guide introducing ACP capabilities, local credential boundaries, and
- * read-only modeling preference extraction from existing Cubism projects.
- */
+/** Introduces ACP controls, project access, agent credentials, and modeling preferences. */
 final class AcpGuideWindow {
 
     private static final String WINDOW_TITLE_KEY = "guide.window.title";
@@ -28,6 +25,13 @@ final class AcpGuideWindow {
                             "guide.page.capabilities.authoring",
                             "guide.page.capabilities.verification",
                             "guide.page.capabilities.knowledge")),
+            new Page(
+                    "guide.page.interface.title",
+                    "guide.page.interface.intro",
+                    List.of(
+                            "guide.page.interface.read",
+                            "guide.page.interface.write",
+                            "guide.page.interface.controls")),
             new Page(
                     "guide.page.credentials.title",
                     "guide.page.credentials.intro",

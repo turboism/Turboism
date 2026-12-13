@@ -58,6 +58,15 @@ final class AcpChatControllerTestFixtures {
         volatile AcpListener.PermissionDecision permissionDecision = AcpListener.PermissionDecision.CANCELLED;
         volatile AcpQuestion.Response questionResponse = AcpQuestion.Response.CANCELLED;
         volatile AcpClient.McpAttachment lastMcpAttachment;
+
+        @Override
+        public void showHistory(List<ConversationHistory.Message> rows, String agent) {
+            for (var row : rows) {
+                if (ConversationHistory.ASSISTANT.equals(row.role())) appendAgent(row.text());
+                if (ConversationHistory.USER.equals(row.role())) appendUser(row.text());
+            }
+        }
+
         final java.util.concurrent.atomic.AtomicReference<List<AcpSessionSummary>> listedSessions =
                 new java.util.concurrent.atomic.AtomicReference<>(List.of());
         final java.util.concurrent.atomic.AtomicReference<List<AcpConfigOption>> lastConfigOptions =
@@ -113,6 +122,11 @@ final class AcpChatControllerTestFixtures {
         @Override
         public void clearTranscript() {
             record("clear");
+        }
+
+        @Override
+        public void animateSessionSwitch() {
+            record("transition");
         }
 
         @Override

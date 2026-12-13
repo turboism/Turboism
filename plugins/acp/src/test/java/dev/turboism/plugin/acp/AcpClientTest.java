@@ -290,7 +290,9 @@ final class AcpClientTest {
                     final String method = string(request.get("method"));
                     final long id = (Long) request.get("id");
                     if ("initialize".equals(method)) {
-                        output.response(id, initializeResult());
+                        output.response(
+                                id,
+                                Map.of("protocolVersion", 1L, "agentInfo", Map.of("name", "Antigravity ACP Server")));
                     } else if ("session/new".equals(method)) {
                         final Map<String, Object> params = object(request.get("params"));
                         final List<Object> servers = list(params.get("mcpServers"));
@@ -300,6 +302,7 @@ final class AcpClientTest {
                         @SuppressWarnings("unchecked")
                         final List<String> args = (List<String>) server.get("args");
                         args.forEach(arg -> assertFalse(arg.contains(token)));
+                        assertEquals("--portable-tool-names", args.get(args.size() - 1));
                         output.response(id, Map.of("sessionId", "sess-1"));
                     }
                 });

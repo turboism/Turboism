@@ -482,14 +482,11 @@ final class McpGlueDomain {
                 || !before.managerBindingId().equals(after.managerBindingId())) {
             return null;
         }
-        // A new edit preserves the applied prefix and replaces any redo tail with one entry.
-        // Net list growth is not an entry count when the old history contains redo entries.
-        final int index = before.position();
-        if (after.position() != index + 1
-                || after.entries().size() != after.position()
-                || !before.entries().subList(0, index).equals(after.entries().subList(0, index))) {
-            return null;
-        }
+        if (after.entries().isEmpty() || after.entries().size() != after.position()) return null;
+        final int index = after.position() - 1;
+        if (index == before.position()) {
+            if (!before.entries().subList(0, index).equals(after.entries().subList(0, index))) return null;
+        } else if (!isHistoryRollover(before, after)) return null;
         final HistoryEntry appended = after.entries().get(index);
         for (HistoryEntry existing : before.entries()) {
             if (appended.entryId().isPresent()
@@ -499,6 +496,25 @@ final class McpGlueDomain {
             }
         }
         return appended;
+    }
+
+    private static boolean isHistoryRollover(final HistorySnapshot before, final HistorySnapshot after) {
+        if (before.position() != before.entries().size() || before.position() != after.position()) return false;
+        if (after.entries().get(after.position() - 1).entryId().isEmpty()) return false;
+        for (int index = 0; index < after.position() - 1; index++) {
+            final HistoryEntry old = before.entries().get(index + 1);
+            if (old.entryId().isEmpty()) return false;
+            final HistoryEntry shifted = new HistoryEntry(
+                    index,
+                    old.label(),
+                    old.significant(),
+                    old.action(),
+                    old.entryId(),
+                    old.transactionId(),
+                    old.detail());
+            if (!shifted.equals(after.entries().get(index))) return false;
+        }
+        return true;
     }
 
     private static Map<String, Object> target(final Object id) {

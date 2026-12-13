@@ -13,6 +13,10 @@ import java.util.concurrent.CompletableFuture;
 /** Codex's native app-server JSON-RPC protocol; no codex-acp installation. */
 final class NativeCodexProvider extends NativeAgentProvider {
     static final int MAX_PENDING_START_EVENTS = 64;
+    private static final String PERMISSIONS = "permissions";
+    private static final String APPROVAL_POLICY = "approvalPolicy";
+    private static final String ON_REQUEST = "on-request";
+    private static final String NEVER = "never";
     static final int MAX_PENDING_START_BYTES = 1024 * 1024;
     private String threadId;
     private Turn activeTurn;
@@ -79,9 +83,9 @@ final class NativeCodexProvider extends NativeAgentProvider {
                 "permissions",
                 List.of(
                         Map.of("value", "untrusted", "name", "Ask for untrusted commands"),
-                        Map.of("value", "on-request", "name", "Ask when needed"),
-                        Map.of("value", "never", "name", "Full access (no prompts)")));
-        final String policy = text(response.get("approvalPolicy"));
+                        Map.of("value", ON_REQUEST, "name", "Ask when needed"),
+                        Map.of("value", NEVER, "name", "Never ask (may deny)")));
+        final String policy = text(response.get(APPROVAL_POLICY));
         if (choices.get("permissions").stream().anyMatch(option -> policy.equals(option.get("value"))))
             selected.put("permissions", policy);
         rebuildEffort(models);
@@ -124,6 +128,11 @@ final class NativeCodexProvider extends NativeAgentProvider {
 
     @Override
     CompletableFuture<String> prompt(final List<Object> blocks) throws Exception {
+        return prompt(blocks, false);
+    }
+
+    /** Codex must forward approval requests before ACP can decide them. Sandbox limits stay in effect. */
+    CompletableFuture<String> prompt(final List<Object> blocks, final boolean automaticApproval) throws Exception {
         final var input = new ArrayList<Map<String, Object>>();
         input.add(Map.of("type", "text", "text", promptText(blocks)));
         for (Object raw : blocks) {
@@ -139,7 +148,9 @@ final class NativeCodexProvider extends NativeAgentProvider {
         params.put("threadId", threadId);
         params.put("input", input);
         synchronized (configLock) {
-            if (selected.containsKey("permissions")) params.put("approvalPolicy", selected.get("permissions"));
+            if (selected.containsKey(PERMISSIONS)) {
+                params.put(APPROVAL_POLICY, automaticApproval ? ON_REQUEST : selected.get(PERMISSIONS));
+            }
             if (selected.containsKey("model")) params.put("model", selected.get("model"));
             if (selected.containsKey("effort")) params.put("effort", selected.get("effort"));
         }
@@ -335,7 +346,7 @@ final class NativeCodexProvider extends NativeAgentProvider {
                     title,
                     status,
                     item.getOrDefault("arguments", item.get("command")),
-                    completed ? item.getOrDefault("result", item.get("aggregatedOutput")) : null);
+                    completed ? NativeToolContent.codexResult(item) : null);
         }
     }
 
