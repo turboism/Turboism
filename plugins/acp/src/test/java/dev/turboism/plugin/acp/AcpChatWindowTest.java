@@ -252,6 +252,129 @@ final class AcpChatWindowTest {
     }
 
     @Test
+    void swipeLeftDeletesSessionWithoutSelectingAndShortDragCancels() throws Exception {
+        final PluginLocalization i18n = new PluginLocalization() {
+            @Override
+            public Locale locale() {
+                return Locale.ENGLISH;
+            }
+
+            @Override
+            public String text(final String key) {
+                return key;
+            }
+
+            @Override
+            public String format(final String key, final Object... arguments) {
+                return key;
+            }
+
+            @Override
+            public boolean contains(final String key) {
+                return true;
+            }
+        };
+        final java.util.List<String> selected = new java.util.ArrayList<>();
+        final java.util.List<String> deleted = new java.util.ArrayList<>();
+        AcpMotion.setReduceMotionOverride(true);
+        try {
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = new AcpChatWindow(i18n, "antigravity", "", "");
+                try {
+                    window.bind(
+                            () -> {},
+                            ignored -> {},
+                            () -> {},
+                            (ignoredId, ignoredValue) -> {},
+                            () -> {},
+                            selected::add,
+                            () -> {},
+                            () -> {},
+                            ignored -> {},
+                            () -> {},
+                            () -> {},
+                            () -> {});
+                    window.bindSessionDeletion(deleted::add);
+                    window.showHistory(java.util.List.of(), null);
+                    window.showSessions(
+                            java.util.List.of(
+                                    new AcpSessionSummary("s1", "First", "2026-12-13T10:00:00Z"),
+                                    new AcpSessionSummary("s2", "Second", "2026-12-13T11:00:00Z")),
+                            "s1",
+                            true);
+                    final javax.swing.JList<?> list =
+                            findNamed(window.agentFrameForTest(), "turboism-acp.sessions", javax.swing.JList.class);
+                    assertNotNull(list);
+                    assertTrue(list.isEnabled());
+                    list.setSize(220, 120);
+                    list.doLayout();
+                    final java.awt.Rectangle secondRow = list.getCellBounds(1, 1);
+                    assertNotNull(secondRow);
+                    final int rowY = secondRow.y + secondRow.height / 2;
+
+                    // Short drag below threshold must cancel without deleting or switching session.
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_PRESSED,
+                            160,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                            130,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, 130, rowY, 0);
+                    assertTrue(deleted.isEmpty());
+                    assertTrue(selected.isEmpty());
+                    assertEquals(0, list.getSelectedIndex());
+
+                    // Drag left past threshold deletes s2 without switching selection to s2.
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_PRESSED,
+                            160,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                            80,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, 80, rowY, 0);
+                    assertEquals(java.util.List.of("s2"), deleted);
+                    assertTrue(selected.isEmpty());
+                } finally {
+                    window.dispose();
+                }
+            });
+        } finally {
+            AcpMotion.setReduceMotionOverride(null);
+        }
+    }
+
+    private static void dispatchMouse(
+            final java.awt.Component target, final int id, final int x, final int y, final int modifiers) {
+        target.dispatchEvent(new java.awt.event.MouseEvent(
+                target, id, System.currentTimeMillis(), modifiers, x, y, 1, false, java.awt.event.MouseEvent.BUTTON1));
+    }
+
+    private static <T extends java.awt.Component> T findNamed(
+            final java.awt.Container root, final String name, final Class<T> type) {
+        if (name.equals(root.getName()) && type.isInstance(root)) return type.cast(root);
+        for (java.awt.Component child : root.getComponents()) {
+            if (name.equals(child.getName()) && type.isInstance(child)) return type.cast(child);
+            if (child instanceof java.awt.Container container) {
+                final T nested = findNamed(container, name, type);
+                if (nested != null) return nested;
+            }
+        }
+        return null;
+    }
+
+    @Test
     void unavailableAndBlankSelectionsDoNotEmitConfigValues() {
         final JComboBox<AcpConfigOption.Choice> choices = new JComboBox<>();
         choices.addItem(new AcpConfigOption.Choice("unavailable", "Connect the agent first"));

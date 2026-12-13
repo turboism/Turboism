@@ -93,6 +93,37 @@ final class LocalSessionIndexTest {
     }
 
     @Test
+    void forgetsSessionsAndDeletesConversationDirectory() throws Exception {
+        final var index = index("codex", "codex");
+        index.remember("remote-1", "First");
+        index.remember("remote-2", "Second");
+        index.forget("remote-1");
+        assertEquals(
+                List.of("remote-2"),
+                index.sessions().stream().map(AcpSessionSummary::sessionId).toList());
+
+        final var archive = new ConversationHistory(directory, org.junit.jupiter.api.Assertions::fail);
+        archive.useAgent("codex", "Codex");
+        final var durable = new AcpClient.AcpCapabilities(true, false, false, true, true, false, false);
+        archive.bind(new AcpSession("remote-1", List.of(), durable), false);
+        final String firstId = archive.id();
+        archive.select(null);
+        archive.bind(new AcpSession("remote-2", List.of(), durable), false);
+        final String secondId = archive.id();
+
+        assertEquals("remote-1", archive.nativeId(firstId));
+        assertTrue(archive.delete(firstId));
+        assertFalse(archive.contains(firstId));
+        assertFalse(Files.exists(directory.resolve("conversations").resolve(firstId)));
+        assertEquals(secondId, archive.id());
+
+        assertTrue(archive.delete(secondId));
+        assertNull(archive.id());
+        assertFalse(Files.exists(directory.resolve("conversations").resolve("current")));
+        assertTrue(archive.sessions().isEmpty());
+    }
+
+    @Test
     void corruptIndexIsNotSilentlyOverwritten() throws Exception {
         var index = index("pi", "pi");
         index.remember("one", "Saved");

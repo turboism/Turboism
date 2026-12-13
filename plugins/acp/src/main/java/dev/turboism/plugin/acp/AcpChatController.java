@@ -30,6 +30,10 @@ final class AcpChatController implements AutoCloseable, AcpListener {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
     private static final String HISTORY_FAILURE = "status.history-failed";
+    private static final String ANTIGRAVITY_HARNESS_ID = "antigravity";
+    private static final String ANTIGRAVITY_AGENT_NAME = "Antigravity ACP Server";
+    private static final String SAFE_SESSION_TOKEN = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}";
+    private static final long CLI_DELETE_TIMEOUT_MILLIS = 15_000L;
     private ConversationHistory history;
     private HistoryTurn recording;
     private static final Duration CLIENT_START_TIMEOUT = Duration.ofSeconds(25);
@@ -362,6 +366,12 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     void selectSession(final String sessionId) {
         if (sessionId == null || sessionId.isBlank()) return;
         submit(() -> selectSessionNow(sessionId));
+    }
+
+    /** Deletes both the agent-side session and its local ACP conversation record. */
+    void deleteSession(final String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return;
+        submit(() -> deleteSessionNow(sessionId));
     }
 
     void reloadSession() {
@@ -1041,6 +1051,105 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             if (!discardCurrentLoadTransaction(load)) return;
             context.logger().error("ACP session resume failed", failure);
             ui(() -> view.showSessionFailure("status.session-load-failed"));
+        }
+    }
+
+    private void deleteSessionNow(final String sessionId) {
+        if (prompting || sessionId == null || sessionId.isBlank()) return;
+        if (history != null) {
+            if (!history.contains(sessionId)) return;
+            final boolean wasActive = sessionId.equals(history.id());
+            final String remoteId = history.nativeId(sessionId);
+            deleteRemoteSession(remoteId, wasActive);
+            forgetLocalIndexEntry(remoteId);
+            try {
+                history.delete(sessionId);
+            } catch (IOException | RuntimeException failure) {
+                historyFailure(failure);
+                return;
+            }
+            if (wasActive) {
+                settings.clearSessionId();
+                if (client.get() != null && session != null) {
+                    openConversation(null, false);
+                    return;
+                }
+                final var remaining = history.sessions();
+                ui(() -> {
+                    view.clearTranscript();
+                    view.showSessions(remaining, null, true);
+                });
+                return;
+            }
+            refreshSessionsNow();
+            return;
+        }
+        final AcpSession current = session;
+        final boolean wasActive = current != null && sessionId.equals(current.sessionId());
+        deleteRemoteSession(sessionId, wasActive);
+        forgetLocalIndexEntry(sessionId);
+        if (wasActive) {
+            settings.clearSessionId();
+            session = null;
+            if (client.get() != null) {
+                newSessionNow();
+            } else {
+                ui(view::clearTranscript);
+            }
+            return;
+        }
+        refreshSessionsNow();
+    }
+
+    private void deleteRemoteSession(final String remoteId, final boolean isActiveSession) {
+        if (remoteId == null || remoteId.isBlank()) return;
+        final AcpClient active = client.get();
+        if (active == null) return;
+        try {
+            if (active.capabilities().deleteSession()) {
+                active.deleteSession(remoteId, REQUEST_TIMEOUT);
+                return;
+            }
+            if (isActiveSession && active.capabilities().closeSession()) {
+                active.closeSession(remoteId, REQUEST_TIMEOUT);
+            }
+            if (isAntigravity(active) && launchSpec != null) {
+                deleteAntigravityConversation(launchSpec, remoteId);
+            }
+        } catch (AcpException | IOException | RuntimeException failure) {
+            context.logger().warn("ACP remote session deletion failed for '" + remoteId + "': " + failure.getMessage());
+        }
+    }
+
+    private boolean isAntigravity(final AcpClient active) {
+        return ANTIGRAVITY_HARNESS_ID.equals(activeHarnessId)
+                || ANTIGRAVITY_AGENT_NAME.equalsIgnoreCase(active.agentInfo().name());
+    }
+
+    /** Deletes a saved Antigravity conversation via {@code agy conversations clean --yes <id>}. */
+    static boolean deleteAntigravityConversation(final AgentLaunchSpec spec, final String conversationId)
+            throws IOException {
+        if (spec == null || conversationId == null || !conversationId.matches(SAFE_SESSION_TOKEN)) return false;
+        final List<String> argv = List.of(spec.executable(), "conversations", "clean", "--yes", conversationId);
+        final AgentLaunchSpec cleanSpec = new AgentLaunchSpec(argv, spec.workingDirectory(), spec.environment());
+        try (AcpProcessTransport process = AcpProcessTransport.start(cleanSpec)) {
+            final int exitCode =
+                    process.awaitExit(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(CLI_DELETE_TIMEOUT_MILLIS));
+            return exitCode == 0;
+        } catch (java.util.concurrent.TimeoutException failure) {
+            throw new IOException("Timed out while deleting Antigravity conversation", failure);
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while deleting Antigravity conversation", failure);
+        }
+    }
+
+    private void forgetLocalIndexEntry(final String remoteId) {
+        if (remoteId == null || remoteId.isBlank() || launchSpec == null) return;
+        try {
+            sessionIndex().forget(remoteId);
+        } catch (IOException | RuntimeException failure) {
+            context.logger().warn("Could not remove deleted session from local index: " + failure.getMessage());
         }
     }
 

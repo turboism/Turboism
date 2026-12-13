@@ -222,6 +222,15 @@ final class NativeSessionReplay {
         }
     }
 
+    /** Deletes the persisted Claude Code JSONL transcript for {@code sessionId} when present. */
+    static void deleteClaudeSessionFile(final Map<String, String> environment, final String sessionId)
+            throws IOException {
+        final Path sessionFile = findClaudeSessionFile(environment, sessionId);
+        if (sessionFile != null && !Files.isSymbolicLink(sessionFile) && Files.isRegularFile(sessionFile)) {
+            Files.deleteIfExists(sessionFile);
+        }
+    }
+
     private static Path findClaudeSessionFile(final Map<String, String> environment, final String sessionId) {
         final Path configDir = resolveClaudeConfigDir(environment);
         final Path projectsDir = configDir.resolve(PROJECTS_DIR);

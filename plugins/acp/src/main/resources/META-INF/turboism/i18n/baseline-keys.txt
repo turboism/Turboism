@@ -138,6 +138,8 @@ sender.thinking
 sender.tool
 sender.user
 session.attachment
+session.delete
+session.delete-short
 session.label
 settings.initial-prompt
 settings.initial-prompt-placeholder
