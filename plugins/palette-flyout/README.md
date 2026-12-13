@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: palette, flyout, workflow, floating-window
-turboismApi: "[0.70.4,)"
+turboismApi: "[0.70.11,)"
 requiresCubism: false
 interface: embedded
 ---
@@ -37,7 +37,7 @@ Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes an
 
 ## Requirements and compatibility
 
-- Turboism API `[0.70.4,)`
+- Turboism API `[0.70.11,)`
 - Live2D Cubism Editor `5.2.00` – `5.3.05` (full-feature support)
 
 <!-- compatibility:begin -->

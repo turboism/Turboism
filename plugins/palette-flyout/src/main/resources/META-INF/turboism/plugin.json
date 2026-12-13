@@ -8,7 +8,7 @@
   "entrypoints": [
     "dev.turboism.plugin.paletteflyout.PaletteFlyoutPlugin"
   ],
-  "turboismApi": "[0.70.4,)",
+  "turboismApi": "[0.70.11,)",
   "authors": [
     {
       "name": "Turboism Contributors"

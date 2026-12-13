@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: palette, flyout, workflow, floating-window
-turboismApi: "[0.70.4,)"
+turboismApi: "[0.70.11,)"
 requiresCubism: false
 interface: embedded
 ---
