@@ -164,6 +164,93 @@ final class AcpProcessTransportTest {
         assertEquals(java.util.Map.of("PATH", "/bin"), environment);
     }
 
+    @Test
+    void propagatesSystemProxyAndLoopbackBypassWhenUnset() {
+        final java.net.ProxySelector httpSelector = fixedProxySelector(new java.net.Proxy(
+                java.net.Proxy.Type.HTTP, java.net.InetSocketAddress.createUnresolved("127.0.0.1", 7897)));
+        final java.util.Map<String, String> windowsEnv = new java.util.LinkedHashMap<>();
+        windowsEnv.put("no_proxy", "corp.internal");
+        SystemProxyEnvironment.apply(windowsEnv, httpSelector, true);
+        assertEquals("http://127.0.0.1:7897", windowsEnv.get("HTTP_PROXY"));
+        assertEquals("http://127.0.0.1:7897", windowsEnv.get("HTTPS_PROXY"));
+        assertEquals("corp.internal,localhost,127.0.0.1,::1", windowsEnv.get("no_proxy"));
+        assertFalse(windowsEnv.containsKey("http_proxy"));
+
+        final java.net.ProxySelector socksSelector = fixedProxySelector(new java.net.Proxy(
+                java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress.createUnresolved("::1", 1080)));
+        final java.util.Map<String, String> unixEnv = new java.util.LinkedHashMap<>();
+        SystemProxyEnvironment.apply(unixEnv, socksSelector, false);
+        assertEquals("socks5://[::1]:1080", unixEnv.get("HTTPS_PROXY"));
+        assertEquals("socks5://[::1]:1080", unixEnv.get("https_proxy"));
+        assertEquals("localhost,127.0.0.1,::1", unixEnv.get("NO_PROXY"));
+        assertEquals("localhost,127.0.0.1,::1", unixEnv.get("no_proxy"));
+
+        final java.util.Map<String, String> directEnv = new java.util.LinkedHashMap<>();
+        SystemProxyEnvironment.apply(directEnv, fixedProxySelector(java.net.Proxy.NO_PROXY), true);
+        assertTrue(directEnv.isEmpty());
+    }
+
+    @Test
+    void preservesExplicitProxyEnvironmentVariables() {
+        final java.net.ProxySelector systemSelector = fixedProxySelector(new java.net.Proxy(
+                java.net.Proxy.Type.HTTP, java.net.InetSocketAddress.createUnresolved("127.0.0.1", 7897)));
+
+        final java.util.Map<String, String> withAllProxy = new java.util.LinkedHashMap<>();
+        withAllProxy.put("all_proxy", "socks5://127.0.0.1:1080");
+        SystemProxyEnvironment.apply(withAllProxy, systemSelector, true);
+        assertEquals(java.util.Map.of("all_proxy", "socks5://127.0.0.1:1080"), withAllProxy);
+
+        final java.util.Map<String, String> withHttpsOnly = new java.util.LinkedHashMap<>();
+        withHttpsOnly.put("https_proxy", "http://127.0.0.1:9000");
+        SystemProxyEnvironment.apply(withHttpsOnly, systemSelector, true);
+        assertEquals("http://127.0.0.1:9000", withHttpsOnly.get("https_proxy"));
+        assertEquals("http://127.0.0.1:7897", withHttpsOnly.get("HTTP_PROXY"));
+        assertEquals("localhost,127.0.0.1,::1", withHttpsOnly.get("NO_PROXY"));
+    }
+
+    @Test
+    void configuredProxyBuildsEnvironmentOrDisablesWhenBlankOrInvalid() {
+        final java.util.Map<String, String> bareHostPort =
+                SystemProxyEnvironment.environmentForConfiguredProxy("127.0.0.1:7897", true);
+        assertEquals("http://127.0.0.1:7897", bareHostPort.get("HTTP_PROXY"));
+        assertEquals("http://127.0.0.1:7897", bareHostPort.get("HTTPS_PROXY"));
+        assertEquals("http://127.0.0.1:7897", bareHostPort.get("ALL_PROXY"));
+        assertEquals("localhost,127.0.0.1,::1", bareHostPort.get("NO_PROXY"));
+
+        final java.util.Map<String, String> socksUnix =
+                SystemProxyEnvironment.environmentForConfiguredProxy("socks5://[::1]:1080", false);
+        assertEquals("socks5://[::1]:1080", socksUnix.get("ALL_PROXY"));
+        assertEquals("socks5://[::1]:1080", socksUnix.get("all_proxy"));
+
+        for (String invalid : java.util.List.of(
+                "",
+                "   ",
+                "127.0.0.1",
+                "127.0.0.1:0",
+                "127.0.0.1:70000",
+                "ftp://127.0.0.1:7897",
+                "http://user:pass@127.0.0.1:7897",
+                "http://127.0.0.1:7897/path")) {
+            assertTrue(
+                    SystemProxyEnvironment.environmentForConfiguredProxy(invalid, true)
+                            .isEmpty(),
+                    "Expected disabled proxy for: " + invalid);
+        }
+    }
+
+    private static java.net.ProxySelector fixedProxySelector(final java.net.Proxy proxy) {
+        return new java.net.ProxySelector() {
+            @Override
+            public java.util.List<java.net.Proxy> select(final java.net.URI uri) {
+                return java.util.List.of(proxy);
+            }
+
+            @Override
+            public void connectFailed(
+                    final java.net.URI uri, final java.net.SocketAddress sa, final java.io.IOException ioe) {}
+        };
+    }
+
     /**
      * Verifies that cleanup reaches descendants that outlive the launch process.
      *

@@ -57,6 +57,24 @@ final class WindowsHarnessDiscoveryTest {
     }
 
     @Test
+    void prefersWindowsUserPathWrapperOverFallbackInstallDirectory() throws Exception {
+        final Path wrapperDir = Files.createDirectories(home.resolve(".agy-proxy/bin"));
+        final Path wrapper = Files.createFile(wrapperDir.resolve("agy.exe"));
+        final Path local = home.resolve("AppData/Local");
+        final Path fallback = Files.createDirectories(local.resolve("agy/bin")).resolve("agy.exe");
+        Files.createFile(fallback);
+
+        final List<Path> userDirectories =
+                WindowsUserPath.parseDirectories(" \"" + wrapperDir + "\" ;; " + wrapperDir + " ; invalid\0entry ");
+        final List<Path> commonDirectories =
+                AgentLocator.commonInstallDirectories(home.toString(), Map.of("LOCALAPPDATA", local.toString()), true);
+        final List<Path> searchOrder = AgentLocator.searchDirectories("", userDirectories, commonDirectories);
+
+        assertEquals(List.of(wrapperDir), userDirectories);
+        assertEquals(List.of(wrapper, fallback), AgentLocator.findExecutables("agy", searchOrder, true));
+    }
+
+    @Test
     void discoversDeepSeekCliFromRegisteredCustomDesktopDirectory() throws Exception {
         final Path installation = home.resolve("Custom location 安装");
         final Path cliDirectory = Files.createDirectories(installation.resolve("resources/runtime/cli/bin"));

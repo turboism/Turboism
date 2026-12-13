@@ -226,11 +226,16 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                         localization,
                         currentSettings.agentId(),
                         currentSettings.customCommand(),
-                        currentSettings.initialPrompt().orElse(""));
+                        currentSettings.initialPrompt().orElse(""),
+                        currentSettings.proxyAddress());
                 created.setAttachmentBaseDirectory(context().paths().stateDir());
                 final AcpChatController next = new AcpChatController(context(), currentSettings, created);
                 created.bind(
-                        () -> next.connect(created.agentId(), created.customCommand(), created.initialPrompt()),
+                        () -> next.connect(
+                                created.agentId(),
+                                created.customCommand(),
+                                created.initialPrompt(),
+                                created.proxyAddress()),
                         text -> next.sendPrompt(text, created.attachments()),
                         next::cancel,
                         next::setConfigOption,
@@ -241,7 +246,11 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                         next::authenticate,
                         next::openAgentLogin,
                         next::logout,
-                        () -> next.saveSettings(created.agentId(), created.customCommand(), created.initialPrompt()));
+                        () -> next.saveSettings(
+                                created.agentId(),
+                                created.customCommand(),
+                                created.initialPrompt(),
+                                created.proxyAddress()));
                 created.bindExtendedControls(next::setPermissionMode);
                 created.bindProjectAccess(new AcpProjectAccess(context().paths().stateDir()), next::reloadSession);
                 created.bindTargetSdkControl(next::setTargetSdk);
