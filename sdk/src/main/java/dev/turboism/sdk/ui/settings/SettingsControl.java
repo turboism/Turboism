@@ -21,8 +21,8 @@ public sealed interface SettingsControl
     /** One selectable option of a {@link Choice} control. */
     record Option(String value, String label) {
         public Option {
-            value = requireText(value, "value", 256);
-            label = requireText(label, "label", 256);
+            value = SettingsContracts.requireText(value, "value", SettingsContracts.MAX_LABEL_LENGTH);
+            label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
         }
 
         @Override
@@ -40,11 +40,12 @@ public sealed interface SettingsControl
             SettingsChangeValidator<String> validator)
             implements SettingsControl {
         public Choice {
-            id = requireId(id);
-            label = requireText(label, "label", 256);
+            id = SettingsContracts.requireId(id);
+            label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
             options = List.copyOf(Objects.requireNonNull(options, "options"));
-            if (options.isEmpty() || options.size() > 128) {
-                throw new IllegalArgumentException("options must contain between 1 and 128 entries");
+            if (options.isEmpty() || options.size() > SettingsContracts.MAX_OPTIONS) {
+                throw new IllegalArgumentException(
+                        "options must contain between 1 and " + SettingsContracts.MAX_OPTIONS + " entries");
             }
             final HashSet<String> values = new HashSet<>();
             for (Option option : options) {
@@ -70,8 +71,8 @@ public sealed interface SettingsControl
     record Toggle(String id, String label, SettingsBinding<Boolean> binding, SettingsChangeValidator<Boolean> validator)
             implements SettingsControl {
         public Toggle {
-            id = requireId(id);
-            label = requireText(label, "label", 256);
+            id = SettingsContracts.requireId(id);
+            label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
             binding = Objects.requireNonNull(binding, "binding");
             validator = Objects.requireNonNull(validator, "validator");
         }
@@ -90,10 +91,10 @@ public sealed interface SettingsControl
             SettingsChangeValidator<String> validator)
             implements SettingsControl {
         public Text {
-            id = requireId(id);
-            label = requireText(label, "label", 256);
-            if (columns < 1 || columns > 128) {
-                throw new IllegalArgumentException("columns must be between 1 and 128");
+            id = SettingsContracts.requireId(id);
+            label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
+            if (columns < 1 || columns > SettingsContracts.MAX_COLUMNS) {
+                throw new IllegalArgumentException("columns must be between 1 and " + SettingsContracts.MAX_COLUMNS);
             }
             binding = Objects.requireNonNull(binding, "binding");
             validator = Objects.requireNonNull(validator, "validator");
@@ -114,13 +115,13 @@ public sealed interface SettingsControl
             java.util.function.Supplier<java.util.Optional<String>> browse)
             implements SettingsControl {
         public FilePath {
-            id = requireId(id);
-            label = requireText(label, "label", 256);
-            if (columns < 1 || columns > 128) {
-                throw new IllegalArgumentException("columns must be between 1 and 128");
+            id = SettingsContracts.requireId(id);
+            label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
+            if (columns < 1 || columns > SettingsContracts.MAX_COLUMNS) {
+                throw new IllegalArgumentException("columns must be between 1 and " + SettingsContracts.MAX_COLUMNS);
             }
             binding = Objects.requireNonNull(binding, "binding");
-            browseLabel = requireText(browseLabel, "browseLabel", 256);
+            browseLabel = SettingsContracts.requireText(browseLabel, "browseLabel", SettingsContracts.MAX_LABEL_LENGTH);
             browse = Objects.requireNonNull(browse, "browse");
         }
     }
@@ -128,24 +129,8 @@ public sealed interface SettingsControl
     /** Read-only annotation rendered as small supporting text; has no binding. */
     record Note(String id, String label) implements SettingsControl {
         public Note {
-            id = requireId(id);
-            label = requireText(label, "label", 512);
+            id = SettingsContracts.requireId(id);
+            label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_NOTE_LENGTH);
         }
-    }
-
-    private static String requireId(final String value) {
-        final String id = requireText(value, "id", 128);
-        if (!id.matches("[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}")) {
-            throw new IllegalArgumentException("id contains unsupported characters");
-        }
-        return id;
-    }
-
-    private static String requireText(final String value, final String name, final int max) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank() || value.length() > max) {
-            throw new IllegalArgumentException(name + " must contain 1-" + max + " characters");
-        }
-        return value;
     }
 }

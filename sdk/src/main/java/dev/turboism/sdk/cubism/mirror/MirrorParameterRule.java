@@ -31,7 +31,7 @@ public record MirrorParameterRule(
      * Validates identifiers and parameter bounds.
      */
     public MirrorParameterRule {
-        sourceParameterId = requireText(sourceParameterId, "sourceParameterId");
+        sourceParameterId = MirrorContracts.requireText(sourceParameterId, "sourceParameterId");
         mode = Objects.requireNonNull(mode, "mode");
         targetParameterId = targetParameterId == null ? "" : targetParameterId.trim();
         newParameterName = newParameterName == null ? "" : newParameterName.trim();
@@ -77,14 +77,5 @@ public record MirrorParameterRule(
                 0.0f,
                 1.0f,
                 blendShape);
-    }
-
-    private static String requireText(final String value, final String fieldName) {
-        Objects.requireNonNull(value, fieldName);
-        final String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
-        }
-        return trimmed;
     }
 }

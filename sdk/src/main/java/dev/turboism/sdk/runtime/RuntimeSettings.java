@@ -1,6 +1,7 @@
 package dev.turboism.sdk.runtime;
 
 import java.util.Objects;
+import java.util.Set;
 
 /** Immutable global runtime settings edited by Turboism's built-in settings panel. */
 public record RuntimeSettings(
@@ -19,6 +20,7 @@ public record RuntimeSettings(
     public static final String DEFAULT_LOCALE = "system";
     public static final java.util.List<String> LOCALE_OPTIONS =
             java.util.List.of("system", "en", "ja", "ko", "zh-Hans", "zh-Hant");
+    private static final Set<String> LOG_LEVEL_OPTIONS = Set.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL");
 
     public RuntimeSettings(
             final boolean safeMode,
@@ -83,7 +85,7 @@ public record RuntimeSettings(
     public RuntimeSettings {
         logLevel = Objects.requireNonNull(logLevel, "logLevel");
         locale = Objects.requireNonNull(locale, "locale");
-        if (!logLevel.matches("TRACE|DEBUG|INFO|WARN|ERROR|FATAL")) {
+        if (!LOG_LEVEL_OPTIONS.contains(logLevel)) {
             throw new IllegalArgumentException("unsupported logLevel: " + logLevel);
         }
         if (!LOCALE_OPTIONS.contains(locale)) {

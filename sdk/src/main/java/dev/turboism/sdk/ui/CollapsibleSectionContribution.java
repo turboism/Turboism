@@ -21,19 +21,11 @@ public record CollapsibleSectionContribution(
 
     public CollapsibleSectionContribution {
         Objects.requireNonNull(targetPanelId, "targetPanelId");
-        sectionId = requireText(sectionId, "sectionId");
-        title = requireText(title, "title");
+        sectionId = UiContracts.requireText(sectionId, "sectionId");
+        title = UiContracts.requireText(title, "title");
         if (order < 0) {
             throw new IllegalArgumentException("order must not be negative");
         }
         content = Objects.requireNonNull(content, "content");
-    }
-
-    private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) {
-            throw new IllegalArgumentException(name + " must not be blank");
-        }
-        return value;
     }
 }

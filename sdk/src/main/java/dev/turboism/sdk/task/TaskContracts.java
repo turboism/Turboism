@@ -6,6 +6,8 @@ import java.util.Optional;
 final class TaskContracts {
 
     static final int MAX_TASK_ID_LENGTH = 128;
+    static final int MAX_FAILURE_CODE_LENGTH = 128;
+    static final int MAX_FAILURE_MESSAGE_LENGTH = 1_024;
 
     private TaskContracts() {}
 

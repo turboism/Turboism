@@ -15,9 +15,9 @@ import java.util.function.BiConsumer;
  * Every member fails closed once the source, the preview or that generation is gone, so a plugin
  * never has to track the host's window lifecycle.</p>
  *
- * <p>Threading: all members are safe to call from any thread. {@link #capture()} never renders or
- * reads back on the calling thread — an implementation reads the framebuffer on its own thread and
- * completes the returned stage there.</p>
+ * <p>All members are thread-safe. {@link #capture()} never renders or reads back on the
+ * calling thread; implementations read the framebuffer on their own thread and complete
+ * the returned stage there.</p>
  */
 @CubismEditor
 public interface PreviewFrameSource extends AutoCloseable {
@@ -46,10 +46,9 @@ public interface PreviewFrameSource extends AutoCloseable {
     /**
      * Reads one frame of the preview.
      *
-     * <p>Calls on one source are serialised: the stage returned by a later call completes after the
-     * earlier one settled. A call after {@link #close()} — or after the host preview went away —
-     * fails the stage with {@link PreviewFrameSourceClosedException} instead of throwing into the
-     * host.</p>
+     * <p>Calls on one source run in order so each stage completes after the earlier call
+     * settles. A call after {@link #close()} or after the host preview closes fails the
+     * stage with {@link PreviewFrameSourceClosedException} instead of throwing into the host.</p>
      *
      * @return a stage completing with the frame, or failing with
      *     {@link PreviewFrameSourceClosedException} or an implementation-defined capture failure
@@ -60,9 +59,9 @@ public interface PreviewFrameSource extends AutoCloseable {
      * Places a plugin-owned control strip on this preview, replacing whatever strip is there.
      *
      * <p>The runtime renders {@code content} and reports the action id of a pressed or edited
-     * control — plus the value a value-carrying control emitted — to {@code actionIds}, on the host
-     * UI thread. Closing the returned {@link Registration} removes the strip and restores the
-     * host's own preview chrome. A strip attached after the source was closed is refused with
+     * control, along with any emitted value, to {@code actionIds} on the host UI thread.
+     * Closing the returned {@link Registration} removes the strip and restores the host preview
+     * chrome. Attaching a strip after the source closes throws
      * {@link PreviewFrameSourceClosedException}.</p>
      *
      * @param content the toolkit-neutral strip the runtime renders, never {@code null}
@@ -75,9 +74,9 @@ public interface PreviewFrameSource extends AutoCloseable {
     /**
      * Replaces the content of the strip this source is currently showing.
      *
-     * <p>Intended for the state a strip reports and enables — labels, progress text, which control
-     * is active — where re-attaching would rebuild the whole strip on every tick. A call while no
-     * strip is attached does nothing; a call after the source was closed is dropped silently.</p>
+     * <p>Use this method to update labels, progress text, or active controls without
+     * rebuilding the strip on every tick. Calls with no attached strip do nothing; calls
+     * after the source closes are dropped silently.</p>
      *
      * @param content the new strip content, never {@code null}
      */

@@ -1,13 +1,11 @@
 package dev.turboism.sdk.ui.settings;
 
-import java.util.Objects;
-
 /** Terminal localized result of a user-initiated settings action. */
 public record SettingsActionResult(boolean succeeded, String title, String message) {
 
     public SettingsActionResult {
-        title = requireText(title, "title");
-        message = requireText(message, "message");
+        title = SettingsContracts.requireText(title, "title", SettingsContracts.MAX_RESULT_TEXT_LENGTH);
+        message = SettingsContracts.requireText(message, "message", SettingsContracts.MAX_RESULT_TEXT_LENGTH);
     }
 
     /**
@@ -30,13 +28,5 @@ public record SettingsActionResult(boolean succeeded, String title, String messa
      */
     public static SettingsActionResult failed(final String title, final String message) {
         return new SettingsActionResult(false, title, message);
-    }
-
-    private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank() || value.length() > 4096) {
-            throw new IllegalArgumentException(name + " must contain 1-4096 characters");
-        }
-        return value;
     }
 }

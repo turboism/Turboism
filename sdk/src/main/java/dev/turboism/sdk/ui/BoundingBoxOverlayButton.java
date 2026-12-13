@@ -8,8 +8,8 @@ import java.util.Set;
 public record BoundingBoxOverlayButton(
         String id, String tooltip, IconVariants icons, int order, Runnable onClick, Set<TargetKind> targetKinds) {
     public BoundingBoxOverlayButton {
-        id = requireText(id, "id");
-        tooltip = requireText(tooltip, "tooltip");
+        id = UiContracts.requireText(id, "id");
+        tooltip = UiContracts.requireText(tooltip, "tooltip");
         icons = Objects.requireNonNull(icons, "icons");
         onClick = Objects.requireNonNull(onClick, "onClick");
         targetKinds = Set.copyOf(Objects.requireNonNull(targetKinds, "targetKinds"));
@@ -106,18 +106,10 @@ public record BoundingBoxOverlayButton(
     }
 
     private static String requireResourcePath(final String value, final String name) {
-        final String path = requireText(value, name);
+        final String path = UiContracts.requireText(value, name);
         if (path.startsWith("/") || path.contains("..") || path.contains("\\")) {
             throw new IllegalArgumentException(name + " must be a normalized classpath resource");
         }
         return path;
-    }
-
-    private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) {
-            throw new IllegalArgumentException(name + " must not be blank");
-        }
-        return value;
     }
 }

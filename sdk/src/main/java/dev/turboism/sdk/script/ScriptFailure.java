@@ -6,13 +6,12 @@ import java.util.Objects;
 public record ScriptFailure(String code, String message) {
 
     public ScriptFailure {
-        code = Objects.requireNonNull(code, "code").trim();
+        code = ScriptContracts.requireTrimmedText(
+                code, "code", "Script failure code", ScriptContracts.MAX_IDENTIFIER_LENGTH);
         message = Objects.requireNonNull(message, "message").trim();
-        if (code.isEmpty() || code.length() > 128) {
-            throw new IllegalArgumentException("Script failure code must contain 1-128 characters");
-        }
-        if (message.length() > 2048) {
-            throw new IllegalArgumentException("Script failure message is limited to 2048 characters");
+        if (message.length() > ScriptContracts.MAX_FAILURE_MESSAGE_LENGTH) {
+            throw new IllegalArgumentException("Script failure message is limited to "
+                    + ScriptContracts.MAX_FAILURE_MESSAGE_LENGTH + " characters");
         }
     }
 }

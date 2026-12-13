@@ -12,14 +12,12 @@ import java.util.Optional;
  * runtime routes the native automatic-layout invocation to the selected
  * algorithm.
  *
- * <p>Ownership: the runtime owns the registry, the selection state, and dispatch.
- * A registration lives until its {@link Registration} is closed or the owning
- * plugin is disabled, whichever comes first; a plugin that forgets to close is
- * still detached when its scope ends. Dispatch resolves the selected algorithm at
- * invocation time, so a missing, unregistered, or unloaded selection — or one
- * whose planner is {@code null} — falls back to the host's native packing rather
- * than failing. Planners that return {@code null} or throw are also converted to
- * native fallback; plugin failures never escape into the host.</p>
+ * <p>The runtime owns the registry, selection state, and dispatch. Each registration
+ * stays active until its {@link Registration} closes or the owning plugin disables.
+ * Dispatch resolves the selected algorithm at invocation time. If the selection is
+ * missing, unregistered, unloaded, or returns a {@code null} planner, the runtime
+ * falls back to host native packing. Planner exceptions also fall back natively so
+ * plugin failures never escape into the host.</p>
  */
 @CubismEditor
 public interface TextureAtlasLayoutAlgorithmRegistry {
@@ -27,11 +25,10 @@ public interface TextureAtlasLayoutAlgorithmRegistry {
     /**
      * Registers an algorithm. Replacing an existing id is allowed; closing the
      * returned registration removes only that exact registration generation.
-     * Registering a {@code null} algorithm is rejected, and so is the reserved
-     * {@link TextureAtlasLayoutSelection#NATIVE_ALGORITHM_ID} — it always
-     * designates the host's native packing and can never be claimed by a
-     * plugin. Registering never selects the algorithm; selection is owned by
-     * the runtime and driven by the native dialog or {@link
+     * The registry rejects {@code null} algorithms and the reserved
+     * {@link TextureAtlasLayoutSelection#NATIVE_ALGORITHM_ID}, which always
+     * designates host native packing. Registration never selects the algorithm;
+     * selection comes from the native dialog or {@link
      * #select(TextureAtlasLayoutSelection)}.
      */
     Registration register(TextureAtlasLayoutAlgorithm algorithm);
@@ -76,11 +73,10 @@ public interface TextureAtlasLayoutAlgorithmRegistry {
     }
 
     /**
-     * Requests a selection only when no selection has ever been made — neither a
-     * plugin algorithm nor an explicit native choice. This is the atomic
-     * "absent" check used by one-time migrations: a concurrent or earlier
-     * explicit {@code select(...)} (including selecting {@link
-     * TextureAtlasLayoutSelection#nativeDefault()}) always wins.
+     * Requests a selection only when no prior selection exists (neither a plugin
+     * algorithm nor an explicit native choice). One-time migrations use this atomic
+     * check so an earlier or concurrent explicit {@code select(...)} call, including
+     * {@link TextureAtlasLayoutSelection#nativeDefault()}, always wins.
      *
      * <p>The default implementation performs a best-effort check-then-select;
      * the runtime registry applies the check and mutation atomically.</p>

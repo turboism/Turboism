@@ -7,7 +7,7 @@ import java.util.Objects;
 public record ContextMenuSelection(
         long hostGeneration, String documentId, ContextMenuRegistry.Location location, List<Item> items) {
     public ContextMenuSelection {
-        documentId = requireText(documentId, "documentId");
+        documentId = ContextMenuContracts.requireText(documentId, "documentId");
         location = Objects.requireNonNull(location, "location");
         items = List.copyOf(Objects.requireNonNull(items, "items"));
     }
@@ -21,15 +21,7 @@ public record ContextMenuSelection(
     public record Item(ContextMenuRegistry.ObjectKind kind, String id) {
         public Item {
             kind = Objects.requireNonNull(kind, "kind");
-            id = requireText(id, "id");
+            id = ContextMenuContracts.requireText(id, "id");
         }
-    }
-
-    private static String requireText(final String value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) {
-            throw new IllegalArgumentException(name + " must not be blank");
-        }
-        return value;
     }
 }

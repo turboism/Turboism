@@ -45,6 +45,8 @@ import java.util.Objects;
  */
 public final class Json {
 
+    private static final int MAX_NESTING_DEPTH = 64;
+
     private Json() {}
 
     private static Object parseDocument(final byte[] bytes) {
@@ -174,15 +176,14 @@ public final class Json {
     }
 
     /**
-     * Returns {@code value} — or a copy — with every unpaired surrogate in
-     * strings replaced by U+FFFD and every non-finite {@link Float} or
-     * {@link Double} replaced by {@code null}. Map keys are rewritten the same
-     * way as values. The input is never mutated; when nothing needs rewriting
-     * the same instance is returned.
+     * Returns {@code value}, or a sanitized copy, replacing unpaired surrogates in
+     * strings with U+FFFD and non-finite {@link Float} or {@link Double} values with
+     * {@code null}. Map keys undergo the same sanitization. The input is never mutated;
+     * when no rewrite is needed, this method returns {@code value} unchanged.
      *
-     * @param <T> the value type
-     * @param value the object or tree to sanitize
-     * @return the sanitized value, or {@code value} if no rewriting was needed
+     * @param <T> value type
+     * @param value object or tree to sanitize
+     * @return sanitized value, or {@code value} when no rewrite is needed
      */
     @SuppressWarnings("unchecked")
     public static <T> T sanitize(final T value) {
@@ -299,8 +300,8 @@ public final class Json {
     }
 
     private static void write(final Object value, final StringBuilder output, final int depth) {
-        if (depth > 64) {
-            throw new IllegalArgumentException("JSON nesting exceeds 64 levels");
+        if (depth > MAX_NESTING_DEPTH) {
+            throw new IllegalArgumentException("JSON nesting exceeds " + MAX_NESTING_DEPTH + " levels");
         }
         if (value == null) {
             output.append("null");
@@ -413,7 +414,7 @@ public final class Json {
         }
 
         private Object value() {
-            if (++depth > 64) throw error("JSON nesting exceeds 64 levels");
+            if (++depth > MAX_NESTING_DEPTH) throw error("JSON nesting exceeds " + MAX_NESTING_DEPTH + " levels");
             try {
                 if (offset >= input.length()) throw error("unexpected end of JSON");
                 return switch (input.charAt(offset)) {

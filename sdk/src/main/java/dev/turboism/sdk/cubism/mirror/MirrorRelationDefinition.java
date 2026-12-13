@@ -46,12 +46,12 @@ public record MirrorRelationDefinition(
         boolean enabled) {
     /** Validates required identifiers, endpoints, and collections. */
     public MirrorRelationDefinition {
-        relationId = requireText(relationId, "relationId");
-        modelGuid = requireText(modelGuid, "modelGuid");
-        displayName = requireText(displayName, "displayName");
+        relationId = MirrorContracts.requireText(relationId, "relationId");
+        modelGuid = MirrorContracts.requireText(modelGuid, "modelGuid");
+        displayName = MirrorContracts.requireText(displayName, "displayName");
         kind = Objects.requireNonNull(kind, "kind");
-        leftGuid = requireText(leftGuid, "leftGuid");
-        rightGuid = requireText(rightGuid, "rightGuid");
+        leftGuid = MirrorContracts.requireText(leftGuid, "leftGuid");
+        rightGuid = MirrorContracts.requireText(rightGuid, "rightGuid");
         if (leftGuid.equals(rightGuid)) {
             throw new IllegalArgumentException("Mirror relation endpoints must be distinct objects.");
         }
@@ -126,14 +126,5 @@ public record MirrorRelationDefinition(
                 defaultInvertNewParams,
                 channels,
                 enabled);
-    }
-
-    private static String requireText(final String value, final String fieldName) {
-        Objects.requireNonNull(value, fieldName);
-        final String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
-        }
-        return trimmed;
     }
 }

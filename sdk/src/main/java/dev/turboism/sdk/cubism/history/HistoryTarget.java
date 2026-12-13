@@ -3,6 +3,7 @@ package dev.turboism.sdk.cubism.history;
 import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /** Stable Turboism-owned projection of one object affected by a history entry. */
 @CubismEditor
@@ -11,6 +12,7 @@ public record HistoryTarget(String type, Optional<String> id, Optional<String> d
     private static final int MAX_TYPE_LENGTH = 64;
     private static final int MAX_ID_LENGTH = 256;
     private static final int MAX_DISPLAY_NAME_LENGTH = 256;
+    private static final Pattern TARGET_PATTERN = Pattern.compile("[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)*");
 
     public HistoryTarget {
         type = normalizedToken(type, "type", MAX_TYPE_LENGTH);
@@ -21,7 +23,7 @@ public record HistoryTarget(String type, Optional<String> id, Optional<String> d
 
     private static String normalizedToken(final String value, final String fieldName, final int maxLength) {
         final String normalized = normalizedText(value, fieldName, maxLength);
-        if (!normalized.matches("[A-Z][A-Z0-9_]*(?:\\.[A-Z0-9_]+)*")) {
+        if (!TARGET_PATTERN.matcher(normalized).matches()) {
             throw new IllegalArgumentException(fieldName + " must be a normalized uppercase token");
         }
         return normalized;

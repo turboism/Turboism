@@ -25,13 +25,8 @@ public sealed interface ProtectedExportPlanResult {
     /** The planner refused the census; {@code reasonKey} is a bounded message key. */
     @CubismEditor(from = "5.1.00")
     record Rejected(String reasonKey) implements ProtectedExportPlanResult {
-        private static final int MAX_KEY_LENGTH = 128;
-
         public Rejected {
-            Objects.requireNonNull(reasonKey, "reasonKey");
-            if (reasonKey.length() > MAX_KEY_LENGTH || !reasonKey.matches("[a-z0-9][a-z0-9._-]{0,127}")) {
-                throw new IllegalArgumentException("reasonKey must be a lowercase key");
-            }
+            reasonKey = ExportContracts.requireReasonKey(reasonKey);
         }
     }
 }

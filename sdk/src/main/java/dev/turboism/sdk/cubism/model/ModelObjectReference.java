@@ -9,12 +9,6 @@ public record ModelObjectReference(ModelObjectKind kind, String id) {
 
     public ModelObjectReference {
         kind = Objects.requireNonNull(kind, "kind");
-        id = Objects.requireNonNull(id, "id").strip();
-        if (id.isEmpty()) {
-            throw new IllegalArgumentException("id must not be blank");
-        }
-        if (id.length() > 256) {
-            throw new IllegalArgumentException("id must not exceed 256 characters");
-        }
+        id = ModelContracts.requireStrippedText(id, "id", ModelContracts.MAX_IDENTIFIER_LENGTH);
     }
 }

@@ -25,19 +25,10 @@ public record PartsTreeCustomObjectType(
      * Validates identifiers and makes defensive copies of action lists.
      */
     public PartsTreeCustomObjectType {
-        typeId = requireText(typeId, "typeId");
-        displayName = requireText(displayName, "displayName");
+        typeId = PartsTreeContracts.requireText(typeId, "typeId");
+        displayName = PartsTreeContracts.requireText(displayName, "displayName");
         defaultIcon = Objects.requireNonNull(defaultIcon, "defaultIcon");
         actions = List.copyOf(Objects.requireNonNull(actions, "actions"));
         handler = Objects.requireNonNull(handler, "handler");
-    }
-
-    private static String requireText(final String value, final String fieldName) {
-        Objects.requireNonNull(value, fieldName);
-        final String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
-        }
-        return trimmed;
     }
 }

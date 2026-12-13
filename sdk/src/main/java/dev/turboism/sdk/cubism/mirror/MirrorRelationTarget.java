@@ -16,17 +16,8 @@ public record MirrorRelationTarget(MirrorObjectKind kind, String objectGuid, Str
     /** Validates required target fields. */
     public MirrorRelationTarget {
         kind = Objects.requireNonNull(kind, "kind");
-        objectGuid = requireText(objectGuid, "objectGuid");
+        objectGuid = MirrorContracts.requireText(objectGuid, "objectGuid");
         objectId = objectId == null ? "" : objectId.trim();
         displayName = displayName == null || displayName.isBlank() ? objectId : displayName.trim();
-    }
-
-    private static String requireText(final String value, final String fieldName) {
-        Objects.requireNonNull(value, fieldName);
-        final String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
-        }
-        return trimmed;
     }
 }

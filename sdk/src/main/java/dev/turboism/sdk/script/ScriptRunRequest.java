@@ -9,15 +9,18 @@ public record ScriptRunRequest(ScriptId scriptId, Map<String, String> arguments)
     public ScriptRunRequest {
         scriptId = Objects.requireNonNull(scriptId, "scriptId");
         arguments = Map.copyOf(Objects.requireNonNull(arguments, "arguments"));
-        if (arguments.size() > 64) {
-            throw new IllegalArgumentException("Script arguments are limited to 64 entries");
+        if (arguments.size() > ScriptContracts.MAX_ARGUMENTS) {
+            throw new IllegalArgumentException(
+                    "Script arguments are limited to " + ScriptContracts.MAX_ARGUMENTS + " entries");
         }
         arguments.forEach((key, value) -> {
-            if (key == null || key.isBlank() || key.length() > 128) {
-                throw new IllegalArgumentException("Script argument keys must contain 1-128 characters");
+            if (key == null || key.isBlank() || key.length() > ScriptContracts.MAX_IDENTIFIER_LENGTH) {
+                throw new IllegalArgumentException(
+                        "Script argument keys must contain 1-" + ScriptContracts.MAX_IDENTIFIER_LENGTH + " characters");
             }
-            if (value == null || value.length() > 4096) {
-                throw new IllegalArgumentException("Script argument values are limited to 4096 characters");
+            if (value == null || value.length() > ScriptContracts.MAX_ARGUMENT_VALUE_LENGTH) {
+                throw new IllegalArgumentException("Script argument values are limited to "
+                        + ScriptContracts.MAX_ARGUMENT_VALUE_LENGTH + " characters");
             }
         });
     }

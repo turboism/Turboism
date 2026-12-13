@@ -16,7 +16,7 @@ import java.util.Optional;
  * under, the registered raw/model image identities, and the bound ArtMesh when the
  * operation bound one. Group membership is expressed through the member identity
  * and the model generation, not through a group name or GUID. A handle captured
- * from a stale generation does not resurrect by GUID equality alone — every use is
+ * from a stale generation does not resurrect by GUID equality alone; every use is
  * re-checked against the active generation and member ownership.</p>
  *
  * @param scope authoring scope identity that owns the operation
@@ -37,13 +37,7 @@ public record ModelImageBinding(
 
     /** Validates one detached result handle. */
     public ModelImageBinding {
-        scope = Objects.requireNonNull(scope, "scope").strip();
-        if (scope.isEmpty()) {
-            throw new IllegalArgumentException("scope must not be blank");
-        }
-        if (scope.length() > 256) {
-            throw new IllegalArgumentException("scope must not exceed 256 characters");
-        }
+        scope = ModelContracts.requireStrippedText(scope, "scope", ModelContracts.MAX_IDENTIFIER_LENGTH);
         modelId = Objects.requireNonNull(modelId, "modelId");
         if (modelGeneration <= 0) {
             throw new IllegalArgumentException("modelGeneration must be positive");

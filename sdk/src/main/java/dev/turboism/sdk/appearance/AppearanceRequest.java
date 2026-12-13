@@ -24,6 +24,7 @@ public record AppearanceRequest(
         long expectedRevision,
         Map<DeformerPart, Integer> deformerColors) {
     public static final String NATIVE_ID = "__native__";
+    private static final int MAX_APPEARANCE_ID_LENGTH = 128;
 
     /** The native entry overrides only canvas controls. Other themes can also use the native base. */
     public boolean usesNativeInterface() {
@@ -38,8 +39,9 @@ public record AppearanceRequest(
     public AppearanceRequest {
         deformerColors = Map.copyOf(deformerColors);
         Objects.requireNonNull(appearanceId, "appearanceId");
-        if (appearanceId.isBlank() || appearanceId.length() > 128) {
-            throw new IllegalArgumentException("appearanceId must contain 1-128 characters");
+        if (appearanceId.isBlank() || appearanceId.length() > MAX_APPEARANCE_ID_LENGTH) {
+            throw new IllegalArgumentException(
+                    "appearanceId must contain 1-" + MAX_APPEARANCE_ID_LENGTH + " characters");
         }
         base = Objects.requireNonNull(base, "base");
         palette = Objects.requireNonNull(palette, "palette");

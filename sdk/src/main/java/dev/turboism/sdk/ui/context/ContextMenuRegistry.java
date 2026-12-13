@@ -228,15 +228,15 @@ public interface ContextMenuRegistry {
             Placement placement) {
         public ContextMenuEntry {
             kind = Objects.requireNonNull(kind, "kind");
-            id = requireText(id, "id");
+            id = ContextMenuContracts.requireText(id, "id");
             label = label == null ? "" : label;
             actionId = actionId == null ? "" : actionId;
             children = List.copyOf(Objects.requireNonNull(children, "children"));
             placement = Objects.requireNonNull(placement, "placement");
             switch (kind) {
                 case ITEM -> {
-                    requireText(label, "label");
-                    requireText(actionId, "actionId");
+                    ContextMenuContracts.requireText(label, "label");
+                    ContextMenuContracts.requireText(actionId, "actionId");
                     if (!children.isEmpty()) throw new IllegalArgumentException("items cannot have children");
                 }
                 case SEPARATOR -> {
@@ -245,7 +245,7 @@ public interface ContextMenuRegistry {
                     }
                 }
                 case SUBMENU -> {
-                    requireText(label, "label");
+                    ContextMenuContracts.requireText(label, "label");
                     if (!actionId.isEmpty()) throw new IllegalArgumentException("submenus cannot have actions");
                     if (children.isEmpty()) throw new IllegalArgumentException("submenus must have children");
                 }
@@ -325,12 +325,6 @@ public interface ContextMenuRegistry {
                 final String id, final String label, final List<ContextMenuEntry> children, final Placement placement) {
             return new ContextMenuEntry(EntryKind.SUBMENU, id, label, "", children, placement);
         }
-
-        private static String requireText(final String value, final String name) {
-            Objects.requireNonNull(value, name);
-            if (value.isBlank()) throw new IllegalArgumentException(name + " must not be blank");
-            return value;
-        }
     }
 
     /** One validated context-menu entry descriptor. */
@@ -349,10 +343,10 @@ public interface ContextMenuRegistry {
             Placement placement,
             Predicate<ContextMenuSelection> visibleWhen) {
         public ContextMenuContribution {
-            id = requireText(id, "id");
-            actionId = requireText(actionId, "actionId");
-            label = requireText(label, "label");
-            context = requireText(context, "context");
+            id = ContextMenuContracts.requireText(id, "id");
+            actionId = ContextMenuContracts.requireText(actionId, "actionId");
+            label = ContextMenuContracts.requireText(label, "label");
+            context = ContextMenuContracts.requireText(context, "context");
             location = Objects.requireNonNull(location, "location");
             objectKinds = Set.copyOf(Objects.requireNonNull(objectKinds, "objectKinds"));
             target = Objects.requireNonNull(target, "target");
@@ -508,17 +502,9 @@ public interface ContextMenuRegistry {
             if (entry.kind() == EntryKind.ITEM) return entry.actionId();
             for (ContextMenuEntry child : entry.children()) {
                 final String actionId = firstActionId(child);
-                if (!actionId.startsWith("context-menu.")) return actionId;
+                if (!actionId.startsWith(ContextMenuContracts.SYNTHETIC_ACTION_PREFIX)) return actionId;
             }
-            return "context-menu." + entry.id();
-        }
-
-        private static String requireText(final String value, final String name) {
-            Objects.requireNonNull(value, name);
-            if (value.isBlank()) {
-                throw new IllegalArgumentException(name + " must not be blank");
-            }
-            return value;
+            return ContextMenuContracts.SYNTHETIC_ACTION_PREFIX + entry.id();
         }
     }
 

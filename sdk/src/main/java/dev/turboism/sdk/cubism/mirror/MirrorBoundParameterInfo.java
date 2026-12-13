@@ -28,18 +28,9 @@ public record MirrorBoundParameterInfo(
         List<Float> keyValues) {
     /** Validates identifiers and copies key lists defensively. */
     public MirrorBoundParameterInfo {
-        parameterId = requireText(parameterId, "parameterId");
+        parameterId = MirrorContracts.requireText(parameterId, "parameterId");
         parameterGuid = parameterGuid == null ? "" : parameterGuid.trim();
         name = name == null || name.isBlank() ? parameterId : name.trim();
         keyValues = List.copyOf(Objects.requireNonNull(keyValues, "keyValues"));
-    }
-
-    private static String requireText(final String value, final String fieldName) {
-        Objects.requireNonNull(value, fieldName);
-        final String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
-        }
-        return trimmed;
     }
 }

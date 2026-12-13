@@ -43,10 +43,10 @@ public record PartsTreeCustomObject(
      * Validates required identifiers and normalizes optional fields.
      */
     public PartsTreeCustomObject {
-        modelGuid = requireText(modelGuid, "modelGuid");
-        objectId = requireText(objectId, "objectId");
-        typeId = requireText(typeId, "typeId");
-        displayName = requireText(displayName, "displayName");
+        modelGuid = PartsTreeContracts.requireText(modelGuid, "modelGuid");
+        objectId = PartsTreeContracts.requireText(objectId, "objectId");
+        typeId = PartsTreeContracts.requireText(typeId, "typeId");
+        displayName = PartsTreeContracts.requireText(displayName, "displayName");
         parentPartId = Objects.requireNonNull(parentPartId, "parentPartId");
         status = Objects.requireNonNull(status, "status");
         statusBadge = statusBadge == null ? "" : statusBadge.trim();
@@ -157,14 +157,5 @@ public record PartsTreeCustomObject(
                     iconOverride,
                     linkedTargetGuids);
         }
-    }
-
-    private static String requireText(final String value, final String fieldName) {
-        Objects.requireNonNull(value, fieldName);
-        final String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
-        }
-        return trimmed;
     }
 }

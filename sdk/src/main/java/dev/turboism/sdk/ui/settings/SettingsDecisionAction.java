@@ -6,10 +6,7 @@ import java.util.Objects;
 public record SettingsDecisionAction(String label, SettingsAction action) {
 
     public SettingsDecisionAction {
-        label = Objects.requireNonNull(label, "label");
-        if (label.isBlank() || label.length() > 256) {
-            throw new IllegalArgumentException("label must contain 1-256 characters");
-        }
+        label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
         action = Objects.requireNonNull(action, "action");
     }
 }
