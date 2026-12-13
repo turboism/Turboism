@@ -270,7 +270,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 : target -> {
                     if (plugins instanceof RuntimePluginManagementService runtime && coordinatedService != null) {
                         final var catalog = runtime.marketService()
-                                .loadCatalog(false)
+                                .loadCatalog(true)
                                 .toCompletableFuture()
                                 .join();
                         return coordinatedService.planCoordinatedUpdates(

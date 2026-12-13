@@ -27,6 +27,8 @@ import java.util.function.Consumer;
  */
 public final class TurboismAgent {
 
+    private static final String SYSTEM_PROXIES_PROPERTY = "java.net.useSystemProxies";
+    private static final String SYSTEM_PROXIES_ENABLED = "true";
     private static final AtomicBoolean START_REQUESTED = new AtomicBoolean(false);
     private static final AtomicReference<KernelRuntime> RUNTIME = new AtomicReference<>();
     private static final AtomicReference<HookRegistry> HOOKS = new AtomicReference<>(new HookRegistry());
@@ -47,12 +49,20 @@ public final class TurboismAgent {
      * still see them.
      */
     public static void premain(final String options, final Instrumentation instrumentation) {
+        enableSystemProxiesByDefault();
         if (!handshakeBeforeStart(options)) return;
         requestStart(
                 StartupSuppressionInstaller.AttachmentMode.PREMAIN,
                 options,
                 instrumentation,
                 JVM_SHUTDOWN_HOOK_REGISTRAR);
+    }
+
+    /** Enables OS system proxy resolution unless explicitly configured on the JVM command line. */
+    static void enableSystemProxiesByDefault() {
+        if (System.getProperty(SYSTEM_PROXIES_PROPERTY) == null) {
+            System.setProperty(SYSTEM_PROXIES_PROPERTY, SYSTEM_PROXIES_ENABLED);
+        }
     }
 
     /**

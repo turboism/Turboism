@@ -35,6 +35,27 @@ class TurboismAgentBootstrapTest {
     Path tempDir;
 
     @Test
+    void enableSystemProxiesByDefaultSetsTrueUnlessExplicitlyOverridden() {
+        final String key = "java.net.useSystemProxies";
+        final String previous = System.getProperty(key);
+        try {
+            System.clearProperty(key);
+            TurboismAgent.enableSystemProxiesByDefault();
+            assertEquals("true", System.getProperty(key));
+
+            System.setProperty(key, "false");
+            TurboismAgent.enableSystemProxiesByDefault();
+            assertEquals("false", System.getProperty(key));
+        } finally {
+            if (previous == null) {
+                System.clearProperty(key);
+            } else {
+                System.setProperty(key, previous);
+            }
+        }
+    }
+
+    @Test
     void failedBindingClosesOnlyItsInstalledHandleEvenWhenCleanupThrows() throws Exception {
         final var field = TurboismAgent.class.getDeclaredField("HOOKS");
         field.setAccessible(true);
