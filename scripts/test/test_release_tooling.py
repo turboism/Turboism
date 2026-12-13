@@ -261,6 +261,14 @@ class RootReadmeTest(unittest.TestCase):
     }
     # The switcher links are sibling-relative, so all four pages share it.
     SWITCHER_LINKS = ["../en/README.md", "../zh/README.md", "../ja/README.md", "../ko/README.md"]
+    CUBISM_VERSION_COLUMN = re.compile(r"^\| (5\.[^|\n]+) \|", re.MULTILINE)
+    CUBISM_VERSION_ROWS = (
+        "5.0.00 – 5.0.06",
+        "5.1.00 – 5.1.03",
+        "5.2.00 – 5.2.03",
+        "5.3.00 – 5.3.04",
+        "5.3.05",
+    )
     EULA_PATHS = {
         "README.md": "docs/en/EULA.md",
         "README.zh-CN.md": "docs/zh/EULA.md",
@@ -318,15 +326,7 @@ class RootReadmeTest(unittest.TestCase):
         for filename in self.PAGES:
             with self.subTest(page=filename):
                 text = self.read_page(filename)
-                self.assertEqual(
-                    set(re.findall(r"\*\*(5\.\d+\.\d+.*?)\*\*", text)),
-                    {
-                        "5.0.00 – 5.0.06",
-                        "5.1.00 – 5.1.03",
-                        "5.2.00 – 5.2.03",
-                        "5.3.00 – 5.3.04",
-                    },
-                )
+                self.assertEqual(tuple(self.CUBISM_VERSION_COLUMN.findall(text)), self.CUBISM_VERSION_ROWS)
                 for token in ("Windows x64", "macOS", "Linux", "JDK 17", ".sha256",
                               "turboism-<version>.zip",
                               "TurboismInstaller-<version>.exe",
