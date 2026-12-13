@@ -46,6 +46,7 @@ public final class NativeArtMeshSymmetryBridge {
     private static final String CFONT_CLASS = "com.live2d.type.CFont";
     private static final String LAYER_BASE_CLASS = "com.live2d.graphics3d.component.a.c";
     private static final String DRAG_ACTION_PACKAGE = "com.live2d.cubism.view.context.action.";
+    private static final String DEFORM_PATH_ACTION_PACKAGE = "com.live2d.cubism.doc.model.extension.controller.";
     private static final String HOST_ADAPTER_PACKAGE = "dev.turboism.";
     private static final String THREAD_CLASS = "java.lang.Thread";
     private static final double DEGREES_TO_TENTHS = 10.0;
@@ -936,12 +937,12 @@ public final class NativeArtMeshSymmetryBridge {
     }
 
     /**
-     * Accepts only writes issued by a reviewed drag action.
+     * Accepts only writes issued by a reviewed drag or Deform Path action.
      *
-     * <p>Point dragging and brush movement use different, version-obfuscated action owners.
-     * The active left-button gesture and main-modeling view gate writes; scripts, undo, and
-     * non-action writes cannot enter this path. The walk stops at the first frame outside the
-     * adapter, so a drag tick never materializes the whole stack.</p>
+     * <p>Point dragging, deform brushes, and Deform Path dragging use version-obfuscated action
+     * owners across two packages. The active left-button gesture and main-modeling view gate
+     * writes; scripts, undo, and non-action writes cannot enter this path. The walk stops at the
+     * first frame outside the adapter, so a drag tick never materializes the whole stack.</p>
      */
     private enum CallerKind {
         SKIP,
@@ -952,13 +953,18 @@ public final class NativeArtMeshSymmetryBridge {
     private static final ClassValue<CallerKind> CALLER_KINDS = new ClassValue<>() {
         @Override
         protected CallerKind computeValue(Class<?> type) {
-            String name = type.getName();
-            if (name.startsWith(HOST_ADAPTER_PACKAGE) || name.equals(THREAD_CLASS) || name.equals(EX)) {
-                return CallerKind.SKIP;
-            }
-            return name.startsWith(DRAG_ACTION_PACKAGE) ? CallerKind.DRAG_ACTION : CallerKind.OTHER;
+            return classifyCallerName(type.getName());
         }
     };
+
+    private static CallerKind classifyCallerName(String name) {
+        if (name.startsWith(HOST_ADAPTER_PACKAGE) || name.equals(THREAD_CLASS) || name.equals(EX)) {
+            return CallerKind.SKIP;
+        }
+        return (name.startsWith(DRAG_ACTION_PACKAGE) || name.startsWith(DEFORM_PATH_ACTION_PACKAGE))
+                ? CallerKind.DRAG_ACTION
+                : CallerKind.OTHER;
+    }
 
     private static StackWalker createStackWalker() {
         try {
@@ -980,11 +986,7 @@ public final class NativeArtMeshSymmetryBridge {
         try {
             return CALLER_KINDS.get(frame.getDeclaringClass());
         } catch (UnsupportedOperationException withoutClassRef) {
-            String name = frame.getClassName();
-            if (name.startsWith(HOST_ADAPTER_PACKAGE) || name.equals(THREAD_CLASS) || name.equals(EX)) {
-                return CallerKind.SKIP;
-            }
-            return name.startsWith(DRAG_ACTION_PACKAGE) ? CallerKind.DRAG_ACTION : CallerKind.OTHER;
+            return classifyCallerName(frame.getClassName());
         }
     }
 

@@ -768,6 +768,77 @@ final class ArtMeshMirrorRenderingTest {
         }
     }
 
+    @Test
+    void deformPathDragMirrorsArtMeshVerticesAndSkipsCounterpartOverwrite() throws Exception {
+        try (var loader = hostForPointDrag()) {
+            Object view = loader.loadClass("com.live2d.cubism.view.context.CEViewContext_ModelingView")
+                    .getConstructor()
+                    .newInstance();
+            Object edit = view.getClass().getField("edit").get(view);
+            Object model = edit.getClass().getField("model").get(edit);
+            Object mesh = model.getClass().getMethod("getArtMesh", String.class).invoke(model, "one");
+            Object form = mesh.getClass().getMethod("getCalculatedForm").invoke(mesh);
+            float[] positions = {-10f, 0f, 10f, 0f, 0f, 20f};
+            form.getClass().getField("positions").set(form, positions);
+            Object meshSource = mesh.getClass().getMethod("getSource").invoke(mesh);
+            Object coord = loader.loadClass("com.live2d.doc.CoordType")
+                    .getConstructor()
+                    .newInstance();
+            Class<?> baseType = loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRef");
+            Class<?> exType = loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRefEx");
+            Class<?> transformType = loader.loadClass("com.live2d.doc.selection.ITransformBetweenLocalAndCanvas");
+            Class<?> vectorType = loader.loadClass("com.live2d.graphics3d.type.GVector2");
+            Object base0 = baseType.getConstructor(
+                            meshSource.getClass(),
+                            int.class,
+                            float[].class,
+                            int.class,
+                            coord.getClass(),
+                            form.getClass())
+                    .newInstance(meshSource, 0, positions, 0, coord, form);
+            Object base1 = baseType.getConstructor(
+                            meshSource.getClass(),
+                            int.class,
+                            float[].class,
+                            int.class,
+                            coord.getClass(),
+                            form.getClass())
+                    .newInstance(meshSource, 1, positions, 0, coord, form);
+            Object ref0 = exType.getConstructor(baseType, transformType, form.getClass())
+                    .newInstance(base0, null, form);
+            Object ref1 = exType.getConstructor(baseType, transformType, form.getClass())
+                    .newInstance(base1, null, form);
+
+            NativeWarpAltMirrorBridge.install(true);
+            try (var participation = NativeArtMeshSymmetryBridge.service().participate()) {
+                NativeArtMeshSymmetryBridge.service().setEnabled(true);
+                // Press on vertex 0 side (x=480, axis at x=500) so vertex 0 drives vertex 1.
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 480, 400, 1))));
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_DRAGGED, 470, 410, 1))));
+
+                // Even if the Deform Path loop visits counterpart vertex 1 first, its native write is skipped.
+                Object fallbackTarget =
+                        vectorType.getConstructor(float.class, float.class).newInstance(10f, -1f);
+                com.live2d.cubism.doc.model.extension.controller.DeformPathDragStub.writeArtMesh(
+                        ref1, fallbackTarget, 1.0f);
+                assertEquals(10f, positions[2], 1e-5f);
+                assertEquals(0f, positions[3], 1e-5f);
+
+                // Driver vertex 0 moves (-10, 0) -> (-14, 5); counterpart vertex 1 mirrors to (14, 5).
+                Object driverTarget =
+                        vectorType.getConstructor(float.class, float.class).newInstance(-14f, 5f);
+                com.live2d.cubism.doc.model.extension.controller.DeformPathDragStub.writeArtMesh(
+                        ref0, driverTarget, 1.0f);
+                assertEquals(-14f, positions[0], 1e-5f);
+                assertEquals(5f, positions[1], 1e-5f);
+                assertEquals(14f, positions[2], 1e-5f);
+                assertEquals(5f, positions[3], 1e-5f);
+            }
+        }
+    }
+
     private URLClassLoader hostWithImageLabel() throws Exception {
         var files = new ArrayList<String>();
         source(files, "com.live2d.graphics3d.type.GVector2", """
