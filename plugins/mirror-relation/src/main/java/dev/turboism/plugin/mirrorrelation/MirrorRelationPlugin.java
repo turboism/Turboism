@@ -59,10 +59,12 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
 /**
  * Official Turboism plugin delivering Glue-inspired bidirectional Mirror Relations for ArtMeshes,
@@ -87,6 +89,9 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private static final int MENU_PRIORITY_LINK = 211;
     private static final int MENU_PRIORITY_EDIT = 212;
     private static final int MENU_PRIORITY_UNBIND = 213;
+    private static final int RESTORE_RETRY_DELAY_MS = 200;
+    private static final int RESTORE_MAX_RETRIES = 10;
+    private static final long SHUTDOWN_FLUSH_TIMEOUT_SECONDS = 2L;
 
     private static final Set<ObjectKind> SUPPORTED_MENU_KINDS =
             Set.of(ObjectKind.ART_MESH, ObjectKind.WARP_DEFORMER, ObjectKind.ROTATION_DEFORMER);
@@ -100,6 +105,9 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private PartsTreeCustomObjectRegistry partsTreeRegistry;
 
     private final Map<String, Map<String, ActiveRelation>> activeByModel = new ConcurrentHashMap<>();
+    private final Map<String, String> contentIdToModelGuid = new ConcurrentHashMap<>();
+    private final Map<String, Long> loadGenerationByModel = new ConcurrentHashMap<>();
+    private volatile String lastKnownActiveModelGuid;
     private final AtomicBoolean conflictDialogVisible = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ExecutorService storageIo = Executors.newSingleThreadExecutor(runnable -> {
@@ -143,17 +151,68 @@ public final class MirrorRelationPlugin implements CubismPlugin {
 
     @Override
     public void onEditorStarted(final EditorLifecycleSnapshot editor) {
-        SwingUtilities.invokeLater(this::restoreActiveModelRelationsIfNeeded);
+        dispatchToUi(() -> restoreActiveModelRelations(null, null, false, RESTORE_MAX_RETRIES));
     }
 
     private void restoreActiveModelRelationsIfNeeded() {
+        restoreActiveModelRelations(null, null, false, 0);
+    }
+
+    private void restoreActiveModelRelations(
+            final String contentId,
+            final String previousActiveGuid,
+            final boolean forceReload,
+            final int retriesRemaining) {
+        if (closed.get()) {
+            return;
+        }
         final CubismModel activeModel = activeModelOrNull();
-        if (activeModel != null) {
-            final String modelGuid = activeModel.id().value();
-            if (!activeByModel.containsKey(modelGuid)) {
-                loadModelRelationsAsync(modelGuid);
+        if (activeModel == null) {
+            scheduleRestoreRetry(contentId, previousActiveGuid, forceReload, retriesRemaining);
+            return;
+        }
+        final String modelGuid = activeModel.id().value();
+        if (modelGuid == null || modelGuid.isBlank()) {
+            scheduleRestoreRetry(contentId, previousActiveGuid, forceReload, retriesRemaining);
+            return;
+        }
+        if (contentId != null
+                && !contentId.isBlank()
+                && previousActiveGuid != null
+                && previousActiveGuid.equals(modelGuid)
+                && !contentIdToModelGuid.containsKey(contentId)
+                && retriesRemaining > 0) {
+            scheduleRestoreRetry(contentId, previousActiveGuid, forceReload, retriesRemaining);
+            return;
+        }
+        if (contentId != null && !contentId.isBlank()) {
+            contentIdToModelGuid.put(contentId, modelGuid);
+        }
+        lastKnownActiveModelGuid = modelGuid;
+        final Map<String, ActiveRelation> existing = activeByModel.get(modelGuid);
+        if (existing == null || existing.isEmpty()) {
+            loadModelRelationsAsync(modelGuid);
+        } else if (forceReload) {
+            for (final ActiveRelation active : new ArrayList<>(existing.values())) {
+                activateInMemory(active.definition);
             }
         }
+    }
+
+    private void scheduleRestoreRetry(
+            final String contentId,
+            final String previousActiveGuid,
+            final boolean forceReload,
+            final int retriesRemaining) {
+        if (closed.get() || retriesRemaining <= 0) {
+            return;
+        }
+        final Timer timer = new Timer(
+                RESTORE_RETRY_DELAY_MS,
+                ignored ->
+                        restoreActiveModelRelations(contentId, previousActiveGuid, forceReload, retriesRemaining - 1));
+        timer.setRepeats(false);
+        timer.start();
     }
 
     @Override
@@ -166,28 +225,50 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     public void shutdown() {
         closed.set(true);
         clearAllActiveRelations();
-        storageIo.shutdownNow();
+        storageIo.shutdown();
+        try {
+            if (!storageIo.awaitTermination(SHUTDOWN_FLUSH_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                storageIo.shutdownNow();
+            }
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            storageIo.shutdownNow();
+        }
     }
 
     @Override
     public void onModelOpened(final ProjectContentSnapshot model) {
-        if (model != null && model.contentId() != null && !model.contentId().isBlank()) {
-            loadModelRelationsAsync(model.contentId());
-        }
+        final String contentId = model == null ? null : model.contentId();
+        final String previousActiveGuid = lastKnownActiveModelGuid;
+        dispatchToUi(() -> restoreActiveModelRelations(contentId, previousActiveGuid, true, RESTORE_MAX_RETRIES));
     }
 
     @Override
     public void onModelCreated(final ProjectContentSnapshot model) {
-        if (model != null && model.contentId() != null && !model.contentId().isBlank()) {
-            loadModelRelationsAsync(model.contentId());
-        }
+        final String contentId = model == null ? null : model.contentId();
+        final String previousActiveGuid = lastKnownActiveModelGuid;
+        dispatchToUi(() -> restoreActiveModelRelations(contentId, previousActiveGuid, true, RESTORE_MAX_RETRIES));
     }
 
     @Override
     public void onModelClosed(final ProjectContentSnapshot model) {
-        if (model != null && model.contentId() != null && !model.contentId().isBlank()) {
-            unloadModelRelations(model.contentId());
+        final String contentId = model == null ? null : model.contentId();
+        final String mappedGuid =
+                (contentId == null || contentId.isBlank()) ? null : contentIdToModelGuid.remove(contentId);
+        if (mappedGuid != null) {
+            unloadModelRelations(mappedGuid);
         }
+        dispatchToUi(() -> {
+            if (closed.get()) {
+                return;
+            }
+            if (activeModelOrNull() == null) {
+                lastKnownActiveModelGuid = null;
+                clearAllActiveRelations();
+            } else {
+                restoreActiveModelRelations(null, null, false, 0);
+            }
+        });
     }
 
     private void registerPartsTreeType() {
@@ -1090,11 +1171,12 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     }
 
     private void loadModelRelationsAsync(final String modelGuid) {
-        if (closed.get()) {
+        if (closed.get() || modelGuid == null || modelGuid.isBlank()) {
             return;
         }
+        final long expectedGen = loadGenerationByModel.getOrDefault(modelGuid, 0L);
         storageIo.submit(() -> {
-            if (closed.get()) {
+            if (closed.get() || loadGenerationByModel.getOrDefault(modelGuid, 0L) != expectedGen) {
                 return;
             }
             try {
@@ -1111,8 +1193,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 if (loaded.isEmpty()) {
                     return;
                 }
-                SwingUtilities.invokeLater(() -> {
-                    if (!closed.get()) {
+                dispatchToUi(() -> {
+                    if (!closed.get() && loadGenerationByModel.getOrDefault(modelGuid, 0L) == expectedGen) {
                         for (final MirrorRelationDefinition def : loaded) {
                             activateInMemory(def);
                         }
@@ -1126,15 +1208,12 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     }
 
     private void persistModelRelationsAsync(final String modelGuid) {
-        if (closed.get()) {
+        if (closed.get() || modelGuid == null || modelGuid.isBlank()) {
             return;
         }
         final List<MirrorRelationDefinition> snapshot = snapshotDefinitions(modelGuid);
         final String json = MirrorRelationStore.serialize(snapshot);
         storageIo.submit(() -> {
-            if (closed.get()) {
-                return;
-            }
             try {
                 final StorageWriteResult res = context.storage()
                         .writeUtf8Atomic(MirrorRelationStore.storagePathForModel(modelGuid), json)
@@ -1147,6 +1226,28 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 logger.warn("MirrorRelationPlugin storage write failed: " + failure.getMessage());
             }
         });
+    }
+
+    private void dispatchToUi(final Runnable task) {
+        if (context != null && context.uiScheduler() != null) {
+            context.uiScheduler().runOnUiThread(task);
+        } else {
+            SwingUtilities.invokeLater(task);
+        }
+    }
+
+    /** Activates and persists one relation definition; package-private for lifecycle persistence tests. */
+    void activateAndStoreForTest(final MirrorRelationDefinition def) {
+        activateAndStore(def);
+    }
+
+    /** Awaits all queued storage I/O tasks; package-private for deterministic lifecycle tests. */
+    void awaitStorageIdleForTest() {
+        try {
+            storageIo.submit(() -> {}).get(SHUTDOWN_FLUSH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (final Exception failure) {
+            throw new IllegalStateException("Storage I/O did not become idle.", failure);
+        }
     }
 
     private List<MirrorRelationDefinition> snapshotDefinitions(final String modelGuid) {
@@ -1162,6 +1263,14 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     }
 
     private void unloadModelRelations(final String modelGuid) {
+        if (modelGuid == null || modelGuid.isBlank()) {
+            return;
+        }
+        loadGenerationByModel.merge(modelGuid, 1L, Long::sum);
+        contentIdToModelGuid.values().removeIf(modelGuid::equals);
+        if (modelGuid.equals(lastKnownActiveModelGuid)) {
+            lastKnownActiveModelGuid = null;
+        }
         final Map<String, ActiveRelation> removed = activeByModel.remove(modelGuid);
         if (removed != null) {
             for (final ActiveRelation active : removed.values()) {

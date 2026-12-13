@@ -4,6 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
 import dev.turboism.sdk.cubism.mirror.MirrorBoundParameterInfo;
 import dev.turboism.sdk.cubism.mirror.MirrorDefaultParamPolicy;
@@ -13,14 +18,39 @@ import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
 import dev.turboism.sdk.cubism.mirror.MirrorSyncChannels;
+import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.PluginServiceDirectory;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.storage.PluginStorage;
+import dev.turboism.sdk.storage.StorageError;
+import dev.turboism.sdk.storage.StorageErrorCode;
+import dev.turboism.sdk.storage.StoragePath;
+import dev.turboism.sdk.storage.StorageReadResult;
+import dev.turboism.sdk.storage.StorageWriteResult;
 import dev.turboism.sdk.ui.PanelView;
+import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.context.ContextMenuRegistry;
+import dev.turboism.sdk.ui.partstree.PartsTreeCustomObject;
+import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectStatus;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 final class MirrorRelationStoreTest {
@@ -109,5 +139,166 @@ final class MirrorRelationStoreTest {
                 Optional.empty(),
                 MirrorRelationPlugin.selectNearestParentPart(
                         Optional.of(new PartId("__RootPart__")), Optional.empty(), validParts));
+    }
+
+    @Test
+    void persistsAndRestoresRelationsAcrossModelCloseAndReopenWithDifferentContentId() {
+        final String persistentModelGuid = "550e8400-e29b-41d4-a716-446655440000";
+        final Map<StoragePath, String> files = new ConcurrentHashMap<>();
+        final AtomicReference<String> activeGuid = new AtomicReference<>(persistentModelGuid);
+        final List<MirrorRelationDefinition> activated = new ArrayList<>();
+        final AtomicInteger closedRegistrations = new AtomicInteger();
+        final List<PartsTreeCustomObject> upsertedNodes = new ArrayList<>();
+        final List<String> removedModels = new ArrayList<>();
+
+        final ObjectMirrorRelationService mirrorService =
+                proxy(ObjectMirrorRelationService.class, (proxy, method, args) -> switch (method.getName()) {
+                    case "isAvailable" -> true;
+                    case "activateRelation" -> {
+                        activated.add((MirrorRelationDefinition) args[0]);
+                        yield (Registration) closedRegistrations::incrementAndGet;
+                    }
+                    default -> null;
+                });
+        final PartsTreeCustomObjectRegistry partsTree =
+                proxy(PartsTreeCustomObjectRegistry.class, (proxy, method, args) -> switch (method.getName()) {
+                    case "isAvailable" -> true;
+                    case "registerType", "upsertObject" -> {
+                        if ("upsertObject".equals(method.getName())) {
+                            upsertedNodes.add((PartsTreeCustomObject) args[0]);
+                        }
+                        yield (Registration) () -> {};
+                    }
+                    case "removeAllForModel" -> {
+                        removedModels.add((String) args[0]);
+                        yield null;
+                    }
+                    default -> null;
+                });
+        final ContextMenuRegistry menus =
+                proxy(ContextMenuRegistry.class, (proxy, method, args) -> (Registration) () -> {});
+        final PluginServiceDirectory services = proxy(PluginServiceDirectory.class, (proxy, method, args) -> {
+            final Class<?> type = (Class<?>) args[0];
+            if (type == ObjectMirrorRelationService.class) {
+                return mirrorService;
+            }
+            if (type == PartsTreeCustomObjectRegistry.class) {
+                return partsTree;
+            }
+            if (type == ContextMenuRegistry.class) {
+                return menus;
+            }
+            return null;
+        });
+        final CubismModelAccess modelAccess = proxy(CubismModelAccess.class, (proxy, method, args) -> {
+            if ("active".equals(method.getName())) {
+                final String current = activeGuid.get();
+                if (current == null) {
+                    throw new IllegalStateException("No active model.");
+                }
+                return proxy(CubismModel.class, (m, mm, ma) -> "id".equals(mm.getName()) ? new ModelId(current) : null);
+            }
+            return true;
+        });
+        final CubismFacade cubism = proxy(CubismFacade.class, (proxy, method, args) -> modelAccess);
+        final PluginStorage storage = proxy(PluginStorage.class, (proxy, method, args) -> switch (method.getName()) {
+            case "writeUtf8Atomic" -> {
+                files.put((StoragePath) args[0], (String) args[1]);
+                yield CompletableFuture.completedFuture(new StorageWriteResult(true, Optional.empty()));
+            }
+            case "readUtf8" -> {
+                final StoragePath path = (StoragePath) args[0];
+                final String content = files.get(path);
+                final StorageReadResult<String> result = content != null
+                        ? new StorageReadResult<>(Optional.of(content), Optional.empty(), false)
+                        : new StorageReadResult<>(
+                                Optional.empty(),
+                                Optional.of(new StorageError(StorageErrorCode.NOT_FOUND, "missing", path)),
+                                false);
+                yield CompletableFuture.completedFuture(result);
+            }
+            default -> null;
+        });
+        final ActionRegistry actions = proxy(ActionRegistry.class, (proxy, method, args) -> (Registration) () -> {});
+        final DisposableScope scope = new DisposableScope();
+        final PluginLogger logger = proxy(PluginLogger.class, (proxy, method, args) -> null);
+        final UiScheduler uiScheduler = proxy(UiScheduler.class, (proxy, method, args) -> {
+            if ("runOnUiThread".equals(method.getName())) {
+                ((Runnable) args[0]).run();
+            }
+            return null;
+        });
+        final PluginLocalization i18n =
+                proxy(PluginLocalization.class, (proxy, method, args) -> switch (method.getName()) {
+                    case "locale" -> Locale.ENGLISH;
+                    case "contains" -> true;
+                    default -> args != null && args.length > 0 ? String.valueOf(args[0]) : "";
+                });
+        final PluginContext ctx = proxy(PluginContext.class, (proxy, method, args) -> switch (method.getName()) {
+            case "services" -> services;
+            case "cubism" -> cubism;
+            case "storage" -> storage;
+            case "actions" -> actions;
+            case "disposableScope" -> scope;
+            case "logger" -> logger;
+            case "uiScheduler" -> uiScheduler;
+            case "localization" -> i18n;
+            default -> null;
+        });
+
+        final MirrorRelationPlugin plugin = new MirrorRelationPlugin();
+        plugin.init(ctx);
+        plugin.enable();
+
+        final ProjectContentSnapshot firstOpen =
+                new ProjectContentSnapshot("model:1111", "Hero", ProjectContentKind.MODEL, Optional.empty(), List.of());
+        plugin.onModelOpened(firstOpen);
+        plugin.awaitStorageIdleForTest();
+
+        final MirrorRelationDefinition def = new MirrorRelationDefinition(
+                "rel-1",
+                persistentModelGuid,
+                "Eye L <-> Eye R",
+                MirrorObjectKind.ART_MESH,
+                "guid-left",
+                "guid-right",
+                "ArtMesh_EyeL",
+                "ArtMesh_EyeR",
+                Optional.of(new PartId("Part_Eye")),
+                MirrorAxisSpec.canvasVertical(),
+                List.of(1, 0),
+                List.of(),
+                MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                false,
+                MirrorSyncChannels.all(),
+                true);
+        plugin.activateAndStoreForTest(def);
+        plugin.awaitStorageIdleForTest();
+        assertTrue(files.containsKey(MirrorRelationStore.storagePathForModel(persistentModelGuid)));
+
+        activeGuid.set(null);
+        plugin.onModelClosed(firstOpen);
+        assertEquals(1, closedRegistrations.get());
+        assertTrue(removedModels.contains(persistentModelGuid));
+
+        activated.clear();
+        upsertedNodes.clear();
+        activeGuid.set(persistentModelGuid);
+        final ProjectContentSnapshot secondOpen =
+                new ProjectContentSnapshot("model:2222", "Hero", ProjectContentKind.MODEL, Optional.empty(), List.of());
+        plugin.onModelOpened(secondOpen);
+        plugin.awaitStorageIdleForTest();
+
+        assertEquals(1, activated.size());
+        assertEquals(def, activated.get(0));
+        assertEquals(1, upsertedNodes.size());
+        assertEquals("rel-1", upsertedNodes.get(0).objectId());
+
+        plugin.shutdown();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T proxy(final Class<T> iface, final java.lang.reflect.InvocationHandler handler) {
+        return (T) Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, handler);
     }
 }
