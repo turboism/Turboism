@@ -59,6 +59,7 @@ final class AgentAvailability {
 
     static void invalidate() {
         CACHE.clear();
+        WindowsUserPath.invalidate();
     }
 
     static boolean available(final AgentProfile profile, final Path executable) {

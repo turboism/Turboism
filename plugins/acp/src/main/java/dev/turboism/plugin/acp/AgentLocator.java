@@ -201,9 +201,19 @@ final class AgentLocator {
     }
 
     private static List<Path> searchDirectories() {
+        final List<Path> userPathDirectories = isWindows() ? WindowsUserPath.directories() : List.of();
+        final List<Path> commonDirectories =
+                commonInstallDirectories(System.getProperty("user.home", ""), System.getenv(), isWindows());
+        return searchDirectories(System.getenv("PATH"), userPathDirectories, commonDirectories);
+    }
+
+    /** Combines inherited PATH, Windows user PATH, and common fallbacks in priority order. */
+    static List<Path> searchDirectories(
+            final String inheritedPath, final List<Path> userPathDirectories, final List<Path> commonDirectories) {
         final LinkedHashSet<Path> directories = new LinkedHashSet<>();
-        addPathEntries(directories, System.getenv("PATH"));
-        addCommonInstallDirectories(directories);
+        addPathEntries(directories, inheritedPath);
+        if (userPathDirectories != null) directories.addAll(userPathDirectories);
+        if (commonDirectories != null) directories.addAll(commonDirectories);
         return directories.stream().limit(MAX_DIRECTORIES).toList();
     }
 

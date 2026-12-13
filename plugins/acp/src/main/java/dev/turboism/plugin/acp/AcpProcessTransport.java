@@ -82,6 +82,7 @@ final class AcpProcessTransport implements AcpTransport {
         builder.environment().put("NO_COLOR", "1");
         builder.environment().putAll(launch.environment());
         AgentLocator.augmentWindowsPath(builder.environment());
+        SystemProxyEnvironment.apply(builder.environment());
         if (validationJavaBridge(launch)) {
             stripJavaOptionVariables(builder.environment());
         }

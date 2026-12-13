@@ -69,6 +69,7 @@ final class AgentTerminalLauncher {
         final ProcessBuilder builder = new ProcessBuilder(plan.command());
         builder.directory(cwd.toFile());
         builder.environment().putAll(plan.environment());
+        SystemProxyEnvironment.apply(builder.environment());
         builder.redirectInput(ProcessBuilder.Redirect.DISCARD);
         builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
         builder.redirectError(ProcessBuilder.Redirect.DISCARD);
