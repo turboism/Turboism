@@ -224,6 +224,7 @@ final class CubismMirrorHostHandles {
 
     final MethodHandle runtimeParamSetGetByGuid;
     final MethodHandle runtimeParamGetValue;
+    final MethodHandle runtimeParamSetValue;
 
     final MethodHandle gridGetBindings;
     final MethodHandle gridGetKeyformsOnGrid;
@@ -647,6 +648,8 @@ final class CubismMirrorHostHandles {
                 "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/param/CParameter;",
                 REF_2);
         runtimeParamGetValue = HostHandles.virtual(param, "getValue", "()F", FLOAT_1);
+        runtimeParamSetValue = HostHandles.virtual(
+                param, "setValue", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
 
         gridGetBindings = HostHandles.virtual(
                 gridSource,

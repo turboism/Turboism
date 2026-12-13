@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.mirror.MirrorEditClassifier.FormSnapshot;
 import dev.turboism.adapter.cubism.mirror.MirrorEditClassifier.ObjectSnapshot;
 import dev.turboism.sdk.cubism.mirror.MirrorSyncChannels;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 final class MirrorEditClassifierTest {
@@ -98,6 +99,27 @@ final class MirrorEditClassifierTest {
         final EndpointDiff diffB = MirrorEditClassifier.classifyDelta(preB, preB, preB, geometryOnly);
 
         assertEquals(EditAction.PASS_THROUGH, MirrorEditClassifier.decideUpdateAction(diffA, diffB, false, false));
+    }
+
+    @Test
+    void computesPoseOverridesOnlyForAncestorBoundParametersDifferingFromLivePose() {
+        final String angleX = "param-angle-x";
+        final String angleY = "param-angle-y";
+        final String childOnly = "param-pupil-only";
+        final String eyeROpen = "param-eye-r-open";
+
+        final Set<String> srcAncestors = Set.of(angleX, angleY);
+        final Set<String> dstAncestors = Set.of(angleX, angleY, eyeROpen);
+        final Map<String, Float> live = Map.of(angleX, -30f, angleY, 10f, childOnly, 1f, eyeROpen, 1f);
+
+        final Map<String, Float> srcPose = Map.of(angleX, -30f, angleY, 10f, childOnly, 1f);
+        final Map<String, Float> dstPose = Map.of(angleX, 30f, angleY, 10f, childOnly, -1f, eyeROpen, 0f);
+
+        assertTrue(NativeMirrorOperations.computePoseOverrides(srcPose, srcAncestors, live)
+                .isEmpty());
+        assertEquals(
+                Map.of(angleX, 30f, eyeROpen, 0f),
+                NativeMirrorOperations.computePoseOverrides(dstPose, dstAncestors, live));
     }
 
     private static ObjectSnapshot artMeshSnapshot(
