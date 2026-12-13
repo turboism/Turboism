@@ -82,6 +82,11 @@ final class MirrorRelationStoreTest {
         assertEquals(1, parsed.size());
         assertEquals(def, parsed.get(0));
 
+        final MirrorAxisSpec preferredAxis = MirrorAxisSpec.canvasVertical().withMirrorPosition(false);
+        assertEquals(
+                Optional.of(preferredAxis),
+                MirrorRelationStore.parseAxisPreference(MirrorRelationStore.serializeAxisPreference(preferredAxis)));
+
         assertEquals(
                 16,
                 MirrorRelationIcons.forStatus(PartsTreeCustomObjectStatus.ACTIVE)
@@ -295,6 +300,24 @@ final class MirrorRelationStoreTest {
         assertEquals("rel-1", upsertedNodes.get(0).objectId());
 
         plugin.shutdown();
+
+        // Simulate cold restart where model loads after startup without firing onModelOpened.
+        activated.clear();
+        upsertedNodes.clear();
+        activeGuid.set(null);
+        final MirrorRelationPlugin restarted = new MirrorRelationPlugin();
+        restarted.init(ctx);
+        restarted.enable();
+        restarted.awaitStorageIdleForTest();
+        assertTrue(activated.isEmpty());
+
+        activeGuid.set(persistentModelGuid);
+        restarted.pollActiveModel();
+        restarted.awaitStorageIdleForTest();
+        assertEquals(1, activated.size());
+        assertEquals(def, activated.get(0));
+        assertEquals(1, upsertedNodes.size());
+        restarted.shutdown();
     }
 
     @SuppressWarnings("unchecked")
