@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
-version: 0.70.9
+version: 0.70.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Glue-inspired bidirectional Mirror Relations for ArtMeshes, Warp Deformers, and 
 
 | Detail | Value |
 |---|---|
-| Version | `0.70.9` |
+| Version | `0.70.10` |
 | Plugin ID | `dev.turboism.plugin.mirror-relation` |
 | Category | `modeling` |
 | Tags | mirror, symmetry, deformer, artmesh, parts-tree |
@@ -74,6 +74,8 @@ Mirror Relation ships bundled in standard Turboism release packages and is also 
 - `turboism.cubism.model.read`: Read object geometry, topology, Parts hierarchy, and bound parameters.
 - `turboism.cubism.model.write`: Create mirrored duplicates, create counterpart parameters, and apply real-time mirror synchronization inside native undo.
 - `turboism.cubism.model.observe`: Restore persisted Mirror Relations on model open and clean up on model close.
+- `turboism.event.subscribe`: Subscribe to project-document lifecycle events for event-driven Mirror Relation loading on open, switch, and close.
+- `turboism.cubism.project.read`: Receive project-document lifecycle event states that identify the active document.
 - `turboism.file.read`: Load persisted per-model Mirror Relation configurations from plugin storage.
 - `turboism.file.write`: Persist per-model Mirror Relation configurations atomically in plugin storage.
 
@@ -91,6 +93,14 @@ This plugin ships in preview as both a bundled release plugin and an official Pl
 - **Conflict dialog appears during editing:** Both mirrored endpoints were selected or mutated at the same time. Select only one endpoint before editing, pause sync via the Parts tree eye icon, or unbind the relation.
 
 ## Changelog
+
+### 0.70.10
+
+- Replace polling-based model watching with event-driven loading via `ProjectDocumentLifecycleEvent`.
+
+### 0.70.9
+
+- Fix cold-restart relation restoration, suppress false conflict dialogs when binding parameter keys, and remember the last selected mirror axis.
 
 ### 0.70.8
 

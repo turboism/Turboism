@@ -2,6 +2,7 @@ package dev.turboism.psd;
 
 import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.psd.PsdEditFile;
 import dev.turboism.sdk.cubism.psd.PsdFileOperationResult;
 import dev.turboism.sdk.cubism.psd.PsdFileRevision;
@@ -226,6 +227,14 @@ final class RuntimePsdEditFile implements PsdEditFile {
             launcher.launch(path, application);
             settle(completion, settled, result(PsdFileOperationResult.Status.OPENED, "PSD_OPEN;launch=accepted"));
         } catch (IOException | RuntimeException launchFailure) {
+            RuntimeDiagnostics.warn(
+                    "psd-edit",
+                    "External PSD open failed ("
+                            + (application.isBlank() ? "default-app" : "custom-app")
+                            + "): "
+                            + launchFailure.getClass().getSimpleName()
+                            + ": "
+                            + launchFailure.getMessage());
             settle(completion, settled, result(PsdFileOperationResult.Status.FAILED, "PSD_OPEN;launch=failed"));
         } finally {
             endWork();

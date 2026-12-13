@@ -1358,6 +1358,7 @@ class WarpDeformEditAccelerationTest {
         final Object glueFormGuid =
                 formGuidCls.getConstructor(UUID.class).newInstance(UUID.nameUUIDFromBytes("gf0".getBytes()));
         glueFormCls.getMethod("setGuid", formGuidCls).invoke(glueForm, glueFormGuid);
+        glueFormCls.getMethod("setIntensity", float.class).invoke(glueForm, 1.0f);
         @SuppressWarnings("unchecked")
         final List<Object> glueKfs =
                 (List<Object>) glueSrcCls.getMethod("getKeyforms").invoke(glueSrc);
@@ -1494,6 +1495,7 @@ class WarpDeformEditAccelerationTest {
                 ? updaterCls.getMethod("a", modelCls, updCtxCls, docCls, viewCls, paramCtxCls, boolean.class)
                 : updaterCls.getMethod("a", modelCls, updCtxCls, docCls, viewCls, paramCtxCls);
         final Object updCtx = updCtxCls.getConstructor(viewCls).newInstance((Object) null);
+        updCtxCls.getMethod("a", float.class).invoke(updCtx, 1.0f);
 
         final List<float[]> baseGrids = List.of(baseGrid3x3);
         return new SyntheticModelHarness(
@@ -2901,6 +2903,7 @@ class WarpDeformEditAccelerationTest {
                 ? updaterCls.getMethod("a", modelCls, updCtxCls, docCls, viewCls, paramCtxCls, boolean.class)
                 : updaterCls.getMethod("a", modelCls, updCtxCls, docCls, viewCls, paramCtxCls);
         final Object updCtx = updCtxCls.getConstructor(viewCls).newInstance((Object) null);
+        updCtxCls.getMethod("a", float.class).invoke(updCtx, 1.0f);
 
         final SyntheticModelHarness harness = new SyntheticModelHarness(
                 loader,

@@ -150,6 +150,10 @@ class RuntimePsdEditFileTest {
                 List.of(application.toString(), document.toString()),
                 PsdDefaultApplicationLauncher.customApplication(document, application.toString())
                         .command());
+        assertEquals(
+                List.of(application.toString(), document.toString()),
+                PsdDefaultApplicationLauncher.customApplication(document, "\"" + application + "\"")
+                        .command());
         assertThrows(
                 IOException.class,
                 () -> PsdDefaultApplicationLauncher.customApplication(document, "relative-editor.exe"));

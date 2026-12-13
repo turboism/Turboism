@@ -454,8 +454,16 @@ final class EditSubtreeCoordinator {
                 return false;
             }
             anyGlueDirty = computeDirtyGlueClosure(c, dirtyMesh, dirtyGlue);
-            if (anyGlueDirty && h.updaterUpdateAffectersSubset == null) {
-                return false;
+            if (anyGlueDirty) {
+                if (h.updaterUpdateAffectersSubset == null) {
+                    return false;
+                }
+                for (int g = 0; g < nAff; g++) {
+                    if (dirtyGlue[g] && (c.glueMeshAVisibleIdx[g] < 0 || c.glueMeshBVisibleIdx[g] < 0)) {
+                        // Fall back when a dirty glue references a mesh outside the visible subset.
+                        return false;
+                    }
+                }
             }
         }
 
@@ -521,6 +529,7 @@ final class EditSubtreeCoordinator {
             if (anyGlueDirty) {
                 final List<Object> glueMeshes = new ArrayList<>();
                 final List<Object> dirtyGlues = new ArrayList<>();
+                final boolean[] glueMeshAdded = new boolean[nMesh];
                 for (int g = 0; g < nAff; g++) {
                     if (!dirtyGlue[g]) {
                         continue;
@@ -528,13 +537,15 @@ final class EditSubtreeCoordinator {
                     dirtyGlues.add(c.affecters[g]);
                     final int a = c.glueMeshAVisibleIdx[g];
                     final int b = c.glueMeshBVisibleIdx[g];
-                    if (a >= 0) {
+                    if (a >= 0 && !glueMeshAdded[a]) {
+                        glueMeshAdded[a] = true;
                         final Object meshA = c.visibleMeshes[a];
                         h.meshSetAffectedForm.invokeExact(meshA, (Object) null);
                         glueMeshes.add(meshA);
                         dirtyMesh[a] = true;
                     }
-                    if (b >= 0) {
+                    if (b >= 0 && !glueMeshAdded[b]) {
+                        glueMeshAdded[b] = true;
                         final Object meshB = c.visibleMeshes[b];
                         h.meshSetAffectedForm.invokeExact(meshB, (Object) null);
                         glueMeshes.add(meshB);
@@ -542,8 +553,9 @@ final class EditSubtreeCoordinator {
                     }
                 }
                 if (!dirtyGlues.isEmpty()) {
+                    final float glueIntensity = (float) h.updCtxGetGlueIntensity.invokeExact(updCtx);
                     h.updaterUpdateAffectersSubset.invokeExact(
-                            updater, model, paramSet, (Object) glueMeshes, (Object) dirtyGlues, updCtx, ZERO_F);
+                            updater, model, paramSet, (Object) glueMeshes, (Object) dirtyGlues, updCtx, glueIntensity);
                 }
             }
         } finally {
@@ -565,8 +577,10 @@ final class EditSubtreeCoordinator {
         skippedMeshes.add(nMesh - finalDirtyMeshes);
 
         // Refresh baseline snapshots strictly for dirty deformers & dirty glues, bumping deformer overlay epochs.
-        if (dirtyDefCount > 0) {
+        if (dirtyDefCount > 0 || anyGlueDirty) {
             c.nextEpoch++;
+        }
+        if (dirtyDefCount > 0) {
             final Long epochBoxed = Long.valueOf(c.nextEpoch);
             for (int i = 0; i < nDef; i++) {
                 if (dirtyDef[i]) {

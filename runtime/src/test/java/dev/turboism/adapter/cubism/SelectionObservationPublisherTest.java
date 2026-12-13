@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.WorkspaceSnapshot;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
@@ -299,6 +300,33 @@ class SelectionObservationPublisherTest {
         assertTrue(events.isEmpty(), "the first observation establishes the baseline without an event");
     }
 
+    @Test
+    void documentLifecycleSubscriberActivatesPublisherAndReceivesSwitchEvent() throws Exception {
+        final MutableHostSource source = new MutableHostSource();
+        source.replaceDocument("doc-1");
+        harness(source);
+        final List<ProjectDocumentLifecycleEvent.After> events = new ArrayList<>();
+        final CountDownLatch switched = new CountDownLatch(1);
+        final RuntimeEventBroker.Owner owner = broker.admit("plugin.mirror-relation");
+        broker.subscribe(owner.key(), ProjectDocumentLifecycleEvent.class, event -> {
+            if (event instanceof ProjectDocumentLifecycleEvent.After after
+                    && after.operation() == ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE) {
+                events.add(after);
+                switched.countDown();
+            }
+        });
+        owner.activate();
+
+        awaitBaselineCommit();
+        source.replaceDocument("doc-2");
+
+        assertTrue(
+                switched.await(5, TimeUnit.SECONDS),
+                "subscribing only to ProjectDocumentLifecycleEvent must activate SWITCH_ACTIVE observation");
+        assertEquals(1, events.size());
+        assertEquals(Optional.of("doc-2"), events.get(0).documentId());
+    }
+
     // -- harness ------------------------------------------------------------
 
     private void harness(final HostSnapshotSource source) {
@@ -392,9 +420,18 @@ class SelectionObservationPublisherTest {
         final AtomicInteger maxConcurrentReads = new AtomicInteger();
         private final AtomicLong invalidationToken = new AtomicLong();
         private volatile List<String> selectedObjectIds = List.of();
+        private volatile HostDocument activeDocument;
 
         void replaceSelection(final List<String> next) {
             selectedObjectIds = List.copyOf(next);
+            invalidationToken.incrementAndGet();
+        }
+
+        void replaceDocument(final String documentId) {
+            activeDocument = documentId == null
+                    ? null
+                    : new HostDocument(
+                            documentId, documentId, documentId + ".cmo3", Optional.empty(), Optional.of(MODEL));
             invalidationToken.incrementAndGet();
         }
 
@@ -405,7 +442,7 @@ class SelectionObservationPublisherTest {
 
         @Override
         public Optional<HostDocument> activeDocument() {
-            return Optional.empty();
+            return Optional.ofNullable(activeDocument);
         }
 
         @Override

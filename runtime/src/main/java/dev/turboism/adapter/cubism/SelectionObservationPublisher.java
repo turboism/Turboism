@@ -7,6 +7,7 @@ import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.sdk.cubism.DocumentKind;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import java.time.Duration;
@@ -99,10 +100,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
      */
     public void signalDemand() {
         synchronized (lifecycle) {
-            if (closed
-                    || pendingTimer != null
-                    || readInFlight.get()
-                    || !eventBroker.hasObserversFor(SelectionChangedEvent.class)) {
+            if (closed || pendingTimer != null || readInFlight.get() || !hasDemand()) {
                 return;
             }
             scheduleNext();
@@ -110,9 +108,16 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     }
 
     private void onSubscriptionDemand(final Class<?> subscribedType) {
-        if (subscribedType.isAssignableFrom(SelectionChangedEvent.class)) {
+        if (subscribedType.isAssignableFrom(SelectionChangedEvent.class)
+                || subscribedType.isAssignableFrom(ProjectDocumentLifecycleEvent.class)) {
             signalDemand();
         }
+    }
+
+    /** Activates observation when any plugin subscribes to selection or document-switch events. */
+    private boolean hasDemand() {
+        return eventBroker.hasObserversFor(SelectionChangedEvent.class)
+                || eventBroker.hasObserversFor(ProjectDocumentLifecycleEvent.class);
     }
 
     private void scheduleNext() {
@@ -127,7 +132,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     private void tick() {
         synchronized (lifecycle) {
             pendingTimer = null;
-            if (closed || !eventBroker.hasObserversFor(SelectionChangedEvent.class)) {
+            if (closed || !hasDemand()) {
                 // Park: no active subscription can receive the event. The next
                 // relevant subscription re-arms the loop via signalDemand().
                 return;
@@ -164,7 +169,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
 
     private void armNext() {
         synchronized (lifecycle) {
-            if (closed || pendingTimer != null || !eventBroker.hasObserversFor(SelectionChangedEvent.class)) {
+            if (closed || pendingTimer != null || !hasDemand()) {
                 return;
             }
             scheduleNext();

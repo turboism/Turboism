@@ -5,6 +5,7 @@ import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.mirror.DuplicateMirroredRequest;
@@ -28,6 +29,7 @@ import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -91,7 +93,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private static final int MENU_PRIORITY_UNBIND = 213;
     private static final int RESTORE_RETRY_DELAY_MS = 200;
     private static final int RESTORE_MAX_RETRIES = 30;
-    private static final int ACTIVE_MODEL_POLL_MS = 1000;
     private static final long SHUTDOWN_FLUSH_TIMEOUT_SECONDS = 2L;
 
     private static final Set<ObjectKind> SUPPORTED_MENU_KINDS =
@@ -111,7 +112,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private final Set<String> loadedModelGuids = ConcurrentHashMap.newKeySet();
     private volatile String lastKnownActiveModelGuid;
     private volatile MirrorAxisSpec lastPreferredAxis = MirrorAxisSpec.canvasVertical();
-    private Timer activeModelWatcher;
     private final AtomicBoolean conflictDialogVisible = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ExecutorService storageIo = Executors.newSingleThreadExecutor(runnable -> {
@@ -151,34 +151,30 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         registerActionsAndContextMenus();
         loadAxisPreferenceAsync();
         restoreActiveModelRelationsIfNeeded();
-        startActiveModelWatcher();
         logger.info("MirrorRelationPlugin enabled");
     }
 
-    private void startActiveModelWatcher() {
-        dispatchToUi(() -> {
-            if (closed.get()) {
-                return;
+    /** Restores or cleans up mirror relations in response to document open, create, switch, and close events. */
+    @SubscribeEvent
+    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
+        if (closed.get() || !(event instanceof ProjectDocumentLifecycleEvent.After after) || !after.succeeded()) {
+            return;
+        }
+        final String documentId = after.documentId().orElse(null);
+        switch (after.operation()) {
+            case OPEN, CREATE -> {
+                final String previousActiveGuid = lastKnownActiveModelGuid;
+                dispatchToUi(
+                        () -> restoreActiveModelRelations(documentId, previousActiveGuid, true, RESTORE_MAX_RETRIES));
             }
-            stopActiveModelWatcher();
-            activeModelWatcher = new Timer(ACTIVE_MODEL_POLL_MS, ignored -> pollActiveModel());
-            activeModelWatcher.setRepeats(true);
-            activeModelWatcher.start();
-        });
-    }
-
-    private void stopActiveModelWatcher() {
-        final Timer watcher = activeModelWatcher;
-        activeModelWatcher = null;
-        if (watcher != null) {
-            watcher.stop();
+            case SWITCH_ACTIVE -> dispatchToUi(() -> restoreSwitchedActiveModel(documentId));
+            case CLOSE -> handleModelClosed(documentId);
+            case SAVE -> {}
         }
     }
 
-    /** Detects models opened after startup or via tab switches even if file hooks fired early. */
-    void pollActiveModel() {
+    private void restoreSwitchedActiveModel(final String documentId) {
         if (closed.get()) {
-            stopActiveModelWatcher();
             return;
         }
         final CubismModel activeModel = activeModelOrNull();
@@ -188,6 +184,9 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         final String modelGuid = activeModel.id().value();
         if (modelGuid == null || modelGuid.isBlank()) {
             return;
+        }
+        if (documentId != null && !documentId.isBlank()) {
+            contentIdToModelGuid.put(documentId, modelGuid);
         }
         lastKnownActiveModelGuid = modelGuid;
         if (loadedModelGuids.add(modelGuid)) {
@@ -265,7 +264,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
 
     @Override
     public void disable() {
-        stopActiveModelWatcher();
         clearAllActiveRelations();
         logger.info("MirrorRelationPlugin disabled");
     }
@@ -273,7 +271,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     @Override
     public void shutdown() {
         closed.set(true);
-        stopActiveModelWatcher();
         clearAllActiveRelations();
         storageIo.shutdown();
         try {
@@ -303,6 +300,10 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     @Override
     public void onModelClosed(final ProjectContentSnapshot model) {
         final String contentId = model == null ? null : model.contentId();
+        handleModelClosed(contentId);
+    }
+
+    private void handleModelClosed(final String contentId) {
         final String mappedGuid =
                 (contentId == null || contentId.isBlank()) ? null : contentIdToModelGuid.remove(contentId);
         if (mappedGuid != null) {
