@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.core.io.Sha256;
 import dev.turboism.internal.Requirements;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -46,7 +47,7 @@ public record HostArtifactFingerprint(String cubismVersion, long size, String sh
 
     private static String requireSha256(final String value) {
         final String normalized = Requirements.text(value, "sha256").toLowerCase(Locale.ROOT);
-        if (!normalized.matches("[0-9a-f]{64}")) {
+        if (!Sha256.isHex(normalized)) {
             throw new IllegalArgumentException("sha256 must be 64 lowercase hexadecimal characters");
         }
         return normalized;

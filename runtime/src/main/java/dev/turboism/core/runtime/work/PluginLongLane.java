@@ -39,6 +39,9 @@ import java.util.function.Consumer;
 public final class PluginLongLane {
 
     private static final String DIAGNOSTIC_COMPONENT = "turboism.plugin.long-lane";
+    private static final String THREAD_NAME_PREFIX = "turboism-plugin-work-";
+    private static final String LONG_THREAD_SUFFIX = "-long";
+    private static final String MONITOR_THREAD_SUFFIX = "-long-monitor";
 
     private final Duration shutdownTimeout;
     private final String pluginId;
@@ -92,11 +95,14 @@ public final class PluginLongLane {
         this.reportInterval = Objects.requireNonNull(reportInterval, "reportInterval");
         this.diagnosticSink = Objects.requireNonNull(diagnosticSink, "diagnosticSink");
         this.worker = RuntimeThreads.fixedLane(
-                concurrency, queueCapacity, new PluginWorkThreadFactory(this.pluginId + "-long"));
+                concurrency,
+                queueCapacity,
+                RuntimeThreads.daemonThreads(THREAD_NAME_PREFIX + this.pluginId + LONG_THREAD_SUFFIX));
     }
 
     private static ScheduledExecutorService createMonitor(String pluginId) {
-        return RuntimeThreads.serialTimer(new PluginWorkThreadFactory(pluginId + "-long-monitor"));
+        return RuntimeThreads.serialTimer(
+                RuntimeThreads.daemonThreads(THREAD_NAME_PREFIX + pluginId + MONITOR_THREAD_SUFFIX));
     }
 
     /**

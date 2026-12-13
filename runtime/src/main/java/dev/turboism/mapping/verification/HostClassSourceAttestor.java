@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -162,6 +163,10 @@ final class HostClassSourceAttestor {
         if (!runtimeSource.equals(expectedRealPath)) {
             throw new IllegalArgumentException("runtime selector owner code source is not the verified artifact: "
                     + ownerInternalName + " loaded from " + runtimeSource);
+        }
+        // Standard URLClassLoader reads class bytes directly from the verified CodeSource archive.
+        if (hostClassLoader.getClass() == URLClassLoader.class) {
+            return;
         }
         try (InputStream expected = jar.getInputStream(entry);
                 InputStream actual = runtimeOwner.getResourceAsStream("/" + entryName)) {

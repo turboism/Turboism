@@ -11,6 +11,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 final class NestedJarInspector {
+    private static final int CONSUME_BUFFER_BYTES = 8192;
     private static final Limits DEFAULT_LIMITS = new Limits(32L * 1024 * 1024, 64L * 1024 * 1024, 256, 200.0);
     private final Limits limits;
 
@@ -59,7 +60,7 @@ final class NestedJarInspector {
     }
 
     private long consume(ZipInputStream zip, String path) throws IOException, DistributionValidationException {
-        byte[] buffer = new byte[8192];
+        byte[] buffer = new byte[CONSUME_BUFFER_BYTES];
         long size = 0;
         for (int read; (read = zip.read(buffer)) >= 0; ) {
             size += read;

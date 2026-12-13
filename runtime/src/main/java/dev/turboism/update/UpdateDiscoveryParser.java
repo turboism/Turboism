@@ -278,7 +278,7 @@ public final class UpdateDiscoveryParser {
                 throw invalid("invalid installable version sourceRevision");
             }
             final String objectsSha256 = text(entry, "objectsSha256");
-            if (!objectsSha256.matches("[0-9a-f]{64}")) {
+            if (!dev.turboism.core.io.Sha256.isHex(objectsSha256)) {
                 throw invalid("invalid installable version closure digest");
             }
             try {

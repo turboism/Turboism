@@ -140,7 +140,7 @@ public final class StaticSelectorVerifier {
         }
 
         void verifyUnchanged() throws IOException {
-            final HostArtifactDigest current = HostArtifactDigest.cached(path);
+            final HostArtifactDigest current = HostArtifactDigest.from(path);
             if (!initialDigest.equals(current)) {
                 throw new IllegalStateException("host artifact changed during admission: " + path);
             }

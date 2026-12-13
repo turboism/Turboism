@@ -32,6 +32,7 @@ public final class HttpUpdateTransport implements UpdateTransport {
     public static final Duration REQUEST_DEADLINE = Duration.ofSeconds(15);
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final String GZIP_ENCODING = "gzip";
+    private static final int RESPONSE_READ_BUFFER_BYTES = 8192;
     private static final int SHARED_IO_WORKERS = 4;
     private static final int SHARED_IO_QUEUE_CAPACITY = 64;
     private static final ExecutorService SHARED_IO_EXECUTOR = RuntimeThreads.fixedLane(
@@ -198,7 +199,7 @@ public final class HttpUpdateTransport implements UpdateTransport {
         private byte[] readBounded(final InputStream input) throws IOException {
             if (input == null) return new byte[0];
             final ByteArrayOutputStream result = new ByteArrayOutputStream();
-            final byte[] buffer = new byte[8192];
+            final byte[] buffer = new byte[RESPONSE_READ_BUFFER_BYTES];
             int size = 0;
             for (int read; ; ) {
                 checkDeadline();

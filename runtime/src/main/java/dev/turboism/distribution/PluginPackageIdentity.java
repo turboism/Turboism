@@ -1,5 +1,6 @@
 package dev.turboism.distribution;
 
+import dev.turboism.core.io.Sha256;
 import dev.turboism.internal.Requirements;
 
 /** Plugin package identity plus the raw transport observation the inspector made. */
@@ -39,7 +40,7 @@ public final class PluginPackageIdentity {
 
     private static String hash(String value, String name) {
         value = Requirements.text(value, name);
-        if (!value.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid " + name);
+        if (!Sha256.isHex(value)) throw new IllegalArgumentException("Invalid " + name);
         return value;
     }
 }

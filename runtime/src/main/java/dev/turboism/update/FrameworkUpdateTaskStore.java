@@ -9,11 +9,14 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /** Untrusted local task records. All authority must be supplied again by the caller on recovery. */
 final class FrameworkUpdateTaskStore {
     static final int MAX_BYTES = 128 * 1024;
     static final String FORMAT = "turboism-framework-task-v1";
+    private static final int MAX_CACHED_TASKS = 64;
+    private static final Pattern TASK_JSON_PATTERN = Pattern.compile("task-[a-f0-9]{64}\\.json");
     final String id;
     private final String binding;
     private final UpdateIncrementalDiscovery descriptor;
@@ -51,9 +54,9 @@ final class FrameworkUpdateTaskStore {
             }
             objects = references(record);
         } else if (cache.files().stream()
-                        .filter(p -> p.getFileName().toString().matches("task-[a-f0-9]{64}\\.json"))
+                        .filter(p -> TASK_JSON_PATTERN.matcher(p.getFileName().toString()).matches())
                         .count()
-                >= 64) {
+                >= MAX_CACHED_TASKS) {
             throw new IOException("Task count limit reached");
         } else if (recover) {
             throw new IOException("Task record missing; recovery cannot create authority");
@@ -102,8 +105,8 @@ final class FrameworkUpdateTaskStore {
         final Set<String> pins = new HashSet<>();
         int count = 0;
         for (final Path path : cache.files()) {
-            if (!path.getFileName().toString().matches("task-[a-f0-9]{64}\\.json")) continue;
-            if (++count > 64) throw new IOException("Too many cached tasks");
+            if (!TASK_JSON_PATTERN.matcher(path.getFileName().toString()).matches()) continue;
+            if (++count > MAX_CACHED_TASKS) throw new IOException("Too many cached tasks");
             final ObjectNode record = parse(cache, path);
             final UpdateIncrementalDiscovery d = UpdateIncrementalDiscovery.parse(record.get("descriptor"));
             pins.add("document-" + d.manifest().sha256());
@@ -179,7 +182,7 @@ final class FrameworkUpdateTaskStore {
     }
 
     private static boolean sha(final String value) {
-        return value != null && value.matches("[a-f0-9]{64}");
+        return Sha256.isHex(value);
     }
 
     private static byte[] bytes(final ObjectNode node) {

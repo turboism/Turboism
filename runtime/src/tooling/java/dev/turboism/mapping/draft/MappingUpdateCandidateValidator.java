@@ -297,7 +297,7 @@ public final class MappingUpdateCandidateValidator extends AbstractJsonValidator
         if (node == null
                 || !node.has(field)
                 || !node.get(field).isTextual()
-                || !node.get(field).asText().matches("[0-9a-f]{64}")) {
+                || !dev.turboism.core.io.Sha256.isHex(node.get(field).asText())) {
             add(errors, "MAPPING_UPDATE_CANDIDATE_BAD_HASH", field + " must be lowercase SHA-256", path, source);
         }
     }

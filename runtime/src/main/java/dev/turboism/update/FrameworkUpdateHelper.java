@@ -736,7 +736,7 @@ public final class FrameworkUpdateHelper {
     private static String token(final String[] args, final int index) {
         if (index >= args.length) throw new IllegalArgumentException("missing value");
         final String value = args[index];
-        if (!value.matches("[a-f0-9]{64}")) {
+        if (!dev.turboism.core.io.Sha256.isHex(value)) {
             throw new IllegalArgumentException("launch token must be 64 lowercase hex characters");
         }
         return value;

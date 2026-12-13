@@ -35,6 +35,10 @@ import java.util.function.Supplier;
  */
 public final class PluginWorkExecutor {
 
+    private static final String THREAD_NAME_PREFIX = "turboism-plugin-work-";
+    private static final String COMPLETION_THREAD_SUFFIX = "-completion";
+    private static final String TIMEOUT_THREAD_SUFFIX = "-timeout";
+
     private final String pluginId;
     private final PluginWorkExecutorConfiguration configuration;
     private final Consumer<PluginWorkBudgetEvent> diagnosticSink;
@@ -94,9 +98,11 @@ public final class PluginWorkExecutor {
         this.workerPool = RuntimeThreads.fixedLane(
                 configuration.bulkheadPoolSize(),
                 configuration.queueCapacity(),
-                new PluginWorkThreadFactory(this.pluginId));
+                RuntimeThreads.daemonThreads(THREAD_NAME_PREFIX + this.pluginId));
         this.completionPool = RuntimeThreads.fixedLane(
-                1, configuration.queueCapacity(), new PluginWorkThreadFactory(this.pluginId + "-completion"));
+                1,
+                configuration.queueCapacity(),
+                RuntimeThreads.daemonThreads(THREAD_NAME_PREFIX + this.pluginId + COMPLETION_THREAD_SUFFIX));
         this.timeLimiter = TimeLimiter.of(
                 this.pluginId,
                 TimeLimiterConfig.custom()
@@ -113,7 +119,8 @@ public final class PluginWorkExecutor {
     }
 
     static ScheduledExecutorService createTimeoutScheduler(String pluginId) {
-        return RuntimeThreads.serialTimer(new PluginWorkThreadFactory(pluginId + "-timeout"));
+        return RuntimeThreads.serialTimer(
+                RuntimeThreads.daemonThreads(THREAD_NAME_PREFIX + pluginId + TIMEOUT_THREAD_SUFFIX));
     }
 
     /**

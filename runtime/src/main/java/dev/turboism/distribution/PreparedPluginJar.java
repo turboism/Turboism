@@ -1,5 +1,6 @@
 package dev.turboism.distribution;
 
+import dev.turboism.core.io.Sha256;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -19,7 +20,7 @@ public record PreparedPluginJar(
 
     private static String digest(final String value, final String name) {
         final String required = Objects.requireNonNull(value, name);
-        if (!required.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid " + name);
+        if (!Sha256.isHex(required)) throw new IllegalArgumentException("Invalid " + name);
         return required;
     }
 }

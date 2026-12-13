@@ -105,7 +105,6 @@ public final class PluginCatalogVerifier {
     private static final Pattern KEY_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
     private static final Pattern PLUGIN_ID_PATTERN = Pattern.compile("[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+");
     private static final Pattern KEBAB_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
-    private static final Pattern SHA256_PATTERN = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern SOURCE_REVISION_PATTERN = Pattern.compile("[0-9a-f]{40}");
     private static final Pattern HOST_VERSION_PATTERN = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+");
     private static final Pattern FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
@@ -315,7 +314,7 @@ public final class PluginCatalogVerifier {
         if (catalogBytes.length == 0 || catalogBytes.length > MAX_CATALOG_BYTES) {
             throw reject("PLUGIN_CATALOG_SIZE_INVALID", "catalog size is out of bounds");
         }
-        final byte[] actualHashBytes = sha256Bytes(catalogBytes);
+        final byte[] actualHashBytes = Sha256.bytes(catalogBytes);
         final byte[] expectedHashBytes = HexFormat.of().parseHex(envelope.catalogSha256());
 
         // The digest gate runs in constant time and precedes Ed25519 verification and parsing.
@@ -438,7 +437,7 @@ public final class PluginCatalogVerifier {
         }
         final String catalogSha256 =
                 requireString(root, "catalogSha256", 64, 64, "PLUGIN_CATALOG_SIGNATURE_ENVELOPE_INVALID");
-        if (!SHA256_PATTERN.matcher(catalogSha256).matches()) {
+        if (!Sha256.isHex(catalogSha256)) {
             throw reject("PLUGIN_CATALOG_SIGNATURE_ENVELOPE_INVALID", "catalogSha256 is not lowercase 64-hex");
         }
         final String signatureBase64 =
@@ -820,12 +819,12 @@ public final class PluginCatalogVerifier {
             throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".url is not an approved GitHub Release JAR URL");
         }
         final String sha256 = requireString(node, "sha256", 64, 64, "PLUGIN_CATALOG_SCHEMA_INVALID");
-        if (!SHA256_PATTERN.matcher(sha256).matches()) {
+        if (!Sha256.isHex(sha256)) {
             throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".sha256 is invalid");
         }
         final String descriptorSha256 =
                 requireString(node, "descriptorSha256", 64, 64, "PLUGIN_CATALOG_SCHEMA_INVALID");
-        if (!SHA256_PATTERN.matcher(descriptorSha256).matches()) {
+        if (!Sha256.isHex(descriptorSha256)) {
             throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".descriptorSha256 is invalid");
         }
         final long size = requireInt(node, "size", 1L, MAX_ARTIFACT_BYTES, "PLUGIN_CATALOG_SCHEMA_INVALID");
@@ -991,10 +990,6 @@ public final class PluginCatalogVerifier {
         } catch (DateTimeParseException invalid) {
             throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + " is not a valid UTC timestamp", invalid);
         }
-    }
-
-    static byte[] sha256Bytes(final byte[] bytes) {
-        return Sha256.bytes(bytes);
     }
 
     private static PluginCatalogVerificationException reject(final String code, final String message) {

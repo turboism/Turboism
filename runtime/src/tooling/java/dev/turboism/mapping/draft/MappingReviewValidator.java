@@ -1,6 +1,7 @@
 package dev.turboism.mapping.draft;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.core.io.Sha256;
 import dev.turboism.core.schema.AbstractJsonValidator;
 import dev.turboism.core.schema.SchemaValidationError;
 import java.time.Instant;
@@ -29,7 +30,7 @@ public final class MappingReviewValidator extends AbstractJsonValidator {
         requireStringField(node, "decision", "MAPPING_UPDATE_REVIEW_MISSING", errors, source);
         if (!node.has("candidateSha256")
                 || !node.get("candidateSha256").isTextual()
-                || !node.get("candidateSha256").asText().matches("[0-9a-f]{64}")) {
+                || !Sha256.isHex(node.get("candidateSha256").asText())) {
             errors.add(error(
                     "MAPPING_UPDATE_REVIEW_BAD_HASH",
                     "candidateSha256 must be lowercase SHA-256",

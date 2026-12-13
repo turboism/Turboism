@@ -62,7 +62,7 @@ final class ArtifactInspector {
                 base + ".installPath");
         String expectedHash = requiredText(node, "sha256", base);
         require(
-                expectedHash.matches("[0-9a-f]{64}"),
+                Sha256.isHex(expectedHash),
                 "ARTIFACT_HASH_INVALID",
                 "sha256 must be lowercase hex",
                 base + ".sha256");
