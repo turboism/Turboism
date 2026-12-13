@@ -98,6 +98,45 @@ class CoordinatedPluginUpdateTest {
     }
 
     @Test
+    void forceRefreshFailsLoudlyOnNetworkErrorWhilePassiveLoadUsesCache() throws Exception {
+        final byte[] catalogBytes = catalogWithReason("ok", "ok");
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog verified = verifier.verify(catalogBytes, sigBytes);
+        final PluginCatalogStateStore stateStore = new PluginCatalogStateStore(tempHome);
+        stateStore.save(stateStore
+                .read()
+                .withVerifiedCatalog(verified, catalogBytes, sigBytes, Optional.of("\"cached-etag\"")));
+        final PluginCatalogClient failingClient = new PluginCatalogClient(
+                URI.create("https://plugin.turboism.dev/api/v2/catalog.json"),
+                URI.create("https://plugin.turboism.dev/api/v2/catalog.json.sig"),
+                java.time.Duration.ofSeconds(5),
+                uri -> {
+                    throw new java.io.IOException("connect timed out");
+                });
+        try (var mgmt = new RuntimePluginManagementService(tempHome, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        tempHome,
+                        failingClient,
+                        verifier,
+                        stateStore,
+                        new PendingPluginOperations(tempHome),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final PluginCatalog cached =
+                    market.loadCatalog(false).toCompletableFuture().get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(verified.catalogVersion(), cached.catalogVersion());
+
+            final var failure = assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> market.loadCatalog(true).toCompletableFuture().get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(failure.getCause() instanceof IllegalStateException);
+            assertTrue(failure.getCause().getMessage().contains("connect timed out"));
+        }
+    }
+
+    @Test
     void truncatesCatalogReasonsAtRetainedLimit() throws Exception {
         for (String reason : List.of(
                 "r".repeat(MAX_REASON_CODE_POINTS + 1),

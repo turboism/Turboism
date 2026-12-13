@@ -347,7 +347,7 @@ public final class PluginMarketService implements AutoCloseable {
         try {
             fetch = client.fetchCatalog(etag);
         } catch (IOException netError) {
-            if (currentCatalog != null) {
+            if (!forceRefresh && currentCatalog != null) {
                 return currentCatalog;
             }
             throw new IllegalStateException("Failed to fetch plugin catalog: " + netError.getMessage(), netError);
