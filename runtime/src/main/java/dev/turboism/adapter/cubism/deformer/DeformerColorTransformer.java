@@ -30,7 +30,9 @@ final class DeformerColorTransformer implements ClassFileTransformer {
     private static final String BONE_COLOR = "update_exe$getColor";
     private static final String POINT_METHOD = "drawNormalPoint";
     private static final String POINT_DESCRIPTOR = "(ZZ[F" + COLOR_TYPE + ")V";
-    private static final int POINT_COLOR_SLOT = 4;
+    private static final String LINE_DESCRIPTOR = "([FII" + COLOR_TYPE + "Z)V";
+    private static final int WARP_COLOR_SLOT = 4;
+    private static final String CORNER_METHOD = "drawCornerTriangle";
     private static final String SELECTED_METHOD = "drawSelectedPoint$";
     private static final String SELECTED_DESCRIPTOR = "([FIFFFF)V";
     private static final int RED_SLOT = 2;
@@ -41,19 +43,15 @@ final class DeformerColorTransformer implements ClassFileTransformer {
     private static final String GET = "get";
     private static final String READ = "()Ljava/lang/Object;";
     private static final String FLOATS = "[F";
-    private static final Set<DeformerPart> STRAIGHT = Set.of(DeformerPart.ANCHOR, DeformerPart.ARM, DeformerPart.TIP);
+    private static final Set<DeformerPart> STRAIGHT =
+            Set.of(DeformerPart.EDGE, DeformerPart.DETAIL, DeformerPart.ANCHOR, DeformerPart.ARM, DeformerPart.TIP);
     private final Map<DeformerPart, AtomicReference<float[]>> slots = new EnumMap<>(DeformerPart.class);
     private static final String BEZIER = "drawBezier";
     private static final String BEZIER_POINT = "(FFF" + COLOR_TYPE + "F)V";
     private static final String VECTOR = "Lcom/live2d/graphics3d/type/GVector2;";
     private static final String BEZIER_LINE = "(" + VECTOR + VECTOR + COLOR_TYPE + "FF)V";
-    private static final Map<String, DeformerPart> GRID = Map.of(
-            "drawMajorLines",
-            DeformerPart.EDGE,
-            "drawDetailLines",
-            DeformerPart.DETAIL,
-            "drawCornerTriangle",
-            DeformerPart.CORNER);
+    private static final Map<String, DeformerPart> GRID_LINES =
+            Map.of("drawMajorLines", DeformerPart.EDGE, "drawDetailLines", DeformerPart.DETAIL);
     private static final Map<String, DeformerPart> ENTITIES = Map.ofEntries(
             Map.entry("circle", DeformerPart.RING),
             Map.entry("line", DeformerPart.AXIS),
@@ -146,11 +144,10 @@ final class DeformerColorTransformer implements ClassFileTransformer {
         public void visitCode() {
             super.visitCode();
             if (!WARP.equals(owner)) return;
-            if (POINT_METHOD.equals(method)
-                    && POINT_DESCRIPTOR.equals(descriptor)
-                    && palette.containsKey(DeformerPart.POINT)) {
-                emit(DeformerPart.POINT);
-                mv.visitVarInsn(Opcodes.ASTORE, POINT_COLOR_SLOT);
+            if (LINE_DESCRIPTOR.equals(descriptor)) {
+                replaceWarpColor(GRID_LINES.get(method));
+            } else if (POINT_METHOD.equals(method) && POINT_DESCRIPTOR.equals(descriptor)) {
+                replaceWarpColor(DeformerPart.POINT);
             }
             if (method.startsWith(SELECTED_METHOD)
                     && SELECTED_DESCRIPTOR.equals(descriptor)
@@ -165,6 +162,13 @@ final class DeformerColorTransformer implements ClassFileTransformer {
                 }
                 mv.visitInsn(Opcodes.POP);
             }
+        }
+
+        // The accelerated overlay can return before Cubism sets the material. Both line paths premultiply their input.
+        private void replaceWarpColor(DeformerPart part) {
+            if (part == null || !palette.containsKey(part)) return;
+            emit(part);
+            mv.visitVarInsn(Opcodes.ASTORE, WARP_COLOR_SLOT);
         }
 
         @Override
@@ -185,7 +189,8 @@ final class DeformerColorTransformer implements ClassFileTransformer {
             super.visitMethodInsn(opcode, target, name, desc, itf);
             if (!desc.endsWith(COLOR_TYPE)) return;
             if (COLOR.equals(target) && PREMULTIPLY.equals(name)) {
-                replace(WARP.equals(owner) ? GRID.get(method) : NORMAL.equals(owner) ? entity : null);
+                if (WARP.equals(owner) && CORNER_METHOD.equals(method)) replace(DeformerPart.CORNER);
+                else if (NORMAL.equals(owner)) replace(entity);
             } else if (BONE.equals(owner) && owner.equals(target) && BONE_COLOR.equals(name)) {
                 replace(entity);
             }
