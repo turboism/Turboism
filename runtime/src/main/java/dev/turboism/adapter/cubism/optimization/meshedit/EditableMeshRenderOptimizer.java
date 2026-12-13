@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -18,12 +20,13 @@ public final class EditableMeshRenderOptimizer {
 
     private static final int COORDS_PER_VERTEX = 2;
     private static final int PACK_MIX_SHIFT = 16;
-    private static final long LOW_INT_MASK = 0xffffffffL;
+    private static final long LOW_INT_MASK = HashMix64.LOW_INT_MASK;
+    private static final String MESH_EDITOR_MODE_CLASS =
+            "com.live2d.cubism.doc.modeling.CModelingEditMode_MeshEditor";
+    private static final String CCOLOR_CLASS = "com.live2d.type.CColor";
 
-    private static final MeshArrayFingerprint.WeakIdentityCache<MeshPointCache> MESH_POINT_CACHE =
-            new MeshArrayFingerprint.WeakIdentityCache<>();
-    private static final MeshArrayFingerprint.WeakIdentityCache<EntityRenderState> ENTITY_RENDER_STATE =
-            new MeshArrayFingerprint.WeakIdentityCache<>();
+    private static final WeakIdentityMap<Object, MeshPointCache> MESH_POINT_CACHE = new WeakIdentityMap<>();
+    private static final WeakIdentityMap<Object, EntityRenderState> ENTITY_RENDER_STATE = new WeakIdentityMap<>();
 
     private static final ClassValue<MeshAccess> MESH_ACCESS = new ClassValue<>() {
         @Override
@@ -100,77 +103,89 @@ public final class EditableMeshRenderOptimizer {
             final int edgeVer = (int) ma.edgeVersion.invokeExact(mesh);
             final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
             final List<?> edges = (List<?>) ma.getEdges.invokeExact(mesh);
-            final int pointCount = points.size();
-            final int edgeCount = edges.size();
-
-            final MeshPointCache cached = MESH_POINT_CACHE.get(mesh);
-            final long coordDigest = computePointDigest(points);
-            final long edgeDigest = computeEdgeDigest(edges);
-            if (cached != null
-                    && cached.posVer == posVer
-                    && cached.edgeVer == edgeVer
-                    && cached.pointCount == pointCount
-                    && cached.edgeCount == edgeCount
-                    && cached.coordDigest == coordDigest
-                    && cached.edgeDigest == edgeDigest) {
-                return connected ? cached.connectedPositions : cached.isolatedPositions;
-            }
-
-            final boolean[] connectedMask = new boolean[pointCount];
-            BitSet overflowMask = null;
-            EdgeAccess ea = null;
-            for (int e = 0; e < edgeCount; e++) {
-                final Object edge = edges.get(e);
-                if (ea == null) {
-                    ea = EDGE_ACCESS.get(edge.getClass());
-                }
-                final int i1 = (int) ea.getIndex1.invokeExact(edge);
-                final int i2 = (int) ea.getIndex2.invokeExact(edge);
-                overflowMask = markVertex(connectedMask, overflowMask, pointCount, i1);
-                overflowMask = markVertex(connectedMask, overflowMask, pointCount, i2);
-            }
-
-            PointAccess pa = null;
-            int connectedCount = 0;
-            for (int p = 0; p < pointCount; p++) {
-                final Object pt = points.get(p);
-                if (pa == null) {
-                    pa = POINT_ACCESS.get(pt.getClass());
-                }
-                final int pointIdx = (int) pa.getIndex.invokeExact(pt);
-                if (isMarked(connectedMask, overflowMask, pointCount, pointIdx)) {
-                    connectedCount++;
-                }
-            }
-
-            final int isolatedCount = pointCount - connectedCount;
-            final float[] connectedArr = new float[connectedCount * COORDS_PER_VERTEX];
-            final float[] isolatedArr = new float[isolatedCount * COORDS_PER_VERTEX];
-            int cOff = 0;
-            int iOff = 0;
-            for (int p = 0; p < pointCount; p++) {
-                final Object pt = points.get(p);
-                final int pointIdx = (int) pa.getIndex.invokeExact(pt);
-                final float x = (float) pa.getX.invokeExact(pt);
-                final float y = (float) pa.getY.invokeExact(pt);
-                if (isMarked(connectedMask, overflowMask, pointCount, pointIdx)) {
-                    connectedArr[cOff++] = x;
-                    connectedArr[cOff++] = y;
-                } else {
-                    isolatedArr[iOff++] = x;
-                    isolatedArr[iOff++] = y;
-                }
-            }
-
-            final MeshPointCache next = new MeshPointCache(
-                    posVer, edgeVer, pointCount, edgeCount, coordDigest, edgeDigest, connectedArr, isolatedArr);
-            MESH_POINT_CACHE.remove(mesh);
-            MESH_POINT_CACHE.computeIfAbsent(mesh, ignored -> next);
-            return connected ? connectedArr : isolatedArr;
+            final MeshPointCache resolved = resolveMeshPointCache(mesh, posVer, edgeVer, points, edges);
+            return connected ? resolved.connectedPositions : resolved.isolatedPositions;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
         }
+    }
+
+    private static MeshPointCache resolveMeshPointCache(
+            final Object mesh, final int posVer, final int edgeVer, final List<?> points, final List<?> edges)
+            throws Throwable {
+        final int pointCount = points.size();
+        final int edgeCount = edges.size();
+        final MeshPointCache cached = MESH_POINT_CACHE.get(mesh);
+        if (cached != null
+                && cached.posVer == posVer
+                && cached.edgeVer == edgeVer
+                && cached.pointCount == pointCount
+                && cached.edgeCount == edgeCount) {
+            final long coordDigest = computePointDigest(points);
+            if (cached.coordDigest == coordDigest) {
+                final long edgeDigest = computeEdgeDigest(edges);
+                if (cached.edgeDigest == edgeDigest) {
+                    return cached;
+                }
+            }
+        }
+
+        final boolean[] connectedMask = new boolean[pointCount];
+        BitSet overflowMask = null;
+        EdgeAccess ea = null;
+        long edgeDigest = edgeCount == 0 ? 0L : MeshArrayFingerprint.mix(edgeCount);
+        for (int e = 0; e < edgeCount; e++) {
+            final Object edge = edges.get(e);
+            if (ea == null) {
+                ea = EDGE_ACCESS.get(edge.getClass());
+            }
+            final int i1 = (int) ea.getIndex1.invokeExact(edge);
+            final int i2 = (int) ea.getIndex2.invokeExact(edge);
+            final int typeOrd = System.identityHashCode(ea.getType.invokeExact(edge));
+            edgeDigest = MeshArrayFingerprint.mix(edgeDigest ^ (((long) i1) << Integer.SIZE) ^ (i2 & LOW_INT_MASK) ^ typeOrd);
+            overflowMask = markVertex(connectedMask, overflowMask, pointCount, i1);
+            overflowMask = markVertex(connectedMask, overflowMask, pointCount, i2);
+        }
+
+        PointAccess pa = null;
+        int connectedCount = 0;
+        for (int p = 0; p < pointCount; p++) {
+            final Object pt = points.get(p);
+            if (pa == null) {
+                pa = POINT_ACCESS.get(pt.getClass());
+            }
+            final int pointIdx = (int) pa.getIndex.invokeExact(pt);
+            if (isMarked(connectedMask, overflowMask, pointCount, pointIdx)) {
+                connectedCount++;
+            }
+        }
+
+        final int isolatedCount = pointCount - connectedCount;
+        final float[] connectedArr = new float[connectedCount * COORDS_PER_VERTEX];
+        final float[] isolatedArr = new float[isolatedCount * COORDS_PER_VERTEX];
+        long coordDigest = pointCount == 0 ? 0L : MeshArrayFingerprint.mix(pointCount);
+        int cOff = 0;
+        int iOff = 0;
+        for (int p = 0; p < pointCount; p++) {
+            final Object pt = points.get(p);
+            final int pointIdx = (int) pa.getIndex.invokeExact(pt);
+            final float x = (float) pa.getX.invokeExact(pt);
+            final float y = (float) pa.getY.invokeExact(pt);
+            coordDigest = MeshArrayFingerprint.mixPoint(coordDigest, x, y, (long) pointIdx << PACK_MIX_SHIFT);
+            if (isMarked(connectedMask, overflowMask, pointCount, pointIdx)) {
+                connectedArr[cOff++] = x;
+                connectedArr[cOff++] = y;
+            } else {
+                isolatedArr[iOff++] = x;
+                isolatedArr[iOff++] = y;
+            }
+        }
+
+        final MeshPointCache next = new MeshPointCache(
+                posVer, edgeVer, pointCount, edgeCount, coordDigest, edgeDigest, connectedArr, isolatedArr);
+        MESH_POINT_CACHE.put(mesh, next);
+        return next;
     }
 
     /**
@@ -198,25 +213,30 @@ public final class EditableMeshRenderOptimizer {
             return false;
         }
         try {
+            if (state.overlayMesh.get() != mesh) {
+                return false;
+            }
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
             final int posVer = (int) ma.posVersion.invokeExact(mesh);
+            if (state.overlayPosVer != posVer) {
+                return false;
+            }
             final int edgeVer = (int) ma.edgeVersion.invokeExact(mesh);
+            if (state.overlayEdgeVer != edgeVer) {
+                return false;
+            }
             final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
+            if (state.overlayPointCount != points.size()) {
+                return false;
+            }
             final List<?> edges = (List<?>) ma.getEdges.invokeExact(mesh);
-            final long pointDigest = computePointDigest(points);
-            final long edgeDigest = computeEdgeDigest(edges);
-            final long baseDigest = snapshotDigest(baseSetting);
-            final long drawDigest = snapshotDigest(drawSetting);
-            final boolean match = state.overlayMesh.get() == mesh
-                    && state.overlayPosVer == posVer
-                    && state.overlayEdgeVer == edgeVer
-                    && state.overlayPointCount == points.size()
-                    && state.overlayEdgeCount == edges.size()
-                    && state.overlayPointDigest == pointDigest
-                    && state.overlayEdgeDigest == edgeDigest
-                    && state.overlayBaseDigest == baseDigest
-                    && state.overlayDrawDigest == drawDigest;
-            if (!match) {
+            if (state.overlayEdgeCount != edges.size()) {
+                return false;
+            }
+            if (state.overlayBaseDigest != snapshotDigest(baseSetting)
+                    || state.overlayDrawDigest != snapshotDigest(drawSetting)
+                    || state.overlayPointDigest != computePointDigest(points)
+                    || state.overlayEdgeDigest != computeEdgeDigest(edges)) {
                 return false;
             }
             if (highlightEntity != null && state.overlayIsolatedEmpty) {
@@ -246,19 +266,21 @@ public final class EditableMeshRenderOptimizer {
             final EntityRenderState state =
                     ENTITY_RENDER_STATE.computeIfAbsent(entity, ignored -> new EntityRenderState());
             final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
+            final int posVer = (int) ma.posVersion.invokeExact(mesh);
+            final int edgeVer = (int) ma.edgeVersion.invokeExact(mesh);
             final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
             final List<?> edges = (List<?>) ma.getEdges.invokeExact(mesh);
-            final float[] isolated = extractPointPositions(mesh, false);
+            final MeshPointCache pointCache = resolveMeshPointCache(mesh, posVer, edgeVer, points, edges);
             state.overlayMesh = new WeakReference<>(mesh);
-            state.overlayPosVer = (int) ma.posVersion.invokeExact(mesh);
-            state.overlayEdgeVer = (int) ma.edgeVersion.invokeExact(mesh);
-            state.overlayPointCount = points.size();
-            state.overlayEdgeCount = edges.size();
-            state.overlayPointDigest = computePointDigest(points);
-            state.overlayEdgeDigest = computeEdgeDigest(edges);
+            state.overlayPosVer = pointCache.posVer;
+            state.overlayEdgeVer = pointCache.edgeVer;
+            state.overlayPointCount = pointCache.pointCount;
+            state.overlayEdgeCount = pointCache.edgeCount;
+            state.overlayPointDigest = pointCache.coordDigest;
+            state.overlayEdgeDigest = pointCache.edgeDigest;
             state.overlayBaseDigest = snapshotDigest(baseSetting);
             state.overlayDrawDigest = snapshotDigest(drawSetting);
-            state.overlayIsolatedEmpty = isolated != null && isolated.length == 0;
+            state.overlayIsolatedEmpty = pointCache.isolatedPositions.length == 0;
             state.overlayValid = true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -292,22 +314,26 @@ public final class EditableMeshRenderOptimizer {
             return false;
         }
         try {
-            final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
-            final int posVer = (int) ma.posVersion.invokeExact(mesh);
-            final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
-            final long pointDigest = computePointDigest(points);
-            final long drawDigest = snapshotDigest(drawSetting);
-            final long selDigest = selectionDigest(selection);
+            if (state.selectionMesh.get() != mesh) {
+                return false;
+            }
             final Object editMode =
                     pack != null ? PACK_ACCESS.get(pack.getClass()).resolveEditMode(pack) : null;
-            final boolean match = state.selectionMesh.get() == mesh
-                    && state.selectionPosVer == posVer
-                    && state.selectionPointCount == points.size()
-                    && state.selectionPointDigest == pointDigest
-                    && state.selectionDrawDigest == drawDigest
-                    && state.selectionDigest == selDigest
-                    && state.selectionEditMode.get() == editMode;
-            if (!match) {
+            if (state.selectionEditMode.get() != editMode) {
+                return false;
+            }
+            final MeshAccess ma = MESH_ACCESS.get(mesh.getClass());
+            final int posVer = (int) ma.posVersion.invokeExact(mesh);
+            if (state.selectionPosVer != posVer) {
+                return false;
+            }
+            final List<?> points = (List<?>) ma.getPoints.invokeExact(mesh);
+            if (state.selectionPointCount != points.size()) {
+                return false;
+            }
+            if (state.selectionDrawDigest != snapshotDigest(drawSetting)
+                    || state.selectionDigest != selectionDigest(selection)
+                    || state.selectionPointDigest != computePointDigest(points)) {
                 return false;
             }
             if (selectedEntity != null && state.selectionEmpty && state.selectionWasMeshEditor) {
@@ -353,8 +379,7 @@ public final class EditableMeshRenderOptimizer {
             state.selectionDigest = selectionDigest(selection);
             state.selectionEditMode = new WeakReference<>(editMode);
             state.selectionWasMeshEditor = editMode != null
-                    && "com.live2d.cubism.doc.modeling.CModelingEditMode_MeshEditor"
-                            .equals(editMode.getClass().getName());
+                    && MESH_EDITOR_MODE_CLASS.equals(editMode.getClass().getName());
             state.selectionEmpty = selectedCountOf(selection) < 1;
             state.selectionValid = true;
         } catch (final Throwable failure) {
@@ -426,9 +451,10 @@ public final class EditableMeshRenderOptimizer {
         long hash = MeshArrayFingerprint.mix(size);
         for (int i = 0; i < size; i++) {
             final Object pt = points.get(i);
-            final long xy = (Float.floatToRawIntBits((float) pa.getX.invokeExact(pt)) & LOW_INT_MASK)
-                    | ((Float.floatToRawIntBits((float) pa.getY.invokeExact(pt)) & LOW_INT_MASK) << Integer.SIZE);
-            hash = MeshArrayFingerprint.mix(hash ^ xy ^ ((long) (int) pa.getIndex.invokeExact(pt) << PACK_MIX_SHIFT));
+            final float x = (float) pa.getX.invokeExact(pt);
+            final float y = (float) pa.getY.invokeExact(pt);
+            final long tag = (long) (int) pa.getIndex.invokeExact(pt) << PACK_MIX_SHIFT;
+            hash = MeshArrayFingerprint.mixPoint(hash, x, y, tag);
         }
         return hash;
     }
@@ -479,7 +505,7 @@ public final class EditableMeshRenderOptimizer {
             final float weight = sa.resolveWeight(entry);
             final int idx = sa.resolveRefIndex(ref);
             hash = MeshArrayFingerprint.mix(
-                    hash ^ (((long) idx) << Integer.SIZE) ^ (Float.floatToRawIntBits(weight) & 0xffffffffL));
+                    hash ^ (((long) idx) << Integer.SIZE) ^ (Float.floatToRawIntBits(weight) & LOW_INT_MASK));
         }
         return hash;
     }
@@ -662,13 +688,12 @@ public final class EditableMeshRenderOptimizer {
                     hash = MeshArrayFingerprint.mix(hash ^ field.getInt(instance));
                 } else if (ft == float.class) {
                     hash = MeshArrayFingerprint.mix(
-                            hash ^ (Float.floatToRawIntBits(field.getFloat(instance)) & 0xffffffffL));
+                            hash ^ (Float.floatToRawIntBits(field.getFloat(instance)) & LOW_INT_MASK));
                 } else if (ft == boolean.class) {
                     hash = MeshArrayFingerprint.mix(hash ^ (field.getBoolean(instance) ? 1L : 0L));
                 } else {
                     final Object val = field.get(instance);
-                    if (val != null
-                            && "com.live2d.type.CColor".equals(val.getClass().getName())) {
+                    if (val != null && CCOLOR_CLASS.equals(val.getClass().getName())) {
                         hash = MeshArrayFingerprint.mix(
                                 hash ^ COLOR_ACCESS.get(val.getClass()).rgbaDigest(val));
                     } else {
@@ -710,10 +735,10 @@ public final class EditableMeshRenderOptimizer {
 
         long rgbaDigest(final Object color) {
             try {
-                final long rg = (Float.floatToRawIntBits((float) getR.invoke(color)) & 0xffffffffL)
-                        | ((Float.floatToRawIntBits((float) getG.invoke(color)) & 0xffffffffL) << Integer.SIZE);
-                final long ba = (Float.floatToRawIntBits((float) getB.invoke(color)) & 0xffffffffL)
-                        | ((Float.floatToRawIntBits((float) getA.invoke(color)) & 0xffffffffL) << Integer.SIZE);
+                final long rg = (Float.floatToRawIntBits((float) getR.invoke(color)) & LOW_INT_MASK)
+                        | ((Float.floatToRawIntBits((float) getG.invoke(color)) & LOW_INT_MASK) << Integer.SIZE);
+                final long ba = (Float.floatToRawIntBits((float) getB.invoke(color)) & LOW_INT_MASK)
+                        | ((Float.floatToRawIntBits((float) getA.invoke(color)) & LOW_INT_MASK) << Integer.SIZE);
                 return MeshArrayFingerprint.mix(rg) ^ MeshArrayFingerprint.mix(ba);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);

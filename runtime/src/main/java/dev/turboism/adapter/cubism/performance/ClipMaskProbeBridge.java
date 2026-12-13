@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.performance;
 
+import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
@@ -63,6 +64,8 @@ public final class ClipMaskProbeBridge implements AutoCloseable {
 
     /** {@code Supplier<Map<String,Long>>} statistics slot. */
     public static final String STATS_PROPERTY = "turboism.clip-mask-probe.stats";
+
+    private static final long MASK_COUNT_MIX_PRIME = 31L;
 
     private static volatile ClipMaskProbeBridge current;
 
@@ -265,11 +268,11 @@ public final class ClipMaskProbeBridge implements AutoCloseable {
      * bounded undercount of distinct sets, never an effect on host rendering.</p>
      */
     static long digestOf(final List<?> masks) {
-        long digest = 0x9E3779B97F4A7C15L;
+        long digest = HashMix64.SPLITMIX_GAMMA;
         for (final Object mask : masks) {
-            digest = (digest ^ System.identityHashCode(mask)) * 0x100000001B3L;
+            digest = HashMix64.fnv1a(digest, System.identityHashCode(mask));
         }
-        return (digest * 31L) + masks.size();
+        return (digest * MASK_COUNT_MIX_PRIME) + masks.size();
     }
 
     /**

@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
+import dev.turboism.adapter.cubism.optimization.HashMix64;
+
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Toolkit;
@@ -39,8 +41,7 @@ import javax.swing.tree.TreePath;
  */
 final class TreeTableSupport {
 
-    static final long FNV_OFFSET_BASIS = 0xcbf29ce484222325L;
-    private static final long FNV_PRIME = 0x100000001b3L;
+    static final long FNV_OFFSET_BASIS = HashMix64.FNV_OFFSET_BASIS;
     private static final String KOTLIN_FUNCTION_PREFIX = "kotlin.jvm.functions.";
     private static final String TREE_TABLE_JTREE_FIELD = "jTree";
     private static final String TREE_TABLE_GET_JTABLE_METHOD = "getJTable";
@@ -214,7 +215,7 @@ final class TreeTableSupport {
 
     /** Mixes a 64-bit integer value into the running FNV-1a hash. */
     static long mix(final long hash, final long value) {
-        return (hash ^ value) * FNV_PRIME;
+        return HashMix64.fnv1a(hash, value);
     }
 
     /** Mixes a nullable string length and UTF-16 code units into the running FNV-1a hash. */

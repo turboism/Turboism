@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.HashMix64;
+
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -28,11 +30,6 @@ public final class MeshSubdivideAccelerator {
     private static final float MAX_SAFE_COORDINATE = 1.0e8f;
     private static final int MAX_POSITIVE_FLOAT_BITS = 0x7F7FFFFF;
     private static final int MIN_POSITIVE_FLOAT_BITS = 0;
-    private static final long HASH_MULT_X = 0x9E3779B97F4A7C15L;
-    private static final long HASH_MULT_Y = 0xBF58476D1CE4E5B9L;
-    private static final int HASH_SHIFT_HIGH = 32;
-    private static final int HASH_SHIFT_MIX = 27;
-    private static final long HASH_FINALIZER = 0x94D049BB133111EBL;
 
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     private static final String COORD_TYPE_CLASS = "com.live2d.doc.CoordType";
@@ -414,11 +411,7 @@ public final class MeshSubdivideAccelerator {
         }
 
         private int hashSlot(final long cx, final long cy) {
-            long h = cx * HASH_MULT_X ^ cy * HASH_MULT_Y;
-            h ^= h >>> HASH_SHIFT_HIGH;
-            h *= HASH_FINALIZER;
-            h ^= h >>> HASH_SHIFT_MIX;
-            return (int) h & mask;
+            return (int) HashMix64.mixGridCoord(cx, cy) & mask;
         }
 
         private static int tableCapacity(final int maxVertices) {

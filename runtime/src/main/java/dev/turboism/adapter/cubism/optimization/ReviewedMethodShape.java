@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.optimization;
 
-import dev.turboism.core.io.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,19 +25,23 @@ public final class ReviewedMethodShape {
     /** Session cache bound; one host launch reads a fixed set of reviewed methods. */
     private static final int MAX_CACHED_SHAPES = 512;
 
-    /**
-     * Shapes already read in this process, keyed by class bytes digest and method identity, so a
-     * repeated read of the same definition skips the ASM parse.
-     */
-    private static final Map<ShapeKey, List<String>> SHAPES = new LinkedHashMap<>(64, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(final Map.Entry<ShapeKey, List<String>> eldest) {
-            return size() > MAX_CACHED_SHAPES;
-        }
-    };
+    private static final int INITIAL_CACHE_CAPACITY = 64;
+    private static final float CACHE_LOAD_FACTOR = 0.75f;
 
-    /** Identity of one read: the class bytes digest plus the exact method it selects. */
-    private record ShapeKey(String bytesDigest, String owner, String methodName, String descriptor) {}
+    /**
+     * Shapes already read in this process, keyed by class bytes fingerprint and method identity,
+     * so a repeated read of the same definition skips the ASM parse.
+     */
+    private static final Map<ShapeKey, List<String>> SHAPES =
+            new LinkedHashMap<>(INITIAL_CACHE_CAPACITY, CACHE_LOAD_FACTOR, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<ShapeKey, List<String>> eldest) {
+                    return size() > MAX_CACHED_SHAPES;
+                }
+            };
+
+    /** Identity of one read: class byte length, 64-bit fingerprint, and exact target method. */
+    private record ShapeKey(int byteLength, long fastDigest64, String owner, String methodName, String descriptor) {}
 
     private ReviewedMethodShape() {}
 
@@ -56,7 +59,8 @@ public final class ReviewedMethodShape {
      */
     public static List<String> read(byte[] bytes, String owner, String methodName, String descriptor) {
         Objects.requireNonNull(bytes, "bytes");
-        final ShapeKey key = new ShapeKey(Sha256.hex(bytes), owner, methodName, descriptor);
+        final ShapeKey key =
+                new ShapeKey(bytes.length, HashMix64.fingerprintBytes(bytes), owner, methodName, descriptor);
         synchronized (SHAPES) {
             if (SHAPES.containsKey(key)) {
                 return SHAPES.get(key);

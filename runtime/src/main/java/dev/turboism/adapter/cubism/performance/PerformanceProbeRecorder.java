@@ -65,12 +65,15 @@ public final class PerformanceProbeRecorder {
      * @return {@code true} when no calls are in flight; {@code false} when the deadline
      *     passed first, meaning a snapshot taken now may still change
      */
+    private static final long NANOS_PER_MILLI = 1_000_000L;
+    private static final long QUIESCENCE_PARK_NANOS = 1_000_000L;
+
     public boolean awaitQuiescence(final long timeoutMillis) {
-        final long deadline = System.nanoTime() + timeoutMillis * 1_000_000L;
+        final long deadline = System.nanoTime() + timeoutMillis * NANOS_PER_MILLI;
         while (inFlight.get() != 0L && System.nanoTime() < deadline) {
             // Bounded park instead of a tight spin: the reporter thread must not
             // burn a CPU core while waiting for late exits.
-            LockSupport.parkNanos(1_000_000L);
+            LockSupport.parkNanos(QUIESCENCE_PARK_NANOS);
         }
         return inFlight.get() == 0L;
     }

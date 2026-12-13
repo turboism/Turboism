@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -155,10 +157,10 @@ public final class EditOverlayBridge implements AutoCloseable {
     private final EditSubtreeCompiledAccessors.OverlayOps overlayOps;
     private final EditOverlayElisionCoordinator editOverlayCoordinator;
 
-    private final WeakIdentityCache<Object, CornerOverlayState> cornerCache = new WeakIdentityCache<>();
-    private final WeakIdentityCache<Object, LineOverlayState> lineCache = new WeakIdentityCache<>();
-    private final WeakIdentityCache<Object, FloatArraySnapshot> selectedBufferCache = new WeakIdentityCache<>();
-    private final WeakIdentityCache<Object, WeightMapOverlayState> weightMapCache = new WeakIdentityCache<>();
+    private final WeakIdentityMap<Object, CornerOverlayState> cornerCache = new WeakIdentityMap<>();
+    private final WeakIdentityMap<Object, LineOverlayState> lineCache = new WeakIdentityMap<>();
+    private final WeakIdentityMap<Object, FloatArraySnapshot> selectedBufferCache = new WeakIdentityMap<>();
+    private final WeakIdentityMap<Object, WeightMapOverlayState> weightMapCache = new WeakIdentityMap<>();
 
     private volatile MethodHandle meshRendererSetSortingLayer;
     private volatile MethodHandle meshRendererSetOrderInLayer;
