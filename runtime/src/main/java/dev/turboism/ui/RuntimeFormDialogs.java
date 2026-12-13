@@ -9,7 +9,6 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -51,7 +50,7 @@ final class RuntimeFormDialogs {
             final FormDialogRequest request,
             final FormDialogResultListener listener,
             final dev.turboism.sdk.i18n.PluginLocalization localization) {
-        final Window owner = activeOwner();
+        final Window owner = SwingDialogSupport.activeOwner();
         final JDialog dialog = TurboismWindowFactory.dialog(owner, request.title(), true);
         if (dialog == null) {
             listener.onResult(false, null, Map.of());
@@ -86,25 +85,25 @@ final class RuntimeFormDialogs {
             gbc.fill = GridBagConstraints.HORIZONTAL;
             if (field.kind() == dev.turboism.sdk.ui.FormFieldKind.COLOR) {
                 final JPanel colorRow = new JPanel(new BorderLayout(4, 0));
-                final JButton picker = new JButton(normalizeColor(field.value()));
+                final JButton picker = new JButton(SwingDialogSupport.normalizeHexColor(field.value()));
                 picker.setToolTipText(field.value());
                 final JLabel swatch = new JLabel("  ");
                 swatch.setOpaque(true);
                 swatch.setPreferredSize(new Dimension(22, 22));
                 swatch.setMinimumSize(new Dimension(22, 22));
-                swatch.setBackground(parseColor(normalizeColor(field.value())));
+                swatch.setBackground(
+                        SwingDialogSupport.parseHexColor(SwingDialogSupport.normalizeHexColor(field.value())));
                 swatch.setBorder(BorderFactory.createLineBorder(new Color(0x999999)));
                 final Runnable refreshSwatch = () -> {
-                    final Color color = parseColor(picker.getText());
+                    final Color color = SwingDialogSupport.parseHexColor(picker.getText());
                     swatch.setBackground(color == null ? Color.BLACK : color);
                 };
                 picker.addActionListener(ignored -> {
-                    final Color current = parseColor(field.value());
+                    final Color current = SwingDialogSupport.parseHexColor(field.value());
                     final Color chosen =
                             JColorChooser.showDialog(dialog, field.label(), current == null ? Color.WHITE : current);
                     if (chosen != null) {
-                        final String hex =
-                                String.format("#%02X%02X%02X", chosen.getRed(), chosen.getGreen(), chosen.getBlue());
+                        final String hex = SwingDialogSupport.formatHexColor(chosen);
                         picker.setText(hex);
                         picker.setToolTipText(hex);
                         refreshSwatch.run();
@@ -189,7 +188,9 @@ final class RuntimeFormDialogs {
             if (DeformerColorPanel.isColor(field)) continue;
             if (field.kind() == dev.turboism.sdk.ui.FormFieldKind.COLOR) {
                 final JButton picker = colorButtons.get(field.id());
-                values.put(field.id(), picker == null ? field.value() : normalizeColor(picker.getText()));
+                values.put(
+                        field.id(),
+                        picker == null ? field.value() : SwingDialogSupport.normalizeHexColor(picker.getText()));
             } else if (field.kind() == dev.turboism.sdk.ui.FormFieldKind.SELECT) {
                 final JComboBox<String> combo = selectFields.get(field.id());
                 values.put(field.id(), combo == null ? field.value() : String.valueOf(combo.getSelectedItem()));
@@ -199,44 +200,5 @@ final class RuntimeFormDialogs {
             }
         }
         return Map.copyOf(values);
-    }
-
-    private static String normalizeColor(final String value) {
-        final Color color = parseColor(value);
-        return color == null
-                ? "#000000"
-                : String.format("#%02X%02X%02X", color.getRed(), color.getGreen(), color.getBlue());
-    }
-
-    private static Color parseColor(final String value) {
-        if (value == null || !value.matches("#[0-9A-Fa-f]{6}")) {
-            return null;
-        }
-        try {
-            return Color.decode(value);
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
-    }
-
-    private static Window activeOwner() {
-        final Window active =
-                java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
-        if (active != null && active.isShowing()) {
-            return active;
-        }
-        for (Window window : Window.getWindows()) {
-            if (window.isShowing() && window.isActive()) {
-                return window;
-            }
-        }
-        // Fall back to the first showing frame (e.g. the Cubism main window) so
-        // dialogs opened right after another dialog closes keep a stable owner.
-        for (Window window : Window.getWindows()) {
-            if (window instanceof Frame frame && frame.isShowing()) {
-                return frame;
-            }
-        }
-        return null;
     }
 }

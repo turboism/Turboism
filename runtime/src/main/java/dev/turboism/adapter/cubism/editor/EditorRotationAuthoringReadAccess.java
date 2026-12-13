@@ -106,18 +106,17 @@ final class EditorRotationAuthoringReadAccess {
     }
 
     private static float number(Object raw) {
-        if (raw instanceof Float value && Float.isFinite(value)) return value;
-        throw new IllegalStateException("Rotation coordinate is not a finite float");
+        return EditorAuthoringCoercions.requireFiniteFloat(
+                raw, () -> new IllegalStateException("Rotation coordinate is not a finite float"));
     }
 
     private static String text(Object raw) {
-        if (raw instanceof String value && !value.isBlank()) return value;
-        throw new IllegalStateException("missing Rotation identity");
+        return EditorAuthoringCoercions.requireText(raw, () -> new IllegalStateException("missing Rotation identity"));
     }
 
     private static List<?> list(Object raw) {
-        if (raw instanceof List<?> value) return List.copyOf(value);
-        throw new IllegalStateException("Rotation collection is not a list");
+        return EditorAuthoringCoercions.copyList(
+                raw, () -> new IllegalStateException("Rotation collection is not a list"));
     }
 
     private static UnsupportedOperationException unavailable() {

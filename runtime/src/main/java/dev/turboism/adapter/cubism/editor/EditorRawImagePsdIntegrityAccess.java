@@ -485,9 +485,8 @@ final class EditorRawImagePsdIntegrityAccess {
     }
 
     private static List<?> list(final Object value, final String label) {
-        if (!(value instanceof List<?> values)) throw unavailable(label + " is unavailable");
-        // Do not copy an unbounded host collection before the shared node budget can stop traversal.
-        return values;
+        // Return the live host list without copying so the node budget stops unbounded traversal.
+        return EditorAuthoringCoercions.liveList(value, () -> unavailable(label + " is unavailable"));
     }
 
     private static String string(final Object value, final String label) {
@@ -496,13 +495,11 @@ final class EditorRawImagePsdIntegrityAccess {
     }
 
     private static int integer(final Object value, final String label) {
-        if (!(value instanceof Integer number)) throw unavailable(label + " is invalid");
-        return number;
+        return EditorAuthoringCoercions.requireInt(value, () -> unavailable(label + " is invalid"));
     }
 
     private static boolean bool(final Object value, final String label) {
-        if (!(value instanceof Boolean flag)) throw unavailable(label + " is invalid");
-        return flag;
+        return EditorAuthoringCoercions.requireBoolean(value, () -> unavailable(label + " is invalid"));
     }
 
     private static int dimension(final Object value, final String label) {
@@ -512,7 +509,7 @@ final class EditorRawImagePsdIntegrityAccess {
     }
 
     private static String message(final Throwable failure) {
-        return failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+        return EditorAuthoringCoercions.messageOrSimpleName(failure);
     }
 
     private static IllegalStateException unavailable(final String detail) {

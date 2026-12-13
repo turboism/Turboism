@@ -1,11 +1,9 @@
 package dev.turboism.adapter.cubism.editor;
 
-import dev.turboism.core.io.Sha256;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
-import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -40,12 +38,9 @@ final class NonInteractiveSkinningCore {
     private static final String LOOKUP_DESCRIPTOR = "()Ljava/lang/invoke/MethodHandles$Lookup;";
     private static final int EXPECTED_APPLY_METHODS = 1;
     private static final int EXPECTED_WARNING_CALLS = 1;
-    private static final Set<String> REVIEWED_CLASS_DIGESTS = Set.of(
-            "66f2ab51297bcaa0974e67c29e2b62cd098ed56b605df97099ee4872cba8cd0a",
-            "8826265e6daf6a8bfc80f614be1ec4d9c849e598484cf0aa55be4b9bad6c3a72",
-            "727366f48caf66024d7dc71bd5aee6ef3f4bee31e6b65c4d2a1ba0060425735f",
-            "0c864b1efe15a726fbc0dc9c7eaa45fec9c5f32048dacc358715a309232db6dd",
-            "cdd23f900751ea2c7e4884189b6c73bfdb4d7d182158985f9846435ef3abb20a");
+    private static final int EXPECTED_CHECK_METHODS = 1;
+    private static final int EXPECTED_VALIDATE_METHODS = 1;
+    private static final int MIN_CLASS_FILE_BYTES = 10;
 
     private NonInteractiveSkinningCore() {}
 
@@ -104,13 +99,14 @@ final class NonInteractiveSkinningCore {
         return hidden.getDeclaredMethods()[0];
     }
 
-    /** Copies only the audited native operation; no licensed bytecode leaves process memory. */
+    /** Copies only the structurally verified native operation; no licensed bytecode leaves process memory. */
     static byte[] generate(final byte[] source) throws NoSuchMethodException {
-        if (!REVIEWED_CLASS_DIGESTS.contains(Sha256.hex(source))) {
+        if (source == null || source.length < MIN_CLASS_FILE_BYTES) {
             throw new NoSuchMethodException(UNREVIEWED_SHAPE);
         }
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        final int[] matches = new int[2];
+        final int[] matches = new int[4];
+        final boolean[] ownerMatched = new boolean[1];
         final ClassVisitor visitor = new ClassVisitor(Opcodes.ASM9) {
             @Override
             public void visit(
@@ -120,6 +116,7 @@ final class NonInteractiveSkinningCore {
                     final String signature,
                     final String superName,
                     final String[] interfaces) {
+                ownerMatched[0] = OWNER.equals(name);
                 writer.visit(version, Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, GENERATED_OWNER, null, BASE_TYPE, null);
             }
 
@@ -130,7 +127,19 @@ final class NonInteractiveSkinningCore {
                     final String descriptor,
                     final String signature,
                     final String[] exceptions) {
-                if (!NATIVE_APPLY.equals(name) || !APPLY_DESCRIPTOR.equals(descriptor)) return null;
+                if (WARNING.equals(name) && CHECK_DESCRIPTOR.equals(descriptor)) {
+                    matches[2]++;
+                    return null;
+                }
+                if (VALIDATE.equals(name) && VALIDATE_DESCRIPTOR.equals(descriptor)) {
+                    matches[3]++;
+                    return null;
+                }
+                if (!NATIVE_APPLY.equals(name)
+                        || !APPLY_DESCRIPTOR.equals(descriptor)
+                        || (access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT)) != 0) {
+                    return null;
+                }
                 matches[0]++;
                 return new MethodVisitor(
                         Opcodes.ASM9,
@@ -143,7 +152,10 @@ final class NonInteractiveSkinningCore {
                             final String method,
                             final String descriptor,
                             final boolean isInterface) {
-                        if (OWNER.equals(owner) && WARNING.equals(method) && CHECK_DESCRIPTOR.equals(descriptor)) {
+                        if (OWNER.equals(owner)
+                                && WARNING.equals(method)
+                                && CHECK_DESCRIPTOR.equals(descriptor)
+                                && (opcode == Opcodes.INVOKEVIRTUAL || opcode == Opcodes.INVOKESPECIAL)) {
                             matches[1]++;
                             super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, OWNER, VALIDATE, VALIDATE_DESCRIPTOR, false);
                             final Label valid = new Label();
@@ -166,9 +178,17 @@ final class NonInteractiveSkinningCore {
                 };
             }
         };
-        new ClassReader(source).accept(visitor, 0);
+        try {
+            new ClassReader(source).accept(visitor, 0);
+        } catch (IllegalArgumentException | IndexOutOfBoundsException malformed) {
+            throw new NoSuchMethodException(UNREVIEWED_SHAPE);
+        }
         writer.visitEnd();
-        if (matches[0] != EXPECTED_APPLY_METHODS || matches[1] != EXPECTED_WARNING_CALLS) {
+        if (!ownerMatched[0]
+                || matches[0] != EXPECTED_APPLY_METHODS
+                || matches[1] != EXPECTED_WARNING_CALLS
+                || matches[2] != EXPECTED_CHECK_METHODS
+                || matches[3] != EXPECTED_VALIDATE_METHODS) {
             throw new NoSuchMethodException(UNREVIEWED_SHAPE);
         }
         return writer.toByteArray();

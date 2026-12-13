@@ -126,6 +126,19 @@ final class PaletteToolbarSupport {
 
     static final String TOOLBAR_BUTTON_MARKER_KEY = "turboism.paletteToolbar.button";
 
+    private static final Color PLACEHOLDER_COLOR = new Color(150, 150, 150);
+    private static final Color CLEAR_BUTTON_COLOR = new Color(70, 70, 70);
+    private static final int FILTER_PANEL_RIGHT_PADDING = 8;
+    private static final int TOOLBAR_WRAPPER_HGAP = 8;
+    private static final int LOG_BUTTON_HGAP = 2;
+    private static final int CLEAR_BUTTON_RIGHT_MARGIN = 4;
+    private static final float CLEAR_BUTTON_FONT_SIZE = 13f;
+    private static final int LOG_LEVEL_BUTTON_COUNT = 3;
+    private static final Dimension FILTER_PANEL_SIZE = new Dimension(FILTER_PANEL_WIDTH, FILTER_PANEL_HEIGHT);
+    private static final Dimension CLEAR_BUTTON_SIZE = new Dimension(CLEAR_BUTTON_WIDTH, CLEAR_BUTTON_HEIGHT);
+    private static final Insets FILTER_TEXT_MARGIN = new Insets(0, TEXT_LEFT_INSET, 0, TEXT_RIGHT_INSET);
+    private static final Insets ZERO_INSETS = new Insets(0, 0, 0, 0);
+
     static int toolbarAlignment(final String anchor) {
         return switch (anchor) {
             case "start", "first" -> FlowLayout.LEFT;
@@ -140,10 +153,10 @@ final class PaletteToolbarSupport {
         final JPanel filterPanel = new JPanel(new BorderLayout());
         filterPanel.setName(FILTER_PANEL_NAME);
         filterPanel.setOpaque(false);
-        filterPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
-        filterPanel.setPreferredSize(new Dimension(FILTER_PANEL_WIDTH, FILTER_PANEL_HEIGHT));
-        filterPanel.setMinimumSize(new Dimension(FILTER_PANEL_WIDTH, FILTER_PANEL_HEIGHT));
-        filterPanel.setMaximumSize(new Dimension(FILTER_PANEL_WIDTH, FILTER_PANEL_HEIGHT));
+        filterPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, FILTER_PANEL_RIGHT_PADDING));
+        filterPanel.setPreferredSize(FILTER_PANEL_SIZE);
+        filterPanel.setMinimumSize(FILTER_PANEL_SIZE);
+        filterPanel.setMaximumSize(FILTER_PANEL_SIZE);
 
         final JTextField filterField = new JTextField() {
             @Override
@@ -156,7 +169,7 @@ final class PaletteToolbarSupport {
                 try {
                     graphics2d.setRenderingHint(
                             RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                    graphics2d.setColor(new Color(150, 150, 150));
+                    graphics2d.setColor(PLACEHOLDER_COLOR);
                     graphics2d.setFont(getFont());
                     final Insets insets = getInsets();
                     final FontMetrics fontMetrics = graphics2d.getFontMetrics();
@@ -169,22 +182,22 @@ final class PaletteToolbarSupport {
             }
         };
         filterField.setName(FILTER_FIELD_NAME);
-        filterField.setMargin(new Insets(0, TEXT_LEFT_INSET, 0, TEXT_RIGHT_INSET));
+        filterField.setMargin(FILTER_TEXT_MARGIN);
         filterField.setToolTipText(placeholder);
 
         final JButton clearButton = new JButton("×");
         clearButton.setName(CLEAR_BUTTON_NAME);
         clearButton.setFocusable(false);
-        clearButton.setMargin(new Insets(0, 0, 0, 0));
+        clearButton.setMargin(ZERO_INSETS);
         clearButton.setBorder(BorderFactory.createEmptyBorder());
         clearButton.setBorderPainted(false);
         clearButton.setContentAreaFilled(false);
         clearButton.setOpaque(false);
         clearButton.setFocusPainted(false);
-        clearButton.setFont(filterField.getFont().deriveFont(Font.BOLD, 13f));
-        clearButton.setForeground(new Color(70, 70, 70));
-        clearButton.setPreferredSize(new Dimension(CLEAR_BUTTON_WIDTH, CLEAR_BUTTON_HEIGHT));
-        clearButton.setMinimumSize(new Dimension(CLEAR_BUTTON_WIDTH, CLEAR_BUTTON_HEIGHT));
+        clearButton.setFont(filterField.getFont().deriveFont(Font.BOLD, CLEAR_BUTTON_FONT_SIZE));
+        clearButton.setForeground(CLEAR_BUTTON_COLOR);
+        clearButton.setPreferredSize(CLEAR_BUTTON_SIZE);
+        clearButton.setMinimumSize(CLEAR_BUTTON_SIZE);
         clearButton.addActionListener(event -> {
             filterField.setText("");
             filterField.requestFocusInWindow();
@@ -197,15 +210,15 @@ final class PaletteToolbarSupport {
                 final int height = getHeight();
                 filterField.setBounds(0, 0, width, height);
                 final int buttonHeight = Math.min(CLEAR_BUTTON_HEIGHT, Math.max(0, height));
-                final int buttonX = Math.max(0, width - CLEAR_BUTTON_WIDTH - 4);
+                final int buttonX = Math.max(0, width - CLEAR_BUTTON_WIDTH - CLEAR_BUTTON_RIGHT_MARGIN);
                 final int buttonY = Math.max(0, (height - buttonHeight) / 2);
                 clearButton.setBounds(buttonX, buttonY, CLEAR_BUTTON_WIDTH, buttonHeight);
             }
         };
         fieldOverlay.setOpaque(false);
-        fieldOverlay.setPreferredSize(new Dimension(FILTER_PANEL_WIDTH, FILTER_PANEL_HEIGHT));
-        fieldOverlay.setMinimumSize(new Dimension(FILTER_PANEL_WIDTH, FILTER_PANEL_HEIGHT));
-        fieldOverlay.setMaximumSize(new Dimension(FILTER_PANEL_WIDTH, FILTER_PANEL_HEIGHT));
+        fieldOverlay.setPreferredSize(FILTER_PANEL_SIZE);
+        fieldOverlay.setMinimumSize(FILTER_PANEL_SIZE);
+        fieldOverlay.setMaximumSize(FILTER_PANEL_SIZE);
         fieldOverlay.add(filterField);
         fieldOverlay.add(clearButton);
         fieldOverlay.setComponentZOrder(clearButton, 0);
@@ -252,7 +265,7 @@ final class PaletteToolbarSupport {
         final Object constraint =
                 layout instanceof BorderLayout ? ((BorderLayout) layout).getConstraints(toolbar) : null;
         final int index = parent.getComponentZOrder(toolbar);
-        final JPanel wrapper = new JPanel(new BorderLayout(8, 0));
+        final JPanel wrapper = new JPanel(new BorderLayout(TOOLBAR_WRAPPER_HGAP, 0));
         wrapper.setOpaque(false);
         wrapper.putClientProperty(TOOLBAR_ROW_MARKER_KEY, Boolean.TRUE);
 
@@ -313,11 +326,11 @@ final class PaletteToolbarSupport {
 
         if (state.kind == PaletteFilterHostOperations.PaletteKind.LOG) {
             if (state.toolbarButtonPanel == null) {
-                state.toolbarButtonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 0));
+                state.toolbarButtonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, LOG_BUTTON_HGAP, 0));
                 state.toolbarButtonPanel.setOpaque(false);
             }
             if (state.levelPanel == null) {
-                state.levelPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
+                state.levelPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, LOG_BUTTON_HGAP, 0));
                 state.levelPanel.setOpaque(false);
             }
             if (state.toolbarButtonPanel.getParent() != state.toolbarPanel) {
@@ -359,7 +372,7 @@ final class PaletteToolbarSupport {
     }
 
     static int logLevelButtonCount(final PaletteFilterState state) {
-        return state.infoButton == null ? 0 : 3;
+        return state.infoButton == null ? 0 : LOG_LEVEL_BUTTON_COUNT;
     }
 
     static JButton createToolbarButton(

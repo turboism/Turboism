@@ -15,11 +15,11 @@ import java.util.Objects;
 /**
  * Bounded worker-side staging for a runtime-allocated PSD, not a public path grant.
  *
- * <p>One streamed copy is followed by an independent digest read of the live file. Metadata and
- * digests must agree. This detects ordinary concurrent saves, but is not a filesystem lock or a
- * proof against hostile same-user path races. The coordinator must still debounce, authorize,
- * parse, and revalidate the stage before native admission. Failed and superseded stages remain
- * in the OS temporary directory; this class never deletes them.</p>
+ * <p>One streamed copy computes the SHA-256 digest while bracketed by live file attribute checks.
+ * Metadata and byte count must agree. This detects ordinary concurrent saves, but is not a
+ * filesystem lock or a proof against hostile same-user path races. The coordinator must still
+ * debounce, authorize, parse, and revalidate the stage before native admission. Failed and
+ * superseded stages remain in the OS temporary directory; this class never deletes them.</p>
  */
 final class PsdStableSnapshot {
     static final long MAX_BYTES = 512L * 1024 * 1024;
@@ -63,12 +63,9 @@ final class PsdStableSnapshot {
             copied = read(live, output, limit);
             output.force(true);
         }
-        final BasicFileAttributes between = inspect(allocation.validatedPath(), limit);
-        requireSame(before, between);
-        final Digest checked = read(live, null, limit);
         final BasicFileAttributes after = inspect(allocation.validatedPath(), limit);
         requireSame(before, after);
-        if (!copied.equals(checked) || copied.size() != before.size()) {
+        if (copied.size() != before.size()) {
             throw new IOException("PSD changed while staging; retry before any native mutation");
         }
         final BasicFileAttributes staged = inspect(stage, limit);

@@ -331,7 +331,7 @@ final class EditorRawImagePsdReplaceAccess {
     }
 
     private static String message(final Throwable failure) {
-        return failure.getMessage() == null ? "" : failure.getMessage();
+        return EditorAuthoringCoercions.messageOrEmpty(failure);
     }
 
     private enum StageState {

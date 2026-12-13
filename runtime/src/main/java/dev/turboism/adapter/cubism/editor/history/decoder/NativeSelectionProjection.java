@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
-import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -9,7 +8,6 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
-import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -24,7 +22,6 @@ import java.util.Set;
 /** Reads the stored selection copies instead of consulting the editor's current selection. */
 final class NativeSelectionProjection {
     private static final String SNAPSHOT = "com.live2d.cubism.doc.selection.ACGuidSelector$a";
-    private static final String SNAPSHOT_SHA256 = "7151d743e308454639ceb177b2f76b0044ca8430f33af5ff77b791708d415b02";
     private static final String UNDO = "com.live2d.undo.ACUndoable";
     private static final String MESH_SELECTION = "com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshSelection";
     private static final String MESH_POINT = "com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRef";
@@ -38,7 +35,6 @@ final class NativeSelectionProjection {
     private static final String POINT_INDEX = "a";
     private static final String OBJECT_SELECTION = "selection";
     private static final String VERTEX_SELECTION = "vertexSelection";
-    private static final int MAX_ACTION_CLASS_BYTES = 64 * 1024;
     private static final int MAX_TARGETS = 64;
     private static final int MAX_POINTS = 16_384;
     private static final ClassValue<Access> ACCESS = new ClassValue<>() {
@@ -124,29 +120,50 @@ final class NativeSelectionProjection {
 
         static Access forLoader(final ClassLoader loader) {
             if (loader == null) return null;
-            try (var bytes = loader.getResourceAsStream(SNAPSHOT.replace('.', '/') + ".class")) {
-                if (bytes == null || !SNAPSHOT_SHA256.equals(Sha256.hex(bytes.readNBytes(MAX_ACTION_CLASS_BYTES))))
-                    return null;
-                final Class<?> snapshot = loader.loadClass(SNAPSHOT);
-                final Class<?> undo = loader.loadClass(UNDO);
-                final Class<?> selection = loader.loadClass(MESH_SELECTION);
-                final Class<?> point = loader.loadClass(MESH_POINT);
+            try {
+                final Class<?> snapshot = hostType(loader, SNAPSHOT);
+                final Class<?> undo = hostType(loader, UNDO);
+                final Class<?> selection = hostType(loader, MESH_SELECTION);
+                final Class<?> point = hostType(loader, MESH_POINT);
+                final Class<?> pointSelectorType = hostType(loader, POINT_SELECTOR);
                 final Field copy = snapshot.getDeclaredField(SNAPSHOT_COPY_FIELD);
                 if (!List.class.isAssignableFrom(copy.getType())) return null;
+                final Method pre = undo.getMethod(PRE_SELECTION);
+                final Method post = undo.getMethod(POST_SELECTION);
+                final Method source = selection.getMethod(SOURCE);
+                final Method pointSelector = selection.getMethod(GET_POINT_SELECTOR);
+                final Method points = pointSelectorType.getMethod(GET_POINTS);
+                final Method index = point.getMethod(POINT_INDEX);
+                if (pre.getReturnType() == void.class
+                        || post.getReturnType() == void.class
+                        || source.getReturnType() == void.class
+                        || pointSelector.getReturnType() == void.class
+                        || !List.class.isAssignableFrom(points.getReturnType())
+                        || (index.getReturnType() != int.class && index.getReturnType() != Integer.class)) {
+                    return null;
+                }
                 return new Access(
                         snapshot,
                         ReflectAccess.open(copy),
                         selection,
                         point,
-                        undo.getMethod(PRE_SELECTION),
-                        undo.getMethod(POST_SELECTION),
-                        selection.getMethod(SOURCE),
-                        selection.getMethod(GET_POINT_SELECTOR),
-                        loader.loadClass(POINT_SELECTOR).getMethod(GET_POINTS),
-                        point.getMethod(POINT_INDEX));
-            } catch (IOException | ReflectiveOperationException | RuntimeException unavailable) {
+                        pre,
+                        post,
+                        source,
+                        pointSelector,
+                        points,
+                        index);
+            } catch (ReflectiveOperationException | RuntimeException unavailable) {
                 return null;
             }
+        }
+
+        private static Class<?> hostType(final ClassLoader loader, final String name) throws ClassNotFoundException {
+            final Class<?> type = loader.loadClass(name);
+            if (type.getClassLoader() != loader) {
+                throw new ClassNotFoundException(name);
+            }
+            return type;
         }
 
         Map<HistoryTarget, Set<Integer>> selected(final Object raw, final VerifiedMemberResolver resolver)

@@ -43,7 +43,16 @@ final class InlineLabelCheckBox extends JCheckBox {
     static final int LOGICAL_ICON_SIZE = 16;
     private static final int ICON_GAP = 2;
     private static final int MAX_NATURAL_WIDTH = 640;
+    private static final int FALLBACK_FONT_SIZE = 12;
+    private static final int MIN_FOCUS_BOX_SIZE = 4;
+    private static final int FOCUS_INSET = 1;
+    private static final int FOCUS_SPAN_TRIM = 3;
     private static final char ICON_PLACEHOLDER = '\uFFFC';
+    private static final Color FALLBACK_FOCUS_COLOR = new Color(0x4A90E2);
+    private static final Color FALLBACK_DISABLED_FOREGROUND = new Color(0x999999);
+    private static final Stroke FOCUS_STROKE =
+            new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[] {2f, 2f}, 0f);
+    private static final Font FALLBACK_FONT = new Font(Font.DIALOG, Font.PLAIN, FALLBACK_FONT_SIZE);
 
     private final UiInlineLabel label;
     private final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver;
@@ -180,7 +189,7 @@ final class InlineLabelCheckBox extends JCheckBox {
 
     private Font labelFont() {
         final Font current = getFont();
-        final Font font = current == null ? new Font(Font.DIALOG, Font.PLAIN, 12) : current;
+        final Font font = current == null ? FALLBACK_FONT : current;
         return emphasizeObjectNames && grayed ? font.deriveFont(font.getStyle() | Font.ITALIC) : font;
     }
 
@@ -193,14 +202,13 @@ final class InlineLabelCheckBox extends JCheckBox {
     }
 
     private void paintFocusIndicator(final Graphics2D graphics) {
-        if (getWidth() < 4 || getHeight() < 4) return;
+        if (getWidth() < MIN_FOCUS_BOX_SIZE || getHeight() < MIN_FOCUS_BOX_SIZE) return;
         final Color oldColor = graphics.getColor();
         final Stroke oldStroke = graphics.getStroke();
         final Color focus = UIManager.getColor("Component.focusColor");
-        graphics.setColor(focus == null ? new Color(0x4A90E2) : focus);
-        graphics.setStroke(
-                new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[] {2f, 2f}, 0f));
-        graphics.drawRect(1, 1, getWidth() - 3, getHeight() - 3);
+        graphics.setColor(focus == null ? FALLBACK_FOCUS_COLOR : focus);
+        graphics.setStroke(FOCUS_STROKE);
+        graphics.drawRect(FOCUS_INSET, FOCUS_INSET, getWidth() - FOCUS_SPAN_TRIM, getHeight() - FOCUS_SPAN_TRIM);
         graphics.setStroke(oldStroke);
         graphics.setColor(oldColor);
     }
@@ -459,6 +467,6 @@ final class InlineLabelCheckBox extends JCheckBox {
 
     static Color disabledForeground() {
         final Color color = UIManager.getColor("Label.disabledForeground");
-        return color == null ? new Color(0x999999) : color;
+        return color == null ? FALLBACK_DISABLED_FOREGROUND : color;
     }
 }
