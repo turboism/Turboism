@@ -8,7 +8,16 @@ import java.util.Map;
 
 /** Keep native MCP/Pi and Claude content blocks typed through the ACP UI boundary. */
 final class NativeToolContent {
+    private static final List<String> CODEX_RESULTS = List.of("error", "result", "aggregatedOutput", "contentItems");
+
     private NativeToolContent() {}
+
+    static Object codexResult(Map<String, ?> item) {
+        for (String key : CODEX_RESULTS) {
+            if (item.get(key) != null) return item.get(key);
+        }
+        return null;
+    }
 
     static List<Map<String, Object>> from(final Object result) {
         final ArrayList<Map<String, Object>> content = new ArrayList<>();

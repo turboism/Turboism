@@ -33,8 +33,11 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 - Bundled adapters connect directly to the original `claude`, `codex`, and `pi` CLIs. The plugin includes the Turboism MCP extension for Pi. [Paseo provider design](https://paseo.sh/docs/providers.md)
 - Antigravity uses `agy acp` and supports the standalone `agy-acp` adapter. DeepSeek Harness uses `dsh --profile acp`.
 - Harness selectors show available connections. Unsupported options, including permission modes, are hidden; enabled controls use the normal foreground color.
-- A local `session-index/` records sessions created here, partitioned by harness, launch command, protocol, and working directory. CLI sessions created elsewhere are not imported.
-- Native sessions resume model context but currently do not replay earlier conversation text. Pi files live under the plugin state directory's `native-sessions/pi/`; Codex and Claude Code use their native stores.
+- Select another agent in the composer to continue the same conversation. Select **New** for a separate conversation.
+- ACP keeps a native session ID and a history position for each agent, launch command, protocol, and working directory.
+- After you switch agents, ACP automatically includes missing messages, tool results and attachment names with your next prompt.
+- ACP sends bounded excerpts from recent messages and earlier requests and tool results. It keeps attachment names and omits attachment bytes.
+- You can browse saved conversations offline. ACP imports prior local indexes when you connect each agent. Open older chats with the original agent to capture available replay data.
 - Custom commands still use ACP. Select original CLIs through their corresponding built-in harness entries.
 
 
@@ -68,13 +71,14 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 1. Open Agent from the main toolbar's conversation/terminal icon or the Turboism menu.
 2. Choose an Agent in the composer; choosing one connects it. Use **Manage agents…** in that menu for executable detection, login/logout, custom commands, or reconnecting.
-3. Use the composer selectors for the model, reasoning effort, permissions, and supported modes.
+3. Select the model and reasoning effort in the composer. Use the switch above it to control project access. Green **Read** blocks edits through the ACP bridge. Orange **Write** allows edits such as parameter binding. ACP remembers this choice across sessions.
 4. Use **+** to select files or images, or paste clipboard images/files with Ctrl/Cmd+V. Plain text paste and copy/cut keep their normal behavior. Review or remove attachment chips before sending; attachment-only prompts are supported.
-5. The gear opens the Settings window for agent detection, custom commands, sign-in, and initial instructions. On the first open of the Agent window, a three-page onboarding guide introduces ACP capabilities, the local credential boundary, and preference extraction from existing `.cmo3` projects; reopen it anytime via **Guide** in the Agent status bar or Settings footer.
+5. Use the menu next to **Read/Write** to choose when the agent asks for approval. Open Settings for sign-in and initial instructions. The guide opens on first use. Select **Guide** in the status bar or Settings footer to reopen it. Page 2 explains the controls and project access.
 
 ### Images and files
 
-- ACP image blocks, image resources, and tool-returned images render as thumbnails. Standalone Markdown image references to local paths (absolute or relative to the ACP session directory) and `file:` URIs also render as previews. Remote URLs are not fetched automatically; unreadable/unsupported image references remain text.
+- ACP collapses tool results by default. Expand the activity summary and select a tool to see its output and images. Collapse the tool to release its thumbnails.
+- ACP previews message images and standalone local Markdown images. It keeps remote and unreadable image references as text.
 - Up to 8 attachments and 4 MiB total per prompt. Image previews are limited to 20 million source pixels and scaled to fit 560×320. File reads and image decoding run in background workers.
 - Sending follows the Agent's ACP `promptCapabilities`: images use image content blocks when supported; embedded files use resource blocks when `embeddedContext` is supported. Otherwise selected disk files use local resource links. Clipboard images require image or embedded-resource support; rejection keeps the draft so the user can change the Agent or attachments.
 - Selected content is sent to the locally launched Agent process. Its provider may process attachments remotely under that Agent's configuration. Attachments are not persisted in plugin settings.
@@ -116,7 +120,9 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 
 ## Privacy and data
 
-- The plugin stores only plugin-owned configuration under its own scope: selected agent, custom command, durable session id, and initial instructions.
+- ACP stores conversation files as plain text under `conversations/<id>/` in its state directory. Protect that directory like your project files.
+- `metadata.json` stores agent bindings and positions. `messages.jsonl` stores requests, replies, tool results, timestamps and attachment names. Tool results can contain sensitive data.
+- ACP excludes thought events, raw tool inputs and attachment bytes from this archive. It uses local file access without a history server.
 - The MCP bearer token never enters an ACP payload, a command-line argument, an environment variable, UI text, or a log message; the stdio bridge reads it inside the MCP plugin state directory.
 - Prompts and transcript content go only to the locally launched agent process.
 

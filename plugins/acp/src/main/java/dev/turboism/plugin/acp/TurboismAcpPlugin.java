@@ -253,6 +253,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                     }
                 });
                 created.showTargetSdk(currentSettings.targetSdk());
+                next.openHistory();
                 window = created;
                 controller = next;
                 createdController = next;

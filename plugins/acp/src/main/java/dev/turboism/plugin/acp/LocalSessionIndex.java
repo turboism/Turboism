@@ -16,10 +16,13 @@ final class LocalSessionIndex {
     private final Path file;
 
     LocalSessionIndex(final Path state, final String harness, final AgentLaunchSpec launch) {
+        file = state.resolve("session-index").resolve(identity(harness, launch) + ".json");
+    }
+
+    static String identity(final String harness, final AgentLaunchSpec launch) {
         final String identity = harness + "\n" + launch.protocol() + "\n" + Json.stringify(launch.command()) + "\n"
                 + launch.workingDirectory();
-        final String digest = AcpDigests.sha256Hex(identity);
-        file = state.resolve("session-index").resolve(digest + ".json");
+        return AcpDigests.sha256Hex(identity);
     }
 
     synchronized List<AcpSessionSummary> sessions() throws IOException {
@@ -44,7 +47,7 @@ final class LocalSessionIndex {
     synchronized void remember(final String id, final String title) throws IOException {
         final var values = new LinkedHashMap<String, AcpSessionSummary>();
         for (var entry : sessions()) values.put(entry.sessionId(), entry);
-        final var old = values.remove(id);
+        final var old = values.get(id);
         values.put(
                 id,
                 new AcpSessionSummary(

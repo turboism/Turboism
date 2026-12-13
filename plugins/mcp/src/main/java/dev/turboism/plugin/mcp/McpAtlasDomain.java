@@ -16,6 +16,10 @@ final class McpAtlasDomain implements AutoCloseable {
             CANCEL = "turboism.atlas.cancel",
             WINDOW = "turboism.atlas.window";
     private static final String POLICY_SHELF = "SHELF_HEIGHT_DESCENDING";
+    static final long DEFAULT_PIXEL_BUDGET = 134_217_728L;
+    private static final String PIXEL_BUDGET = "maxTotalPixels";
+    private static final String DOCUMENT_ID = "documentId";
+    private static final String MODEL_ID = "modelId";
     private static final String POLICY_ALGORITHM = "ALGORITHM";
     private static final String POLICY_EDIT = "EDIT";
     private static final String ACTION_STATUS = "status";
@@ -143,8 +147,11 @@ final class McpAtlasDomain implements AutoCloseable {
     private Map<String, Object> read(Map<String, Object> args) {
         try {
             var current = context.get();
-            scope(args, current.binding());
-            long pixels = ((Number) args.get("maxTotalPixels")).longValue();
+            final var target = new LinkedHashMap<>(args);
+            target.putIfAbsent(DOCUMENT_ID, current.binding().get(DOCUMENT_ID));
+            target.putIfAbsent(MODEL_ID, current.binding().get(MODEL_ID));
+            scope(target, current.binding());
+            long pixels = ((Number) args.getOrDefault(PIXEL_BUDGET, DEFAULT_PIXEL_BUDGET)).longValue();
             var nativeState = capture(current.binding());
             var wire = McpAtlasLayout.project(nativeState);
             verify(current.binding(), nativeState);

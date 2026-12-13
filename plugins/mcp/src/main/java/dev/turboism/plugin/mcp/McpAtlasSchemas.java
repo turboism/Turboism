@@ -19,12 +19,13 @@ final class McpAtlasSchemas {
         if (read || plan || apply) {
             input.put("documentId", text(4096));
             input.put("modelId", text(4096));
-            requiredInput.add("documentId");
-            requiredInput.add("modelId");
+            if (!read) {
+                requiredInput.add("documentId");
+                requiredInput.add("modelId");
+            }
         }
         if (read) {
             input.put("maxTotalPixels", integer(1, McpAtlasLayout.MAX_PIXELS));
-            requiredInput.add("maxTotalPixels");
         } else {
             input.put("operationId", text(128));
             requiredInput.add("operationId");
@@ -198,7 +199,7 @@ final class McpAtlasSchemas {
                                         ? "Apply complete atlas job"
                                         : cancel ? "Request atlas cancellation" : "Read atlas job result",
                 "description",
-                "Bounded complete atlas workflow. Read retains the opaque native target for five minutes in this MCP session (max 16 snapshots), including full native constraints, images/outlines, occupancy metrics and history CAS; no UI selection, parameters or render changes. Plan supports SHELF_HEIGHT_DESCENDING, registered ALGORITHM, or EDIT policies and returns an exact applyRequest without reserving an operation or checking write admission. Apply rechecks full scope/history/native state and complete image coverage, dimensions, margins, padding, page names/sizes and pixel budget. Limits: 8192 items, 32 pages, dimensions 16384, 262144 outline vertices, 8MiB projection/request, explicit maxTotalPixels<=32*16384^2. Native apply owns standalone atlas Undo, not SDK authoring transaction/rollback; not transactionEligible, no native Undo receipt. One in-flight job and 256 retained identities; poll result. Exact operation replay never rereads/reapplies; conflicting requests reject. Cancel only prevents pre-host admission, never claims host cancellation/rollback after admission. Session close drops access, not admitted host work. Runtime exact-version/permission/target admission remains authoritative. Provider failures/rejections or lost host response conservatively return OUTCOME_UNKNOWN; failed successful-apply readback warns.",
+                "Bounded complete atlas workflow. Read retains the opaque native target for five minutes in this MCP session (max 16 snapshots), including full native constraints, images/outlines, occupancy metrics and history CAS; no UI selection, parameters or render changes. Plan supports SHELF_HEIGHT_DESCENDING, registered ALGORITHM, or EDIT policies and returns an exact applyRequest without reserving an operation or checking write admission. Apply rechecks full scope/history/native state and complete image coverage, dimensions, margins, padding, page names/sizes and pixel budget. Limits: 8192 items, 32 pages, dimensions 16384, 262144 outline vertices, 8MiB projection/request, maxTotalPixels<=32*16384^2. Read defaults to the active document and model with a 134217728 pixel budget. Native apply owns standalone atlas Undo, not SDK authoring transaction/rollback; not transactionEligible, no native Undo receipt. One in-flight job and 256 retained identities; poll result. Exact operation replay never rereads/reapplies; conflicting requests reject. Cancel only prevents pre-host admission, never claims host cancellation/rollback after admission. Session close drops access, not admitted host work. Runtime exact-version/permission/target admission remains authoritative. Provider failures/rejections or lost host response conservatively return OUTCOME_UNKNOWN; failed successful-apply readback warns.",
                 "inputSchema",
                 object(input, requiredInput),
                 "outputSchema",

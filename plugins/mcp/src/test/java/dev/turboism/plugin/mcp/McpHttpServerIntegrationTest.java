@@ -1852,6 +1852,44 @@ final class McpHttpServerIntegrationTest {
         }
     }
 
+    @Test
+    void portableBridgeTracksLiveProjectAccess() throws Exception {
+        final MutableObjects objects = new MutableObjects();
+        objects.put(new ModelObjectDescriptor(
+                new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
+        final Path access = temporaryDirectory.resolve("project-access");
+        try (McpHttpServer server =
+                        McpHttpServer.start(dependencies(new CapturingLogger(), objects, new FakeReadServices()));
+                BridgeProcess bridge =
+                        spawnBridge(server.stdioLaunch().orElseThrow(), access.toString(), "--portable-tool-names")) {
+            bridge.call(initializeMessage(1));
+            bridge.notify(initializedNotification());
+            final var catalog = bridge.call(Map.of("jsonrpc", "2.0", "id", 2, "method", "tools/list"));
+            final var names = array(object(catalog.get("result")).get("tools")).stream()
+                    .map(McpHttpServerIntegrationTest::object)
+                    .map(tool -> (String) tool.get("name"))
+                    .toList();
+            assertTrue(names.contains("turboism_documents_read"));
+            assertTrue(names.contains("turboism_render_state"));
+            assertTrue(names.stream().allMatch(name -> ("mcp_turboism_" + name).matches("[a-zA-Z0-9_-]{1,64}")));
+            final var request = new LinkedHashMap<>(renameCall(3));
+            final var params = new LinkedHashMap<>(object(request.get("params")));
+            params.put("name", "turboism_model_objects_apply");
+            request.put("params", params);
+            assertTrue(bridge.call(request).containsKey("error"));
+            Files.writeString(access, "write");
+            request.put("id", 4);
+            assertEquals(
+                    Boolean.FALSE, object(bridge.call(request).get("result")).get("isError"));
+            assertEquals(
+                    "Renamed via stdio",
+                    objects.find(ModelObjectKind.PART, "PartHead").name());
+            Files.writeString(access, "read");
+            request.put("id", 5);
+            assertTrue(bridge.call(request).containsKey("error"));
+        }
+    }
+
     @ParameterizedTest(name = "stdio write with stale credential, refreshed token available: {0}")
     @ValueSource(booleans = {true, false})
     void stdioWritesRefreshStaleCredentialsOrReportAuthenticationFailure(boolean refreshedTokenAvailable)
@@ -1923,12 +1961,14 @@ final class McpHttpServerIntegrationTest {
      * Launches the compiled bridge exactly the way the published descriptor prescribes, plus the
      * {@code --limit-modules} profile a bundled JRE without {@code jdk.compiler} can run.
      */
-    private static BridgeProcess spawnBridge(final dev.turboism.sdk.mcp.McpStdioLaunch launch) throws IOException {
+    private static BridgeProcess spawnBridge(final dev.turboism.sdk.mcp.McpStdioLaunch launch, String... extra)
+            throws IOException {
         final List<String> argv = new ArrayList<>();
         argv.add(launch.command());
         argv.add("--limit-modules");
         argv.add("java.base,java.net.http");
         argv.addAll(launch.args());
+        argv.addAll(List.of(extra));
         return new BridgeProcess(new ProcessBuilder(argv).start());
     }
 

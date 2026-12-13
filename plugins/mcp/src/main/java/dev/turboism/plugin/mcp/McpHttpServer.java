@@ -748,9 +748,11 @@ final class McpHttpServer implements AutoCloseable {
                 sendEmpty(exchange, 400);
                 return;
             }
+            final boolean portable = exchange.getRequestHeaders().containsKey(TurboismMcpBridge.PORTABLE_HEADER);
             final Object request;
             try {
-                request = Json.parseObject(body);
+                final var parsed = Json.parseObject(body);
+                request = portable ? protocol.canonicalRequest(parsed) : parsed;
             } catch (IllegalArgumentException failure) {
                 if (!rateLimiter.acquire(false)) {
                     rejectRateLimited(exchange);
@@ -826,7 +828,7 @@ final class McpHttpServer implements AutoCloseable {
             }
             final McpProtocol.Outcome outcome;
             try {
-                outcome = protocol.handle(request, session.id());
+                outcome = protocol.handle(request, session.id(), portable);
             } finally {
                 if (hostWork) {
                     this.hostWork.exit();

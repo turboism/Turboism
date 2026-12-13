@@ -10,6 +10,21 @@ import org.junit.jupiter.api.Test;
 
 class McpAtlasDomainTest {
     @Test
+    void readDefaultsToActiveScopeButRejectsExplicitStaleIdentifiers() {
+        var f = new Fixture();
+        for (var request : List.<Map<String, Object>>of(
+                Map.of(), Map.of("documentId", "doc"), Map.of("documentId", "doc", "modelId", "model"))) {
+            var result = f.call(McpAtlasDomain.READ, request);
+            assertEquals(true, result.get("ok"), result.toString());
+            assertEquals(McpAtlasDomain.DEFAULT_PIXEL_BUDGET, result.get("maxTotalPixels"));
+        }
+        assertEquals(
+                "STALE_STATE",
+                f.call(McpAtlasDomain.READ, Map.of("modelId", "other")).get("error"));
+        assertEquals(0, f.writes);
+    }
+
+    @Test
     void readAndPlanArePureAndApplyUsesOriginalIssuedTargetWithExactReadback() {
         var f = new Fixture();
         var request = f.plan("apply");

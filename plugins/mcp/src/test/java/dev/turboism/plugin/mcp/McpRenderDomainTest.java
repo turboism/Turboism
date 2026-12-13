@@ -16,6 +16,13 @@ import org.junit.jupiter.api.Test;
 
 final class McpRenderDomainTest {
     @Test
+    void emptyCaptureUsesBoundedPreviewDimensions() {
+        var metadata = output(new Fixture().tools.call(McpRenderDomain.CAPTURE, Map.of()));
+        assertEquals(McpRenderDomain.DEFAULT_DIMENSION, metadata.get("renderWidth"));
+        assertEquals(McpRenderDomain.DEFAULT_DIMENSION, metadata.get("renderHeight"));
+    }
+
+    @Test
     void capturesNativePixelsWithMetadataAndTypedImageThroughCatalog() throws Exception {
         var fixture = new Fixture();
         var state = fixture.state();

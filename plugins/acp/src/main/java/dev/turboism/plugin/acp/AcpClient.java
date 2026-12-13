@@ -42,6 +42,8 @@ final class AcpClient implements AutoCloseable {
     static final long AUTH_REQUIRED_CODE = -32000L;
     private static final long RPC_INTERNAL_ERROR = -32603L;
     private static final String DEEPSEEK_AGENT_NAME = "deepseek-harness-acp";
+    private static final String ANTIGRAVITY_AGENT_NAME = "Antigravity ACP Server";
+    private static final String PORTABLE_NAMES = "--portable-tool-names";
     private static final String MCP_STARTUP_FAILURE =
             "mcp-client(turboism): initial connection or tool synchronization failed";
     private static final String SESSION_NEW = "session/new";
@@ -262,7 +264,18 @@ final class AcpClient implements AutoCloseable {
     }
 
     CompletableFuture<String> prompt(final String sessionId, final String text, final List<AcpAttachment> attachments) {
+        return prompt(sessionId, text, attachments, false);
+    }
+
+    CompletableFuture<String> prompt(
+            final String sessionId,
+            final String text,
+            final List<AcpAttachment> attachments,
+            final boolean automaticApproval) {
         final LinkedHashMap<String, Object> params = new LinkedHashMap<>();
+        if (automaticApproval && transport instanceof NativeAgentTransport) {
+            params.put(NativeAgentTransport.AUTOMATIC_APPROVAL, true);
+        }
         params.put("sessionId", requireText(sessionId, "sessionId", 512));
         final List<Map<String, Object>> blocks = new ArrayList<>();
         if (!text.isEmpty() || attachments.isEmpty()) {
@@ -1011,7 +1024,7 @@ final class AcpClient implements AutoCloseable {
         }
     }
 
-    private static List<Object> mcpServers(
+    private List<Object> mcpServers(
             final McpHttpConnection connection, final McpAttachment attachment, final Path directory) {
         return switch (attachment) {
             case STDIO -> List.of(stdioMcpServer(connection.stdioLaunch().orElseThrow(), directory));
@@ -1044,12 +1057,13 @@ final class AcpClient implements AutoCloseable {
         HTTP_READ_ONLY
     }
 
-    private static Map<String, Object> stdioMcpServer(final McpStdioLaunch launch, final Path directory) {
+    private Map<String, Object> stdioMcpServer(final McpStdioLaunch launch, final Path directory) {
         final LinkedHashMap<String, Object> server = new LinkedHashMap<>();
         server.put("name", "turboism");
         server.put("command", launch.command());
         final List<String> arguments = new ArrayList<>(launch.args());
         arguments.add(new AcpProjectAccess(directory).file().toString());
+        if (ANTIGRAVITY_AGENT_NAME.equalsIgnoreCase(agentInfo.name())) arguments.add(PORTABLE_NAMES);
         server.put("args", arguments);
         server.put("env", List.of());
         return server;

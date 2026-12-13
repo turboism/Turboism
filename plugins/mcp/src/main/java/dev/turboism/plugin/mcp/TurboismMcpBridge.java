@@ -65,6 +65,10 @@ public final class TurboismMcpBridge {
     private static final String PROTOCOL_HEADER = "MCP-Protocol-Version";
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final int ACCESS_FILE_INDEX = 1;
+    private static final int NAME_MODE_INDEX = ACCESS_FILE_INDEX + 1;
+    private static final String PORTABLE_NAMES = "--portable-tool-names";
+    static final String PORTABLE_HEADER = "X-Turboism-Portable-Names";
+    private final boolean portableNames;
     private static final String READ_ONLY_HEADER = "X-Turboism-Read-Only";
     private static final String WRITE_MODE = "write";
     private final Path accessFile;
@@ -96,7 +100,9 @@ public final class TurboismMcpBridge {
     public static void main(final String[] arguments) {
         try {
             final Path access = arguments.length > ACCESS_FILE_INDEX ? Path.of(arguments[ACCESS_FILE_INDEX]) : null;
-            new TurboismMcpBridge(stateDirOf(arguments), access).run();
+            final boolean portable =
+                    arguments.length > NAME_MODE_INDEX && PORTABLE_NAMES.equals(arguments[NAME_MODE_INDEX]);
+            new TurboismMcpBridge(stateDirOf(arguments), access, portable).run();
         } catch (Throwable failure) {
             // @containment-exempt: a bridge process must report every failure to stderr and
             // exit non-zero; there is no framework logger or fatal-error policy to delegate to.
@@ -123,7 +129,9 @@ public final class TurboismMcpBridge {
         return EMBEDDED_STATE_DIR;
     }
 
-    private TurboismMcpBridge(final Path stateDir, final Path accessFile) throws IOException, InterruptedException {
+    private TurboismMcpBridge(final Path stateDir, final Path accessFile, final boolean portableNames)
+            throws IOException, InterruptedException {
+        this.portableNames = portableNames;
         this.accessFile = accessFile;
         this.stateDir = stateDir;
         this.token = readToken();
@@ -250,6 +258,7 @@ public final class TurboismMcpBridge {
                 .header("Accept", "application/json, text/event-stream")
                 .header(AUTHORIZATION_HEADER, BEARER_PREFIX + token);
         if (!permitsWrites(accessFile)) builder.header(READ_ONLY_HEADER, Boolean.TRUE.toString());
+        if (portableNames) builder.header(PORTABLE_HEADER, Boolean.TRUE.toString());
         final String currentSession = sessionId;
         if (currentSession != null) builder.header(SESSION_HEADER, currentSession);
         final String currentProtocol = protocolVersion;

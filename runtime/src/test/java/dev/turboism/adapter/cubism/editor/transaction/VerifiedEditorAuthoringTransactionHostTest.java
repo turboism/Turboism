@@ -6,10 +6,39 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.history.HistoryEntry;
+import dev.turboism.sdk.cubism.history.HistoryEntryId;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 final class VerifiedEditorAuthoringTransactionHostTest {
+    private static final int HISTORY_CAPACITY = 400;
+    private static final String EDIT_LABEL = "Edit";
+
+    @Test
+    void fullHistoryAcceptsOnlyFifoRollover() {
+        final var before = historyWindow(0);
+        final var after = historyWindow(1);
+        assertTrue(VerifiedEditorAuthoringTransactionHost.preservesHistory(before, after, HISTORY_CAPACITY));
+        assertTrue(VerifiedEditorAuthoringTransactionHost.preservesHistory(after, historyWindow(2), HISTORY_CAPACITY));
+        assertFalse(VerifiedEditorAuthoringTransactionHost.preservesHistory(before, before, HISTORY_CAPACITY));
+        assertFalse(
+                VerifiedEditorAuthoringTransactionHost.preservesHistory(before, historyWindow(2), HISTORY_CAPACITY));
+    }
+
+    private static List<HistoryEntry> historyWindow(final int firstId) {
+        return IntStream.range(0, HISTORY_CAPACITY)
+                .mapToObj(index -> new HistoryEntry(
+                        index,
+                        EDIT_LABEL,
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId(Integer.toString(firstId + index))),
+                        Optional.empty()))
+                .toList();
+    }
+
     @Test
     void reproducesExactManagerInsignificantTailBoundary() {
         final var insignificant = List.of(new HistoryEntry(0, "Select", false), new HistoryEntry(1, "Select", false));

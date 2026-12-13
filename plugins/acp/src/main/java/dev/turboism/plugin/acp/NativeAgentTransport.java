@@ -39,6 +39,8 @@ final class NativeAgentTransport implements AcpTransport {
     private static final int MAX_BUFFERED_FRAME_BYTES = AcpClient.MAX_ACP_LINE_CHARS * 4;
     /** Frames the reader may lag behind before the producer blocks instead of dropping output. */
     private static final int MESSAGE_QUEUE_CAPACITY = 256;
+
+    static final String AUTOMATIC_APPROVAL = "turboismAutomaticApproval";
     /** Bounded wait for queue space; a stalled consumer must not block the producer forever. */
     private static final long MESSAGE_QUEUE_OFFER_MILLIS = 30_000L;
 
@@ -203,7 +205,11 @@ final class NativeAgentTransport implements AcpTransport {
                 }
                 case "session/prompt" -> {
                     requireSession(params);
-                    provider.prompt(list(params.get("prompt"))).whenComplete((reason, failure) -> {
+                    final var blocks = list(params.get("prompt"));
+                    final var response = provider instanceof NativeCodexProvider codex
+                            ? codex.prompt(blocks, Boolean.TRUE.equals(params.get(AUTOMATIC_APPROVAL)))
+                            : provider.prompt(blocks);
+                    response.whenComplete((reason, failure) -> {
                         if (failure == null) reply(id, Map.of("stopReason", reason));
                         else error(id, failure);
                     });

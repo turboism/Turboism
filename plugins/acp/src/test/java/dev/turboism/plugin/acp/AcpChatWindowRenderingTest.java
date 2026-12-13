@@ -357,7 +357,7 @@ final class AcpChatWindowRenderingTest {
                 window.showConnected(AcpClient.AcpAgentInfo.UNKNOWN, List.of(), false, AcpClient.McpAttachment.NONE);
                 window.showPrompting();
                 assertTrue(timer.isRunning());
-                assertEquals("Warming up the gears 0s", status.getText());
+                assertEquals("Working 0s", status.getText());
                 assertEquals("●", dot.getText());
                 assertEquals(AcpChatTheme.success(), dot.getForeground());
                 final java.awt.Dimension dotSize = dot.getPreferredSize();
@@ -367,10 +367,10 @@ final class AcpChatWindowRenderingTest {
                 assertEquals(dotSize, dot.getPreferredSize());
                 clock.set(750_000_000_000L);
                 window.refreshTaskStatus();
-                assertEquals("Connecting the dots 12m30s", status.getText());
+                assertEquals("Working 12m30s", status.getText());
                 // A duplicate start callback must not reset the running clock.
                 window.showPrompting();
-                assertEquals("Connecting the dots 12m30s", status.getText());
+                assertEquals("Working 12m30s", status.getText());
                 clock.set(1_203_000_000_000L);
                 window.showPromptComplete("end_turn");
                 assertFalse(timer.isRunning());
@@ -380,7 +380,7 @@ final class AcpChatWindowRenderingTest {
                 window.refreshTaskStatus();
                 assertEquals("Completed 20m3s", status.getText());
                 window.showPrompting();
-                assertEquals("Warming up the gears 0s", status.getText());
+                assertEquals("Working 0s", status.getText());
                 clock.addAndGet(1_000_000_000L);
                 window.showSessionFailure("status.prompt-failed", "API unavailable\nretry later");
                 assertFalse(timer.isRunning());
@@ -408,6 +408,98 @@ final class AcpChatWindowRenderingTest {
                 window.showPrompting();
                 window.dispose();
                 assertFalse(timer.isRunning());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void offlineTranscriptShowsTheOriginalAgentAndKeepsTheSidebarAvailable() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "");
+            try {
+                window.clearTranscript();
+                window.showHistory(
+                        List.of(
+                                ConversationHistory.Message.text(ConversationHistory.USER, "Codex", "Initial request"),
+                                ConversationHistory.Message.text(
+                                        ConversationHistory.ASSISTANT, "Codex", "First answer"),
+                                ConversationHistory.Message.text(ConversationHistory.USER, "Claude", "Next request"),
+                                ConversationHistory.Message.text(
+                                        ConversationHistory.ASSISTANT, "Claude", "Second answer")),
+                        null);
+                window.showSessions(List.of(new AcpSessionSummary("local", "Initial request", "")), "local", true);
+                window.showFailure("status.disconnected");
+                final String transcript = transcriptText(component(window, "transcript", JTextPane.class));
+                assertTrue(transcript.contains("Codex · "));
+                assertTrue(transcript.contains("Claude · "));
+                assertTrue(transcript.indexOf("First answer") < transcript.indexOf("Second answer"));
+                assertTrue(component(window, "sessionList", javax.swing.JList.class)
+                        .isEnabled());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void largeToolResultsKeepEarlierPromptsInTheMessageRail() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "");
+            try {
+                window.clearTranscript();
+                window.appendUser("First question");
+                final String output = "x".repeat(250000);
+                for (int index = 0; index < 6; index++) {
+                    if (index == 1) window.appendUser("Second question");
+                    final String id = "tool-" + index;
+                    window.appendTool(id, "Inspect", "read", "pending");
+                    window.updateTool(id, "completed", output);
+                }
+                window.appendUser("Third question");
+                final var scroll = component(window, "transcriptScroll", javax.swing.JScrollPane.class);
+                scroll.setSize(480, 320);
+                scroll.doLayout();
+                final var bounds = scroll.getViewport().getBounds();
+                final int x = bounds.x + bounds.width;
+                final int y = (int) bounds.getCenterY() - 11;
+                scroll.dispatchEvent(new MouseEvent(scroll, MouseEvent.MOUSE_MOVED, 0, 0, x, y, 0, false));
+                assertEquals(java.awt.Cursor.HAND_CURSOR, scroll.getCursor().getType());
+                final String text = transcriptText(component(window, "transcript", JTextPane.class));
+                assertTrue(text.contains("First question"));
+                assertTrue(text.contains("Second question"));
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void messageRailShowsHandOnlyOverClickableRows() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "");
+            try {
+                window.clearTranscript();
+                window.appendUser("First question");
+                final var scroll = component(window, "transcriptScroll", javax.swing.JScrollPane.class);
+                scroll.setSize(480, 320);
+                scroll.doLayout();
+                final var bounds = scroll.getViewport().getBounds();
+                final int x = bounds.x + bounds.width;
+                final int y = (int) bounds.getCenterY();
+                final var original = scroll.getCursor();
+                final var overRow = new MouseEvent(scroll, MouseEvent.MOUSE_MOVED, 0, 0, x, y, 0, false);
+                scroll.dispatchEvent(overRow);
+                assertEquals(java.awt.Cursor.HAND_CURSOR, scroll.getCursor().getType());
+                scroll.dispatchEvent(new MouseEvent(scroll, MouseEvent.MOUSE_MOVED, 0, 0, x, bounds.y, 0, false));
+                assertEquals(original, scroll.getCursor());
+                scroll.dispatchEvent(overRow);
+                window.clearTranscript();
+                assertEquals(original, scroll.getCursor());
             } finally {
                 window.dispose();
             }
@@ -789,11 +881,13 @@ final class AcpChatWindowRenderingTest {
                         new java.util.concurrent.atomic.AtomicReference<>();
                 final java.util.concurrent.atomic.AtomicInteger stopped =
                         new java.util.concurrent.atomic.AtomicInteger();
+                final var reject = new java.util.concurrent.atomic.AtomicBoolean();
                 window.bind(
                         () -> {},
                         text -> {
                             sent.set(text);
-                            window.showPrompting();
+                            if (reject.get()) window.showSessionFailure("status.prompt-failed");
+                            else window.showPrompting();
                         },
                         stopped::incrementAndGet,
                         (id, value) -> {},
@@ -819,12 +913,55 @@ final class AcpChatWindowRenderingTest {
                 assertFalse(send.isVisible());
                 assertTrue(stop.isVisible());
                 assertEquals(bounds, stop.getBounds());
-                stop.doClick();
+                final JTextArea draft = component(window, "prompt", JTextArea.class);
+                final JButton waitToSend = component(window, "waitToSend", JButton.class);
+                final JButton sendNow = component(window, "sendNow", JButton.class);
+                assertFalse(sendNow.isVisible());
+                draft.setText("first");
+                assertTrue(waitToSend.isVisible());
+                assertTrue(sendNow.isVisible());
+                waitToSend.doClick();
+                assertTrue(stop.isVisible());
+                assertEquals("检查模型", sent.get());
+                draft.setText("second");
+                waitToSend.doClick();
+                assertEquals(0, stopped.get());
+                draft.setText("urgent");
+                sendNow.doClick();
                 assertEquals(1, stopped.get());
+                assertFalse(stop.isEnabled());
+                assertEquals("检查模型", sent.get());
+                draft.setText("draft");
+                assertFalse(sendNow.isVisible());
+                window.showPromptComplete("cancelled");
+                assertEquals("urgent", sent.get());
+                assertEquals("draft", draft.getText());
                 window.showPromptComplete("end_turn");
+                assertEquals("first", sent.get());
+                assertEquals("draft", draft.getText());
+                window.showPromptComplete("end_turn");
+                assertEquals("second", sent.get());
+                assertEquals("draft", draft.getText());
+                draft.setText("unsent");
+                waitToSend.doClick();
+                stop.doClick();
+                assertEquals(2, stopped.get());
+                window.showPromptComplete("end_turn");
+                assertEquals("second", sent.get());
+                assertEquals("unsent", draft.getText());
+                draft.setText("");
                 assertTrue(send.isVisible());
                 assertFalse(stop.isVisible());
                 assertFalse(send.isEnabled());
+                window.showPrompting();
+                draft.setText("retry");
+                sendNow.doClick();
+                draft.setText("keep");
+                reject.set(true);
+                window.showPromptComplete("end_turn");
+                assertEquals("retry\n\nkeep", draft.getText());
+                assertTrue(send.isEnabled());
+                draft.setText("");
                 window.showPrompting();
                 window.showFailure("status.disconnected");
                 assertTrue(send.isVisible());
@@ -1091,7 +1228,9 @@ final class AcpChatWindowRenderingTest {
                 assertEquals(List.of("model", "mistral/model-3"), configUpdates.get());
                 window.showConfigOptions(options);
 
-                // Permission mode button switches to Auto mode.
+                assertEquals("Auto approve", permBtn.getText());
+                ((JMenuItem) AcpThemeControls.attachedPopup(permBtn).getComponent(0)).doClick();
+                assertEquals(AcpChatController.PermissionMode.ASK, selectedPermMode.get());
                 assertEquals("Ask permissions", permBtn.getText());
                 assertEquals(Boolean.TRUE, permBtn.getClientProperty(AcpComposerPanel.CARET_PROPERTY));
                 ((JMenuItem) AcpThemeControls.attachedPopup(permBtn).getComponent(1)).doClick();
@@ -1236,7 +1375,7 @@ final class AcpChatWindowRenderingTest {
     }
 
     @Test
-    void toolImagesSuppressMetadataCaptionAndProvideCopyAndSaveAsContextMenu() throws Exception {
+    void toolImagesStayCollapsedUntilRequestedAndSupportCopyAndSaveAs() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         final var windowRef = new java.util.concurrent.atomic.AtomicReference<AcpChatWindow>();
         final var base = AcpAttachment.fromClipboard(
@@ -1251,30 +1390,45 @@ final class AcpChatWindowRenderingTest {
             final AcpChatWindow window = new AcpChatWindow(localization(), "codex", "", "");
             windowRef.set(window);
             window.clearTranscript();
+            window.appendTool("54d17d9c", "Capture", "read", "completed");
             window.appendAttachment(toolAttachment, false);
+            final JTextPane transcript = component(window, "transcript", JTextPane.class);
+            assertTrue(transcriptText(transcript).contains("Tools: 1"));
+            assertFalse(transcriptText(transcript).contains("Capture"));
+            assertEquals(-1, firstImageOffset(transcript));
+            toggleSummaryWithKeyboard(transcript);
+            assertTrue(transcriptText(transcript).contains("Capture"));
+            assertEquals(-1, firstImageOffset(transcript));
+            toggleDisclosureWithKeyboard(transcript, "Capture");
         });
         try {
-            awaitEdt(() -> {
-                final var document = component(windowRef.get(), "transcript", JTextPane.class)
-                        .getStyledDocument();
-                return StyleConstants.getIcon(document.getCharacterElement(0).getAttributes()) != null;
-            });
+            awaitEdt(() -> firstImageOffset(component(windowRef.get(), "transcript", JTextPane.class)) >= 0);
             SwingUtilities.invokeAndWait(() -> {
                 final AcpChatWindow window = windowRef.get();
                 final JTextPane transcript = component(window, "transcript", JTextPane.class);
                 assertFalse(transcriptText(transcript).contains("Tool image"));
                 assertFalse(transcriptText(transcript).contains("reported:"));
-                final AcpChatWindow.ImageSource source = window.imageAtOffset(0);
+                final AcpChatWindow.ImageSource source = window.imageAtOffset(firstImageOffset(transcript));
                 assertTrue(source != null);
                 assertEquals(toolAttachment.data(), source.attachment().data());
                 final AcpThemeControls.ThemedPopupMenu menu = window.buildImageContextMenu(source);
                 assertEquals(2, menu.selectableItems().size());
                 assertEquals("Copy", menu.selectableItems().get(0).getText());
                 assertEquals("Save As…", menu.selectableItems().get(1).getText());
+                toggleDisclosureWithKeyboard(transcript, "Capture");
+                assertEquals(-1, firstImageOffset(transcript));
             });
         } finally {
             SwingUtilities.invokeAndWait(windowRef.get()::dispose);
         }
+    }
+
+    private static int firstImageOffset(JTextPane transcript) {
+        final var doc = transcript.getStyledDocument();
+        for (int offset = 0; offset < doc.getLength(); offset++) {
+            if (StyleConstants.getIcon(doc.getCharacterElement(offset).getAttributes()) != null) return offset;
+        }
+        return -1;
     }
 
     @Test
@@ -1455,10 +1609,12 @@ final class AcpChatWindowRenderingTest {
             try {
                 window.bindExtendedControls(ignored -> {});
                 window.bindTargetSdkControl(ignored -> {});
-                window.showPermissionMode(AcpChatController.PermissionMode.AUTO);
                 window.showTargetSdk(AcpTargetSdk.SDK_5_0);
                 final javax.swing.JButton permissionButton =
                         component(window, "composerPermissionMode", javax.swing.JButton.class);
+                final var access = component(window, "projectAccess", ProjectAccessSwitch.class);
+                final var accessRow = access.getParent();
+                assertTrue(SwingUtilities.isDescendingFrom(permissionButton, accessRow));
                 final javax.swing.JButton sdkButton = component(window, "composerTargetSdk", javax.swing.JButton.class);
                 assertNotEquals(
                         Boolean.TRUE,
@@ -1481,6 +1637,12 @@ final class AcpChatWindowRenderingTest {
                 final var optionButtons = component(window, "composerOptionButtons", java.util.Map.class);
                 final var agentPermissionButton = (javax.swing.JButton) optionButtons.get("permissions");
                 org.junit.jupiter.api.Assertions.assertNotNull(agentPermissionButton);
+                assertEquals("Auto approve", agentPermissionButton.getText());
+                assertTrue(SwingUtilities.isDescendingFrom(agentPermissionButton, accessRow));
+                assertFalse(SwingUtilities.isDescendingFrom(permissionButton, accessRow));
+                accessRow.setSize(accessRow.getPreferredSize());
+                accessRow.doLayout();
+                assertTrue(agentPermissionButton.getParent().getX() >= access.getX() + access.getWidth());
                 assertNotEquals(
                         Boolean.TRUE,
                         agentPermissionButton.getClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY),
@@ -1633,6 +1795,18 @@ final class AcpChatWindowRenderingTest {
                 assertTrue(((JButton) buttons.get("model")).isEnabled());
                 assertTrue(cancel.isEnabled(), "Mid-turn config failure must preserve the active turn");
                 assertFalse(send.isEnabled());
+                window.showConfigOptions(List.of(new AcpConfigOption(
+                        "mode",
+                        "Mode",
+                        "mode",
+                        "",
+                        "default",
+                        List.of(
+                                new AcpConfigOption.Choice("accept-edits", "Accept edits"),
+                                new AcpConfigOption.Choice("plan", "Plan")))));
+                assertEquals(
+                        component(window, "approvalOptions", JPanel.class),
+                        ((JButton) buttons.get("mode")).getParent());
             } finally {
                 window.dispose();
             }

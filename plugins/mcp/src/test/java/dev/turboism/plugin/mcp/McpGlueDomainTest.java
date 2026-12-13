@@ -146,6 +146,19 @@ final class McpGlueDomainTest {
     }
 
     @Test
+    void attributesOnlyFreshEntriesAfterFifoRollover() {
+        final var prior = List.of(identifiedEntry(0, "A"), identifiedEntry(1, "B"));
+        final var before = historySnapshot(prior, prior.size(), 11, "document", "manager");
+        final var shifted = identifiedEntry(0, "B");
+        final var after =
+                historySnapshot(List.of(shifted, identifiedEntry(1, "C")), prior.size(), 12, "document", "manager");
+        assertEquals("entry-C", writeHistoryTransition(before, after, 0.8F).get("entryId"));
+        final var reused =
+                historySnapshot(List.of(shifted, identifiedEntry(1, "A")), prior.size(), 12, "document", "manager");
+        assertNoAttributedEntry(writeHistoryTransition(before, reused, 0.8F));
+    }
+
+    @Test
     void doesNotAttributeHistoryFromAnotherDocumentOrManager() {
         final HistorySnapshot before = historySnapshot(List.of(), 0, 11, "document", "manager");
         for (HistorySnapshot after : List.of(

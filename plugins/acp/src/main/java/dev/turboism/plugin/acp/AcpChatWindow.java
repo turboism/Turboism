@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,6 +87,9 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int MAX_TRANSCRIPT_ENTRIES = 4096;
     private static final int MAX_TOOL_METADATA_CHARS = 4096;
     private static final int MAX_RENDERED_TOOL_DETAIL_CHARS = 8192;
+    private static final int MAX_TOOL_IMAGE_BYTES = 4 * AcpAttachment.MAX_BYTES;
+    private static final int MAX_TOOL_IMAGES = 24;
+    private static final String PREVIEW_UNAVAILABLE = "attachment.preview-unavailable";
     private static final int MAX_INLINE_MARKDOWN_IMAGES = 8;
     private static final int TASK_TIMER_MILLIS = 250;
     private static final int STICKY_SCROLL_THRESHOLD_PX = 36;
@@ -109,6 +113,14 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final Pattern MARKDOWN_IMAGE_LINE =
             Pattern.compile("^!\\[[^\\]]*\\]\\(([^\\r\\n]+)\\)$", Pattern.MULTILINE);
     private static final String SEND_ACTION = "turboism-acp.send-prompt";
+    private static final String NORMAL_TURN_END = "end_turn";
+    private static final String CANCELLED_TURN = "cancelled";
+    private static final String INTERRUPTING_STATUS = "status.task-interrupting";
+    private static final String WAIT_LABEL = "button.send-wait";
+    private static final String IMMEDIATE_LABEL = "button.send-now";
+    private static final String IMMEDIATE_HINT = "button.send-now-hint";
+    private static final String QUEUED_STATUS = "status.task-queued";
+    private static final String DRAFT_SEPARATOR = "\n\n";
     private static final String DISCLOSURE = "turboism-acp.disclosure";
     private static final String IMAGE_SOURCE = "turboism-acp.image-source";
     private static final String DETECTED_GLYPH = "✓";
@@ -150,9 +162,6 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int SESSION_PADDING = 8;
     private static final int SESSION_WIDTH = 232;
     private static final int SESSION_TITLE_PADDING = 14;
-    private static final int SESSION_ICON_SIZE = 16;
-    private static final int SESSION_ICON_GAP = 10;
-    private static final String SESSION_ICON = "/icons/session.png";
     private static final int MESSAGE_FONT_SIZE = 13;
     private final JFrame settingsFrame;
     private JDialog activePermissionDialog;
@@ -176,6 +185,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private final JButton saveSettings = new JButton();
     private final JButton authenticate = new JButton();
     private final DefaultListModel<SessionItem> sessions = new DefaultListModel<>();
+    private final MessageRail messageRail = new MessageRail();
     private final AnimatedSessionList sessionList = new AnimatedSessionList(sessions);
     private final JButton newSession = new JButton();
     private final JButton refreshSessions = new JButton();
@@ -186,17 +196,17 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final String ACCESS_HINT = "access.hint";
     private static final String ACCESS_SAVE_FAILED = "status.settings-save-failed";
     private static final int PERMISSION_ROLE = 2;
+    private static final String AGENT_MODE = "mode";
+    private static final String ACCEPT_EDITS = "accept-edits";
     private static final int TAB_GAP = 22;
     private static final int TAB_BOTTOM_GAP = 6;
-    private static final int STATUS_INTERVAL_SECONDS = 15;
     private static final String WORKING_STATE = "working";
     private static final String TASK_PREFIX = "status.task-";
-    private static final List<String> WORKING_LABELS =
-            List.of("status.task-working", "status.task-gears", "status.task-pixels");
-    private final JPanel approvalOptions = new JPanel(new FlowLayout(FlowLayout.LEADING));
+    private final JPanel approvalOptions = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     private final ProjectAccessSwitch projectAccess;
     private long scrollGeneration;
     private boolean readingHistory;
+    private boolean attachmentStartsTurn;
     private final JButton openGuide = new JButton();
     private final JButton openSettings = new JButton();
     private final Map<String, SessionItem> sessionDisplay = new LinkedHashMap<>();
@@ -205,6 +215,8 @@ final class AcpChatWindow implements AcpChatController.View {
             transcript, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
     private final JTextArea prompt = new AcpComposerPanel.PromptArea();
     private final JButton send = new JButton();
+    private final JButton waitToSend = new JButton();
+    private final JButton sendNow = new JButton();
     private final JButton attach = new AcpComposerPanel.OptionButton("");
     private final AttachmentStripPanel attachmentStrip = new AttachmentStripPanel();
     private final List<AcpAttachment> pendingAttachments = new ArrayList<>();
@@ -245,7 +257,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private Map<String, AgentAvailability.Detection> detectionResults = Map.of();
     private List<AcpAuthMethod> authMethods = List.of();
     private List<AcpConfigOption> currentConfigOptions = List.of();
-    private AcpChatController.PermissionMode permissionMode = AcpChatController.PermissionMode.ASK;
+    private AcpChatController.PermissionMode permissionMode = AcpChatController.PermissionMode.DEFAULT;
     private boolean extendedControlsBound;
     private boolean scrollToBottomScheduled;
     private boolean applyingOptions;
@@ -257,8 +269,23 @@ final class AcpChatWindow implements AcpChatController.View {
     private boolean connected;
     private boolean connecting;
     private boolean durableSessionsAvailable;
+    private boolean localHistory;
+    private boolean replayingHistory;
+    private String replyAgent;
+    private static final String AGENT_SEPARATOR = " · ";
+    private static final String ATTACHMENT_REFERENCE = "session.attachment";
     private boolean prompting;
     private String submittedPrompt;
+    private final ArrayDeque<String> followUps = new ArrayDeque<>();
+    private boolean dispatchingFollowUp;
+
+    private enum StopIntent {
+        NONE,
+        STOP,
+        REPLACE
+    }
+
+    private StopIntent stopIntent = StopIntent.NONE;
     private TranscriptEntry recalledPrompt;
     private String promptDraft;
     private String lastLifecycleMessage = "";
@@ -467,6 +494,7 @@ final class AcpChatWindow implements AcpChatController.View {
         settingsConnectionDot.stopAnimations();
         sessionList.stopAnimations();
         transcript.stopAnimations();
+        messageRail.resetHover();
         attachmentStrip.stopAnimations();
         composerTrack.stopAnimations();
         scrollTrack.stop();
@@ -590,29 +618,30 @@ final class AcpChatWindow implements AcpChatController.View {
         }
         applyingSessions = true;
         try {
-            sessions.clear();
-            int index = 1;
+            int row = 0;
             SessionItem selected = null;
             for (AcpSessionSummary summary : unique.values()) {
                 final SessionItem previous = sessionDisplay.get(summary.sessionId());
                 final String fallback =
-                        previous == null ? localization.format("session.label", index) : previous.label();
+                        previous == null ? localization.format("session.label", row + 1) : previous.label();
                 final String date = sessionDateTime(summary.updatedAt(), ZoneId.systemDefault());
-                index++;
                 final SessionItem item = new SessionItem(
                         summary.sessionId(),
                         summary.title().isBlank() ? fallback : summary.title(),
                         date.isBlank() && previous != null ? previous.dateTime() : date);
                 sessionDisplay.put(item.sessionId(), item);
-                sessions.addElement(item);
+                if (row == sessions.size()) sessions.addElement(item);
+                else if (!item.equals(sessions.get(row))) sessions.set(row, item);
+                row++;
                 if (item.sessionId().equals(activeSessionId)) selected = item;
             }
+            if (row < sessions.size()) sessions.removeRange(row, sessions.size() - 1);
             sessionDisplay.keySet().retainAll(unique.keySet());
-            sessionList.setSelectedValue(selected, true);
+            if (!Objects.equals(selected, sessionList.getSelectedValue())) sessionList.setSelectedValue(selected, true);
         } finally {
             applyingSessions = false;
         }
-        setConversationControls(connected, prompting);
+        setConversationControls(connected, prompting || dispatchingFollowUp);
     }
 
     @Override
@@ -659,8 +688,71 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     @Override
+    public void showHistory(List<ConversationHistory.Message> rows, String agent) {
+        if (!acceptingEvents.get()) return;
+        localHistory = true;
+        replyAgent = agent;
+        if (rows.isEmpty()) return;
+        replayingHistory = true;
+        try {
+            for (var row : rows) {
+                switch (row.role()) {
+                    case ConversationHistory.TOOL -> appendTool(row.call(), row.text(), row.kind(), row.status());
+                    case ConversationHistory.UPDATE -> updateTool(row.call(), row.status(), row.text());
+                    default -> {
+                        if (ConversationHistory.ATTACHMENT.equals(row.role())
+                                && AcpToolImageLabel.isToolImageLabel(row.text())) {
+                            final String key = AcpToolImageLabel.toolId(row.text());
+                            final var source = tools.get(row.call());
+                            if (source != null) source.missingPreview = true;
+                            else if (!key.isEmpty()) {
+                                tools.values().stream()
+                                        .filter(tool -> tool.id.endsWith(key))
+                                        .reduce((first, last) -> last)
+                                        .ifPresent(tool -> tool.missingPreview = true);
+                            }
+                            continue;
+                        }
+                        final boolean firstAttachment = ConversationHistory.USER_ATTACHMENT.equals(row.role());
+                        final boolean attachment = firstAttachment || ConversationHistory.ATTACHMENT.equals(row.role());
+                        final Sender sender = firstAttachment
+                                ? Sender.USER
+                                : attachment
+                                        ? Sender.SYSTEM
+                                        : ConversationHistory.USER.equals(row.role()) ? Sender.USER : Sender.AGENT;
+                        final String body =
+                                attachment ? localization.format(ATTACHMENT_REFERENCE, row.text()) : row.text();
+                        final String timestamp = sessionDateTime(row.time(), ZoneId.systemDefault());
+                        final var entry = new TranscriptEntry(
+                                sender,
+                                "",
+                                "",
+                                "",
+                                new StringBuilder(body),
+                                sender == Sender.AGENT ? row.agent() + AGENT_SEPARATOR + timestamp : timestamp);
+                        entry.attachment = firstAttachment;
+                        transcriptEntries.add(entry);
+                        transcriptChars += entry.weight();
+                    }
+                }
+            }
+        } finally {
+            replayingHistory = false;
+        }
+        trimTranscript();
+        renderTranscript();
+        scheduleScrollToBottom(true, true);
+    }
+
+    @Override
+    public void animateSessionSwitch() {
+        if (acceptingEvents.get()) transcript.triggerPaneFade();
+    }
+
+    @Override
     public void clearTranscript() {
         if (!acceptingEvents.get()) return;
+        restoreFollowUps();
         if (recalledPrompt != null) {
             if (prompt.getText().contentEquals(recalledPrompt.content)) prompt.setText(promptDraft);
             resetPromptHistory();
@@ -668,6 +760,8 @@ final class AcpChatWindow implements AcpChatController.View {
         cancelAutoScroll();
         readingHistory = false;
         transcriptEntries.clear();
+        attachmentStartsTurn = false;
+        messageRail.resetHover();
         tools.clear();
         transcriptChars = 0;
         transcript.setText("");
@@ -681,6 +775,11 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void showPrompting() {
         if (!acceptingEvents.get()) return;
+        if (dispatchingFollowUp) {
+            followUps.removeFirst();
+            dispatchingFollowUp = false;
+        }
+        stopIntent = StopIntent.NONE;
         if (!prompting) {
             taskStartedNanos = taskClock.getAsLong();
             taskElapsedSeconds = 0;
@@ -711,6 +810,19 @@ final class AcpChatWindow implements AcpChatController.View {
         prompting = false;
         finishTask("complete", "");
         stampLatestAgentTimestamp();
+        final boolean resume =
+                switch (stopIntent) {
+                    case NONE -> NORMAL_TURN_END.equals(stopReason);
+                    case STOP -> false;
+                    case REPLACE -> CANCELLED_TURN.equals(stopReason) || NORMAL_TURN_END.equals(stopReason);
+                };
+        stopIntent = StopIntent.NONE;
+        if (connected && resume && !followUps.isEmpty()) {
+            dispatchingFollowUp = true;
+            setConversationControls(true, true);
+            onPrompt.accept(followUps.getFirst());
+            return;
+        }
         setConversationControls(connected, false);
         prompt.requestFocusInWindow();
         taskbarAttention.request(agentFrame);
@@ -791,6 +903,7 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void appendUser(final String text) {
         readingHistory = false;
+        attachmentStartsTurn = text == null || text.isEmpty();
         appendEntry(Sender.USER, null, null, null, text, false);
         scheduleScrollToBottom(true, true);
     }
@@ -854,7 +967,7 @@ final class AcpChatWindow implements AcpChatController.View {
         // ACP tool updates are partial: status-only updates must retain the existing output.
         if (content != null && !content.isEmpty()) {
             entry.content.setLength(0);
-            entry.content.append(content);
+            entry.content.append(boundedDetailPreview(content));
         }
         transcriptChars += entry.weight();
         refreshToolEntry(entry, stickToBottom);
@@ -867,12 +980,12 @@ final class AcpChatWindow implements AcpChatController.View {
         if (entry == null) return;
         final boolean stickToBottom = isNearBottom();
         transcriptChars -= entry.weight();
-        entry.input = Objects.requireNonNullElse(input, "");
+        entry.input = boundedDetailPreview(input);
         transcriptChars += entry.weight();
         if (!entry.input.isEmpty()) {
-            turnMeter.recordOutputChars(entry.input.length());
+            turnMeter.recordOutputChars(input.length());
             refreshTpsPill();
-            if (planTracker.observeToolInput(entry.title, entry.input)) {
+            if (planTracker.observeToolInput(entry.title, input)) {
                 refreshTodoPill();
             }
         }
@@ -880,6 +993,7 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void refreshToolEntry(final TranscriptEntry entry, final boolean stickToBottom) {
+        if (replayingHistory) return;
         final int entryIndex = transcriptEntries.lastIndexOf(entry);
         if (trimTranscript() || entryIndex < 0) {
             renderTranscript();
@@ -1112,6 +1226,13 @@ final class AcpChatWindow implements AcpChatController.View {
             button.setPreferredSize(new Dimension(36, 36));
         }
         send.setIcon(AcpComposerPanel.submitIcon(false));
+        configureCompactButton(waitToSend);
+        configureCompactButton(sendNow);
+        waitToSend.setText(localization.text(WAIT_LABEL));
+        sendNow.setText(localization.text(IMMEDIATE_LABEL));
+        sendNow.setToolTipText(localization.text(IMMEDIATE_HINT));
+        waitToSend.setVisible(false);
+        sendNow.setVisible(false);
         cancel.setIcon(AcpComposerPanel.submitIcon(true));
         send.setToolTipText(localization.text("button.send"));
         cancel.setToolTipText(localization.text("button.stop"));
@@ -1313,7 +1434,13 @@ final class AcpChatWindow implements AcpChatController.View {
             }
         });
         send.addActionListener(ignored -> submitPrompt());
-        cancel.addActionListener(ignored -> onCancel.run());
+        waitToSend.addActionListener(ignored -> submitPrompt());
+        sendNow.addActionListener(ignored -> submitPrompt(true));
+        cancel.addActionListener(ignored -> {
+            stopIntent = StopIntent.STOP;
+            updateSendEnabled();
+            onCancel.run();
+        });
         newSession.addActionListener(ignored -> onNewSession.run());
         refreshSessions.addActionListener(ignored -> onRefreshSessions.run());
         openGuide.addActionListener(ignored -> showGuide(agentFrame));
@@ -1322,7 +1449,6 @@ final class AcpChatWindow implements AcpChatController.View {
             if (ignored.getValueIsAdjusting() || applyingSessions) return;
             final SessionItem selected = sessionList.getSelectedValue();
             if (selected != null) {
-                transcript.triggerPaneFade();
                 onSelectSession.accept(selected.sessionId());
             }
         });
@@ -1483,7 +1609,7 @@ final class AcpChatWindow implements AcpChatController.View {
         transcriptScroll.setName("turboism-acp.transcript-scroll");
         transcriptScroll.setBorder(BorderFactory.createEmptyBorder());
         AcpThemeControls.configureScrollPane(transcriptScroll, false);
-        new MessageRail().install();
+        messageRail.install();
         transcriptScroll.addMouseWheelListener(event -> {
             cancelAutoScroll();
             if (event.getPreciseWheelRotation() < 0) readingHistory = true;
@@ -1567,9 +1693,6 @@ final class AcpChatWindow implements AcpChatController.View {
         gc.gridy++;
         gc.insets = new Insets(0, 0, SETTINGS_SECTION_GAP, 0);
         body.add(agentSection(), gc);
-
-        gc.gridy++;
-        body.add(approvalOptions, gc);
 
         gc.gridy++;
         gc.insets = new Insets(0, 0, SETTINGS_HEADER_GAP, 0);
@@ -1734,19 +1857,29 @@ final class AcpChatWindow implements AcpChatController.View {
         final JPanel tab = new JPanel(new BorderLayout());
         tab.setOpaque(false);
         tab.setBorder(BorderFactory.createEmptyBorder(0, 0, TAB_BOTTOM_GAP, 0));
-        tab.add(projectAccess, BorderLayout.NORTH);
+        final JPanel accessRow = new JPanel(new BorderLayout(TAB_BOTTOM_GAP, 0));
+        accessRow.setOpaque(false);
+        approvalOptions.setOpaque(false);
+        accessRow.add(projectAccess, BorderLayout.WEST);
+        accessRow.add(approvalOptions, BorderLayout.CENTER);
+        tab.add(accessRow, BorderLayout.NORTH);
         header.add(tab, BorderLayout.WEST);
         header.add(composerTrack, BorderLayout.CENTER);
         header.add(attachmentStrip, BorderLayout.SOUTH);
         panel.add(header, BorderLayout.NORTH);
-        panel.setAccessTab(projectAccess);
+        panel.setAccessTab(accessRow);
         submitSlot.setOpaque(false);
         submitSlot.add(send, "send");
         submitSlot.add(cancel, "stop");
         final JPanel toolbar = new JPanel(new BorderLayout(8, 0));
         toolbar.setOpaque(false);
         toolbar.add(composerOptions, BorderLayout.CENTER);
-        toolbar.add(submitSlot, BorderLayout.EAST);
+        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+        actions.setOpaque(false);
+        actions.add(waitToSend);
+        actions.add(sendNow);
+        actions.add(submitSlot);
+        toolbar.add(actions, BorderLayout.EAST);
         panel.add(toolbar, BorderLayout.SOUTH);
         return panel;
     }
@@ -1761,7 +1894,6 @@ final class AcpChatWindow implements AcpChatController.View {
     private void rebuildComposerOptions(final List<AcpConfigOption> options) {
         composerOptions.removeAll();
         approvalOptions.removeAll();
-        approvalOptions.add(new JLabel(localization.text("composer.permissions")));
         composerOptions.add(attach);
         composerOptions.add(composerAgent);
         composerOptionButtons.clear();
@@ -1840,6 +1972,10 @@ final class AcpChatWindow implements AcpChatController.View {
         }
         approvalOptions.revalidate();
         approvalOptions.repaint();
+        if (composerCard != null) {
+            composerCard.revalidate();
+            composerCard.repaint();
+        }
         if (targetSdkControlBound) {
             updateTargetSdkSelector();
             composerOptions.add(composerTargetSdk);
@@ -2152,7 +2288,11 @@ final class AcpChatWindow implements AcpChatController.View {
         if (key.contains("model")) return 0;
         if (key.contains("effort") || key.contains("thought") || key.contains("thinking") || key.contains("reasoning"))
             return 1;
-        if (key.contains("permission") || key.contains("approval")) return 2;
+        if (key.contains("permission")
+                || key.contains("approval")
+                || AGENT_MODE.equals(option.id())
+                        && option.choices().stream().anyMatch(choice -> ACCEPT_EDITS.equals(choice.value())))
+            return PERMISSION_ROLE;
         if (key.contains("fast") || key.contains("speed")) return 3;
         if (key.contains("plan")
                 || option.choices().stream().anyMatch(choice -> choice.value().equalsIgnoreCase("plan"))) return 4;
@@ -2395,9 +2535,28 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void submitPrompt() {
-        if (!connected || prompting) return;
+        submitPrompt(false);
+    }
+
+    private void submitPrompt(final boolean immediate) {
+        if (!connected || dispatchingFollowUp || immediate && !prompting) return;
         final String text = prompt.getText().strip();
         if ((text.isEmpty() && pendingAttachments.isEmpty()) || attachmentLoads > 0) return;
+        if (prompting) {
+            if (stopIntent != StopIntent.NONE || text.isEmpty() || !pendingAttachments.isEmpty()) return;
+            if (immediate) {
+                stopIntent = StopIntent.REPLACE;
+                followUps.addFirst(text);
+            } else {
+                followUps.addLast(text);
+            }
+            resetPromptHistory();
+            prompt.setText("");
+            refreshTaskStatus();
+            prompt.requestFocusInWindow();
+            if (immediate) onCancel.run();
+            return;
+        }
         final int selected = sessionList.getSelectedIndex();
         if (selected >= 0) {
             final SessionItem current = sessions.get(selected);
@@ -2645,10 +2804,26 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void appendAttachment(final AcpAttachment attachment, final boolean user) {
         if (!acceptingEvents.get()) return;
+        if (!user && AcpToolImageLabel.isToolImageLabel(attachment.name())) {
+            final String key = AcpToolImageLabel.toolId(attachment.name());
+            if (!tools.containsKey(key)) appendTool(key, localization.text("sender.tool"), UNKNOWN_TOOL_KIND, "");
+            final var owner = tools.get(key);
+            if (owner != null) {
+                owner.previews.add(new ToolPreview(attachment));
+                trimToolImages();
+                refreshToolEntry(owner, isNearBottom());
+            }
+            return;
+        }
         final boolean isImage = attachment.mimeType().startsWith("image/");
         final TranscriptEntry entry = new TranscriptEntry(
                 user ? Sender.USER : Sender.AGENT, "", "", "", new StringBuilder(attachment.name()));
         entry.attachment = true;
+        entry.startsUserTurn = user
+                && (attachmentStartsTurn
+                        || transcriptEntries.isEmpty()
+                        || transcriptEntries.get(transcriptEntries.size() - 1).sender != Sender.USER);
+        attachmentStartsTurn = false;
         entry.attachmentData = attachment;
         entry.loadingImage = isImage;
         transcriptEntries.add(entry);
@@ -2672,12 +2847,7 @@ final class AcpChatWindow implements AcpChatController.View {
                     transcriptChars += entry.weight() - previousWeight;
                     trimTranscript();
                 } catch (Exception failure) {
-                    if (AcpToolImageLabel.isToolImageLabel(entry.content.toString())) {
-                        entry.content.setLength(0);
-                        entry.content.append(localization.text("attachment.preview-unavailable"));
-                    } else {
-                        entry.content.append(" · ").append(localization.text("attachment.preview-unavailable"));
-                    }
+                    entry.content.append(" · ").append(localization.text(PREVIEW_UNAVAILABLE));
                 }
                 renderTranscript();
             }
@@ -2813,25 +2983,39 @@ final class AcpChatWindow implements AcpChatController.View {
         });
     }
 
+    private void restoreFollowUps() {
+        stopIntent = StopIntent.NONE;
+        dispatchingFollowUp = false;
+        if (followUps.isEmpty()) return;
+        final String draft = prompt.getText();
+        if (!draft.isEmpty()) followUps.addLast(draft);
+        prompt.setText(String.join(DRAFT_SEPARATOR, followUps));
+        followUps.clear();
+    }
+
     private void setConversationControls(final boolean connectionReady, final boolean busy) {
+        if (!busy) restoreFollowUps();
         updateSendEnabled();
         attach.setEnabled(!busy && attachmentLoads == 0);
-        cancel.setEnabled(connectionReady && busy);
-        submitSlot.setStopMode(busy);
         composerAgent.setEnabled(!connecting && !busy);
         composerPermissionMode.setEnabled(true);
         newSession.setEnabled(connectionReady && !busy);
         refreshSessions.setEnabled(connectionReady && !busy && durableSessionsAvailable);
         reloadSession.setEnabled(connectionReady && !busy && durableSessionsAvailable);
-        sessionList.setEnabled(connectionReady && !busy && durableSessionsAvailable);
+        sessionList.setEnabled(!connecting && !busy && (localHistory || connectionReady && durableSessionsAvailable));
         composerOptionButtons.values().forEach(button -> button.setEnabled(connectionReady && !configUpdating));
     }
 
     private void updateSendEnabled() {
-        send.setEnabled(connected
-                && !prompting
-                && attachmentLoads == 0
-                && (!prompt.getText().isBlank() || !pendingAttachments.isEmpty()));
+        final boolean ready = connected && !dispatchingFollowUp && stopIntent == StopIntent.NONE;
+        final boolean hasText = !prompt.getText().isBlank();
+        final boolean offerFollowUp =
+                ready && prompting && hasText && attachmentLoads == 0 && pendingAttachments.isEmpty();
+        waitToSend.setVisible(offerFollowUp);
+        sendNow.setVisible(offerFollowUp);
+        cancel.setEnabled(ready && prompting);
+        send.setEnabled(ready && !prompting && attachmentLoads == 0 && (hasText || !pendingAttachments.isEmpty()));
+        submitSlot.setStopMode(dispatchingFollowUp || prompting);
     }
 
     /**
@@ -2890,10 +3074,12 @@ final class AcpChatWindow implements AcpChatController.View {
         final long seconds = elapsedTaskSeconds();
         final String duration = seconds >= 60 ? seconds / 60 + "m" + seconds % 60 + "s" : seconds + "s";
         final boolean working = taskState.equals(WORKING_STATE);
-        final String statusKey = working
-                ? WORKING_LABELS.get((int) ((seconds / STATUS_INTERVAL_SECONDS) % WORKING_LABELS.size()))
-                : TASK_PREFIX + taskState;
-        final String text = localization.format(statusKey, duration, taskError).strip();
+        final String statusKey = TASK_PREFIX + taskState;
+        final String text = working && stopIntent == StopIntent.REPLACE
+                ? localization.text(INTERRUPTING_STATUS)
+                : working && !followUps.isEmpty()
+                        ? localization.format(QUEUED_STATUS, duration, followUps.size())
+                        : localization.format(statusKey, duration, taskError).strip();
         agentStatus.setText(text);
         agentStatus.setToolTipText(text);
         settingsStatus.setText(text);
@@ -2959,7 +3145,7 @@ final class AcpChatWindow implements AcpChatController.View {
                 Objects.requireNonNullElse(title, ""),
                 Objects.requireNonNullElse(kind, ""),
                 new StringBuilder(text),
-                sender == Sender.USER || sender == Sender.AGENT ? currentMessageTimestamp() : "");
+                sender == Sender.USER || sender == Sender.AGENT ? currentMessageTimestamp(sender) : "");
         transcriptEntries.add(entry);
         transcriptChars += entry.weight();
         if (trimTranscript()) {
@@ -3068,11 +3254,13 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private int transcriptRemovalIndex() {
-        for (int index = 0; index < transcriptEntries.size(); index++) {
-            if (transcriptEntries.get(index).sender == Sender.THINKING && !transcriptEntries.get(index).expanded)
-                return index;
+        int oldestOutput = -1;
+        for (int index = 0; index < transcriptEntries.size() - 1; index++) {
+            final var entry = transcriptEntries.get(index);
+            if (isActivity(entry.sender) && !entry.expanded) return index;
+            if (!entry.startsUserTurn && oldestOutput < 0) oldestOutput = index;
         }
-        return 0;
+        return Math.max(0, oldestOutput);
     }
 
     static int safePrefixLength(final CharSequence text, final int requested) {
@@ -3351,7 +3539,7 @@ final class AcpChatWindow implements AcpChatController.View {
             final TranscriptEntry entry = transcriptEntries.get(index);
             if (entry.sender == Sender.USER) return;
             if (entry.sender == Sender.AGENT && !entry.attachment) {
-                final String refreshed = currentMessageTimestamp();
+                final String refreshed = currentMessageTimestamp(Sender.AGENT);
                 if (!refreshed.equals(entry.timestampText)) {
                     entry.timestampText = refreshed;
                     replaceRenderedEntry(entry, entry.renderedLength);
@@ -3361,8 +3549,9 @@ final class AcpChatWindow implements AcpChatController.View {
         }
     }
 
-    private String currentMessageTimestamp() {
-        return formatMessageTimestamp(Instant.now(), ZoneId.systemDefault(), localization.locale());
+    private String currentMessageTimestamp(Sender sender) {
+        final String time = formatMessageTimestamp(Instant.now(), ZoneId.systemDefault(), localization.locale());
+        return sender == Sender.AGENT && replyAgent != null ? replyAgent + AGENT_SEPARATOR + time : time;
     }
 
     static String formatMessageTimestamp(final Instant instant, final ZoneId zone, final java.util.Locale locale) {
@@ -3480,12 +3669,74 @@ final class AcpChatWindow implements AcpChatController.View {
         return false;
     }
 
+    private static final class ToolPreview {
+        private final AcpAttachment attachment;
+        private javax.swing.ImageIcon icon;
+        private boolean loading;
+        private boolean failed;
+        private boolean visible;
+
+        private ToolPreview(AcpAttachment attachment) {
+            this.attachment = attachment;
+        }
+    }
+
+    private void trimToolImages() {
+        int bytes = 0;
+        int count = 0;
+        boolean redraw = false;
+        for (int index = transcriptEntries.size() - 1; index >= 0; index--) {
+            final var entry = transcriptEntries.get(index);
+            for (int image = entry.previews.size() - 1; image >= 0; image--) {
+                final var preview = entry.previews.get(image);
+                bytes += preview.attachment.byteSize();
+                if (++count > MAX_TOOL_IMAGES || bytes > MAX_TOOL_IMAGE_BYTES) {
+                    entry.previews.remove(image);
+                    entry.missingPreview = true;
+                    redraw |= preview.visible;
+                }
+            }
+        }
+        if (redraw) renderTranscript();
+    }
+
+    private void loadToolPreview(TranscriptEntry entry, ToolPreview preview) {
+        if (preview.loading || preview.failed || preview.icon != null) return;
+        preview.loading = true;
+        new javax.swing.SwingWorker<javax.swing.ImageIcon, Void>() {
+            @Override
+            protected javax.swing.ImageIcon doInBackground() throws Exception {
+                return preview.attachment.preview();
+            }
+
+            @Override
+            protected void done() {
+                preview.loading = false;
+                if (!acceptingEvents.get()
+                        || !preview.visible
+                        || !entry.previews.contains(preview)
+                        || !transcriptEntries.contains(entry)) return;
+                try {
+                    preview.icon = get();
+                    preview.failed = preview.icon == null;
+                } catch (Exception failure) {
+                    preview.failed = true;
+                }
+                refreshToolEntry(entry, false);
+            }
+        }.execute();
+    }
+
     private void renderActivityGroup(final StyledDocument document, final List<TranscriptEntry> group, final int start)
             throws javax.swing.text.BadLocationException {
         final TranscriptEntry first = group.get(0);
         boolean hasTools = false;
         for (int i = 0; i < group.size(); i++) {
             final TranscriptEntry member = group.get(i);
+            for (var preview : member.previews) {
+                preview.visible = first.expanded && member.detailExpanded;
+                if (!preview.visible) preview.icon = null;
+            }
             if (member.sender == Sender.TOOL) hasTools = true;
             if (i > 0) {
                 member.renderedStart = -1;
@@ -3569,7 +3820,10 @@ final class AcpChatWindow implements AcpChatController.View {
                     final int headerStart = cursor;
                     entry.detailHeaderOffset = headerStart;
                     final String title = entry.title.isBlank() ? boundedToolMetadata(entry.id) : entry.title;
-                    final boolean hasDetails = !entry.input.isBlank() || !entry.content.isEmpty();
+                    final boolean hasDetails = !entry.input.isBlank()
+                            || !entry.content.isEmpty()
+                            || !entry.previews.isEmpty()
+                            || entry.missingPreview;
                     final String statusSuffix = entry.toolStatus.isBlank() ? "" : " · " + entry.toolStatus;
                     final String marker = hasDetails ? (entry.detailExpanded ? "▾  " : "▸  ") : "·  ";
                     final String headerLine = marker + title + statusSuffix + "\n";
@@ -3590,13 +3844,26 @@ final class AcpChatWindow implements AcpChatController.View {
                     cursor += headerLine.length();
                     if (entry.detailExpanded && hasDetails) {
                         final StringBuilder detailBody = new StringBuilder();
+                        boolean unavailable = entry.missingPreview;
+                        for (var preview : entry.previews) {
+                            loadToolPreview(entry, preview);
+                            unavailable |= preview.failed;
+                            if (preview.icon == null) continue;
+                            final var imageStyle = new SimpleAttributeSet();
+                            StyleConstants.setIcon(imageStyle, preview.icon);
+                            imageStyle.addAttribute(IMAGE_SOURCE, new ImageSource(preview.attachment, preview.icon));
+                            document.insertString(cursor++, " ", imageStyle);
+                            document.insertString(cursor++, "\n", code);
+                        }
+                        if (unavailable)
+                            detailBody
+                                    .append(localization.text(PREVIEW_UNAVAILABLE))
+                                    .append('\n');
                         if (!entry.input.isBlank()) {
-                            detailBody.append(boundedDetailPreview(entry.input)).append('\n');
+                            detailBody.append(entry.input).append('\n');
                         }
                         if (!entry.content.isEmpty()) {
-                            detailBody
-                                    .append(boundedDetailPreview(entry.content))
-                                    .append('\n');
+                            detailBody.append(entry.content).append('\n');
                         }
                         if (detailBody.length() > 0) {
                             final int bodyStart = cursor;
@@ -4069,6 +4336,8 @@ final class AcpChatWindow implements AcpChatController.View {
         openSettings.setForeground(AcpChatTheme.muted());
         agentStatus.setForeground(AcpChatTheme.secondaryInk());
         composerAgent.setForeground(AcpChatTheme.foreground());
+        waitToSend.setForeground(AcpChatTheme.foreground());
+        sendNow.setForeground(AcpChatTheme.accent());
         composerPermissionMode.setForeground(AcpChatTheme.foreground());
         composerOptionButtons.values().forEach(button -> button.setForeground(AcpChatTheme.foreground()));
         refreshTodoPill();
@@ -4126,14 +4395,70 @@ final class AcpChatWindow implements AcpChatController.View {
         private static final int INACTIVE_ALPHA = 165;
         private static final int MIN_PITCH = HEIGHT + 2;
         private static final int CENTER = 2;
+        private static final int NO_ROW = -1;
+        private static final int HOVER_MS = 140;
+        private static final int HOVER_HEIGHT = HEIGHT + 2;
+        private static final int HOVER_WIDTH = (SHORT_WIDTH + CURRENT_WIDTH) / CENTER;
+        private final AcpMotion.Track hover = new AcpMotion.Track(0.0);
+        private int highlightedRow = NO_ROW;
 
         void install() {
             transcriptScroll.setViewportBorder(this);
             transcriptScroll.addMouseListener(this);
-            transcriptScroll.getViewport().addChangeListener(event -> {
-                final var bounds = transcriptScroll.getViewport().getBounds();
-                transcriptScroll.repaint(bounds.x + bounds.width, bounds.y, WIDTH, bounds.height);
-            });
+            transcriptScroll.addMouseMotionListener(this);
+            transcriptScroll.getViewport().addChangeListener(event -> repaintRail());
+        }
+
+        private void repaintRail() {
+            final var bounds = transcriptScroll.getViewport().getBounds();
+            transcriptScroll.repaint(bounds.x + bounds.width, bounds.y, WIDTH, bounds.height);
+        }
+
+        void resetHover() {
+            highlightedRow = NO_ROW;
+            hover.snapTo(0.0);
+            transcriptScroll.setCursor(null);
+        }
+
+        private void highlight(final int row) {
+            final boolean inside = row != NO_ROW;
+            final double target = inside ? 1.0 : 0.0;
+            if (hover.target() == target && (!inside || highlightedRow == row)) return;
+            transcriptScroll.setCursor(inside ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : null);
+            if (inside && highlightedRow != row) {
+                highlightedRow = row;
+                hover.snapTo(0.0);
+            }
+            if (AcpMotion.isReduceMotion()) {
+                hover.snapTo(target);
+                repaintRail();
+            } else {
+                hover.animateTo(target, HOVER_MS, AcpMotion.EMPHASIZED, this::repaintRail, this::repaintRail);
+            }
+        }
+
+        @Override
+        public void mouseEntered(final MouseEvent event) {
+            mouseMoved(event);
+        }
+
+        @Override
+        public void mouseMoved(final MouseEvent event) {
+            final var bounds = transcriptScroll.getViewport().getBounds();
+            highlight(rowAt(event, bounds, layout(bounds.height)));
+        }
+
+        @Override
+        public void mouseExited(final MouseEvent event) {
+            highlight(NO_ROW);
+        }
+
+        private int rowAt(final MouseEvent event, final java.awt.Rectangle bounds, final Layout rail) {
+            final int left = bounds.x + bounds.width;
+            if (rail == null || event.getX() < left || event.getX() >= left + CURRENT_WIDTH) return NO_ROW;
+            final int relative = event.getY() - bounds.y - rail.top();
+            if (relative < 0 || relative >= rail.count() * rail.pitch()) return NO_ROW;
+            return relative / rail.pitch();
         }
 
         @Override
@@ -4157,14 +4482,11 @@ final class AcpChatWindow implements AcpChatController.View {
                     : transcript.viewToModel2D(new java.awt.Point(visible.x, visible.y + transcript.getInsets().top));
             final List<Integer> starts = new ArrayList<>();
             int current = 0;
-            boolean previousUser = false;
             for (final TranscriptEntry entry : transcriptEntries) {
-                final boolean user = entry.sender == Sender.USER;
-                if (user && (!entry.attachment || !previousUser) && entry.renderedStart >= 0) {
+                if (entry.startsUserTurn && entry.renderedStart >= 0) {
                     if (entry.renderedStart <= offset) current = starts.size();
                     starts.add(entry.renderedStart);
                 }
-                previousUser = user;
             }
             if (starts.isEmpty() || height < MIN_PITCH) return null;
             final int count = Math.min(starts.size(), height / MIN_PITCH);
@@ -4190,10 +4512,14 @@ final class AcpChatWindow implements AcpChatController.View {
             final Color idle = new Color(current.getRed(), current.getGreen(), current.getBlue(), INACTIVE_ALPHA);
             for (int row = 0; row < rail.count(); row++) {
                 final boolean active = rail.first() + row == rail.current();
-                final int length = active ? CURRENT_WIDTH : SHORT_WIDTH;
-                final int top = y + rail.top() + row * rail.pitch() + (rail.pitch() - HEIGHT) / CENTER;
-                graphics.setColor(active ? current : idle);
-                graphics.fillRoundRect(right - length, top, length, HEIGHT, HEIGHT, HEIGHT);
+                final double progress = row == highlightedRow ? hover.value() : 0.0;
+                final int length =
+                        active ? CURRENT_WIDTH : (int) Math.round(AcpMotion.lerp(SHORT_WIDTH, HOVER_WIDTH, progress));
+                final int thickness = (int) Math.round(AcpMotion.lerp(HEIGHT, HOVER_HEIGHT, progress));
+                final int top = y + rail.top() + row * rail.pitch() + (rail.pitch() - thickness) / CENTER;
+                graphics.setColor(
+                        active ? current : progress > 0 ? AcpMotion.blendColor(idle, current, progress) : idle);
+                graphics.fillRoundRect(right - length, top, length, thickness, thickness, thickness);
             }
         }
 
@@ -4201,13 +4527,10 @@ final class AcpChatWindow implements AcpChatController.View {
         public void mousePressed(final MouseEvent event) {
             if (!javax.swing.SwingUtilities.isLeftMouseButton(event)) return;
             final var bounds = transcriptScroll.getViewport().getBounds();
-            final int left = bounds.x + bounds.width;
-            if (event.getX() < left || event.getX() >= left + CURRENT_WIDTH) return;
             final Layout rail = layout(bounds.height);
-            if (rail == null) return;
-            final int relative = event.getY() - bounds.y - rail.top();
-            if (relative < 0 || relative >= rail.count() * rail.pitch()) return;
-            final int index = rail.first() + relative / rail.pitch();
+            final int row = rowAt(event, bounds, rail);
+            if (row == NO_ROW) return;
+            final int index = rail.first() + row;
             try {
                 final var target = transcript.modelToView2D(rail.starts().get(index));
                 if (target == null) return;
@@ -4230,7 +4553,10 @@ final class AcpChatWindow implements AcpChatController.View {
         private String toolStatus = "";
         private boolean expanded;
         private boolean detailExpanded;
+        private final List<ToolPreview> previews = new ArrayList<>();
+        private boolean missingPreview;
         private boolean attachment;
+        private boolean startsUserTurn;
         private boolean loadingImage;
         private AcpAttachment attachmentData;
         private String timestampText;
@@ -4264,6 +4590,7 @@ final class AcpChatWindow implements AcpChatController.View {
                 final StringBuilder content,
                 final String timestampText) {
             this.sender = Objects.requireNonNull(sender, "sender");
+            startsUserTurn = sender == Sender.USER;
             this.id = Objects.requireNonNull(id, "id");
             this.title = Objects.requireNonNull(title, "title");
             this.kind = Objects.requireNonNull(kind, "kind");
@@ -4312,9 +4639,6 @@ final class AcpChatWindow implements AcpChatController.View {
             setBorder(BorderFactory.createEmptyBorder(
                     SESSION_TEXT_PADDING, SESSION_TITLE_PADDING, SESSION_TEXT_PADDING, SESSION_TITLE_PADDING));
             title.putClientProperty("html.disable", true);
-            title.setIcon(AcpThemedIcon.load(SESSION_ICON, SESSION_ICON_SIZE));
-            title.setIconTextGap(SESSION_ICON_GAP);
-            date.setBorder(BorderFactory.createEmptyBorder(0, SESSION_ICON_SIZE + SESSION_ICON_GAP, 0, 0));
             date.putClientProperty("html.disable", true);
             title.setFont(title.getFont().deriveFont(Font.PLAIN));
             date.setFont(date.getFont()
@@ -4561,6 +4885,7 @@ final class AcpChatWindow implements AcpChatController.View {
 
     /** Transcript pane that applies subtle opacity transitions inside the conversation split pane. */
     private static final class AnimatedTranscriptPane extends JTextPane {
+        private static final int SESSION_SLIDE_PX = 10;
         private final AcpMotion.Track paneFade = new AcpMotion.Track(1.0);
         private final AcpMotion.Track revealFade = new AcpMotion.Track(1.0);
         private int revealTopY;
@@ -4604,6 +4929,7 @@ final class AcpChatWindow implements AcpChatController.View {
                     g.setColor(getBackground());
                     g.fillRect(0, 0, getWidth(), getHeight());
                     final float alpha = (float) AcpMotion.clamp01(paneFade.value());
+                    if (!AcpMotion.isReduceMotion()) g.translate(0, Math.round(SESSION_SLIDE_PX * (1.0F - alpha)));
                     g.setComposite(java.awt.AlphaComposite.SrcOver.derive(alpha));
                     super.paintComponent(g);
                 } finally {

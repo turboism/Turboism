@@ -3,6 +3,7 @@ package dev.turboism.plugin.acp;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -45,6 +46,8 @@ final class AcpChatWindowTest {
         final javax.swing.JLabel title = (javax.swing.JLabel) renderer.getComponent(0);
         final javax.swing.JLabel date = (javax.swing.JLabel) renderer.getComponent(1);
         assertEquals("<html>标题", title.getText());
+        assertNull(title.getIcon());
+        assertEquals(title.getInsets().left, date.getInsets().left);
         assertEquals(Boolean.TRUE, title.getClientProperty("html.disable"));
         assertEquals("2026-08-25 18:00", date.getText());
         assertEquals(list.getSelectionForeground(), title.getForeground());

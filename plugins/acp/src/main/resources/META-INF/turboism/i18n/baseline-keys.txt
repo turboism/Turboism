@@ -24,6 +24,9 @@ button.refresh-short
 button.reload-session
 button.save-settings
 button.send
+button.send-now
+button.send-now-hint
+button.send-wait
 button.settings
 button.show-thinking
 button.sign-in
@@ -53,6 +56,11 @@ guide.page.credentials.no-credentials
 guide.page.credentials.non-secret-storage
 guide.page.credentials.title
 guide.page.credentials.user-control
+guide.page.interface.controls
+guide.page.interface.intro
+guide.page.interface.read
+guide.page.interface.title
+guide.page.interface.write
 guide.page.preferences.auto-reuse
 guide.page.preferences.extract
 guide.page.preferences.intro
@@ -127,6 +135,7 @@ sender.system
 sender.thinking
 sender.tool
 sender.user
+session.attachment
 session.label
 settings.initial-prompt
 settings.initial-prompt-placeholder
@@ -159,6 +168,7 @@ status.detecting
 status.detection-complete
 status.disconnected
 status.executable-start-failed
+status.history-failed
 status.mcp-endpoint-changed
 status.mcp-unavailable
 status.not-connected
@@ -175,8 +185,8 @@ status.settings-save-failed
 status.settings-saved
 status.task-complete
 status.task-failed
-status.task-gears
-status.task-pixels
+status.task-interrupting
+status.task-queued
 status.task-working
 tab.agent
 tab.instructions
