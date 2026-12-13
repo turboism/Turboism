@@ -1,5 +1,9 @@
 package dev.turboism.adapter.cubism.mirror;
 
+import dev.turboism.adapter.cubism.mirror.MirrorEditClassifier.EditAction;
+import dev.turboism.adapter.cubism.mirror.MirrorEditClassifier.EndpointDiff;
+import dev.turboism.adapter.cubism.mirror.MirrorEditClassifier.FormSnapshot;
+import dev.turboism.adapter.cubism.mirror.MirrorEditClassifier.ObjectSnapshot;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -30,7 +34,6 @@ import javax.swing.SwingUtilities;
  */
 final class NativeMirrorSyncEngine {
 
-    private static final float FLOAT_DIFF_EPSILON = 1.0E-5f;
     private static final String DIAG_COMPONENT = "mirror-sync";
 
     private final MirrorRelationCoordinator coordinator;
@@ -119,37 +122,43 @@ final class NativeMirrorSyncEngine {
                     if (objA == null || objB == null) {
                         continue;
                     }
+                    final ObjectSnapshot preA = session.preEditSnapshots.get(relation.leftGuid());
+                    final ObjectSnapshot preB = session.preEditSnapshots.get(relation.rightGuid());
                     final ObjectSnapshot lastA = session.lastSyncedSnapshots.get(relation.leftGuid());
                     final ObjectSnapshot lastB = session.lastSyncedSnapshots.get(relation.rightGuid());
                     final ObjectSnapshot curA = captureObjectSnapshot(objA, relation.kind());
                     final ObjectSnapshot curB = captureObjectSnapshot(objB, relation.kind());
 
-                    final List<Object> dirtyFormsA = diffDirtyForms(lastA, curA);
-                    final List<Object> dirtyFormsB = diffDirtyForms(lastB, curB);
-                    final boolean structureChangedA = lastA != null && !lastA.structureKey.equals(curA.structureKey);
-                    final boolean structureChangedB = lastB != null && !lastB.structureKey.equals(curB.structureKey);
-                    final boolean mutatedA = !dirtyFormsA.isEmpty() || structureChangedA;
-                    final boolean mutatedB = !dirtyFormsB.isEmpty() || structureChangedB;
-
-                    if (!mutatedA && !mutatedB) {
-                        continue;
-                    }
-
+                    final EndpointDiff diffA =
+                            MirrorEditClassifier.classifyDelta(preA, lastA, curA, relation.channels());
+                    final EndpointDiff diffB =
+                            MirrorEditClassifier.classifyDelta(preB, lastB, curB, relation.channels());
                     final boolean bothSelected =
                             selectedGuids.contains(relation.leftGuid()) && selectedGuids.contains(relation.rightGuid());
-                    final boolean bothMutated = mutatedA && mutatedB;
-                    if (session.blocked || bothSelected || bothMutated) {
-                        blockSimultaneousEdit(session, relation, objA, objB, bothMutated);
+                    final EditAction action =
+                            MirrorEditClassifier.decideUpdateAction(diffA, diffB, bothSelected, session.blocked);
+                    if (action == EditAction.NO_OP) {
+                        continue;
+                    }
+                    if (action == EditAction.PASS_THROUGH) {
+                        session.lastSyncedSnapshots.put(relation.leftGuid(), curA);
+                        session.lastSyncedSnapshots.put(relation.rightGuid(), curB);
+                        continue;
+                    }
+                    if (action == EditAction.BLOCK_CONFLICT) {
+                        final boolean bothDeformed = diffA.deformationChanged() && diffB.deformationChanged();
+                        blockSimultaneousEdit(session, relation, objA, objB, bothDeformed);
                         mutatedAny = true;
                         continue;
                     }
 
+                    final boolean fromA = action == EditAction.SYNC_LEFT_TO_RIGHT;
                     final MirrorDirection direction =
-                            mutatedA ? MirrorDirection.LEFT_TO_RIGHT : MirrorDirection.RIGHT_TO_LEFT;
-                    final Object srcObj = mutatedA ? objA : objB;
-                    final Object dstObj = mutatedA ? objB : objA;
-                    final List<Object> dirtyForms = mutatedA ? dirtyFormsA : dirtyFormsB;
-                    final boolean structureChanged = mutatedA ? structureChangedA : structureChangedB;
+                            fromA ? MirrorDirection.LEFT_TO_RIGHT : MirrorDirection.RIGHT_TO_LEFT;
+                    final Object srcObj = fromA ? objA : objB;
+                    final Object dstObj = fromA ? objB : objA;
+                    final List<Object> dirtyForms = fromA ? diffA.dirtySyncForms() : diffB.dirtySyncForms();
+                    final boolean structureChanged = fromA ? diffA.structureChanged() : diffB.structureChanged();
 
                     if (session.admittedDestinationGuids.add(dstGuid(relation, direction))) {
                         operations.admitKeyformUndo(dstObj, groupUndo);
@@ -237,39 +246,60 @@ final class NativeMirrorSyncEngine {
                     final ObjectSnapshot curA = captureObjectSnapshot(objA, relation.kind());
                     final ObjectSnapshot curB = captureObjectSnapshot(objB, relation.kind());
 
-                    final boolean trailingA = hasFormOrStructureDiff(lastA, curA);
-                    final boolean trailingB = hasFormOrStructureDiff(lastB, curB);
+                    final EndpointDiff trailingA =
+                            MirrorEditClassifier.classifyDelta(preA, lastA, curA, relation.channels());
+                    final EndpointDiff trailingB =
+                            MirrorEditClassifier.classifyDelta(preB, lastB, curB, relation.channels());
+                    final EndpointDiff sessionA =
+                            MirrorEditClassifier.classifyDelta(preA, preA, curA, relation.channels());
+                    final EndpointDiff sessionB =
+                            MirrorEditClassifier.classifyDelta(preB, preB, curB, relation.channels());
                     final boolean bothSelected =
                             selectedGuids.contains(relation.leftGuid()) && selectedGuids.contains(relation.rightGuid());
 
-                    if ((trailingA && trailingB)
-                            || (bothSelected
-                                    && (trailingA
-                                            || trailingB
-                                            || hasFormOrStructureDiff(preA, curA)
-                                            || hasFormOrStructureDiff(preB, curB)))) {
-                        blockSimultaneousEdit(activeSession, relation, objA, objB, trailingA && trailingB);
+                    if (MirrorEditClassifier.shouldBlockAtEndEdit(
+                            trailingA, trailingB, sessionA, sessionB, bothSelected)) {
+                        final boolean bothDeformed = trailingA.deformationChanged() && trailingB.deformationChanged();
+                        blockSimultaneousEdit(activeSession, relation, objA, objB, bothDeformed);
                         revertWholeEditGroup(modelSource, activeSession, groupUndo);
                         return true;
                     }
+                    if (bothSelected) {
+                        continue;
+                    }
+                    if ((trailingA.reparented() || trailingB.reparented())
+                            && !sessionA.deformationChanged()
+                            && !sessionB.deformationChanged()) {
+                        continue;
+                    }
+                    if (!trailingA.deformationChanged()
+                            && !trailingB.deformationChanged()
+                            && trailingA.anyAttributeChanged()
+                            && trailingB.anyAttributeChanged()) {
+                        continue;
+                    }
 
-                    final boolean structuralChangeA = preA != null && !preA.structureKey.equals(curA.structureKey);
-                    final boolean structuralChangeB = preB != null && !preB.structureKey.equals(curB.structureKey);
+                    final boolean structuralChangeA = sessionA.structureChanged();
+                    final boolean structuralChangeB = sessionB.structureChanged();
+                    final boolean trailingSyncA = trailingA.deformationChanged()
+                            || !trailingA.dirtySyncForms().isEmpty();
+                    final boolean trailingSyncB = trailingB.deformationChanged()
+                            || !trailingB.dirtySyncForms().isEmpty();
                     final boolean needsFullReconcile =
                             activeSession.structuralDirtyRelations.contains(relation.relationId())
                                     || structuralChangeA
                                     || structuralChangeB
-                                    || trailingA
-                                    || trailingB;
+                                    || trailingSyncA
+                                    || trailingSyncB;
                     if (!needsFullReconcile) {
                         continue;
                     }
 
                     MirrorDirection direction = activeSession.touchedDirections.get(relation.relationId());
                     if (direction == null) {
-                        if (trailingA || structuralChangeA) {
+                        if (trailingSyncA || structuralChangeA) {
                             direction = MirrorDirection.LEFT_TO_RIGHT;
-                        } else if (trailingB || structuralChangeB) {
+                        } else if (trailingSyncB || structuralChangeB) {
                             direction = MirrorDirection.RIGHT_TO_LEFT;
                         } else {
                             continue;
@@ -572,12 +602,14 @@ final class NativeMirrorSyncEngine {
             for (final Object form : keyforms) {
                 if (form != null) {
                     final FormSnapshot snap = captureFormSnapshot(form, kind);
-                    forms.put(snap.formGuid, snap);
+                    forms.put(snap.formGuid(), snap);
                 }
             }
         }
         final String structureKey = computeStructureKey(obj);
-        return new ObjectSnapshot(forms, structureKey);
+        final String parentDeformerGuid =
+                handles.uuidString(handles.controllableGetTargetDeformerGuid.invokeExact(obj));
+        return new ObjectSnapshot(forms, structureKey, parentDeformerGuid);
     }
 
     private FormSnapshot captureFormSnapshot(final Object form, final MirrorObjectKind kind) throws Throwable {
@@ -648,32 +680,34 @@ final class NativeMirrorSyncEngine {
         }
         for (final Object form : keyforms) {
             final String guid = handles.uuidString(handles.formGetGuid.invokeExact(form));
-            final FormSnapshot saved = snapshot.forms.get(guid);
+            final FormSnapshot saved = snapshot.forms().get(guid);
             if (saved == null) {
                 continue;
             }
             switch (kind) {
                 case ART_MESH -> {
-                    if (saved.positions != null) {
-                        handles.artMeshFormSetPositions.invokeExact(form, saved.positions.clone());
+                    if (saved.positions() != null) {
+                        handles.artMeshFormSetPositions.invokeExact(
+                                form, saved.positions().clone());
                     }
-                    handles.drawableFormSetOpacity.invokeExact(form, saved.opacity);
-                    handles.drawableFormSetDrawOrder.invokeExact(form, saved.drawOrder);
+                    handles.drawableFormSetOpacity.invokeExact(form, saved.opacity());
+                    handles.drawableFormSetDrawOrder.invokeExact(form, saved.drawOrder());
                 }
                 case WARP_DEFORMER -> {
-                    if (saved.positions != null) {
-                        handles.warpFormSetPositions.invokeExact(form, saved.positions.clone());
+                    if (saved.positions() != null) {
+                        handles.warpFormSetPositions.invokeExact(
+                                form, saved.positions().clone());
                     }
-                    handles.deformerFormSetOpacity.invokeExact(form, saved.opacity);
+                    handles.deformerFormSetOpacity.invokeExact(form, saved.opacity());
                 }
                 case ROTATION_DEFORMER -> {
-                    handles.rotationFormSetOriginX.invokeExact(form, saved.originX);
-                    handles.rotationFormSetOriginY.invokeExact(form, saved.originY);
-                    handles.rotationFormSetAngle.invokeExact(form, saved.angle);
-                    handles.rotationFormSetScale.invokeExact(form, saved.scale);
-                    handles.rotationFormSetReflectX.invokeExact(form, saved.reflectX);
-                    handles.rotationFormSetReflectY.invokeExact(form, saved.reflectY);
-                    handles.deformerFormSetOpacity.invokeExact(form, saved.opacity);
+                    handles.rotationFormSetOriginX.invokeExact(form, saved.originX());
+                    handles.rotationFormSetOriginY.invokeExact(form, saved.originY());
+                    handles.rotationFormSetAngle.invokeExact(form, saved.angle());
+                    handles.rotationFormSetScale.invokeExact(form, saved.scale());
+                    handles.rotationFormSetReflectX.invokeExact(form, saved.reflectX());
+                    handles.rotationFormSetReflectY.invokeExact(form, saved.reflectY());
+                    handles.deformerFormSetOpacity.invokeExact(form, saved.opacity());
                 }
             }
             handles.formSetUpdated.invokeExact(form);
@@ -721,56 +755,6 @@ final class NativeMirrorSyncEngine {
             }
         }
         return sb.toString();
-    }
-
-    private static List<Object> diffDirtyForms(final ObjectSnapshot before, final ObjectSnapshot after) {
-        if (before == null || after == null) {
-            return List.of();
-        }
-        final List<Object> dirty = new ArrayList<>();
-        for (final Map.Entry<String, FormSnapshot> entry : after.forms.entrySet()) {
-            final FormSnapshot prev = before.forms.get(entry.getKey());
-            final FormSnapshot curr = entry.getValue();
-            if (prev == null || formsDiffer(prev, curr)) {
-                dirty.add(curr.formRef);
-            }
-        }
-        return dirty;
-    }
-
-    private static boolean hasFormOrStructureDiff(final ObjectSnapshot before, final ObjectSnapshot after) {
-        if (before == null || after == null) {
-            return false;
-        }
-        if (!before.structureKey.equals(after.structureKey)) {
-            return true;
-        }
-        return !diffDirtyForms(before, after).isEmpty();
-    }
-
-    private static boolean formsDiffer(final FormSnapshot a, final FormSnapshot b) {
-        if (a.drawOrder != b.drawOrder
-                || Math.abs(a.opacity - b.opacity) > FLOAT_DIFF_EPSILON
-                || Math.abs(a.originX - b.originX) > FLOAT_DIFF_EPSILON
-                || Math.abs(a.originY - b.originY) > FLOAT_DIFF_EPSILON
-                || Math.abs(a.angle - b.angle) > FLOAT_DIFF_EPSILON
-                || Math.abs(a.scale - b.scale) > FLOAT_DIFF_EPSILON
-                || a.reflectX != b.reflectX
-                || a.reflectY != b.reflectY) {
-            return true;
-        }
-        if (a.positions == null && b.positions == null) {
-            return false;
-        }
-        if (a.positions == null || b.positions == null || a.positions.length != b.positions.length) {
-            return true;
-        }
-        for (int i = 0; i < a.positions.length; i++) {
-            if (Math.abs(a.positions[i] - b.positions[i]) > FLOAT_DIFF_EPSILON) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private Set<String> readSelectionGuidSet() throws Throwable {
@@ -841,20 +825,4 @@ final class NativeMirrorSyncEngine {
             this.frozenBases = new HashMap<>(frozenBases);
         }
     }
-
-    private record ObjectSnapshot(Map<String, FormSnapshot> forms, String structureKey) {}
-
-    private record FormSnapshot(
-            String formGuid,
-            Object formRef,
-            int editVersion,
-            float[] positions,
-            float opacity,
-            int drawOrder,
-            float originX,
-            float originY,
-            float angle,
-            float scale,
-            boolean reflectX,
-            boolean reflectY) {}
 }

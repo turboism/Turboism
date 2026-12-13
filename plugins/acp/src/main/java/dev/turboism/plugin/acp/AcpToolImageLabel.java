@@ -9,6 +9,14 @@ import java.util.Map;
 final class AcpToolImageLabel {
     static final int MAX_METADATA_CHARS = 256 * 1024;
     static final String TOOL_IMAGE_PREFIX = "Tool image · ";
+    private static final String METADATA_SEPARATOR = " · ";
+
+    static String toolId(String label) {
+        if (!isToolImageLabel(label)) return "";
+        final int start = TOOL_IMAGE_PREFIX.length();
+        final int end = label.indexOf(METADATA_SEPARATOR, start);
+        return end < 0 ? label.substring(start) : label.substring(start, end);
+    }
 
     private AcpToolImageLabel() {}
 

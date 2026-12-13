@@ -51,6 +51,12 @@ final class AcpComposerPanel extends JPanel {
 
     void setAccessTab(final Component tab) {
         accessTab = tab;
+        tab.addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent event) {
+                repaint();
+            }
+        });
     }
 
     private java.awt.Shape outline() {

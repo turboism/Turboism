@@ -105,6 +105,29 @@ final class NativeAgentTransportTest {
     }
 
     @Test
+    void automaticApprovalRoutesCodexRequestsToAcpWithoutChangingManualPolicy() throws Exception {
+        try (Fixture fixture = new Fixture(AgentProtocol.CODEX)) {
+            fixture.connect();
+            final String id = fixture.session.sessionId();
+            fixture.client.setConfigOption(id, "permissions", "never").result().get(2, TimeUnit.SECONDS);
+            var automatic = fixture.client.prompt(id, "automatic", List.of(), true);
+            assertEquals(
+                    "on-request",
+                    object(fixture.raw.turnStarts.poll(2, TimeUnit.SECONDS).get("params"))
+                            .get("approvalPolicy"));
+            fixture.raw.finish(false);
+            assertEquals("end_turn", automatic.get(2, TimeUnit.SECONDS));
+            var manual = fixture.client.prompt(id, "manual");
+            assertEquals(
+                    "never",
+                    object(fixture.raw.turnStarts.poll(2, TimeUnit.SECONDS).get("params"))
+                            .get("approvalPolicy"));
+            fixture.raw.finish(false);
+            assertEquals("end_turn", manual.get(2, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
     void codexLateCompletionAndOutputCannotEndOrPolluteNextTurn() throws Exception {
         try (Fixture fixture = new Fixture(AgentProtocol.CODEX)) {
             fixture.connect();

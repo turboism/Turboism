@@ -240,28 +240,11 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         if (committed.isEmpty()) return Optional.empty();
         final int retainedPosition = retainedPosition(
                 prior, before.position(), committed.get(committed.size() - 1).significant());
-        final int expectedPosition = retainedPosition + 1;
-        final int evictedCount;
-        if (committed.size() == expectedPosition && after.position() == expectedPosition) {
-            evictedCount = 0;
-        } else if (retainedPosition > 0
-                && after.position() == committed.size()
-                && committed.size() <= retainedPosition
-                && committed.size() >= 1) {
-            // Native CUndoManager evicts oldest entries when its ring buffer reaches capacity.
-            evictedCount = expectedPosition - committed.size();
-        } else {
+        if (after.position() != committed.size() || !preservesHistory(prior, committed, retainedPosition)) {
             return Optional.empty();
-        }
-        final int preservedPrefix = committed.size() - 1;
-        for (int index = 0; index < preservedPrefix; index++) {
-            if (!prior.get(index + evictedCount).equals(committed.get(index))) return Optional.empty();
         }
         final int appendedIndex = committed.size() - 1;
         final HistoryEntry appended = committed.get(appendedIndex);
-        if (evictedCount > 0 && prior.get(retainedPosition - 1).entryId().equals(appended.entryId())) {
-            return Optional.empty();
-        }
         if (!label.equals(appended.label()) || appended.entryId().isEmpty()) {
             return Optional.empty();
         }
@@ -280,6 +263,30 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
             history.registerTransaction(nativeEntry, transactionId);
         }
         return Optional.of(appended.entryId().orElseThrow().value());
+    }
+
+    /** A full native Undo window can lose only its oldest entry on a single append. */
+    static boolean preservesHistory(
+            final List<HistoryEntry> prior, final List<HistoryEntry> committed, final int retained) {
+        if (committed.isEmpty() || retained < 0 || retained > prior.size()) return false;
+        final int last = committed.size() - 1;
+        final var appendedId = committed.get(last).entryId();
+        if (appendedId.isEmpty()
+                || prior.stream().anyMatch(entry -> entry.entryId().equals(appendedId))) return false;
+        if (last == retained) return prior.subList(0, retained).equals(committed.subList(0, last));
+        if (retained != prior.size() || committed.size() != retained) return false;
+        for (int index = 0; index < last; index++) {
+            final HistoryEntry old = prior.get(index + 1);
+            final HistoryEntry current = committed.get(index);
+            if (old.entryId().isEmpty()
+                    || !old.entryId().equals(current.entryId())
+                    || !old.label().equals(current.label())
+                    || old.significant() != current.significant()
+                    || !old.action().equals(current.action())
+                    || !old.transactionId().equals(current.transactionId())
+                    || !old.detail().equals(current.detail())) return false;
+        }
+        return true;
     }
 
     static int retainedPosition(final List<HistoryEntry> prior, final int position, final boolean significant) {

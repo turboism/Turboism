@@ -35,9 +35,9 @@ final class AcpGuideWindowTest {
     private static final PluginLocalization PASS_THROUGH = FakePluginContext.passThroughLocalization(Locale.ENGLISH);
 
     @Test
-    void pageModelCoversCapabilitiesCredentialsAndPreferencesAcrossAllCatalogs() throws IOException {
+    void pageModelCoversCapabilitiesControlsCredentialsAndPreferencesAcrossAllCatalogs() throws IOException {
         final List<AcpGuideWindow.Page> pages = AcpGuideWindow.pages();
-        assertEquals(3, pages.size());
+        assertEquals(4, pages.size());
         for (final AcpGuideWindow.Page page : pages) {
             assertFalse(page.titleKey().isBlank());
             assertFalse(page.introKey().isBlank());
@@ -62,10 +62,11 @@ final class AcpGuideWindowTest {
         }
 
         final List<TurboismCardPageView> views = AcpGuideWindow.buildPages(PASS_THROUGH, ignored -> {});
-        assertEquals(3, views.size());
+        assertEquals(pages.size(), views.size());
         assertEquals("guide.page.capabilities.title", views.get(0).title());
-        assertEquals("guide.page.credentials.title", views.get(1).title());
-        assertEquals("guide.page.preferences.title", views.get(2).title());
+        assertEquals("guide.page.interface.title", views.get(1).title());
+        assertEquals("guide.page.credentials.title", views.get(2).title());
+        assertEquals("guide.page.preferences.title", views.get(3).title());
     }
 
     @Test
@@ -89,6 +90,10 @@ final class AcpGuideWindowTest {
 
             SwingUtilities.invokeAndWait(guide::next);
             assertEquals(2, guide.pageIndex());
+
+            SwingUtilities.invokeAndWait(guide::next);
+            assertEquals(3, guide.pageIndex());
+            assertTrue(guide.isShowing());
 
             SwingUtilities.invokeAndWait(guide::next);
             assertFalse(guide.isShowing());

@@ -33,6 +33,13 @@ final class McpProtocol {
     static final int DEFAULT_PAGE_SIZE = 100;
 
     private final McpToolCatalog tools;
+    private static final String TOOL_NAME = "name";
+    private static final String PARAMS = "params";
+    private static final String CALL = "tools/call";
+    private static final String METHOD = "method";
+    private static final char NAMESPACE_SEPARATOR = '.';
+    private static final char PORTABLE_SEPARATOR = '_';
+    private final Map<String, String> portableNames;
     private final McpResourceCatalog resources;
     private final McpPromptCatalog prompts;
     private final McpRequestRegistry requests;
@@ -55,6 +62,14 @@ final class McpProtocol {
             final McpPromptCatalog prompts,
             final McpRequestRegistry requests) {
         this.tools = Objects.requireNonNull(tools, "tools");
+        final Map<String, String> aliases = new LinkedHashMap<>();
+        for (final var definition : tools.definitions()) {
+            final String name = (String) definition.get(TOOL_NAME);
+            final String alias = name.replace(NAMESPACE_SEPARATOR, PORTABLE_SEPARATOR);
+            if (aliases.putIfAbsent(alias, name) != null)
+                throw new IllegalArgumentException("Ambiguous portable tool name: " + alias);
+        }
+        portableNames = Map.copyOf(aliases);
         this.resources = Objects.requireNonNull(resources, "resources");
         this.prompts = Objects.requireNonNull(prompts, "prompts");
         this.requests = Objects.requireNonNull(requests, "requests");
@@ -78,6 +93,10 @@ final class McpProtocol {
     }
 
     Outcome handle(final Object message, final String sessionId) {
+        return handle(message, sessionId, false);
+    }
+
+    Outcome handle(final Object message, final String sessionId, final boolean portable) {
         final String cursorScope = Objects.requireNonNull(sessionId, "sessionId");
         if (!(message instanceof Map<?, ?> raw)) {
             return Outcome.response(200, error(null, -32600, "Invalid Request", null));
@@ -129,8 +148,8 @@ final class McpProtocol {
                     switch (method) {
                         case "initialize" -> initialize(params);
                         case "ping" -> Map.of();
-                        case "tools/list" -> listTools(params, cursorScope);
-                        case "tools/call" -> callTool(params);
+                        case "tools/list" -> listTools(params, cursorScope, portable);
+                        case CALL -> callTool(params);
                         case "resources/list" -> listResources(params, cursorScope);
                         case "resources/templates/list" -> listResourceTemplates(params, cursorScope);
                         case "resources/read" -> readResource(params);
@@ -248,8 +267,39 @@ final class McpProtocol {
                 entry("instructions", RESOURCE_INSTRUCTIONS));
     }
 
-    private Map<String, Object> listTools(final Map<String, Object> params, final String sessionId) {
-        return page("tools", tools.definitions(), params, sessionId);
+    /** Authorization and dispatch must see the same registered name. Nested tool arguments retain their original values. */
+    Map<String, ?> canonicalRequest(final Map<String, ?> request) {
+        if (!CALL.equals(request.get(METHOD))
+                || !(request.get(PARAMS) instanceof Map<?, ?> raw)
+                || !(raw.get(TOOL_NAME) instanceof String alias)) return request;
+        final String name = portableNames.get(alias);
+        if (name == null) return request;
+        final var params = stringMap(raw, PARAMS);
+        params.put(TOOL_NAME, name);
+        final var canonical = new LinkedHashMap<String, Object>(request);
+        canonical.put(PARAMS, params);
+        return canonical;
+    }
+
+    private static Map<String, Object> portableDefinition(final Map<String, Object> definition) {
+        final var copy = new LinkedHashMap<>(definition);
+        final String name = (String) definition.get(TOOL_NAME);
+        copy.put(TOOL_NAME, name.replace(NAMESPACE_SEPARATOR, PORTABLE_SEPARATOR));
+        return copy;
+    }
+
+    private Map<String, Object> listTools(
+            final Map<String, Object> params, final String sessionId, final boolean portable) {
+        final var definitions = tools.definitions();
+        return page(
+                "tools",
+                portable
+                        ? definitions.stream()
+                                .map(McpProtocol::portableDefinition)
+                                .toList()
+                        : definitions,
+                params,
+                sessionId);
     }
 
     private Map<String, Object> callTool(final Map<String, Object> params) {

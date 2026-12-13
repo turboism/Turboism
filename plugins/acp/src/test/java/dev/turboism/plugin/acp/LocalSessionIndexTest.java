@@ -43,9 +43,53 @@ final class LocalSessionIndexTest {
     void rememberingAgainUpdatesWithoutDuplicateOrErasingTitle() throws Exception {
         var index = index("pi", "pi");
         index.remember("one", "First request");
+        index.remember("two", "Second request");
         index.remember("one", "");
-        assertEquals(1, index.sessions().size());
+        assertEquals(
+                List.of("one", "two"),
+                index.sessions().stream().map(AcpSessionSummary::sessionId).toList());
         assertEquals("First request", index.sessions().get(0).title());
+    }
+
+    @Test
+    void importsOwnedRowsOnceAndPreservesHistoryAfterNativeSessionReplacement() throws Exception {
+        final var previous = index("codex", "codex");
+        previous.remember("old", "Earlier chat");
+        final var archive = new ConversationHistory(directory, org.junit.jupiter.api.Assertions::fail);
+        archive.useAgent("codex", "Codex");
+        archive.importIndex(previous.sessions(), "old");
+        assertEquals("old", archive.nativeId());
+        archive.bind(new AcpSession("temporary", List.of()), false);
+        archive.append(
+                List.of(ConversationHistory.Message.text(ConversationHistory.USER, "Codex", "Saved request")), true);
+        final var reopened = new ConversationHistory(directory, org.junit.jupiter.api.Assertions::fail);
+        reopened.useAgent("codex", "Codex");
+        reopened.importIndex(previous.sessions(), "old");
+        assertEquals(1, reopened.sessions().size());
+        assertNull(reopened.nativeId());
+        reopened.bind(new AcpSession("another", List.of()), false);
+        assertTrue(reopened.handoff().contains("Saved request"));
+    }
+
+    @Test
+    void damagedLastConversationDoesNotHideOtherLocalChats() throws Exception {
+        final var archive = new ConversationHistory(directory, org.junit.jupiter.api.Assertions::fail);
+        archive.useAgent("codex", "Codex");
+        archive.bind(new AcpSession("first", List.of()), false);
+        final String first = archive.id();
+        archive.append(List.of(ConversationHistory.Message.text(ConversationHistory.USER, "Codex", "Earlier")), true);
+        archive.select(null);
+        archive.bind(new AcpSession("second", List.of()), false);
+        final var damaged =
+                directory.resolve("conversations").resolve(archive.id()).resolve("messages.jsonl");
+        Files.writeString(damaged, "{");
+        final List<Exception> errors = new ArrayList<>();
+        final var recovered = new ConversationHistory(directory, errors::add);
+        assertEquals(1, errors.size());
+        assertNull(recovered.id());
+        recovered.select(first);
+        assertEquals("Earlier", recovered.messages().get(0).text());
+        assertEquals("{", Files.readString(damaged));
     }
 
     @Test

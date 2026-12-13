@@ -279,6 +279,119 @@ final class AcpChatControllerTest {
     }
 
     @Test
+    void changingHarnessAutomaticallySharesOnlyMissingConversationRecords() throws Exception {
+        final Fixture fixture = new Fixture();
+        final var first = new CapturingTransport();
+        final var second = new CapturingTransport();
+        final var back = new CapturingTransport();
+        final var launches = new java.util.ArrayDeque<>(List.of(first, second, back));
+        final String command = temporaryExecutable().toString();
+        try (AcpChatController controller = fixture.controller((configuration, listener) -> {
+            final var connected = new AcpClient(launches.remove(), listener);
+            try {
+                setCapabilities(
+                        connected, new AcpClient.AcpCapabilities(true, false, false, false, false, true, false));
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException(failure);
+            }
+            return connected;
+        })) {
+            controller.connect("custom", command, "");
+            respond(first, 0, Map.of("sessionId", "native-a"));
+            awaitSerial(controller);
+            controller.sendPrompt("Original request");
+            first.requestAt(1);
+            writeAgentMessage(
+                    first,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "method",
+                            "session/update",
+                            "params",
+                            Map.of(
+                                    "sessionId",
+                                    "native-a",
+                                    "update",
+                                    Map.of(
+                                            "sessionUpdate",
+                                            "agent_message_chunk",
+                                            "content",
+                                            Map.of("type", "text", "text", "Answer A")))));
+            respond(first, 1, Map.of("stopReason", "end_turn"));
+            fixture.view.awaitTimeline("complete:end_turn");
+            awaitSerial(controller);
+            flushUi();
+            final String conversation = fixture.view.listedSessions.get().get(0).sessionId();
+            controller.connect("custom", command + " --second", "");
+            respond(second, 0, Map.of("sessionId", "native-b"));
+            awaitSerial(controller);
+            controller.sendPrompt("New request");
+            final String prompt = promptText(second.requestAt(1));
+            assertTrue(prompt.contains("Original request"));
+            assertTrue(prompt.contains("Answer A"));
+            assertEquals("New request", AcpChatController.stripPromptPrefix(prompt));
+            respond(second, 1, Map.of("stopReason", "max_tokens"));
+            fixture.view.awaitTimeline("complete:max_tokens");
+
+            controller.connect("custom", command, "");
+            final var restore = back.requestAt(0);
+            assertEquals("session/load", restore.get("method"));
+            assertEquals("native-a", object(restore.get("params")).get("sessionId"));
+            respond(back, 0, Map.of("configOptions", List.of()));
+            awaitSerial(controller);
+            controller.sendPrompt("Continue");
+            final String delta = promptText(back.requestAt(1));
+            assertTrue(delta.contains("New request"));
+            assertFalse(delta.contains("Original request"));
+            assertEquals("Continue", AcpChatController.stripPromptPrefix(delta));
+            respond(back, 1, Map.of("stopReason", "cancelled"));
+            fixture.view.awaitTimeline("complete:cancelled");
+            awaitSerial(controller);
+            final var reopened = new ConversationHistory(
+                    temporaryDirectory.resolve("state/dev.turboism.plugin.acp"),
+                    org.junit.jupiter.api.Assertions::fail);
+            assertEquals(conversation, reopened.id());
+            assertEquals(1, reopened.sessions().size());
+            assertEquals(
+                    List.of("Original request", "Answer A", "New request", "Continue"),
+                    reopened.messages().stream()
+                            .map(ConversationHistory.Message::text)
+                            .toList());
+            controller.newSession();
+            respond(back, 2, Map.of("sessionId", "native-new"));
+            awaitSerial(controller);
+            flushUi();
+            assertEquals(2, fixture.view.listedSessions.get().size());
+            controller.sendPrompt("Separate question");
+            final String fresh = promptText(back.requestAt(3));
+            assertFalse(fresh.contains("Original request"));
+            assertFalse(fresh.contains("New request"));
+            respond(back, 3, Map.of("stopReason", "max_tokens"));
+            fixture.view.awaitTimeline("complete:max_tokens");
+            awaitSerial(controller);
+            controller.disconnect();
+            awaitSerial(controller);
+            fixture.view.userMessages.clear();
+            controller.selectSession(conversation);
+            awaitSerial(controller);
+            flushUi();
+            assertEquals(List.of("Original request", "New request", "Continue"), fixture.view.userMessages);
+        }
+    }
+
+    private static String promptText(Map<String, Object> request) {
+        return (String)
+                object(list(object(request.get("params")).get("prompt")).get(0)).get("text");
+    }
+
+    private static void respond(CapturingTransport transport, int index, Map<String, Object> result) throws Exception {
+        writeAgentMessage(
+                transport,
+                Map.of("jsonrpc", "2.0", "id", transport.requestAt(index).get("id"), "result", result));
+    }
+
+    @Test
     void changingAgentClearsThePreviousDurableSession() throws Exception {
         final Fixture fixture = new Fixture();
         fixture.config.values.put("acpSessionId", "agent-a-session");
@@ -371,7 +484,6 @@ final class AcpChatControllerTest {
                 AcpClient source = new AcpClient(transport, controller)) {
             set(controller, "client", source);
             set(controller, "session", configuredSession("sess-1"));
-            controller.setPermissionMode(AcpChatController.PermissionMode.AUTO);
             fixture.view.questionResponse = new AcpQuestion.Response(
                     false, List.of(new AcpQuestion.Answer("q1", "Mode", "Which mode?", List.of("Fast"), "")));
 
@@ -534,7 +646,8 @@ final class AcpChatControllerTest {
                             "thought:restored thought",
                             "tool:call-1:Rename:edit:pending",
                             "input:call-1:{\"name\":\"Model\"}",
-                            "update:call-1:complete:done"),
+                            "update:call-1:complete:done",
+                            "transition"),
                     fixture.view.timeline);
         }
     }
@@ -598,7 +711,7 @@ final class AcpChatControllerTest {
             controller.connect("custom", temporaryExecutable().toString(), "");
             fixture.view.awaitTimeline("agent:restored");
 
-            assertEquals(List.of("connected", "agent:restored"), fixture.view.timeline);
+            assertEquals(List.of("clear", "connected", "agent:restored"), fixture.view.timeline);
             assertEquals(AcpClient.McpAttachment.HTTP_READ_ONLY, fixture.view.lastMcpAttachment);
             assertEquals("saved-session", fixture.config.value("acpSessionId"));
             assertEquals(
@@ -704,7 +817,7 @@ final class AcpChatControllerTest {
             fixture.view.awaitTimeline("agent:restored");
             flushUi();
 
-            assertEquals(List.of("clear", "config", "agent:restored"), fixture.view.timeline);
+            assertEquals(List.of("clear", "config", "agent:restored", "transition"), fixture.view.timeline);
             assertEquals("selected-session", session(controller).sessionId());
             fixture.view.timeline.clear();
             controller.reloadSession();
@@ -909,7 +1022,7 @@ final class AcpChatControllerTest {
                     () -> fixture.view.record("new-reset")));
             flushUi();
 
-            assertEquals(List.of("new-reset", "agent:current"), fixture.view.timeline);
+            assertEquals(List.of("new-reset", "agent:current", "transition"), fixture.view.timeline);
         }
     }
 
@@ -1084,6 +1197,7 @@ final class AcpChatControllerTest {
         fixture.view.permissionDecision = AcpListener.PermissionDecision.ALLOW_ONCE;
         try (AcpClient source = inactiveClient();
                 AcpChatController controller = fixture.controller()) {
+            controller.setPermissionMode(AcpChatController.PermissionMode.ASK);
             set(controller, "client", source);
             invokeActivateSession(controller, new AcpSession("current-session", List.of()));
             final java.util.concurrent.CompletableFuture<AcpListener.PermissionDecision> decision =
@@ -1598,6 +1712,9 @@ final class AcpChatControllerTest {
                     "call-1",
                     "{}",
                     new AcpClient.PermissionOptionSet("allow_once", null, "reject_once"));
+            assertEquals(AcpListener.PermissionDecision.ALLOW_ALWAYS, controller.permission(active, "sess-1", reqA));
+            assertEquals(0, fixture.view.permissionRequests.get());
+            controller.setPermissionMode(AcpChatController.PermissionMode.ASK);
             fixture.view.permissionDecision = AcpListener.PermissionDecision.ALLOW_ALWAYS;
             assertEquals(AcpListener.PermissionDecision.ALLOW_ALWAYS, controller.permission(active, "sess-1", reqA));
             assertEquals(1, fixture.view.permissionRequests.get());
@@ -1854,8 +1971,11 @@ final class AcpChatControllerTest {
         final Fixture fixture = new Fixture();
         final AgentLaunchSpec spec =
                 new AgentLaunchSpec(List.of("codex"), temporaryDirectory, Map.of(), AgentProtocol.CODEX);
-        new LocalSessionIndex(temporaryDirectory.resolve("state/dev.turboism.plugin.acp"), "codex", spec)
-                .remember("hist-1", "Earlier chat");
+        final var index =
+                new LocalSessionIndex(temporaryDirectory.resolve("state/dev.turboism.plugin.acp"), "codex", spec);
+        index.remember("hist-1", "Earlier chat");
+        index.remember("current-1", "Current chat");
+        final var beforeSwitch = index.sessions();
         final java.io.PipedInputStream clientStdout = new java.io.PipedInputStream();
         final java.io.PipedOutputStream serverStdout = new java.io.PipedOutputStream(clientStdout);
         final java.io.PipedInputStream clientStderr = new java.io.PipedInputStream();
@@ -1981,7 +2101,8 @@ final class AcpChatControllerTest {
             flushUi();
 
             assertEquals(List.of("Check the model"), fixture.view.userMessages);
-            assertEquals(List.of("clear", "config", "agent:Checked model"), fixture.view.timeline);
+            assertEquals(List.of("clear", "config", "agent:Checked model", "transition"), fixture.view.timeline);
+            assertEquals(beforeSwitch, index.sessions());
             assertEquals("hist-1", session(controller).sessionId());
         }
     }
