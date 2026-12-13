@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -25,7 +25,7 @@ supported hosts (`5.2.00`–`5.3.04`).
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.3` |
+| Version | `0.68.4` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | Category | `modeling` |
 | Tags | texture-atlas, packing, polygon, auto-layout |
@@ -212,6 +212,10 @@ No telemetry is sent by this plugin.
 | Layout is not applied | Check the Turboism log for validation failure; plans are rejected atomically. |
 
 ## Changelog
+
+### 0.68.4
+
+- Count only actual bounding box fallbacks in layout reports.
 
 ### 0.68.3
 

@@ -29,12 +29,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The update window shows progress beside the channel only during downloads and verification. The title shows the current status.
+- **ACP** remembers the read or write mode for each project. **MCP** can inspect native rig interpolation.
 - **MCP** previews PSD masks. Cubism and MCP can import clipping masks from multiple PSD files.
 - **UI Theme** previews deformer colors and opacity as you edit. **ACP** lets you jump between messages and reuse prompts.
 
 ### Fixed
 
 - Mirroring preserves editable ArtMesh data and matches overlapping copies. MCP now reads dependencies and applies ArtMesh blending correctly.
+- Bitmask and Dalsoo atlas layouts now preserve model image contours.
 
 ## [0.70.9] - 2026-12-12
 
