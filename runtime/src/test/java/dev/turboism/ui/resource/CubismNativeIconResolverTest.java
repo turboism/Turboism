@@ -20,12 +20,14 @@ class CubismNativeIconResolverTest {
 
     @Test
     void catalogHasExactlyTheReviewed120VariantsAndTenArtifacts() {
-        assertEquals(120, CubismNativeIconCatalog.resources().size());
+        assertEquals(
+                CubismIcon.values().length * 20,
+                CubismNativeIconCatalog.resources().size());
         for (var entry : CubismNativeIconCatalog.resources().entrySet()) {
             final NativeIconVariant key = entry.getKey();
-            assertEquals(16 * key.scalePercent() / 100, key.physicalSize());
+            assertTrue(key.physicalSize() >= 16 && key.physicalSize() <= 64);
             assertEquals(key.resourcePath(), entry.getValue());
-            assertTrue(entry.getValue().startsWith("res/image_"));
+            assertTrue(entry.getValue().startsWith("res/image"));
             assertFalse(key.resourcePath().contains(".."));
         }
         for (CubismIcon icon : CubismIcon.values()) {

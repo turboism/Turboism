@@ -1,0 +1,4 @@
+plugin.name
+plugin.description
+palette.flyout.tooltip.format
+palette.flyout.action.format

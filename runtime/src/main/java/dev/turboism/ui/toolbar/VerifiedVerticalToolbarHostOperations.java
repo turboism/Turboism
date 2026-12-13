@@ -4,14 +4,29 @@ import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
+import dev.turboism.sdk.ui.resource.CubismIcon;
+import dev.turboism.sdk.ui.resource.UiIconRef;
 import dev.turboism.ui.host.EdtDispatch;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.Window;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -19,6 +34,9 @@ import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.UIManager;
 
 /**
  * Exact-version vertical tool-strip operations restricted to verified aliases.
@@ -45,15 +63,33 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     private static final int STRIP_WIDTH = 32;
     private static final int BUTTON_SIZE = 28;
     private static final int ICON_SIZE = 22;
+    private static final int PROJECT_ICON_SIZE = 18;
     private static final String FLYOUT_ANCHOR = "turboism.verticalToolbar.flyoutAnchor";
+    private static final String SHARED_RIGHT_STRIP_KEY = "turboism.verticalToolbar.sharedRightStrip";
+    private static final String NATIVE_ICON_PREFIX = "native:";
+    private static final String BUILTIN_TURBOISM_ICON = "builtin:turboism";
+    private static final String TURBOISM_WINDOW_ICON_RESOURCE = "dev/turboism/sdk/ui/window/turboism-window-icon.png";
+    private static final String PANEL_BACKGROUND_KEY = "Panel.background";
+    private static final double DARK_LUMA_THRESHOLD = 128.0;
+    private static final int REBUILD_WATCH_DELAY_MS = 1_500;
 
     private final VerifiedMemberResolver resolver;
     private final EditorUiPluginResourceRegistry resources;
+    private final BiFunction<UiIconRef, Boolean, Optional<Icon>> nativeIconResolver;
+    private final Set<JComponent> installedHosts = ConcurrentHashMap.newKeySet();
 
     public VerifiedVerticalToolbarHostOperations(
             final VerifiedMemberResolver resolver, final EditorUiPluginResourceRegistry resources) {
+        this(resolver, resources, (reference, disabled) -> Optional.empty());
+    }
+
+    public VerifiedVerticalToolbarHostOperations(
+            final VerifiedMemberResolver resolver,
+            final EditorUiPluginResourceRegistry resources,
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> nativeIconResolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.nativeIconResolver = Objects.requireNonNull(nativeIconResolver, "nativeIconResolver");
     }
 
     @Override
@@ -61,6 +97,61 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(click, "click");
         return onEdt(() -> install(descriptor, click));
+    }
+
+    @Override
+    public Registration onRebuild(final Runnable reconcile) {
+        Objects.requireNonNull(reconcile, "reconcile");
+        return onEdt(() -> {
+            final JComponent[] lastCanvas = {currentCanvasContainerOrNull()};
+            final boolean[] lastDark = {isDarkUi()};
+            final boolean[] closed = {false};
+            final Timer timer = new Timer(REBUILD_WATCH_DELAY_MS, ignored -> {
+                if (closed[0]) {
+                    return;
+                }
+                final JComponent current = currentCanvasContainerOrNull();
+                final boolean darkNow = isDarkUi();
+                final boolean hostChanged = current != null && current != lastCanvas[0];
+                final boolean hostDetached =
+                        current != null && !installedHosts.isEmpty() && !installedHosts.contains(current);
+                if (hostChanged || hostDetached || darkNow != lastDark[0]) {
+                    lastCanvas[0] = current;
+                    lastDark[0] = darkNow;
+                    try {
+                        reconcile.run();
+                    } catch (RuntimeException failure) {
+                        dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                                "vertical-toolbar", "Vertical toolbar rebuild failed safely: " + failure.getMessage());
+                    }
+                }
+            });
+            final java.beans.PropertyChangeListener themeListener = event -> {
+                if ("lookAndFeel".equals(event.getPropertyName())) {
+                    SwingUtilities.invokeLater(() -> {
+                        if (!closed[0]) {
+                            lastDark[0] = isDarkUi();
+                            reconcile.run();
+                        }
+                    });
+                }
+            };
+            timer.start();
+            UIManager.addPropertyChangeListener(themeListener);
+            return () -> onEdtEventually(() -> {
+                closed[0] = true;
+                timer.stop();
+                UIManager.removePropertyChangeListener(themeListener);
+            });
+        });
+    }
+
+    private JComponent currentCanvasContainerOrNull() {
+        try {
+            return canvasContainer(jComponent(mainContainer()));
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     private Registration install(final VerticalToolbarContributionDescriptor descriptor, final Consumer<String> click) {
@@ -78,24 +169,62 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         final JPanel strip = new JPanel();
         strip.setLayout(new BoxLayout(strip, right ? BoxLayout.Y_AXIS : BoxLayout.X_AXIS));
         strip.setName(stripId);
-        strip.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
-        // Lock the strip to its exact width so custom canvas layouts cannot
-        // stretch it (the native draw-depth control on the left is ~20px).
-        strip.setMinimumSize(new java.awt.Dimension(STRIP_WIDTH, 28));
-        strip.setPreferredSize(new java.awt.Dimension(STRIP_WIDTH, 200));
-        strip.setMaximumSize(new java.awt.Dimension(STRIP_WIDTH, Integer.MAX_VALUE));
+        strip.setOpaque(false);
+        strip.setAlignmentX(Component.CENTER_ALIGNMENT);
+        if (left) {
+            strip.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+            strip.setMinimumSize(new java.awt.Dimension(STRIP_WIDTH, 28));
+            strip.setPreferredSize(new java.awt.Dimension(STRIP_WIDTH, 200));
+            strip.setMaximumSize(new java.awt.Dimension(STRIP_WIDTH, Integer.MAX_VALUE));
+        }
 
         for (final VerticalToolbarContribution.ToolButton button :
                 descriptor.contribution().buttons()) {
             final Object nativeButton = nativeButton(descriptor.pluginId(), button, stripId + "." + button.id(), click);
             final JComponent anchor = jComponent(nativeButton);
+            anchor.setAlignmentX(Component.CENTER_ALIGNMENT);
             anchor.putClientProperty(FLYOUT_ANCHOR, new FlyoutAnchor(anchor, right));
             strip.add(anchor);
             strip.add(right ? Box.createVerticalStrut(4) : Box.createHorizontalStrut(4));
         }
 
-        // RIGHT: append after the GL canvas; LEFT: insert before the draw-depth control.
-        host.add(strip, left ? 0 : host.getComponentCount());
+        if (right) {
+            final JPanel sharedStrip = getOrCreateSharedRightStrip(host);
+            sharedStrip.add(strip);
+            installedHosts.add(host);
+            sharedStrip.revalidate();
+            sharedStrip.repaint();
+            host.revalidate();
+            host.repaint();
+            dev.turboism.runtime.log.RuntimeDiagnostics.info(
+                    "vertical-toolbar",
+                    "Attached vertical toolbar " + stripId + " buttons="
+                            + descriptor.contribution().buttons().size() + " host="
+                            + host.getClass().getSimpleName() + " layout="
+                            + (host.getLayout() == null
+                                    ? "null"
+                                    : host.getLayout().getClass().getSimpleName())
+                            + " showing=" + host.isShowing());
+
+            return () -> onEdtEventually(() -> {
+                sharedStrip.remove(strip);
+                if (sharedStrip.getComponentCount() == 0) {
+                    installedHosts.remove(host);
+                    host.remove(sharedStrip);
+                    if (host.getClientProperty(SHARED_RIGHT_STRIP_KEY) == sharedStrip) {
+                        host.putClientProperty(SHARED_RIGHT_STRIP_KEY, null);
+                    }
+                } else {
+                    sharedStrip.revalidate();
+                    sharedStrip.repaint();
+                }
+                host.revalidate();
+                host.repaint();
+            });
+        }
+
+        // LEFT: insert before the draw-depth control.
+        host.add(strip, 0);
         host.revalidate();
         host.repaint();
 
@@ -143,7 +272,8 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     public record FlyoutAnchor(JComponent component, boolean opensLeft) {}
 
     static JComponent canvasContainer(final JComponent root) {
-        return findCanvasContainer(root, 0);
+        final JComponent showing = findCanvasContainer(root, 0, true);
+        return showing != null ? showing : findCanvasContainer(root, 0, false);
     }
 
     static JComponent canvasParent(final JComponent root) {
@@ -154,12 +284,16 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         return canvas.getParent() instanceof JComponent parent ? parent : null;
     }
 
-    private static JComponent findCanvasContainer(final JComponent component, final int depth) {
-        if (depth > 12) {
+    private static JComponent findCanvasContainer(
+            final JComponent component, final int depth, final boolean requireShowing) {
+        if (depth > 16) {
             return null;
         }
         for (final Component child : component.getComponents()) {
             if (!(child instanceof JComponent swing)) {
+                continue;
+            }
+            if (requireShowing && !swing.isShowing()) {
                 continue;
             }
             // The container whose DIRECT child is the GL canvas holds the
@@ -167,7 +301,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             if (containsGlCanvas(swing)) {
                 return swing;
             }
-            final JComponent found = findCanvasContainer(swing, depth + 1);
+            final JComponent found = findCanvasContainer(swing, depth + 1, requireShowing);
             if (found != null) {
                 return found;
             }
@@ -232,12 +366,198 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "toolbar callback");
     }
 
+    private static JPanel getOrCreateSharedRightStrip(final JComponent host) {
+        if (host.getClientProperty(SHARED_RIGHT_STRIP_KEY) instanceof JPanel existing && existing.getParent() == host) {
+            return existing;
+        }
+        final JPanel shared = new JPanel();
+        shared.setLayout(new BoxLayout(shared, BoxLayout.Y_AXIS));
+        shared.setName("turboism:vertical-toolbar:right-strip");
+        shared.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+        // Lock the strip to its exact width so custom canvas layouts cannot stretch it.
+        shared.setMinimumSize(new java.awt.Dimension(STRIP_WIDTH, 28));
+        shared.setPreferredSize(new java.awt.Dimension(STRIP_WIDTH, 200));
+        shared.setMaximumSize(new java.awt.Dimension(STRIP_WIDTH, Integer.MAX_VALUE));
+        host.putClientProperty(SHARED_RIGHT_STRIP_KEY, shared);
+        host.add(shared, host.getComponentCount());
+        return shared;
+    }
+
     private Icon icon(final String pluginId, final String resourcePath) {
+        if (BUILTIN_TURBOISM_ICON.equals(resourcePath)) {
+            return loadSelfResourceScaledIcon(TURBOISM_WINDOW_ICON_RESOURCE)
+                    .orElseGet(VerifiedVerticalToolbarHostOperations::fallbackMonogramIcon);
+        }
+        if (resourcePath.startsWith(NATIVE_ICON_PREFIX)) {
+            final String key = resourcePath.substring(NATIVE_ICON_PREFIX.length());
+            return loadNativeIcon(key)
+                    .or(() -> loadSelfResourceScaledIcon(TURBOISM_WINDOW_ICON_RESOURCE))
+                    .orElseGet(VerifiedVerticalToolbarHostOperations::fallbackMonogramIcon);
+        }
         final URL url = resources.resource(pluginId, resourcePath).orElse(null);
         if (url == null) {
             throw new IllegalStateException("vertical-toolbar icon is unavailable: " + pluginId + ":" + resourcePath);
         }
+        return loadUrlIcon(url);
+    }
+
+    private static Optional<Icon> loadSelfResourceScaledIcon(final String path) {
+        try (InputStream stream = VerifiedVerticalToolbarHostOperations.class.getResourceAsStream("/" + path)) {
+            if (stream == null) {
+                return Optional.empty();
+            }
+            final BufferedImage image = ImageIO.read(stream);
+            return image == null ? Optional.empty() : Optional.of(scaleIconIfNeeded(image));
+        } catch (IOException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private static Icon fallbackMonogramIcon() {
+        final BufferedImage image = new BufferedImage(ICON_SIZE, ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g2 = image.createGraphics();
+        try {
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(new Color(120, 128, 138));
+            g2.fillRoundRect(2, 2, ICON_SIZE - 4, ICON_SIZE - 4, 4, 4);
+        } finally {
+            g2.dispose();
+        }
+        return new ImageIcon(image);
+    }
+
+    private Optional<Icon> loadNativeIcon(final String key) {
+        try {
+            final CubismIcon cubismIcon = CubismIcon.valueOf(key);
+            final int targetSize = cubismIcon == CubismIcon.PROJECT ? PROJECT_ICON_SIZE : ICON_SIZE;
+            return nativeIconResolver
+                    .apply(new UiIconRef(cubismIcon), false)
+                    .map(icon -> icon.getIconWidth() == targetSize && icon.getIconHeight() == targetSize
+                            ? icon
+                            : new ScaledIcon(icon, ICON_SIZE, targetSize));
+        } catch (IllegalArgumentException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    /** Scales a logical-16 native CubismIcon cleanly to vertical-toolbar button size. */
+    private static final class ScaledIcon implements Icon {
+        private final Icon delegate;
+        private final int boxSize;
+        private final int drawSize;
+
+        private ScaledIcon(final Icon delegate, final int boxSize, final int drawSize) {
+            this.delegate = delegate;
+            this.boxSize = boxSize;
+            this.drawSize = drawSize;
+        }
+
+        @Override
+        public void paintIcon(final Component c, final Graphics g, final int x, final int y) {
+            final int sourceWidth = Math.max(1, delegate.getIconWidth());
+            final int sourceHeight = Math.max(1, delegate.getIconHeight());
+            final int offset = (boxSize - drawSize) / 2;
+            final Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.translate(x + offset, y + offset);
+                g2.scale((double) drawSize / sourceWidth, (double) drawSize / sourceHeight);
+                delegate.paintIcon(c, g2, 0, 0);
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        @Override
+        public int getIconWidth() {
+            return boxSize;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return boxSize;
+        }
+    }
+
+    private static boolean isDarkUi() {
+        final Color bg = UIManager.getColor(PANEL_BACKGROUND_KEY);
+        if (bg == null) {
+            return false;
+        }
+        final double luma = 0.299 * bg.getRed() + 0.587 * bg.getGreen() + 0.114 * bg.getBlue();
+        return luma < DARK_LUMA_THRESHOLD;
+    }
+
+    private static Icon loadUrlIcon(final URL url) {
+        try (InputStream stream = url.openStream()) {
+            final BufferedImage image = ImageIO.read(stream);
+            if (image != null) {
+                return image.getWidth() > BUTTON_SIZE || image.getHeight() > BUTTON_SIZE
+                        ? new HiDpiIcon(List.of(image), ICON_SIZE)
+                        : new ImageIcon(image);
+            }
+        } catch (IOException ignored) {
+            // Fall through to standard ImageIcon.
+        }
         return new ImageIcon(url);
+    }
+
+    private static Icon scaleIconIfNeeded(final BufferedImage source) {
+        return new HiDpiIcon(List.of(source), ICON_SIZE);
+    }
+
+    /** Paints the sharpest available physical-resolution image variant for the active Graphics2D scale. */
+    private static final class HiDpiIcon implements Icon {
+        private final List<BufferedImage> variants;
+        private final int logicalSize;
+        private final int inset;
+
+        private HiDpiIcon(final List<BufferedImage> variants, final int logicalSize) {
+            this(variants, logicalSize, 0);
+        }
+
+        private HiDpiIcon(final List<BufferedImage> variants, final int logicalSize, final int inset) {
+            this.variants = variants.stream()
+                    .sorted(Comparator.comparingInt(BufferedImage::getWidth))
+                    .toList();
+            this.logicalSize = logicalSize;
+            this.inset = inset;
+        }
+
+        @Override
+        public void paintIcon(final Component c, final Graphics g, final int x, final int y) {
+            final Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                final int drawSize = Math.max(1, logicalSize - inset * 2);
+                final double scale = Math.max(1.0, Math.abs(g2.getTransform().getScaleX()));
+                final int targetPhysical = (int) Math.ceil(drawSize * scale);
+                BufferedImage chosen = variants.get(variants.size() - 1);
+                for (final BufferedImage candidate : variants) {
+                    if (candidate.getWidth() >= targetPhysical) {
+                        chosen = candidate;
+                        break;
+                    }
+                }
+                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.drawImage(chosen, x + inset, y + inset, drawSize, drawSize, null);
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        @Override
+        public int getIconWidth() {
+            return logicalSize;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return logicalSize;
+        }
     }
 
     private static <T> T onEdt(final Operation<T> operation) {

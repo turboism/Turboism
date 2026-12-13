@@ -27,12 +27,19 @@ final class PaletteComponentFinder {
     static final String PALETTE_PROPERTY = "dev.turboism.paletteFilter";
 
     static final String SCENE_PALETTE_PROPERTY = "dev.turboism.scenePalette";
+    private static final String FLYOUT_WINDOW_PROPERTY = "turboism.verticalToolbar.flyoutWindow";
 
     static boolean isInVisibleCubismWindow(final Component component) {
         final Window window = SwingUtilities.getWindowAncestor(component);
-        return window != null
-                && window.isVisible()
-                && window.getClass().getName().startsWith(CubismPaletteHostProfile.FRAME_PREFIX);
+        if (window == null || !window.isVisible()) {
+            return false;
+        }
+        if (window.getClass().getName().startsWith(CubismPaletteHostProfile.FRAME_PREFIX)) {
+            return true;
+        }
+        return window instanceof javax.swing.RootPaneContainer rpc
+                && rpc.getRootPane() != null
+                && Boolean.TRUE.equals(rpc.getRootPane().getClientProperty(FLYOUT_WINDOW_PROPERTY));
     }
 
     static Object findPaletteRoot(

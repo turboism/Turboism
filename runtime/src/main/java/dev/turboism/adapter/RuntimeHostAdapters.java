@@ -350,6 +350,78 @@ public record RuntimeHostAdapters(
             public AdapterResult<Boolean> createNewAnimationProject() {
                 return AdapterResult.available(boardHost.createNewAnimation());
             }
+
+            @Override
+            public AdapterResult<java.util.List<dev.turboism.sdk.ui.PaletteTabInfo>> listPaletteTabs() {
+                return base.uiSurface().listPaletteTabs();
+            }
+
+            @Override
+            public AdapterResult<Registration> openPaletteFlyout(
+                    final String pluginId, final dev.turboism.sdk.ui.PaletteFlyoutRequest request) {
+                return base.uiSurface().openPaletteFlyout(pluginId, request);
+            }
+        };
+        return new RuntimeHostAdapters(
+                base.themeStatus(),
+                base.renderStatus(),
+                base.projectWorkspace(),
+                base.clipMaskRead(),
+                base.statusToolbar(),
+                surface,
+                base.recentFiles(),
+                base.screenshots(),
+                base.recentPreviews(),
+                base.autoBackup(),
+                base.uiResources());
+    }
+
+    /**
+     * Wraps {@code base} so {@link UiSurfaceAdapter#listPaletteTabs()} and
+     * {@link UiSurfaceAdapter#openPaletteFlyout} delegate to {@code panelOperations}.
+     */
+    public static RuntimeHostAdapters withPaletteFlyout(
+            final RuntimeHostAdapters base,
+            final dev.turboism.ui.panel.VerifiedEmbeddedPanelHostOperations panelOperations) {
+        Objects.requireNonNull(base, "base");
+        Objects.requireNonNull(panelOperations, "panelOperations");
+        final UiSurfaceAdapter surface = new UiSurfaceAdapter() {
+            @Override
+            public AdapterResult<Registration> openDialog(final DialogRequest request) {
+                return base.uiSurface().openDialog(request);
+            }
+
+            @Override
+            public AdapterResult<Boolean> confirmDialog(final DialogRequest request) {
+                return base.uiSurface().confirmDialog(request);
+            }
+
+            @Override
+            public AdapterResult<Optional<String>> requestFile(final FileChooserRequest request) {
+                return base.uiSurface().requestFile(request);
+            }
+
+            @Override
+            public AdapterResult<Registration> contributeRecentProjectBoard(
+                    final String pluginId, final EmbeddedPanelContribution contribution) {
+                return base.uiSurface().contributeRecentProjectBoard(pluginId, contribution);
+            }
+
+            @Override
+            public AdapterResult<Boolean> createNewAnimationProject() {
+                return base.uiSurface().createNewAnimationProject();
+            }
+
+            @Override
+            public AdapterResult<java.util.List<dev.turboism.sdk.ui.PaletteTabInfo>> listPaletteTabs() {
+                return AdapterResult.available(panelOperations.listPaletteTabs());
+            }
+
+            @Override
+            public AdapterResult<Registration> openPaletteFlyout(
+                    final String pluginId, final dev.turboism.sdk.ui.PaletteFlyoutRequest request) {
+                return AdapterResult.available(panelOperations.openPaletteFlyout(pluginId, request));
+            }
         };
         return new RuntimeHostAdapters(
                 base.themeStatus(),

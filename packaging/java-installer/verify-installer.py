@@ -249,6 +249,7 @@ MANIFEST_EXPECTED = [
     ":plugins:mcp",
     ":plugins:mesh-edit-mirror-axis-enhance",
     ":plugins:model-import-3d",
+    ":plugins:palette-flyout",
     ":plugins:palette-label-style",
     ":plugins:parameter-batch-transfer",
     ":plugins:parameter-sync",

@@ -1,0 +1,94 @@
+---
+turboismReadmeSchema: 1
+pluginId: dev.turboism.plugin.paletteflyout
+version: 0.68.8
+kind: feature
+status: preview
+delivery: store-candidate
+category: workflow
+tags: palette, flyout, workflow, floating-window
+turboismApi: "[0.70.4,)"
+requiresCubism: false
+interface: embedded
+---
+
+# Sidebar Panels
+
+> **Official Turboism plugin** · **Status: Preview**
+
+Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes and custom Turboism tabs, sharing one reusable flyout window with live synchronized content.
+
+| Detail | Value |
+|---|---|
+| Version | `0.68.8` |
+| Plugin ID | `dev.turboism.plugin.paletteflyout` |
+| Category | `workflow` |
+| Tags | palette, flyout, workflow, floating-window |
+| Requires Cubism | No |
+| Interface | `embedded` |
+| License | Project License |
+
+## What it does
+
+- Discovers native Cubism palette tabs (Project, Parts, Deformer, Parameter, Inspector, Tool Details, Log, and more) and custom Turboism tabs in the active workspace.
+- Places native HiDPI icon buttons in a fixed order on the right-side vertical tool strip beside the modeling canvas.
+- Borrows the live palette component into a shared reusable flyout window so native controls and Turboism enhancements (such as palette filter boxes) stay synchronized in real time.
+- Restores the palette component cleanly to its original dock container when dismissed, switched, or disabled.
+
+## Requirements and compatibility
+
+- Turboism API `[0.70.4,)`
+- Live2D Cubism Editor `5.2.00` – `5.3.05` (full-feature support)
+
+<!-- compatibility:begin -->
+**Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).
+Full feature set (reviewed versions): 5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05.
+Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
+<!-- compatibility:end -->
+
+## Install and enable
+
+- Included in the Turboism installer bundle and available in the Turboism Plugin Directory.
+- Enable **Sidebar Panels** in **Turboism → Plugin Manager** and restart Cubism if prompted.
+
+## How to use
+
+1. Open any modeling or animation document in Live2D Cubism Editor.
+2. Click any icon on the right-side vertical tool strip (Project, Parts, Deformer, Parameter, Inspector, Tool Details, Log, or custom Turboism tabs) to expand that tab in the shared flyout.
+3. Click another icon to switch the shared flyout to that tab, or click the active icon again to close the flyout and return the live tab to its original dock position.
+
+## Capabilities
+
+- `ui.embedded-panel.contribute`: Discovers workspace palette tabs and borrows live palette content into the shared vertical-toolbar flyout.
+
+## Permissions
+
+- `turboism.ui.panel.contribute` (`application`): Discover live workspace palette tabs and borrow them into the shared vertical-toolbar flyout.
+- `turboism.ui.toolbar.main.contribute` (`application`): Attach palette flyout icon buttons to the vertical tool strip.
+- `turboism.action.register` (`application`): Register per-palette toggle actions for the vertical tool-strip buttons.
+
+## Privacy and data
+
+- Operates entirely locally inside the Cubism Editor process.
+- Collects, stores, or transmits no user data, model content, or telemetry.
+
+## Status and limitations
+
+- Status: Preview.
+- Requires an active Cubism modeling canvas container for the right-side vertical tool strip.
+
+## Troubleshooting
+
+- If an icon does not appear immediately after loading another custom-tab plugin, wait up to two seconds for the automatic low-frequency workspace sync.
+- Disabling the plugin immediately closes any active flyout and restores the borrowed tab to its original dock box.
+
+## Changelog
+
+### 0.68.8
+
+- Initial release supporting native Cubism palettes and custom Turboism tabs in a shared reusable vertical-toolbar flyout.
+
+## Support and license
+
+- Website: <https://turboism.dev>
+- License: Project License
