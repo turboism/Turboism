@@ -175,7 +175,7 @@ final class NativeAgentTransport implements AcpTransport {
                                     "agentCapabilities",
                                     Map.of(
                                             "sessionCapabilities",
-                                            Map.of("resume", Map.of()),
+                                            Map.of("resume", Map.of(), "delete", Map.of()),
                                             "mcpCapabilities",
                                             Map.of("http", true),
                                             "promptCapabilities",
@@ -246,6 +246,12 @@ final class NativeAgentTransport implements AcpTransport {
                     requireSession(params);
                     provider.cancel();
                 }
+                case "session/delete" -> {
+                    final String target = text(params.get("sessionId"));
+                    if (!target.matches("[a-zA-Z0-9_-]{1,128}")) throw new IOException("Invalid native session ID");
+                    deleteNativeSession(target);
+                    reply(id, Map.of());
+                }
                 default -> error(id, new IOException("This native provider does not support " + method));
             }
         } catch (Exception failure) {
@@ -257,6 +263,27 @@ final class NativeAgentTransport implements AcpTransport {
     private void requireSession(final Map<String, Object> params) throws IOException {
         if (provider == null || !java.util.Objects.equals(sessionId, params.get("sessionId")))
             throw new IOException("Unknown native session");
+    }
+
+    private void deleteNativeSession(final String target) throws Exception {
+        final boolean active = java.util.Objects.equals(sessionId, target);
+        if (launch.protocol() == AgentProtocol.CODEX && provider instanceof NativeCodexProvider codex) {
+            codex.archiveThread(target);
+        }
+        if (active) {
+            stopProvider();
+            sessionId = null;
+        }
+        switch (launch.protocol()) {
+            case PI -> {
+                final Path file = sessionDirectory().resolve(target + ".jsonl");
+                if (!Files.isSymbolicLink(file) && Files.isRegularFile(file)) {
+                    Files.deleteIfExists(file);
+                }
+            }
+            case CLAUDE -> NativeSessionReplay.deleteClaudeSessionFile(launch.environment(), target);
+            default -> {}
+        }
     }
 
     synchronized NativeJsonlConnection startProcess(

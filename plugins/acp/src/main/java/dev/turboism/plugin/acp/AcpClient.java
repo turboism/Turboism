@@ -49,6 +49,7 @@ final class AcpClient implements AutoCloseable {
     private static final String SESSION_NEW = "session/new";
     private static final String SESSION_LOAD = "session/load";
     private static final String SESSION_RESUME = "session/resume";
+    private static final String SESSION_DELETE = "session/delete";
     private static final String SESSION_ID_KEY = "sessionId";
     private static final String CWD_KEY = "cwd";
     private static final String MCP_SERVERS_KEY = "mcpServers";
@@ -378,6 +379,13 @@ final class AcpClient implements AutoCloseable {
         final String target = requireText(sessionId, "sessionId", 512);
         cancelPermissions(target);
         await(request("session/close", Map.of("sessionId", target)), timeout);
+    }
+
+    /** Deletes a durable session owned by the connected agent. */
+    void deleteSession(final String sessionId, final Duration timeout) throws AcpException {
+        final String target = requireText(sessionId, SESSION_ID_KEY, MAX_SESSION_ID_CHARS);
+        cancelPermissions(target);
+        await(request(SESSION_DELETE, Map.of(SESSION_ID_KEY, target)), timeout);
     }
 
     private CompletableFuture<Object> request(final String method, final Object params) {

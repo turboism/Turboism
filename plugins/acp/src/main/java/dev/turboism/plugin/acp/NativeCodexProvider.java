@@ -15,6 +15,8 @@ final class NativeCodexProvider extends NativeAgentProvider {
     static final int MAX_PENDING_START_EVENTS = 64;
     private static final String PERMISSIONS = "permissions";
     private static final String APPROVAL_POLICY = "approvalPolicy";
+    private static final String THREAD_ARCHIVE_METHOD = "thread/archive";
+    private static final String THREAD_ID_KEY = "threadId";
     private static final String ON_REQUEST = "on-request";
     private static final String NEVER = "never";
     static final int MAX_PENDING_START_BYTES = 1024 * 1024;
@@ -38,6 +40,12 @@ final class NativeCodexProvider extends NativeAgentProvider {
 
     NativeCodexProvider(final NativeAgentTransport host) {
         super(host);
+    }
+
+    /** Archives a Codex thread through the active app-server connection. */
+    void archiveThread(final String targetThreadId) throws Exception {
+        if (connection == null || targetThreadId == null || targetThreadId.isBlank()) return;
+        await(rpc(THREAD_ARCHIVE_METHOD, Map.of(THREAD_ID_KEY, targetThreadId)));
     }
 
     @Override

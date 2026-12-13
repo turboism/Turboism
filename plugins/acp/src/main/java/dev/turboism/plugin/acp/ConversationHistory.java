@@ -203,6 +203,36 @@ final class ConversationHistory {
         return binding == null || binding.session.isBlank() ? null : binding.session;
     }
 
+    /** Returns the bound native/remote session id for {@code id} under the active harness scope. */
+    String nativeId(final String id) {
+        final var entry = id == null ? null : threads.get(id);
+        final var binding = entry == null ? null : entry.bindings.get(scope);
+        return binding == null || binding.session.isBlank() ? null : binding.session;
+    }
+
+    /** Permanently deletes the local conversation directory and clears selection if active. */
+    boolean delete(final String id) throws IOException {
+        if (id == null) return false;
+        final var removed = threads.remove(id);
+        if (removed == null) return false;
+        final String validated = UUID.fromString(removed.id).toString();
+        if (selected != null && selected.id.equals(validated)) {
+            selected = null;
+            messages = new ArrayList<>();
+            Files.deleteIfExists(root.resolve(CURRENT));
+        }
+        final Path directory = root.resolve(validated).normalize();
+        if (directory.startsWith(root) && Files.isDirectory(directory) && !Files.isSymbolicLink(directory)) {
+            try (var walk = Files.walk(directory)) {
+                for (Path path :
+                        walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(path);
+                }
+            }
+        }
+        return true;
+    }
+
     void importIndex(List<AcpSessionSummary> entries, String savedId) throws IOException {
         final Path marker = root.resolve(IMPORTED + scope);
         if (entries.isEmpty() || Files.exists(marker)) return;

@@ -298,6 +298,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private BiConsumer<String, String> onConfig = (id, value) -> {};
     private Runnable onNewSession = () -> {};
     private Consumer<String> onSelectSession = ignored -> {};
+    private Consumer<String> onDeleteSession = ignored -> {};
     private Runnable onRefreshSessions = () -> {};
     private Runnable onDetectAgents = () -> {};
     private Consumer<String> onAuthenticate = ignored -> {};
@@ -434,6 +435,10 @@ final class AcpChatWindow implements AcpChatController.View {
         rebuildComposerOptions(currentConfigOptions);
     }
 
+    void bindSessionDeletion(final Consumer<String> deleteSessionAction) {
+        onDeleteSession = Objects.requireNonNull(deleteSessionAction, "deleteSessionAction");
+    }
+
     void bindProjectAccess(final AcpProjectAccess access, final Runnable reload) {
         projectAccess.setSelected(access.writable());
         projectAccess.addActionListener(event -> {
@@ -506,6 +511,10 @@ final class AcpChatWindow implements AcpChatController.View {
 
     String proxyAddress() {
         return proxyAddress.getText().strip();
+    }
+
+    JFrame agentFrameForTest() {
+        return agentFrame;
     }
 
     boolean claimAutoConnect() {
@@ -1495,11 +1504,46 @@ final class AcpChatWindow implements AcpChatController.View {
         openSettings.addActionListener(ignored -> showSettingsAndFront());
         sessionList.addListSelectionListener(ignored -> {
             if (ignored.getValueIsAdjusting() || applyingSessions) return;
+            if (sessionList.consumeSuppressedSelection()) return;
             final SessionItem selected = sessionList.getSelectedValue();
             if (selected != null) {
                 onSelectSession.accept(selected.sessionId());
             }
         });
+        sessionList.configureDeleteInteractions(
+                localization.text("session.delete-short"),
+                () -> sessionList.isEnabled() && !prompting,
+                this::requestDeleteSession,
+                this::showSessionContextMenu,
+                previousIndex -> {
+                    applyingSessions = true;
+                    try {
+                        if (previousIndex >= 0 && previousIndex < sessions.size()) {
+                            sessionList.setSelectedIndex(previousIndex);
+                        } else {
+                            sessionList.clearSelection();
+                        }
+                    } finally {
+                        applyingSessions = false;
+                    }
+                });
+    }
+
+    private void requestDeleteSession(final String sessionId) {
+        if (!acceptingEvents.get() || prompting || sessionId == null || sessionId.isBlank()) return;
+        onDeleteSession.accept(sessionId);
+    }
+
+    private void showSessionContextMenu(final java.awt.event.MouseEvent event, final SessionItem item) {
+        if (!acceptingEvents.get() || item == null) return;
+        final JPopupMenu menu = new JPopupMenu();
+        menu.setName("turboism-acp.session-context-menu");
+        final javax.swing.JMenuItem deleteItem = new javax.swing.JMenuItem(localization.text("session.delete"));
+        deleteItem.setName("turboism-acp.session-delete-item");
+        deleteItem.setEnabled(sessionList.isEnabled() && !prompting);
+        deleteItem.addActionListener(ignored -> sessionList.animateDeleteSession(item.sessionId()));
+        menu.add(deleteItem);
+        menu.show(event.getComponent(), event.getX(), event.getY());
     }
 
     private void offerAuthMethods() {
@@ -4697,6 +4741,8 @@ final class AcpChatWindow implements AcpChatController.View {
     static final class SessionRenderer extends JPanel implements javax.swing.ListCellRenderer<SessionItem> {
         private final JLabel title = new JLabel();
         private final JLabel date = new JLabel();
+        private int swipeOffsetX;
+        private float rowAlpha = 1.0F;
 
         SessionRenderer() {
             super(new BorderLayout(0, 2));
@@ -4718,6 +4764,13 @@ final class AcpChatWindow implements AcpChatController.View {
                 final int index,
                 final boolean selected,
                 final boolean focus) {
+            if (list instanceof AnimatedSessionList animated) {
+                swipeOffsetX = animated.swipeOffsetForRow(index);
+                rowAlpha = animated.alphaForRow(index);
+            } else {
+                swipeOffsetX = 0;
+                rowAlpha = 1.0F;
+            }
             title.setText(value.label());
             date.setText(value.dateTime());
             setOpaque(!(list instanceof AnimatedSessionList));
@@ -4728,27 +4781,252 @@ final class AcpChatWindow implements AcpChatController.View {
             getAccessibleContext().setAccessibleName(getToolTipText());
             return this;
         }
+
+        @Override
+        protected void paintChildren(final java.awt.Graphics graphics) {
+            if (swipeOffsetX == 0 && rowAlpha >= 0.999F) {
+                super.paintChildren(graphics);
+                return;
+            }
+            final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
+            try {
+                if (rowAlpha < 0.999F) {
+                    g.setComposite(java.awt.AlphaComposite.getInstance(
+                            java.awt.AlphaComposite.SRC_OVER, Math.max(0.0F, Math.min(1.0F, rowAlpha))));
+                }
+                if (swipeOffsetX != 0) {
+                    g.translate(swipeOffsetX, 0);
+                }
+                super.paintChildren(g);
+            } finally {
+                g.dispose();
+            }
+        }
     }
 
-    /** Session sidebar list that slides a single rounded selection pill between rows. */
+    /** Session sidebar list with animated selection pill, swipe-left delete, and context menu. */
     private static final class AnimatedSessionList extends JList<SessionItem> {
         private static final int PILL_CORNER_ARC = 26;
+        private static final int SWIPE_START_SLOP_PX = 10;
+        private static final int SWIPE_DELETE_THRESHOLD_PX = 68;
+        private static final int SWIPE_MAX_OFFSET_PX = 96;
+        private static final int SWIPE_SNAPBACK_MS = 180;
+        private static final int DELETE_EXIT_MS = 190;
+        private static final int DELETE_LABEL_PADDING_PX = 12;
+        private static final Color DELETE_PILL_ARMED = new Color(0xD9, 0x3E, 0x3E);
+        private static final Color DELETE_PILL_IDLE = new Color(0xB3, 0x4B, 0x4B);
+
         private final AcpMotion.Track pillY = new AcpMotion.Track(-1.0);
         private final AcpMotion.Track pillHeight = new AcpMotion.Track(0.0);
+        private final AcpMotion.Track swipeTrack = new AcpMotion.Track(0.0);
+        private final AcpMotion.Track deleteAlpha = new AcpMotion.Track(1.0);
         private boolean pillInitialized;
+        private String deleteShortLabel = "Delete";
+        private java.util.function.BooleanSupplier canDelete = () -> false;
+        private Consumer<String> onSwipeDelete = ignored -> {};
+        private java.util.function.BiConsumer<java.awt.event.MouseEvent, SessionItem> onContextMenu =
+                (ignoredEvent, ignoredItem) -> {};
+        private java.util.function.IntConsumer restoreSelection = ignored -> {};
+        private int swipeIndex = -1;
+        private int lastCommittedSelection = -1;
+        private int previousSelection = -1;
+        private int swipePressX;
+        private int swipePressY;
+        private boolean swipeActive;
+        private boolean deletingTransition;
+        private boolean suppressSelection;
 
         private AnimatedSessionList(final DefaultListModel<SessionItem> model) {
             super(model);
             setOpaque(false);
             addListSelectionListener(event -> {
                 if (event.getValueIsAdjusting()) return;
+                if (!suppressSelection) lastCommittedSelection = getSelectedIndex();
                 syncSelectionPill(true);
             });
+            final java.awt.event.MouseAdapter interaction = new java.awt.event.MouseAdapter() {
+                @Override
+                public void mousePressed(final java.awt.event.MouseEvent event) {
+                    if (deletingTransition) return;
+                    if (handlePopup(event)) return;
+                    if (!SwingUtilities.isLeftMouseButton(event) || !canDelete.getAsBoolean()) {
+                        resetSwipeImmediate();
+                        return;
+                    }
+                    final int index = rowAtPoint(event.getPoint());
+                    if (index < 0) {
+                        resetSwipeImmediate();
+                        return;
+                    }
+                    swipeTrack.stop();
+                    deleteAlpha.snapTo(1.0);
+                    swipeTrack.snapTo(0.0);
+                    swipeIndex = index;
+                    previousSelection = lastCommittedSelection;
+                    swipePressX = event.getX();
+                    swipePressY = event.getY();
+                    swipeActive = false;
+                }
+
+                @Override
+                public void mouseDragged(final java.awt.event.MouseEvent event) {
+                    if (deletingTransition
+                            || swipeIndex < 0
+                            || !SwingUtilities.isLeftMouseButton(event)
+                            || !canDelete.getAsBoolean()) {
+                        return;
+                    }
+                    final int dx = event.getX() - swipePressX;
+                    final int dy = Math.abs(event.getY() - swipePressY);
+                    if (!swipeActive) {
+                        if (dx < -SWIPE_START_SLOP_PX && Math.abs(dx) > dy) {
+                            swipeActive = true;
+                            suppressSelection = true;
+                        } else {
+                            return;
+                        }
+                    }
+                    final int clamped = Math.max(-SWIPE_MAX_OFFSET_PX, Math.min(0, dx));
+                    if (clamped != (int) Math.round(swipeTrack.value())) {
+                        swipeTrack.snapTo(clamped);
+                        repaint();
+                    }
+                }
+
+                @Override
+                public void mouseReleased(final java.awt.event.MouseEvent event) {
+                    if (deletingTransition) return;
+                    if (handlePopup(event)) {
+                        resetSwipeImmediate();
+                        return;
+                    }
+                    if (!swipeActive || swipeIndex < 0) {
+                        resetSwipeImmediate();
+                        return;
+                    }
+                    final int targetIndex = swipeIndex;
+                    final int restoreIndex = previousSelection;
+                    final boolean triggered = swipeTrack.value() <= -SWIPE_DELETE_THRESHOLD_PX;
+                    final SessionItem target =
+                            targetIndex < getModel().getSize() ? getModel().getElementAt(targetIndex) : null;
+                    if (triggered && target != null) {
+                        animateDeleteRow(targetIndex, target.sessionId());
+                        return;
+                    }
+                    if (restoreIndex != getSelectedIndex()) {
+                        restoreSelection.accept(restoreIndex);
+                    }
+                    animateSwipeSnapBack();
+                }
+            };
+            addMouseListener(interaction);
+            addMouseMotionListener(interaction);
+        }
+
+        void configureDeleteInteractions(
+                final String deleteLabel,
+                final java.util.function.BooleanSupplier deletable,
+                final Consumer<String> swipeDeleteAction,
+                final java.util.function.BiConsumer<java.awt.event.MouseEvent, SessionItem> contextMenuAction,
+                final java.util.function.IntConsumer restoreSelectionAction) {
+            deleteShortLabel = Objects.requireNonNullElse(deleteLabel, "Delete");
+            canDelete = Objects.requireNonNull(deletable, "deletable");
+            onSwipeDelete = Objects.requireNonNull(swipeDeleteAction, "swipeDeleteAction");
+            onContextMenu = Objects.requireNonNull(contextMenuAction, "contextMenuAction");
+            restoreSelection = Objects.requireNonNull(restoreSelectionAction, "restoreSelectionAction");
+        }
+
+        /** Plays the slide-and-fade delete transition for a session chosen from the context menu. */
+        void animateDeleteSession(final String sessionId) {
+            if (deletingTransition || sessionId == null || sessionId.isBlank() || !canDelete.getAsBoolean()) return;
+            for (int index = 0; index < getModel().getSize(); index++) {
+                if (sessionId.equals(getModel().getElementAt(index).sessionId())) {
+                    swipeIndex = index;
+                    swipeActive = true;
+                    swipeTrack.snapTo(0.0);
+                    animateDeleteRow(index, sessionId);
+                    return;
+                }
+            }
+            onSwipeDelete.accept(sessionId);
+        }
+
+        boolean consumeSuppressedSelection() {
+            if (!suppressSelection) return false;
+            suppressSelection = false;
+            return true;
+        }
+
+        int swipeOffsetForRow(final int index) {
+            return (swipeActive || deletingTransition) && index == swipeIndex
+                    ? (int) Math.round(swipeTrack.value())
+                    : 0;
+        }
+
+        float alphaForRow(final int index) {
+            return deletingTransition && index == swipeIndex ? (float) deleteAlpha.value() : 1.0F;
+        }
+
+        private void animateSwipeSnapBack() {
+            if (AcpMotion.isReduceMotion()) {
+                resetSwipeImmediate();
+                return;
+            }
+            swipeTrack.animateTo(
+                    0.0, SWIPE_SNAPBACK_MS, AcpMotion.EMPHASIZED, this::repaint, this::resetSwipeImmediate);
+        }
+
+        private void animateDeleteRow(final int index, final String sessionId) {
+            if (AcpMotion.isReduceMotion()) {
+                resetSwipeImmediate();
+                onSwipeDelete.accept(sessionId);
+                return;
+            }
+            deletingTransition = true;
+            swipeIndex = index;
+            swipeActive = true;
+            deleteAlpha.snapTo(1.0);
+            final double exitTarget = -Math.max(SWIPE_MAX_OFFSET_PX, Math.max(160, getWidth()));
+            swipeTrack.animateTo(exitTarget, DELETE_EXIT_MS, AcpMotion.EMPHASIZED, this::repaint, null);
+            deleteAlpha.animateTo(0.0, DELETE_EXIT_MS, AcpMotion.EMPHASIZED, this::repaint, () -> {
+                resetSwipeImmediate();
+                onSwipeDelete.accept(sessionId);
+            });
+        }
+
+        private boolean handlePopup(final java.awt.event.MouseEvent event) {
+            if (!event.isPopupTrigger()) return false;
+            final int index = rowAtPoint(event.getPoint());
+            if (index < 0 || index >= getModel().getSize()) return true;
+            onContextMenu.accept(event, getModel().getElementAt(index));
+            return true;
+        }
+
+        private int rowAtPoint(final java.awt.Point point) {
+            final int index = locationToIndex(point);
+            if (index < 0) return -1;
+            final java.awt.Rectangle bounds = getCellBounds(index, index);
+            return bounds != null && bounds.contains(point) ? index : -1;
+        }
+
+        private void resetSwipeImmediate() {
+            final boolean dirty = swipeActive || deletingTransition || swipeTrack.value() != 0.0 || swipeIndex >= 0;
+            swipeTrack.stop();
+            deleteAlpha.stop();
+            swipeTrack.snapTo(0.0);
+            deleteAlpha.snapTo(1.0);
+            swipeIndex = -1;
+            previousSelection = -1;
+            swipeActive = false;
+            deletingTransition = false;
+            if (dirty) repaint();
         }
 
         void stopAnimations() {
             pillY.stop();
             pillHeight.stop();
+            swipeTrack.stop();
+            deleteAlpha.stop();
         }
 
         private void syncSelectionPill(final boolean animate) {
@@ -4812,10 +5090,52 @@ final class AcpChatWindow implements AcpChatController.View {
                         }
                     }
                 }
+                paintSwipeDeleteBackdrop(g);
             } finally {
                 g.dispose();
             }
             super.paintComponent(graphics);
+        }
+
+        private void paintSwipeDeleteBackdrop(final java.awt.Graphics2D g) {
+            final double offset = swipeTrack.value();
+            if ((!swipeActive && !deletingTransition) || swipeIndex < 0 || offset >= 0.0) return;
+            final java.awt.Rectangle bounds = getCellBounds(swipeIndex, swipeIndex);
+            if (bounds == null || bounds.height <= SESSION_ROW_GAP * 2) return;
+            final Insets insets = getInsets();
+            final int revealWidth = Math.min(bounds.width, (int) Math.round(-offset));
+            if (revealWidth <= 4) return;
+            final int x = getWidth() - insets.right - revealWidth;
+            final int y = bounds.y + SESSION_ROW_GAP;
+            final int height = bounds.height - SESSION_ROW_GAP * 2;
+            final double progress = Math.min(1.0, (-offset) / SWIPE_DELETE_THRESHOLD_PX);
+            final float backdropAlpha = deletingTransition ? (float) Math.max(0.0, deleteAlpha.value()) : 1.0F;
+            final java.awt.Composite originalComposite = g.getComposite();
+            if (backdropAlpha < 0.999F) {
+                g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, backdropAlpha));
+            }
+            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(blendColor(DELETE_PILL_IDLE, DELETE_PILL_ARMED, progress));
+            g.fillRoundRect(x, y, revealWidth, height, PILL_CORNER_ARC, PILL_CORNER_ARC);
+            g.setFont(getFont().deriveFont(Font.BOLD, Math.max(11F, getFont().getSize2D() - 1F)));
+            final java.awt.FontMetrics metrics = g.getFontMetrics();
+            if (revealWidth >= metrics.stringWidth(deleteShortLabel) + DELETE_LABEL_PADDING_PX) {
+                final float labelAlpha = backdropAlpha * (float) Math.min(1.0, progress * 1.4);
+                g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, labelAlpha));
+                g.setColor(Color.WHITE);
+                final int textX = x + (revealWidth - metrics.stringWidth(deleteShortLabel)) / 2;
+                final int textY = y + (height - metrics.getHeight()) / 2 + metrics.getAscent();
+                g.drawString(deleteShortLabel, textX, textY);
+            }
+            g.setComposite(originalComposite);
+        }
+
+        private static Color blendColor(final Color start, final Color end, final double fraction) {
+            final double t = Math.max(0.0, Math.min(1.0, fraction));
+            final int r = (int) Math.round(start.getRed() + (end.getRed() - start.getRed()) * t);
+            final int g = (int) Math.round(start.getGreen() + (end.getGreen() - start.getGreen()) * t);
+            final int b = (int) Math.round(start.getBlue() + (end.getBlue() - start.getBlue()) * t);
+            return new Color(r, g, b);
         }
     }
 

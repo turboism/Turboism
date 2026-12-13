@@ -44,6 +44,14 @@ final class LocalSessionIndex {
         return List.copyOf(sessions);
     }
 
+    synchronized void forget(final String id) throws IOException {
+        if (id == null || id.isBlank() || !Files.exists(file)) return;
+        final var values = new LinkedHashMap<String, AcpSessionSummary>();
+        for (var entry : sessions()) values.put(entry.sessionId(), entry);
+        if (values.remove(id) == null) return;
+        writeEntries(values);
+    }
+
     synchronized void remember(final String id, final String title) throws IOException {
         final var values = new LinkedHashMap<String, AcpSessionSummary>();
         for (var entry : sessions()) values.put(entry.sessionId(), entry);
@@ -55,6 +63,10 @@ final class LocalSessionIndex {
                         title.isBlank() && old != null ? old.title() : title,
                         Instant.now().toString()));
         if (values.size() > 2000) throw new IOException("Local session index is full");
+        writeEntries(values);
+    }
+
+    private void writeEntries(final Map<String, AcpSessionSummary> values) throws IOException {
         final var entries = new ArrayList<Map<String, Object>>();
         for (var entry : values.values())
             entries.add(Map.of("id", entry.sessionId(), "title", entry.title(), "updatedAt", entry.updatedAt()));

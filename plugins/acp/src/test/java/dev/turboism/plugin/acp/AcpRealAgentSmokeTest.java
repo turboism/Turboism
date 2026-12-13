@@ -36,7 +36,18 @@ final class AcpRealAgentSmokeTest {
 
     @Test
     void antigravityCompletesTheHandshakeAndCreatesSessionOrRequestsSignIn() throws Exception {
-        smoke("antigravity", true);
+        final Optional<AcpSession> created = smoke("antigravity", true);
+        if (created.isPresent()) {
+            final AgentProfile profile = AgentCatalog.profile("antigravity").orElseThrow();
+            final Path executable = AgentLocator.locate(profile).orElseThrow();
+            final AgentLaunchSpec spec = new AgentLaunchSpec(
+                    List.of(executable.toString()),
+                    Path.of(".").toAbsolutePath().normalize());
+            assertTrue(
+                    AcpChatController.deleteAntigravityConversation(
+                            spec, created.get().sessionId()),
+                    "Antigravity conversation cleanup must succeed for the created session");
+        }
     }
 
     @Test
