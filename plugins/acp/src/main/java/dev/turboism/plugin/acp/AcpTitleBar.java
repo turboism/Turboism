@@ -40,7 +40,9 @@ final class AcpTitleBar extends JPanel {
     private static final String NAME = "turboism-acp.title-bar";
     private static final String RESTORE = "window.restore";
     private final PluginLocalization localization;
+    private final JButton minimize;
     private final JButton maximize;
+    private final JButton close;
     private final JLabel title;
 
     AcpTitleBar(final PluginLocalization localization, final JButton reload, final JButton settings) {
@@ -62,14 +64,19 @@ final class AcpTitleBar extends JPanel {
         actions.add(reload);
         actions.add(settings);
         actions.add(javax.swing.Box.createHorizontalStrut(GAP));
-        actions.add(control(Glyph.MINIMIZE));
+        minimize = control(Glyph.MINIMIZE);
         maximize = control(Glyph.MAXIMIZE);
+        close = control(Glyph.CLOSE);
+        actions.add(minimize);
         actions.add(maximize);
-        actions.add(control(Glyph.CLOSE));
+        actions.add(close);
         add(actions, BorderLayout.EAST);
     }
 
     void install(final JFrame frame, final JPanel content) {
+        minimize.addActionListener(event -> frame.setExtendedState(frame.getExtendedState() | Frame.ICONIFIED));
+        maximize.addActionListener(event -> toggle(frame));
+        close.addActionListener(event -> frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING)));
         final MouseAdapter move = new Move(frame);
         title.addMouseListener(move);
         title.addMouseMotionListener(move);
@@ -92,14 +99,6 @@ final class AcpTitleBar extends JPanel {
         AcpThemeControls.styleButton(button, AcpThemeControls.ButtonVariant.GHOST);
         button.setPreferredSize(new Dimension(HEIGHT, CONTROL));
         label(button, glyph.key);
-        button.addActionListener(event -> {
-            if (!(SwingUtilities.getWindowAncestor(this) instanceof JFrame frame)) return;
-            switch (glyph) {
-                case MINIMIZE -> frame.setExtendedState(frame.getExtendedState() | Frame.ICONIFIED);
-                case MAXIMIZE, RESTORE -> toggle(frame);
-                case CLOSE -> frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING));
-            }
-        });
         return button;
     }
 

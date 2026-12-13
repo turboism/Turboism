@@ -872,15 +872,16 @@ final class AcpChatWindowRenderingTest {
                 for (int index = 0; index < keys.length; index++)
                     javax.swing.UIManager.put(keys[index], palette[index]);
                 window.refreshTheme();
-                assertEquals(palette[0], transcript.getBackground());
+                assertEquals(palette[1], transcript.getBackground());
                 assertEquals(palette[2], prompt.getBackground());
                 assertEquals(palette[3], prompt.getForeground());
                 assertEquals(palette[5], AcpChatTheme.accent());
                 assertEquals(palette[6], AcpChatTheme.border());
                 assertEquals("未发送的草稿", prompt.getText());
                 assertTrue(transcriptText(transcript).contains("保留展开的思考"));
+                assertNotEquals(transcript.getBackground(), AcpChatTheme.messageSurface());
                 assertEquals(
-                        palette[1],
+                        AcpChatTheme.messageSurface(),
                         transcript
                                 .getStyledDocument()
                                 .getParagraphElement(0)
@@ -1277,7 +1278,7 @@ final class AcpChatWindowRenderingTest {
     }
 
     @Test
-    void composerHasNoPlaceholderAndTodoPopoverPreservesSurfaceAndSemanticColors() throws Exception {
+    void composerShowsLocalizedHintAndTodoPopoverPreservesSurfaceAndSemanticColors() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
             final String[] keys = {
@@ -1305,7 +1306,10 @@ final class AcpChatWindowRenderingTest {
             final AcpChatWindow window = new AcpChatWindow(localization(), "codex", "", "");
             try {
                 final JTextArea prompt = component(window, "prompt", JTextArea.class);
-                assertEquals(null, prompt.getClientProperty(AcpComposerPanel.PLACEHOLDER_PROPERTY));
+                assertEquals(
+                        localization().text("composer.message-hint"),
+                        prompt.getClientProperty(AcpComposerPanel.PLACEHOLDER_PROPERTY));
+                assertTrue(prompt.getText().isEmpty());
 
                 window.showPlan(List.of(
                         new AcpPlanTracker.Item("Step 1", "", AcpPlanTracker.Status.COMPLETED),

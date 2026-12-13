@@ -30,9 +30,9 @@ button.sign-in
 button.stop
 composer.effort
 composer.filter-options
+composer.message-hint
 composer.model
 composer.option-unavailable
-composer.message-hint
 composer.permissions
 composer.placeholder
 composer.suggestion.folder-colors
