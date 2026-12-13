@@ -29,7 +29,7 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
             ReviewedTargetContractSupport.candidates(
                     WarpDeformEditTarget::forReviewedVersion,
                     WarpDeformEditTarget::targetClasses,
-                    ignored -> List.of(
+                    target -> List.of(
                             new ReviewedHostContract.MethodSignatureSpec(
                                     WarpDeformEditTarget.WARP_FORM_OWNER,
                                     WarpDeformEditTarget.REINIT_METHOD,
@@ -37,7 +37,15 @@ final class VerifiedWarpDeformEditAccelerationInstaller implements VerifiedHookI
                             new ReviewedHostContract.MethodSignatureSpec(
                                     WarpDeformEditTarget.WARP_FORM_OWNER,
                                     WarpDeformEditTarget.FORM_IS_INSIDE_METHOD,
-                                    WarpDeformEditTarget.FORM_IS_INSIDE_DESCRIPTOR)),
+                                    WarpDeformEditTarget.FORM_IS_INSIDE_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.updaterOwner(),
+                                    WarpDeformEditTarget.UPDATE_MODEL_METHOD,
+                                    target.coreUpdateDescriptor()),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    target.updaterOwner(),
+                                    WarpDeformEditTarget.UPDATE_MODEL_METHOD,
+                                    target.artMeshAppearanceDescriptor())),
                     target -> List.of(
                             target.targetClasses(),
                             target.coreUpdateDescriptor(),

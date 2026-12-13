@@ -106,17 +106,6 @@ public final class Sha256 {
     }
 
     /**
-     * Returns the lowercase hexadecimal SHA-256 digest of a file.
-     *
-     * @param file the file to digest
-     * @return the digest as lowercase hexadecimal text
-     * @throws IOException when the file cannot be read
-     */
-    public static String hexOf(final Path file) throws IOException {
-        return hex(file);
-    }
-
-    /**
      * Wraps {@code delegate} so every written byte also updates {@code digest}.
      *
      * @param delegate the downstream output stream

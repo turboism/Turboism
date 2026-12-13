@@ -2,6 +2,8 @@ package dev.turboism.core.io;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -28,8 +30,11 @@ class Sha256Test {
 
         final Path file = tempDir.resolve("sample.txt");
         Files.write(file, input);
-        assertEquals(ABC_SHA256, Sha256.hexOf(file));
+        assertEquals(ABC_SHA256, Sha256.hex(file));
         assertEquals(ABC_SHA256, Sha256.hex(file, LinkOption.NOFOLLOW_LINKS));
+        assertTrue(Sha256.isHex(ABC_SHA256));
+        assertFalse(Sha256.isHex(null));
+        assertFalse(Sha256.isHex(ABC_SHA256.toUpperCase()));
     }
 
     @Test

@@ -470,9 +470,10 @@ public final class ReviewedHostContract {
         // contracts behind equal target sets describe one bound feature, so they merge.
         final List<Candidate<T>> distinct = new ArrayList<>();
         for (final Candidate<T> candidate : matched) {
+            final Set<String> candidateSet = Set.copyOf(candidate.targetClasses());
             final boolean duplicate = distinct.stream()
                     .anyMatch(other -> sameContract(other.contract(), candidate.contract())
-                            && other.targetClasses().equals(candidate.targetClasses()));
+                            && Set.copyOf(other.targetClasses()).equals(candidateSet));
             if (!duplicate) {
                 distinct.add(candidate);
             }
