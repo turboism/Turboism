@@ -575,7 +575,16 @@ final class NativeMirrorOperations {
                     final Object dstDefault = handles.controllableGetDefaultKeyForm.invokeExact(dstObj);
                     if (srcDefault != null && dstDefault != null) {
                         mirrorSingleForm(
-                                modelSource, definition, srcObj, dstObj, srcDefault, dstDefault, direction, basis);
+                                modelSource,
+                                definition,
+                                srcObj,
+                                dstObj,
+                                srcDefault,
+                                dstDefault,
+                                direction,
+                                basis,
+                                Map.of(),
+                                Map.of());
                         updatedForms++;
                     }
                 } else {
@@ -584,7 +593,16 @@ final class NativeMirrorOperations {
                         final Object dstForm = findMatchingGridForm(dstEntries, mappedCoords);
                         if (dstForm != null) {
                             mirrorSingleForm(
-                                    modelSource, definition, srcObj, dstObj, srcEntry.form, dstForm, direction, basis);
+                                    modelSource,
+                                    definition,
+                                    srcObj,
+                                    dstObj,
+                                    srcEntry.form,
+                                    dstForm,
+                                    direction,
+                                    basis,
+                                    srcEntry.coords,
+                                    mappedCoords);
                             updatedForms++;
                         }
                     }
@@ -650,7 +668,9 @@ final class NativeMirrorOperations {
                                             srcForm,
                                             dstForm,
                                             direction,
-                                            basis);
+                                            basis,
+                                            Map.of(srcParamGuid, srcKey),
+                                            Map.of(pm.dstParamGuidStr, dstKey));
                                     return true;
                                 }
                                 return false;
@@ -671,7 +691,16 @@ final class NativeMirrorOperations {
                         final Object dstForm = findMatchingGridForm(dstEntries, mapped);
                         if (dstForm != null) {
                             mirrorSingleForm(
-                                    modelSource, definition, srcObj, dstObj, srcForm, dstForm, direction, basis);
+                                    modelSource,
+                                    definition,
+                                    srcObj,
+                                    dstObj,
+                                    srcForm,
+                                    dstForm,
+                                    direction,
+                                    basis,
+                                    entry.coords,
+                                    mapped);
                             return true;
                         }
                         return false;
@@ -684,7 +713,17 @@ final class NativeMirrorOperations {
             if (srcDefault != null
                     && dstDefault != null
                     && srcFormGuid.equals(handles.uuidString(handles.formGetGuid.invokeExact(srcDefault)))) {
-                mirrorSingleForm(modelSource, definition, srcObj, dstObj, srcForm, dstDefault, direction, basis);
+                mirrorSingleForm(
+                        modelSource,
+                        definition,
+                        srcObj,
+                        dstObj,
+                        srcForm,
+                        dstDefault,
+                        direction,
+                        basis,
+                        Map.of(),
+                        Map.of());
                 return true;
             }
             return false;
@@ -694,7 +733,11 @@ final class NativeMirrorOperations {
         }
     }
 
-    /** Mirrors or translates geometry, opacity, and draw order from {@code srcForm} onto {@code dstForm}. */
+    /**
+     * Mirrors or translates geometry, opacity, and draw order from {@code srcForm} onto {@code dstForm},
+     * evaluating parent deformer transforms at {@code srcPose} and {@code dstPose} when ancestor
+     * deformers share parameters with the mirrored objects.
+     */
     void mirrorSingleForm(
             final Object modelSource,
             final MirrorRelationDefinition definition,
@@ -703,7 +746,9 @@ final class NativeMirrorOperations {
             final Object srcForm,
             final Object dstForm,
             final MirrorDirection direction,
-            final RelationBasis basis) {
+            final RelationBasis basis,
+            final Map<String, Float> srcPose,
+            final Map<String, Float> dstPose) {
         try {
             final MirrorSyncChannels channels = definition.channels();
             final boolean mirrorPosition = definition.axis().mirrorPosition();
@@ -711,129 +756,131 @@ final class NativeMirrorOperations {
                     direction == MirrorDirection.LEFT_TO_RIGHT ? basis.baseCanvasA() : basis.baseCanvasB();
             final float[] dstBaseCanvas =
                     direction == MirrorDirection.LEFT_TO_RIGHT ? basis.baseCanvasB() : basis.baseCanvasA();
-            final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
-            final Object srcTransform = resolveParentTransform(model, srcObj);
-            final Object dstTransform = resolveParentTransform(model, dstObj);
 
-            switch (definition.kind()) {
-                case ART_MESH -> {
-                    if (channels.geometry()) {
-                        final float[] srcLocal = (float[]) handles.artMeshFormGetPositions.invokeExact(srcForm);
-                        final float[] dstExisting = (float[]) handles.artMeshFormGetPositions.invokeExact(dstForm);
-                        if (srcLocal != null && dstExisting != null && srcLocal.length == dstExisting.length) {
-                            final int vertexCount = srcLocal.length / 2;
-                            final int[] map = resolveVertexMap(definition, direction, vertexCount);
-                            final float[] srcCanvas = handles.toCanvasPoints(srcTransform, srcLocal);
-                            final float[] dstCanvas = mirrorPosition
-                                    ? MirrorGeometryMath.reflectMappedPositions(basis.axisLine(), srcCanvas, map)
-                                    : MirrorGeometryMath.translateMappedPositions(
-                                            srcCanvas, srcBaseCanvas, dstBaseCanvas, map);
-                            final float[] dstLocal = handles.toLocalPoints(dstTransform, dstCanvas);
-                            handles.artMeshFormSetPositions.invokeExact(dstForm, dstLocal);
+            final PoseEvaluator poseEval = preparePoseEvaluator(modelSource, srcObj, dstObj, srcPose, dstPose);
+            try {
+                switch (definition.kind()) {
+                    case ART_MESH -> {
+                        if (channels.geometry()) {
+                            final float[] srcLocal = (float[]) handles.artMeshFormGetPositions.invokeExact(srcForm);
+                            final float[] dstExisting = (float[]) handles.artMeshFormGetPositions.invokeExact(dstForm);
+                            if (srcLocal != null && dstExisting != null && srcLocal.length == dstExisting.length) {
+                                final int vertexCount = srcLocal.length / 2;
+                                final int[] map = resolveVertexMap(definition, direction, vertexCount);
+                                final float[] srcCanvas = poseEval.toSrcCanvas(srcLocal);
+                                final float[] dstCanvas = mirrorPosition
+                                        ? MirrorGeometryMath.reflectMappedPositions(basis.axisLine(), srcCanvas, map)
+                                        : MirrorGeometryMath.translateMappedPositions(
+                                                srcCanvas, srcBaseCanvas, dstBaseCanvas, map);
+                                final float[] dstLocal = poseEval.toDstLocal(dstCanvas);
+                                handles.artMeshFormSetPositions.invokeExact(dstForm, dstLocal);
+                            }
                         }
-                    }
-                    if (channels.opacity()) {
-                        final float opacity = (float) handles.drawableFormGetOpacity.invokeExact(srcForm);
-                        handles.drawableFormSetOpacity.invokeExact(dstForm, opacity);
-                    }
-                    if (channels.drawOrder()) {
-                        final int drawOrder = (int) handles.drawableFormGetDrawOrder.invokeExact(srcForm);
-                        handles.drawableFormSetDrawOrder.invokeExact(dstForm, drawOrder);
-                    }
-                    handles.formSetUpdated.invokeExact(dstForm);
-                }
-                case WARP_DEFORMER -> {
-                    if (channels.geometry()) {
-                        final int rows = (int) handles.warpGetRow.invokeExact(srcObj);
-                        final int cols = (int) handles.warpGetCol.invokeExact(srcObj);
-                        final float[] srcLocal = (float[]) handles.warpFormGetPositions.invokeExact(srcForm);
-                        final float[] dstExisting = (float[]) handles.warpFormGetPositions.invokeExact(dstForm);
-                        if (srcLocal != null && dstExisting != null && srcLocal.length == dstExisting.length) {
-                            final int pointCount = srcLocal.length / 2;
-                            final int[] map = resolveWarpVertexMap(definition, direction, rows, cols, pointCount);
-                            final float[] srcCanvas = handles.toCanvasPoints(srcTransform, srcLocal);
-                            final float[] dstCanvas = mirrorPosition
-                                    ? MirrorGeometryMath.reflectMappedPositions(basis.axisLine(), srcCanvas, map)
-                                    : MirrorGeometryMath.translateMappedPositions(
-                                            srcCanvas, srcBaseCanvas, dstBaseCanvas, map);
-                            final float[] dstLocal = handles.toLocalPoints(dstTransform, dstCanvas);
-                            handles.warpFormSetPositions.invokeExact(dstForm, dstLocal);
+                        if (channels.opacity()) {
+                            final float opacity = (float) handles.drawableFormGetOpacity.invokeExact(srcForm);
+                            handles.drawableFormSetOpacity.invokeExact(dstForm, opacity);
                         }
+                        if (channels.drawOrder()) {
+                            final int drawOrder = (int) handles.drawableFormGetDrawOrder.invokeExact(srcForm);
+                            handles.drawableFormSetDrawOrder.invokeExact(dstForm, drawOrder);
+                        }
+                        handles.formSetUpdated.invokeExact(dstForm);
                     }
-                    if (channels.opacity()) {
-                        final float opacity = (float) handles.deformerFormGetOpacity.invokeExact(srcForm);
-                        handles.deformerFormSetOpacity.invokeExact(dstForm, opacity);
+                    case WARP_DEFORMER -> {
+                        if (channels.geometry()) {
+                            final int rows = (int) handles.warpGetRow.invokeExact(srcObj);
+                            final int cols = (int) handles.warpGetCol.invokeExact(srcObj);
+                            final float[] srcLocal = (float[]) handles.warpFormGetPositions.invokeExact(srcForm);
+                            final float[] dstExisting = (float[]) handles.warpFormGetPositions.invokeExact(dstForm);
+                            if (srcLocal != null && dstExisting != null && srcLocal.length == dstExisting.length) {
+                                final int pointCount = srcLocal.length / 2;
+                                final int[] map = resolveWarpVertexMap(definition, direction, rows, cols, pointCount);
+                                final float[] srcCanvas = poseEval.toSrcCanvas(srcLocal);
+                                final float[] dstCanvas = mirrorPosition
+                                        ? MirrorGeometryMath.reflectMappedPositions(basis.axisLine(), srcCanvas, map)
+                                        : MirrorGeometryMath.translateMappedPositions(
+                                                srcCanvas, srcBaseCanvas, dstBaseCanvas, map);
+                                final float[] dstLocal = poseEval.toDstLocal(dstCanvas);
+                                handles.warpFormSetPositions.invokeExact(dstForm, dstLocal);
+                            }
+                        }
+                        if (channels.opacity()) {
+                            final float opacity = (float) handles.deformerFormGetOpacity.invokeExact(srcForm);
+                            handles.deformerFormSetOpacity.invokeExact(dstForm, opacity);
+                        }
+                        handles.formSetUpdated.invokeExact(dstForm);
+                        handles.deformerSetUpdatedFlag.invokeExact(dstObj);
+                        handles.controllableSetChildrensDirtyFlags.invokeExact(dstObj);
                     }
-                    handles.formSetUpdated.invokeExact(dstForm);
-                    handles.deformerSetUpdatedFlag.invokeExact(dstObj);
-                    handles.controllableSetChildrensDirtyFlags.invokeExact(dstObj);
-                }
-                case ROTATION_DEFORMER -> {
-                    if (channels.geometry()) {
-                        final float ox = (float) handles.rotationFormGetOriginX.invokeExact(srcForm);
-                        final float oy = (float) handles.rotationFormGetOriginY.invokeExact(srcForm);
-                        final float angle = (float) handles.rotationFormGetAngle.invokeExact(srcForm);
-                        final float scale = (float) handles.rotationFormGetScale.invokeExact(srcForm);
-                        final boolean rx = (boolean) handles.rotationFormIsReflectX.invokeExact(srcForm);
-                        final boolean ry = (boolean) handles.rotationFormIsReflectY.invokeExact(srcForm);
-                        final float srcBase = (float) handles.rotationGetBaseAngle.invokeExact(srcObj);
-                        final float dstBase = (float) handles.rotationGetBaseAngle.invokeExact(dstObj);
+                    case ROTATION_DEFORMER -> {
+                        if (channels.geometry()) {
+                            final float ox = (float) handles.rotationFormGetOriginX.invokeExact(srcForm);
+                            final float oy = (float) handles.rotationFormGetOriginY.invokeExact(srcForm);
+                            final float angle = (float) handles.rotationFormGetAngle.invokeExact(srcForm);
+                            final float scale = (float) handles.rotationFormGetScale.invokeExact(srcForm);
+                            final boolean rx = (boolean) handles.rotationFormIsReflectX.invokeExact(srcForm);
+                            final boolean ry = (boolean) handles.rotationFormIsReflectY.invokeExact(srcForm);
+                            final float srcBase = (float) handles.rotationGetBaseAngle.invokeExact(srcObj);
+                            final float dstBase = (float) handles.rotationGetBaseAngle.invokeExact(dstObj);
 
-                        final float[] originCanvas = handles.toCanvasPoints(srcTransform, new float[] {ox, oy});
-                        final MirrorGeometryMath.MirroredRotation synced;
-                        if (mirrorPosition) {
-                            synced = MirrorGeometryMath.reflectRotation(
-                                    basis.axisLine(),
-                                    originCanvas[0],
-                                    originCanvas[1],
-                                    angle,
-                                    srcBase,
-                                    dstBase,
-                                    scale,
-                                    rx,
-                                    ry);
-                        } else {
-                            final float srcBaseOX = srcBaseCanvas.length >= 2 ? srcBaseCanvas[0] : originCanvas[0];
-                            final float srcBaseOY = srcBaseCanvas.length >= 2 ? srcBaseCanvas[1] : originCanvas[1];
-                            final float dstBaseOX = dstBaseCanvas.length >= 2 ? dstBaseCanvas[0] : originCanvas[0];
-                            final float dstBaseOY = dstBaseCanvas.length >= 2 ? dstBaseCanvas[1] : originCanvas[1];
-                            final float srcFormBaseAngle = direction == MirrorDirection.LEFT_TO_RIGHT
-                                    ? basis.baseAngleA()
-                                    : basis.baseAngleB();
-                            final float dstFormBaseAngle = direction == MirrorDirection.LEFT_TO_RIGHT
-                                    ? basis.baseAngleB()
-                                    : basis.baseAngleA();
-                            synced = MirrorGeometryMath.translateRotation(
-                                    originCanvas[0],
-                                    originCanvas[1],
-                                    srcBaseOX,
-                                    srcBaseOY,
-                                    dstBaseOX,
-                                    dstBaseOY,
-                                    angle,
-                                    srcFormBaseAngle,
-                                    dstFormBaseAngle,
-                                    scale,
-                                    rx,
-                                    ry);
+                            final float[] originCanvas = poseEval.toSrcCanvas(new float[] {ox, oy});
+                            final MirrorGeometryMath.MirroredRotation synced;
+                            if (mirrorPosition) {
+                                synced = MirrorGeometryMath.reflectRotation(
+                                        basis.axisLine(),
+                                        originCanvas[0],
+                                        originCanvas[1],
+                                        angle,
+                                        srcBase,
+                                        dstBase,
+                                        scale,
+                                        rx,
+                                        ry);
+                            } else {
+                                final float srcBaseOX = srcBaseCanvas.length >= 2 ? srcBaseCanvas[0] : originCanvas[0];
+                                final float srcBaseOY = srcBaseCanvas.length >= 2 ? srcBaseCanvas[1] : originCanvas[1];
+                                final float dstBaseOX = dstBaseCanvas.length >= 2 ? dstBaseCanvas[0] : originCanvas[0];
+                                final float dstBaseOY = dstBaseCanvas.length >= 2 ? dstBaseCanvas[1] : originCanvas[1];
+                                final float srcFormBaseAngle = direction == MirrorDirection.LEFT_TO_RIGHT
+                                        ? basis.baseAngleA()
+                                        : basis.baseAngleB();
+                                final float dstFormBaseAngle = direction == MirrorDirection.LEFT_TO_RIGHT
+                                        ? basis.baseAngleB()
+                                        : basis.baseAngleA();
+                                synced = MirrorGeometryMath.translateRotation(
+                                        originCanvas[0],
+                                        originCanvas[1],
+                                        srcBaseOX,
+                                        srcBaseOY,
+                                        dstBaseOX,
+                                        dstBaseOY,
+                                        angle,
+                                        srcFormBaseAngle,
+                                        dstFormBaseAngle,
+                                        scale,
+                                        rx,
+                                        ry);
+                            }
+                            final float[] dstOriginLocal =
+                                    poseEval.toDstLocal(new float[] {synced.originX(), synced.originY()});
+                            handles.rotationFormSetOriginX.invokeExact(dstForm, dstOriginLocal[0]);
+                            handles.rotationFormSetOriginY.invokeExact(dstForm, dstOriginLocal[1]);
+                            handles.rotationFormSetAngle.invokeExact(dstForm, synced.angle());
+                            handles.rotationFormSetScale.invokeExact(dstForm, synced.scale());
+                            handles.rotationFormSetReflectX.invokeExact(dstForm, synced.reflectX());
+                            handles.rotationFormSetReflectY.invokeExact(dstForm, synced.reflectY());
                         }
-                        final float[] dstOriginLocal =
-                                handles.toLocalPoints(dstTransform, new float[] {synced.originX(), synced.originY()});
-                        handles.rotationFormSetOriginX.invokeExact(dstForm, dstOriginLocal[0]);
-                        handles.rotationFormSetOriginY.invokeExact(dstForm, dstOriginLocal[1]);
-                        handles.rotationFormSetAngle.invokeExact(dstForm, synced.angle());
-                        handles.rotationFormSetScale.invokeExact(dstForm, synced.scale());
-                        handles.rotationFormSetReflectX.invokeExact(dstForm, synced.reflectX());
-                        handles.rotationFormSetReflectY.invokeExact(dstForm, synced.reflectY());
+                        if (channels.opacity()) {
+                            final float opacity = (float) handles.deformerFormGetOpacity.invokeExact(srcForm);
+                            handles.deformerFormSetOpacity.invokeExact(dstForm, opacity);
+                        }
+                        handles.formSetUpdated.invokeExact(dstForm);
+                        handles.deformerSetUpdatedFlag.invokeExact(dstObj);
+                        handles.controllableSetChildrensDirtyFlags.invokeExact(dstObj);
                     }
-                    if (channels.opacity()) {
-                        final float opacity = (float) handles.deformerFormGetOpacity.invokeExact(srcForm);
-                        handles.deformerFormSetOpacity.invokeExact(dstForm, opacity);
-                    }
-                    handles.formSetUpdated.invokeExact(dstForm);
-                    handles.deformerSetUpdatedFlag.invokeExact(dstObj);
-                    handles.controllableSetChildrensDirtyFlags.invokeExact(dstObj);
                 }
+            } finally {
+                poseEval.restore();
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -935,7 +982,17 @@ final class NativeMirrorOperations {
             final Object dstForm =
                     handles.morphSetFindKeyform.invokeExact(dstMorphSet, mapping.dstParamGuidObj, dstKey);
             if (dstForm != null) {
-                mirrorSingleForm(modelSource, definition, srcObj, dstObj, srcForm, dstForm, direction, basis);
+                mirrorSingleForm(
+                        modelSource,
+                        definition,
+                        srcObj,
+                        dstObj,
+                        srcForm,
+                        dstForm,
+                        direction,
+                        basis,
+                        Map.of(srcParamGuid, srcKey),
+                        Map.of(mapping.dstParamGuidStr, dstKey));
                 updated++;
             }
         }
@@ -1643,11 +1700,158 @@ final class NativeMirrorOperations {
         return handles.modelGetDeformerTransform.invokeExact(model, parentDeformerGuid);
     }
 
+    /** Computes ancestor-bound parameter overrides whose target pose value differs from the live model. */
+    static Map<String, Float> computePoseOverrides(
+            final Map<String, Float> desiredPose,
+            final Set<String> ancestorParamGuids,
+            final Map<String, Float> liveValues) {
+        if (desiredPose == null
+                || desiredPose.isEmpty()
+                || ancestorParamGuids == null
+                || ancestorParamGuids.isEmpty()) {
+            return Map.of();
+        }
+        final Map<String, Float> overrides = new LinkedHashMap<>();
+        for (final Map.Entry<String, Float> entry : desiredPose.entrySet()) {
+            final String paramGuid = entry.getKey();
+            final Float desired = entry.getValue();
+            if (desired == null || !ancestorParamGuids.contains(paramGuid)) {
+                continue;
+            }
+            final Float live = liveValues.get(paramGuid);
+            if (live == null || Math.abs(live - desired) > KEY_MATCH_EPSILON) {
+                overrides.put(paramGuid, desired);
+            }
+        }
+        return overrides.isEmpty() ? Map.of() : overrides;
+    }
+
+    private Set<String> collectAncestorBoundParamGuids(final Object modelSource, final Object controllableSource)
+            throws Throwable {
+        if (modelSource == null || controllableSource == null) {
+            return Set.of();
+        }
+        Object parentGuidObj = handles.controllableGetTargetDeformerGuid.invokeExact(controllableSource);
+        if (parentGuidObj == null) {
+            return Set.of();
+        }
+        final Set<String> paramGuids = new HashSet<>();
+        final Set<String> visitedDeformers = new HashSet<>();
+        while (parentGuidObj != null) {
+            final String parentGuidStr = handles.uuidString(parentGuidObj);
+            if (parentGuidStr.isBlank() || !visitedDeformers.add(parentGuidStr)) {
+                break;
+            }
+            final Object parentObj = handles.findObjectByGuid(modelSource, parentGuidStr);
+            if (parentObj == null) {
+                break;
+            }
+            final Object grid = handles.controllableGetKeyformGridSource.invokeExact(parentObj);
+            if (grid != null) {
+                @SuppressWarnings("unchecked")
+                final List<Object> bindings = (List<Object>) handles.gridGetBindings.invokeExact(grid);
+                if (bindings != null) {
+                    for (final Object binding : bindings) {
+                        final String guid = handles.uuidString(handles.bindingGetParamGuid.invokeExact(binding));
+                        if (!guid.isBlank()) {
+                            paramGuids.add(guid);
+                        }
+                    }
+                }
+            }
+            final Object morphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(parentObj);
+            if (morphSet != null) {
+                @SuppressWarnings("unchecked")
+                final List<Object> targets = (List<Object>) handles.morphSetGetTargets.invokeExact(morphSet);
+                if (targets != null) {
+                    for (final Object target : targets) {
+                        final String guid = handles.uuidString(handles.morphTargetGetParamGuid.invokeExact(target));
+                        if (!guid.isBlank()) {
+                            paramGuids.add(guid);
+                        }
+                    }
+                }
+            }
+            parentGuidObj = handles.controllableGetTargetDeformerGuid.invokeExact(parentObj);
+        }
+        return paramGuids;
+    }
+
+    private PoseEvaluator preparePoseEvaluator(
+            final Object modelSource,
+            final Object srcObj,
+            final Object dstObj,
+            final Map<String, Float> srcPose,
+            final Map<String, Float> dstPose)
+            throws Throwable {
+        final Set<String> srcAncestorParams =
+                (srcPose == null || srcPose.isEmpty()) ? Set.of() : collectAncestorBoundParamGuids(modelSource, srcObj);
+        final Set<String> dstAncestorParams =
+                (dstPose == null || dstPose.isEmpty()) ? Set.of() : collectAncestorBoundParamGuids(modelSource, dstObj);
+
+        final Set<String> candidateGuids = new HashSet<>();
+        if (srcPose != null) {
+            for (final String guid : srcPose.keySet()) {
+                if (srcAncestorParams.contains(guid)) {
+                    candidateGuids.add(guid);
+                }
+            }
+        }
+        if (dstPose != null) {
+            for (final String guid : dstPose.keySet()) {
+                if (dstAncestorParams.contains(guid)) {
+                    candidateGuids.add(guid);
+                }
+            }
+        }
+        if (candidateGuids.isEmpty()) {
+            return new PoseEvaluator(modelSource, srcObj, dstObj, Map.of(), Map.of(), Map.of(), Map.of());
+        }
+
+        final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
+        final Object paramSet = model == null ? null : handles.modelGetParameterSet.invokeExact(model);
+        if (paramSet == null) {
+            return new PoseEvaluator(modelSource, srcObj, dstObj, Map.of(), Map.of(), Map.of(), Map.of());
+        }
+
+        final Map<String, Object> runtimeParams = new LinkedHashMap<>();
+        final Map<String, Float> savedValues = new LinkedHashMap<>();
+        for (final String guidStr : candidateGuids) {
+            final Object paramSource = handles.findParameterByGuidString(modelSource, guidStr);
+            if (paramSource == null) {
+                continue;
+            }
+            final Object paramGuidObj = handles.paramSourceGetGuid.invokeExact(paramSource);
+            final Object runtimeParam = handles.runtimeParamSetGetByGuid.invokeExact(paramSet, paramGuidObj);
+            if (runtimeParam != null) {
+                runtimeParams.put(guidStr, runtimeParam);
+                savedValues.put(guidStr, (float) handles.runtimeParamGetValue.invokeExact(runtimeParam));
+            }
+        }
+
+        final Map<String, Float> srcOverrides = computePoseOverrides(srcPose, srcAncestorParams, savedValues);
+        final Map<String, Float> dstOverrides = computePoseOverrides(dstPose, dstAncestorParams, savedValues);
+        return new PoseEvaluator(modelSource, srcObj, dstObj, runtimeParams, savedValues, srcOverrides, dstOverrides);
+    }
+
+    private Map<String, Float> defaultPoseForParams(final Object modelSource, final Set<String> paramGuids)
+            throws Throwable {
+        if (paramGuids.isEmpty()) {
+            return Map.of();
+        }
+        final Map<String, Float> defaults = new LinkedHashMap<>(paramGuids.size());
+        for (final String guidStr : paramGuids) {
+            final Object paramSource = handles.findParameterByGuidString(modelSource, guidStr);
+            if (paramSource != null) {
+                defaults.put(guidStr, (float) handles.paramSourceGetDefault.invokeExact(paramSource));
+            }
+        }
+        return defaults;
+    }
+
     private float[] canvasBasePositions(final Object modelSource, final Object controllableSource) {
         try {
             final MirrorObjectKind kind = kindOf(controllableSource);
-            final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
-            final Object parentTransform = resolveParentTransform(model, controllableSource);
             final float[] local =
                     switch (kind) {
                         case ART_MESH, WARP_DEFORMER -> formPositions(resolveBaseKeyform(controllableSource), kind);
@@ -1661,10 +1865,93 @@ final class NativeMirrorOperations {
                                     };
                         }
                     };
-            return handles.toCanvasPoints(parentTransform, local);
+            final Set<String> ancestorParams = collectAncestorBoundParamGuids(modelSource, controllableSource);
+            final Map<String, Float> restPose = defaultPoseForParams(modelSource, ancestorParams);
+            final PoseEvaluator poseEval =
+                    preparePoseEvaluator(modelSource, controllableSource, null, restPose, Map.of());
+            try {
+                return poseEval.toSrcCanvas(local);
+            } finally {
+                poseEval.restore();
+            }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw CubismMirrorHostHandles.rethrow("Failed to read canvas base positions.", failure);
+        }
+    }
+
+    private final class PoseEvaluator {
+        private final Object modelSource;
+        private final Object srcObj;
+        private final Object dstObj;
+        private final Map<String, Object> runtimeParams;
+        private final Map<String, Float> savedValues;
+        private final Map<String, Float> srcOverrides;
+        private final Map<String, Float> dstOverrides;
+        private boolean poseMutated;
+
+        PoseEvaluator(
+                final Object modelSource,
+                final Object srcObj,
+                final Object dstObj,
+                final Map<String, Object> runtimeParams,
+                final Map<String, Float> savedValues,
+                final Map<String, Float> srcOverrides,
+                final Map<String, Float> dstOverrides) {
+            this.modelSource = modelSource;
+            this.srcObj = srcObj;
+            this.dstObj = dstObj;
+            this.runtimeParams = runtimeParams;
+            this.savedValues = savedValues;
+            this.srcOverrides = srcOverrides;
+            this.dstOverrides = dstOverrides;
+        }
+
+        float[] toSrcCanvas(final float[] localPoints) throws Throwable {
+            if (!srcOverrides.isEmpty()) {
+                applyOverrides(srcOverrides);
+            }
+            final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
+            final Object transform = resolveParentTransform(model, srcObj);
+            return handles.toCanvasPoints(transform, localPoints);
+        }
+
+        float[] toDstLocal(final float[] canvasPoints) throws Throwable {
+            if (poseMutated || !dstOverrides.isEmpty()) {
+                applyOverrides(dstOverrides);
+            }
+            final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
+            final Object transform = resolveParentTransform(model, dstObj);
+            return handles.toLocalPoints(transform, canvasPoints);
+        }
+
+        void restore() throws Throwable {
+            if (!poseMutated) {
+                return;
+            }
+            poseMutated = false;
+            for (final Map.Entry<String, Float> entry : savedValues.entrySet()) {
+                final Object param = runtimeParams.get(entry.getKey());
+                if (param != null) {
+                    handles.runtimeParamSetValue.invokeExact(
+                            param, entry.getValue().floatValue());
+                }
+            }
+            ModelInstanceCoalesceBridge.invalidateCurrentThread();
+            handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
+        }
+
+        private void applyOverrides(final Map<String, Float> overrides) throws Throwable {
+            for (final Map.Entry<String, Float> entry : savedValues.entrySet()) {
+                final Object param = runtimeParams.get(entry.getKey());
+                if (param != null) {
+                    final float target = overrides.getOrDefault(entry.getKey(), entry.getValue());
+                    handles.runtimeParamSetValue.invokeExact(param, target);
+                }
+            }
+            poseMutated = true;
+            ModelInstanceCoalesceBridge.invalidateCurrentThread();
+            handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
         }
     }
 
