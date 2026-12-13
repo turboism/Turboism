@@ -2,19 +2,16 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.PathLocks;
+import dev.turboism.core.io.Sha256;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -29,7 +26,6 @@ import java.util.concurrent.TimeUnit;
 final class ArtMeshMirrorAxisStore implements AutoCloseable {
     private static final String DIRECTORY_NAME = "artmesh-mirror-axes";
     private static final String FILE_EXTENSION = ".json";
-    private static final String HASH_ALGORITHM = "SHA-256";
     private static final String LOG_CATEGORY = "artmesh-mirror";
     private static final String WRITER_THREAD_NAME = RuntimeThreads.THREAD_NAME_PREFIX + "-artmesh-mirror-axis-store";
     private static final int SCHEMA_VERSION = 1;
@@ -254,7 +250,7 @@ final class ArtMeshMirrorAxisStore implements AutoCloseable {
     }
 
     Path fileForModel(final String modelGuid) {
-        return directory.resolve(sha256Hex(modelGuid) + FILE_EXTENSION);
+        return directory.resolve(Sha256.hex(modelGuid) + FILE_EXTENSION);
     }
 
     private static void rejectLink(final Path target) throws IOException {
@@ -269,15 +265,5 @@ final class ArtMeshMirrorAxisStore implements AutoCloseable {
         }
         final String stripped = value.strip();
         return stripped.isEmpty() ? null : stripped;
-    }
-
-    private static String sha256Hex(final String text) {
-        try {
-            final MessageDigest digest = MessageDigest.getInstance(HASH_ALGORITHM);
-            final byte[] hash = digest.digest(text.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new AssertionError(impossible);
-        }
     }
 }

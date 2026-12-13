@@ -421,30 +421,23 @@ final class EditorArtMeshMorphState {
     }
 
     private static List<Object> list(final Object raw) {
-        if (!(raw instanceof List<?> list)) throw unsupported();
-        return new ArrayList<>(list);
+        return EditorAuthoringCoercions.mutableList(raw, EditorArtMeshMorphState::unsupported);
     }
 
     private static boolean bool(final Object raw) {
-        if (!(raw instanceof Boolean value)) throw unsupported();
-        return value;
+        return EditorAuthoringCoercions.requireBoolean(raw, EditorArtMeshMorphState::unsupported);
     }
 
     private static float number(final Object raw) {
-        if (!(raw instanceof Float value) || !Float.isFinite(value)) throw unsupported();
-        return value;
+        return EditorAuthoringCoercions.requireFiniteFloat(raw, EditorArtMeshMorphState::unsupported);
     }
 
     private static String nullableText(final Object raw) {
-        if (raw == null) return null;
-        if (raw instanceof String value) return value;
-        throw unsupported();
+        return EditorAuthoringCoercions.optionalText(raw, EditorArtMeshMorphState::unsupported);
     }
 
     private static String text(final Object raw) {
-        final String text = nullableText(raw);
-        if (text == null || text.isBlank()) throw unsupported();
-        return text;
+        return EditorAuthoringCoercions.requireText(raw, EditorArtMeshMorphState::unsupported);
     }
 
     private static boolean identities(final List<Object> a, final List<Object> b) {

@@ -21,6 +21,10 @@ import javax.swing.Timer;
 
 /** Host-session owner of ordinary tools. All transitions and native operations serialize on the EDT. */
 public final class ModelingToolCoordinator implements AutoCloseable {
+    private static final int LIFETIME_POLL_INTERVAL_MILLIS = 120;
+    private static final String LOG_CATEGORY = "modeling-tool";
+    private static final String ACTIVATE_PERMISSION_REASON = "modelingTools.activate";
+
     private final Map<Key, Entry> tools = new HashMap<>();
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
     private NativeModelingToolSessionResolver sessions;
@@ -145,8 +149,8 @@ public final class ModelingToolCoordinator implements AutoCloseable {
             if (!isAvailable())
                 throw new UnsupportedOperationException("ordinary modeling tool lifecycle is unavailable");
             final Entry entry = Objects.requireNonNull(tools.get(key), "modeling tool registration is stale");
-            entry.permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "modelingTools.activate");
-            entry.permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "modelingTools.activate");
+            entry.permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, ACTIVATE_PERMISSION_REASON);
+            entry.permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, ACTIVATE_PERMISSION_REASON);
             final var identity = sessions.resolve()
                     .orElseThrow(() -> new IllegalStateException("ordinary modeling mode is unavailable"));
             if (NativeModelingPointProjector.capture(sessions.resolver(), identity)
@@ -270,7 +274,7 @@ public final class ModelingToolCoordinator implements AutoCloseable {
     private void startLifetime() {
         if (sessions == null || tools.isEmpty()) return;
         if (lifetime != null) lifetime.stop();
-        lifetime = new Timer(120, event -> {
+        lifetime = new Timer(LIFETIME_POLL_INTERVAL_MILLIS, event -> {
             try {
                 if (active != null && !current(active)) deactivateOnEdt();
                 final boolean next = isEligible();
@@ -306,13 +310,17 @@ public final class ModelingToolCoordinator implements AutoCloseable {
                     stale.entry.tool.deactivate();
                 } catch (Throwable failure) {
                     dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+                    dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                            LOG_CATEGORY,
+                            "modeling tool deactivation failed: "
+                                    + failure.getClass().getSimpleName());
                 }
                 try {
                     restoreNativeButtons();
                 } catch (Throwable failure) {
                     dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
                     dev.turboism.runtime.log.RuntimeDiagnostics.warn(
-                            "modeling-tool",
+                            LOG_CATEGORY,
                             "native highlight restore failed: "
                                     + failure.getClass().getSimpleName());
                 } finally {
@@ -328,6 +336,10 @@ public final class ModelingToolCoordinator implements AutoCloseable {
                 listener.run();
             } catch (Throwable failure) {
                 dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+                dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                        LOG_CATEGORY,
+                        "modeling tool state listener failed: "
+                                + failure.getClass().getSimpleName());
             }
         }
     }

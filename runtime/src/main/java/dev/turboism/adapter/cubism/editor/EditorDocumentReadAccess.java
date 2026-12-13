@@ -632,10 +632,7 @@ final class EditorDocumentReadAccess {
     }
 
     private static List<?> list(final Object value, final String label) {
-        if (!(value instanceof List<?> list)) {
-            throw unavailable(label + " is unavailable.");
-        }
-        return List.copyOf(list);
+        return EditorAuthoringCoercions.copyList(value, () -> unavailable(label + " is unavailable."));
     }
 
     private void requireInstance(final String classAlias, final Object value, final String message) {
@@ -652,10 +649,7 @@ final class EditorDocumentReadAccess {
     }
 
     private static String text(final Object value, final String label) {
-        if (!(value instanceof String result) || result.isBlank()) {
-            throw unavailable(label + " is invalid.");
-        }
-        return result;
+        return EditorAuthoringCoercions.requireText(value, () -> unavailable(label + " is invalid."));
     }
 
     private static boolean flag(final Object value, final String label) {
@@ -666,10 +660,7 @@ final class EditorDocumentReadAccess {
     }
 
     private static float number(final Object value, final String label) {
-        if (!(value instanceof Float result) || !Float.isFinite(result)) {
-            throw unavailable(label + " is invalid.");
-        }
-        return result;
+        return EditorAuthoringCoercions.requireFiniteFloat(value, () -> unavailable(label + " is invalid."));
     }
 
     private static double doubleValue(final Object value, final String label) {

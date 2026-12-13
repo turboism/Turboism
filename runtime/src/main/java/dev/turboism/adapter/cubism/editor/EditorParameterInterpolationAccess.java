@@ -1,13 +1,10 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.transaction.*;
-import dev.turboism.core.io.Sha256;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.*;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.*;
 import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
@@ -241,7 +238,7 @@ final class EditorParameterInterpolationAccess {
     private record Axis(
             String guid, List<Float> keys, ParameterInterpolation settings, Object legacyType, boolean illegal) {}
 
-    private record Cache(boolean enabled, long gridForms, String digest) {}
+    private record Cache(boolean enabled, long gridForms, long fingerprint) {}
 
     private record Snapshot(
             ArtMeshAuthoringSnapshot source,
@@ -286,7 +283,7 @@ final class EditorParameterInterpolationAccess {
         Object enabled = call("cubism.editor-model.extended-interpolation.enabled", extension);
         if (!(enabled instanceof Boolean flag)) throw new IllegalStateException("Invalid interpolation enabled flag.");
         Object grid = call("cubism.editor-model.extended-interpolation.grid", extension);
-        Hash hash = new Hash();
+        Fingerprint fingerprint = new Fingerprint();
         long rows = 0, samples = 0;
         List<?> forms = list(call("cubism.editor-model.extended-interpolation.forms", extension));
         if (forms.size() > MAX_GRID_FORMS)
@@ -304,7 +301,7 @@ final class EditorParameterInterpolationAccess {
         }
         Set<Integer> referencedCache = new HashSet<>();
         if (grid != null) {
-            for (Axis axis : axes(grid)) put(hash, axis.toString());
+            for (Axis axis : axes(grid)) fingerprint.text(axis.toString());
             List<?> cells = list(call("cubism.editor-model.keyform-grid.rows", grid));
             rows = cells.size();
             if (rows > MAX_GRID_FORMS) throw new IllegalStateException("Stored interpolation grid exceeds budget.");
@@ -313,25 +310,23 @@ final class EditorParameterInterpolationAccess {
                         "cubism.editor-model.form-guid.value", call("cubism.editor-model.keyform-grid-row.guid", row)));
                 Integer cached = cacheIds.get(id);
                 if (cached != null) {
-                    put(hash, "CACHE");
-                    put(hash, cached);
+                    fingerprint.text("CACHE");
+                    fingerprint.integer(cached);
                     referencedCache.add(cached);
                 } else {
                     if (!sourceIds.contains(id))
                         throw new IllegalStateException("Interpolation grid refers to an unknown form.");
-                    put(hash, "SOURCE");
-                    put(hash, id);
+                    fingerprint.text("SOURCE");
+                    fingerprint.text(id);
                 }
                 Object access = resolver.invoke("cubism.editor-history.semantic.keyform-on-grid.access-key", row);
                 for (Object coordinate : list(
                         resolver.invoke("cubism.editor-history.semantic.keyform-access-key.coordinates", access))) {
                     Object binding =
                             resolver.invoke("cubism.editor-history.semantic.key-on-parameter.binding", coordinate);
-                    put(hash, guid(call("cubism.editor-model.keyform-binding.parameter-guid", binding)));
-                    put(
-                            hash,
-                            Float.floatToIntBits(number(resolver.invoke(
-                                    "cubism.editor-history.semantic.key-on-parameter.value", coordinate))));
+                    fingerprint.text(guid(call("cubism.editor-model.keyform-binding.parameter-guid", binding)));
+                    fingerprint.integer(Float.floatToIntBits(number(
+                            resolver.invoke("cubism.editor-history.semantic.key-on-parameter.value", coordinate))));
                 }
             }
         }
@@ -346,16 +341,16 @@ final class EditorParameterInterpolationAccess {
             samples = Math.addExact(samples, positions.length / 2);
             if (samples > MAX_POSITION_SAMPLES)
                 throw new IllegalStateException("Stored interpolation positions exceed budget.");
-            put(hash, positions.length);
+            fingerprint.integer(positions.length);
             for (float value : positions) {
                 if (!Float.isFinite(value)) throw new IllegalStateException("Nonfinite interpolation position.");
-                put(hash, Float.floatToIntBits(value));
+                fingerprint.integer(Float.floatToIntBits(value));
             }
-            put(hash, (Integer) call("cubism.editor-model.drawable-form.draw-order", form));
-            put(hash, Float.floatToIntBits(number(call("cubism.editor-model.drawable-form.opacity", form))));
+            fingerprint.integer((Integer) call("cubism.editor-model.drawable-form.draw-order", form));
+            fingerprint.integer(Float.floatToIntBits(number(call("cubism.editor-model.drawable-form.opacity", form))));
         }
-        put(hash, forms.size());
-        return new Cache(flag, rows, hash.finish());
+        fingerprint.integer(forms.size());
+        return new Cache(flag, rows, fingerprint.finish());
     }
 
     private List<Axis> axes(Object grid) {
@@ -449,56 +444,51 @@ final class EditorParameterInterpolationAccess {
     }
 
     private static String text(Object value) {
-        if (value instanceof String text && !text.isBlank()) return text;
-        throw new IllegalStateException("Missing identity.");
+        return EditorAuthoringCoercions.requireText(value, () -> new IllegalStateException("Missing identity."));
     }
 
     private static List<?> list(Object value) {
-        if (value instanceof List<?> list) return List.copyOf(list);
-        throw new IllegalStateException("Expected native list.");
+        return EditorAuthoringCoercions.copyList(value, () -> new IllegalStateException("Expected native list."));
     }
 
     private static float number(Object value) {
-        if (value instanceof Float f && Float.isFinite(f)) return f;
-        throw new IllegalStateException("Expected finite native float.");
+        return EditorAuthoringCoercions.requireFiniteFloat(
+                value, () -> new IllegalStateException("Expected finite native float."));
     }
 
-    private static void put(Hash hash, String value) {
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        put(hash, bytes.length);
-        hash.bytes(bytes);
-    }
+    /** Computes a zero-allocation 64-bit SplitMix64 fingerprint for rollback equality checks. */
+    private static final class Fingerprint {
+        private static final long SPLITMIX_GAMMA = 0x9E3779B97F4A7C15L;
+        private static final long MIX_MULTIPLIER_A = 0xBF58476D1CE4E5B9L;
+        private static final long MIX_MULTIPLIER_B = 0x94D049BB133111EBL;
+        private static final long UNSIGNED_INT_MASK = 0xFFFFFFFFL;
+        private static final int SHIFT_A = 30;
+        private static final int SHIFT_B = 27;
+        private static final int SHIFT_C = 31;
 
-    private static void put(Hash hash, int value) {
-        hash.integer(value);
-    }
+        private long state = SPLITMIX_GAMMA;
 
-    private static final class Hash {
-        final MessageDigest digest = Sha256.digest();
-        final byte[] buffer = new byte[65536];
-        int used;
-
-        void integer(int value) {
-            if (used > buffer.length - 4) flush();
-            buffer[used++] = (byte) (value >>> 24);
-            buffer[used++] = (byte) (value >>> 16);
-            buffer[used++] = (byte) (value >>> 8);
-            buffer[used++] = (byte) value;
+        void integer(final int value) {
+            state = mix(state ^ (value & UNSIGNED_INT_MASK));
         }
 
-        void bytes(byte[] bytes) {
-            flush();
-            digest.update(bytes);
+        void text(final String value) {
+            final int length = value.length();
+            integer(length);
+            for (int i = 0; i < length; i++) {
+                state = mix(state ^ value.charAt(i));
+            }
         }
 
-        void flush() {
-            digest.update(buffer, 0, used);
-            used = 0;
+        long finish() {
+            return mix(state);
         }
 
-        String finish() {
-            flush();
-            return Sha256.hex(digest);
+        private static long mix(long value) {
+            value += SPLITMIX_GAMMA;
+            value = (value ^ (value >>> SHIFT_A)) * MIX_MULTIPLIER_A;
+            value = (value ^ (value >>> SHIFT_B)) * MIX_MULTIPLIER_B;
+            return value ^ (value >>> SHIFT_C);
         }
     }
 }

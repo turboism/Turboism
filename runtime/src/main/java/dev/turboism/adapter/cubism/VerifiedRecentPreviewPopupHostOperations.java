@@ -64,6 +64,16 @@ public final class VerifiedRecentPreviewPopupHostOperations
     private static final String POPUP_KEY = "turboism.recentPreviewPopup";
     private static final String ACTIVE_ITEM_KEY = "turboism.recentPreviewActiveItem";
     private static final String ACTIVE_PROJECT_KEY = "turboism.recentPreviewActiveProject";
+    private static final int POPUP_HORIZONTAL_OFFSET = 8;
+    private static final int PANEL_VERTICAL_GAP = 8;
+    private static final int PANEL_PADDING = 8;
+    private static final int BORDER_THICKNESS = 1;
+    private static final Color DARK_BACKGROUND = new Color(28, 30, 34);
+    private static final Color LIGHT_BACKGROUND = new Color(246, 247, 249);
+    private static final Color DARK_BORDER = new Color(74, 78, 88);
+    private static final Color LIGHT_BORDER = new Color(196, 201, 208);
+    private static final Color DARK_FOREGROUND = new Color(232, 235, 240);
+    private static final Color LIGHT_FOREGROUND = new Color(31, 35, 40);
 
     private final VerifiedMemberResolver panelResolver;
     private final java.util.function.Supplier<Locale> locale;
@@ -413,7 +423,7 @@ public final class VerifiedRecentPreviewPopupHostOperations
         }
         hidePopup(popupMenu);
         final JPanel panel = themedPanel(content.view(), locale.get());
-        final Point location = new Point(item.getWidth() + 8, 0);
+        final Point location = new Point(item.getWidth() + POPUP_HORIZONTAL_OFFSET, 0);
         SwingUtilities.convertPointToScreen(location, item);
         final Popup popup = PopupFactory.getSharedInstance().getPopup(item, panel, location.x, location.y);
         popup.show();
@@ -546,14 +556,15 @@ public final class VerifiedRecentPreviewPopupHostOperations
     /** Uses the caller's already-resolved effective locale; no second locale resolution. */
     static JPanel themedPanel(final PanelView view, final Locale locale) {
         final boolean dark = isDarkMode();
-        final Color background = dark ? new Color(28, 30, 34) : new Color(246, 247, 249);
-        final Color border = dark ? new Color(74, 78, 88) : new Color(196, 201, 208);
-        final Color foreground = dark ? new Color(232, 235, 240) : new Color(31, 35, 40);
+        final Color background = dark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
+        final Color border = dark ? DARK_BORDER : LIGHT_BORDER;
+        final Color foreground = dark ? DARK_FOREGROUND : LIGHT_FOREGROUND;
         final JComponent rendered = SwingPanelViewRenderer.render(view, (id, event) -> {}, locale);
-        final JPanel panel = new JPanel(new BorderLayout(0, 8));
+        final JPanel panel = new JPanel(new BorderLayout(0, PANEL_VERTICAL_GAP));
         panel.setBackground(background);
         panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(border, 1), BorderFactory.createEmptyBorder(8, 8, 8, 8)));
+                BorderFactory.createLineBorder(border, BORDER_THICKNESS),
+                BorderFactory.createEmptyBorder(PANEL_PADDING, PANEL_PADDING, PANEL_PADDING, PANEL_PADDING)));
         panel.add(rendered, BorderLayout.CENTER);
         themeLabels(rendered, foreground, background);
         return panel;

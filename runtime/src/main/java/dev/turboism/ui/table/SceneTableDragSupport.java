@@ -54,9 +54,26 @@ final class SceneTableDragSupport {
 
     static final class DragOverlay extends JPanel {
         private static final float EASING = 0.35f;
+        private static final float SNAP_THRESHOLD = 0.5f;
+        private static final int FRAME_INTERVAL_MILLIS = 16;
+        private static final int ROW_CORNER_ARC = 10;
+        private static final int GHOST_CORNER_ARC = 12;
+        private static final int TARGET_INSET = 3;
+        private static final int TARGET_FILL_INSET_SPAN = 6;
+        private static final int TARGET_STROKE_INSET_SPAN = 7;
+        private static final int SHADOW_OFFSET_X = 4;
+        private static final int SHADOW_OFFSET_Y = 5;
+        private static final int BORDER_INSET = 1;
+        private static final Color SOURCE_FILL_COLOR = new Color(245, 245, 245, 235);
+        private static final Color SOURCE_BORDER_COLOR = new Color(220, 220, 220, 255);
+        private static final Color TARGET_FILL_COLOR = new Color(120, 160, 220, 70);
+        private static final Color TARGET_BORDER_COLOR = new Color(120, 160, 220, 180);
+        private static final Color GHOST_SHADOW_COLOR = new Color(0, 0, 0, 28);
+        private static final Color GHOST_FILL_COLOR = new Color(255, 255, 255, 245);
+        private static final Color GHOST_BORDER_COLOR = new Color(150, 150, 150, 110);
 
         private final JTable table;
-        private final Timer timer = new Timer(16, ignored -> animateStep());
+        private final Timer timer = new Timer(FRAME_INTERVAL_MILLIS, ignored -> animateStep());
         private BufferedImage ghostImage;
         private boolean active;
         private int sourceRow = -1;
@@ -144,7 +161,7 @@ final class SceneTableDragSupport {
                 return;
             }
             currentGhostY += (targetGhostY - currentGhostY) * EASING;
-            if (Math.abs(currentGhostY - targetGhostY) < 0.5f) currentGhostY = targetGhostY;
+            if (Math.abs(currentGhostY - targetGhostY) < SNAP_THRESHOLD) currentGhostY = targetGhostY;
             repaint();
         }
 
@@ -162,27 +179,57 @@ final class SceneTableDragSupport {
                 final Rectangle source = convert(getRowBounds(table, sourceRow));
                 final Rectangle target = convert(getRowBounds(table, targetRow));
                 if (source != null) {
-                    g.setColor(new Color(245, 245, 245, 235));
-                    g.fillRoundRect(source.x, source.y, source.width, source.height, 10, 10);
-                    g.setColor(new Color(220, 220, 220, 255));
-                    g.drawRoundRect(source.x, source.y, source.width - 1, source.height - 1, 10, 10);
+                    g.setColor(SOURCE_FILL_COLOR);
+                    g.fillRoundRect(source.x, source.y, source.width, source.height, ROW_CORNER_ARC, ROW_CORNER_ARC);
+                    g.setColor(SOURCE_BORDER_COLOR);
+                    g.drawRoundRect(
+                            source.x,
+                            source.y,
+                            source.width - BORDER_INSET,
+                            source.height - BORDER_INSET,
+                            ROW_CORNER_ARC,
+                            ROW_CORNER_ARC);
                 }
                 if (target != null && targetRow != sourceRow) {
-                    g.setColor(new Color(120, 160, 220, 70));
-                    g.fillRoundRect(target.x + 3, target.y + 3, target.width - 6, target.height - 6, 10, 10);
-                    g.setColor(new Color(120, 160, 220, 180));
-                    g.drawRoundRect(target.x + 3, target.y + 3, target.width - 7, target.height - 7, 10, 10);
+                    g.setColor(TARGET_FILL_COLOR);
+                    g.fillRoundRect(
+                            target.x + TARGET_INSET,
+                            target.y + TARGET_INSET,
+                            target.width - TARGET_FILL_INSET_SPAN,
+                            target.height - TARGET_FILL_INSET_SPAN,
+                            ROW_CORNER_ARC,
+                            ROW_CORNER_ARC);
+                    g.setColor(TARGET_BORDER_COLOR);
+                    g.drawRoundRect(
+                            target.x + TARGET_INSET,
+                            target.y + TARGET_INSET,
+                            target.width - TARGET_STROKE_INSET_SPAN,
+                            target.height - TARGET_STROKE_INSET_SPAN,
+                            ROW_CORNER_ARC,
+                            ROW_CORNER_ARC);
                 }
                 final Rectangle ghost = source == null
                         ? new Rectangle(0, Math.round(currentGhostY), ghostImage.getWidth(), ghostImage.getHeight())
                         : new Rectangle(source.x, Math.round(currentGhostY), source.width, source.height);
-                g.setColor(new Color(0, 0, 0, 28));
-                g.fillRoundRect(ghost.x + 4, ghost.y + 5, ghost.width, ghost.height, 12, 12);
-                g.setColor(new Color(255, 255, 255, 245));
-                g.fillRoundRect(ghost.x, ghost.y, ghost.width, ghost.height, 12, 12);
+                g.setColor(GHOST_SHADOW_COLOR);
+                g.fillRoundRect(
+                        ghost.x + SHADOW_OFFSET_X,
+                        ghost.y + SHADOW_OFFSET_Y,
+                        ghost.width,
+                        ghost.height,
+                        GHOST_CORNER_ARC,
+                        GHOST_CORNER_ARC);
+                g.setColor(GHOST_FILL_COLOR);
+                g.fillRoundRect(ghost.x, ghost.y, ghost.width, ghost.height, GHOST_CORNER_ARC, GHOST_CORNER_ARC);
                 g.drawImage(ghostImage, ghost.x, ghost.y, ghost.width, ghost.height, null);
-                g.setColor(new Color(150, 150, 150, 110));
-                g.drawRoundRect(ghost.x, ghost.y, ghost.width - 1, ghost.height - 1, 12, 12);
+                g.setColor(GHOST_BORDER_COLOR);
+                g.drawRoundRect(
+                        ghost.x,
+                        ghost.y,
+                        ghost.width - BORDER_INSET,
+                        ghost.height - BORDER_INSET,
+                        GHOST_CORNER_ARC,
+                        GHOST_CORNER_ARC);
             } finally {
                 g.dispose();
             }

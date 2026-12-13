@@ -323,7 +323,7 @@ final class EditorRawImagePsdAccess {
     }
 
     private static String message(final Throwable failure) {
-        return failure.getMessage() == null ? "" : failure.getMessage();
+        return EditorAuthoringCoercions.messageOrEmpty(failure);
     }
 
     /**

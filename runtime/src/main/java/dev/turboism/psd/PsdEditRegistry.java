@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.psd.PsdFileRevision;
 import java.io.IOException;
 import java.util.IdentityHashMap;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * One plugin instance's identity-based PSD capability registry.
@@ -19,6 +20,7 @@ import java.util.Objects;
 final class PsdEditRegistry implements AutoCloseable {
     static final int MAX_HANDLES = 8;
     static final int MAX_REVISIONS_PER_HANDLE = 2;
+    private static final Pattern SHA256_HEX_PATTERN = Pattern.compile("[0-9a-f]{64}");
 
     private final IdentityHashMap<PsdEditFile, Entry> entries = new IdentityHashMap<>();
     private boolean closed;
@@ -54,7 +56,7 @@ final class PsdEditRegistry implements AutoCloseable {
         if (snapshot.size() <= 0
                 || snapshot.size() > PsdStableSnapshot.MAX_BYTES
                 || snapshot.sha256() == null
-                || !snapshot.sha256().matches("[0-9a-f]{64}")) {
+                || !SHA256_HEX_PATTERN.matcher(snapshot.sha256()).matches()) {
             throw new IllegalArgumentException("invalid PSD stage metadata");
         }
         if (entry.revisions.size() >= MAX_REVISIONS_PER_HANDLE) {

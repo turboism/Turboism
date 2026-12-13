@@ -287,33 +287,27 @@ final class EditorWarpMorphState {
     }
 
     private static List<Object> list(Object value) {
-        if (!(value instanceof List<?> list)) throw unsupported();
-        return new ArrayList<>(list);
+        return EditorAuthoringCoercions.mutableList(value, EditorWarpMorphState::unsupported);
     }
 
     private static float number(Object v) {
-        if (v instanceof Float f && Float.isFinite(f)) return f;
-        throw unsupported();
+        return EditorAuthoringCoercions.requireFiniteFloat(v, EditorWarpMorphState::unsupported);
     }
 
     private static int integer(Object v) {
-        if (v instanceof Integer i) return i;
-        throw unsupported();
+        return EditorAuthoringCoercions.requireInt(v, EditorWarpMorphState::unsupported);
     }
 
     private static boolean bool(Object v) {
-        if (v instanceof Boolean b) return b;
-        throw unsupported();
+        return EditorAuthoringCoercions.requireBoolean(v, EditorWarpMorphState::unsupported);
     }
 
     private static String nullableText(Object v) {
-        if (v == null || v instanceof String) return (String) v;
-        throw unsupported();
+        return EditorAuthoringCoercions.optionalText(v, EditorWarpMorphState::unsupported);
     }
 
     private static String text(Object v) {
-        if (v instanceof String s && !s.isBlank()) return s;
-        throw unsupported();
+        return EditorAuthoringCoercions.requireText(v, EditorWarpMorphState::unsupported);
     }
 
     static UnsupportedOperationException unsupported() {
