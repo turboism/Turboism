@@ -2193,12 +2193,15 @@ final class McpHttpServerIntegrationTest {
     }
 
     private static HttpResponse<byte[]> requestWithAuthorization(
-            final URI endpoint, final String authorization, final String sessionId, final Map<String, Object> body,
-            final boolean readOnly) throws Exception {
+            final URI endpoint,
+            final String authorization,
+            final String sessionId,
+            final Map<String, Object> body,
+            final boolean readOnly)
+            throws Exception {
         final var builder = HttpRequest.newBuilder(endpoint);
         if (readOnly) builder.header("X-Turboism-Read-Only", "true");
-        final HttpRequest request = builder
-                .timeout(Duration.ofSeconds(10))
+        final HttpRequest request = builder.timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/json, text/event-stream")
                 .header("Content-Type", "application/json")
                 .header("Authorization", authorization)

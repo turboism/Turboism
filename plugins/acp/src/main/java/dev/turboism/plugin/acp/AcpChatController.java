@@ -761,8 +761,9 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         }
         if (launchSpec != null) {
             try {
-                if (!reload && sessionIndex().sessions().stream()
-                        .noneMatch(owned -> owned.sessionId().equals(sessionId))) {
+                if (!reload
+                        && sessionIndex().sessions().stream()
+                                .noneMatch(owned -> owned.sessionId().equals(sessionId))) {
                     ui(() -> view.showSessionFailure("status.session-load-failed"));
                     return;
                 }

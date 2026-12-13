@@ -53,12 +53,14 @@ final class AcpIcons {
             }
 
             @Override
-            public void paintIcon(final java.awt.Component owner, final java.awt.Graphics graphics, final int x, final int y) {
+            public void paintIcon(
+                    final java.awt.Component owner, final java.awt.Graphics graphics, final int x, final int y) {
                 final var g = (java.awt.Graphics2D) graphics.create();
                 try {
                     g.translate(x, y);
                     g.setColor(owner.isEnabled() ? AcpChatTheme.foreground() : AcpChatTheme.muted());
-                    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setRenderingHint(
+                            java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
                     g.setStroke(new java.awt.BasicStroke(STROKE));
                     g.drawArc(INSET, INSET, DIAMETER, DIAMETER, START, SWEEP);
                     final int edge = MODE_ICON_SIZE - INSET;

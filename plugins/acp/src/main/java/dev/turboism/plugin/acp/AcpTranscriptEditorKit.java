@@ -54,7 +54,8 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
                 if (h > 0) {
                     final var g = (java.awt.Graphics2D) graphics.create();
                     try {
-                        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                        g.setRenderingHint(
+                                java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
                         g.setColor(fill);
                         g.clipRect(bounds.x, y, bounds.width, h);
                         final int above = topInset == 0 ? MESSAGE_ARC : 0;

@@ -193,7 +193,8 @@ public final class TurboismMcpBridge {
                 final HttpResponse<String> response =
                         client.send(outgoing, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
                 final int status = response.statusCode();
-                if (status == HTTP_FORBIDDEN && outgoing.headers().firstValue(READ_ONLY_HEADER).isPresent()) {
+                if (status == HTTP_FORBIDDEN
+                        && outgoing.headers().firstValue(READ_ONLY_HEADER).isPresent()) {
                     return id == null ? null : error(id, AUTH_FAILURE_CODE, READ_ONLY_MESSAGE);
                 }
                 final String body = response.body() == null ? "" : response.body();

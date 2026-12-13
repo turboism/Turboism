@@ -68,6 +68,7 @@ final class McpHttpServer implements AutoCloseable {
 
     /** Methods whose transport thread waits on host execution unconditionally. */
     private static final String METHOD_TOOLS_CALL = "tools/call";
+
     private static final String READ_ONLY_HEADER = "X-Turboism-Read-Only";
     private static final int FORBIDDEN_STATUS = 403;
 
@@ -809,7 +810,8 @@ final class McpHttpServer implements AutoCloseable {
                 sendEmpty(exchange, FORBIDDEN_STATUS);
                 return;
             }
-            if ((write || (requireAuthForRead && METHOD_TOOLS_CALL.equals(requestMethod(request)))) && !authorized(exchange)) {
+            if ((write || (requireAuthForRead && METHOD_TOOLS_CALL.equals(requestMethod(request))))
+                    && !authorized(exchange)) {
                 unauthorized(exchange);
                 return;
             }

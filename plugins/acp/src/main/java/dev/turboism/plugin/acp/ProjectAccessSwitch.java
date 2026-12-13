@@ -37,7 +37,9 @@ final class ProjectAccessSwitch extends JToggleButton {
         setForeground(Color.WHITE);
         final double target = isSelected() ? 1.0 : 0.0;
         if (!isShowing() || AcpMotion.isReduceMotion()) position.snapTo(target);
-        else position.animateTo(target, AcpMotion.TAB_PILL_KEYBOARD_MS, AcpMotion.EASE_IN_OUT, this::repaint, this::repaint);
+        else
+            position.animateTo(
+                    target, AcpMotion.TAB_PILL_KEYBOARD_MS, AcpMotion.EASE_IN_OUT, this::repaint, this::repaint);
     }
 
     @Override
@@ -61,7 +63,8 @@ final class ProjectAccessSwitch extends JToggleButton {
             g.fillRoundRect(0, 0, width, height, height, height);
             g.setColor(Color.WHITE);
             if (hasFocus()) {
-                g.drawRoundRect(FOCUS_INSET, FOCUS_INSET, width - FOCUS_INSET * 2, height - FOCUS_INSET * 2, height, height);
+                g.drawRoundRect(
+                        FOCUS_INSET, FOCUS_INSET, width - FOCUS_INSET * 2, height - FOCUS_INSET * 2, height, height);
             }
             final double progress = position.value();
             final int travel = width - SIDE_PADDING * 2 - dot;
@@ -70,7 +73,9 @@ final class ProjectAccessSwitch extends JToggleButton {
             final int offset = isSelected() ? -dot - DOT_GAP : dot + DOT_GAP;
             final float opacity = (float) (isSelected() ? progress : 1.0 - progress);
             g.setComposite(java.awt.AlphaComposite.SrcOver.derive(opacity * opacity));
-            g.drawString(getText(), (width + offset - metrics.stringWidth(getText())) / 2,
+            g.drawString(
+                    getText(),
+                    (width + offset - metrics.stringWidth(getText())) / 2,
                     (height - metrics.getHeight()) / 2 + metrics.getAscent());
         } finally {
             g.dispose();

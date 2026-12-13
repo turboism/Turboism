@@ -138,7 +138,8 @@ final class AcpChatWindow implements AcpChatController.View {
         protected void paintComponent(final Graphics graphics) {
             final Graphics2D g = (Graphics2D) graphics.create();
             try {
-                g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setRenderingHint(
+                        java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setColor(AcpChatTheme.paper());
                 g.fillRoundRect(0, 0, getWidth(), getHeight(), CONVERSATION_ARC, CONVERSATION_ARC);
             } finally {
@@ -517,8 +518,9 @@ final class AcpChatWindow implements AcpChatController.View {
             appendSystem(localization.format("transcript.agent-info", display, version.isBlank() ? "?" : version));
         }
         switch (mcpAttachment) {
-            case STDIO -> appendSystem(localization.text(projectAccess.isSelected()
-                    ? "transcript.mcp-writable" : "transcript.mcp-project-read"));
+            case STDIO ->
+                appendSystem(localization.text(
+                        projectAccess.isSelected() ? "transcript.mcp-writable" : "transcript.mcp-project-read"));
             case HTTP_READ_ONLY -> appendSystem(localization.text("transcript.mcp-read-only"));
             case NONE -> appendSystem(localization.text("transcript.mcp-unavailable"));
         }
@@ -1167,11 +1169,12 @@ final class AcpChatWindow implements AcpChatController.View {
         settingsGuide.getAccessibleContext().setAccessibleName(localization.text(GUIDE_WINDOW_TITLE_KEY));
         saveSettings.setText(localization.text("button.save-settings"));
         AcpThemeControls.styleButton(connect, AcpThemeControls.ButtonVariant.PRIMARY);
-        for (JButton secondary : List.of(
-                settingsGuide, saveSettings, detectAgents, agentLogin, agentLogout, authenticate)) {
+        for (JButton secondary :
+                List.of(settingsGuide, saveSettings, detectAgents, agentLogin, agentLogout, authenticate)) {
             AcpThemeControls.styleButton(secondary, AcpThemeControls.ButtonVariant.SECONDARY);
         }
-        for (JButton ghost : List.of(newSession, refreshSessions, reloadSession, quickConnect, openGuide, openSettings)) {
+        for (JButton ghost :
+                List.of(newSession, refreshSessions, reloadSession, quickConnect, openGuide, openSettings)) {
             AcpThemeControls.styleButton(ghost, AcpThemeControls.ButtonVariant.GHOST);
         }
         AcpThemeControls.styleMutedLabel(agentDetection);
@@ -4031,8 +4034,10 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private static void tintPanels(final Component component, final Color color) {
-        if (component instanceof JPanel || component instanceof JScrollPane
-                || component instanceof javax.swing.JViewport || component instanceof JSplitPane) {
+        if (component instanceof JPanel
+                || component instanceof JScrollPane
+                || component instanceof javax.swing.JViewport
+                || component instanceof JSplitPane) {
             if (component.isOpaque()) component.setBackground(color);
             for (Component child : ((Container) component).getComponents()) tintPanels(child, color);
         }
@@ -4409,8 +4414,13 @@ final class AcpChatWindow implements AcpChatController.View {
                                     java.awt.RenderingHints.KEY_ANTIALIASING,
                                     java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
                             g.setColor(getSelectionBackground());
-                            g.fillRoundRect(insets.left, y + SESSION_ROW_GAP, width, height - SESSION_ROW_GAP * 2,
-                                    PILL_CORNER_ARC, PILL_CORNER_ARC);
+                            g.fillRoundRect(
+                                    insets.left,
+                                    y + SESSION_ROW_GAP,
+                                    width,
+                                    height - SESSION_ROW_GAP * 2,
+                                    PILL_CORNER_ARC,
+                                    PILL_CORNER_ARC);
                         }
                     }
                 }

@@ -33,7 +33,8 @@ final class AcpChatWindowRenderingTest {
     void resizingFromTopLeftKeepsOppositeCornerAtMinimumSize() {
         final var bounds = new java.awt.Rectangle(-1200, 60, 1040, 720);
         final var minimum = new java.awt.Dimension(900, 640);
-        assertEquals(new java.awt.Rectangle(-1060, 140, 900, 640),
+        assertEquals(
+                new java.awt.Rectangle(-1060, 140, 900, 640),
                 AcpTitleBar.resized(bounds, minimum, java.awt.Cursor.NW_RESIZE_CURSOR, 320, 150));
     }
 
@@ -262,8 +263,10 @@ final class AcpChatWindowRenderingTest {
                 assertEquals(localization().text("button.connecting"), connect.getText());
                 assertFalse(quickConnect.isVisible());
                 assertFalse(connect.isVisible());
-                assertTrue(component(window, "quickConnecting", javax.swing.JLabel.class).isVisible());
-                assertTrue(component(window, "settingsConnecting", javax.swing.JLabel.class).isVisible());
+                assertTrue(component(window, "quickConnecting", javax.swing.JLabel.class)
+                        .isVisible());
+                assertTrue(component(window, "settingsConnecting", javax.swing.JLabel.class)
+                        .isVisible());
                 assertEquals(connect.getText(), quickConnect.getText());
                 assertFalse(connect.isEnabled());
                 assertFalse(quickConnect.isEnabled());

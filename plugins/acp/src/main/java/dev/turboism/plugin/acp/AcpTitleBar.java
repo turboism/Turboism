@@ -49,7 +49,8 @@ final class AcpTitleBar extends JPanel {
         setName(NAME);
         setBorder(BorderFactory.createEmptyBorder(0, CORNER, 0, 0));
         title = new JLabel(localization.text(TITLE));
-        title.setFont(title.getFont().deriveFont(Font.BOLD, Math.max(TITLE_SIZE, title.getFont().getSize2D())));
+        title.setFont(title.getFont()
+                .deriveFont(Font.BOLD, Math.max(TITLE_SIZE, title.getFont().getSize2D())));
         final Image logo = TurboismWindowFactory.windowIcon();
         if (logo != null) title.setIcon(new ImageIcon(logo.getScaledInstance(LOGO, LOGO, Image.SCALE_SMOOTH)));
         title.setIconTextGap(GAP);
@@ -117,7 +118,10 @@ final class AcpTitleBar extends JPanel {
     }
 
     private enum Glyph implements Icon {
-        MINIMIZE("window.minimize"), MAXIMIZE("window.maximize"), RESTORE(AcpTitleBar.RESTORE), CLOSE("window.close");
+        MINIMIZE("window.minimize"),
+        MAXIMIZE("window.maximize"),
+        RESTORE(AcpTitleBar.RESTORE),
+        CLOSE("window.close");
 
         private static final int SIZE = 12;
         private static final int LAST = SIZE - 1;
@@ -214,10 +218,14 @@ final class AcpTitleBar extends JPanel {
             final int right = event.getComponent().getWidth() - x;
             final int bottom = event.getComponent().getHeight() - y;
             if (x >= EDGE && right > EDGE && y >= EDGE && bottom > EDGE) return Cursor.DEFAULT_CURSOR;
-            if (y < CORNER) return x < CORNER ? Cursor.NW_RESIZE_CURSOR
-                    : right <= CORNER ? Cursor.NE_RESIZE_CURSOR : Cursor.N_RESIZE_CURSOR;
-            if (bottom <= CORNER) return x < CORNER ? Cursor.SW_RESIZE_CURSOR
-                    : right <= CORNER ? Cursor.SE_RESIZE_CURSOR : Cursor.S_RESIZE_CURSOR;
+            if (y < CORNER)
+                return x < CORNER
+                        ? Cursor.NW_RESIZE_CURSOR
+                        : right <= CORNER ? Cursor.NE_RESIZE_CURSOR : Cursor.N_RESIZE_CURSOR;
+            if (bottom <= CORNER)
+                return x < CORNER
+                        ? Cursor.SW_RESIZE_CURSOR
+                        : right <= CORNER ? Cursor.SE_RESIZE_CURSOR : Cursor.S_RESIZE_CURSOR;
             return x < EDGE ? Cursor.W_RESIZE_CURSOR : Cursor.E_RESIZE_CURSOR;
         }
 
@@ -256,13 +264,24 @@ final class AcpTitleBar extends JPanel {
 
     /** The opposite edge stays fixed when the window reaches its minimum size. */
     static Rectangle resized(final Rectangle start, final Dimension min, final int cursor, final int dx, final int dy) {
-        final boolean west = cursor == Cursor.W_RESIZE_CURSOR || cursor == Cursor.NW_RESIZE_CURSOR || cursor == Cursor.SW_RESIZE_CURSOR;
-        final boolean east = cursor == Cursor.E_RESIZE_CURSOR || cursor == Cursor.NE_RESIZE_CURSOR || cursor == Cursor.SE_RESIZE_CURSOR;
-        final boolean north = cursor == Cursor.N_RESIZE_CURSOR || cursor == Cursor.NW_RESIZE_CURSOR || cursor == Cursor.NE_RESIZE_CURSOR;
-        final boolean south = cursor == Cursor.S_RESIZE_CURSOR || cursor == Cursor.SW_RESIZE_CURSOR || cursor == Cursor.SE_RESIZE_CURSOR;
+        final boolean west = cursor == Cursor.W_RESIZE_CURSOR
+                || cursor == Cursor.NW_RESIZE_CURSOR
+                || cursor == Cursor.SW_RESIZE_CURSOR;
+        final boolean east = cursor == Cursor.E_RESIZE_CURSOR
+                || cursor == Cursor.NE_RESIZE_CURSOR
+                || cursor == Cursor.SE_RESIZE_CURSOR;
+        final boolean north = cursor == Cursor.N_RESIZE_CURSOR
+                || cursor == Cursor.NW_RESIZE_CURSOR
+                || cursor == Cursor.NE_RESIZE_CURSOR;
+        final boolean south = cursor == Cursor.S_RESIZE_CURSOR
+                || cursor == Cursor.SW_RESIZE_CURSOR
+                || cursor == Cursor.SE_RESIZE_CURSOR;
         final int width = Math.max(min.width, start.width + (west ? -dx : east ? dx : 0));
         final int height = Math.max(min.height, start.height + (north ? -dy : south ? dy : 0));
-        return new Rectangle(west ? start.x + start.width - width : start.x,
-                north ? start.y + start.height - height : start.y, width, height);
+        return new Rectangle(
+                west ? start.x + start.width - width : start.x,
+                north ? start.y + start.height - height : start.y,
+                width,
+                height);
     }
 }
