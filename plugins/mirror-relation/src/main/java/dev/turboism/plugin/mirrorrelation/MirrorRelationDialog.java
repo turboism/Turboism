@@ -138,6 +138,7 @@ final class MirrorRelationDialog extends JDialog {
             final List<MirrorBoundParameterInfo> allModelParams,
             final List<PartOption> partOptions,
             final Optional<PartId> defaultParentPartId,
+            final MirrorAxisSpec defaultAxis,
             final MirrorRelationDefinition existing,
             final Function<MirrorAxisSpec, TopologyCheckResult> topologyChecker) {
         super((Frame) null, dialogTitle(mode, i18n), true);
@@ -156,7 +157,7 @@ final class MirrorRelationDialog extends JDialog {
         this.enabledBox = new JCheckBox(i18n.text("dialog.enabled"), true);
         this.confirmButton = new JButton(i18n.text("button.confirm"));
 
-        populateChoices(partOptions, defaultParentPartId, existing, leftTarget, rightTarget);
+        populateChoices(partOptions, defaultParentPartId, defaultAxis, existing, leftTarget, rightTarget);
         final List<ParamRow> rows = buildInitialParamRows(boundParamsA, existing);
         this.paramTableModel = new ParameterTableModel(rows, i18n);
         this.paramTable = new JTable(paramTableModel);
@@ -189,6 +190,7 @@ final class MirrorRelationDialog extends JDialog {
     private void populateChoices(
             final List<PartOption> partOptions,
             final Optional<PartId> defaultParentPartId,
+            final MirrorAxisSpec defaultAxis,
             final MirrorRelationDefinition existing,
             final MirrorRelationTarget leftTarget,
             final MirrorRelationTarget rightTarget) {
@@ -231,8 +233,7 @@ final class MirrorRelationDialog extends JDialog {
             mirroredNameField.setText(suggestedMirrorName);
             final String rightLabel = rightTarget != null ? rightTarget.displayName() : suggestedMirrorName;
             displayNameField.setText(leftTarget.displayName() + " <-> " + rightLabel);
-            selectAxis(
-                    mode == Mode.LINK_EXISTING ? MirrorAxisSpec.midpointVertical() : MirrorAxisSpec.canvasVertical());
+            selectAxis(defaultAxis != null ? defaultAxis : MirrorAxisSpec.canvasVertical());
             selectPolicy(MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME);
             selectPart(defaultParentPartId == null ? Optional.empty() : defaultParentPartId);
         }

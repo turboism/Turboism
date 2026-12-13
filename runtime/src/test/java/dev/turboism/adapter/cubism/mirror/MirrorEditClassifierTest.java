@@ -50,6 +50,32 @@ final class MirrorEditClassifierTest {
     }
 
     @Test
+    void allowsParameterKeyBindingWhenBothEndpointsSelectedWithoutConflict() {
+        final ObjectSnapshot preA = artMeshSnapshot(FORM_GUID_A, new float[] {10f, 20f}, 1.0f, 500, PARENT_ROOT);
+        final ObjectSnapshot preB = artMeshSnapshot(FORM_GUID_B, new float[] {-10f, 20f}, 1.0f, 500, PARENT_ROOT);
+        final FormSnapshot existingA = preA.forms().get(FORM_GUID_A);
+        final FormSnapshot addedA = new FormSnapshot(
+                "form-a-new", new Object(), 1, new float[] {10f, 20f}, 1.0f, 500, 0f, 0f, 0f, 1f, false, false);
+        final FormSnapshot existingB = preB.forms().get(FORM_GUID_B);
+        final FormSnapshot addedB = new FormSnapshot(
+                "form-b-new", new Object(), 1, new float[] {-10f, 20f}, 1.0f, 500, 0f, 0f, 0f, 1f, false, false);
+        final ObjectSnapshot curA = new ObjectSnapshot(
+                Map.of(FORM_GUID_A, existingA, "form-a-new", addedA),
+                STRUCTURE_KEY + "param-y:-1.0,0.0,1.0;",
+                PARENT_ROOT);
+        final ObjectSnapshot curB = new ObjectSnapshot(
+                Map.of(FORM_GUID_B, existingB, "form-b-new", addedB),
+                STRUCTURE_KEY + "param-y:-1.0,0.0,1.0;",
+                PARENT_ROOT);
+
+        final EndpointDiff diffA = MirrorEditClassifier.classifyDelta(preA, preA, curA, MirrorSyncChannels.all());
+        final EndpointDiff diffB = MirrorEditClassifier.classifyDelta(preB, preB, curB, MirrorSyncChannels.all());
+
+        assertEquals(EditAction.PASS_THROUGH, MirrorEditClassifier.decideUpdateAction(diffA, diffB, true, false));
+        assertFalse(MirrorEditClassifier.shouldBlockAtEndEdit(diffA, diffB, diffA, diffB, true));
+    }
+
+    @Test
     void blocksSimultaneousGeometryDeformationWhenBothEndpointsSelected() {
         final ObjectSnapshot preA = artMeshSnapshot(FORM_GUID_A, new float[] {10f, 20f}, 1.0f, 500, PARENT_ROOT);
         final ObjectSnapshot preB = artMeshSnapshot(FORM_GUID_B, new float[] {-10f, 20f}, 1.0f, 500, PARENT_ROOT);

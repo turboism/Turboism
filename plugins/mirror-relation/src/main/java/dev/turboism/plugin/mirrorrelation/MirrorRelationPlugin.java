@@ -90,7 +90,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private static final int MENU_PRIORITY_EDIT = 212;
     private static final int MENU_PRIORITY_UNBIND = 213;
     private static final int RESTORE_RETRY_DELAY_MS = 200;
-    private static final int RESTORE_MAX_RETRIES = 10;
+    private static final int RESTORE_MAX_RETRIES = 30;
+    private static final int ACTIVE_MODEL_POLL_MS = 1000;
     private static final long SHUTDOWN_FLUSH_TIMEOUT_SECONDS = 2L;
 
     private static final Set<ObjectKind> SUPPORTED_MENU_KINDS =
@@ -107,7 +108,10 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private final Map<String, Map<String, ActiveRelation>> activeByModel = new ConcurrentHashMap<>();
     private final Map<String, String> contentIdToModelGuid = new ConcurrentHashMap<>();
     private final Map<String, Long> loadGenerationByModel = new ConcurrentHashMap<>();
+    private final Set<String> loadedModelGuids = ConcurrentHashMap.newKeySet();
     private volatile String lastKnownActiveModelGuid;
+    private volatile MirrorAxisSpec lastPreferredAxis = MirrorAxisSpec.canvasVertical();
+    private Timer activeModelWatcher;
     private final AtomicBoolean conflictDialogVisible = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ExecutorService storageIo = Executors.newSingleThreadExecutor(runnable -> {
@@ -145,8 +149,50 @@ public final class MirrorRelationPlugin implements CubismPlugin {
 
         registerPartsTreeType();
         registerActionsAndContextMenus();
+        loadAxisPreferenceAsync();
         restoreActiveModelRelationsIfNeeded();
+        startActiveModelWatcher();
         logger.info("MirrorRelationPlugin enabled");
+    }
+
+    private void startActiveModelWatcher() {
+        dispatchToUi(() -> {
+            if (closed.get()) {
+                return;
+            }
+            stopActiveModelWatcher();
+            activeModelWatcher = new Timer(ACTIVE_MODEL_POLL_MS, ignored -> pollActiveModel());
+            activeModelWatcher.setRepeats(true);
+            activeModelWatcher.start();
+        });
+    }
+
+    private void stopActiveModelWatcher() {
+        final Timer watcher = activeModelWatcher;
+        activeModelWatcher = null;
+        if (watcher != null) {
+            watcher.stop();
+        }
+    }
+
+    /** Detects models opened after startup or via tab switches even if file hooks fired early. */
+    void pollActiveModel() {
+        if (closed.get()) {
+            stopActiveModelWatcher();
+            return;
+        }
+        final CubismModel activeModel = activeModelOrNull();
+        if (activeModel == null) {
+            return;
+        }
+        final String modelGuid = activeModel.id().value();
+        if (modelGuid == null || modelGuid.isBlank()) {
+            return;
+        }
+        lastKnownActiveModelGuid = modelGuid;
+        if (loadedModelGuids.add(modelGuid)) {
+            loadModelRelationsAsync(modelGuid);
+        }
     }
 
     @Override
@@ -191,8 +237,10 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         lastKnownActiveModelGuid = modelGuid;
         final Map<String, ActiveRelation> existing = activeByModel.get(modelGuid);
         if (existing == null || existing.isEmpty()) {
+            loadedModelGuids.add(modelGuid);
             loadModelRelationsAsync(modelGuid);
         } else if (forceReload) {
+            loadedModelGuids.add(modelGuid);
             for (final ActiveRelation active : new ArrayList<>(existing.values())) {
                 activateInMemory(active.definition);
             }
@@ -217,6 +265,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
 
     @Override
     public void disable() {
+        stopActiveModelWatcher();
         clearAllActiveRelations();
         logger.info("MirrorRelationPlugin disabled");
     }
@@ -224,6 +273,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     @Override
     public void shutdown() {
         closed.set(true);
+        stopActiveModelWatcher();
         clearAllActiveRelations();
         storageIo.shutdown();
         try {
@@ -458,9 +508,11 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 allParams,
                 partOptions,
                 defaultPartId,
+                lastPreferredAxis,
                 null,
                 null);
         dialog.showModal().ifPresent(result -> {
+            rememberAxisPreference(result.axis());
             final DuplicateMirroredResult dup = mirrorService.duplicateMirrored(new DuplicateMirroredRequest(
                     modelGuid,
                     kind,
@@ -532,9 +584,11 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 allParams,
                 partOptions,
                 defaultPartId,
+                lastPreferredAxis,
                 null,
                 axis -> mirrorService.validateTopology(modelGuid, left, right, axis));
         dialog.showModal().ifPresent(result -> {
+            rememberAxisPreference(result.axis());
             MirrorRelationDefinition def = new MirrorRelationDefinition(
                     UUID.randomUUID().toString(),
                     modelGuid,
@@ -591,9 +645,11 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 allParams,
                 partOptions,
                 existing.parentPartId(),
+                existing.axis(),
                 existing,
                 axis -> mirrorService.validateTopology(modelGuid, left, right, axis));
         dialog.showModal().ifPresent(result -> {
+            rememberAxisPreference(result.axis());
             final MirrorRelationDefinition updated = new MirrorRelationDefinition(
                     existing.relationId(),
                     existing.modelGuid(),
@@ -1069,6 +1125,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     }
 
     private void activateAndStore(final MirrorRelationDefinition def) {
+        loadedModelGuids.add(def.modelGuid());
         activateInMemory(def);
         persistModelRelationsAsync(def.modelGuid());
     }
@@ -1170,6 +1227,50 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                         .build());
     }
 
+    private void loadAxisPreferenceAsync() {
+        if (closed.get()) {
+            return;
+        }
+        storageIo.submit(() -> {
+            if (closed.get()) {
+                return;
+            }
+            try {
+                final StorageReadResult<String> read = context.storage()
+                        .readUtf8(
+                                MirrorRelationStore.preferencesStoragePath(), MirrorRelationStore.MAX_PREFERENCES_BYTES)
+                        .toCompletableFuture()
+                        .join();
+                read.value()
+                        .flatMap(MirrorRelationStore::parseAxisPreference)
+                        .ifPresent(axis -> lastPreferredAxis = axis);
+            } catch (final RuntimeException ignored) {
+                // Keep default canvas-vertical axis when preferences cannot be read.
+            }
+        });
+    }
+
+    private void rememberAxisPreference(final MirrorAxisSpec axis) {
+        if (axis == null) {
+            return;
+        }
+        lastPreferredAxis = axis;
+        if (closed.get()) {
+            return;
+        }
+        final String json = MirrorRelationStore.serializeAxisPreference(axis);
+        storageIo.submit(() -> {
+            try {
+                context.storage()
+                        .writeUtf8Atomic(MirrorRelationStore.preferencesStoragePath(), json)
+                        .toCompletableFuture()
+                        .join();
+            } catch (final RuntimeException ignored) {
+                // Preference persistence is best-effort.
+            }
+        });
+    }
+
     private void loadModelRelationsAsync(final String modelGuid) {
         if (closed.get() || modelGuid == null || modelGuid.isBlank()) {
             return;
@@ -1186,6 +1287,12 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                         .toCompletableFuture()
                         .join();
                 if (read.value().isEmpty()) {
+                    read.error().ifPresent(err -> {
+                        if (err.code() != dev.turboism.sdk.storage.StorageErrorCode.NOT_FOUND) {
+                            logger.warn("MirrorRelationPlugin read failed for model " + modelGuid + ": " + err.code()
+                                    + " " + err.message());
+                        }
+                    });
                     return;
                 }
                 final List<MirrorRelationDefinition> loaded =
@@ -1198,6 +1305,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                         for (final MirrorRelationDefinition def : loaded) {
                             activateInMemory(def);
                         }
+                        logger.info("MirrorRelationPlugin restored " + loaded.size() + " relation(s) for model "
+                                + modelGuid);
                     }
                 });
             } catch (final RuntimeException failure) {
@@ -1220,7 +1329,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                         .toCompletableFuture()
                         .join();
                 if (!res.written()) {
-                    logger.warn("MirrorRelationPlugin failed to persist relations for model " + modelGuid);
+                    logger.warn("MirrorRelationPlugin failed to persist relations for model " + modelGuid + ": "
+                            + res.error().map(e -> e.code() + " " + e.message()).orElse("unknown"));
                 }
             } catch (final RuntimeException failure) {
                 logger.warn("MirrorRelationPlugin storage write failed: " + failure.getMessage());
@@ -1267,6 +1377,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             return;
         }
         loadGenerationByModel.merge(modelGuid, 1L, Long::sum);
+        loadedModelGuids.remove(modelGuid);
         contentIdToModelGuid.values().removeIf(modelGuid::equals);
         if (modelGuid.equals(lastKnownActiveModelGuid)) {
             lastKnownActiveModelGuid = null;

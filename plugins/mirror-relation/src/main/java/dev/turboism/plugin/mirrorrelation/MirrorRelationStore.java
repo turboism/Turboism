@@ -28,6 +28,8 @@ final class MirrorRelationStore {
     private static final int SCHEMA_VERSION = 1;
     private static final String DIRECTORY_PREFIX = "relations/";
     private static final String FILE_EXTENSION = ".json";
+    private static final String PREFERENCES_PATH = "preferences.json";
+    static final int MAX_PREFERENCES_BYTES = 16 * 1024;
 
     private MirrorRelationStore() {}
 
@@ -35,6 +37,55 @@ final class MirrorRelationStore {
     static StoragePath storagePathForModel(final String modelGuid) {
         final String sanitized = Objects.requireNonNull(modelGuid, "modelGuid").replaceAll("[^A-Za-z0-9_-]", "_");
         return new StoragePath(StorageRoot.DATA, DIRECTORY_PREFIX + sanitized + FILE_EXTENSION);
+    }
+
+    /** Resolves the sandboxed storage path for user dialog preferences. */
+    static StoragePath preferencesStoragePath() {
+        return new StoragePath(StorageRoot.DATA, PREFERENCES_PATH);
+    }
+
+    /** Serializes the last selected mirror axis preference to UTF-8 JSON. */
+    static String serializeAxisPreference(final MirrorAxisSpec axis) {
+        final MirrorAxisSpec spec = Objects.requireNonNull(axis, "axis");
+        return "{\n  \"schemaVersion\": "
+                + SCHEMA_VERSION
+                + ",\n  \"lastAxis\": {\"mode\": "
+                + quote(spec.mode().name())
+                + ", \"pivotX\": "
+                + spec.pivotX()
+                + ", \"pivotY\": "
+                + spec.pivotY()
+                + ", \"angleRadians\": "
+                + spec.angleRadians()
+                + ", \"mirrorPosition\": "
+                + spec.mirrorPosition()
+                + "}\n}\n";
+    }
+
+    /** Parses the last selected mirror axis preference, returning empty when absent or malformed. */
+    static Optional<MirrorAxisSpec> parseAxisPreference(final String json) {
+        if (json == null || json.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            final Object parsed = new JsonParser(json).parseValue();
+            if (!(parsed instanceof Map<?, ?> root)) {
+                return Optional.empty();
+            }
+            final Map<?, ?> axisMap = mapOf(root.get("lastAxis"));
+            final String modeStr = stringOf(axisMap, "mode");
+            if (modeStr.isBlank()) {
+                return Optional.empty();
+            }
+            return Optional.of(new MirrorAxisSpec(
+                    MirrorAxisMode.valueOf(modeStr),
+                    floatOf(axisMap, "pivotX", 0f),
+                    floatOf(axisMap, "pivotY", 0f),
+                    doubleOf(axisMap, "angleRadians", Math.PI * 0.5),
+                    boolOf(axisMap, "mirrorPosition", true)));
+        } catch (final RuntimeException malformed) {
+            return Optional.empty();
+        }
     }
 
     /** Serializes a model's Mirror Relations to deterministic UTF-8 JSON. */

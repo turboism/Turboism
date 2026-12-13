@@ -4,6 +4,8 @@ import dev.turboism.sdk.ui.appearance.PaletteEntryState;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.GraphicsEnvironment;
+import java.awt.Window;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
@@ -43,6 +45,19 @@ final class NativeStyleTracker {
             applied.clear();
         }
         restore.forEach((component, style) -> style.nativeState().restore(component));
+        repaintShowingWindows();
+    }
+
+    /** Repaints visible host windows because Swing cell renderers are detached flyweights. */
+    private static void repaintShowingWindows() {
+        if (GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        for (final Window window : Window.getWindows()) {
+            if (window != null && window.isShowing()) {
+                window.repaint();
+            }
+        }
     }
 
     private record AppliedStyle(ComponentState nativeState, ComponentState applied) {}

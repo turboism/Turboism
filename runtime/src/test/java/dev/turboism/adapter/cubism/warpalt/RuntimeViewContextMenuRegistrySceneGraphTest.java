@@ -329,17 +329,27 @@ final class RuntimeViewContextMenuRegistrySceneGraphTest {
             assertTrue((Boolean)
                     group1.get(1).getClass().getMethod("isButtonSelected").invoke(group1.get(1)));
 
-            // Simulate closing first model and opening a new model with a fresh strip instance.
+            // Simulate opening a second model while the first remains open.
             registry.mount(strip2);
             @SuppressWarnings("unchecked")
             final List<Object> group2 =
                     (List<Object>) stripClass.getDeclaredField("H").get(strip2);
-            assertEquals(3, group2.size(), "contributed buttons must remount on new strip");
+            assertEquals(3, group1.size(), "first strip must keep its buttons when a second project opens");
+            assertEquals(3, group2.size(), "contributed buttons must mount on second strip");
             assertEquals("artMeshMirrorToggle1", group2.get(1).toString());
             assertEquals("warpAltMirrorAxis0", group2.get(2).toString());
             assertTrue((Boolean)
                     group2.get(1).getClass().getMethod("isButtonSelected").invoke(group2.get(1)));
             assertFalse((Boolean)
+                    group2.get(2).getClass().getMethod("isButtonSelected").invoke(group2.get(2)));
+
+            // State updates must propagate to every concurrently open strip.
+            registry.updateButtonState("warp-deformer-alt-symmetry.axis", 1);
+            assertEquals("warpAltMirrorAxis1", group1.get(2).toString());
+            assertEquals("warpAltMirrorAxis1", group2.get(2).toString());
+            assertTrue((Boolean)
+                    group1.get(2).getClass().getMethod("isButtonSelected").invoke(group1.get(2)));
+            assertTrue((Boolean)
                     group2.get(2).getClass().getMethod("isButtonSelected").invoke(group2.get(2)));
 
             // Simulate same strip instance rebuilt after group H was cleared to native entries only.
@@ -349,7 +359,7 @@ final class RuntimeViewContextMenuRegistrySceneGraphTest {
             registry.mount(strip2);
             assertEquals(3, group2.size(), "contributed buttons must remount when group H is cleared");
             assertEquals("artMeshMirrorToggle1", group2.get(1).toString());
-            assertEquals("warpAltMirrorAxis0", group2.get(2).toString());
+            assertEquals("warpAltMirrorAxis1", group2.get(2).toString());
         }
     }
 

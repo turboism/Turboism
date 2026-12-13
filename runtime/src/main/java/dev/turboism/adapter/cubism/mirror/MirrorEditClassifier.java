@@ -47,8 +47,12 @@ final class MirrorEditClassifier {
             List<Object> dirtySyncForms,
             boolean anyAttributeChanged) {
 
+        boolean geometryChanged() {
+            return !dirtyGeometryForms.isEmpty();
+        }
+
         boolean deformationChanged() {
-            return !dirtyGeometryForms.isEmpty() || structureChanged;
+            return geometryChanged() || structureChanged;
         }
 
         boolean anyChanged() {
@@ -78,7 +82,8 @@ final class MirrorEditClassifier {
         for (final Map.Entry<String, FormSnapshot> entry : cur.forms().entrySet()) {
             final FormSnapshot prev = last.forms().get(entry.getKey());
             final FormSnapshot curr = entry.getValue();
-            final boolean geomChanged = !reparented && (prev == null || formsGeometryDiffer(prev, curr));
+            final boolean geomChanged = !reparented
+                    && ((prev != null && formsGeometryDiffer(prev, curr)) || (prev == null && !structureChanged));
             final boolean attrChanged = prev != null && formsAnyAttributeDiffer(prev, curr);
             final boolean syncedAttrChanged = prev != null && formsSyncedAttributeDiffer(prev, curr, channels);
 
@@ -105,11 +110,22 @@ final class MirrorEditClassifier {
         if (!diffA.anyChanged() && !diffB.anyChanged()) {
             return EditAction.NO_OP;
         }
-        final boolean deformA = diffA.deformationChanged();
-        final boolean deformB = diffB.deformationChanged();
-        if (!deformA && !deformB) {
+        final boolean geomA = diffA.geometryChanged();
+        final boolean geomB = diffB.geometryChanged();
+        if (!geomA && !geomB) {
             if (diffA.reparented() || diffB.reparented()) {
                 return EditAction.PASS_THROUGH;
+            }
+            final boolean structA = diffA.structureChanged();
+            final boolean structB = diffB.structureChanged();
+            if (structA || structB) {
+                if (bothSelected || (structA && structB)) {
+                    return EditAction.PASS_THROUGH;
+                }
+                if (sessionBlocked) {
+                    return EditAction.BLOCK_CONFLICT;
+                }
+                return structA ? EditAction.SYNC_LEFT_TO_RIGHT : EditAction.SYNC_RIGHT_TO_LEFT;
             }
             if (bothSelected || (diffA.anyAttributeChanged() && diffB.anyAttributeChanged())) {
                 return EditAction.PASS_THROUGH;
@@ -124,10 +140,10 @@ final class MirrorEditClassifier {
             }
             return syncA ? EditAction.SYNC_LEFT_TO_RIGHT : EditAction.SYNC_RIGHT_TO_LEFT;
         }
-        if (sessionBlocked || bothSelected || (deformA && deformB)) {
+        if (sessionBlocked || bothSelected || (geomA && geomB)) {
             return EditAction.BLOCK_CONFLICT;
         }
-        return deformA ? EditAction.SYNC_LEFT_TO_RIGHT : EditAction.SYNC_RIGHT_TO_LEFT;
+        return geomA ? EditAction.SYNC_LEFT_TO_RIGHT : EditAction.SYNC_RIGHT_TO_LEFT;
     }
 
     /** Returns true when end-of-edit verification must revert a conflicting simultaneous deformation. */
@@ -137,12 +153,12 @@ final class MirrorEditClassifier {
             final EndpointDiff sessionA,
             final EndpointDiff sessionB,
             final boolean bothSelected) {
-        final boolean trailingDeformA = trailingA.deformationChanged();
-        final boolean trailingDeformB = trailingB.deformationChanged();
-        final boolean sessionDeformA = sessionA.deformationChanged();
-        final boolean sessionDeformB = sessionB.deformationChanged();
-        return (trailingDeformA && trailingDeformB)
-                || (bothSelected && (trailingDeformA || trailingDeformB || sessionDeformA || sessionDeformB));
+        final boolean trailingGeomA = trailingA.geometryChanged();
+        final boolean trailingGeomB = trailingB.geometryChanged();
+        final boolean sessionGeomA = sessionA.geometryChanged();
+        final boolean sessionGeomB = sessionB.geometryChanged();
+        return (trailingGeomA && trailingGeomB)
+                || (bothSelected && (trailingGeomA || trailingGeomB || sessionGeomA || sessionGeomB));
     }
 
     static boolean formsGeometryDiffer(final FormSnapshot a, final FormSnapshot b) {

@@ -8,6 +8,7 @@ import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -82,24 +83,27 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             .thenComparing(item -> item.contribution().contributionId());
 
     private final Object lock = new Object();
-    private final Map<String, Entry> entries = new LinkedHashMap<>();
+    private final Map<String, ContributionSpec> contributions = new LinkedHashMap<>();
     private final Map<String, Integer> pendingStates = new HashMap<>();
-    private final List<Runnable> pendingBuilds = new ArrayList<>();
-    private Object strip;
-    private boolean mountAttempted;
+    private final List<StripSlot> stripSlots = new ArrayList<>();
 
-    private record Entry(
-            ViewContextMenuRegistry.StateButtonContribution contribution,
-            int order,
-            int currentState,
-            Object currentButton,
-            Map<Integer, Object> stateEntities) {}
+    private record ContributionSpec(
+            ViewContextMenuRegistry.StateButtonContribution contribution, int order, int currentState) {}
 
     /** Registration metadata is kept outside the SDK's stable four-field record. */
     record OrderedContribution(ViewContextMenuRegistry.StateButtonContribution contribution, int order) {}
 
     /** Button plus the self-built per-state icon entities mounted inside it. */
     private record BuiltButton(Object button, Map<Integer, Object> stateEntities) {}
+
+    private static final class StripSlot {
+        final WeakReference<Object> stripRef;
+        final Map<String, BuiltButton> buttons = new LinkedHashMap<>();
+
+        StripSlot(final Object stripInstance) {
+            this.stripRef = new WeakReference<>(stripInstance);
+        }
+    }
 
     /** @return the process-wide registry the injected bridge calls mount through */
     public static RuntimeViewContextMenuRegistry getInstance() {
@@ -110,28 +114,21 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
     /**
      * Injected at the head of the strip's mount routine with the strip instance.
-     * Rebuilds previously mounted entries when the host creates a new strip or
-     * clears the strip's group list, and builds any queued contributions.
+     * Mounts all registered contributions on {@code stripInstance} without detaching
+     * buttons from other concurrently open document strips.
      */
     public void mount(final Object stripInstance) {
-        final int remounted;
+        final int mountedCount;
         synchronized (lock) {
             if (stripInstance == null) return;
-            final Object previousStrip = strip;
-            strip = stripInstance;
-            mountAttempted = true;
-            remounted = remountMissingEntries(previousStrip, stripInstance);
-            final List<Runnable> queued = new ArrayList<>(pendingBuilds);
-            pendingBuilds.clear();
-            for (final Runnable build : queued) {
-                build.run();
-            }
+            final StripSlot slot = findOrCreateStripSlot(stripInstance);
+            mountedCount = mountMissingContributions(slot, stripInstance);
         }
         diagnostic("STRIP_MOUNTED instance="
                 + Integer.toHexString(System.identityHashCode(this))
                 + " strip="
                 + Integer.toHexString(System.identityHashCode(stripInstance))
-                + (remounted > 0 ? " remounted=" + remounted : ""));
+                + (mountedCount > 0 ? " remounted=" + mountedCount : ""));
     }
 
     @Override
@@ -143,106 +140,126 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     public Registration contributeStateButtons(
             final ViewContextMenuRegistry.StateButtonContribution contribution, final int order) {
         Objects.requireNonNull(contribution, "contribution");
-        final Runnable build = () -> {
-            final int requestedState =
-                    pendingStates.getOrDefault(contribution.contributionId(), contribution.initialState());
-            buildAndMount(contribution, order, requestedState);
-        };
+        final String id = contribution.contributionId();
         synchronized (lock) {
-            if (mountAttempted && strip != null) {
-                build.run();
-            } else {
-                pendingBuilds.add(build);
+            final int requestedState = pendingStates.getOrDefault(id, contribution.initialState());
+            final int initialState = resolveState(contribution, requestedState);
+            pendingStates.remove(id);
+            final ContributionSpec spec = new ContributionSpec(contribution, order, initialState);
+            contributions.put(id, spec);
+            pruneDeadStripSlots();
+            for (final StripSlot slot : stripSlots) {
+                final Object stripInstance = slot.stripRef.get();
+                if (stripInstance != null) {
+                    buildAndMountOnStrip(slot, stripInstance, spec);
+                }
             }
         }
         return () -> {
             synchronized (lock) {
-                pendingBuilds.remove(build);
-                pendingStates.remove(contribution.contributionId());
-                final Entry entry = entries.remove(contribution.contributionId());
-                if (entry != null) {
-                    if (strip != null) {
-                        try {
-                            removeFromGroup(strip, entry.currentButton());
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            // Teardown continues even when the host strip was already disposed.
+                pendingStates.remove(id);
+                contributions.remove(id);
+                pruneDeadStripSlots();
+                for (final StripSlot slot : stripSlots) {
+                    final Object stripInstance = slot.stripRef.get();
+                    final BuiltButton existing = slot.buttons.remove(id);
+                    if (existing != null) {
+                        if (stripInstance != null) {
+                            try {
+                                removeFromGroup(stripInstance, existing.button());
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                // Teardown continues even when the host strip was already disposed.
+                            }
                         }
+                        removeButton(stripInstance, existing.button());
                     }
-                    removeButton(entry.currentButton());
                 }
             }
         };
     }
 
-    private int remountMissingEntries(final Object previousStrip, final Object currentStrip) {
-        if (entries.isEmpty()) {
-            return 0;
-        }
-        final boolean stripChanged = previousStrip != currentStrip;
-        final List<Entry> stale = new ArrayList<>();
-        for (final Entry entry : entries.values()) {
-            if (stripChanged || indexOfInGroup(currentStrip, entry.currentButton()) < 0) {
-                stale.add(entry);
+    private StripSlot findOrCreateStripSlot(final Object stripInstance) {
+        pruneDeadStripSlots();
+        for (final StripSlot slot : stripSlots) {
+            if (slot.stripRef.get() == stripInstance) {
+                return slot;
             }
         }
-        if (stale.isEmpty()) {
+        final StripSlot created = new StripSlot(stripInstance);
+        stripSlots.add(created);
+        return created;
+    }
+
+    private void pruneDeadStripSlots() {
+        stripSlots.removeIf(slot -> slot.stripRef.get() == null);
+    }
+
+    private int mountMissingContributions(final StripSlot slot, final Object stripInstance) {
+        if (contributions.isEmpty()) {
             return 0;
         }
-        stale.sort(Comparator.comparing(
-                entry -> new OrderedContribution(entry.contribution(), entry.order()), CONTRIBUTION_ORDER));
-        for (final Entry entry : stale) {
-            entries.remove(entry.contribution().contributionId());
-            if (previousStrip != null) {
+        final List<ContributionSpec> missing = new ArrayList<>();
+        for (final ContributionSpec spec : contributions.values()) {
+            final BuiltButton existing = slot.buttons.get(spec.contribution().contributionId());
+            if (existing == null || indexOfInGroup(stripInstance, existing.button()) < 0) {
+                missing.add(spec);
+            }
+        }
+        if (missing.isEmpty()) {
+            return 0;
+        }
+        missing.sort(Comparator.comparing(
+                spec -> new OrderedContribution(spec.contribution(), spec.order()), CONTRIBUTION_ORDER));
+        int mounted = 0;
+        for (final ContributionSpec spec : missing) {
+            final String id = spec.contribution().contributionId();
+            final BuiltButton stale = slot.buttons.remove(id);
+            if (stale != null) {
                 try {
-                    removeFromGroup(previousStrip, entry.currentButton());
+                    removeFromGroup(stripInstance, stale.button());
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     // Ignore stale strip removal failures before remounting on the current strip.
                 }
+                removeButton(stripInstance, stale.button());
             }
-            removeButton(previousStrip, entry.currentButton());
-        }
-        int mounted = 0;
-        for (final Entry entry : stale) {
-            buildAndMount(entry.contribution(), entry.order(), entry.currentState());
-            if (entries.containsKey(entry.contribution().contributionId())) {
+            buildAndMountOnStrip(slot, stripInstance, spec);
+            if (slot.buttons.containsKey(id)) {
                 mounted++;
             }
         }
         return mounted;
     }
 
-    private void buildAndMount(
-            final ViewContextMenuRegistry.StateButtonContribution contribution,
-            final int order,
-            final int requestedState) {
+    private static int resolveState(
+            final ViewContextMenuRegistry.StateButtonContribution contribution, final int requestedState) {
+        if (contribution.stateIcons().containsKey(requestedState)) {
+            return requestedState;
+        }
+        if (contribution.stateIcons().containsKey(contribution.initialState())) {
+            return contribution.initialState();
+        }
+        return contribution.stateIcons().keySet().iterator().next();
+    }
+
+    private void buildAndMountOnStrip(final StripSlot slot, final Object stripInstance, final ContributionSpec spec) {
+        final ViewContextMenuRegistry.StateButtonContribution contribution = spec.contribution();
         try {
-            if (strip == null) {
-                diagnostic("BUILD_SKIPPED reason=NO_STRIP");
-                return;
-            }
-            final Entry existing = entries.remove(contribution.contributionId());
+            final BuiltButton existing = slot.buttons.remove(contribution.contributionId());
             if (existing != null) {
-                removeFromGroup(strip, existing.currentButton());
-                removeButton(existing.currentButton());
+                removeFromGroup(stripInstance, existing.button());
+                removeButton(stripInstance, existing.button());
             }
-            final int initialState = contribution.stateIcons().containsKey(requestedState)
-                    ? requestedState
-                    : contribution.stateIcons().containsKey(contribution.initialState())
-                            ? contribution.initialState()
-                            : contribution.stateIcons().keySet().iterator().next();
-            final UiRasterImage initialImage = contribution.stateIcons().get(initialState);
-            final int targetIndex = insertionIndexFor(contribution, order);
-            final BuiltButton built = createButton(contribution, initialImage, initialState);
-            insertIntoGroup(strip, built.button(), targetIndex);
-            pendingStates.remove(contribution.contributionId());
-            entries.put(
-                    contribution.contributionId(),
-                    new Entry(contribution, order, initialState, built.button(), built.stateEntities()));
-            applyInitialState(built.button(), built.stateEntities(), initialState);
+            final int state = resolveState(contribution, spec.currentState());
+            final UiRasterImage iconImage = contribution.stateIcons().get(state);
+            final int targetIndex = insertionIndexFor(slot, stripInstance, contribution, spec.order());
+            final BuiltButton built = createButton(stripInstance, contribution, iconImage, state);
+            insertIntoGroup(stripInstance, built.button(), targetIndex);
+            slot.buttons.put(contribution.contributionId(), built);
+            applyInitialState(built.button(), built.stateEntities(), state);
             diagnostic("BUTTON_MOUNTED id=" + contribution.contributionId()
-                    + " state=" + initialState
+                    + " state=" + state
                     + " entities=" + built.stateEntities().size());
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -275,11 +292,11 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
     /** Replicates the host's own lock-button construction with a plugin-provided icon. */
     private BuiltButton createButton(
+            final Object stripInstance,
             final ViewContextMenuRegistry.StateButtonContribution contribution,
             final UiRasterImage iconImage,
             final int state)
             throws ReflectiveOperationException {
-        final Object stripInstance = strip;
         final ClassLoader hostLoader = stripInstance.getClass().getClassLoader();
         final Class<?> barClass = stripInstance.getClass();
         final Class<?> buttonClass = Class.forName(BUTTON_CLASS, false, hostLoader);
@@ -480,15 +497,22 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      * contributed buttons are ordered by {@code order} and then id, never by
      * the order in which plugins registered them.
      */
-    private int insertionIndexFor(final ViewContextMenuRegistry.StateButtonContribution requested, final int order)
+    private int insertionIndexFor(
+            final StripSlot slot,
+            final Object stripInstance,
+            final ViewContextMenuRegistry.StateButtonContribution requested,
+            final int order)
             throws ReflectiveOperationException {
-        final List<Object> mounted = new ArrayList<>(entries.size());
-        final List<OrderedContribution> existing = new ArrayList<>(entries.size());
-        for (final Entry entry : entries.values()) {
-            mounted.add(entry.currentButton());
-            existing.add(new OrderedContribution(entry.contribution(), entry.order()));
+        final List<Object> mounted = new ArrayList<>(slot.buttons.size());
+        final List<OrderedContribution> existing = new ArrayList<>(slot.buttons.size());
+        for (final Map.Entry<String, BuiltButton> entry : slot.buttons.entrySet()) {
+            final ContributionSpec spec = contributions.get(entry.getKey());
+            if (spec != null) {
+                mounted.add(entry.getValue().button());
+                existing.add(new OrderedContribution(spec.contribution(), spec.order()));
+            }
         }
-        return insertionIndex(groupList(strip), mounted, existing, new OrderedContribution(requested, order));
+        return insertionIndex(groupList(stripInstance), mounted, existing, new OrderedContribution(requested, order));
     }
 
     static int insertionIndex(
@@ -725,44 +749,25 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         }
     }
 
-    private void removeButton(final Object button) {
-        removeButton(strip, button);
-    }
-
     /**
-     * Updates the button's visual state by REBUILDING it: the icon set's state
-     * images carry the glyph baked at construction (native {@code GImageEntity}
-     * exposes no image setter), so an in-place {@code setSelected} would leave
-     * the host's hover/pressed entities showing the previous state's glyph.
-     * Removing the button from group H and the scene graph, then re-creating
-     * it with the new state's icon, keeps every native appearance slot —
-     * normal/hover/pressed/disabled — on the current glyph.
+     * Updates the button's visual state by REBUILDING it on every currently open
+     * strip so concurrent document views stay visually synchronized.
      */
     public void updateButtonState(final String contributionId, final int axis) {
         synchronized (lock) {
-            final Entry entry = entries.get(contributionId);
-            if (entry == null || strip == null) {
+            final ContributionSpec spec = contributions.get(contributionId);
+            if (spec == null) {
                 pendingStates.put(contributionId, axis);
                 return;
             }
-            try {
-                final int preferIndex = insertionIndexFor(entry.contribution(), entry.order());
-                removeFromGroup(strip, entry.currentButton());
-                removeButton(entry.currentButton());
-                final Map<Integer, UiRasterImage> icons = entry.contribution().stateIcons();
-                final BuiltButton built = createButton(
-                        entry.contribution(),
-                        icons.getOrDefault(axis, icons.values().iterator().next()),
-                        axis);
-                insertIntoGroup(strip, built.button(), preferIndex);
-                entries.put(
-                        contributionId,
-                        new Entry(entry.contribution(), entry.order(), axis, built.button(), built.stateEntities()));
-                applyInitialState(built.button(), built.stateEntities(), axis);
-                diagnostic("BUTTON_STATE_REBUILT axis=" + axis);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                diagnostic("UPDATE_STATE_FAILED " + failure.getClass().getSimpleName() + ": " + failure.getMessage());
+            final ContributionSpec updated = new ContributionSpec(spec.contribution(), spec.order(), axis);
+            contributions.put(contributionId, updated);
+            pruneDeadStripSlots();
+            for (final StripSlot slot : stripSlots) {
+                final Object stripInstance = slot.stripRef.get();
+                if (stripInstance != null) {
+                    buildAndMountOnStrip(slot, stripInstance, updated);
+                }
             }
         }
     }
