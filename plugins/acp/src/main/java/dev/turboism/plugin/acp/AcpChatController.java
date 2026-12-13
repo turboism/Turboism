@@ -354,10 +354,17 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     void reloadSession() {
-        final AcpSession requested = session;
-        if (requested == null || prompting) return;
+        final AcpClient source;
+        final String sessionId;
+        final long generation;
+        synchronized (stateLock) {
+            source = client.get();
+            if (source == null || session == null || prompting) return;
+            sessionId = session.sessionId();
+            generation = sessionGeneration;
+        }
         submit(() -> {
-            if (session == requested) selectSessionNow(requested.sessionId(), true);
+            if (activeGeneration(source, sessionId, generation)) selectSessionNow(sessionId, true);
         });
     }
 
