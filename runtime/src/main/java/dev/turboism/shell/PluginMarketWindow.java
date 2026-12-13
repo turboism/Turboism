@@ -13,6 +13,7 @@ import dev.turboism.pluginmanagement.PluginMarketService.MarketSnapshot;
 import dev.turboism.pluginmanagement.PluginMarketService.PluginMarketStatus;
 import dev.turboism.pluginmanagement.PluginMarketService.StatusType;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.ui.panel.WrapFlowLayout;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -65,6 +66,12 @@ import javax.swing.table.TableRowSorter;
 final class PluginMarketWindow {
 
     private static final String MARKET_BASE_URL = TurboismEndpoints.PLUGIN_MARKET_ITEM_PREFIX;
+    private static final int TOP_FILTER_HGAP = 8;
+    private static final int TOP_FILTER_VGAP = 6;
+    private static final int DETAIL_META_HGAP = 6;
+    private static final int DETAIL_META_VGAP = 2;
+    private static final int DETAIL_ACTIONS_HGAP = 6;
+    private static final int DETAIL_ACTIONS_VGAP = 4;
 
     private enum QuickStatusFilter {
         ALL,
@@ -209,7 +216,7 @@ final class PluginMarketWindow {
         });
 
         // Top Filter Bar
-        final JPanel topFilter = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
+        final JPanel topFilter = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, TOP_FILTER_HGAP, TOP_FILTER_VGAP));
         topFilter.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
 
         searchField = new JTextField(15);
@@ -413,6 +420,10 @@ final class PluginMarketWindow {
         updateCombo(categoryCombo, categories, allText);
         updateCombo(tagCombo, tags, allText);
         updateCombo(authorCombo, authors, allText);
+        if (dialog != null) {
+            dialog.getContentPane().revalidate();
+            dialog.getContentPane().repaint();
+        }
     }
 
     private static void updateCombo(final JComboBox<String> combo, final Set<String> items, final String allText) {
@@ -529,7 +540,7 @@ final class PluginMarketWindow {
         final JLabel nameLabel = new JLabel(loc.name());
         nameLabel.setFont(nameLabel.getFont().deriveFont(Font.BOLD, 18f));
 
-        final JPanel metaRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        final JPanel metaRow = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_META_HGAP, DETAIL_META_VGAP));
         final JLabel trustBadge =
                 new JLabel(plugin.isOfficial() ? i18n.text("market.official") : i18n.text("market.third-party"));
         trustBadge.setOpaque(true);
@@ -565,7 +576,8 @@ final class PluginMarketWindow {
         gridRow(infoGrid, r++, i18n.text("plugins.details.state") + ":", formatStatusText(status));
 
         // Action Buttons Row
-        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        final JPanel actions =
+                new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_ACTIONS_HGAP, DETAIL_ACTIONS_VGAP));
         final JButton installOrUpdateBtn = new JButton();
         final JButton uninstallBtn = new JButton(i18n.text("market.action.uninstall"));
         final JButton toggleBtn = new JButton();

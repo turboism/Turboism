@@ -122,6 +122,7 @@ class PluginMarketScreenshotTest {
                                     .snapshot(catalog)
                                     .toCompletableFuture()
                                     .get(5, java.util.concurrent.TimeUnit.SECONDS));
+            invokeMethod(marketWindow, "populateFilterDropdowns", catalog);
             invokeMethod(marketWindow, "applyFilters");
             invokeMethod(marketWindow, "updateDetailPane", mcpPlugin);
 
@@ -155,6 +156,8 @@ class PluginMarketScreenshotTest {
 
             marketDialog.validate();
             marketDialog.repaint();
+            assertTopFilterUnclipped(marketDialog, 760, 680);
+            assertTopFilterUnclipped(marketDialog, 1050, 680);
 
             final File buildDir = new File("build");
             buildDir.mkdirs();
@@ -224,6 +227,32 @@ class PluginMarketScreenshotTest {
         } catch (HeadlessException e) {
             // In pure headless environments without display, screenshot capture is safely skipped.
         }
+    }
+
+    private static void assertTopFilterUnclipped(final JDialog dialog, final int width, final int height)
+            throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            dialog.setSize(width, height);
+            dialog.validate();
+            dialog.doLayout();
+            dialog.getContentPane().doLayout();
+            final java.awt.BorderLayout layout =
+                    (java.awt.BorderLayout) dialog.getContentPane().getLayout();
+            final java.awt.Component north = layout.getLayoutComponent(java.awt.BorderLayout.NORTH);
+            org.junit.jupiter.api.Assertions.assertInstanceOf(javax.swing.JPanel.class, north);
+            final javax.swing.JPanel topFilter = (javax.swing.JPanel) north;
+            topFilter.doLayout();
+            for (final java.awt.Component child : topFilter.getComponents()) {
+                if (!child.isVisible()) {
+                    continue;
+                }
+                final int bottom = child.getY() + child.getHeight();
+                org.junit.jupiter.api.Assertions.assertTrue(
+                        bottom <= topFilter.getHeight(),
+                        "Top filter control clipped at width " + width + ": bottom=" + bottom + " > containerHeight="
+                                + topFilter.getHeight());
+            }
+        });
     }
 
     private static Object invokeMethod(Object target, String name, Object... args) throws Exception {
