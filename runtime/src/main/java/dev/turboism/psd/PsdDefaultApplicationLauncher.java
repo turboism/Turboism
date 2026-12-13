@@ -1,6 +1,5 @@
 package dev.turboism.psd;
 
-import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Desktop;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
@@ -8,6 +7,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
 
@@ -79,23 +80,41 @@ interface PsdDefaultApplicationLauncher {
         builder.start();
     }
 
+    long WINDOWS_DESKTOP_OPEN_TIMEOUT_SECONDS = 30L;
+
     /** Runs Windows ShellExecute on the COM-STA EDT so UserChoice and DDE handlers do not drop launches. */
     private static void openWithDesktop(final Path target, final boolean windows) throws IOException {
         if (!windows || SwingUtilities.isEventDispatchThread()) {
             Desktop.getDesktop().open(target.toFile());
             return;
         }
+        final CountDownLatch completed = new CountDownLatch(1);
         final AtomicReference<IOException> ioFailure = new AtomicReference<>();
-        EdtDispatch.call("psd-default-app-open", () -> {
+        final AtomicReference<RuntimeException> runtimeFailure = new AtomicReference<>();
+        SwingUtilities.invokeLater(() -> {
             try {
                 Desktop.getDesktop().open(target.toFile());
             } catch (IOException ex) {
                 ioFailure.set(ex);
+            } catch (RuntimeException ex) {
+                runtimeFailure.set(ex);
+            } finally {
+                completed.countDown();
             }
-            return null;
         });
+        try {
+            if (!completed.await(WINDOWS_DESKTOP_OPEN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                throw new IOException("Timed out waiting for EDT to open PSD in default application");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while opening PSD in default application", interrupted);
+        }
         if (ioFailure.get() != null) {
             throw ioFailure.get();
+        }
+        if (runtimeFailure.get() != null) {
+            throw runtimeFailure.get();
         }
     }
 }
