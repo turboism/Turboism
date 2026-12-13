@@ -12,7 +12,7 @@ requiresCubism: false
 interface: embedded
 ---
 
-# Palette Flyout Plugin
+# サイドバーパネル (Sidebar Panels)
 
 > **公式 Turboism プラグイン** · **ステータス：プレビュー**
 

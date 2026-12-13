@@ -12,7 +12,7 @@ requiresCubism: false
 interface: embedded
 ---
 
-# 面板侧边栏浮窗插件 (Palette Flyout Plugin)
+# 侧边栏面板 (Sidebar Panels)
 
 > **Turboism 官方插件** · **状态：预览版**
 

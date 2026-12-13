@@ -12,7 +12,7 @@ requiresCubism: false
 interface: embedded
 ---
 
-# Palette Flyout Plugin
+# Sidebar Panels
 
 > **Official Turboism plugin** · **Status: Preview**
 
@@ -49,7 +49,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 ## Install and enable
 
 - Included in the Turboism installer bundle and available in the Turboism Plugin Directory.
-- Enable **Palette Flyout** in **Turboism → Plugin Manager** and restart Cubism if prompted.
+- Enable **Sidebar Panels** in **Turboism → Plugin Manager** and restart Cubism if prompted.
 
 ## How to use
 

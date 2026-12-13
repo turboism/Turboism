@@ -12,7 +12,7 @@ requiresCubism: false
 interface: embedded
 ---
 
-# Palette Flyout Plugin
+# 사이드바 패널 (Sidebar Panels)
 
 > **공식 Turboism 플러그인** · **상태: 프리뷰**
 
