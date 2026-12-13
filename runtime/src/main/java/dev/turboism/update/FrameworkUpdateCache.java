@@ -20,6 +20,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -37,7 +38,16 @@ final class FrameworkUpdateCache implements AutoCloseable {
     private static final byte[] MARKER =
             "turboism-framework-resource-cache-v1\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
     static final long DEFAULT_QUOTA = 2L * 1024 * 1024 * 1024;
-    private static final Pattern SHA256_HEX_PATTERN = Pattern.compile("[a-f0-9]{64}");
+    private static final long MAX_QUOTA_BYTES = 4L * 1024 * 1024 * 1024;
+    private static final long MAX_PAYLOAD_BYTES = 1024L * 1024 * 1024;
+    private static final long MIN_FREE_DISK_HEADROOM_BYTES = 1024L * 1024;
+    private static final int MAX_CACHE_ENTRIES = 4096;
+    private static final int MAX_ETAG_BYTES = 512;
+    private static final String OWNER_FILE_NAME = "owner";
+    private static final String WRITER_LOCK_FILE_NAME = "writer.lock";
+    private static final String ETAG_TEMP_FILE_NAME = "etag-writing";
+    private static final String POSIX_DIRECTORY_PERMISSIONS = "rwx------";
+    private static final String POSIX_FILE_PERMISSIONS = "rw-------";
     private static final Pattern TASK_NAME_PATTERN = Pattern.compile("task-[a-f0-9]{64}\\.(json|writing)");
     private static final Pattern CACHE_ENTRY_PATTERN =
             Pattern.compile("(document|object)-[a-f0-9]{64}\\.(part|etag|verified)");
@@ -60,7 +70,7 @@ final class FrameworkUpdateCache implements AutoCloseable {
     }
 
     FrameworkUpdateCache(final Path requested, final long quota, final Faults faults) throws IOException {
-        if (quota <= 0 || quota > 4L * 1024 * 1024 * 1024) throw new IllegalArgumentException("Invalid cache quota");
+        if (quota <= 0 || quota > MAX_QUOTA_BYTES) throw new IllegalArgumentException("Invalid cache quota");
         this.quota = quota;
         this.faults = faults;
         root = requested.toAbsolutePath().normalize();
@@ -70,30 +80,32 @@ final class FrameworkUpdateCache implements AutoCloseable {
             throw new IOException("Private cache requires POSIX permissions or ACL support");
         }
         final BasicFileAttributes existing = attributes(root);
+        final Path ownerPath = root.resolve(OWNER_FILE_NAME);
         if (existing == null) {
             if (posix) {
                 Files.createDirectory(
-                        root, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                        root,
+                        PosixFilePermissions.asFileAttribute(
+                                PosixFilePermissions.fromString(POSIX_DIRECTORY_PERMISSIONS)));
             } else {
                 Files.createDirectory(root);
                 restrictAcl(root);
             }
-            create(root.resolve("owner"));
-            Files.write(root.resolve("owner"), MARKER, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+            create(ownerPath);
+            Files.write(ownerPath, MARKER, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
         }
         directoryChain(root);
         privatePermissions(root, true);
-        file(root.resolve("owner"));
-        if (Files.size(root.resolve("owner")) != MARKER.length
-                || !MessageDigest.isEqual(readMarker(root.resolve("owner")), MARKER)) {
+        file(ownerPath);
+        if (Files.size(ownerPath) != MARKER.length || !Arrays.equals(readMarker(ownerPath), MARKER)) {
             throw new IOException("Unrecognized cache ownership");
         }
         if (existing == null) {
-            forceFile(root.resolve("owner"));
+            forceFile(ownerPath);
             forceDirectory();
             forceDirectory(root.getParent());
         }
-        final Path lockPath = root.resolve("writer.lock");
+        final Path lockPath = root.resolve(WRITER_LOCK_FILE_NAME);
         if (attributes(lockPath) == null) create(lockPath);
         file(lockPath);
         try {
@@ -123,7 +135,7 @@ final class FrameworkUpdateCache implements AutoCloseable {
 
     Path path(final String kind, final String hash, final String suffix) {
         if (!(kind.equals("document") || kind.equals("object"))
-                || !SHA256_HEX_PATTERN.matcher(hash).matches()
+                || !Sha256.isHex(hash)
                 || !VALID_SUFFIXES.contains(suffix)) {
             throw new IllegalArgumentException("Invalid resource cache key");
         }
@@ -143,7 +155,7 @@ final class FrameworkUpdateCache implements AutoCloseable {
         final List<Path> paths = new ArrayList<>();
         try (var directory = Files.newDirectoryStream(root)) {
             for (final Path path : directory) {
-                if (paths.size() >= 4096) throw new IOException("Too many cache entries");
+                if (paths.size() >= MAX_CACHE_ENTRIES) throw new IOException("Too many cache entries");
                 file(path); // Reject aliases, links and directories, including unknown entries.
                 paths.add(path);
             }
@@ -161,7 +173,7 @@ final class FrameworkUpdateCache implements AutoCloseable {
     }
 
     void preflight(final long bytes) throws IOException {
-        if (bytes < 0 || bytes > 1024L * 1024 * 1024) throw new IOException("Payload budget exceeded");
+        if (bytes < 0 || bytes > MAX_PAYLOAD_BYTES) throw new IOException("Payload budget exceeded");
         final Set<String> pins = FrameworkUpdateTaskStore.pins(this);
         pins.addAll(sessionPins);
         final List<Path> paths = files();
@@ -186,7 +198,8 @@ final class FrameworkUpdateCache implements AutoCloseable {
             remove(path);
             used -= size;
         }
-        if (used > quota - bytes || Files.getFileStore(root).getUsableSpace() < bytes + 1024 * 1024) {
+        if (used > quota - bytes
+                || Files.getFileStore(root).getUsableSpace() < bytes + MIN_FREE_DISK_HEADROOM_BYTES) {
             throw new IOException("Cache quota or disk space exhausted; pinned/unknown data preserved");
         }
     }
@@ -240,9 +253,10 @@ final class FrameworkUpdateCache implements AutoCloseable {
 
     void create(final Path path) throws IOException {
         requireOwnedPath(path);
-        if (files().size() >= 4096) throw new IOException("Cache entry limit reached");
+        if (files().size() >= MAX_CACHE_ENTRIES) throw new IOException("Cache entry limit reached");
         if (posix) {
-            Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            Files.createFile(
+                    path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(POSIX_FILE_PERMISSIONS)));
         } else {
             Files.createFile(path);
             restrictAcl(path);
@@ -270,17 +284,17 @@ final class FrameworkUpdateCache implements AutoCloseable {
     }
 
     void etag(final Path path, final String value) throws IOException {
-        final Path temporary = root.resolve("etag-writing");
+        final Path temporary = root.resolve(ETAG_TEMP_FILE_NAME);
         writeForced(temporary, value.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         replace(temporary, path);
     }
 
     String etag(final Path path) throws IOException {
         if (!present(path)) return null;
-        if (Files.size(path) > 512) throw new IOException("Oversized cache validator");
+        if (Files.size(path) > MAX_ETAG_BYTES) throw new IOException("Oversized cache validator");
         try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-            final byte[] bytes = input.readNBytes(513);
-            if (bytes.length > 512) throw new IOException("Oversized cache validator");
+            final byte[] bytes = input.readNBytes(MAX_ETAG_BYTES + 1);
+            if (bytes.length > MAX_ETAG_BYTES) throw new IOException("Oversized cache validator");
             return UpdateManifest.strictUtf8(bytes);
         }
     }
@@ -401,7 +415,8 @@ final class FrameworkUpdateCache implements AutoCloseable {
             }
             return;
         }
-        final var expected = PosixFilePermissions.fromString(directory ? "rwx------" : "rw-------");
+        final var expected =
+                PosixFilePermissions.fromString(directory ? POSIX_DIRECTORY_PERMISSIONS : POSIX_FILE_PERMISSIONS);
         if (!Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS).equals(expected)) {
             throw new IOException("Cache is not private");
         }

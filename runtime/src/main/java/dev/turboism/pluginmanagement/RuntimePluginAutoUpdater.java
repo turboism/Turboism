@@ -5,6 +5,7 @@ import dev.turboism.core.descriptor.CubismVersionSidecar;
 import dev.turboism.core.descriptor.CubismVersionSidecar.Read;
 import dev.turboism.core.descriptor.DescriptorParseException;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
+import dev.turboism.core.io.Sha256;
 import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.RuntimeTimerHandle;
@@ -650,7 +651,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 try (InputStream stream = jar.getInputStream(descriptorEntry)) {
                     descriptorBytes = stream.readAllBytes();
                 }
-                final byte[] actualDescHash = PluginCatalogVerifier.sha256Bytes(descriptorBytes);
+                final byte[] actualDescHash = Sha256.bytes(descriptorBytes);
                 final byte[] expectedDescHash = java.util.HexFormat.of().parseHex(artifact.descriptorSha256());
                 if (!MessageDigest.isEqual(expectedDescHash, actualDescHash)) {
                     return JarCheckResult.INVALID;

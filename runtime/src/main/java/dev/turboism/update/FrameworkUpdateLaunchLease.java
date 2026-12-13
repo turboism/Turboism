@@ -345,7 +345,7 @@ final class FrameworkUpdateLaunchLease {
     }
 
     private static boolean token(final String value) {
-        return value != null && value.matches("[a-f0-9]{64}");
+        return dev.turboism.core.io.Sha256.isHex(value);
     }
 
     private static void validate(final String token, final Path root) throws IOException {

@@ -247,8 +247,8 @@ final class FrameworkUpdateReceipt {
      * Publishes one signed document at the fixed current path.
      *
      * <p>The path is mutable now, so a later release replaces the previous signed receipt instead of
-     * appending a second immutable copy. The bytes are still authenticated before publication and are
-     * re-read afterwards, so a torn or redirected write is refused rather than trusted.</p>
+     * appending a second immutable copy. {@link DurableFile#replace} forces and atomically renames
+     * the authenticated bytes before verifying the published metadata and permissions.</p>
      */
     private static void publishDocument(final Path target, final byte[] bytes) throws IOException {
         DurableFile.at(target).withOptions(PRIVATE_WRITE).guardedBy(PRIVATE_ACL).replace(bytes);
@@ -262,11 +262,6 @@ final class FrameworkUpdateReceipt {
             throw new IOException("Receipt document conflicts with the signed bytes");
         }
         requirePrivate(target, false);
-        try (var input = Files.newInputStream(target, LinkOption.NOFOLLOW_LINKS)) {
-            if (!MessageDigest.isEqual(input.readNBytes(bytes.length + 1), bytes)) {
-                throw new IOException("Receipt document bytes differ from authenticated bytes");
-            }
-        }
     }
 
     private static void requirePrivate(final Path path, final boolean directory) throws IOException {

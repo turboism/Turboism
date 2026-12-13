@@ -1,5 +1,6 @@
 package dev.turboism.distribution;
 
+import dev.turboism.core.io.Sha256;
 import dev.turboism.internal.Requirements;
 import java.util.Objects;
 
@@ -22,7 +23,7 @@ public final class PlannedFile {
         this.archivePath = Requirements.text(archivePath, "archivePath");
         this.installPath = Requirements.text(installPath, "installPath");
         this.sha256 = Requirements.text(sha256, "sha256");
-        if (!sha256.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid sha256");
+        if (!Sha256.isHex(sha256)) throw new IllegalArgumentException("Invalid sha256");
         if (size < 0) throw new IllegalArgumentException("size must be non-negative");
         this.size = size;
     }

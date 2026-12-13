@@ -11,6 +11,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /** Computes SHA-256 digests and their lowercase hexadecimal text form. */
 public final class Sha256 {
@@ -18,6 +19,17 @@ public final class Sha256 {
     private static final String ALGORITHM = "SHA-256";
     private static final String UNAVAILABLE_MESSAGE = "SHA-256 is unavailable";
     private static final int BUFFER_BYTES = 8192;
+    private static final Pattern LOWER_HEX_PATTERN = Pattern.compile("[0-9a-f]{64}");
+
+    /**
+     * Checks whether {@code candidate} is a 64-character lowercase hexadecimal SHA-256 string.
+     *
+     * @param candidate text to validate, possibly {@code null}
+     * @return {@code true} when {@code candidate} matches 64 lowercase hexadecimal characters
+     */
+    public static boolean isHex(final String candidate) {
+        return candidate != null && LOWER_HEX_PATTERN.matcher(candidate).matches();
+    }
 
     /**
      * Returns a fresh SHA-256 digest for callers that feed bytes incrementally.
@@ -135,6 +147,11 @@ public final class Sha256 {
         public void write(final byte[] bytes, final int offset, final int length) throws IOException {
             delegate.write(bytes, offset, length);
             digest.update(bytes, offset, length);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            delegate.flush();
         }
 
         @Override

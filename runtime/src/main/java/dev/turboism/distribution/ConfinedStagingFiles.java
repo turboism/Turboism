@@ -17,8 +17,28 @@ import java.util.UUID;
 final class ConfinedStagingFiles {
     private ConfinedStagingFiles() {}
 
+    private static final String DEFERRED_TEMP_PREFIX = ".plugin-stage-";
+    private static final String TEMP_SUFFIX = ".tmp";
+
     static Target create(final Path requestedDirectory, final String targetName) throws IOException {
         return create(requestedDirectory, targetName, ConfinedStagingFiles::attributes);
+    }
+
+    static DeferredTarget createDeferred(final Path requestedDirectory) throws IOException {
+        return createDeferred(requestedDirectory, ConfinedStagingFiles::attributes);
+    }
+
+    static DeferredTarget createDeferred(final Path requestedDirectory, final AttributeReader reader)
+            throws IOException {
+        final Path directory = requestedDirectory.toAbsolutePath().normalize();
+        Files.createDirectories(directory);
+        rejectLinks(directory);
+        final BasicFileAttributes identity = reader.read(directory);
+        final Path temporary = directory.resolve(DEFERRED_TEMP_PREFIX + UUID.randomUUID() + TEMP_SUFFIX);
+        // Windows rejects NOFOLLOW_LINKS on the stream factory; FileChannel preserves the guard.
+        final var output = Channels.newOutputStream(FileChannel.open(
+                temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS));
+        return new DeferredTarget(directory, identity, temporary, output, reader);
     }
 
     static Target create(final Path requestedDirectory, final String targetName, final AttributeReader reader)
@@ -95,13 +115,61 @@ final class ConfinedStagingFiles {
         }
 
         private void verify() throws IOException {
-            rejectLinks(directory);
-            final BasicFileAttributes current = reader.read(directory);
-            final Object expectedKey = identity.fileKey();
-            final Object currentKey = current.fileKey();
-            if (!current.isDirectory() || (expectedKey != null && !Objects.equals(expectedKey, currentKey))) {
-                throw new IOException("staging directory identity changed");
+            verifyDirectory(directory, identity, reader);
+        }
+    }
+
+    record DeferredTarget(
+            Path directory,
+            BasicFileAttributes identity,
+            Path temporary,
+            java.io.OutputStream output,
+            AttributeReader reader) {
+        Path publishAs(final String targetName) throws IOException {
+            output.close();
+            verifyDirectory(directory, identity, reader);
+            final Path target = directory.resolve(targetName).normalize();
+            if (!target.getParent().equals(directory)) {
+                throw new IOException("staging target escaped");
             }
+            DurableFile.at(target).guardedBy(publishGuard()).adoptKeepingSource(temporary);
+            return target;
+        }
+
+        private PublishGuard publishGuard() {
+            return new PublishGuard() {
+                @Override
+                public void beforePublish(final Path staged, final Path published) throws IOException {
+                    verifyDirectory(directory, identity, reader);
+                }
+
+                @Override
+                public void afterPublish(final Path staged, final Path published) throws IOException {
+                    verifyDirectory(directory, identity, reader);
+                }
+            };
+        }
+
+        void cleanup() {
+            try {
+                output.close();
+            } catch (IOException ignored) {
+            }
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    private static void verifyDirectory(
+            final Path directory, final BasicFileAttributes identity, final AttributeReader reader) throws IOException {
+        rejectLinks(directory);
+        final BasicFileAttributes current = reader.read(directory);
+        final Object expectedKey = identity.fileKey();
+        final Object currentKey = current.fileKey();
+        if (!current.isDirectory() || (expectedKey != null && !Objects.equals(expectedKey, currentKey))) {
+            throw new IOException("staging directory identity changed");
         }
     }
 }

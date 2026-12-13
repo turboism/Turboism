@@ -3,7 +3,6 @@ package dev.turboism.kernel;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.adapter.host.HostSession;
-import dev.turboism.core.io.Sha256;
 import dev.turboism.failure.RuntimeFailure;
 import dev.turboism.failure.RuntimeFailureSnapshot;
 import dev.turboism.i18n.RuntimePluginLocalization;
@@ -11,6 +10,7 @@ import dev.turboism.kernel.report.KernelReportDocuments;
 import dev.turboism.kernel.report.KernelReportType;
 import dev.turboism.kernel.report.KernelReportValidator;
 import dev.turboism.mapping.verification.CompatibilityResolution;
+import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.sdk.permission.PermissionIds;
 import java.io.IOException;
@@ -834,7 +834,8 @@ public final class KernelReportSnapshotFactory {
             return java.util.Optional.empty();
         }
         try {
-            return java.util.Optional.of(new FileDigest(Sha256.hexOf(path), Files.size(path)));
+            final HostArtifactDigest digest = HostArtifactDigest.cached(path);
+            return java.util.Optional.of(new FileDigest(digest.sha256(), digest.size()));
         } catch (IOException exception) {
             return java.util.Optional.empty();
         }

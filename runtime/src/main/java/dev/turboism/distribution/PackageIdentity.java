@@ -1,5 +1,6 @@
 package dev.turboism.distribution;
 
+import dev.turboism.core.io.Sha256;
 import dev.turboism.internal.Requirements;
 import java.util.Objects;
 
@@ -24,7 +25,7 @@ public final class PackageIdentity {
         this.id = Requirements.text(id, "id");
         this.version = Requirements.text(version, "version");
         this.apiVersion = Requirements.text(apiVersion, "apiVersion");
-        if (!sha256.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid sha256");
+        if (!Sha256.isHex(sha256)) throw new IllegalArgumentException("Invalid sha256");
         if (size < 0) throw new IllegalArgumentException("size must be non-negative");
         if (javaVersion <= 0) throw new IllegalArgumentException("javaVersion must be positive");
         this.size = size;

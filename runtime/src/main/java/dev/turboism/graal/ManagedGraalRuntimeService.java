@@ -629,9 +629,7 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
                         "GRAAL_RUNTIME_SIZE_MISMATCH", "Downloaded GraalVM archive did not match the pinned size.");
             }
             final String actual = HexFormat.of().formatHex(digest.digest());
-            if (!MessageDigest.isEqual(
-                    actual.getBytes(StandardCharsets.US_ASCII),
-                    operation.manifest.sha256.getBytes(StandardCharsets.US_ASCII))) {
+            if (!actual.equals(operation.manifest.sha256)) {
                 throw failure(
                         "GRAAL_RUNTIME_HASH_MISMATCH", "Downloaded GraalVM archive did not match the pinned SHA-256.");
             }
@@ -1430,7 +1428,7 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
             if (archiveName.isBlank()
                     || javaRelativePath.isBlank()
                     || archiveBytes <= 0L
-                    || !sha256.matches("[0-9a-f]{64}")
+                    || !Sha256.isHex(sha256)
                     || rawUrl.isBlank()) {
                 throw new IllegalStateException("bundled managed-graal manifest is malformed for " + id);
             }

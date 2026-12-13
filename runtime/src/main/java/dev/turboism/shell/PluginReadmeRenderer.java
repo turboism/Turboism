@@ -13,6 +13,9 @@ final class PluginReadmeRenderer {
     private static final Pattern CODE = Pattern.compile("`([^`\\r\\n]+)`");
     private static final Pattern STRONG = Pattern.compile("\\*\\*([^*\\r\\n]+)\\*\\*");
     private static final Pattern EMPHASIS = Pattern.compile("(?<!\\*)\\*([^*\\r\\n]+)\\*(?!\\*)");
+    private static final Pattern HORIZONTAL_RULE_PATTERN = Pattern.compile("[-*_](?:\\s*[-*_]){2,}");
+    private static final Pattern ORDERED_ITEM_PATTERN = Pattern.compile("^\\d+[.)]\\s+(.+)$");
+    private static final Pattern TABLE_DELIMITER_PATTERN = Pattern.compile(":?-{3,}:?");
 
     private PluginReadmeRenderer() {}
 
@@ -131,7 +134,7 @@ final class PluginReadmeRenderer {
                         .append('>');
                 continue;
             }
-            if (trimmed.matches("[-*_](?:\\s*[-*_]){2,}")) {
+            if (HORIZONTAL_RULE_PATTERN.matcher(trimmed).matches()) {
                 flushParagraph(html, paragraph);
                 html.append("<hr>");
                 continue;
@@ -149,7 +152,7 @@ final class PluginReadmeRenderer {
                 html.append("<li>").append(inline(trimmed.substring(2))).append("</li>");
                 continue;
             }
-            final Matcher numbered = Pattern.compile("^\\d+[.)]\\s+(.+)$").matcher(trimmed);
+            final Matcher numbered = ORDERED_ITEM_PATTERN.matcher(trimmed);
             if (numbered.matches()) {
                 flushParagraph(html, paragraph);
                 if (unordered) {
@@ -207,7 +210,8 @@ final class PluginReadmeRenderer {
 
     private static boolean tableDivider(final String line) {
         final List<String> cells = tableCells(line);
-        return !cells.isEmpty() && cells.stream().allMatch(cell -> cell.matches(":?-{3,}:?"));
+        return !cells.isEmpty()
+                && cells.stream().allMatch(cell -> TABLE_DELIMITER_PATTERN.matcher(cell).matches());
     }
 
     private static void appendTableRow(final StringBuilder html, final String line, final String cellTag) {

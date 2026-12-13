@@ -26,6 +26,8 @@ import java.util.function.Consumer;
 public final class PluginEventLane {
 
     private static final long SHUTDOWN_TIMEOUT_SECONDS = 5L;
+    private static final String THREAD_NAME_PREFIX = "turboism-plugin-work-";
+    private static final String EVENT_THREAD_SUFFIX = "-event";
 
     private final String pluginId;
     private final Consumer<PluginWorkBudgetEvent> diagnosticSink;
@@ -35,7 +37,10 @@ public final class PluginEventLane {
     PluginEventLane(String pluginId, int queueCapacity, Consumer<PluginWorkBudgetEvent> diagnosticSink) {
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.diagnosticSink = Objects.requireNonNull(diagnosticSink, "diagnosticSink");
-        this.worker = RuntimeThreads.fixedLane(1, queueCapacity, new PluginWorkThreadFactory(this.pluginId + "-event"));
+        this.worker = RuntimeThreads.fixedLane(
+                1,
+                queueCapacity,
+                RuntimeThreads.daemonThreads(THREAD_NAME_PREFIX + this.pluginId + EVENT_THREAD_SUFFIX));
     }
 
     /**
