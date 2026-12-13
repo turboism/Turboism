@@ -260,11 +260,10 @@ jobs:
           echo "Plugin Directory website https://turboism.dev/plugins did not respond before timeout"
           exit 1
 
-      # Mirror only after verify-plugin-publication has observed the new signed catalog.
-      # The Plugin Directory deployment can lag its successful publisher run; mirroring before
-      # this gate would publish the previous catalog index and force new clients back to GitHub.
+      # Always mirror the verified signed plugin catalog on both full-package and
+      # plugin-market releases so dl.turboism.dev never lags behind plugin.turboism.dev.
+      # Incremental HEAD probes skip unchanged immutable JARs.
       - name: Mirror the verified active plugin catalog to private R2
-        if: steps.market.outputs.has_plugins == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
