@@ -33,6 +33,45 @@ final class AcpIcons {
 
     private AcpIcons() {}
 
+    static Icon reload() {
+        return new Icon() {
+            private static final int INSET = 2;
+            private static final int DIAMETER = MODE_ICON_SIZE - INSET * 2;
+            private static final int ARROW = 5;
+            private static final int START = 60;
+            private static final int SWEEP = 300;
+            private static final float STROKE = 1.6f;
+
+            @Override
+            public int getIconWidth() {
+                return MODE_ICON_SIZE;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return MODE_ICON_SIZE;
+            }
+
+            @Override
+            public void paintIcon(final java.awt.Component owner, final java.awt.Graphics graphics, final int x, final int y) {
+                final var g = (java.awt.Graphics2D) graphics.create();
+                try {
+                    g.translate(x, y);
+                    g.setColor(owner.isEnabled() ? AcpChatTheme.foreground() : AcpChatTheme.muted());
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setStroke(new java.awt.BasicStroke(STROKE));
+                    g.drawArc(INSET, INSET, DIAMETER, DIAMETER, START, SWEEP);
+                    final int edge = MODE_ICON_SIZE - INSET;
+                    final int middle = MODE_ICON_SIZE / 2;
+                    g.drawLine(edge, middle, edge - ARROW, middle);
+                    g.drawLine(edge, middle, edge, middle - ARROW);
+                } finally {
+                    g.dispose();
+                }
+            }
+        };
+    }
+
     static Icon icon(final Kind kind) {
         return ICONS.get(kind);
     }

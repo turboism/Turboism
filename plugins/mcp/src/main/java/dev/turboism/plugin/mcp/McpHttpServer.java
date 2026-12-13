@@ -68,6 +68,8 @@ final class McpHttpServer implements AutoCloseable {
 
     /** Methods whose transport thread waits on host execution unconditionally. */
     private static final String METHOD_TOOLS_CALL = "tools/call";
+    private static final String READ_ONLY_HEADER = "X-Turboism-Read-Only";
+    private static final int FORBIDDEN_STATUS = 403;
 
     private static final String METHOD_RESOURCES_READ = "resources/read";
     private static final String METHOD_CANCELLED = "notifications/cancelled";
@@ -802,7 +804,12 @@ final class McpHttpServer implements AutoCloseable {
                 sendEmpty(exchange, 400);
                 return;
             }
-            if (requiresBearer(request) && !authorized(exchange)) {
+            final boolean write = requiresWriteAccess(request);
+            if (write && exchange.getRequestHeaders().containsKey(READ_ONLY_HEADER)) {
+                sendEmpty(exchange, FORBIDDEN_STATUS);
+                return;
+            }
+            if ((write || (requireAuthForRead && METHOD_TOOLS_CALL.equals(requestMethod(request)))) && !authorized(exchange)) {
                 unauthorized(exchange);
                 return;
             }
@@ -957,19 +964,10 @@ final class McpHttpServer implements AutoCloseable {
         McpStateFiles.publish(connectionFile, ".mcp-connection-", Json.bytes(content), logger::warn);
     }
 
-    /**
-     * /**
-     * Mutating operations require {@code Authorization: Bearer <mcp.token>}:
-     * session close plus every {@code tools/call} whose registered tool is not
-     * effect {@code READ}. Read-only tools, lifecycle methods, and discovery stay
-     * credential-free behind the existing loopback + Origin + session checks.
-     * Setting {@code turboism.mcp.requireAuthForRead=true} additionally gates
-     * every read-effect {@code tools/call} behind the same bearer token.
-     */
-    private boolean requiresBearer(final Object request) {
+    /** The tool registry defines the same write boundary for bearer checks and ACP project access. */
+    private boolean requiresWriteAccess(final Object request) {
         if (!(request instanceof Map<?, ?> values)) return false;
-        if (!"tools/call".equals(values.get("method"))) return false;
-        if (requireAuthForRead) return true;
+        if (!METHOD_TOOLS_CALL.equals(values.get("method"))) return false;
         final Object params = values.get("params");
         if (!(params instanceof Map<?, ?> paramValues)) return false;
         final Object name = paramValues.get("name");

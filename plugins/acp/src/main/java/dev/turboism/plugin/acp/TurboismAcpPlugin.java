@@ -243,6 +243,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                         next::logout,
                         () -> next.saveSettings(created.agentId(), created.customCommand(), created.initialPrompt()));
                 created.bindExtendedControls(next::setPermissionMode);
+                created.bindProjectAccess(new AcpProjectAccess(context().paths().stateDir()), next::reloadSession);
                 created.bindTargetSdkControl(next::setTargetSdk);
                 created.bindGuideDismissed(() -> {
                     synchronized (TurboismAcpPlugin.this) {

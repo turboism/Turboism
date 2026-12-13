@@ -7,6 +7,55 @@ import javax.swing.UIManager;
 final class AcpChatTheme {
     private static final int CODE_BACKGROUND_TINT_PERCENT = 7;
     private static final int FULL_PERCENT = 100;
+    private static final Color INDIGO = new Color(0x6051CF);
+    private static final Color LILAC = new Color(0xB3A7FF);
+    private static final Color MIST = new Color(0xEFF0FA);
+    private static final Color INK = new Color(0x23223B);
+    private static final Color SECONDARY = new Color(0x686983);
+    private static final int LIGHT_THRESHOLD = 128;
+    private static final int MESSAGE_TINT = 12;
+    private static final int INPUT_TINT = 5;
+    private static final int INPUT_OUTLINE_TINT = 20;
+
+    private static boolean light() {
+        return background().getGreen() >= LIGHT_THRESHOLD;
+    }
+
+    static Color workspace() {
+        return light() ? MIST : background();
+    }
+
+    static Color paper() {
+        return light() ? Color.WHITE : surface();
+    }
+
+    static Color ink() {
+        return light() ? INK : foreground();
+    }
+
+    static Color secondaryInk() {
+        return light() ? SECONDARY : muted();
+    }
+
+    static Color highlight() {
+        return light() ? INDIGO : LILAC;
+    }
+
+    static Color composerSurface() {
+        return blend(paper(), highlight(), INPUT_TINT, FULL_PERCENT);
+    }
+
+    static Color selectedSession() {
+        return INDIGO;
+    }
+
+    static Color messageSurface() {
+        return blend(paper(), highlight(), MESSAGE_TINT, FULL_PERCENT);
+    }
+
+    static Color inputOutline() {
+        return blend(paper(), highlight(), INPUT_OUTLINE_TINT, FULL_PERCENT);
+    }
 
     private AcpChatTheme() {}
 

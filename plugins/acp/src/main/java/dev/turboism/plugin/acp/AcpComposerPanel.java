@@ -32,7 +32,11 @@ final class AcpComposerPanel extends JPanel {
     private static final int CARET_WIDTH = 9;
     private static final int CARET_HEIGHT = 5;
     private static final int CARET_RESERVED_WIDTH = 12;
-    private static final int CARD_CORNER_ARC = 20;
+    private static final int CARD_CORNER_ARC = 32;
+    private static final int TAB_RADIUS = 14;
+    private static final int TAB_SLOPE = 18;
+    private static final int TAB_BASE_GAP = 5;
+    private Component accessTab;
     private static final int SUBMIT_ICON_SIZE = 36;
     private static final int SUBMIT_DISC_DIAMETER = 34;
     private static final int SUBMIT_GLYPH_OFFSET = 8;
@@ -43,6 +47,34 @@ final class AcpComposerPanel extends JPanel {
 
     AcpComposerPanel() {
         setOpaque(false);
+    }
+
+    void setAccessTab(final Component tab) {
+        accessTab = tab;
+    }
+
+    private java.awt.Shape outline() {
+        final int right = getWidth() - 1;
+        final int bottom = getHeight() - 1;
+        final int radius = CARD_CORNER_ARC / 2;
+        if (accessTab == null || accessTab.getWidth() <= 0) {
+            return new java.awt.geom.RoundRectangle2D.Double(0, 0, right, bottom, CARD_CORNER_ARC, CARD_CORNER_ARC);
+        }
+        final int base = getInsets().top + accessTab.getHeight() + TAB_BASE_GAP;
+        final int end = Math.min(right - radius - TAB_SLOPE, getInsets().left + accessTab.getWidth());
+        final var path = new java.awt.geom.Path2D.Double();
+        path.moveTo(0, TAB_RADIUS);
+        path.quadTo(0, 0, TAB_RADIUS, 0);
+        path.lineTo(end, 0);
+        path.curveTo(end + TAB_SLOPE, 0, end, base, end + TAB_SLOPE, base);
+        path.lineTo(right - radius, base);
+        path.quadTo(right, base, right, base + radius);
+        path.lineTo(right, bottom - radius);
+        path.quadTo(right, bottom, right - radius, bottom);
+        path.lineTo(radius, bottom);
+        path.quadTo(0, bottom, 0, bottom - radius);
+        path.closePath();
+        return path;
     }
 
     void setInputFocused(final boolean focused) {
@@ -66,11 +98,12 @@ final class AcpComposerPanel extends JPanel {
         final Graphics2D g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(AcpChatTheme.inputBackground());
-            g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, CARD_CORNER_ARC, CARD_CORNER_ARC);
+            g.setColor(AcpChatTheme.composerSurface());
+            final java.awt.Shape outline = outline();
+            g.fill(outline);
             final double focusProgress = focusTrack.isRunning() ? focusTrack.value() : (inputFocused ? 1.0 : 0.0);
-            g.setColor(AcpMotion.blendColor(AcpChatTheme.border(), AcpChatTheme.accent(), focusProgress));
-            g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, CARD_CORNER_ARC, CARD_CORNER_ARC);
+            g.setColor(AcpMotion.blendColor(AcpChatTheme.inputOutline(), AcpChatTheme.highlight(), focusProgress));
+            g.draw(outline);
         } finally {
             g.dispose();
         }
