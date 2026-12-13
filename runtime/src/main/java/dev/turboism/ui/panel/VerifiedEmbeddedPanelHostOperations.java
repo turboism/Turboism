@@ -265,7 +265,15 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                         continue;
                     }
                     final String title = readPaletteTitle(palette, id);
-                    discovered.put(id, new PaletteTabInfo(id, title, id.startsWith(CUSTOM_PALETTE_PREFIX)));
+                    final boolean custom = id.startsWith(CUSTOM_PALETTE_PREFIX);
+                    discovered.put(
+                            id,
+                            new PaletteTabInfo(
+                                    id,
+                                    title,
+                                    custom,
+                                    dev.turboism.mapping.profile.CubismPaletteHostProfile.classifyPaletteKind(
+                                            id, custom)));
                 }
             });
             return List.copyOf(discovered.values());

@@ -1,6 +1,7 @@
 package dev.turboism.mapping.profile;
 
 import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.sdk.ui.PaletteTabInfo;
 
 /**
  * Host palette anchors the palette filters and the parameter menu match at runtime.
@@ -48,4 +49,30 @@ public final class CubismPaletteHostProfile {
     public static final String DEFORMER_NODE_CLASS = ReviewedResourceTable.baselineValue(TABLE, DEFORMER_NODE_CLASS_ID);
     public static final String PARAMETER_MENU_DESCRIPTOR =
             ReviewedResourceTable.baselineValue(TABLE, PARAMETER_MENU_DESCRIPTOR_ID);
+
+    /** Classifies a host palette ID into an SDK-safe semantic kind without leaking host prefixes. */
+    public static PaletteTabInfo.Kind classifyPaletteKind(final String paletteId, final boolean custom) {
+        if (custom) {
+            return PaletteTabInfo.Kind.CUSTOM;
+        }
+        if (paletteId == null || !paletteId.startsWith(FRAME_PREFIX)) {
+            return PaletteTabInfo.Kind.OTHER;
+        }
+        return switch (paletteId.substring(FRAME_PREFIX.length())) {
+            case "Project" -> PaletteTabInfo.Kind.PROJECT;
+            case "Parts" -> PaletteTabInfo.Kind.PARTS;
+            case "Deformer" -> PaletteTabInfo.Kind.DEFORMER;
+            case "Param" -> PaletteTabInfo.Kind.PARAMETER;
+            case "ParamIns" -> PaletteTabInfo.Kind.PARAMETER_INSPECTOR;
+            case "Inspector" -> PaletteTabInfo.Kind.INSPECTOR;
+            case "Tool" -> PaletteTabInfo.Kind.TOOL_DETAILS;
+            case "Log" -> PaletteTabInfo.Kind.LOG;
+            case "Scene" -> PaletteTabInfo.Kind.SCENE;
+            case "Timeline" -> PaletteTabInfo.Kind.TIMELINE;
+            case "Outliner" -> PaletteTabInfo.Kind.OUTLINER;
+            case "Resource" -> PaletteTabInfo.Kind.RESOURCE;
+            case "Library" -> PaletteTabInfo.Kind.LIBRARY;
+            default -> PaletteTabInfo.Kind.OTHER;
+        };
+    }
 }

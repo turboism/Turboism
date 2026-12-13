@@ -33,45 +33,52 @@ final class PaletteFlyoutPluginTest {
     void iconCatalogMapsNativeAndCustomPalettesToExpectedIcons() {
         assertEquals(
                 PaletteIconCatalog.ICON_WARP_DEFORMER,
-                PaletteIconCatalog.iconPathFor(new PaletteTabInfo("com.live2d.Deformer", "Deformer", false)));
+                PaletteIconCatalog.iconPathFor(
+                        new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER)));
         assertEquals(
                 PaletteIconCatalog.ICON_PART,
-                PaletteIconCatalog.iconPathFor(new PaletteTabInfo("com.live2d.Parts", "Parts", false)));
+                PaletteIconCatalog.iconPathFor(
+                        new PaletteTabInfo("native.parts", "Parts", false, PaletteTabInfo.Kind.PARTS)));
         assertEquals(
                 PaletteIconCatalog.ICON_PROJECT,
-                PaletteIconCatalog.iconPathFor(new PaletteTabInfo("com.live2d.Project", "Project", false)));
+                PaletteIconCatalog.iconPathFor(
+                        new PaletteTabInfo("native.project", "Project", false, PaletteTabInfo.Kind.PROJECT)));
         assertEquals(
                 PaletteIconCatalog.ICON_PARAM,
-                PaletteIconCatalog.iconPathFor(new PaletteTabInfo("com.live2d.Param", "Parameter", false)));
+                PaletteIconCatalog.iconPathFor(
+                        new PaletteTabInfo("native.param", "Parameter", false, PaletteTabInfo.Kind.PARAMETER)));
         assertEquals(
                 PaletteIconCatalog.ICON_TOOL_DETAILS,
-                PaletteIconCatalog.iconPathFor(new PaletteTabInfo("com.live2d.Tool", "Tool Details", false)));
+                PaletteIconCatalog.iconPathFor(
+                        new PaletteTabInfo("native.tool", "Tool Details", false, PaletteTabInfo.Kind.TOOL_DETAILS)));
         assertEquals(
                 PaletteIconCatalog.ICON_INSPECTOR,
-                PaletteIconCatalog.iconPathFor(new PaletteTabInfo("com.live2d.Inspector", "Inspector", false)));
+                PaletteIconCatalog.iconPathFor(
+                        new PaletteTabInfo("native.inspector", "Inspector", false, PaletteTabInfo.Kind.INSPECTOR)));
         assertEquals(
                 PaletteIconCatalog.ICON_TURBOISM,
-                PaletteIconCatalog.iconPathFor(new PaletteTabInfo("turboism:demo:panel", "Demo", true)));
+                PaletteIconCatalog.iconPathFor(
+                        new PaletteTabInfo("turboism:demo:panel", "Demo", true, PaletteTabInfo.Kind.CUSTOM)));
         assertFalse(PaletteIconCatalog.buttonIdFor("turboism:demo:panel").contains(":"));
 
         final List<PaletteTabInfo> sorted = PaletteIconCatalog.sortTabs(List.of(
-                new PaletteTabInfo("turboism:demo:main", "Turboism", true),
-                new PaletteTabInfo("com.live2d.Log", "Log", false),
-                new PaletteTabInfo("com.live2d.Tool", "Tool Details", false),
-                new PaletteTabInfo("com.live2d.Inspector", "Inspector", false),
-                new PaletteTabInfo("com.live2d.Param", "Parameter", false),
-                new PaletteTabInfo("com.live2d.Deformer", "Deformer", false),
-                new PaletteTabInfo("com.live2d.Parts", "Parts", false),
-                new PaletteTabInfo("com.live2d.Project", "Project", false)));
+                new PaletteTabInfo("turboism:demo:main", "Turboism", true, PaletteTabInfo.Kind.CUSTOM),
+                new PaletteTabInfo("native.log", "Log", false, PaletteTabInfo.Kind.LOG),
+                new PaletteTabInfo("native.tool", "Tool Details", false, PaletteTabInfo.Kind.TOOL_DETAILS),
+                new PaletteTabInfo("native.inspector", "Inspector", false, PaletteTabInfo.Kind.INSPECTOR),
+                new PaletteTabInfo("native.param", "Parameter", false, PaletteTabInfo.Kind.PARAMETER),
+                new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER),
+                new PaletteTabInfo("native.parts", "Parts", false, PaletteTabInfo.Kind.PARTS),
+                new PaletteTabInfo("native.project", "Project", false, PaletteTabInfo.Kind.PROJECT)));
         assertEquals(
                 List.of(
-                        "com.live2d.Project",
-                        "com.live2d.Parts",
-                        "com.live2d.Deformer",
-                        "com.live2d.Param",
-                        "com.live2d.Inspector",
-                        "com.live2d.Tool",
-                        "com.live2d.Log",
+                        "native.project",
+                        "native.parts",
+                        "native.deformer",
+                        "native.param",
+                        "native.inspector",
+                        "native.tool",
+                        "native.log",
                         "turboism:demo:main"),
                 sorted.stream().map(PaletteTabInfo::paletteId).toList());
     }
@@ -79,9 +86,9 @@ final class PaletteFlyoutPluginTest {
     @Test
     void pluginContributesButtonsTogglesReusedFlyoutAndCleansUpOnDisable() {
         final List<PaletteTabInfo> tabs = List.of(
-                new PaletteTabInfo("com.live2d.Deformer", "Deformer", false),
-                new PaletteTabInfo("com.live2d.Tool", "Tool Details", false),
-                new PaletteTabInfo("turboism:demo:main", "Turboism", true));
+                new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER),
+                new PaletteTabInfo("native.tool", "Tool Details", false, PaletteTabInfo.Kind.TOOL_DETAILS),
+                new PaletteTabInfo("turboism:demo:main", "Turboism", true, PaletteTabInfo.Kind.CUSTOM));
         final AtomicInteger openCount = new AtomicInteger();
         final AtomicInteger closeCount = new AtomicInteger();
         final AtomicBoolean toolbarClosed = new AtomicBoolean();
@@ -126,13 +133,13 @@ final class PaletteFlyoutPluginTest {
 
         // Open Deformer flyout
         actions.get(deformerButton.actionId()).handler().accept(null);
-        assertEquals("com.live2d.Deformer", lastOpenedRequest.get().paletteId());
+        assertEquals("native.deformer", lastOpenedRequest.get().paletteId());
         assertEquals(1, openCount.get());
         assertEquals(0, closeCount.get());
 
         // Switch to Tool Details: closes previous flyout and opens the new one
         actions.get(toolButton.actionId()).handler().accept(null);
-        assertEquals("com.live2d.Tool", lastOpenedRequest.get().paletteId());
+        assertEquals("native.tool", lastOpenedRequest.get().paletteId());
         assertEquals(2, openCount.get());
         assertEquals(1, closeCount.get());
 
