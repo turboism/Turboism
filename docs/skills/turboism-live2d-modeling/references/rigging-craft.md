@@ -49,13 +49,19 @@ Construct the complete deformer tree before authoring any keyforms:
 ## 4. Eyes, Brows & Secondary Blink Micro-Motion
 
 ### 4.1 Base Eyelid, Smile & Gaze Rigging
-1. **`2×2` Open × Smile Grid**: Couple `ParamEyeLOpen / ROpen` (`0` closed, `1` normal open, optional `1.2..1.5` wide surprise) with `ParamEyeLSmile / RSmile` (`0` neutral, `1` smiling crescent) via `turboism.parameters.apply` (`combine`).
-   - Author full closure (`0`) first: align the upper lash curve cleanly onto the lower lash line and tuck the sclera completely behind the lash line.
-   - Insert an explicit mid-blink keyform at **`0.2–0.35`** (or `[0.0, 0.35, 0.7, 1.0]` for curved lash tips) to eliminate eyelid creases and linear arc collapse.
-   - Verify all four coupled corners: `(0, 0)` normal closed, `(1, 0)` neutral open, `(0, 1)` smiling crescent, `(1, 1)` smiling open.
-2. **Anti-Sclera-Bleed Sealing (`SDK 4.0+`)**: Flat skin patches over sclera reveal hard color seams against cheek blush gradients or translucent bangs. Contract the sclera mesh and bond upper/lower lash inner edges to the sclera boundary with **Glue**, or use a **Reversed Mask** (`invertedMask: true`) for layered eye makeup.
-3. **Gaze & Lid Follow-Through**: Bind `ParamEyeBallX / Y` (`-1..1`) and `ParamEyeBallForm` (`-1..1`), adding subtle upper and lower eyelid follow-through as the iris shifts.
-4. **Separated Eyebrow Deformers**: Bind `ParamBrowLY/RY` (vertical lift) and `ParamBrowLX/RX` (inner pinch) on an outer deformer, and bind `ParamBrowLAngle/RAngle` (tilt) and `ParamBrowLForm/RForm` (arch curvature) on an inner deformer or ArtMesh.
+1. **No Whole-Eye Flattening (Sclera Mask + Lash Articulation Rule)**:
+   - **Never squash the entire eye vertically** (`scaleY -> 0` on a shared eye deformer) to close the eyelid. Flattening the whole eye crushes the iris, pupil, highlights, and lash stroke thickness unnaturally.
+   - **Clip Eyeball to Sclera**: Clip the iris, pupil, iris shadows, and highlights to the **sclera (eye white)** ArtMesh (`turboism.authoring.masks.write` / `import_psd`). Keep the eyeball mesh unflattened in volume (apart from optional subtle gaze or jelly-eye follow-through) and collapse **only the sclera clipping mask** behind the closed lash seam so the lids occlude the eyeball naturally. Clip or tuck any unclipped catchlights so nothing leaks outside the closed lid.
+   - **Bend, Reverse-Bend & Translate Lashes**: Articulate upper lashes, lower lashes, and eyelid creases through **translation, bending, and reverse-bending** while preserving stroke thickness rather than scaling them flat.
+2. **`2×2` Open × Smile Grid**: Couple `ParamEyeLOpen / ROpen` (`0` closed, `1` normal open, optional `1.2..1.5` wide surprise) with `ParamEyeLSmile / RSmile` (`0` neutral, `1` smiling crescent) via `turboism.parameters.apply` (`combine`):
+   - **`(1, 0)` Neutral Open**: Default open artwork; upper lash arches upward, lower lash curves gently downward, and the sclera exposes the full iris.
+   - **`(0, 0)` Normal Closed**: Translate the upper lash and eyelid crease downward (`~70–85%` of lid gap) while **reverse-bending** the upper arch into a gentle downward/flat closing curve; lift the lower lash slightly (`~15–30%`) to seal both corners cleanly; collapse the sclera mask into a thin sliver tucked strictly behind the lash seam.
+   - **`(0, 1)` Smiling Closed**: Translate the lower lash upward significantly and **reverse-bend** it into an upward-convex crescent (`^`); translate the upper lash downward less and **bend** it strongly into a matching upward crescent; collapse the sclera mask along the upward crescent seam behind the lashes.
+   - **`(1, 1)` Smiling Open**: Lift the lower lash upward and **reverse-bend** it from a downward cup into a flat or gentle upward smile arc; keep the upper lash open with a subtle happy arch; push the sclera mask's bottom edge upward to match the lifted lower lash so the lower iris clips naturally without squashing the iris.
+   - Insert an explicit mid-blink keyform at **`0.2–0.35`** (or `[0.0, 0.35, 0.7, 1.0]` for curved lash tips) to smooth the lash curvature reversal and keep sclera edges strictly inside the lashes.
+3. **Anti-Sclera-Bleed Sealing (`SDK 4.0+`)**: Flat skin patches over sclera reveal hard color seams against cheek blush gradients or translucent bangs. Contract the sclera mesh and bond upper/lower lash inner edges to the sclera boundary with **Glue**, or use a **Reversed Mask** (`invertedMask: true`) for layered eye makeup.
+4. **Gaze & Lid Follow-Through**: Bind `ParamEyeBallX / Y` (`-1..1`) and `ParamEyeBallForm` (`-1..1`) on an eyeball/iris deformer separate from the sclera mask collapse, adding subtle upper and lower eyelid follow-through as the iris shifts.
+5. **Four-Parameter Eyebrow Split (Parent Deformer vs. ArtMesh)**: Bind `ParamBrowLY/RY` (up/down) and `ParamBrowLX/RX` (left/right) on the **brow's parent deformer** for clean, pure translation. Bind `ParamBrowLAngle/RAngle` (angle/tilt) and `ParamBrowLForm/RForm` (deformation) **directly on the eyebrow ArtMesh**—eyebrows are elongated strips, so rotating and curving them concave/convex directly on the mesh expresses emotion cleanly.
 
 ### 4.2 Seven-Stage Additive Eye-Blink Secondary Motion (`SDK 5.0+`)
 Layer secondary blink micro-motions on **Blend Shape parameters** (`type: "blend_shape"`) rather than ordinary `ParamAngleX/Y` grids so orbital skin, lash flutter, and jelly-eye rebound never trigger Cartesian keyform explosion:
@@ -67,7 +73,9 @@ Layer secondary blink micro-motions on **Blend Shape parameters** (`type: "blend
 5. **Upper-Lash Arc Preservation**:
    - In Cubism Editor, enable `Extended Interpolation` (`Ellipse Interpolation`, `Points: 2–3`, `Scale: 1.0`) on wing lash tufts and trace a `Deform Path` along the main upper lash line.
    - In Turboism MCP, bind explicit intermediate keys (`[0.0, 0.35, 0.7, 1.0]`) on `ParamEyeLOpen / ROpen` and author curved `bend` (`archY`) + `sculpt` arcs at `0.35` and `0.7` with `local_fold == 0`.
-6. **Optional iris rebound**. Use radial topology for flexible irises. Test a subtle blink response at the target frame rate.
+6. **Iris / Pupil & Catchlight Physics (Two 2-Stage Blend Shape Methods)**:
+   - **Catchlight Physics**: Bind two physics-driven `Blend Shape` parameters to translate eye highlights horizontally (left/right) and vertically (up/down).
+   - **Jelly Eyes (Pupil / Iris Wobble)**: Use concentric radial iris topology and bind two physics-driven `Blend Shape` parameters to apply horizontal squeeze, vertical squeeze, and subtle concave/convex wobble on the iris/pupil ArtMesh. Verify complete closure at the target frame rate.
 7. **Macro Orbital Unification & Bilateral QA**: Optionally add a broad forehead-to-cheek Blend Shape `WarpDeformer` (`8×8` conversion grid) for subtle orbital squash-and-stretch, then verify both eyes together with front hair visible across Neutral Open (`1.0`), Mid-Blink (`0.7`, `0.35`), Normal Closed (`0.0`), Smiling Closed (`EyeOpen = 0.0, EyeSmile = 1.0`), and Happy Open + Mouth Open (`MouthOpenY = 1.0`).
 
 | Blink Polish Stage | Target Elements | Recommended Turboism MCP Operations |
@@ -84,21 +92,40 @@ Layer secondary blink micro-motions on **Blend Shape parameters** (`type: "blend
 
 ## 5. Mouth Craft & Extended Facial-Capture Channels
 
-### 5.1 Dual-Track Lip Skin Anchoring
-When sculpting lip curves with Deform Paths or local deformers, pulling only the lip edge drags the outer lip-cover skin into folds and color seams:
-- Anchor the outer perimeter of upper and lower lip-cover skin with a **second stationary boundary path** (or zero-delta boundary vertices) so surrounding cheek and chin skin stays locked.
-- On closed-mouth keyforms, shape the hidden lower lip line to match the upper lip arc closely so half-open interpolation never flashes stray dark lines.
+### 5.1 Layering, Clipping Mask Discipline & Dual-Track Lip Skin Anchoring
+Establish strict Draw Order and clipping relationships before authoring mouth keyforms so interior layers never poke through the cheek or chin skin:
+- **Draw Order (front to back)**: `Upper/Lower Lip Lines` -> `Lip Gloss / Lip Tint` -> `Upper/Lower Lip Cover Skin` -> `Upper Teeth`, `Lower Teeth`, `Tongue`, `Throat Shadow` -> `Oral Cavity Background`.
+- **Clipping Mask Discipline**:
+  - **Clip all interior layers** (`Upper Teeth`, `Lower Teeth`, `Tongue`, and `Throat Shadow`) strictly to the **Oral Cavity Background** ArtMesh (`turboism.authoring.masks.write` / `import_psd`).
+  - Keep **Lip Gloss / Lip Tint** anchored to the upper and lower lip contours (clip to the matching lip-cover skin or bind directly with the lip lines) so gloss never floats over the open cavity.
+  - **Zero Bleed Past Lip Cover Skin**: Keep the Oral Cavity Background strictly inside the occlusion area of the upper and lower lip cover skin across all mouth poses and Head XY extremes. On closed (`ParamMouthOpenY = 0`) and near-closure (`0.01..0.10`) poses, collapse the cavity background completely behind the sealed lip seam so teeth, tongue, or dark cavity edges never pierce the lip cover skin.
+- **Dual-Track Lip Skin Anchoring**: When sculpting lip curves with Deform Paths or local deformers, pulling only the lip edge drags the outer lip-cover skin into folds and color seams:
+  - Anchor the outer perimeter of upper and lower lip-cover skin with a **second stationary boundary path** (or zero-delta boundary vertices) so surrounding cheek and chin skin stays locked.
+  - On closed-mouth keyforms, shape the hidden lower lip line to match the upper lip arc closely so half-open interpolation never flashes stray dark lines.
 
-### 5.2 Mouth Rigging Architectures (Choose by Runtime Target)
+### 5.2 Mouth Rigging Architectures (`3×3`, `5×5` & Extended Capture)
 1. **Standard `3×3` (9-Point) or `3×4` (12-Point) Chart (Broad Runtime Compatibility)**:
-   - Couple `ParamMouthForm` (`-1` frown, `0` narrow neutral, `+1` wide smile) with `ParamMouthOpenY` (`0.0` closed, `0.5` half-open, `1.0` full open; optionally insert `0.15` for micro-open):
+   - Couple `ParamMouthForm` (`-1` frown, `0` narrow neutral, `+1` wide smile) with `ParamMouthOpenY` (`0.0` closed, `0.5` half-open, `1.0` full open; optionally insert `0.05..0.15` for micro-open/closure safety) across lip lines, lip cover skin, lip gloss, oral cavity background, upper/lower teeth, and tongue:
      - `(+1, 0.0)` smile closed; `(+1, 0.5)` upper-teeth smile (`I` / `E`); `(+1, 1.0)` wide happy open (`A`).
      - `(0, 0.0)` neutral closed; `(0, 0.5)` small rounded open (`U`); `(0, 1.0)` tall oval open (`O`).
      - `(-1, 0.0)` frown closed; `(-1, 0.5)` narrow trapezoid open; `(-1, 1.0)` downturned wide open.
-2. **Cubism 5 Blend Shape Vowels (`A / I / U / E / O`)**:
+2. **High-Precision `5×5` (25-Point) Chart**:
+   - Couple `ParamMouthForm` (`-1.0, -0.5, 0.0, +0.5, +1.0`) with `ParamMouthOpenY` (`0.0, 0.25, 0.5, 0.75, 1.0`) when the character needs finer vowel differentiation (`A / I / U / E / O`), delicate micro-openings, and smooth half-smile/pout transitions without linear-interpolation collapse.
+3. **Cubism 5 Blend Shape Vowels (`A / I / U / E / O`)**:
    - Author each vowel as an additive `Blend Shape` parameter (`0..1`) and configure **`weightLimits`** (`turboism.authoring.blend_shapes.apply`) so simultaneous visemes never tear lip corners.
-3. **VBridger (VB) Parameters (Optional)**:
+4. **VBridger (VB) Parameters (Optional)**:
    - When the user requests **VBridger / VB parameters**, consult [vbridger-parameters.md](vbridger-parameters.md) for the exact case-sensitive parameter IDs, value ranges, Blend Shape layering rules, and official VBridger tutorials.
+
+### 5.3 Oral Interior Perspective (Teeth & Tongue Translation and Deformation)
+Do not leave teeth and tongue as flat static stickers inside the cavity; articulate recessed 3D depth across both mouth keyforms and Head XY turns:
+- **Jaw & Form Articulation**:
+  - **Upper Teeth**: Stay anchored to the upper jaw; curve along the upper dental arch and reveal subtly on smile/half-open (`I`/`E`) and wide-open (`A`) poses.
+  - **Lower Teeth**: Translate downward with the lower jaw drop on `ParamMouthOpenY`, curving along the lower lip contour and tucking cleanly behind the lower lip when closed or narrow.
+  - **Tongue**: Sit deeper on the oral floor; drop and curve backward as the jaw opens, compress horizontally on narrow rounded vowels (`O`/`U`), and stay strictly inside the oral cavity clipping mask.
+- **Head XY Recessed Parallax (`ParamAngleX / ParamAngleY`)**:
+  - **Yaw (`ParamAngleX ±30`)**: Compress the far half of the lips, lip gloss, and dental arch, and give upper/lower teeth and tongue **less lateral travel** than the outer lips so the near lip naturally overlaps the far interior.
+  - **Pitch (`ParamAngleY ±30`)**: On pitch up (`+30`), expose more of the upper teeth and drop the tongue deeper; on pitch down (`-30`), expose more of the lower teeth and upper tongue surface while tucking the upper teeth behind the upper lip.
+  - Verify diagonal wide-open poses (`ParamAngleX = ±30, ParamAngleY = ±30, ParamMouthOpenY = 1.0`) to confirm clean interior perspective and zero bleed outside the lip cover skin.
 
 ---
 
@@ -108,10 +135,13 @@ When sculpting lip curves with Deform Paths or local deformers, pulling only the
 - **Horizontal yaw**. Use the calibration table in `turboism://guides/modeling-reference`. Measure both eyes independently. Test cheek clearance and nose travel at ±15 and ±30.
 - **Profile Line Fading**: Place front-only chin tip lines or nostril accents on separate micro-layers and fade their `Opacity` down as `|ParamAngleX| -> 30` while fading in profile bridge highlights.
 - **Pitch and diagonals**. Preserve the original chin contour and skull volume. Check the facial centerline, hair roots and collar at each corner.
-- **Body XYZ**. Hold the pelvis and compress the far shoulder on turns. Start with 3–6 degrees of waist roll at Z endpoints.
+- **Body XYZ & Breathing (`ParamBreath`)**: Hold the pelvis and compress the far shoulder on turns; start with 3–6 degrees of waist roll at Z endpoints. For `ParamBreath`, deform the chest slightly upward while lifting shoulders and arms slightly (keep arm `RotationDeformer`s inside the upper-body/breath warp so arms never stretch), and scale chest-lift amplitude according to character gender and chest volume.
 
-### 6.2 Multi-Stage Physics & Damped Follow-Through
+### 6.2 Multi-Stage Physics, Chest/Garment Blend Shapes & Toggles
 - **Physics**. Query `turboism.physics.presets` first. Choose the target frame rate. Tune each positive-length segment to actual movement and clearance.
+- **Female Chest Physics (`Blend Shape`)**: Author chest physics on `type: "blend_shape"` parameters split into **Horizontal (`H`, 1 stage: left/right horizontal deformation)** and **Vertical (`V`, 2 stages: Stage 1 up/down bounce deformation; Stage 2 inward gathering and outward spread)**. Preserve smooth visual continuity across cleavage, neckline, collar, and adjacent torso artwork throughout all H/V combinations.
+- **Garment Physics (`Blend Shape`)**: Use `type: "blend_shape"` parameters driven by physics—use **3-stage physics** for light, thin, or long garments (skirts, capes, flowing sleeves, long ribbons) and **1-stage physics** for short or compact garments (short hems, collars, small bows).
+- **Detachable Garment & Accessory Toggles (`Blend Shape`)**: For items designed to be removable or intentionally toggleable (jackets, hairbands, bows, props), control visibility (`Opacity: 0% <-> 100%`) via dedicated `type: "blend_shape"` parameters rather than ordinary multiplied parameters.
 - **Damped Follow-Through (Elastic Recoil)**: Optionally route secondary layers (subtle torso counter-twist, ear flutter, hat/headband inertia, or soft cheek settle) through damped physics groups driven by `ParamAngleX / Y / Z` (`Angle` or `Position X`, moderate mobility) so rapid turns settle with natural inertia.
 
 ### 6.3 Composite Stress QA & Runtime Hygiene

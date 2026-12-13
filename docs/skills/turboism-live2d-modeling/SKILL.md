@@ -94,7 +94,9 @@ Enforce three naming invariants:
    - Keep the facial centerline continuous across all four diagonals. Preserve the original jaw shape.
    - Compare each eye against its own neutral width. Check ear visibility and the mouth grid on both turns.
 2. **Fine Facial Rigging & Production Guardrails** (full SOP in `references/rigging-craft.md` Sections 2, 4, 5):
-   - Test open and smiling blinks, independent brows and all nine mouth poses before head XYZ.
+   - **Never flatten the whole eye to blink**: Bind `ParamEyeLOpen/ROpen` (`0..1`) × `ParamEyeLSmile/RSmile` (`0..1`) per eye; clip the iris, pupil, shadows, and highlights to the **sclera** ArtMesh and collapse only the sclera mask behind the lid seam while translating, bending, and reverse-bending the lashes and eyelid crease.
+   - **Mouth layering, anti-bleed & oral perspective**: Couple `ParamMouthForm × ParamMouthOpenY` (`3×3` standard or `5×5` high-precision); clip upper/lower teeth, tongue, and throat shadow strictly to the **oral cavity background**, keep the cavity strictly behind upper/lower lip cover skin (zero bleed onto cheek/chin), anchor lip gloss to lip contours, and articulate recessed 3D teeth/tongue translation and deformation across jaw drop and Head XY.
+   - Test open and smiling blinks, independent brows and all mouth grid poses before head XYZ.
    - Add intermediate keys or secondary motion only where the artwork needs correction.
    - Consult `references/vbridger-parameters.md` for VBridger requests.
    - Enforce double-row sandwich meshing along thin dark strokes, dual-track boundary anchoring on lip-cover skin, Glue unbinding before mesh edits, `RotationDeformer` for rigid arcs, mask caps (`<= 36` Web/Native), and `.exp3.json` **`Multiply`** (never positive `Add`) on `ParamEyeLOpen/ROpen`.
@@ -117,9 +119,12 @@ When no user reference is supplied, proportions are unusual (chibi, sharp mature
 
 ## 5. Physics Simulation & Additive Blend Shape Layering
 
-1. **Blend Shapes for Additive Layering (`SDK 5.0+`)**: Always use `type: "blend_shape"` parameters (`turboism.authoring.blend_shapes.read` / `apply` supporting `TARGET`, `DELTA`, `transform`, `opacity`, and `weightLimits`) for physics outputs, secondary blink micro-motion, and visibility/prop toggles so they layer over Head/Body XYZ without Cartesian keyform explosion.
+1. **Blend Shapes for Additive Layering (`SDK 5.0+`)**: Always use `type: "blend_shape"` parameters (`turboism.authoring.blend_shapes.read` / `apply` supporting `TARGET`, `DELTA`, `transform`, `opacity`, and `weightLimits`) for physics outputs, secondary blink micro-motion, and detachable garment/accessory show-hide toggles (jackets, hairbands, bows) so they layer over Head/Body XYZ without Cartesian keyform explosion.
 2. **Preset-First Policy (Mandatory)**: Call `turboism.physics.presets({action: "list"})` before writing raw pendulum values. Prefer Cubism built-in or saved `inputPreset` (Head, Body, Chest) and `pendulumPreset` (2-stage Hair, 3-stage Hair, Light/Heavy Cloth, Small/Large Chest). Create custom presets only when the design demands it.
-3. **Hair motion**. Match chain length to free hair length. Keep rigid ornaments fixed. Delay flexible tips.
+3. **Domain Physics Stage Rules (Blend Shapes)**:
+   - **Hair & Garments**: Match chain length to free length—use **3-stage Blend Shape physics** for light, thin, or long garments (and long hair) and **1-stage** for short or compact garments. Keep rigid ornaments fixed and delay flexible tips.
+   - **Female Chest**: Split into **H** (1-stage left/right horizontal deformation) and **V** (2-stage: Stage 1 up/down bounce; Stage 2 inward gathering / outward spread), maintaining smooth visual continuity across neckline, collar, and torso seams.
+   - **Eye Physics (2-Stage)**: Use 2-stage Blend Shapes for **catchlight physics** (left/right & up/down highlight shift) and/or **jelly eyes** (horizontal/vertical pupil squash and concave/convex wobble).
 4. **Progressive 3-Stage Wave Targets**: Author smooth waves in one batch via `turboism.authoring.blend_shapes.apply` with `transform: { wave: { axis: "x"|"y"|"squash", anchor: "top"|"bottom"|"center", stage: 1|2|3, amplitude, flare? } }`.
 5. **Pendulum length and travel**
    - Set positive **`length > 0`** on every moving node (`index >= 1`). Never pass `radius: 0` or `length: 0`.
