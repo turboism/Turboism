@@ -31,6 +31,7 @@ When Cubism runs under a FREE licence, saving is subject to the FREE parameter-c
 | `mesh-edit-mirror-axis-enhance` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | full feature set requires 5.2.00+<br>Mesh geometry read only on 5.2.00–5.3.05（earlier Cubism versions lack the feature entirely） | — |
 | `mirror-relation` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `model-import-3d` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | full feature set requires 5.3.00+<br>Part opacity writes only on 5.3.00–5.3.05（[Cubism 5.3.00 added Part offscreen drawing (part opacity and clipping masks)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)） | — |
+| `palette-flyout` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `palette-label-style` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `parameter` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | host-verified 5.2.00–5.2.03, 5.3.02–5.3.04<br>confirmed boundary 5.3.00–5.3.01 |
 | `parameter-batch-transfer` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | host-verified 5.0.00–5.0.01, 5.1.00, 5.2.00–5.3.04<br>confirmed boundary 5.0.02–5.0.06, 5.1.01–5.1.03 |

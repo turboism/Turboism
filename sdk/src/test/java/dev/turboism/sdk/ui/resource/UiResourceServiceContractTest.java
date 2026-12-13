@@ -13,7 +13,20 @@ class UiResourceServiceContractTest {
     @Test
     void referencesAreClosedImmutableKeysNotNativeHandles() {
         assertEquals(
-                List.of("ART_MESH", "WARP_DEFORMER", "ROTATION_DEFORMER", "PART", "LOCK", "LOCK_PLACEHOLDER"),
+                List.of(
+                        "ART_MESH",
+                        "WARP_DEFORMER",
+                        "ROTATION_DEFORMER",
+                        "PART",
+                        "LOCK",
+                        "LOCK_PLACEHOLDER",
+                        "PARAMETER",
+                        "PROJECT",
+                        "INSPECTOR",
+                        "SCENE",
+                        "TIMELINE",
+                        "LOG",
+                        "TREE"),
                 Arrays.stream(CubismIcon.values()).map(Enum::name).toList());
         assertTrue(UiIconRef.class.isRecord());
         assertEquals(1, UiIconRef.class.getRecordComponents().length);

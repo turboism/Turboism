@@ -6,6 +6,7 @@ import dev.turboism.sdk.ui.context.ContextSourceSnapshot;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -141,6 +142,29 @@ public interface UiHostCapabilityService {
      */
     default void activateEmbeddedPanelFloating(final EmbeddedPanelId panelId) {
         activateEmbeddedPanel(panelId);
+    }
+
+    /**
+     * Returns the live native and custom palette tabs docked in the current workspace.
+     *
+     * <p>Hosts without a verified dock surface return an empty list.</p>
+     */
+    default List<PaletteTabInfo> listPaletteTabs() {
+        return List.of();
+    }
+
+    /**
+     * Borrows a live workspace palette tab into the shared vertical-toolbar flyout.
+     *
+     * <p>Closing the returned {@link Registration} dismisses the flyout and returns the live
+     * palette component to its original dock container. Opening another palette reuses the
+     * same flyout window.</p>
+     *
+     * @throws UnsupportedOperationException when the host has no verified palette-flyout surface
+     */
+    default Registration openPaletteFlyout(final PaletteFlyoutRequest request) {
+        Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException("palette flyout is unavailable");
     }
 
     /**

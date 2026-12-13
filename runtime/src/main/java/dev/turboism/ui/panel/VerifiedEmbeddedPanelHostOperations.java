@@ -7,13 +7,22 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.EmbeddedPanelId;
+import dev.turboism.sdk.ui.PaletteFlyoutRequest;
+import dev.turboism.sdk.ui.PaletteTabInfo;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.context.PanelTabSelection;
 import dev.turboism.sdk.ui.resource.UiIconRef;
 import dev.turboism.ui.action.EditorUiActionRouter;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
+import java.lang.reflect.Method;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,11 +32,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import javax.swing.BorderFactory;
 import javax.swing.Icon;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JSeparator;
 import javax.swing.SwingUtilities;
 
 /** Exact-version Cubism embedded-panel operations restricted to verified aliases. */
@@ -35,6 +47,11 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
 
     private static final Set<String> WINDOW_MENU_LABELS = Set.of("Window", "ウィンドウ", "视窗", "視窗", "窗口", "창");
     private static final long FLOAT_RESET_SUPPRESS_MILLIS = 1_500L;
+    private static final String CUSTOM_PALETTE_PREFIX = "turboism:";
+    private static final String PALETTE_GET_NAME_METHOD = "getName";
+    private static final String PALETTE_GET_PANEL_METHOD = "getPanel";
+    private static final String PLACEHOLDER_CARD_KEY = "turboism.paletteFlyout.placeholder";
+    private static final int FLYOUT_HEADER_GAP = 4;
 
     private final VerifiedMemberResolver resolver;
     private final DockTreeTraversal traversal;
@@ -47,6 +64,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     // synchronized; every read/iteration must hold its monitor.
     private final Map<Object, Long> lastFloatMillis = java.util.Collections.synchronizedMap(new IdentityHashMap<>());
     private final FloatingFrameLifecycle floatingFrameLifecycle = new FloatingFrameLifecycle();
+    private final VerticalToolbarFlyout.SharedHost sharedFlyoutHost = new VerticalToolbarFlyout.SharedHost();
     private volatile long hostGeneration = Long.MIN_VALUE;
     private final java.util.function.Supplier<java.util.Locale> locale;
     private final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver;
@@ -125,6 +143,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             stableContentRoots.clear();
             lastFloatMillis.clear();
         }
+        SwingUtilities.invokeLater(sharedFlyoutHost::dispose);
     }
 
     /** Refreshes presentation-only state in all retained embedded/floating content roots. */
@@ -210,6 +229,350 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         traversal.pruneEmptyBoxes(component);
     }
 
+    /** Lists all native and custom palette tabs docked in the current workspace. */
+    public List<PaletteTabInfo> listPaletteTabs() {
+        return onEdt(() -> {
+            final long generation = hostGeneration;
+            if (generation != Long.MIN_VALUE && !hostActive) {
+                return List.of();
+            }
+            final NativeDock dock = resolveDock();
+            final Object workspace = currentWorkspace(dock);
+            final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+            if (rootContainer == null) {
+                return List.of();
+            }
+            final Object rootComponent = resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer);
+            if (rootComponent == null) {
+                return List.of();
+            }
+            final Map<String, PaletteTabInfo> discovered = new LinkedHashMap<>();
+            traversal.walkComponents(rootComponent, paletteBox -> {
+                final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, paletteBox);
+                if (!(rawPalettes instanceof List<?> palettes)) {
+                    return;
+                }
+                for (final Object palette : palettes) {
+                    if (palette == null) {
+                        continue;
+                    }
+                    final Object rawId = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, palette);
+                    if (rawId == null) {
+                        continue;
+                    }
+                    final String id = String.valueOf(rawId).trim();
+                    if (id.isEmpty() || discovered.containsKey(id)) {
+                        continue;
+                    }
+                    final String title = readPaletteTitle(palette, id);
+                    discovered.put(id, new PaletteTabInfo(id, title, id.startsWith(CUSTOM_PALETTE_PREFIX)));
+                }
+            });
+            return List.copyOf(discovered.values());
+        });
+    }
+
+    /**
+     * Borrows a live workspace palette component into the shared vertical-toolbar flyout.
+     *
+     * <p>Closing the returned registration or opening another flyout occupant returns the live
+     * component to its original dock container so native tabs and flyouts stay in real-time sync.</p>
+     */
+    public Registration openPaletteFlyout(final String pluginId, final PaletteFlyoutRequest request) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(request, "request");
+        return onEdt(() -> {
+            final long generation = hostGeneration;
+            if (generation != Long.MIN_VALUE) {
+                requireActiveHost(generation);
+            }
+            final var anchor =
+                    new VerticalToolbarFlyout.Target(request.toolbarId(), request.buttonId()).requireAnchor(pluginId);
+            final NativeDock dock = resolveDock();
+            final Object palette = resolvePaletteById(dock, request.paletteId());
+            if (palette == null) {
+                throw new IllegalStateException("Cubism palette is unavailable: " + request.paletteId());
+            }
+            final JComponent liveContent = resolvePaletteContent(palette);
+            final String title = readPaletteTitle(palette, request.paletteId());
+            final Object workspace = currentWorkspace(dock);
+            final Object sourceBox =
+                    resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR, workspace, palette);
+            final Object paletteId = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, palette);
+            final Runnable reselectSource = (sourceBox != null && paletteId != null)
+                    ? () -> resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_SET_SELECTED, sourceBox, paletteId)
+                    : null;
+            final String cardKey = paletteId != null ? String.valueOf(paletteId) : request.paletteId();
+            return mountBorrowedPalette(anchor, title, liveContent, cardKey, reselectSource);
+        });
+    }
+
+    /** Test seam exercising live palette borrow/restore inside the shared flyout host. */
+    Registration mountBorrowedPalette(
+            final dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor anchor,
+            final String title,
+            final JComponent liveContent) {
+        return mountBorrowedPalette(anchor, title, liveContent, null, null);
+    }
+
+    Registration mountBorrowedPalette(
+            final dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor anchor,
+            final String title,
+            final JComponent liveContent,
+            final String cardKey,
+            final Runnable reselectSource) {
+        final Container originalParent = liveContent.getParent();
+        final Object originalConstraints =
+                originalParent != null && originalParent.getLayout() instanceof BorderLayout bl
+                        ? bl.getConstraints(liveContent)
+                        : null;
+        final int originalIndex = indexOfChild(originalParent, liveContent);
+        final boolean originalVisible = liveContent.isVisible();
+        final JPanel dockPlaceholder =
+                installDockPlaceholder(originalParent, originalConstraints, originalIndex, originalVisible, cardKey);
+
+        final JPanel header = new JPanel(new BorderLayout(FLYOUT_HEADER_GAP, FLYOUT_HEADER_GAP));
+        header.setOpaque(false);
+        header.add(new JLabel(title), BorderLayout.WEST);
+        header.add(new JSeparator(), BorderLayout.SOUTH);
+        header.setBorder(BorderFactory.createEmptyBorder(0, 0, FLYOUT_HEADER_GAP, 0));
+
+        final JPanel body = new JPanel(new BorderLayout());
+        body.setOpaque(false);
+        body.add(liveContent, BorderLayout.CENTER);
+        liveContent.setVisible(true);
+
+        final JPanel shell = new JPanel(new BorderLayout());
+        shell.setOpaque(false);
+        shell.add(header, BorderLayout.NORTH);
+        shell.add(body, BorderLayout.CENTER);
+
+        final AtomicBoolean restored = new AtomicBoolean();
+        final AtomicReference<VerticalToolbarFlyout> flyoutRef = new AtomicReference<>();
+        final HierarchyListener reclaimListener = event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.PARENT_CHANGED) != 0
+                    && liveContent.getParent() != body
+                    && restored.compareAndSet(false, true)) {
+                removeDockPlaceholder(originalParent, dockPlaceholder);
+                final VerticalToolbarFlyout active = flyoutRef.get();
+                if (active != null) {
+                    active.close();
+                }
+            }
+        };
+
+        final Runnable restoreContent = () -> {
+            liveContent.removeHierarchyListener(reclaimListener);
+            if (!restored.compareAndSet(false, true)) {
+                return;
+            }
+            final boolean placeholderVisible = dockPlaceholder != null && dockPlaceholder.isVisible();
+            if (liveContent.getParent() == body) {
+                body.remove(liveContent);
+                restoreToOriginalParent(
+                        liveContent,
+                        originalParent,
+                        originalConstraints,
+                        originalIndex,
+                        originalVisible && (dockPlaceholder == null || placeholderVisible),
+                        cardKey,
+                        dockPlaceholder);
+                if (placeholderVisible && reselectSource != null) {
+                    try {
+                        reselectSource.run();
+                    } catch (RuntimeException ignored) {
+                        // Best-effort reselection when host dock already switched tabs.
+                    }
+                }
+            } else {
+                removeDockPlaceholder(originalParent, dockPlaceholder);
+            }
+        };
+
+        liveContent.addHierarchyListener(reclaimListener);
+        final VerticalToolbarFlyout flyout = new VerticalToolbarFlyout(
+                sharedFlyoutHost, anchor, title, shell, VerticalToolbarFlyout.PALETTE_SIZE, restoreContent);
+        flyoutRef.set(flyout);
+        if (originalParent != null) {
+            originalParent.revalidate();
+            originalParent.repaint();
+        }
+        return () -> onEdtEventually(() -> {
+            flyout.close();
+            restoreContent.run();
+        });
+    }
+
+    /**
+     * Installs an opaque placeholder in the dock container before detaching the live palette so
+     * CardLayout or stacked dock containers do not auto-reveal a sibling tab (such as Log).
+     */
+    private static JPanel installDockPlaceholder(
+            final Container originalParent,
+            final Object originalConstraints,
+            final int originalIndex,
+            final boolean originalVisible,
+            final String cardKey) {
+        if (originalParent == null) {
+            return null;
+        }
+        if (originalParent.getLayout() instanceof CardLayout cardLayout) {
+            final JPanel placeholder = new JPanel(new BorderLayout());
+            placeholder.setName(PLACEHOLDER_CARD_KEY);
+            placeholder.setOpaque(true);
+            originalParent.add(placeholder, PLACEHOLDER_CARD_KEY);
+            if (originalVisible) {
+                cardLayout.show(originalParent, PLACEHOLDER_CARD_KEY);
+            } else {
+                placeholder.setVisible(false);
+            }
+            return placeholder;
+        }
+        if (!originalVisible) {
+            return null;
+        }
+        final JPanel placeholder = new JPanel(new BorderLayout());
+        placeholder.setName(PLACEHOLDER_CARD_KEY);
+        placeholder.setOpaque(true);
+        if (originalParent.getLayout() instanceof BorderLayout) {
+            originalParent.add(placeholder, originalConstraints != null ? originalConstraints : BorderLayout.CENTER);
+        } else if (originalIndex >= 0 && originalIndex <= originalParent.getComponentCount()) {
+            originalParent.add(placeholder, originalIndex);
+        } else {
+            originalParent.add(placeholder);
+        }
+        return placeholder;
+    }
+
+    private static void removeDockPlaceholder(final Container originalParent, final JPanel placeholder) {
+        if (originalParent == null || placeholder == null || placeholder.getParent() != originalParent) {
+            return;
+        }
+        originalParent.remove(placeholder);
+    }
+
+    private Object resolvePaletteById(final NativeDock dock, final String paletteId) {
+        final Object nativeId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, paletteId);
+        final Object direct =
+                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_GET, dock.paletteManager(), nativeId);
+        if (direct != null) {
+            return direct;
+        }
+        final Object workspace = currentWorkspace(dock);
+        final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+        if (rootContainer == null) {
+            return null;
+        }
+        final Object rootComponent = resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer);
+        if (rootComponent == null) {
+            return null;
+        }
+        final Object[] found = new Object[1];
+        traversal.walkComponents(rootComponent, paletteBox -> {
+            if (found[0] != null) {
+                return;
+            }
+            final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, paletteBox);
+            if (!(rawPalettes instanceof List<?> palettes)) {
+                return;
+            }
+            for (final Object candidate : palettes) {
+                if (candidate == null) {
+                    continue;
+                }
+                final Object id = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, candidate);
+                if (id != null && paletteId.equals(String.valueOf(id))) {
+                    found[0] = candidate;
+                    return;
+                }
+            }
+        });
+        return found[0];
+    }
+
+    private JComponent resolvePaletteContent(final Object palette) {
+        try {
+            final Method getPanel = palette.getClass().getMethod(PALETTE_GET_PANEL_METHOD);
+            final Object widget = getPanel.invoke(palette);
+            if (widget == null) {
+                throw new IllegalStateException("Cubism palette has no content widget");
+            }
+            if (widget instanceof JComponent swing) {
+                return swing;
+            }
+            final Object component = resolver.invoke(UiEmbeddedPanelAliases.WIDGET_JCOMPONENT, widget);
+            if (!(component instanceof JComponent swing)) {
+                throw new IllegalStateException("Cubism palette widget JComponent is unavailable");
+            }
+            return swing;
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cubism palette content accessor is unavailable", failure);
+        }
+    }
+
+    private static String readPaletteTitle(final Object palette, final String fallbackId) {
+        try {
+            final Method getName = palette.getClass().getMethod(PALETTE_GET_NAME_METHOD);
+            final Object raw = getName.invoke(palette);
+            if (raw instanceof String name && !name.isBlank()) {
+                return name.trim();
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // Fall back to palette ID when host name accessor is absent.
+        }
+        return fallbackId;
+    }
+
+    private static int indexOfChild(final Container parent, final Component child) {
+        if (parent == null) {
+            return -1;
+        }
+        final Component[] children = parent.getComponents();
+        for (int index = 0; index < children.length; index++) {
+            if (children[index] == child) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private static void restoreToOriginalParent(
+            final JComponent content,
+            final Container originalParent,
+            final Object originalConstraints,
+            final int originalIndex,
+            final boolean originalVisible,
+            final String cardKey,
+            final JPanel dockPlaceholder) {
+        if (originalParent == null) {
+            return;
+        }
+        if (originalParent.getLayout() instanceof CardLayout cardLayout) {
+            final String restoredKey = (cardKey != null && !cardKey.isBlank())
+                    ? cardKey
+                    : PLACEHOLDER_CARD_KEY + ".restored." + System.identityHashCode(content);
+            originalParent.add(content, restoredKey);
+            if (originalVisible) {
+                cardLayout.show(originalParent, restoredKey);
+            } else {
+                content.setVisible(false);
+            }
+            removeDockPlaceholder(originalParent, dockPlaceholder);
+        } else {
+            removeDockPlaceholder(originalParent, dockPlaceholder);
+            if (originalParent.getLayout() instanceof BorderLayout) {
+                originalParent.add(content, originalConstraints != null ? originalConstraints : BorderLayout.CENTER);
+            } else if (originalIndex >= 0 && originalIndex <= originalParent.getComponentCount()) {
+                originalParent.add(content, originalIndex);
+            } else {
+                originalParent.add(content);
+            }
+            content.setVisible(originalVisible);
+        }
+        originalParent.revalidate();
+        originalParent.repaint();
+    }
+
     private PanelHandle installFlyout(
             final EmbeddedPanelContributionDescriptor descriptor, final VerticalToolbarFlyout.Target target) {
         final long generation = hostGeneration;
@@ -221,7 +584,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         final JComponent rendered = buildContentRoot(descriptor);
         final JPanel root = new JPanel(new BorderLayout());
         root.add(rendered, BorderLayout.CENTER);
-        final VerticalToolbarFlyout flyout = new VerticalToolbarFlyout(anchor, descriptor.title(), root);
+        final VerticalToolbarFlyout flyout = new VerticalToolbarFlyout(
+                sharedFlyoutHost, anchor, descriptor.title(), root, VerticalToolbarFlyout.DEFAULT_SIZE, null);
         final EmbeddedPanelId panelId = new EmbeddedPanelId(descriptor.contributionId());
         final AtomicBoolean closed = new AtomicBoolean();
         final AtomicReference<EmbeddedPanelContributionDescriptor> current = new AtomicReference<>(descriptor);

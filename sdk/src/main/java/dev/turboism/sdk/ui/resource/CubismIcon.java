@@ -12,5 +12,12 @@ public enum CubismIcon {
     ROTATION_DEFORMER,
     PART,
     LOCK,
-    LOCK_PLACEHOLDER
+    LOCK_PLACEHOLDER,
+    PARAMETER,
+    PROJECT,
+    INSPECTOR,
+    SCENE,
+    TIMELINE,
+    LOG,
+    TREE
 }

@@ -5,6 +5,9 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.EmbeddedPanelContribution;
 import dev.turboism.sdk.ui.FileChooserRequest;
+import dev.turboism.sdk.ui.PaletteFlyoutRequest;
+import dev.turboism.sdk.ui.PaletteTabInfo;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -88,6 +91,22 @@ public interface UiSurfaceAdapter {
      */
     default AdapterResult<Boolean> createNewAnimationProject() {
         return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable("ui.new-animation-project"));
+    }
+
+    /**
+     * Lists all native and custom palette tabs currently docked in the workspace.
+     */
+    default AdapterResult<List<PaletteTabInfo>> listPaletteTabs() {
+        return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable("ui.palette-flyout.list"));
+    }
+
+    /**
+     * Borrows a live workspace palette tab into the shared vertical-toolbar flyout.
+     */
+    default AdapterResult<Registration> openPaletteFlyout(final String pluginId, final PaletteFlyoutRequest request) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(request, "request");
+        return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable("ui.palette-flyout.open"));
     }
 
     /** The host capabilities this adapter can be gated by. */

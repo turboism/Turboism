@@ -190,6 +190,17 @@ final class DynamicRuntimeHostAdapters {
                     public AdapterResult<Boolean> createNewAnimationProject() {
                         return call(adapters -> adapters.uiSurface().createNewAnimationProject());
                     }
+
+                    @Override
+                    public AdapterResult<java.util.List<dev.turboism.sdk.ui.PaletteTabInfo>> listPaletteTabs() {
+                        return call(adapters -> adapters.uiSurface().listPaletteTabs());
+                    }
+
+                    @Override
+                    public AdapterResult<Registration> openPaletteFlyout(
+                            final String pluginId, final dev.turboism.sdk.ui.PaletteFlyoutRequest request) {
+                        return call(adapters -> track(adapters.uiSurface().openPaletteFlyout(pluginId, request)));
+                    }
                 },
                 dev.turboism.adapter.cubism.RecentFileAdapter.connected(
                         new dev.turboism.adapter.cubism.RecentFileAdapter.HostOperations() {

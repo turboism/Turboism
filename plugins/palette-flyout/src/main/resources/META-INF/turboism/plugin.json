@@ -1,0 +1,67 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.paletteflyout",
+  "name": "Palette Flyout Plugin",
+  "version": "0.68.8",
+  "description": "Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes and custom Turboism tabs, sharing one reusable flyout window with real-time live content.",
+  "entrypoints": [
+    "dev.turboism.plugin.paletteflyout.PaletteFlyoutPlugin"
+  ],
+  "turboismApi": "[0.70.4,)",
+  "authors": [
+    {
+      "name": "Turboism Contributors"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [
+    "icons/"
+  ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [
+      "en",
+      "ja",
+      "ko",
+      "zh-Hans",
+      "zh-Hant"
+    ]
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.ui.panel.contribute",
+      "scope": "application",
+      "reason": "Discover live workspace palette tabs and borrow them into the shared vertical-toolbar flyout."
+    },
+    {
+      "id": "turboism.ui.toolbar.main.contribute",
+      "scope": "application",
+      "reason": "Attach palette flyout icon buttons to the vertical tool strip."
+    },
+    {
+      "id": "turboism.action.register",
+      "scope": "application",
+      "reason": "Register per-palette toggle actions for the vertical tool-strip buttons."
+    }
+  ],
+  "capabilities": [
+    "ui.embedded-panel.contribute"
+  ],
+  "environment": {
+    "requiresCubism": false,
+    "ui": "embedded"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [
+    "palette",
+    "flyout",
+    "workflow",
+    "floating-window"
+  ],
+  "category": "workflow"
+}

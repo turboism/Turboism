@@ -626,6 +626,26 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     }
 
     @Override
+    public java.util.List<dev.turboism.sdk.ui.PaletteTabInfo> listPaletteTabs() {
+        permissionChecker.check(UI_PANEL_CONTRIBUTE, "ui.palette-flyout.list");
+        final UiSurfaceAdapter.AdapterResult<java.util.List<dev.turboism.sdk.ui.PaletteTabInfo>> result =
+                uiSurfaceAdapter.listPaletteTabs();
+        return result.isAvailable() ? result.value().orElse(java.util.List.of()) : java.util.List.of();
+    }
+
+    @Override
+    public Registration openPaletteFlyout(final dev.turboism.sdk.ui.PaletteFlyoutRequest request) {
+        Objects.requireNonNull(request, "request");
+        permissionChecker.check(UI_PANEL_CONTRIBUTE, "ui.palette-flyout.open");
+        final UiSurfaceAdapter.AdapterResult<Registration> result =
+                uiSurfaceAdapter.openPaletteFlyout(pluginId, request);
+        if (result.isAvailable()) {
+            return enrollAdapterRegistration(result.value().orElseThrow());
+        }
+        throw new UnsupportedOperationException("palette flyout is unavailable");
+    }
+
+    @Override
     public Optional<String> requestFile(final FileChooserRequest request) {
         Objects.requireNonNull(request, "request");
         permissionChecker.check(UI_FILE_CHOOSER_REQUEST, "ui.file-chooser.request");

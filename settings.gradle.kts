@@ -37,6 +37,7 @@ include(
     "plugins:turbo-mesh",
     "plugins:physics-editor",
     "plugins:history-panel",
+    "plugins:palette-flyout",
     "plugins:perf-stats",
     "plugins:project-work-time",
     "plugins:command-palette",

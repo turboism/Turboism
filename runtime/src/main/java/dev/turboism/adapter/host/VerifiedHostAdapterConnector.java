@@ -983,6 +983,9 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                             owner == null ? (reference, disabled) -> Optional.empty() : owner::resolve);
             final RuntimeHostAdapters adaptersWithBoard =
                     boardHost(panel, editorUiActionRouter, effectiveLocale, installedAdapters);
+            final RuntimeHostAdapters adaptersWithFlyout = panelOperations == null
+                    ? adaptersWithBoard
+                    : RuntimeHostAdapters.withPaletteFlyout(adaptersWithBoard, panelOperations);
             connectMark = wiringStep(connectTimeline, "board", connectMark);
             final RuntimeUiResourceService installedResourceOwner = resourceOwner;
             final dev.turboism.ui.workspace.layout.WorkspaceLayoutHostProvider installedLayoutProvider = layoutProvider;
@@ -1040,7 +1043,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
                 @Override
                 public RuntimeHostAdapters adapters() {
-                    return adaptersWithBoard;
+                    return adaptersWithFlyout;
                 }
 
                 @Override
@@ -1165,7 +1168,12 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                         EditorUiFamily.VERTICAL_TOOLBAR,
                                         hostGeneration,
                                         verificationEvidence(toolbar.admission())),
-                                new VerifiedVerticalToolbarHostOperations(toolbar.resolver(), editorUiPluginResources),
+                                new VerifiedVerticalToolbarHostOperations(
+                                        toolbar.resolver(),
+                                        editorUiPluginResources,
+                                        installedResourceOwner == null
+                                                ? (reference, disabled) -> Optional.empty()
+                                                : installedResourceOwner::resolve),
                                 editorUiActionRouter));
                         providers.add(new HorizontalToolbarContributionProvider(
                                 EditorUiProviderAdmission.admitted(

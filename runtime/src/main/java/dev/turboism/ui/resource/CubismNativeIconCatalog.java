@@ -9,15 +9,19 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Static evidence only: logical-16 PNG resource paths in the ten exact reviewed 5.2/5.3
- * artifacts, not bundled assets.
+ * Static evidence only: PNG resource paths in the exact reviewed 5.2/5.3 artifacts, not bundled
+ * assets.
  *
  * <p>The whole-artifact identity in {@link ReviewedHostArtifacts} proves the archive, and
  * {@link CubismNativeIconResolver#decodePng} proves each extracted PNG's signature, size and
- * square bounds. A per-PNG digest would restate that same trust boundary 120 times, so the
- * catalog names paths only.</p>
+ * square bounds.</p>
  */
 final class CubismNativeIconCatalog {
+
+    private static final int VARIANTS_PER_ICON = 20;
+    private static final int[] SCALES = {100, 125, 150, 175, 200};
+    private static final Map<NativeIconVariant, String> RESOURCES = buildVariants();
+
     private CubismNativeIconCatalog() {}
 
     static Optional<HostArtifactDigest> artifact(final String version) {
@@ -32,62 +36,27 @@ final class CubismNativeIconCatalog {
                 .findFirst();
     }
 
-    // Rows: object, theme, disabled. Scales 100/125/150/175/200 share one resource name.
-    private static final String VARIANTS = """
-        ART_MESH LIGHT false
-        ART_MESH LIGHT true
-        ART_MESH DARK false
-        ART_MESH DARK true
-        WARP_DEFORMER LIGHT false
-        WARP_DEFORMER LIGHT true
-        WARP_DEFORMER DARK false
-        WARP_DEFORMER DARK true
-        ROTATION_DEFORMER LIGHT false
-        ROTATION_DEFORMER LIGHT true
-        ROTATION_DEFORMER DARK false
-        ROTATION_DEFORMER DARK true
-        PART LIGHT false
-        PART LIGHT true
-        PART DARK false
-        PART DARK true
-        LOCK LIGHT false
-        LOCK LIGHT true
-        LOCK DARK false
-        LOCK DARK true
-        LOCK_PLACEHOLDER LIGHT false
-        LOCK_PLACEHOLDER LIGHT true
-        LOCK_PLACEHOLDER DARK false
-        LOCK_PLACEHOLDER DARK true
-        """;
-
-    /** The five scales every reviewed sheet ships. */
-    private static final int[] SCALES = {100, 125, 150, 175, 200};
-
-    private static final Map<NativeIconVariant, String> RESOURCES = parseVariants();
-
     static Map<NativeIconVariant, String> resources() {
         return RESOURCES;
     }
 
-    private static Map<NativeIconVariant, String> parseVariants() {
+    private static Map<NativeIconVariant, String> buildVariants() {
         final Map<NativeIconVariant, String> result = new LinkedHashMap<>();
-        for (String row : VARIANTS.strip().split("\\R")) {
-            final String[] cells = row.strip().split(" +");
-            if (cells.length != 3 || !(cells[2].equals("true") || cells[2].equals("false"))) {
-                throw new IllegalStateException("invalid native icon catalog row");
-            }
-            for (int scale : SCALES) {
-                final NativeIconVariant key = new NativeIconVariant(
-                        CubismIcon.valueOf(cells[0]),
-                        NativeIconVariant.Theme.valueOf(cells[1]),
-                        scale,
-                        Boolean.parseBoolean(cells[2]));
-                if (result.putIfAbsent(key, key.resourcePath()) != null) {
-                    throw new IllegalStateException("duplicate native icon variant");
+        for (final CubismIcon icon : CubismIcon.values()) {
+            for (final NativeIconVariant.Theme theme : NativeIconVariant.Theme.values()) {
+                for (final boolean disabled : new boolean[] {false, true}) {
+                    for (final int scale : SCALES) {
+                        final NativeIconVariant key = new NativeIconVariant(icon, theme, scale, disabled);
+                        if (result.putIfAbsent(key, key.resourcePath()) != null) {
+                            throw new IllegalStateException("duplicate native icon variant");
+                        }
+                    }
                 }
             }
         }
-        if (result.size() != 120) throw new IllegalStateException("incomplete native icon catalog");
+        if (result.size() != CubismIcon.values().length * VARIANTS_PER_ICON) {
+            throw new IllegalStateException("incomplete native icon catalog");
+        }
         return Map.copyOf(result);
     }
 }

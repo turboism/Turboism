@@ -581,6 +581,14 @@
       "support": "https://github.com/turboism/Turboism/issues"
     },
     {
+      "project": ":plugins:palette-flyout",
+      "channel": "stable",
+      "publication": "approved",
+      "cubismVersions": [],
+      "repository": "https://github.com/turboism/Turboism",
+      "support": "https://github.com/turboism/Turboism/issues"
+    },
+    {
       "project": ":plugins:palette-label-style",
       "channel": "stable",
       "publication": "approved",

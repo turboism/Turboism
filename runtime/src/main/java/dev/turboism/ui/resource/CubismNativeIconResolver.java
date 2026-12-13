@@ -14,8 +14,10 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,6 +39,8 @@ import javax.swing.SwingUtilities;
 public final class CubismNativeIconResolver implements AutoCloseable {
     private static final int MAX_ARTIFACT_BYTES = 48 * 1024 * 1024;
     private static final int MAX_PNG_BYTES = 4096;
+    private static final int MIN_PNG_DIM = 16;
+    private static final int MAX_PNG_DIM = 64;
     private final Map<NativeIconVariant, BufferedImage> images;
     private final Map<NativeIconVariant, Icon> handles = new HashMap<>();
     private final UiIconAvailability unavailable;
@@ -46,7 +50,8 @@ public final class CubismNativeIconResolver implements AutoCloseable {
     CubismNativeIconResolver(
             final Map<NativeIconVariant, BufferedImage> prepared, final UiIconAvailability unavailable) {
         this.unavailable = Objects.requireNonNull(unavailable, "unavailable");
-        if (unavailable == UiIconAvailability.AVAILABLE || prepared.size() > 120) {
+        if (unavailable == UiIconAvailability.AVAILABLE
+                || prepared.size() > CubismNativeIconCatalog.resources().size()) {
             throw new IllegalArgumentException("invalid native icon cache");
         }
         images = new HashMap<>();
@@ -120,23 +125,33 @@ public final class CubismNativeIconResolver implements AutoCloseable {
     }
 
     private static CubismNativeIconResolver decodeArchive(final InputStream archive) throws IOException {
-        final Map<String, NativeIconVariant> allowed = new HashMap<>();
-        CubismNativeIconCatalog.resources().keySet().forEach(key -> allowed.put(key.resourcePath(), key));
+        final Map<String, List<NativeIconVariant>> allowed = new HashMap<>();
+        CubismNativeIconCatalog.resources()
+                .keySet()
+                .forEach(key -> allowed.computeIfAbsent(key.resourcePath(), ignored -> new ArrayList<>())
+                        .add(key));
         final Map<NativeIconVariant, BufferedImage> prepared = new HashMap<>();
         final Set<String> seen = new HashSet<>();
         try (var zip = new ZipInputStream(archive)) {
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
-                final NativeIconVariant key = allowed.get(entry.getName());
-                if (key == null) continue;
+                final List<NativeIconVariant> keys = allowed.get(entry.getName());
+                if (keys == null) continue;
                 if (!seen.add(entry.getName())) {
-                    final BufferedImage duplicate = prepared.remove(key);
-                    if (duplicate != null) duplicate.flush();
+                    for (final NativeIconVariant key : keys) {
+                        final BufferedImage duplicate = prepared.remove(key);
+                        if (duplicate != null) duplicate.flush();
+                    }
                     continue;
                 }
                 if (entry.isDirectory() || entry.getSize() > MAX_PNG_BYTES) continue;
                 try {
                     final byte[] bytes = dev.turboism.sdk.io.BoundedInput.readNBytes(zip, MAX_PNG_BYTES);
-                    prepared.put(key, decodePng(bytes, key.physicalSize()));
+                    final BufferedImage decoded = decodePng(bytes, keys.get(0).physicalSize());
+                    for (final NativeIconVariant key : keys) {
+                        if (key.physicalSize() == decoded.getWidth()) {
+                            prepared.put(key, decoded);
+                        }
+                    }
                 } catch (IOException | RuntimeException invalidResource) {
                     // One bad/missing variant cannot disable the other admitted variants.
                 }
@@ -157,9 +172,9 @@ public final class CubismNativeIconResolver implements AutoCloseable {
     static BufferedImage decodePng(final byte[] bytes, final int physicalSize) throws IOException {
         if (bytes.length < 33
                 || bytes.length > MAX_PNG_BYTES
-                || physicalSize < 16
-                || physicalSize > 32
-                || physicalSize % 4 != 0) throw new IOException("invalid native PNG budget");
+                || physicalSize < MIN_PNG_DIM
+                || physicalSize > MAX_PNG_DIM
+                || physicalSize % 2 != 0) throw new IOException("invalid native PNG budget");
         final ByteBuffer header = ByteBuffer.wrap(bytes);
         if (header.getLong(0) != 0x89504e470d0a1a0aL
                 || header.getInt(8) != 13
@@ -241,7 +256,24 @@ public final class CubismNativeIconResolver implements AutoCloseable {
         public void paintIcon(final Component component, final Graphics graphics, final int x, final int y) {
             synchronized (CubismNativeIconResolver.this) {
                 final BufferedImage image = images.get(key);
-                if (!closed && image != null) graphics.drawImage(image, x, y, 16, 16, null);
+                if (!closed && image != null) {
+                    if (graphics instanceof java.awt.Graphics2D g2) {
+                        final java.awt.Graphics2D copy = (java.awt.Graphics2D) g2.create();
+                        try {
+                            copy.setRenderingHint(
+                                    java.awt.RenderingHints.KEY_INTERPOLATION,
+                                    java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                            copy.setRenderingHint(
+                                    java.awt.RenderingHints.KEY_RENDERING,
+                                    java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+                            copy.drawImage(image, x, y, 16, 16, null);
+                        } finally {
+                            copy.dispose();
+                        }
+                    } else {
+                        graphics.drawImage(image, x, y, 16, 16, null);
+                    }
+                }
             }
         }
     }
