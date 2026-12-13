@@ -98,7 +98,10 @@ public final class MappingReviewArgsFile {
                 if (ownedKey != null && ownedSize != null) {
                     BasicFileAttributes current = safeAttributes(path);
                     if (sameOwnedFile(current, ownedKey, ownedSize)) {
-                        Files.delete(path);
+                        BasicFileAttributes confirmed = safeAttributes(path);
+                        if (sameOwnedFile(confirmed, ownedKey, ownedSize)) {
+                            Files.delete(path);
+                        }
                     }
                 }
             } catch (Exception ignored) {
