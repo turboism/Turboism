@@ -50,8 +50,7 @@ final class VerifiedAnimationAccelerationInstaller implements AutoCloseable {
                                     AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
                                     AnimationAccelerationTarget.updateTrackInstanceForFaMethod(),
                                     target.updateTrackInstanceForFaDescriptor())),
-                    target -> List.of(
-                            target.trackContextOwner(), target.timelineUtilsOwner(), target.targetClasses()));
+                    target -> List.of(target.trackContextOwner(), target.timelineUtilsOwner(), target.targetClasses()));
 
     private final InstallContext context;
     private AnimationAccelerationBridge bridge;

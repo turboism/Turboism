@@ -21,8 +21,7 @@ public final class EditableMeshRenderOptimizer {
     private static final int COORDS_PER_VERTEX = 2;
     private static final int PACK_MIX_SHIFT = 16;
     private static final long LOW_INT_MASK = HashMix64.LOW_INT_MASK;
-    private static final String MESH_EDITOR_MODE_CLASS =
-            "com.live2d.cubism.doc.modeling.CModelingEditMode_MeshEditor";
+    private static final String MESH_EDITOR_MODE_CLASS = "com.live2d.cubism.doc.modeling.CModelingEditMode_MeshEditor";
     private static final String CCOLOR_CLASS = "com.live2d.type.CColor";
 
     private static final WeakIdentityMap<Object, MeshPointCache> MESH_POINT_CACHE = new WeakIdentityMap<>();
@@ -143,7 +142,8 @@ public final class EditableMeshRenderOptimizer {
             final int i1 = (int) ea.getIndex1.invokeExact(edge);
             final int i2 = (int) ea.getIndex2.invokeExact(edge);
             final int typeOrd = System.identityHashCode(ea.getType.invokeExact(edge));
-            edgeDigest = MeshArrayFingerprint.mix(edgeDigest ^ (((long) i1) << Integer.SIZE) ^ (i2 & LOW_INT_MASK) ^ typeOrd);
+            edgeDigest = MeshArrayFingerprint.mix(
+                    edgeDigest ^ (((long) i1) << Integer.SIZE) ^ (i2 & LOW_INT_MASK) ^ typeOrd);
             overflowMask = markVertex(connectedMask, overflowMask, pointCount, i1);
             overflowMask = markVertex(connectedMask, overflowMask, pointCount, i2);
         }

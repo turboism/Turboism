@@ -730,6 +730,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
      * adjacent epochs: parameter-set version and values plus the document timestamp.
      */
     private static final int TAG_ABSENT_PARAMETER_SET = -1;
+
     private static final int TAG_ABSENT_PARAMETER = -1;
     private static final int TAG_INVALID_PARAMETERS = -2;
     private static final int TAG_EDITING_TRUE = 1;

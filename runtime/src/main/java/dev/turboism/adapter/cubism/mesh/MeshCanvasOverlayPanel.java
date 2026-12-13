@@ -32,8 +32,7 @@ final class MeshCanvasOverlayPanel extends JPanel {
     private static final Color ANCHOR_COLOR = new Color(0xFF, 0x9F, 0x1C, 0xFA);
     private static final BasicStroke SHADOW_STROKE =
             new BasicStroke(3.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
-    private static final BasicStroke EDGE_STROKE =
-            new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+    private static final BasicStroke EDGE_STROKE = new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
     private static final BasicStroke VERTEX_STROKE = new BasicStroke(1.5f);
     private static final BasicStroke ANCHOR_STROKE =
             new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);

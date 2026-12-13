@@ -54,7 +54,9 @@ final class FrameworkUpdateTaskStore {
             }
             objects = references(record);
         } else if (cache.files().stream()
-                        .filter(p -> TASK_JSON_PATTERN.matcher(p.getFileName().toString()).matches())
+                        .filter(p -> TASK_JSON_PATTERN
+                                .matcher(p.getFileName().toString())
+                                .matches())
                         .count()
                 >= MAX_CACHED_TASKS) {
             throw new IOException("Task count limit reached");

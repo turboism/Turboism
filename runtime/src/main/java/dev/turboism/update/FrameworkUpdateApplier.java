@@ -666,8 +666,8 @@ final class FrameworkUpdateApplier {
         }
         if (journal.path("receiptTracked").asBoolean(false)) {
             try {
-                final Path index = root.resolve(FrameworkInstallationReceiptLoader.STATE)
-                        .resolve(INSTALLED_RECEIPT_FILE_NAME);
+                final Path index =
+                        root.resolve(FrameworkInstallationReceiptLoader.STATE).resolve(INSTALLED_RECEIPT_FILE_NAME);
                 restoreReceiptIndex(backupDir.resolve(RECEIPT_INDEX_BACKUP_NAME), index, MAX_RECEIPT_INDEX_BYTES);
                 final Path documents = root.resolve(journal.path("receiptDirectory")
                         .asText(root.relativize(receiptDocuments()).toString()));

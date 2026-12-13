@@ -696,7 +696,8 @@ public sealed interface PanelView
     private static byte[] checkedPngBytes(final byte[] value) {
         final byte[] pngBytes = Objects.requireNonNull(value, "pngBytes").clone();
         if (pngBytes.length == 0 || pngBytes.length > UiContracts.MAX_PNG_BYTES) {
-            throw new IllegalArgumentException("pngBytes must contain between 1 and " + UiContracts.MAX_PNG_BYTES + " bytes");
+            throw new IllegalArgumentException(
+                    "pngBytes must contain between 1 and " + UiContracts.MAX_PNG_BYTES + " bytes");
         }
         if (pngBytes.length < UiContracts.PNG_SIGNATURE.length) {
             throw new IllegalArgumentException("pngBytes must start with the PNG signature");

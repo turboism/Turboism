@@ -75,16 +75,9 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
 
     /** Admits a host archive whose target classes and method signatures match a reviewed contract. */
     static boolean admitted(
-            final Path artifact,
-            final RuntimeStartupConfig config,
-            final boolean requested,
-            final int jvm) {
+            final Path artifact, final RuntimeStartupConfig config, final boolean requested, final int jvm) {
         return VerifiedInstall.admits(
-                ADMISSION,
-                config,
-                requested,
-                jvm,
-                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     /** Digest-keyed admission overload retained for parity matrix tests. */

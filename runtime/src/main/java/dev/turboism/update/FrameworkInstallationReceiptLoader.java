@@ -224,7 +224,8 @@ public final class FrameworkInstallationReceiptLoader {
         }
         if (fields.equals(LEGACY_INDEX_FIELDS)
                 && index.path("manifestSha256").isTextual()
-                && dev.turboism.core.io.Sha256.isHex(index.path("manifestSha256").textValue())) {
+                && dev.turboism.core.io.Sha256.isHex(
+                        index.path("manifestSha256").textValue())) {
             return index.path("manifestSha256").textValue();
         }
         throw new IOException("Invalid installation receipt index/root binding");

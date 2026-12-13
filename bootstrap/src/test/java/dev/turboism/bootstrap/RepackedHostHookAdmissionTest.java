@@ -112,7 +112,8 @@ class RepackedHostHookAdmissionTest {
         admitted.put("atlas-interactive", VerifiedAtlasInteractiveRenderInstaller.admitted(artifact, POLICY, true, 17));
         admitted.put("camera-matrix", VerifiedCameraMatrixCacheInstaller.admitted(artifact, POLICY, true, 17));
         admitted.put("clip-mask-picker", VerifiedClipMaskPickerInstaller.admitted(artifact, POLICY, true, 17));
-        admitted.put("cursor-validation", VerifiedCursorValidationElisionInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put(
+                "cursor-validation", VerifiedCursorValidationElisionInstaller.admitted(artifact, POLICY, true, 17));
         admitted.put("deferred-gl-error", VerifiedDeferredGlErrorCheckInstaller.admitted(artifact, POLICY, true, 17));
         admitted.put("edit-drag", VerifiedEditDragResponsivenessInstaller.admitted(artifact, POLICY, true, 17));
         admitted.put(
@@ -132,8 +133,7 @@ class RepackedHostHookAdmissionTest {
         admitted.put(
                 "mesh-setup-elision",
                 VerifiedSkippedFrameMeshSetupElisionInstaller.admitted(artifact, POLICY, true, 17));
-        admitted.put(
-                "upload-elision", VerifiedSkippedFrameUploadElisionInstaller.admitted(artifact, POLICY, true, 17));
+        admitted.put("upload-elision", VerifiedSkippedFrameUploadElisionInstaller.admitted(artifact, POLICY, true, 17));
         admitted.put(
                 "warp", WarpAltMirrorHookContributor.resolveProfile(artifact) instanceof ReviewedHostContract.Bound<?>);
         admitted.put(

@@ -100,7 +100,8 @@ public final class TypedConfigCodecSupport {
             if (!(key.defaultValue() instanceof Enum<?> defaultEnum)
                     || !(value instanceof Enum<?> enumValue)
                     || enumValue.getDeclaringClass() != defaultEnum.getDeclaringClass()
-                    || !id.equals(ENUM_TYPE_PREFIX + defaultEnum.getDeclaringClass().getName())) {
+                    || !id.equals(
+                            ENUM_TYPE_PREFIX + defaultEnum.getDeclaringClass().getName())) {
                 return Optional.empty();
             }
             return Optional.of(enumValue.name());

@@ -84,7 +84,8 @@ final class PsdModelImporter {
                 .getMethod(SET_PREVIEW_REDUCTION_RATIO_METHOD, int.class)
                 .invoke(textureManager, ratio);
 
-        final Object importer = psdImportClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD).get(null);
+        final Object importer =
+                psdImportClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD).get(null);
         final Object groupUndo = groupUndoClass.getDeclaredConstructor().newInstance();
         invokePsdImport(
                 psdImportClass,
@@ -152,7 +153,8 @@ final class PsdModelImporter {
                         layeredImageClass,
                         modeClass,
                         groupUndoClass);
-                final Object defaultMode = modeClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD).get(null);
+                final Object defaultMode =
+                        modeClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD).get(null);
                 fiveArg.invoke(importer, modelSource, psdFile, layeredImage, defaultMode, groupUndo);
                 return;
             } catch (NoSuchMethodException ignored) {
@@ -196,8 +198,10 @@ final class PsdModelImporter {
     private static int recommendedPreviewRatio(final Object layeredImage) {
         int maxEdge = 0;
         try {
-            final Object width = layeredImage.getClass().getMethod(GET_WIDTH_METHOD).invoke(layeredImage);
-            final Object height = layeredImage.getClass().getMethod(GET_HEIGHT_METHOD).invoke(layeredImage);
+            final Object width =
+                    layeredImage.getClass().getMethod(GET_WIDTH_METHOD).invoke(layeredImage);
+            final Object height =
+                    layeredImage.getClass().getMethod(GET_HEIGHT_METHOD).invoke(layeredImage);
             if (width instanceof Number w && height instanceof Number h) {
                 maxEdge = Math.max(w.intValue(), h.intValue());
             }

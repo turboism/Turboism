@@ -67,11 +67,7 @@ public final class VerifiedAtlasCacheReuseInstaller {
      */
     public static Installation install(final Instrumentation instrumentation, final Consumer<String> diagnostic) {
         return new Installation(PremainTransformerInstaller.install(
-                instrumentation,
-                TARGET_CLASS_NAMES,
-                DIAGNOSTIC_PREFIX,
-                AtlasCacheReuseTransformer::new,
-                diagnostic));
+                instrumentation, TARGET_CLASS_NAMES, DIAGNOSTIC_PREFIX, AtlasCacheReuseTransformer::new, diagnostic));
     }
 
     private static Set<String> targetClassNames() {

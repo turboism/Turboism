@@ -31,8 +31,8 @@ final class VerifiedRedundantStateElisionInstaller implements AutoCloseable {
 
     private final InstallContext context;
     private RedundantStateElisionBridge bridge;
-    private final VerifiedHookHandle<Path> handle = new VerifiedHookHandle<>(
-            () -> new IllegalArgumentException("state elision bundled JOGL artifact missing"));
+    private final VerifiedHookHandle<Path> handle =
+            new VerifiedHookHandle<>(() -> new IllegalArgumentException("state elision bundled JOGL artifact missing"));
     private boolean installed;
 
     VerifiedRedundantStateElisionInstaller(

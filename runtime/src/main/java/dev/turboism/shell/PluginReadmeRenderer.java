@@ -211,7 +211,8 @@ final class PluginReadmeRenderer {
     private static boolean tableDivider(final String line) {
         final List<String> cells = tableCells(line);
         return !cells.isEmpty()
-                && cells.stream().allMatch(cell -> TABLE_DELIMITER_PATTERN.matcher(cell).matches());
+                && cells.stream()
+                        .allMatch(cell -> TABLE_DELIMITER_PATTERN.matcher(cell).matches());
     }
 
     private static void appendTableRow(final StringBuilder html, final String line, final String cellTag) {

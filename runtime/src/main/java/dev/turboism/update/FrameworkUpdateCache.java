@@ -198,8 +198,7 @@ final class FrameworkUpdateCache implements AutoCloseable {
             remove(path);
             used -= size;
         }
-        if (used > quota - bytes
-                || Files.getFileStore(root).getUsableSpace() < bytes + MIN_FREE_DISK_HEADROOM_BYTES) {
+        if (used > quota - bytes || Files.getFileStore(root).getUsableSpace() < bytes + MIN_FREE_DISK_HEADROOM_BYTES) {
             throw new IOException("Cache quota or disk space exhausted; pinned/unknown data preserved");
         }
     }
@@ -256,7 +255,8 @@ final class FrameworkUpdateCache implements AutoCloseable {
         if (files().size() >= MAX_CACHE_ENTRIES) throw new IOException("Cache entry limit reached");
         if (posix) {
             Files.createFile(
-                    path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(POSIX_FILE_PERMISSIONS)));
+                    path,
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(POSIX_FILE_PERMISSIONS)));
         } else {
             Files.createFile(path);
             restrictAcl(path);

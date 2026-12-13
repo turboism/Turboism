@@ -53,19 +53,15 @@ public final class VerifiedMeshInterpolationInstaller {
         }
     }
 
-    private static final String SERIALIZATION_PROJECTION_PROPERTY = "turboism.meshInterpolation.serializationProjection";
+    private static final String SERIALIZATION_PROJECTION_PROPERTY =
+            "turboism.meshInterpolation.serializationProjection";
     private static final String SERIALIZATION_GRID_PROJECTION_PROPERTY =
             "turboism.meshInterpolation.serializationGridProjection";
     private static final String SERIALIZATION_STREAMING_PROPERTY = "turboism.meshInterpolation.serializationStreaming";
 
     /** Returns null on uncertain/late/duplicate admission; normal host startup continues. */
     public static Installation install(Instrumentation instrumentation, Consumer<String> diagnostic) {
-        return install(
-                instrumentation,
-                diagnostic,
-                true,
-                Boolean.getBoolean(SERIALIZATION_PROJECTION_PROPERTY),
-                false);
+        return install(instrumentation, diagnostic, true, Boolean.getBoolean(SERIALIZATION_PROJECTION_PROPERTY), false);
     }
 
     /** Product serialization admission is independent of experimental interpolation acceleration. */

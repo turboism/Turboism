@@ -20,7 +20,8 @@ public record ParameterInterpolation(Method method, int insertPointCount, float 
     public ParameterInterpolation {
         Objects.requireNonNull(method, "method");
         if (insertPointCount < 0 || insertPointCount > ModelContracts.MAX_INSERT_POINT_COUNT) {
-            throw new IllegalArgumentException("insertPointCount must be in 0.." + ModelContracts.MAX_INSERT_POINT_COUNT);
+            throw new IllegalArgumentException(
+                    "insertPointCount must be in 0.." + ModelContracts.MAX_INSERT_POINT_COUNT);
         }
         if (!Float.isFinite(angleScale) || angleScale <= 0) {
             throw new IllegalArgumentException("angleScale must be finite and positive");

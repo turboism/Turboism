@@ -206,8 +206,7 @@ final class CanvasMoveGesture {
                     return null;
                 }
                 final BoxAccess box = tryBoxAccess(loader, app);
-                final PointAccess mesh =
-                        tryPointAccess(loader, MESH_POINT_ACTION, MESH_UNDO_FIELD, MESH_POINT, true);
+                final PointAccess mesh = tryPointAccess(loader, MESH_POINT_ACTION, MESH_UNDO_FIELD, MESH_POINT, true);
                 final PointAccess rotation =
                         tryPointAccess(loader, ROTATION_POINT_ACTION, ROTATION_UNDO_FIELD, ROTATION_POINT, false);
                 if (box == null && mesh == null && rotation == null) {

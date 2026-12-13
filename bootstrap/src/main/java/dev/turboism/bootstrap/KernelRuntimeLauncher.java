@@ -255,7 +255,6 @@ final class KernelRuntimeLauncher {
     }
 
     private static Path extract(final Path home, final String fileName) throws IOException {
-        return HookEnvironment.extractVerificationRecord(
-                home.resolve(STATE_DIR).resolve(VERIFICATION_DIR), fileName);
+        return HookEnvironment.extractVerificationRecord(home.resolve(STATE_DIR).resolve(VERIFICATION_DIR), fileName);
     }
 }

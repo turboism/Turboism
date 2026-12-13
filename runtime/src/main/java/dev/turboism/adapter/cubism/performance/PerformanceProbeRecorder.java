@@ -21,6 +21,9 @@ import java.util.concurrent.locks.LockSupport;
  */
 public final class PerformanceProbeRecorder {
 
+    private static final long NANOS_PER_MILLI = 1_000_000L;
+    private static final long QUIESCENCE_PARK_NANOS = 1_000_000L;
+
     private final AtomicBoolean capturing = new AtomicBoolean();
     private final AtomicLong inFlight = new AtomicLong();
     private volatile long captureGeneration;
@@ -65,9 +68,6 @@ public final class PerformanceProbeRecorder {
      * @return {@code true} when no calls are in flight; {@code false} when the deadline
      *     passed first, meaning a snapshot taken now may still change
      */
-    private static final long NANOS_PER_MILLI = 1_000_000L;
-    private static final long QUIESCENCE_PARK_NANOS = 1_000_000L;
-
     public boolean awaitQuiescence(final long timeoutMillis) {
         final long deadline = System.nanoTime() + timeoutMillis * NANOS_PER_MILLI;
         while (inFlight.get() != 0L && System.nanoTime() < deadline) {

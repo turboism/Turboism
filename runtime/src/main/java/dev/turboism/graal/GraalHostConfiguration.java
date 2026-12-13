@@ -107,8 +107,7 @@ public record GraalHostConfiguration(
         final Path home = Objects.requireNonNull(turboismHome, "turboismHome")
                 .toAbsolutePath()
                 .normalize();
-        final boolean explicitlyDisabled =
-                "false".equalsIgnoreCase(System.getProperty(PROP_ENABLED, "true"));
+        final boolean explicitlyDisabled = "false".equalsIgnoreCase(System.getProperty(PROP_ENABLED, "true"));
         if (explicitlyDisabled) {
             return disabled();
         }
@@ -134,8 +133,8 @@ public record GraalHostConfiguration(
         }
         final String javaBinary = selection.javaBinary();
 
-        final String explicitClasspath = firstNonBlank(
-                System.getProperty(PROP_CLASSPATH, ""), System.getenv(ENV_TURBOISM_GRAAL_CLASSPATH));
+        final String explicitClasspath =
+                firstNonBlank(System.getProperty(PROP_CLASSPATH, ""), System.getenv(ENV_TURBOISM_GRAAL_CLASSPATH));
         final String classpath = explicitClasspath.isBlank()
                 ? home.resolve(GRAAL_DIR).resolve(LIB_DIR).toString() + File.separator + "*"
                 : explicitClasspath;

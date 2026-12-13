@@ -163,8 +163,7 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
                 final ClassLoader ownerLoader = roleLoaders[index];
                 final byte[] actual = observed.get(type);
                 final JarFile jar = role.programMutations() ? jogl : cubism;
-                final Map<String, List<String>> composed =
-                        composedShapes(jar, type, source, ownerLoader, role, editor);
+                final Map<String, List<String>> composed = composedShapes(jar, type, source, ownerLoader, role, editor);
                 for (final var method : role.methods().entrySet()) {
                     verify(jar, type, actual, method.getKey(), method.getValue(), composed.get(method.getKey()));
                 }

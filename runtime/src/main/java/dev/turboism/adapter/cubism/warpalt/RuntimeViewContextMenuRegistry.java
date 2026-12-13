@@ -439,9 +439,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         final Object entity = stateEntities.get(state);
         if (entity != null) {
             buttonClass
-                    .getMethod(
-                            SET_SELECTED_METHOD,
-                            Class.forName(GENTITY_CLASS, false, buttonClass.getClassLoader()))
+                    .getMethod(SET_SELECTED_METHOD, Class.forName(GENTITY_CLASS, false, buttonClass.getClassLoader()))
                     .invoke(button, entity);
         }
     }
@@ -576,7 +574,8 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         final Object sceneGraph = sceneGraphOf(stripInstance);
         final Object objects =
                 sceneGraph.getClass().getMethod(GET_OBJECTS_ON_COMPONENT_METHOD).invoke(sceneGraph);
-        final Object children = objects.getClass().getMethod(GET_CHILDREN_METHOD).invoke(objects);
+        final Object children =
+                objects.getClass().getMethod(GET_CHILDREN_METHOD).invoke(objects);
         final Object list = children.getClass().getMethod(GET_LIST_METHOD).invoke(children);
         if (list instanceof List<?> entities && entities.contains(button)) {
             diagnostic("BUTTON_REPARENT_SKIP childIndex=" + entities.indexOf(button));
@@ -635,7 +634,8 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
     private static Object newRect(final float x, final float y, final float w, final float h, final Object sibling)
             throws ReflectiveOperationException {
-        final Class<?> rectClass = Class.forName(GRECT_F_CLASS, false, sibling.getClass().getClassLoader());
+        final Class<?> rectClass =
+                Class.forName(GRECT_F_CLASS, false, sibling.getClass().getClassLoader());
         return rectClass
                 .getConstructor(float.class, float.class, float.class, float.class)
                 .newInstance(x, y, w, h);
@@ -660,7 +660,9 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         if (button == null) return;
         try {
             try {
-                button.getClass().getMethod(SET_BUTTON_ENABLED_METHOD, boolean.class).invoke(button, false);
+                button.getClass()
+                        .getMethod(SET_BUTTON_ENABLED_METHOD, boolean.class)
+                        .invoke(button, false);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 // Best-effort disable before detaching from the scene graph.

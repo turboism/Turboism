@@ -55,6 +55,7 @@ public final class GraalHostMain {
     private static final int MAX_ARGUMENT_VALUE_CHARS = 4096;
     /** Grace period that lets running executions stop during shutdown. */
     private static final long SHUTDOWN_GRACE_SECONDS = 2L;
+
     private static final String CALL_ID_SEPARATOR = ":";
     private static final String EMPTY_TEXT = "";
 
@@ -167,8 +168,9 @@ public final class GraalHostMain {
             case GraalHostProtocol.TYPE_HOST_ERROR -> hostError(message);
             case GraalHostProtocol.TYPE_PING -> send(simple(GraalHostProtocol.TYPE_PONG));
             case GraalHostProtocol.TYPE_SHUTDOWN -> closing = true;
-            default -> send(protocolFailure(
-                    GraalHostProtocol.ERROR_UNKNOWN_MESSAGE, "Unknown protocol message type: " + type));
+            default ->
+                send(protocolFailure(
+                        GraalHostProtocol.ERROR_UNKNOWN_MESSAGE, "Unknown protocol message type: " + type));
         }
     }
 

@@ -57,6 +57,7 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
     private static final int HOST_CALL_ARGUMENT_COUNT = 2;
     /** Largest accepted cause chain when searching for a host call failure. */
     private static final int MAX_CAUSE_CHAIN_DEPTH = 16;
+
     private static final String EMPTY_TEXT = "";
 
     private static final String BOOTSTRAP = """
@@ -234,7 +235,9 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
                 new Class<?>[] {java.io.OutputStream.class},
                 java.io.OutputStream.nullOutputStream());
         option(builder, ENGINE_MAX_ISOLATE_MEMORY_OPTION, ENGINE_MAX_ISOLATE_MEMORY_VALUE);
-        return builder.getClass().getMethod(GraalHostProtocol.POLYGLOT_METHOD_BUILD).invoke(builder);
+        return builder.getClass()
+                .getMethod(GraalHostProtocol.POLYGLOT_METHOD_BUILD)
+                .invoke(builder);
     }
 
     private Object newContext(final ByteArrayOutputStream stdout, final ByteArrayOutputStream stderr)
@@ -251,8 +254,7 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
                 .invoke(null, (Object) new String[] {LANGUAGE});
 
         final Class<?> engineClass = Class.forName(POLYGLOT_ENGINE);
-        invokeBuilder(
-                builder, GraalHostProtocol.POLYGLOT_METHOD_ENGINE, new Class<?>[] {engineClass}, selectedEngine);
+        invokeBuilder(builder, GraalHostProtocol.POLYGLOT_METHOD_ENGINE, new Class<?>[] {engineClass}, selectedEngine);
         invokeBuilder(
                 builder, GraalHostProtocol.POLYGLOT_METHOD_OUT, new Class<?>[] {java.io.OutputStream.class}, stdout);
         invokeBuilder(
@@ -266,8 +268,9 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
         option(builder, SANDBOX_MAX_THREADS_OPTION, SANDBOX_MAX_THREADS_VALUE);
         option(builder, SANDBOX_MAX_OUTPUT_STREAM_SIZE_OPTION, SANDBOX_MAX_STREAM_SIZE_VALUE);
         option(builder, SANDBOX_MAX_ERROR_STREAM_SIZE_OPTION, SANDBOX_MAX_STREAM_SIZE_VALUE);
-        final Object context =
-                builder.getClass().getMethod(GraalHostProtocol.POLYGLOT_METHOD_BUILD).invoke(builder);
+        final Object context = builder.getClass()
+                .getMethod(GraalHostProtocol.POLYGLOT_METHOD_BUILD)
+                .invoke(builder);
         contextsCreated.incrementAndGet();
         return context;
     }
@@ -275,7 +278,11 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
     private static void option(final Object builder, final String key, final String value)
             throws ReflectiveOperationException {
         invokeBuilder(
-                builder, GraalHostProtocol.POLYGLOT_METHOD_OPTION, new Class<?>[] {String.class, String.class}, key, value);
+                builder,
+                GraalHostProtocol.POLYGLOT_METHOD_OPTION,
+                new Class<?>[] {String.class, String.class},
+                key,
+                value);
     }
 
     private static void invokeBuilder(
@@ -324,7 +331,9 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
     }
 
     private static String valueAsString(final Object value) throws ReflectiveOperationException {
-        return (String) value.getClass().getMethod(GraalHostProtocol.POLYGLOT_METHOD_AS_STRING).invoke(value);
+        return (String) value.getClass()
+                .getMethod(GraalHostProtocol.POLYGLOT_METHOD_AS_STRING)
+                .invoke(value);
     }
 
     private static void eval(final Object context, final String source) throws ReflectiveOperationException {
@@ -449,8 +458,7 @@ final class ReflectiveGraalJsRuntime implements AutoCloseable {
         }
 
         static ExecutionResult cancelled(final String message, final String output) {
-            return new ExecutionResult(
-                    Status.CANCELLED, GraalHostProtocol.ERROR_SCRIPT_CANCELLED, message, output);
+            return new ExecutionResult(Status.CANCELLED, GraalHostProtocol.ERROR_SCRIPT_CANCELLED, message, output);
         }
 
         static ExecutionResult timedOut(final String message, final String output) {

@@ -61,11 +61,7 @@ final class ArtifactInspector {
                 "Artifact install path collision",
                 base + ".installPath");
         String expectedHash = requiredText(node, "sha256", base);
-        require(
-                Sha256.isHex(expectedHash),
-                "ARTIFACT_HASH_INVALID",
-                "sha256 must be lowercase hex",
-                base + ".sha256");
+        require(Sha256.isHex(expectedHash), "ARTIFACT_HASH_INVALID", "sha256 must be lowercase hex", base + ".sha256");
         require(
                 node.path("size").isIntegralNumber() && node.path("size").longValue() >= 0,
                 "ARTIFACT_SIZE_INVALID",

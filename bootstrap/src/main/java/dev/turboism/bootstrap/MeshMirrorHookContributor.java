@@ -20,11 +20,6 @@ import java.util.concurrent.atomic.AtomicReference;
 final class MeshMirrorHookContributor implements HookContributor {
 
     static final String HOOK_ID = "cubism.mesh.mirror-axis";
-    private static final String LEGACY_51_GUIDE_CONTEXT_OWNER = "com/live2d/cubism/view/context/K";
-    private static final String LEGACY_51_GUIDE_PREDICATE_METHOD = "E";
-    private static final String BOOLEAN_GETTER_DESCRIPTOR = "()Z";
-    private static final String NATIVE_DEFORM_BRUSH_GETTER = "getBtn_deform_brush";
-    private static final String ICON_BUTTON_GETTER_DESCRIPTOR = "()Lcom/live2d/ui/control/CIconButton;";
     static final AtomicReference<VerifiedMeshMirrorHookInstaller> CURRENT = new AtomicReference<>();
 
     private final AtomicReference<VerifiedMeshMirrorHookInstaller> installer = new AtomicReference<>();
@@ -50,60 +45,7 @@ final class MeshMirrorHookContributor implements HookContributor {
                         MeshMirrorHostProfile.targetClasses(),
                         version -> MeshMirrorHostProfile.forReviewedVersion(version)
                                 .orElse(null),
-                        MeshMirrorHookContributor::requiredMethodsForVersion));
-    }
-
-    private static java.util.List<ReviewedHostContract.MethodSignatureSpec> requiredMethodsForVersion(
-            final String version) {
-        final MeshMirrorHostProfile profile =
-                MeshMirrorHostProfile.forReviewedVersion(version).orElse(null);
-        if (profile == null) {
-            return java.util.List.of();
-        }
-        final java.util.List<ReviewedHostContract.MethodSignatureSpec> methods = new java.util.ArrayList<>();
-        methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                profile.meshEditorOwner(), profile.mirrorPointMethod(), profile.mirrorPointDescriptor()));
-        methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                profile.meshEditorOwner(), profile.mirrorAxisPointMethod(), profile.mirrorPointDescriptor()));
-        methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                profile.meshEditorOwner(), profile.mirrorHitMethod(), profile.mirrorHitDescriptor()));
-        methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                profile.mirrorWidgetOwner(), profile.mirrorWidgetMethod(), profile.mirrorWidgetDescriptor()));
-        if (profile.legacyAxisDraw() != null) {
-            final MeshMirrorHostProfile.LegacyAxisDraw legacy = profile.legacyAxisDraw();
-            methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                    legacy.enclosingOwner(), legacy.enclosingMethod(), legacy.enclosingDescriptor()));
-            if (LEGACY_51_GUIDE_CONTEXT_OWNER.equals(legacy.enclosingOwner())) {
-                methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                        legacy.enclosingOwner(), LEGACY_51_GUIDE_PREDICATE_METHOD, BOOLEAN_GETTER_DESCRIPTOR));
-            }
-        } else if (profile.mirrorAxisDrawOwner() != null) {
-            methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                    profile.mirrorAxisDrawOwner(), profile.mirrorAxisDrawMethod(), profile.mirrorAxisDrawDescriptor()));
-        }
-        if (profile.toolEligibility() != null) {
-            final MeshMirrorHostProfile.ToolEligibility eligibility = profile.toolEligibility();
-            methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                    profile.meshEditorOwner(), eligibility.method(), eligibility.descriptor()));
-        }
-        if (profile.selectedPointMove() != null) {
-            final MeshMirrorHostProfile.SelectedPointMove move = profile.selectedPointMove();
-            methods.add(
-                    new ReviewedHostContract.MethodSignatureSpec(move.owner(), move.method(), move.descriptor()));
-        }
-        if (profile.linkedDeletion() != null) {
-            final MeshMirrorHostProfile.LinkedDeletion deletion = profile.linkedDeletion();
-            methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                    deletion.pointActionOwner(), deletion.pointActionMethod(), deletion.pointActionDescriptor()));
-            methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                    deletion.edgeActionOwner(), deletion.edgeActionMethod(), deletion.edgeActionDescriptor()));
-            methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                    deletion.eraserActionOwner(), deletion.eraserActionMethod(), deletion.eraserActionDescriptor()));
-        } else {
-            methods.add(new ReviewedHostContract.MethodSignatureSpec(
-                    profile.mirrorWidgetOwner(), NATIVE_DEFORM_BRUSH_GETTER, ICON_BUTTON_GETTER_DESCRIPTOR));
-        }
-        return java.util.List.copyOf(methods);
+                        MeshMirrorHostProfile::requiredMethodsForVersion));
     }
 
     static void closeCurrent(final VerifiedMeshMirrorHookInstaller candidate) {

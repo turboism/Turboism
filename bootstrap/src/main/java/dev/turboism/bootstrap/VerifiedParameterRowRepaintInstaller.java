@@ -55,8 +55,7 @@ final class VerifiedParameterRowRepaintInstaller implements VerifiedHookInstalle
                                     ParameterRowRepaintTarget.ROW_INFO_BASE_OWNER,
                                     ParameterRowRepaintTarget.GET_KEYS_LIST_METHOD,
                                     ParameterRowRepaintTarget.CARRAY_LIST_GETTER_DESCRIPTOR)),
-                    target -> List.of(
-                            target.controllerOwner(), target.highlightField(), target.showKeyformsMethod()));
+                    target -> List.of(target.controllerOwner(), target.highlightField(), target.showKeyformsMethod()));
 
     static final WeaveSpec<ParameterRowRepaintTarget> SPEC = new WeaveSpec<>(
             ADMISSION,

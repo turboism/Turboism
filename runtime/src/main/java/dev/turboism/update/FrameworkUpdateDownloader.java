@@ -1199,14 +1199,16 @@ public final class FrameworkUpdateDownloader {
     private static long retryAfter(final String header) {
         if (header == null) return 0;
         try {
-            return Math.min(MAX_RETRY_DELAY_MILLIS, Math.max(0, Math.multiplyExact(Long.parseLong(header), MILLIS_PER_SECOND)));
+            return Math.min(
+                    MAX_RETRY_DELAY_MILLIS, Math.max(0, Math.multiplyExact(Long.parseLong(header), MILLIS_PER_SECOND)));
         } catch (NumberFormatException | ArithmeticException ignored) {
             try {
                 final Instant date = java.time.ZonedDateTime.parse(
                                 header, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
                         .toInstant();
                 return Math.min(
-                        MAX_RETRY_DELAY_MILLIS, Math.max(0, Duration.between(Instant.now(), date).toMillis()));
+                        MAX_RETRY_DELAY_MILLIS,
+                        Math.max(0, Duration.between(Instant.now(), date).toMillis()));
             } catch (java.time.DateTimeException failure) {
                 return 0;
             }

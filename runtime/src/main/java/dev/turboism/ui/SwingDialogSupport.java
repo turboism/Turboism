@@ -23,7 +23,8 @@ public final class SwingDialogSupport {
 
     /** Returns the most suitable showing owner window for a modal Swing dialog. */
     public static Window activeOwner() {
-        final Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        final Window active =
+                KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
         if (active != null && active.isShowing()) {
             return active;
         }

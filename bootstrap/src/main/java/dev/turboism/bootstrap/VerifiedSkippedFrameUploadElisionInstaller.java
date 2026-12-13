@@ -114,11 +114,7 @@ final class VerifiedSkippedFrameUploadElisionInstaller implements AutoCloseable 
             final boolean requested,
             final int jvm) {
         return VerifiedInstall.admits(
-                ADMISSION,
-                config,
-                requested,
-                jvm,
-                () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
+                ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
     /** Digest-keyed admission overload retained for parity matrix tests. */

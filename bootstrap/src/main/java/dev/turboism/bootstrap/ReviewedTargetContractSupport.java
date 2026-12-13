@@ -57,15 +57,11 @@ final class ReviewedTargetContractSupport {
             final List<ReviewedHostContract.MethodSignatureSpec> requiredMethods,
             final Object contractKey) {
         return candidates(
-                targetForVersion,
-                ignored -> targetClasses,
-                ignored -> requiredMethods,
-                ignored -> contractKey);
+                targetForVersion, ignored -> targetClasses, ignored -> requiredMethods, ignored -> contractKey);
     }
 
     /** Checks whether {@code artifact} resolves to one reviewed candidate contract. */
-    static boolean resolved(
-            final Path artifact, final List<ReviewedHostContract.Candidate<Object>> candidates) {
+    static boolean resolved(final Path artifact, final List<ReviewedHostContract.Candidate<Object>> candidates) {
         return artifact != null && ReviewedHostContract.resolved(artifact, candidates);
     }
 
@@ -75,8 +71,7 @@ final class ReviewedTargetContractSupport {
             final List<ReviewedHostContract.Candidate<Object>> candidates,
             final Function<String, Optional<T>> targetForVersion) {
         final Path artifact = context.artifact();
-        if (ReviewedHostContract.resolve(artifact, candidates)
-                instanceof ReviewedHostContract.Bound<?> bound) {
+        if (ReviewedHostContract.resolve(artifact, candidates) instanceof ReviewedHostContract.Bound<?> bound) {
             return targetForVersion.apply(bound.sourceVersion());
         }
         return Optional.empty();

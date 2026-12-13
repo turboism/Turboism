@@ -77,8 +77,7 @@ final class VerifiedMeshHitTestInstaller implements VerifiedHookInstaller {
     }
 
     private static Optional<MeshHitTestTarget> resolve(final InstallContext context) {
-        return ReviewedTargetContractSupport.resolveTarget(
-                context, CANDIDATES, MeshHitTestTarget::forReviewedVersion);
+        return ReviewedTargetContractSupport.resolveTarget(context, CANDIDATES, MeshHitTestTarget::forReviewedVersion);
     }
 
     private static List<WeaveTarget> targets(final MeshHitTestTarget target, final WeaveSource source)

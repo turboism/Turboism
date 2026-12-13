@@ -28,14 +28,15 @@ class NativeSkinningBridgeTest {
                 () -> NonInteractiveSkinningCore.generate(syntheticSkinningCore("com/example/Other", true)));
         assertThrows(
                 NoSuchMethodException.class,
-                () -> NonInteractiveSkinningCore.generate(syntheticSkinningCore(NonInteractiveSkinningCore.OWNER, false)));
+                () -> NonInteractiveSkinningCore.generate(
+                        syntheticSkinningCore(NonInteractiveSkinningCore.OWNER, false)));
     }
 
     private static byte[] syntheticSkinningCore(final String owner, final boolean includeValidate) {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, owner, null, "java/lang/Object", null);
-        final MethodVisitor apply = writer.visitMethod(
-                Opcodes.ACC_PUBLIC, "a", NonInteractiveSkinningCore.APPLY_DESCRIPTOR, null, null);
+        final MethodVisitor apply =
+                writer.visitMethod(Opcodes.ACC_PUBLIC, "a", NonInteractiveSkinningCore.APPLY_DESCRIPTOR, null, null);
         apply.visitCode();
         apply.visitVarInsn(Opcodes.ALOAD, 0);
         apply.visitVarInsn(Opcodes.ALOAD, 1);
@@ -50,8 +51,7 @@ class NativeSkinningBridgeTest {
         warn.visitMaxs(0, 0);
         warn.visitEnd();
         if (includeValidate) {
-            final MethodVisitor validate =
-                    writer.visitMethod(Opcodes.ACC_PUBLIC, "c", VALIDATE_DESCRIPTOR, null, null);
+            final MethodVisitor validate = writer.visitMethod(Opcodes.ACC_PUBLIC, "c", VALIDATE_DESCRIPTOR, null, null);
             validate.visitCode();
             validate.visitInsn(Opcodes.ICONST_1);
             validate.visitInsn(Opcodes.IRETURN);
@@ -61,6 +61,7 @@ class NativeSkinningBridgeTest {
         writer.visitEnd();
         return writer.toByteArray();
     }
+
     @Test
     void unavailableHostAndInvalidChainsNeverStartAnEdit() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
