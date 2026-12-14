@@ -35,11 +35,13 @@ import javax.swing.SwingUtilities;
  *       failures reported through runtime diagnostics.</li>
  * </ul>
  *
- * <p>Interruption: while still queued, an interrupt abandons a {@code call} (typed failure) or
- * returns a {@code runEventually} (task left queued); after the task has started the interrupt is
- * deferred until completion and then restored. {@link #call} variants carrying an abandon
- * compensation schedule it on the EDT instead — used by modal dialogs whose nested event pump
- * dispatches the compensation (e.g. {@code dialog.dispose()}) to release the caller.</p>
+ * <p>Interruption: an interrupt while still queued abandons a {@code call} with a typed failure
+ * and returns {@code runEventually} with the task left queued. After a task starts, the interrupt
+ * is deferred until completion and then restored. {@link #runEventuallyInterruptibly} stops
+ * waiting with {@code false}, restores the interrupt, and leaves its idempotent cleanup running.
+ * {@link #call} variants carrying an abandon compensation schedule it on the EDT instead — used by
+ * modal dialogs whose nested event pump dispatches the compensation (e.g.
+ * {@code dialog.dispose()}) to release the caller.</p>
  *
  * <p>An acceptance timeout at or above {@link #DEFAULT_ACCEPT_TIMEOUT} trips a circuit breaker:
  * a probe runnable is queued behind the wedged work, and until it executes all subsequent
@@ -412,14 +414,47 @@ public final class EdtDispatch {
         Objects.requireNonNull(task, "task");
         Objects.requireNonNull(acceptTimeout, "acceptTimeout");
         if (SwingUtilities.isEventDispatchThread()) {
-            HostReadEpoch.enter();
-            try {
-                task.run();
-            } finally {
-                HostReadEpoch.exit();
-            }
+            runInlineCleanup(task);
             return;
         }
+        final Queued<Void> queued = queueCleanup(label, acceptTimeout, task);
+        if (queued != null) {
+            awaitCompletion(label, queued, null, false, false);
+        }
+    }
+
+    /**
+     * Queues idempotent teardown cleanup and bounds the wait for completion. When the task starts
+     * within the acceptance bound the caller waits for completion and receives {@code true}
+     * (same failure propagation as {@link #call}). An acceptance timeout, unresponsive mode,
+     * process exit, or caller interrupt returns {@code false} immediately and restores the
+     * interrupt. The queued or running cleanup still executes exactly once; deferred failures are
+     * logged, never dropped silently. Only UI teardown uses this interrupted wait contract.
+     */
+    public static boolean runEventuallyInterruptibly(
+            final String label, final Duration acceptTimeout, final Runnable task) {
+        Objects.requireNonNull(label, "label");
+        Objects.requireNonNull(task, "task");
+        Objects.requireNonNull(acceptTimeout, "acceptTimeout");
+        if (SwingUtilities.isEventDispatchThread()) {
+            runInlineCleanup(task);
+            return true;
+        }
+        final Queued<Void> queued = queueCleanup(label, acceptTimeout, task);
+        return queued != null && awaitCleanupCompletion(label, queued);
+    }
+
+    private static void runInlineCleanup(final Runnable task) {
+        HostReadEpoch.enter();
+        try {
+            task.run();
+        } finally {
+            HostReadEpoch.exit();
+        }
+    }
+
+    private static Queued<Void> queueCleanup(
+            final String label, final Duration acceptTimeout, final Runnable task) {
         final Queued<Void> queued = new Queued<>(label, () -> {
             task.run();
             return null;
@@ -429,7 +464,7 @@ public final class EdtDispatch {
             queued.callerGone.set(true);
             RuntimeDiagnostics.debug(
                     COMPONENT, label + " deferred while the EDT is unresponsive or the JVM is exiting");
-            return;
+            return null;
         }
         try {
             if (!queued.awaitStart(acceptTimeout)) {
@@ -439,15 +474,15 @@ public final class EdtDispatch {
                 queued.callerGone.set(true);
                 RuntimeDiagnostics.debug(
                         COMPONENT, label + " deferred: EDT did not accept within " + acceptTimeout.toMillis() + "ms");
-                return;
+                return null;
             }
         } catch (InterruptedException interruptedWait) {
             // The caller's lane must not stall; the cleanup still runs when the EDT drains.
             queued.callerGone.set(true);
             Thread.currentThread().interrupt();
-            return;
+            return null;
         }
-        awaitCompletion(label, queued, null, false, false);
+        return queued;
     }
 
     /**
@@ -497,6 +532,34 @@ public final class EdtDispatch {
     @SuppressWarnings("unchecked")
     private static <E extends Throwable> void throwChecked(final Throwable failure) throws E {
         throw (E) failure;
+    }
+
+    private static boolean awaitCleanupCompletion(final String label, final Queued<Void> queued) {
+        boolean warned = false;
+        final long waitStart = System.nanoTime();
+        while (true) {
+            try {
+                if (queued.awaitDone(COMPLETION_TICK_MILLIS)) {
+                    break;
+                }
+            } catch (InterruptedException interruptedWait) {
+                queued.callerGone.set(true);
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            if (!warned
+                    && System.nanoTime() - waitStart >= TimeUnit.MILLISECONDS.toNanos(SLOW_COMPLETION_WARN_MILLIS)) {
+                warned = true;
+                final Thread edt = findEdtThread(queued.runningThread());
+                final String stack = dumpThreadStack(edt);
+                RuntimeDiagnostics.warn(
+                        COMPONENT,
+                        label + " is still running on the EDT after " + SLOW_COMPLETION_WARN_MILLIS
+                                + "ms; cleanup wait continues until completion or interrupt. EDT stack:\n" + stack);
+            }
+        }
+        queued.outcome(label, false);
+        return true;
     }
 
     private static <T> T awaitCompletion(

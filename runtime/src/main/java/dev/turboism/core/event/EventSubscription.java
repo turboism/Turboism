@@ -2,15 +2,18 @@ package dev.turboism.core.event;
 
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
  * One registered callback route owned by an exact plugin generation.
  *
  * <p>The sequence number is assigned once at registration and never reused, so ordering stays
- * deterministic when a generation resubscribes. {@link #active()} is the only mutable state: a
- * closed {@link dev.turboism.sdk.plugin.Registration} deactivates the route instead of removing it
- * from an in-flight publication snapshot, which keeps an already-started publish consistent.
+ * deterministic when a generation resubscribes. Route activity and retained sequence claims are
+ * the only mutable state: a closed {@link dev.turboism.sdk.plugin.Registration} deactivates the
+ * route instead of removing it from an in-flight publication snapshot, which keeps an
+ * already-started publish consistent.
  */
 final class EventSubscription<T extends EventBus.TurboismEvent> {
 
@@ -23,6 +26,7 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
     private final boolean deliverWhileEnabling;
     private final boolean permissionFiltered;
     private final Consumer<T> listener;
+    private Map<Class<?>, Long> retainedSequences;
     private volatile boolean active = true;
 
     EventSubscription(
@@ -92,6 +96,23 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
 
     void deactivate() {
         active = false;
+    }
+
+    /**
+     * Claims one strictly increasing retained sequence for a concrete event type.
+     * Callers must hold the owner mailbox monitor that serializes this route's admissions.
+     */
+    boolean claimRetainedSequence(final Class<?> concreteType, final long sequence) {
+        if (retainedSequences == null) {
+            retainedSequences = new HashMap<>();
+        } else {
+            final Long previous = retainedSequences.get(concreteType);
+            if (previous != null && previous >= sequence) {
+                return false;
+            }
+        }
+        retainedSequences.put(concreteType, sequence);
+        return true;
     }
 
     void deliverDispatched(final EventBus.TurboismEvent event) {

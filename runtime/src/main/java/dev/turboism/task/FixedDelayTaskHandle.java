@@ -187,12 +187,15 @@ final class FixedDelayTaskHandle extends AbstractRuntimeTaskHandle {
                     // status-bar metrics for the rest of the session, because the first refresh
                     // waits on the host EDT while plugin load still occupies it.
                     token.cancel();
-                    lastRunOutcome = Optional.of(new TaskRunOutcome(
-                            runCount,
-                            TaskRunOutcomeStatus.TIMED_OUT,
-                            Optional.of(failure(
-                                    "TASK_TIMED_OUT", "Scheduled plugin task exceeded the runtime work budget."))));
-                    running = false;
+                    if (running) {
+                        lastRunOutcome = Optional.of(new TaskRunOutcome(
+                                runCount,
+                                TaskRunOutcomeStatus.TIMED_OUT,
+                                Optional.of(failure(
+                                        "TASK_TIMED_OUT",
+                                        "Scheduled plugin task exceeded the runtime work budget."))));
+                        running = false;
+                    }
                     runningToken = null;
                     scheduleNext(delay);
                 }

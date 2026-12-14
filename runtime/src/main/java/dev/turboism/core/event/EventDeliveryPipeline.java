@@ -24,6 +24,8 @@ import java.util.concurrent.ConcurrentMap;
  */
 final class EventDeliveryPipeline {
 
+    private static final long UNRETAINED_SEQUENCE = 0L;
+
     private final RuntimeScheduler scheduler;
     private final EventOwnerGenerations generations;
     private final EventSubscriptionRegistry registry;
@@ -95,6 +97,22 @@ final class EventDeliveryPipeline {
     void enqueue(
             final EventBus.TurboismEvent event,
             final EventSubscription<? extends EventBus.TurboismEvent> subscription) {
+        enqueue(event, subscription, false, UNRETAINED_SEQUENCE);
+    }
+
+    /** Admits one retained snapshot through the delivery permission check and mailbox sequence claim. */
+    void enqueueRetained(
+            final EventBus.TurboismEvent event,
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final long sequence) {
+        enqueue(event, subscription, true, sequence);
+    }
+
+    private void enqueue(
+            final EventBus.TurboismEvent event,
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final boolean retained,
+            final long sequence) {
         if (!subscription.active() || !subscription.type().isInstance(event)) {
             return;
         }
@@ -104,7 +122,9 @@ final class EventDeliveryPipeline {
                 || !mayDeliver(subscription, event.getClass())) {
             return;
         }
-        final EventOwnerGenerations.EnqueueResult result = owner.enqueue(new EventDelivery(event, subscription));
+        final EventDelivery delivery = new EventDelivery(event, subscription);
+        final EventOwnerGenerations.EnqueueResult result =
+                retained ? owner.enqueueRetained(delivery, sequence) : owner.enqueue(delivery);
         if (result == EventOwnerGenerations.EnqueueResult.SCHEDULE) {
             scheduleDrain(owner);
         } else if (result == EventOwnerGenerations.EnqueueResult.SATURATED) {
