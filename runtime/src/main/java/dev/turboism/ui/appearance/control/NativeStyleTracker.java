@@ -4,8 +4,6 @@ import dev.turboism.sdk.ui.appearance.PaletteEntryState;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
-import java.awt.GraphicsEnvironment;
-import java.awt.Window;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
@@ -17,15 +15,14 @@ final class NativeStyleTracker {
     private final Map<Component, AppliedStyle> applied = Collections.synchronizedMap(new WeakHashMap<>());
 
     void apply(final Component component, final Optional<PaletteEntryState> style) {
+        if (style.isEmpty()) {
+            restoreRenderer(component);
+            return;
+        }
         final AppliedStyle previous = applied.get(component);
         final ComponentState observed = ComponentState.capture(component);
         final ComponentState nativeState =
                 previous == null || !observed.equals(previous.applied()) ? observed : previous.nativeState();
-        nativeState.restore(component);
-        if (style.isEmpty()) {
-            applied.remove(component);
-            return;
-        }
         final NativeControlStyle overlay = NativeControlStyle.apply(
                 nativeState.font(),
                 nativeState.foreground(),
@@ -38,29 +35,26 @@ final class NativeStyleTracker {
         else applied.put(component, new AppliedStyle(nativeState, result));
     }
 
+    /** Preserves host styling when Swing reuses a renderer for another row. */
+    void restoreRenderer(final Component component) {
+        final AppliedStyle previous = applied.remove(component);
+        if (previous != null) previous.restore(component);
+    }
+
     void restoreAll() {
         final Map<Component, AppliedStyle> restore;
         synchronized (applied) {
             restore = Map.copyOf(applied);
             applied.clear();
         }
-        restore.forEach((component, style) -> style.nativeState().restore(component));
-        repaintShowingWindows();
+        restore.forEach((component, style) -> style.restore(component));
     }
 
-    /** Repaints visible host windows because Swing cell renderers are detached flyweights. */
-    private static void repaintShowingWindows() {
-        if (GraphicsEnvironment.isHeadless()) {
-            return;
-        }
-        for (final Window window : Window.getWindows()) {
-            if (window != null && window.isShowing()) {
-                window.repaint();
-            }
+    private record AppliedStyle(ComponentState nativeState, ComponentState applied) {
+        void restore(final Component component) {
+            if (applied.equals(ComponentState.capture(component))) nativeState.restore(component);
         }
     }
-
-    private record AppliedStyle(ComponentState nativeState, ComponentState applied) {}
 
     private record ComponentState(Font font, Color foreground, Color background, boolean opaque) {
         static ComponentState capture(final Component component) {
@@ -76,7 +70,6 @@ final class NativeStyleTracker {
             component.setForeground(foreground);
             component.setBackground(background);
             if (component instanceof JComponent swing) swing.setOpaque(opaque);
-            component.repaint();
         }
     }
 }

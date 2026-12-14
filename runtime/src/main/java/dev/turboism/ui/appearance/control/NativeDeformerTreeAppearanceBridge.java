@@ -71,9 +71,9 @@ public final class NativeDeformerTreeAppearanceBridge {
             try {
                 final String deformerId = selectors.deformerId(value);
                 if (deformerId != null) provider.apply(hostGeneration, deformerId, label, selected, focused);
-                else provider.restore();
+                else provider.restoreRenderer(label);
             } catch (ReflectiveOperationException ignored) {
-                provider.restore();
+                provider.restoreRenderer(label);
             }
             return component;
         });

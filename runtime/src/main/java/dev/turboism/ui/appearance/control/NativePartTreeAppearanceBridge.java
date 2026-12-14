@@ -63,10 +63,10 @@ public final class NativePartTreeAppearanceBridge {
             if (label == null) return component;
             try {
                 final Selectors.Part part = selectors.part(value);
-                if (part == null) provider.restore();
+                if (part == null) provider.restoreRenderer(label);
                 else provider.apply(hostGeneration, part.id(), part.folder(), part.kind(), label);
             } catch (ReflectiveOperationException ignored) {
-                provider.restore();
+                provider.restoreRenderer(label);
             }
             return component;
         });

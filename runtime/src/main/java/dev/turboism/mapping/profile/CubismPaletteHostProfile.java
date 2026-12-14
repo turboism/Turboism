@@ -26,6 +26,7 @@ public final class CubismPaletteHostProfile {
 
     /** Table value naming the deformer palette tree-table class prefix. */
     private static final String DEFORMER_TABLE_PREFIX_ID = "deformerTablePrefix";
+    private static final String PARTS_TABLE_PREFIX_ID = "partsTablePrefix";
 
     /** Table value naming the scene palette listener class. */
     private static final String SCENE_LISTENER_CLASS_ID = "sceneListenerClass";
@@ -46,6 +47,8 @@ public final class CubismPaletteHostProfile {
     public static final String PALETTE_ID_PREFIX = ReviewedResourceTable.baselineValue(TABLE, PALETTE_ID_PREFIX_ID);
     public static final String DEFORMER_TABLE_PREFIX =
             ReviewedResourceTable.baselineValue(TABLE, DEFORMER_TABLE_PREFIX_ID);
+    public static final String PARTS_TABLE_PREFIX =
+            ReviewedResourceTable.baselineValue(TABLE, PARTS_TABLE_PREFIX_ID);
     public static final String SCENE_LISTENER_CLASS =
             ReviewedResourceTable.baselineValue(TABLE, SCENE_LISTENER_CLASS_ID);
     public static final String PARAMETER_FOLDER_CLASS =
