@@ -836,7 +836,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         final AcpSession before = session;
         try {
             history.select(id);
-            if (active == null || before == null) {
+            if (active == null) {
                 history.rememberSelection();
                 showLocalConversation(true);
                 return;
@@ -949,33 +949,38 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     private void newSessionNow() {
-        final AcpClient active = client.get();
-        final McpHttpConnection connection = mcpConnection;
-        if (active == null || prompting) return;
-        if (history != null) {
-            openConversation(null, false);
-            return;
-        }
         try {
-            activateSession(active.newSession(context.paths().stateDir(), connection, REQUEST_TIMEOUT));
-            final AcpSession created = session;
-            ui(() -> {
-                view.clearTranscript();
-                view.showConfigOptions(created.configOptions());
-                view.showSessions(
-                        List.of(new AcpSessionSummary(
-                                created.sessionId(), java.time.Instant.now().toString())),
-                        created.sessionId(),
-                        created.durableSessionsAvailable());
-            });
-            refreshSessionsNow();
-        } catch (AcpException failure) {
-            if (failure.authRequired()) {
-                authRequired(active);
+            final AcpClient active = client.get();
+            final McpHttpConnection connection = mcpConnection;
+            if (active == null || prompting) return;
+            ui(() -> view.showSessionCreating(true));
+            if (history != null) {
+                openConversation(null, false);
                 return;
             }
-            context.logger().error("ACP session creation failed", failure);
-            ui(() -> view.showSessionFailure("status.session-new-failed"));
+            try {
+                activateSession(active.newSession(context.paths().stateDir(), connection, REQUEST_TIMEOUT));
+                final AcpSession created = session;
+                ui(() -> {
+                    view.clearTranscript();
+                    view.showConfigOptions(created.configOptions());
+                    view.showSessions(
+                            List.of(new AcpSessionSummary(
+                                    created.sessionId(), java.time.Instant.now().toString())),
+                            created.sessionId(),
+                            created.durableSessionsAvailable());
+                });
+                refreshSessionsNow();
+            } catch (AcpException failure) {
+                if (failure.authRequired()) {
+                    authRequired(active);
+                    return;
+                }
+                context.logger().error("ACP session creation failed", failure);
+                ui(() -> view.showSessionFailure("status.session-new-failed"));
+            }
+        } finally {
+            ui(() -> view.showSessionCreating(false));
         }
     }
 
@@ -1070,11 +1075,14 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             }
             if (wasActive) {
                 settings.clearSessionId();
-                if (client.get() != null && session != null) {
-                    openConversation(null, false);
+                final var remaining = history.sessions();
+                if (!remaining.isEmpty()) {
+                    final String nextId = remaining.get(0).sessionId();
+                    ui(() -> view.showSessions(remaining, nextId, true));
+                    openConversation(nextId, false);
                     return;
                 }
-                final var remaining = history.sessions();
+                session = null;
                 ui(() -> {
                     view.clearTranscript();
                     view.showSessions(remaining, null, true);
@@ -1347,8 +1355,16 @@ final class AcpChatController implements AutoCloseable, AcpListener {
 
     private void promptNow(final String text, final List<AcpAttachment> attachments) {
         final AcpClient active = client.get();
+        if (active == null || prompting) return;
+        if (session == null) {
+            if (history != null) {
+                openConversation(null, false);
+            } else {
+                newSessionNow();
+            }
+        }
         final AcpSession current = session;
-        if (active == null || current == null || prompting) return;
+        if (current == null) return;
         final AcpTargetSdk targetSdk = settings.targetSdk();
         String prefix = "";
         if (initialPromptPending) {
@@ -2343,6 +2359,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         default void showHistory(List<ConversationHistory.Message> rows, String agent) {}
 
         default void animateSessionSwitch() {}
+
+        default void showSessionCreating(final boolean creating) {}
 
         void showPrompting();
 
