@@ -35,13 +35,17 @@ public record NativeIconVariant(CubismIcon icon, Theme theme, int scalePercent, 
         return switch (icon) {
             case ART_MESH, WARP_DEFORMER, ROTATION_DEFORMER, PART, LOCK, LOCK_PLACEHOLDER, SCENE, TREE ->
                 BASE_SIZE_16 * scalePercent / SCALE_100;
-            case PARAMETER, INSPECTOR, LOG, TIMELINE -> BASE_SIZE_24 * scalePercent / SCALE_100;
+            case PARAMETER, PARAMETER_INSPECTOR, INSPECTOR, LOG, TIMELINE -> BASE_SIZE_24 * scalePercent / SCALE_100;
+            case RESOURCE -> BASE_SIZE_16;
             case PROJECT ->
                 scalePercent <= SCALE_125 ? FILE_SIZE_32 : scalePercent == SCALE_150 ? FILE_SIZE_48 : FILE_SIZE_64;
         };
     }
 
     String resourcePath() {
+        if (icon == CubismIcon.RESOURCE) {
+            return "res/image/icon/palette/project/icon16_part.png";
+        }
         if (icon == CubismIcon.PROJECT) {
             return switch (physicalSize()) {
                 case FILE_SIZE_32 -> "res/image/icon/fileIcon/Cubism_Modeler [ 32 x 32].png";
@@ -58,12 +62,13 @@ public record NativeIconVariant(CubismIcon icon, Theme theme, int scalePercent, 
                     case LOCK -> "Lock_16x16_";
                     case LOCK_PLACEHOLDER -> "None_16x16_";
                     case PARAMETER -> "ParamKFmAdd3_24x24_";
+                    case PARAMETER_INSPECTOR -> "ParamKFmSolo_24x24_";
                     case INSPECTOR -> "Menu_24x24_";
                     case SCENE -> "Scene-Colored_16x16_";
                     case TIMELINE -> "ShowTimeline_24x24_";
                     case LOG -> "FilterText_24x24_";
                     case TREE -> "TreeView_16x16_";
-                    case PROJECT -> throw new AssertionError("unreachable");
+                    case PROJECT, RESOURCE -> throw new AssertionError("unreachable");
                 };
         return "res/image_" + (theme == Theme.LIGHT ? "light" : "dark") + "/icons/" + prefix
                 + (disabled ? "Disabled" : "Default") + ".scale-" + scalePercent + ".png";
