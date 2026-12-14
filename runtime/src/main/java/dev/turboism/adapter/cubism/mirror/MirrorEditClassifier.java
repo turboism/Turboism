@@ -101,6 +101,18 @@ final class MirrorEditClassifier {
                 reparented, structureChanged, List.copyOf(dirtyGeometry), List.copyOf(dirtySync), anyAttributeChanged);
     }
 
+    /**
+     * Returns true when neither mirrored endpoint is selected and a selected ancestor deformer is
+     * compensating child coordinates (for example, Ctrl-dragging a parent deformer's default position).
+     */
+    static boolean isAncestorDeformerCompensation(
+            final boolean leftSelected,
+            final boolean rightSelected,
+            final boolean leftHasSelectedAncestor,
+            final boolean rightHasSelectedAncestor) {
+        return !leftSelected && !rightSelected && (leftHasSelectedAncestor || rightHasSelectedAncestor);
+    }
+
     /** Decides whether an interactive update tick should pass through, block, or mirror-sync. */
     static EditAction decideUpdateAction(
             final EndpointDiff diffA,
