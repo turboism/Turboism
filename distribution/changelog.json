@@ -71,6 +71,60 @@
   },
   "releases": [
     {
+      "version": "0.70.13",
+      "channel": "stable",
+      "date": "2026-12-15",
+      "previousVersion": "0.70.12",
+      "sections": {
+        "changed": [
+          {
+            "en": "Frame Animation Import prepares PNGs in parallel and keeps each frame as a separate image in the project group.",
+            "zh": "逐帧导入并行处理 PNG，每帧在项目组内保留为独立图像。",
+            "ja": "連番画像の読み込み時に PNG を並列処理し、各フレームをプロジェクトのグループ内に個別の画像として保持します。",
+            "ko": "프레임 가져오기에서 PNG를 병렬로 처리하고 프로젝트 그룹에 각 프레임을 개별 이미지로 유지합니다."
+          },
+          {
+            "en": "Mirror Relation remembers the axis preference and uses the midpoint between objects when the preferred axis is unavailable.",
+            "zh": "镜像关系会记住对称轴偏好。上次的轴不可用时，优先使用两个对象之间的中线。",
+            "ja": "ミラー関係は前回の対称軸を記憶します。使用できない場合は、2 つのオブジェクトの中間にある軸を優先します。",
+            "ko": "미러 관계가 이전 대칭축을 기억합니다. 사용할 수 없으면 두 개체 사이의 중심축을 우선합니다."
+          },
+          {
+            "en": "You can open multiple sidebar panels side by side. ACP fades in replies as they arrive.",
+            "zh": "侧边栏支持同时展开多个互不遮挡的面板。ACP 回复会逐字淡入。",
+            "ja": "サイドバーの複数のパネルを並べて開けます。ACP の返信は文字ごとにフェードインします。",
+            "ko": "사이드바 패널을 여러 개 나란히 열 수 있습니다. ACP 답변은 글자별로 서서히 나타납니다."
+          }
+        ],
+        "fixed": [
+          {
+            "en": "Prevented a parts tree repaint loop that could slow down other windows, including the physics editor.",
+            "zh": "修复部件树反复重绘导致物理编辑器等窗口卡顿的问题。",
+            "ja": "パーツツリーの再描画が繰り返され、物理演算などのウィンドウが重くなる問題を修正しました。",
+            "ko": "파츠 트리가 반복해서 다시 그려지면서 물리 연산 편집기 등 다른 창이 느려지는 문제를 해결했습니다."
+          },
+          {
+            "en": "Fixed duplicate mirror relations and reduced drag delays in models with many mirror relations.",
+            "zh": "修复重复创建镜像关系的问题，减少大量镜像关系下的拖动延迟。",
+            "ja": "ミラー関係の重複を防ぎ、関係が多いモデルでのドラッグの遅延を軽減しました。",
+            "ko": "미러 관계 중복을 방지하고 관계가 많은 모델에서 드래그 지연을 줄였습니다."
+          },
+          {
+            "en": "Fixed plugin update and removal conflicts. Disabled plugins now stay disabled after updates.",
+            "zh": "修复插件更新和卸载冲突，已禁用的插件更新后保持禁用。",
+            "ja": "プラグインの更新と削除の競合を修正しました。無効なプラグインは更新後も無効のままです。",
+            "ko": "플러그인 업데이트와 제거 충돌을 해결했습니다. 비활성화한 플러그인은 업데이트 후에도 비활성 상태를 유지합니다."
+          },
+          {
+            "en": "Fixed Windows configuration access failures after switching between administrator and standard launches.",
+            "zh": "修复 Windows 下切换管理员和普通权限启动后无法访问配置的问题。",
+            "ja": "Windows で管理者権限と通常権限を切り替えて起動した際に設定にアクセスできない問題を修正しました。",
+            "ko": "Windows에서 관리자 권한과 일반 권한으로 번갈아 실행하면 설정에 접근할 수 없던 문제를 해결했습니다."
+          }
+        ]
+      }
+    },
+    {
       "version": "0.70.12",
       "channel": "stable",
       "date": "2026-12-14",

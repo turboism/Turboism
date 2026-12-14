@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.23
+version: 0.68.24
 kind: feature
 status: preview
 delivery: store-candidate
 category: integration
 tags: automation, acp, agent
-turboismApi: "[0.70.7,)"
+turboismApi: "[0.70.13,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Agent 会話ウィンドウと Agent 設定ウィンドウを開き、ユーザ�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.23` |
+| バージョン | `0.68.24` |
 | プラグイン ID | `dev.turboism.plugin.acp` |
 | カテゴリ | `integration` |
 | タグ | automation, acp, agent |
@@ -52,7 +52,7 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 
 ## 要件と互換性
 
-- Turboism SDK API 範囲 `[0.70.7,)`。
+- Turboism SDK API 範囲 `[0.70.13,)`。
 - ユーザーがインストールした ACP v1 対応エージェント実行ファイル。PATH 上にあるか、**Agent を管理…** でカスタムコマンドとして設定します。
 - MCP ツールを使う場合は、同梱の `dev.turboism.plugin.mcp` プラグインが Turboism MCP サーバーを提供します。
 - インストール済みの Cubism Editor ホストが必要です。スタンドアロンプレビュー内では動作しません。
