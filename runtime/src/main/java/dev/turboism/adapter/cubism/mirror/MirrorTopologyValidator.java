@@ -165,8 +165,7 @@ public final class MirrorTopologyValidator {
 
         final MeshMirrorGeometry.Line line =
                 MirrorGeometryMath.resolveAxisLine(axis, canvasCenterX, canvasCenterY, leftPositions, rightPositions);
-        final float[] referenceA =
-                axis.mirrorPosition() ? MirrorGeometryMath.reflectPoints(line, leftPositions) : leftPositions;
+        final float[] referenceA = MirrorGeometryMath.reflectPoints(line, leftPositions);
         final float[] alignedReflectedA = alignCentroid(referenceA, rightPositions);
 
         // Overlapping copies retain vertex order even when reflection would exchange their diagonals.

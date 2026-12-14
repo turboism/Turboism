@@ -112,7 +112,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private final Map<String, Long> loadGenerationByModel = new ConcurrentHashMap<>();
     private final Set<String> loadedModelGuids = ConcurrentHashMap.newKeySet();
     private volatile String lastKnownActiveModelGuid;
-    private volatile MirrorAxisSpec lastPreferredAxis = MirrorAxisSpec.canvasVertical();
+    private volatile MirrorAxisSpec lastPreferredAxis = MirrorAxisSpec.midpointVertical();
     private volatile boolean axisPreferencePersisted;
     private final AtomicBoolean conflictDialogVisible = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -1299,17 +1299,12 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     /** Validates topology before opening the link dialog, prioritizing last axis then midpoint axes. */
     TopologyPrecheck precheckLinkTopology(
             final String modelGuid, final MirrorRelationTarget left, final MirrorRelationTarget right) {
-        final MirrorAxisSpec preferred =
-                lastPreferredAxis != null ? lastPreferredAxis : MirrorAxisSpec.midpointVertical();
+        final MirrorAxisSpec preferred = normalizeLinkAxis(lastPreferredAxis);
+        final boolean mirrorPos = preferred.mirrorPosition();
         final List<MirrorAxisSpec> candidates = new ArrayList<>();
         addUniqueAxis(candidates, preferred);
-        addUniqueAxis(candidates, MirrorAxisSpec.midpointVertical());
-        addUniqueAxis(candidates, MirrorAxisSpec.midpointHorizontal());
-        addUniqueAxis(candidates, MirrorAxisSpec.midpointVertical().withMirrorPosition(false));
-        addUniqueAxis(candidates, MirrorAxisSpec.midpointHorizontal().withMirrorPosition(false));
-        addUniqueAxis(candidates, MirrorAxisSpec.canvasVertical());
-        addUniqueAxis(candidates, MirrorAxisSpec.canvasHorizontal());
-        addUniqueAxis(candidates, preferred.withMirrorPosition(false));
+        addUniqueAxis(candidates, MirrorAxisSpec.midpointVertical().withMirrorPosition(mirrorPos));
+        addUniqueAxis(candidates, MirrorAxisSpec.midpointHorizontal().withMirrorPosition(mirrorPos));
 
         dev.turboism.sdk.cubism.mirror.TopologyCheckResult firstFailure = null;
         for (final MirrorAxisSpec candidate : candidates) {
@@ -1327,6 +1322,17 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 : dev.turboism.sdk.cubism.mirror.TopologyCheckResult.incompatible(
                         "Topology check failed.", "", 0, 0, 0, 0, 0, 0, 0, 0);
         return new TopologyPrecheck(preferred, failure);
+    }
+
+    private static MirrorAxisSpec normalizeLinkAxis(final MirrorAxisSpec axis) {
+        if (axis == null) {
+            return MirrorAxisSpec.midpointVertical();
+        }
+        return switch (axis.mode()) {
+            case CANVAS_X_ZERO -> MirrorAxisSpec.midpointVertical().withMirrorPosition(axis.mirrorPosition());
+            case CANVAS_Y_ZERO -> MirrorAxisSpec.midpointHorizontal().withMirrorPosition(axis.mirrorPosition());
+            case OBJECT_MIDPOINT_X, OBJECT_MIDPOINT_Y, CUSTOM -> axis;
+        };
     }
 
     private static void addUniqueAxis(final List<MirrorAxisSpec> axes, final MirrorAxisSpec candidate) {
