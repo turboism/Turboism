@@ -228,8 +228,10 @@ $pendingPayload = [ordered]@{
 )
 
 $previousAgentJar = Join-Path $selfUpdateDir "turboism-agent.jar"
+$retainedHelperJar = Join-Path $workBase "previous-helper-agent.jar"
+Copy-Item -LiteralPath $previousAgentJar -Destination $retainedHelperJar -Force
 $helperArgs = @(
-    "-cp", $previousAgentJar,
+    "-cp", $retainedHelperJar,
     $HELPER_MAIN_CLASS,
     "--root", $selfUpdateDir,
     "--work", $helperWorkDir,
