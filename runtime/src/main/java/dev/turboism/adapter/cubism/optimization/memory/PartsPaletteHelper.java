@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.readback.AsyncReadbackBridge;
 import dev.turboism.core.reflect.HostHandles;
@@ -42,7 +41,6 @@ final class PartsPaletteHelper {
     private static final String PARTS_INTERACTION_CLASS = "com/live2d/cubism/view/palette/parts/T";
     private static final String INTERACTION_FULL_SYNC_METHOD = "f";
     private static final String INTERACTION_LEGACY_SYNC_METHOD = "e";
-    private static final String PARAMETER_REFRESH_OWNER = "parameterRefreshOwner";
     private static final String UPDATE_PART_PALETTE = "updatePartPalette";
     private static final StackWalker CALLERS = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
 
@@ -55,8 +53,10 @@ final class PartsPaletteHelper {
                 return false;
             }
             return CALLERS.walk(frames -> {
-                final var callers = frames.dropWhile(frame -> frame.getDeclaringClass() != packType).iterator();
-                if (!callers.hasNext() || !UPDATE_PART_PALETTE.equals(callers.next().getMethodName())) return false;
+                final var callers = frames.dropWhile(frame -> frame.getDeclaringClass() != packType)
+                        .iterator();
+                if (!callers.hasNext()
+                        || !UPDATE_PART_PALETTE.equals(callers.next().getMethodName())) return false;
                 if (!callers.hasNext()) return false;
                 final Class<?> owner = callers.next().getDeclaringClass();
                 return owner.getClassLoader() == packType.getClassLoader() && callback.equals(owner.getName());
@@ -128,9 +128,8 @@ final class PartsPaletteHelper {
 
         final Class<?> partsPanelClass = HostHandles.load(loader, MemoryLeakMitigationTarget.PARTS_PANEL_OWNER);
         final Class<?> completePackClass = HostHandles.load(loader, COMPLETE_PACK_CLASS);
-        final String callback = TargetClassTable.values(MemoryLeakMitigationTarget.TARGET_TABLE_NAME, target.version())
-                .get(PARAMETER_REFRESH_OWNER);
-        parameterRefresh = new ParameterRefresh(completePackClass, callback == null ? null : callback.replace('/', '.'));
+        parameterRefresh = new ParameterRefresh(
+                completePackClass, target.parameterRefreshOwner().replace('/', '.'));
         final Class<?> modelingDocClass = HostHandles.load(loader, MODEL_DOC_CLASS);
         final Class<?> cModelClass = HostHandles.load(loader, CMODEL_CLASS);
         final Class<?> viewContextClass = HostHandles.load(loader, VIEW_CONTEXT_CLASS);

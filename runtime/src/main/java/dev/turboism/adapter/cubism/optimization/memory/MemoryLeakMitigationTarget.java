@@ -47,6 +47,7 @@ public record MemoryLeakMitigationTarget(
     private static final String DEFORMER_INIT_FLAG_FIELD = "deformerInitFlagField";
     private static final String PARTS_TRAVERSAL_OWNER = "partsTraversalOwner";
     private static final String PARTS_NODE_OWNER = "partsNodeOwner";
+    private static final String PARAMETER_REFRESH_OWNER = "parameterRefreshOwner";
 
     /** Value-id prefix of one static holder spec: {@code owner#field#expectedTypeOwner}. */
     private static final String STATIC_HOLDER_PREFIX = "staticHolder.";
@@ -239,6 +240,11 @@ public record MemoryLeakMitigationTarget(
     /** Returns the parts draw-order group node class owner for this host version. */
     public String partsNodeOwner() {
         return TargetClassTable.value(TARGET_TABLE_NAME, version, PARTS_NODE_OWNER);
+    }
+
+    /** Returns the deferred parameter-refresh callback class owner for this host version. */
+    public String parameterRefreshOwner() {
+        return TargetClassTable.value(TARGET_TABLE_NAME, version, PARAMETER_REFRESH_OWNER);
     }
 
     /** Returns the descriptor of the tail-recursive parts traversal method for this host version. */

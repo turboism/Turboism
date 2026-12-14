@@ -152,15 +152,20 @@ public final class AsyncReadbackBridge {
             current = reset(true);
         }
         final int expected = width * height * BYTES_PER_PIXEL;
-        if (current.names[0] == 0 || current.bytes != expected || current.width != width
-                || current.format != format || current.type != type) {
+        if (current.names[0] == 0
+                || current.bytes != expected
+                || current.width != width
+                || current.format != format
+                || current.type != type) {
             allocate(gl, current, expected);
             current.width = width;
             current.format = format;
             current.type = type;
         }
 
-        if (!current.primed && current.verified && destination instanceof IntBuffer ints
+        if (!current.primed
+                && current.verified
+                && destination instanceof IntBuffer ints
                 && ints.limit() >= current.verify.length) {
             nativeRead(gl, x, y, width, height, format, type, destination);
             ints.get(0, current.verify);

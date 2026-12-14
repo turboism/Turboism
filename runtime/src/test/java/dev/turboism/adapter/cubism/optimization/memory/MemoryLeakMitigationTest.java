@@ -57,13 +57,18 @@ class MemoryLeakMitigationTest {
     private static final int DETACHED_REUSE_VBO_ID = 73;
     private static final int LARGE_SUBTREE_CHILD_COUNT = 600;
     private static final int LARGE_SUBTREE_VBO_BASE = 1000;
+    private static final String KOTLIN_LAMBDA_SUPER = "kotlin/jvm/internal/Lambda";
+    private static final String COMPLETE_PACK_OWNER = "com/live2d/cubism/pack/CECompletePack";
+    private static final String UPDATE_PART_PALETTE_METHOD = "updatePartPalette";
+    private static final String UPDATE_PART_PALETTE_DESC = "(Z)V";
 
     private MemoryLeakMitigationBridge activeBridge;
     private boolean registeredAwtGuard;
 
     @Test
     void onlyDirectDeferredParameterUpdatesCoverTheCanvas() throws Exception {
-        final var refresh = new PartsPaletteHelper.ParameterRefresh(TestPack.class, getClass().getName());
+        final var refresh = new PartsPaletteHelper.ParameterRefresh(
+                TestPack.class, getClass().getName());
         assertFalse(TestPack.updatePartPalette(refresh));
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             assertTrue(TestPack.updatePartPalette(refresh));
@@ -107,7 +112,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d",
+                    "com/live2d/cubism/view/palette/parameter/aj"),
             row(
                     "5.0.01",
                     "com/live2d/util/d/m",
@@ -118,7 +124,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d",
+                    "com/live2d/cubism/view/palette/parameter/aj"),
             row(
                     "5.0.02",
                     "com/live2d/util/d/m",
@@ -129,7 +136,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d",
+                    "com/live2d/cubism/view/palette/parameter/aj"),
             row(
                     "5.0.03",
                     "com/live2d/util/e/m",
@@ -140,7 +148,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d",
+                    "com/live2d/cubism/view/palette/parameter/al"),
             row(
                     "5.0.04",
                     "com/live2d/util/e/m",
@@ -151,7 +160,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d",
+                    "com/live2d/cubism/view/palette/parameter/al"),
             row(
                     "5.0.05",
                     "com/live2d/util/e/m",
@@ -162,7 +172,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d",
+                    "com/live2d/cubism/view/palette/parameter/al"),
             row(
                     "5.0.06",
                     "com/live2d/util/e/m",
@@ -173,7 +184,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d",
+                    "com/live2d/cubism/view/palette/parameter/al"),
             row(
                     "5.1.00",
                     "com/live2d/util/e/m",
@@ -184,7 +196,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d",
+                    "com/live2d/cubism/view/palette/parameter/an"),
             row(
                     "5.1.01",
                     "com/live2d/util/e/m",
@@ -195,7 +208,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d",
+                    "com/live2d/cubism/view/palette/parameter/an"),
             row(
                     "5.1.02",
                     "com/live2d/util/e/m",
@@ -206,7 +220,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d",
+                    "com/live2d/cubism/view/palette/parameter/ar"),
             row(
                     "5.1.03",
                     "com/live2d/util/e/m",
@@ -217,7 +232,8 @@ class MemoryLeakMitigationTest {
                     "s",
                     "com/live2d/cubism/doc/model/parts/k",
                     "com/live2d/cubism/doc/model/parts/j",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d",
+                    "com/live2d/cubism/view/palette/parameter/ar"),
             row(
                     "5.2.00",
                     "com/live2d/util/e/m",
@@ -228,7 +244,8 @@ class MemoryLeakMitigationTest {
                     "q",
                     "com/live2d/cubism/doc/model/parts/i",
                     "com/live2d/cubism/doc/model/parts/h",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k",
+                    "com/live2d/cubism/view/palette/parameter/aD"),
             row(
                     "5.2.01",
                     "com/live2d/util/e/m",
@@ -239,7 +256,8 @@ class MemoryLeakMitigationTest {
                     "q",
                     "com/live2d/cubism/doc/model/parts/i",
                     "com/live2d/cubism/doc/model/parts/h",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k",
+                    "com/live2d/cubism/view/palette/parameter/aD"),
             row(
                     "5.2.02",
                     "com/live2d/util/e/m",
@@ -250,7 +268,8 @@ class MemoryLeakMitigationTest {
                     "q",
                     "com/live2d/cubism/doc/model/parts/i",
                     "com/live2d/cubism/doc/model/parts/h",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k",
+                    "com/live2d/cubism/view/palette/parameter/aD"),
             row(
                     "5.2.03",
                     "com/live2d/util/e/m",
@@ -261,7 +280,8 @@ class MemoryLeakMitigationTest {
                     "q",
                     "com/live2d/cubism/doc/model/parts/i",
                     "com/live2d/cubism/doc/model/parts/h",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k",
+                    "com/live2d/cubism/view/palette/parameter/aD"),
             row(
                     "5.3.00",
                     "com/live2d/util/f/n",
@@ -272,7 +292,8 @@ class MemoryLeakMitigationTest {
                     "q",
                     "com/live2d/cubism/doc/model/parts/r",
                     "com/live2d/cubism/doc/model/parts/q",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k",
+                    "com/live2d/cubism/view/palette/parameter/aD"),
             row(
                     "5.3.01",
                     "com/live2d/util/f/n",
@@ -283,7 +304,8 @@ class MemoryLeakMitigationTest {
                     "q",
                     "com/live2d/cubism/doc/model/parts/r",
                     "com/live2d/cubism/doc/model/parts/q",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k",
+                    "com/live2d/cubism/view/palette/parameter/aD"),
             row(
                     "5.3.02",
                     "com/live2d/util/f/n",
@@ -294,7 +316,8 @@ class MemoryLeakMitigationTest {
                     "q",
                     "com/live2d/cubism/doc/model/parts/r",
                     "com/live2d/cubism/doc/model/parts/q",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k",
+                    "com/live2d/cubism/view/palette/parameter/aD"),
             row(
                     "5.3.03",
                     "com/live2d/util/f/n",
@@ -305,7 +328,8 @@ class MemoryLeakMitigationTest {
                     "q",
                     "com/live2d/cubism/doc/model/parts/r",
                     "com/live2d/cubism/doc/model/parts/q",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k",
+                    "com/live2d/cubism/view/palette/parameter/aE"),
             row(
                     "5.3.04",
                     "com/live2d/util/f/n",
@@ -316,7 +340,8 @@ class MemoryLeakMitigationTest {
                     "q",
                     "com/live2d/cubism/doc/model/parts/r",
                     "com/live2d/cubism/doc/model/parts/q",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"),
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k",
+                    "com/live2d/cubism/view/palette/parameter/aE"),
             row(
                     "5.3.05",
                     "com/live2d/util/f/n",
@@ -327,7 +352,8 @@ class MemoryLeakMitigationTest {
                     "q",
                     "com/live2d/cubism/doc/model/parts/r",
                     "com/live2d/cubism/doc/model/parts/q",
-                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k"));
+                    "com/live2d/cubism/view/palette/parts/a/a#d,com/live2d/cubism/appCtrlImpl/ui/a/a#d,com/live2d/cubism/view/palette/parameter/dialog/G#d,com/live2d/cubism/view/palette/parameter/dialog/af#i,com/live2d/cubism/doc/animation/ui/a#u,com/live2d/cubism/view/palette/timeline/Utils/v#k",
+                    "com/live2d/cubism/view/palette/parameter/aE"));
 
     private static String[] row(final String... values) {
         return values;
@@ -357,6 +383,7 @@ class MemoryLeakMitigationTest {
                             .map(holder -> holder.owner() + "#" + holder.field())
                             .collect(java.util.stream.Collectors.joining(",")),
                     target.version());
+            assertEquals(entry[10], target.parameterRefreshOwner(), target.version());
         }
     }
 
@@ -466,6 +493,13 @@ class MemoryLeakMitigationTest {
                     assertEquals(EXPECTED_REWRITTEN_OWNERS, transformer.matches(), target.version());
                     assertEquals(MemoryLeakMitigationTransformer.EXPECTED_SITES, transformer.sites(), target.version());
                     assertNull(transformer.failure(), target.version());
+
+                    final byte[] refreshCallbackBytes = readJarEntry(jar, target.parameterRefreshOwner() + ".class");
+                    assertNotNull(
+                            refreshCallbackBytes,
+                            "missing parameterRefreshOwner " + target.parameterRefreshOwner() + " in "
+                                    + target.version());
+                    assertParameterRefreshCallback(refreshCallbackBytes, target.version());
 
                     try (MemoryLeakMitigationBridge bridge = new MemoryLeakMitigationBridge(urlLoader, target)) {
                         bridge.install();
@@ -1695,6 +1729,54 @@ class MemoryLeakMitigationTest {
         activeBridge = new MemoryLeakMitigationBridge(host.loader, target);
         activeBridge.install();
         return host;
+    }
+
+    private static void assertParameterRefreshCallback(final byte[] classBytes, final String version) {
+        final AtomicBoolean isKotlinLambda = new AtomicBoolean();
+        final AtomicBoolean callsUpdatePartPalette = new AtomicBoolean();
+        new ClassReader(classBytes)
+                .accept(
+                        new org.objectweb.asm.ClassVisitor(ASM9) {
+                            @Override
+                            public void visit(
+                                    final int classVersion,
+                                    final int access,
+                                    final String name,
+                                    final String signature,
+                                    final String superName,
+                                    final String[] interfaces) {
+                                isKotlinLambda.set(KOTLIN_LAMBDA_SUPER.equals(superName));
+                            }
+
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                return new MethodVisitor(ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String methodName,
+                                            final String methodDesc,
+                                            final boolean isInterface) {
+                                        if (COMPLETE_PACK_OWNER.equals(owner)
+                                                && UPDATE_PART_PALETTE_METHOD.equals(methodName)
+                                                && UPDATE_PART_PALETTE_DESC.equals(methodDesc)) {
+                                            callsUpdatePartPalette.set(true);
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        assertTrue(isKotlinLambda.get(), "parameterRefreshOwner is not a Kotlin Lambda in " + version);
+        assertTrue(
+                callsUpdatePartPalette.get(),
+                "parameterRefreshOwner does not invoke CECompletePack.updatePartPalette(Z)V in " + version);
     }
 
     private static List<Path> findLocalCubismJars() throws IOException {
