@@ -8,6 +8,7 @@ import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Window;
 import javax.swing.JDialog;
+import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.WindowConstants;
 
@@ -29,6 +30,21 @@ final class CoreDialogs {
         return dialog;
     }
 
+    /** Creates an independent top-level frame that never stays forced above the Cubism main window. */
+    static JFrame createFrame(final String title, final int width, final int height) {
+        final JFrame frame = TurboismWindowFactory.frame(title);
+        if (frame == null) return null;
+        frame.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
+        final Rectangle usable = usableBounds();
+        final int fittedWidth = Math.min(width, usable.width);
+        final int fittedHeight = Math.min(height, usable.height);
+        frame.setSize(fittedWidth, fittedHeight);
+        frame.setLocation(
+                usable.x + Math.max(0, (usable.width - fittedWidth) / 2),
+                usable.y + Math.max(0, (usable.height - fittedHeight) / 2));
+        return frame;
+    }
+
     static void show(final JDialog dialog) {
         if (dialog == null) return;
         dialog.setLocationRelativeTo(dialog.getOwner());
@@ -38,21 +54,37 @@ final class CoreDialogs {
         dialog.requestFocus();
     }
 
+    /** Shows or focuses an independent top-level frame without forcing it to stay always-on-top. */
+    static void show(final JFrame frame) {
+        if (frame == null) return;
+        if (!frame.isVisible()) {
+            frame.setLocationRelativeTo(owner());
+        }
+        fitIntoUsableArea(frame);
+        final int state = frame.getExtendedState();
+        if ((state & Frame.ICONIFIED) != 0) {
+            frame.setExtendedState(state & ~Frame.ICONIFIED);
+        }
+        frame.setVisible(true);
+        frame.toFront();
+        frame.requestFocus();
+    }
+
     /**
-     * Keeps a dialog inside the usable desktop area (screen minus taskbar).
+     * Keeps a window inside the usable desktop area (screen minus taskbar).
      *
      * <p>High display scaling plus a maximized window can push a dialog footer - the install and
      * restart buttons of the update window, for example - behind the taskbar. Windows are resized
      * and repositioned, never re-laid out, so their content keeps its own scrolling behavior.</p>
      */
-    static void fitIntoUsableArea(final JDialog dialog) {
+    static void fitIntoUsableArea(final Window window) {
         final Rectangle usable = usableBounds();
-        final Rectangle bounds = dialog.getBounds();
+        final Rectangle bounds = window.getBounds();
         final int width = Math.min(bounds.width, usable.width);
         final int height = Math.min(bounds.height, usable.height);
         final int x = Math.min(Math.max(bounds.x, usable.x), usable.x + usable.width - width);
         final int y = Math.min(Math.max(bounds.y, usable.y), usable.y + usable.height - height);
-        if (!bounds.equals(new Rectangle(x, y, width, height))) dialog.setBounds(x, y, width, height);
+        if (!bounds.equals(new Rectangle(x, y, width, height))) window.setBounds(x, y, width, height);
     }
 
     /** Usable desktop rectangle for the default screen; falls back to the full screen when unknown. */

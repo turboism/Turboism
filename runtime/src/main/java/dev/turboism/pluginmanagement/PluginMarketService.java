@@ -342,7 +342,9 @@ public final class PluginMarketService implements AutoCloseable {
             }
         }
 
-        final Optional<String> etag = forceRefresh ? Optional.empty() : persisted.etag();
+        final boolean hasCachedPair = persisted.cachedCatalogBytes().isPresent()
+                && persisted.cachedSignatureBytes().isPresent();
+        final Optional<String> etag = hasCachedPair ? persisted.etag() : Optional.empty();
         final CatalogFetchResult fetch;
         try {
             fetch = client.fetchCatalog(etag);
