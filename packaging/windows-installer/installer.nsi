@@ -407,10 +407,14 @@ LangString PluginRetireError ${LANG_ENGLISH} "Cannot retire an obsolete Turboism
 LangString PluginRetireError ${LANG_SIMPCHINESE} "无法移除旧版 Turboism 插件 JAR。请关闭 Cubism 后重试升级。"
 LangString PluginRetireError ${LANG_JAPANESE} "旧版 Turboism プラグイン JAR を削除できません。Cubism を終了してアップグレードを再試行してください。"
 LangString PluginRetireError ${LANG_KOREAN} "더 이상 사용되지 않는 Turboism 플러그인 JAR을 제거할 수 없습니다. Cubism을 종료한 후 업그레이드를 다시 시도하세요."
-LangString PayloadInstallError ${LANG_ENGLISH} "Cannot install the Turboism payload. Close Cubism and retry the installation."
-LangString PayloadInstallError ${LANG_SIMPCHINESE} "无法安装 Turboism 载荷。请关闭 Cubism 后重试安装。"
-LangString PayloadInstallError ${LANG_JAPANESE} "Turboism ペイロードをインストールできません。Cubism を終了してインストールを再試行してください。"
-LangString PayloadInstallError ${LANG_KOREAN} "Turboism 페이로드를 설치할 수 없습니다. Cubism을 종료한 후 설치를 다시 시도하세요."
+LangString CubismRunningPrompt ${LANG_ENGLISH} "Live2D Cubism Editor is currently running.$\r$\n$\r$\nSave your work and close Cubism, then click Retry to continue the installation (or Cancel to exit and install later)."
+LangString CubismRunningPrompt ${LANG_SIMPCHINESE} "检测到 Live2D Cubism Editor 正在运行。$\r$\n$\r$\n请先保存工程并关闭 Cubism，然后点击“重试”继续安装（或点击“取消”退出后重新安装）。"
+LangString CubismRunningPrompt ${LANG_JAPANESE} "Live2D Cubism Editor が実行中です。$\r$\n$\r$\n作業を保存して Cubism を終了してから「再試行」をクリックしてインストールを続行してください（「キャンセル」で終了して後で再インストールすることもできます）。"
+LangString CubismRunningPrompt ${LANG_KOREAN} "Live2D Cubism Editor가 실행 중입니다.$\r$\n$\r$\n작업을 저장하고 Cubism을 종료한 뒤 [다시 시도]를 눌러 설치를 계속하세요([취소]를 눌러 종료한 후 다시 설치할 수도 있습니다)."
+LangString PayloadInstallError ${LANG_ENGLISH} "Cannot install the Turboism payload. Save your work, close Cubism, and retry the installation."
+LangString PayloadInstallError ${LANG_SIMPCHINESE} "无法安装 Turboism 载荷。请先保存并关闭 Cubism 后重新安装。"
+LangString PayloadInstallError ${LANG_JAPANESE} "Turboism ペイロードをインストールできません。作業を保存して Cubism を終了し、インストールを再試行してください。"
+LangString PayloadInstallError ${LANG_KOREAN} "Turboism 페이로드를 설치할 수 없습니다. 작업을 저장하고 Cubism을 종료한 후 설치를 다시 시도하세요."
 LangString ShortcutCleanupFailure ${LANG_ENGLISH} "Turboism shortcut restoration/cleanup failed. Nothing else was removed; retry uninstall after resolving the conflict."
 LangString ShortcutCleanupFailure ${LANG_SIMPCHINESE} "Turboism 快捷方式恢复/清理失败。未删除其他内容；解决冲突后请重试卸载。"
 LangString ShortcutCleanupFailure ${LANG_JAPANESE} "Turboism のショートカットの復元/クリーンアップに失敗しました。他の項目は削除していません。競合を解決してからアンインストールを再試行してください。"
@@ -1276,6 +1280,18 @@ Section "-SilentDiscovery" SecSilentDiscovery
     Abort
   ${EndIf}
 SilentDiscoveryDone:
+SectionEnd
+
+; Prompt the user to save and close any running Cubism Editor before mutating files or config.
+Section "-CheckCubismClosed" SecCheckCubismClosed
+CheckCubismClosedLoop:
+  nsExec::ExecToLog `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$p = @(Get-CimInstance Win32_Process -Filter 'Name LIKE ''CubismEditor%'' OR Name = ''java.exe'' OR Name = ''javaw.exe''' -ErrorAction SilentlyContinue | Where-Object { $$_.Name -like 'CubismEditor*' -or ($$_.CommandLine -and ($$_.CommandLine -match 'Live2D_Cubism\.jar|turboism-agent\.jar|com\.live2d\.cubism')) }); if ($$p.Count -gt 0) { exit 2 } else { exit 0 }"`
+  Pop $0
+  ${If} $0 == 2
+    MessageBox MB_ICONEXCLAMATION|MB_RETRYCANCEL "$(CubismRunningPrompt)" /SD IDCANCEL IDRETRY CheckCubismClosedLoop
+    SetErrorLevel 3
+    Abort
+  ${EndIf}
 SectionEnd
 ; Commit configuration before writing any permanent payload, managed runtime, or plugin JAR.
 ; Extract the current helper into a private NSIS temp directory; normalize own configs to v1
