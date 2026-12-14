@@ -67,6 +67,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private volatile PluginAutoUpdateControl autoUpdater = PluginAutoUpdateControl.unavailable();
     private volatile dev.turboism.kernel.PluginHotReloadCoordinator hotReloadCoordinator;
     private volatile Supplier<Optional<String>> cubismVersion = Optional::empty;
+    private volatile Supplier<Map<String, String>> loadFailures = Map::of;
+    private volatile Supplier<Map<String, String>> loadFailureCodes = Map::of;
 
     public RuntimePluginManagementService(final Path home, final Supplier<List<PluginInfo>> runtimePlugins) {
         this(
@@ -246,12 +248,22 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     /**
-     * Binds the runtime load failures so the market reports a plugin that failed to load.
+     * Binds runtime load failure details for market reporting and plugin manager fallback state.
      *
      * @param supplier supplier of plugin id to human-readable failure detail
      */
     public void bindLoadFailures(final Supplier<Map<String, String>> supplier) {
-        marketService.bindLoadFailures(supplier);
+        this.loadFailures = Objects.requireNonNull(supplier, "supplier");
+        marketService.bindLoadFailures(this.loadFailures);
+    }
+
+    /**
+     * Binds runtime load failure codes so the plugin manager reports exact failure states.
+     *
+     * @param supplier supplier of plugin id to machine-readable failure code
+     */
+    public void bindLoadFailureCodes(final Supplier<Map<String, String>> supplier) {
+        this.loadFailureCodes = Objects.requireNonNull(supplier, "supplier");
     }
 
     /** Binds the background official-plugin auto-updater owned by this management service. */
@@ -301,7 +313,11 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     public synchronized List<PluginInfo> plugins() {
         final Map<String, PluginInfo> catalog = new HashMap<>();
         runtimePlugins.get().forEach(plugin -> catalog.put(plugin.id(), plugin));
-        installed().forEach(plugin -> catalog.putIfAbsent(plugin.id(), plugin));
+        final Map<String, String> failureCodes = safeMap(loadFailureCodes);
+        final Map<String, String> failures = safeMap(loadFailures);
+        installed()
+                .forEach(plugin ->
+                        catalog.putIfAbsent(plugin.id(), withLoadFailureState(plugin, failureCodes, failures)));
         final PluginInfo loadedCore = catalog.get(CORE_PLUGIN_ID);
         catalog.put(CORE_PLUGIN_ID, loadedCore == null ? corePlugin() : withCoreFlag(loadedCore));
         final Set<String> disabled = config.disabledPlugins();
@@ -686,6 +702,38 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         } catch (Exception ignored) {
             return List.of();
         }
+    }
+
+    private static Map<String, String> safeMap(final Supplier<Map<String, String>> supplier) {
+        final Map<String, String> values = supplier.get();
+        return values == null ? Map.of() : values;
+    }
+
+    private static PluginInfo withLoadFailureState(
+            final PluginInfo plugin, final Map<String, String> failureCodes, final Map<String, String> failures) {
+        final String code = failureCodes.get(plugin.id());
+        final String resolvedState;
+        if (code != null && !code.isBlank()) {
+            resolvedState = code.strip();
+        } else {
+            final String detail = failures.get(plugin.id());
+            if (detail == null || detail.isBlank()) {
+                return plugin;
+            }
+            resolvedState = PluginLifecycleState.LOAD_FAILED.name();
+        }
+        return new PluginInfo(
+                plugin.id(),
+                plugin.name(),
+                plugin.version(),
+                plugin.description(),
+                resolvedState,
+                plugin.desiredState(),
+                plugin.core(),
+                plugin.pendingOperation(),
+                plugin.category(),
+                plugin.tags(),
+                plugin.authors());
     }
 
     private static PluginInfo withDesired(

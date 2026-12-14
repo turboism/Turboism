@@ -2,13 +2,18 @@ package dev.turboism.core.io;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.UserPrincipal;
 import java.nio.file.attribute.UserPrincipalLookupService;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Resolves Windows ACL principals for private Turboism files and directories.
@@ -116,6 +121,37 @@ public final class PrivateAclSupport {
             return List.of(owner);
         }
         return List.of(owner, currentUser.get());
+    }
+
+    /**
+     * Builds an owner-only Windows ACE that keeps non-elevated split-token access intact.
+     *
+     * <p>Includes {@code READ_ACL}, {@code WRITE_ACL}, and {@code DELETE} so a standard process can
+     * inspect, tighten, and atomically replace files owned by {@code BUILTIN\Administrators}.</p>
+     */
+    public static AclEntry ownerOnlyEntry(final UserPrincipal principal, final boolean directory) {
+        Objects.requireNonNull(principal, "principal");
+        final Set<AclEntryPermission> permissions = EnumSet.noneOf(AclEntryPermission.class);
+        permissions.add(AclEntryPermission.READ_DATA);
+        permissions.add(AclEntryPermission.WRITE_DATA);
+        permissions.add(AclEntryPermission.APPEND_DATA);
+        permissions.add(AclEntryPermission.READ_ATTRIBUTES);
+        permissions.add(AclEntryPermission.WRITE_ATTRIBUTES);
+        permissions.add(AclEntryPermission.READ_NAMED_ATTRS);
+        permissions.add(AclEntryPermission.WRITE_NAMED_ATTRS);
+        permissions.add(AclEntryPermission.READ_ACL);
+        permissions.add(AclEntryPermission.WRITE_ACL);
+        permissions.add(AclEntryPermission.DELETE);
+        permissions.add(AclEntryPermission.SYNCHRONIZE);
+        if (directory) {
+            permissions.add(AclEntryPermission.EXECUTE);
+            permissions.add(AclEntryPermission.DELETE_CHILD);
+        }
+        return AclEntry.newBuilder()
+                .setType(AclEntryType.ALLOW)
+                .setPrincipal(principal)
+                .setPermissions(permissions)
+                .build();
     }
 
     /** Returns deduplicated principals allowed on private update state (owner, active user if admin-owned, SYSTEM, Administrators). */

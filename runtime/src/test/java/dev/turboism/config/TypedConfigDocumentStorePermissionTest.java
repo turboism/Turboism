@@ -13,15 +13,20 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -223,9 +228,46 @@ class TypedConfigDocumentStorePermissionTest {
 
     @Test
     void aclOwnerEntryRetainsTheWindowsSynchronizePermission() {
-        assertTrue(TypedConfigDocumentStore.ownerOnlyEntry(() -> "owner", false)
-                .permissions()
-                .contains(AclEntryPermission.SYNCHRONIZE));
+        final Set<AclEntryPermission> permissions =
+                TypedConfigDocumentStore.ownerOnlyEntry(() -> "owner", false).permissions();
+        assertTrue(permissions.contains(AclEntryPermission.SYNCHRONIZE));
+        assertTrue(permissions.contains(AclEntryPermission.READ_ACL));
+        assertTrue(permissions.contains(AclEntryPermission.WRITE_ACL));
+        assertTrue(permissions.contains(AclEntryPermission.DELETE));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void windowsWrittenDocumentGrantsAclInspectionAndReplacementPermissions() throws Exception {
+        final Path root = temporary.resolve("config");
+        final TypedConfigDocumentStore store = new TypedConfigDocumentStore(root);
+        store.writeAtomic("plugin/layout.cfg", document("k=v1"));
+        store.writeAtomic("plugin/layout.cfg", document("k=v2"));
+
+        final Path file = root.resolve("plugin/layout.cfg");
+        final AclFileAttributeView fileAcl = Files.getFileAttributeView(file, AclFileAttributeView.class);
+        final AclFileAttributeView rootAcl = Files.getFileAttributeView(root, AclFileAttributeView.class);
+        Assumptions.assumeTrue(fileAcl != null && rootAcl != null, "ACL view unavailable");
+
+        final List<AclEntry> fileEntries = fileAcl.getAcl();
+        assertFalse(fileEntries.isEmpty());
+        for (final AclEntry entry : fileEntries) {
+            assertTrue(entry.permissions().contains(AclEntryPermission.READ_ACL));
+            assertTrue(entry.permissions().contains(AclEntryPermission.WRITE_ACL));
+            assertTrue(entry.permissions().contains(AclEntryPermission.DELETE));
+            assertTrue(entry.permissions().contains(AclEntryPermission.SYNCHRONIZE));
+        }
+        final List<AclEntry> rootEntries = rootAcl.getAcl();
+        assertFalse(rootEntries.isEmpty());
+        for (final AclEntry entry : rootEntries) {
+            assertTrue(entry.permissions().contains(AclEntryPermission.READ_ACL));
+            assertTrue(entry.permissions().contains(AclEntryPermission.WRITE_ACL));
+            assertTrue(entry.permissions().contains(AclEntryPermission.DELETE));
+            assertTrue(entry.permissions().contains(AclEntryPermission.DELETE_CHILD));
+        }
+        assertEquals(
+                "v2",
+                store.read("plugin/layout.cfg").orElseThrow().encodedValues().get("k"));
     }
 
     @Test

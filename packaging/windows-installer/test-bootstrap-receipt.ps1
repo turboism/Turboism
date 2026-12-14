@@ -421,6 +421,44 @@ public class TestReceiptHelper {
         try { $deniedDirInfo.SetAccessControl($originalDeniedAcl) } catch { }
     }
 
+    # 17. Launcher automatically repairs locked config directory permissions without losing bytes
+    $cfgDeniedHome = Join-Path $fixture 'denied-config-home'
+    $cfgPluginDir = Join-Path $cfgDeniedHome 'config\dev.turboism.plugin.texture-atlas-dalsoo\texture-atlas-dalsoo'
+    [void][System.IO.Directory]::CreateDirectory($cfgPluginDir)
+    $cfgFile = Join-Path $cfgPluginDir 'layout.cfg'
+    [System.IO.File]::WriteAllText($cfgFile, "schemaVersion=2`n", [System.Text.Encoding]::UTF8)
+    $cfgFileInfo = New-Object System.IO.FileInfo($cfgFile)
+    $originalCfgAcl = $cfgFileInfo.GetAccessControl()
+    $fileDenyRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+        $currentUserSid,
+        [System.Security.AccessControl.FileSystemRights]::ReadData,
+        [System.Security.AccessControl.AccessControlType]::Deny
+    )
+    try {
+        $lockedCfgAcl = $cfgFileInfo.GetAccessControl()
+        $lockedCfgAcl.AddAccessRule($fileDenyRule)
+        $cfgFileInfo.SetAccessControl($lockedCfgAcl)
+
+        $detected = Find-TurboismLockedConfigPath -ConfigDir (Join-Path $cfgDeniedHome 'config')
+        Assert-ReceiptRegression ($detected -eq $cfgFile) 'locked config file is detected by config ACL probe'
+
+        $elevatedCalls = 0
+        $repaired = Repair-TurboismConfigDirectoryPermissions -TurboismHome $cfgDeniedHome -ElevatedRunner {
+            param($dir, $sid, $cmd)
+            $script:elevatedCalls++
+        }
+        Assert-ReceiptRegression ($repaired.Repaired -and (-not $repaired.Locked)) 'locked config file is automatically repaired'
+        Assert-ReceiptRegression (([System.IO.File]::ReadAllText($cfgFile, [System.Text.Encoding]::UTF8)).Trim() -eq 'schemaVersion=2') 'repaired config file preserves existing bytes'
+
+        $secondPass = Repair-TurboismConfigDirectoryPermissions -TurboismHome $cfgDeniedHome -AllowElevation -ElevatedRunner {
+            param($dir, $sid, $cmd)
+            $script:elevatedCalls++
+        }
+        Assert-ReceiptRegression ((-not $secondPass.Locked) -and (-not $secondPass.Repaired) -and ($elevatedCalls -eq 0)) 'healthy config directory skips repair and elevation'
+    } finally {
+        try { $cfgFileInfo.SetAccessControl($originalCfgAcl) } catch { }
+    }
+
     Write-Host "`nAll $script:Assertions bootstrap receipt regression tests passed." -ForegroundColor Green
 }
 finally {

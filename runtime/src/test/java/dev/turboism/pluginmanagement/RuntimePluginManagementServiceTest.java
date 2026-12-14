@@ -146,6 +146,24 @@ class RuntimePluginManagementServiceTest {
     }
 
     @Test
+    void failedInstalledPluginReportsFailureStateInsteadOfDiscovered() throws Exception {
+        installNow("example.failed-code", "1.0.0");
+        installNow("example.failed-detail", "1.0.0");
+        installNow("example.unloaded", "1.0.0");
+        final RuntimePluginManagementService service = service(Optional::empty);
+        service.bindLoadFailureCodes(() -> java.util.Map.of("example.failed-code", "ENABLE_FAILED"));
+        service.bindLoadFailures(() -> java.util.Map.of("example.failed-detail", "schema registration failed"));
+
+        final java.util.Map<String, String> states = service.plugins().stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        CorePluginManagement.PluginInfo::id, CorePluginManagement.PluginInfo::effectiveState));
+
+        assertEquals("ENABLE_FAILED", states.get("example.failed-code"));
+        assertEquals("LOAD_FAILED", states.get("example.failed-detail"));
+        assertEquals("DISCOVERED", states.get("example.unloaded"));
+    }
+
+    @Test
     void invalidCanonicalConfigFailsClosed() throws Exception {
         Files.writeString(home.resolve("config.json"), "{}");
         final RuntimePluginManagementService service = service(Optional::empty);

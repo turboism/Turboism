@@ -537,6 +537,14 @@ $updatePending = Join-Path $updateWork 'pending.json'
 $updateJava = if ($javaOverride) { $javaOverride } else { $cubism.Java }
 if (!$ProbeOnly) {
     Assert-TurboismStateDirectoryAccessible -TurboismHome $turboismHome -MessageTemplate $M.StatePermissionDenied
+    $allowConfigAclElevation = (!$NoGui) -and [Environment]::UserInteractive -and ($env:TURBOISM_NO_UAC_REPAIR -ne '1')
+    $configRepair = Repair-TurboismConfigDirectoryPermissions -TurboismHome $turboismHome -AllowElevation:$allowConfigAclElevation
+    if ($configRepair.Repaired) {
+        Write-Host ("Repaired Turboism config directory permissions: {0}" -f $configRepair.LockedPath)
+    }
+    elseif ($configRepair.Locked) {
+        Write-Warning ("Turboism config path is not accessible: {0}" -f $configRepair.LockedPath)
+    }
     # First standard-ZIP launch: initialize the receipt only from the package's dedicated signed
     # documents; the shared orchestration function owns every skip guard (pending recovery journal,
     # existing receipt, legacy/thin package documents). Failure leaves the full framework untouched

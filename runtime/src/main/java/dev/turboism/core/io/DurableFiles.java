@@ -14,14 +14,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.AclEntry;
-import java.nio.file.attribute.AclEntryPermission;
-import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -161,20 +158,7 @@ final class DurableFiles {
 
     /** The single ACE an owner-only file carries on an ACL file system. */
     private static AclEntry ownerOnlyEntry(final UserPrincipal owner) {
-        final Set<AclEntryPermission> permissions = EnumSet.noneOf(AclEntryPermission.class);
-        permissions.add(AclEntryPermission.READ_DATA);
-        permissions.add(AclEntryPermission.WRITE_DATA);
-        permissions.add(AclEntryPermission.APPEND_DATA);
-        permissions.add(AclEntryPermission.READ_ATTRIBUTES);
-        permissions.add(AclEntryPermission.WRITE_ATTRIBUTES);
-        permissions.add(AclEntryPermission.READ_NAMED_ATTRS);
-        permissions.add(AclEntryPermission.WRITE_NAMED_ATTRS);
-        permissions.add(AclEntryPermission.SYNCHRONIZE);
-        return AclEntry.newBuilder()
-                .setType(AclEntryType.ALLOW)
-                .setPrincipal(owner)
-                .setPermissions(permissions)
-                .build();
+        return PrivateAclSupport.ownerOnlyEntry(owner, false);
     }
 
     /**
