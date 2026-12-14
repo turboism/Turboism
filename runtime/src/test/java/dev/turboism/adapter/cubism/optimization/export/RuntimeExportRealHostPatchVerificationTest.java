@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,6 +76,12 @@ final class RuntimeExportRealHostPatchVerificationTest {
     private static final String EDGE_EXTEND_CLASS = "com/live2d/util/d/a";
     private static final String EXPORTER_PACKAGE = "com/live2d/cubism/doc/model/exporter/";
 
+    /** Maps one internal class name to a case-safe patch file path on every host filesystem. */
+    private static Path patchedClassFile(final Path patchRoot, final String internalName) {
+        final String encoded = HexFormat.of().formatHex(internalName.getBytes(StandardCharsets.UTF_8));
+        return patchRoot.resolve(encoded + CLASS_SUFFIX);
+    }
+
     @Test
     void patchesAll21HostReleasesWithStrictVerifyAllAndIdempotency(@TempDir final Path tempDir) throws Exception {
         final Map<String, Path> releaseJars = discoverAll21ReleaseJars();
@@ -114,7 +121,7 @@ final class RuntimeExportRealHostPatchVerificationTest {
                     final byte[] secondPass = transformer.transform(null, internalName, null, null, patched);
                     assertNull(secondPass, version + " patch was not idempotent for " + internalName);
 
-                    final Path outFile = patchDir.resolve(internalName + CLASS_SUFFIX);
+                    final Path outFile = patchedClassFile(patchDir, internalName);
                     Files.createDirectories(outFile.getParent());
                     Files.write(outFile, patched);
                     patchedNames.add(internalName);
@@ -355,7 +362,7 @@ final class RuntimeExportRealHostPatchVerificationTest {
         @Override
         protected Class<?> findClass(final String name) throws ClassNotFoundException {
             final String internal = name.replace('.', '/');
-            final Path patchedFile = patchRoot.resolve(internal + CLASS_SUFFIX);
+            final Path patchedFile = patchedClassFile(patchRoot, internal);
             if (Files.isRegularFile(patchedFile)) {
                 try {
                     final byte[] bytes = Files.readAllBytes(patchedFile);
