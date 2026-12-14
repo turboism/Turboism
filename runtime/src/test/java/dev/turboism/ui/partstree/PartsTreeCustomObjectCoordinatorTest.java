@@ -23,10 +23,22 @@ import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectAction;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectHandler;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectStatus;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectType;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.stream.Stream;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -34,6 +46,8 @@ import javax.swing.JTree;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.TreeCellRenderer;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -131,33 +145,39 @@ final class PartsTreeCustomObjectCoordinatorTest {
     }
 
     @Test
-    void reviewedProfilesSelectObfuscatedPartsTreeMembersByVersion() {
-        final PartsTreeCustomObjectHostProfile v500 =
-                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.0.00").orElseThrow();
+    void reviewedProfilesSelectObfuscatedPartsTreeMembersByVersion() throws Exception {
+        final PartsTreeCustomObjectHostProfile v500 = profileOf("5.0.00");
         assertEquals("F", v500.buildTreeMethod());
         assertEquals("h", v500.nodeSelectors().getUserObjectMethod());
         assertEquals("com/live2d/cubism/view/palette/parts/CPartsTreeTable/c", v500.treeCellRendererClass());
-
-        final PartsTreeCustomObjectHostProfile v510 =
-                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.1.00").orElseThrow();
+        final PartsTreeCustomObjectHostProfile v510 = profileOf("5.1.00");
         assertEquals("i", v510.nodeSelectors().getUserObjectMethod());
         assertEquals("l", v510.nodeSelectors().getChildrenMethod());
-
-        final PartsTreeCustomObjectHostProfile v520 =
-                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.2.03").orElseThrow();
-        assertEquals("H", v520.buildTreeMethod());
-        assertEquals("h", v520.nodeSelectors().getUserObjectMethod());
-        assertEquals("com/live2d/cubism/view/palette/parts/CPartsTreeTable/c", v520.treeCellRendererClass());
-
-        final PartsTreeCustomObjectHostProfile v5302 =
-                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.3.02").orElseThrow();
+        for (final String version : List.of("5.1.02", "5.1.03")) {
+            assertEquals("j", profileOf(version).nodeSelectors().getUserObjectMethod(), version);
+            assertEquals("m", profileOf(version).nodeSelectors().getChildrenMethod(), version);
+        }
+        for (final String version : List.of("5.2.00", "5.2.01", "5.2.02")) {
+            assertEquals("G", profileOf(version).buildTreeMethod(), version);
+        }
+        final PartsTreeCustomObjectHostProfile v5203 = profileOf("5.2.03");
+        assertEquals("H", v5203.buildTreeMethod());
+        assertEquals("h", v5203.nodeSelectors().getUserObjectMethod());
+        assertEquals("com/live2d/cubism/view/palette/parts/CPartsTreeTable/c", v5203.treeCellRendererClass());
+        final PartsTreeCustomObjectHostProfile v5302 = profileOf("5.3.02");
         assertEquals("I", v5302.buildTreeMethod());
         assertEquals("i", v5302.nodeSelectors().getUserObjectMethod());
         assertEquals("com/live2d/cubism/view/palette/parts/CPartsTreeTable/f", v5302.treeCellRendererClass());
+        assertEquals("H", profileOf("5.3.03").buildTreeMethod());
+        assertEquals("H", profileOf("5.3.04").buildTreeMethod());
+        final String refDir = System.getProperty("turboism.test.cubismRefDir", "");
+        if (!refDir.isBlank()) {
+            verifyRealHostJars(Path.of(refDir));
+        }
+    }
 
-        final PartsTreeCustomObjectHostProfile v5304 =
-                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.3.04").orElseThrow();
-        assertEquals("H", v5304.buildTreeMethod());
+    private static PartsTreeCustomObjectHostProfile profileOf(final String version) {
+        return PartsTreeCustomObjectHostProfile.forReviewedVersion(version).orElseThrow();
     }
 
     @Test
@@ -247,6 +267,108 @@ final class PartsTreeCustomObjectCoordinatorTest {
                 System.getProperties().put(PartsTreeCustomObjectBridge.AFTER_RENDER_CELL_SLOT, previous);
             }
         }
+    }
+
+    private static void verifyRealHostJars(final Path root) throws IOException {
+        final Map<String, Path> jars = new TreeMap<>();
+        try (Stream<Path> versions = Files.list(root)) {
+            versions.filter(Files::isDirectory).forEach(dir -> {
+                final Path jar = dir.resolve("Live2D_Cubism.jar");
+                if (Files.isRegularFile(jar)) {
+                    jars.put(dir.getFileName().toString(), jar);
+                }
+            });
+        }
+        assertFalse(jars.isEmpty(), "No reviewed host JARs under " + root);
+        for (final Map.Entry<String, Path> entry : jars.entrySet()) {
+            final String version = entry.getKey();
+            final PartsTreeCustomObjectHostProfile profile = profileOf(version);
+            try (JarFile jar = new JarFile(entry.getValue().toFile())) {
+                final Map<String, Set<String>> panel = methods(jar, profile.partsPanelOwner());
+                assertTrue(
+                        panel.getOrDefault(profile.buildTreeMethod(), Set.of()).stream()
+                                .anyMatch(descriptor -> descriptor.startsWith(profile.buildTreeDescPrefix())),
+                        version + " build-tree method");
+                final PartsTreeCustomObjectHostProfile.NodeSelectors selectors = profile.nodeSelectors();
+                final Map<String, Set<String>> node = methods(jar, profile.treeNodeBaseClass());
+                assertTrue(
+                        node.getOrDefault(selectors.getChildrenMethod(), Set.of())
+                                .contains("()Ljava/util/List;"),
+                        version + " node children getter");
+                assertEquals(
+                        selectors.getUserObjectMethod(),
+                        firstNodeObjectGetter(
+                                readClass(jar, profile.treeCellRendererClass()), profile.treeNodeBaseClass()),
+                        version + " node user-object getter");
+            }
+        }
+    }
+
+    private static Map<String, Set<String>> methods(final JarFile jar, final String owner) throws IOException {
+        final Map<String, Set<String>> methods = new HashMap<>();
+        new ClassReader(readClass(jar, owner))
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                methods.computeIfAbsent(name, ignored -> new HashSet<>())
+                                        .add(descriptor);
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return methods;
+    }
+
+    private static byte[] readClass(final JarFile jar, final String internalName) throws IOException {
+        final JarEntry entry = jar.getJarEntry(internalName + ".class");
+        assertNotNull(entry, "Missing class " + internalName + " in " + jar.getName());
+        try (InputStream input = jar.getInputStream(entry)) {
+            return input.readAllBytes();
+        }
+    }
+
+    private static String firstNodeObjectGetter(final byte[] rendererBytes, final String treeNodeBaseClass) {
+        final String[] found = {null};
+        new ClassReader(rendererBytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if (!"getTreeCellRendererComponent".equals(name)) {
+                                    return null;
+                                }
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String calledName,
+                                            final String calledDescriptor,
+                                            final boolean isInterface) {
+                                        if (found[0] == null
+                                                && opcode == Opcodes.INVOKEVIRTUAL
+                                                && treeNodeBaseClass.equals(owner)
+                                                && "()Ljava/lang/Object;".equals(calledDescriptor)) {
+                                            found[0] = calledName;
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        assertNotNull(found[0], "Renderer does not read a tree-node object");
+        return found[0];
     }
 
     private static byte[] partsPanelBytes(
