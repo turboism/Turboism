@@ -26,7 +26,9 @@ class UiResourceServiceContractTest {
                         "SCENE",
                         "TIMELINE",
                         "LOG",
-                        "TREE"),
+                        "TREE",
+                        "PARAMETER_INSPECTOR",
+                        "RESOURCE"),
                 Arrays.stream(CubismIcon.values()).map(Enum::name).toList());
         assertTrue(UiIconRef.class.isRecord());
         assertEquals(1, UiIconRef.class.getRecordComponents().length);
