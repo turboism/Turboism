@@ -340,12 +340,10 @@ public final class MirrorGeometryMath {
                 || rightCanvasXY == null
                 || leftCanvasXY.length != expectedLen
                 || rightCanvasXY.length != expectedLen
-                || (mirrorPosition && axisLine == null)) {
-            return mirrorPosition
-                    ? warpGridMirrorMap(rows, cols, primarilyVertical)
-                    : identityMap(pointRows * pointCols);
+                || axisLine == null) {
+            return warpGridMirrorMap(rows, cols, primarilyVertical);
         }
-        final float[] referenceLeft = mirrorPosition ? reflectPoints(axisLine, leftCanvasXY) : leftCanvasXY;
+        final float[] referenceLeft = reflectPoints(axisLine, leftCanvasXY);
         final float[] shift = centroidDelta(referenceLeft, rightCanvasXY);
         final int symmetryCount = rows == cols ? SQUARE_SYMMETRY_COUNT : RECTANGULAR_SYMMETRY_COUNT;
         int[] bestMap = null;
@@ -361,7 +359,7 @@ public final class MirrorGeometryMath {
         if (bestMap != null) {
             return bestMap;
         }
-        return mirrorPosition ? warpGridMirrorMap(rows, cols, primarilyVertical) : identityMap(pointRows * pointCols);
+        return warpGridMirrorMap(rows, cols, primarilyVertical);
     }
 
     /**

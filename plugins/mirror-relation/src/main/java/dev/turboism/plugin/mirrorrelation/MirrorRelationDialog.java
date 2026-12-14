@@ -141,7 +141,7 @@ final class MirrorRelationDialog extends JDialog {
             final MirrorAxisSpec defaultAxis,
             final MirrorRelationDefinition existing,
             final Function<MirrorAxisSpec, TopologyCheckResult> topologyChecker) {
-        super((Frame) null, dialogTitle(mode, i18n), true);
+        super((Frame) null, dialogTitle(mode, i18n, kind, leftTarget, rightTarget), true);
         TurboismWindowFactory.style(this);
         this.mode = Objects.requireNonNull(mode, "mode");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
@@ -163,7 +163,7 @@ final class MirrorRelationDialog extends JDialog {
         this.paramTable = new JTable(paramTableModel);
         configureParamTable();
 
-        buildLayout(kind, leftTarget, rightTarget);
+        buildLayout(kind);
         wireListeners();
         updateCustomAxisVisibility();
         runTopologyCheck();
@@ -179,12 +179,29 @@ final class MirrorRelationDialog extends JDialog {
         return Optional.ofNullable(acceptedResult);
     }
 
-    private static String dialogTitle(final Mode mode, final PluginLocalization i18n) {
-        return switch (mode) {
-            case DUPLICATE_AND_LINK -> i18n.text("dialog.title.duplicate");
-            case LINK_EXISTING -> i18n.text("dialog.title.link");
-            case EDIT_EXISTING -> i18n.text("dialog.title.edit");
-        };
+    private static String dialogTitle(
+            final Mode mode,
+            final PluginLocalization i18n,
+            final MirrorObjectKind kind,
+            final MirrorRelationTarget leftTarget,
+            final MirrorRelationTarget rightTarget) {
+        final String base =
+                switch (mode) {
+                    case DUPLICATE_AND_LINK -> i18n.text("dialog.title.duplicate");
+                    case LINK_EXISTING -> i18n.text("dialog.title.link");
+                    case EDIT_EXISTING -> i18n.text("dialog.title.edit");
+                };
+        final String kindLabel =
+                switch (kind) {
+                    case ART_MESH -> i18n.text("inspector.kind.artMesh");
+                    case WARP_DEFORMER -> i18n.text("inspector.kind.warpDeformer");
+                    case ROTATION_DEFORMER -> i18n.text("inspector.kind.rotationDeformer");
+                };
+        final String leftName = leftTarget == null ? "" : leftTarget.displayName();
+        if (rightTarget == null) {
+            return base + " " + kindLabel + " \"" + leftName + "\"";
+        }
+        return base + " " + kindLabel + " \"" + leftName + "\" <-> \"" + rightTarget.displayName() + "\"";
     }
 
     private void populateChoices(
@@ -194,11 +211,15 @@ final class MirrorRelationDialog extends JDialog {
             final MirrorRelationDefinition existing,
             final MirrorRelationTarget leftTarget,
             final MirrorRelationTarget rightTarget) {
-        axisCombo.addItem(new AxisChoice(MirrorAxisMode.OBJECT_MIDPOINT_X, i18n.text("axis.midpointX")));
-        axisCombo.addItem(new AxisChoice(MirrorAxisMode.OBJECT_MIDPOINT_Y, i18n.text("axis.midpointY")));
-        axisCombo.addItem(new AxisChoice(MirrorAxisMode.CANVAS_X_ZERO, i18n.text("axis.canvasX")));
-        axisCombo.addItem(new AxisChoice(MirrorAxisMode.CANVAS_Y_ZERO, i18n.text("axis.canvasY")));
-        axisCombo.addItem(new AxisChoice(MirrorAxisMode.CUSTOM, i18n.text("axis.custom")));
+        if (mode == Mode.DUPLICATE_AND_LINK) {
+            axisCombo.addItem(new AxisChoice(MirrorAxisMode.CANVAS_X_ZERO, i18n.text("axis.canvasX")));
+            axisCombo.addItem(new AxisChoice(MirrorAxisMode.CANVAS_Y_ZERO, i18n.text("axis.canvasY")));
+            axisCombo.addItem(new AxisChoice(MirrorAxisMode.CUSTOM, i18n.text("axis.custom")));
+        } else {
+            axisCombo.addItem(new AxisChoice(MirrorAxisMode.OBJECT_MIDPOINT_X, i18n.text("axis.midpointX")));
+            axisCombo.addItem(new AxisChoice(MirrorAxisMode.OBJECT_MIDPOINT_Y, i18n.text("axis.midpointY")));
+            axisCombo.addItem(new AxisChoice(MirrorAxisMode.CUSTOM, i18n.text("axis.custom")));
+        }
 
         policyCombo.addItem(new PolicyChoice(
                 MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME, i18n.text("defaultPolicy.autoPairOrSame")));
@@ -219,7 +240,17 @@ final class MirrorRelationDialog extends JDialog {
 
         if (existing != null) {
             displayNameField.setText(existing.displayName());
-            selectAxis(existing.axis());
+            final MirrorAxisSpec normalizedExisting =
+                    switch (existing.axis().mode()) {
+                        case CANVAS_X_ZERO ->
+                            MirrorAxisSpec.midpointVertical()
+                                    .withMirrorPosition(existing.axis().mirrorPosition());
+                        case CANVAS_Y_ZERO ->
+                            MirrorAxisSpec.midpointHorizontal()
+                                    .withMirrorPosition(existing.axis().mirrorPosition());
+                        case OBJECT_MIDPOINT_X, OBJECT_MIDPOINT_Y, CUSTOM -> existing.axis();
+                    };
+            selectAxis(normalizedExisting);
             selectPolicy(existing.defaultParamPolicy());
             selectPart(existing.parentPartId());
             geomBox.setSelected(existing.channels().geometry());
@@ -233,7 +264,12 @@ final class MirrorRelationDialog extends JDialog {
             mirroredNameField.setText(suggestedMirrorName);
             final String rightLabel = rightTarget != null ? rightTarget.displayName() : suggestedMirrorName;
             displayNameField.setText(leftTarget.displayName() + " <-> " + rightLabel);
-            selectAxis(defaultAxis != null ? defaultAxis : MirrorAxisSpec.canvasVertical());
+            selectAxis(
+                    defaultAxis != null
+                            ? defaultAxis
+                            : (mode == Mode.DUPLICATE_AND_LINK
+                                    ? MirrorAxisSpec.canvasVertical()
+                                    : MirrorAxisSpec.midpointVertical()));
             selectPolicy(MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME);
             selectPart(defaultParentPartId == null ? Optional.empty() : defaultParentPartId);
         }
@@ -278,10 +314,7 @@ final class MirrorRelationDialog extends JDialog {
         paramTable.getColumnModel().getColumn(2).setCellEditor(new DefaultCellEditor(targetEditor));
     }
 
-    private void buildLayout(
-            final MirrorObjectKind kind,
-            final MirrorRelationTarget leftTarget,
-            final MirrorRelationTarget rightTarget) {
+    private void buildLayout(final MirrorObjectKind kind) {
         final JPanel root = new JPanel(new BorderLayout(GRID_GAP, GRID_GAP));
         root.setBorder(BorderFactory.createEmptyBorder(OUTER_PADDING, OUTER_PADDING, OUTER_PADDING, OUTER_PADDING));
 
@@ -290,19 +323,6 @@ final class MirrorRelationDialog extends JDialog {
         gbc.insets = new Insets(4, 4, 4, 4);
         gbc.fill = GridBagConstraints.HORIZONTAL;
         int row = 0;
-
-        // Linked objects summary row.
-        gbc.gridx = 0;
-        gbc.gridy = row;
-        gbc.weightx = 0.0;
-        form.add(new JLabel(i18n.text("dialog.objectsLabel")), gbc);
-        gbc.gridx = 1;
-        gbc.weightx = 1.0;
-        final String pairText = rightTarget == null
-                ? leftTarget.displayName() + " (" + kind.name() + ")"
-                : leftTarget.displayName() + "  <->  " + rightTarget.displayName() + " (" + kind.name() + ")";
-        form.add(new JLabel(pairText), gbc);
-        row++;
 
         if (mode == Mode.DUPLICATE_AND_LINK) {
             gbc.gridx = 0;
@@ -350,23 +370,6 @@ final class MirrorRelationDialog extends JDialog {
         gbc.weightx = 1.0;
         form.add(mirrorPositionBox, gbc);
         row++;
-
-        // Topology check banner for Entry 2 & Edit mode.
-        if (topologyChecker != null) {
-            final JPanel topoPanel = new JPanel(new BorderLayout(GRID_GAP, 0));
-            topoPanel.setBorder(BorderFactory.createTitledBorder(i18n.text("topology.title")));
-            topologyBanner.setOpaque(true);
-            topologyBanner.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
-            topoPanel.add(topologyBanner, BorderLayout.CENTER);
-            topoPanel.add(recheckButton, BorderLayout.EAST);
-            gbc.gridx = 0;
-            gbc.gridy = row;
-            gbc.gridwidth = 2;
-            gbc.weightx = 1.0;
-            form.add(topoPanel, gbc);
-            gbc.gridwidth = 1;
-            row++;
-        }
 
         // Parameter mapping table.
         final JPanel paramPanel = new JPanel(new BorderLayout());
@@ -431,13 +434,6 @@ final class MirrorRelationDialog extends JDialog {
             row++;
         }
 
-        if (mode == Mode.EDIT_EXISTING) {
-            gbc.gridx = 1;
-            gbc.gridy = row;
-            gbc.weightx = 1.0;
-            form.add(enabledBox, gbc);
-        }
-
         root.add(form, BorderLayout.CENTER);
 
         final JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, GRID_GAP, 0));
@@ -478,25 +474,25 @@ final class MirrorRelationDialog extends JDialog {
             return;
         }
         latestTopology = topologyChecker.apply(currentAxisSpec());
-        if (latestTopology.compatible()) {
-            topologyBanner.setBackground(PASS_BG);
-            topologyBanner.setForeground(PASS_FG);
-            topologyBanner.setText(i18n.format("topology.passed", latestTopology.summary()));
-            confirmButton.setEnabled(true);
-        } else {
-            topologyBanner.setBackground(FAIL_BG);
-            topologyBanner.setForeground(FAIL_FG);
-            topologyBanner.setText(i18n.format("topology.failed", latestTopology.summary()));
-            confirmButton.setEnabled(false);
-        }
+        confirmButton.setEnabled(true);
     }
 
     private void onConfirm() {
         if (paramTable.isEditing() && paramTable.getCellEditor() != null) {
             paramTable.getCellEditor().stopCellEditing();
         }
-        if (topologyChecker != null && (latestTopology == null || !latestTopology.compatible())) {
-            return;
+        if (topologyChecker != null) {
+            latestTopology = topologyChecker.apply(currentAxisSpec());
+            if (latestTopology == null || !latestTopology.compatible()) {
+                final String summary = latestTopology == null
+                        ? i18n.format("topology.failed", "")
+                        : i18n.format("topology.failed", latestTopology.summary());
+                final String details = latestTopology == null ? "" : latestTopology.details();
+                final String message = (details == null || details.isBlank()) ? summary : summary + "\n\n" + details;
+                javax.swing.JOptionPane.showMessageDialog(
+                        this, message, i18n.text("topology.title"), javax.swing.JOptionPane.ERROR_MESSAGE);
+                return;
+            }
         }
         final String displayName = displayNameField.getText().trim();
         final String mirroredName = mirroredNameField.getText().trim();
