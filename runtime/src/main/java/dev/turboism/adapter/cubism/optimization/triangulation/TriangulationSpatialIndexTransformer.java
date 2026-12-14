@@ -909,13 +909,13 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
                     sawCheckHasNext = true;
                 } else if (opcode == INVOKEVIRTUAL
                         && TRIANGLE.equals(owner)
-                        && OptimizationHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_A.equals(name)
+                        && OptimizationHostNames.TRIANGLE_CONTAIN_METHOD_A.equals(name)
                         && ("(L" + GVECTOR2 + ";)Z").equals(desc)) {
                     sawTriangleContainCall = true;
                 } else if (sawTriangleContainCall
                         && opcode == INVOKEVIRTUAL
                         && TRIANGLE.equals(owner)
-                        && OptimizationHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_A.equals(name)
+                        && OptimizationHostNames.TRIANGLE_INDEX_METHOD_A.equals(name)
                         && "(I)Z".equals(desc)) {
                     sawTriangleIndexCall = true;
                 }
@@ -1006,7 +1006,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
                 nextOrd();
                 if (opcode == INVOKEVIRTUAL
                         && CONTOUR_INPUT.equals(owner)
-                        && OptimizationHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_B.equals(name)
+                        && OptimizationHostNames.CONTOUR_INPUT_EDGE_SET_METHOD_B.equals(name)
                         && ("()" + EDGE_SET_DESC).equals(desc)
                         && s.cKVar < 0) {
                     expectingKStore = true;
@@ -1109,7 +1109,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
                 nextOrd();
                 if (opcode == INVOKEVIRTUAL
                         && TARGET_LIST_INTERNAL_NAME.equals(owner)
-                        && OptimizationHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_B.equals(name)
+                        && OptimizationHostNames.TARGET_LIST_EDGE_SET_METHOD_B.equals(name)
                         && ("()" + EDGE_SET_DESC).equals(desc)
                         && s.dEdgesVar < 0) {
                     expectingEdgesStore = true;
@@ -1184,7 +1184,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
                                     final String[] exceptions) {
                                 final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
                                 if (mv == null
-                                        || !OptimizationHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_B.equals(name)
+                                        || !OptimizationHostNames.BASE_SOLVER_METHOD_B.equals(name)
                                         || !"()V".equals(desc)) {
                                     return mv;
                                 }
@@ -1277,7 +1277,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
                                     final String desc,
                                     final String signature,
                                     final Object value) {
-                                if (OptimizationHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_A.equals(name)
+                                if (OptimizationHostNames.BASE_SOLVER_INPUT_FIELD_A.equals(name)
                                         && INPUT_DESC.equals(desc)) {
                                     foundField[0] = true;
                                 }
@@ -1291,8 +1291,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
                                     final String desc,
                                     final String signature,
                                     final String[] exceptions) {
-                                if (!OptimizationHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_B.equals(name)
-                                        || !"()V".equals(desc)) {
+                                if (!OptimizationHostNames.BASE_SOLVER_METHOD_B.equals(name) || !"()V".equals(desc)) {
                                     return null;
                                 }
                                 foundMethod[0] = true;

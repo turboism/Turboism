@@ -182,11 +182,11 @@ final class ExtendedInterpolationParallelPatcher {
                             final String signature,
                             final String[] exceptions) {
                         final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        final boolean isStartOrEnd = (OptimizationHostNames.IS_START_OR_END.equals(name)
-                                        || OptimizationHostNames.IS_START_OR_END2.equals(name))
+                        final boolean isStartOrEnd = (OptimizationHostNames.IS_START_METHOD_A.equals(name)
+                                        || OptimizationHostNames.IS_START_METHOD_B.equals(name))
                                 && STOPWATCH_START_DESC.equals(desc);
-                        final boolean isThresholdEnd =
-                                OptimizationHostNames.IS_START_OR_END.equals(name) && STOPWATCH_END_DESC.equals(desc);
+                        final boolean isThresholdEnd = OptimizationHostNames.IS_THRESHOLD_END_METHOD_A.equals(name)
+                                && STOPWATCH_END_DESC.equals(desc);
                         if (!isStartOrEnd && !isThresholdEnd) {
                             return mv;
                         }
@@ -238,9 +238,10 @@ final class ExtendedInterpolationParallelPatcher {
         @Override
         public MethodVisitor visitMethod(
                 final int access, final String name, final String desc, final String sig, final String[] ex) {
-            if (OptimizationHostNames.IS_START_OR_END.equals(name) && STOPWATCH_START_DESC.equals(desc)) {
+            if (OptimizationHostNames.IS_START_METHOD_A.equals(name) && STOPWATCH_START_DESC.equals(desc)) {
                 hasStartMethod = true;
-            } else if (OptimizationHostNames.IS_START_OR_END.equals(name) && STOPWATCH_END_DESC.equals(desc)) {
+            } else if (OptimizationHostNames.IS_THRESHOLD_END_METHOD_A.equals(name)
+                    && STOPWATCH_END_DESC.equals(desc)) {
                 hasThresholdEndMethod = true;
             }
             return new MethodVisitor(ASM9) {

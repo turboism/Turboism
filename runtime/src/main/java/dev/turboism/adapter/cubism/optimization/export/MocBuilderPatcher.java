@@ -814,7 +814,7 @@ final class MocBuilderPatcher {
             }
             if (scan.isMocTopSerializer()
                     && !scan.alreadyScopedMoc
-                    && OptimizationHostNames.IS_CANDIDATE_MOC_METHOD.equals(name)
+                    && OptimizationHostNames.MOC_TOP_SERIALIZER_METHOD_A.equals(name)
                     && scan.mocTopMethodDesc.equals(desc)) {
                 mv = new MocBufferScopeVisitor(mv, className, scan.mocTopArgInternal);
             }

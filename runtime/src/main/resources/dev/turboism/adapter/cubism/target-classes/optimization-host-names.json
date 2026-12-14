@@ -1253,7 +1253,7 @@
       "weightEntryMethodA": "a",
       "weightEntryMethodB": "b",
       "resolveHostClass": "com.live2d.graphics3d.editableMesh.a",
-      "refMethodB": "b",
+      "editableRefIndexMethodB": "b",
       "resolveClassSuffix": "com.live2d.cubism.view.context.actionManager.Z$b",
       "meshPointMethodA": "a",
       "triClass": "com.live2d.graphics3d.editableMesh.triangulation.l",
@@ -1263,8 +1263,8 @@
       "shaderMethodA": "a",
       "graphicsEnvGetGl3DescMethodA": "a",
       "colorColorTypeCodeDescMethodA": "a",
-      "isStartOrEnd": "a",
-      "isStartOrEnd2": "b",
+      "isStartMethodA": "a",
+      "isStartMethodB": "b",
       "targetMethodA": "a",
       "isSafeControllerDeferMethodAe": "ae",
       "isSafeControllerDeferMethodC": "c",
@@ -1462,8 +1462,8 @@
       "solverARecentMethodA2": "a",
       "triangulationSpatialIndexMethodC2": "c",
       "triangulationSpatialIndexMethodD2": "d",
-      "triangulationSpatialIndexMethodA": "a",
-      "triangulationSpatialIndexMethodB": "b",
+      "triangleContainMethodA": "a",
+      "baseSolverMethodB": "b",
       "triangulationSpatialIndexMethodD3": "d",
       "targetBaseSolverInternalNameInputDescFieldA": "a",
       "contourInputMethodA": "a",
@@ -1557,7 +1557,14 @@
       "itemFieldF": "f",
       "itemFieldG": "g",
       "itemFieldH": "h",
-      "itemFieldI": "i"
+      "itemFieldI": "i",
+      "isThresholdEndMethodA": "a",
+      "mocTopSerializerMethodA": "a",
+      "triangleIndexMethodA": "a",
+      "baseSolverInputFieldA": "a",
+      "contourInputEdgeSetMethodB": "b",
+      "targetListEdgeSetMethodB": "b",
+      "actionRefIndexMethodB": "b"
     }
   }
 }

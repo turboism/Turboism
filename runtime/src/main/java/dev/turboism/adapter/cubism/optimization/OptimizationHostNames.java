@@ -976,7 +976,8 @@ public final class OptimizationHostNames {
     public static final String WEIGHT_ENTRY_METHOD_A = TargetClassTable.baselineValue(TABLE, "weightEntryMethodA");
     public static final String WEIGHT_ENTRY_METHOD_B = TargetClassTable.baselineValue(TABLE, "weightEntryMethodB");
     public static final String RESOLVE_HOST_CLASS = TargetClassTable.baselineValue(TABLE, "resolveHostClass");
-    public static final String REF_METHOD_B = TargetClassTable.baselineValue(TABLE, "refMethodB");
+    public static final String EDITABLE_REF_INDEX_METHOD_B =
+            TargetClassTable.baselineValue(TABLE, "editableRefIndexMethodB");
     public static final String RESOLVE_CLASS_SUFFIX = TargetClassTable.baselineValue(TABLE, "resolveClassSuffix");
     public static final String MESH_POINT_METHOD_A = TargetClassTable.baselineValue(TABLE, "meshPointMethodA");
     public static final String TRI_CLASS = TargetClassTable.baselineValue(TABLE, "triClass");
@@ -988,8 +989,8 @@ public final class OptimizationHostNames {
             TargetClassTable.baselineValue(TABLE, "graphicsEnvGetGl3DescMethodA");
     public static final String COLOR_COLOR_TYPE_CODE_DESC_METHOD_A =
             TargetClassTable.baselineValue(TABLE, "colorColorTypeCodeDescMethodA");
-    public static final String IS_START_OR_END = TargetClassTable.baselineValue(TABLE, "isStartOrEnd");
-    public static final String IS_START_OR_END2 = TargetClassTable.baselineValue(TABLE, "isStartOrEnd2");
+    public static final String IS_START_METHOD_A = TargetClassTable.baselineValue(TABLE, "isStartMethodA");
+    public static final String IS_START_METHOD_B = TargetClassTable.baselineValue(TABLE, "isStartMethodB");
     public static final String TARGET_METHOD_A = TargetClassTable.baselineValue(TABLE, "targetMethodA");
     public static final String IS_SAFE_CONTROLLER_DEFER_METHOD_AE =
             TargetClassTable.baselineValue(TABLE, "isSafeControllerDeferMethodAe");
@@ -1241,10 +1242,9 @@ public final class OptimizationHostNames {
             TargetClassTable.baselineValue(TABLE, "triangulationSpatialIndexMethodC2");
     public static final String TRIANGULATION_SPATIAL_INDEX_METHOD_D2 =
             TargetClassTable.baselineValue(TABLE, "triangulationSpatialIndexMethodD2");
-    public static final String TRIANGULATION_SPATIAL_INDEX_METHOD_A =
-            TargetClassTable.baselineValue(TABLE, "triangulationSpatialIndexMethodA");
-    public static final String TRIANGULATION_SPATIAL_INDEX_METHOD_B =
-            TargetClassTable.baselineValue(TABLE, "triangulationSpatialIndexMethodB");
+    public static final String TRIANGLE_CONTAIN_METHOD_A =
+            TargetClassTable.baselineValue(TABLE, "triangleContainMethodA");
+    public static final String BASE_SOLVER_METHOD_B = TargetClassTable.baselineValue(TABLE, "baseSolverMethodB");
     public static final String TRIANGULATION_SPATIAL_INDEX_METHOD_D3 =
             TargetClassTable.baselineValue(TABLE, "triangulationSpatialIndexMethodD3");
     public static final String TARGET_BASE_SOLVER_INTERNAL_NAME_INPUT_DESC_FIELD_A =
@@ -1359,6 +1359,19 @@ public final class OptimizationHostNames {
     public static final String ITEM_FIELD_G = TargetClassTable.baselineValue(TABLE, "itemFieldG");
     public static final String ITEM_FIELD_H = TargetClassTable.baselineValue(TABLE, "itemFieldH");
     public static final String ITEM_FIELD_I = TargetClassTable.baselineValue(TABLE, "itemFieldI");
+    public static final String IS_THRESHOLD_END_METHOD_A =
+            TargetClassTable.baselineValue(TABLE, "isThresholdEndMethodA");
+    public static final String MOC_TOP_SERIALIZER_METHOD_A =
+            TargetClassTable.baselineValue(TABLE, "mocTopSerializerMethodA");
+    public static final String TRIANGLE_INDEX_METHOD_A = TargetClassTable.baselineValue(TABLE, "triangleIndexMethodA");
+    public static final String BASE_SOLVER_INPUT_FIELD_A =
+            TargetClassTable.baselineValue(TABLE, "baseSolverInputFieldA");
+    public static final String CONTOUR_INPUT_EDGE_SET_METHOD_B =
+            TargetClassTable.baselineValue(TABLE, "contourInputEdgeSetMethodB");
+    public static final String TARGET_LIST_EDGE_SET_METHOD_B =
+            TargetClassTable.baselineValue(TABLE, "targetListEdgeSetMethodB");
+    public static final String ACTION_REF_INDEX_METHOD_B =
+            TargetClassTable.baselineValue(TABLE, "actionRefIndexMethodB");
 
     private OptimizationHostNames() {}
 }

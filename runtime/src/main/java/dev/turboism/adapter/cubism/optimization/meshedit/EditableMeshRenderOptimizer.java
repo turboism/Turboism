@@ -822,7 +822,7 @@ public final class EditableMeshRenderOptimizer {
                     mh = MethodHandles.publicLookup()
                             .findVirtual(
                                     ref.getClass(),
-                                    OptimizationHostNames.REF_METHOD_B,
+                                    OptimizationHostNames.EDITABLE_REF_INDEX_METHOD_B,
                                     MethodType.methodType(int.class));
                     refGetIndexEditable = mh;
                 }
@@ -834,7 +834,7 @@ public final class EditableMeshRenderOptimizer {
                     mh = MethodHandles.publicLookup()
                             .findVirtual(
                                     ref.getClass(),
-                                    OptimizationHostNames.REF_METHOD_B,
+                                    OptimizationHostNames.ACTION_REF_INDEX_METHOD_B,
                                     MethodType.methodType(int.class));
                     refGetIndexAction = mh;
                 }
