@@ -34,7 +34,8 @@ Modes (exactly one):
 Optional modifiers:
   --boundary-file PATH optional cache for incremental --all history scanning.
                        Contains JSON with {rules_fingerprint, tips: [...]}.
-                       rules_fingerprint is the SHA-256 of this checker script.
+                       rules_fingerprint is the SHA-256 of this checker script and
+                       the packaging/forbidden-cubism-jars.txt deny list.
                        On match, only new commits from "git rev-list --all --not <tips>"
                        are scanned, updating boundary tips upon a clean exit.
                        Missing, corrupt, or fingerprint-mismatched files fall back
@@ -576,10 +577,18 @@ def resolve_push_base(repo, local_sha, remote_sha):
 # --------------------------------------------------------------------------
 
 def compute_rules_fingerprint():
-    """SHA-256 hex digest of this checker script file."""
+    """SHA-256 hex digest of this checker script and the forbidden Cubism JAR list.
+
+    The deny list is part of the rule set, so editing it invalidates cached
+    boundary files exactly like editing this script.
+    """
+    digest = hashlib.sha256()
     script_path = os.path.realpath(__file__)
     with open(script_path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
+        digest.update(fh.read())
+    with open(FORBIDDEN_CUBISM_JAR_LIST, "rb") as fh:
+        digest.update(fh.read())
+    return digest.hexdigest()
 
 
 def load_boundary_file(path):
