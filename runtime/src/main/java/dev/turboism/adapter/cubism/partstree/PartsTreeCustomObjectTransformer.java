@@ -36,13 +36,6 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
     /** Internal name prefix covering native Parts tree-table renderer classes across Cubism releases. */
     public static final String PARTS_TREE_TABLE_PREFIX = "com/live2d/cubism/view/palette/parts/CPartsTreeTable/";
 
-    private static final String BUILD_TREE_DESC_PREFIX = "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/";
-    private static final String ATTACH_TABLE_METHOD = "a";
-    private static final String ATTACH_TABLE_DESC = "(ZZ)V";
-    private static final String TABLE_VALUE_METHOD = "a";
-    private static final String TABLE_VALUE_DESC = "(Ljava/lang/Object;I)Ljava/lang/Object;";
-    private static final String INSPECTOR_SET_SELECTION_METHOD = "a";
-    private static final String INSPECTOR_SET_SELECTION_DESC = "(Ljava/util/List;)V";
     private static final String RENDER_CELL_METHOD = "getTreeCellRendererComponent";
     private static final String RENDER_CELL_DESC = "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;";
     private static final int EXTRA_COLUMN_START_INDEX = 3;
@@ -139,8 +132,8 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
                             return null;
                         }
                         if ((access & Opcodes.ACC_STATIC) == 0
-                                && descriptor.startsWith(profile.buildTreeDescPrefix())
-                                && (profile.buildTreeMethod().equals(name) || sites[0] == 0)) {
+                                && profile.buildTreeMethod().equals(name)
+                                && descriptor.startsWith(profile.buildTreeDescPrefix())) {
                             sites[0]++;
                             return new AfterBuildTreeVisitor(delegate);
                         }

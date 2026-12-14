@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectBridge;
+import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHostProfile;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectTransformer;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.UiActionEvent;
@@ -129,8 +131,56 @@ final class PartsTreeCustomObjectCoordinatorTest {
     }
 
     @Test
+    void reviewedProfilesSelectObfuscatedPartsTreeMembersByVersion() {
+        final PartsTreeCustomObjectHostProfile v500 =
+                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.0.00").orElseThrow();
+        assertEquals("F", v500.buildTreeMethod());
+        assertEquals("h", v500.nodeSelectors().getUserObjectMethod());
+        assertEquals("com/live2d/cubism/view/palette/parts/CPartsTreeTable/c", v500.treeCellRendererClass());
+
+        final PartsTreeCustomObjectHostProfile v510 =
+                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.1.00").orElseThrow();
+        assertEquals("i", v510.nodeSelectors().getUserObjectMethod());
+        assertEquals("l", v510.nodeSelectors().getChildrenMethod());
+
+        final PartsTreeCustomObjectHostProfile v520 =
+                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.2.03").orElseThrow();
+        assertEquals("H", v520.buildTreeMethod());
+        assertEquals("h", v520.nodeSelectors().getUserObjectMethod());
+        assertEquals("com/live2d/cubism/view/palette/parts/CPartsTreeTable/c", v520.treeCellRendererClass());
+
+        final PartsTreeCustomObjectHostProfile v5302 =
+                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.3.02").orElseThrow();
+        assertEquals("I", v5302.buildTreeMethod());
+        assertEquals("i", v5302.nodeSelectors().getUserObjectMethod());
+        assertEquals("com/live2d/cubism/view/palette/parts/CPartsTreeTable/f", v5302.treeCellRendererClass());
+
+        final PartsTreeCustomObjectHostProfile v5304 =
+                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.3.04").orElseThrow();
+        assertEquals("H", v5304.buildTreeMethod());
+    }
+
+    @Test
+    void transformerEnforcesReviewedBuildTreeSelector() {
+        final ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {};
+        final PartsTreeCustomObjectHostProfile profile =
+                PartsTreeCustomObjectHostProfile.forReviewedVersion("5.3.02").orElseThrow();
+        final String owner = profile.partsPanelOwner();
+
+        final PartsTreeCustomObjectTransformer mismatched = new PartsTreeCustomObjectTransformer(loader, profile);
+        assertNull(mismatched.transform(null, loader, owner, null, null, partsPanelBytes(profile, "H")));
+        assertEquals(0, mismatched.panelSites());
+        assertTrue(mismatched.wovenOwners().isEmpty());
+
+        final PartsTreeCustomObjectTransformer matched = new PartsTreeCustomObjectTransformer(loader, profile);
+        assertNotNull(matched.transform(null, loader, owner, null, null, partsPanelBytes(profile, "I")));
+        assertEquals(2, matched.panelSites());
+        assertTrue(matched.wovenOwners().contains(owner));
+    }
+
+    @Test
     void transformerWeavesNativeTreeCellRendererWithoutReplacingInstance() throws Exception {
-        final String owner = PartsTreeCustomObjectTransformer.PARTS_TREE_TABLE_PREFIX + "f";
+        final String owner = PartsTreeCustomObjectHostProfile.defaultProfile().treeCellRendererClass();
         final String binaryName = owner.replace('/', '.');
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "javax/swing/tree/DefaultTreeCellRenderer", null);
@@ -197,6 +247,42 @@ final class PartsTreeCustomObjectCoordinatorTest {
                 System.getProperties().put(PartsTreeCustomObjectBridge.AFTER_RENDER_CELL_SLOT, previous);
             }
         }
+    }
+
+    private static byte[] partsPanelBytes(
+            final PartsTreeCustomObjectHostProfile profile, final String buildTreeMethod) {
+        final String owner = profile.partsPanelOwner();
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        final MethodVisitor ctor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+
+        final MethodVisitor build = writer.visitMethod(
+                Opcodes.ACC_PRIVATE, buildTreeMethod, "()L" + profile.partsTreeTablePrefix() + "b;", null, null);
+        build.visitCode();
+        build.visitInsn(Opcodes.ACONST_NULL);
+        build.visitInsn(Opcodes.ARETURN);
+        build.visitMaxs(0, 0);
+        build.visitEnd();
+
+        final MethodVisitor attach = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                profile.attachTableMethod(),
+                profile.attachTableDesc(),
+                null,
+                null);
+        attach.visitCode();
+        attach.visitInsn(Opcodes.RETURN);
+        attach.visitMaxs(0, 0);
+        attach.visitEnd();
+
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     private static JButton findButtonByName(final java.awt.Component root, final String name) {

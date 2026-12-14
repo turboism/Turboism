@@ -16,9 +16,6 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
     private static final String RETRANSFORM_UNAVAILABLE_MESSAGE = "Class retransformation is unavailable.";
     private static final String PARTS_PANEL_NOT_PATCHED_MESSAGE =
             "Parts palette controller was not patched for custom objects.";
-    private static final String PARTS_TREE_TABLE_PACKAGE =
-            PartsTreeCustomObjectTransformer.PARTS_TREE_TABLE_PREFIX.replace('/', '.');
-    private static final String[] KNOWN_RENDERER_SIMPLE_NAMES = {"f", "c"};
 
     private final Instrumentation instrumentation;
     private final ClassLoader hostLoader;
@@ -62,7 +59,7 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
         this.instrumentation = Objects.requireNonNull(instrumentation, "instrumentation");
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
         this.profile = Objects.requireNonNull(profile, "profile");
-        this.bridge = new PartsTreeCustomObjectBridge(hostLoader, coordinator);
+        this.bridge = new PartsTreeCustomObjectBridge(hostLoader, coordinator, profile);
         this.transformer = new PartsTreeCustomObjectTransformer(hostLoader, profile);
     }
 
@@ -139,23 +136,23 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
     }
 
     private void collectTreeCellRendererTargets() {
+        final String rendererPackage = profile.partsTreeTablePrefix().replace('/', '.');
         for (final Class<?> loaded : instrumentation.getAllLoadedClasses()) {
             if (loaded.getClassLoader() == hostLoader
-                    && loaded.getName().startsWith(PARTS_TREE_TABLE_PACKAGE)
+                    && loaded.getName().startsWith(rendererPackage)
                     && TreeCellRenderer.class.isAssignableFrom(loaded)
                     && !targetClasses.contains(loaded)) {
                 targetClasses.add(loaded);
             }
         }
-        for (final String simpleName : KNOWN_RENDERER_SIMPLE_NAMES) {
-            try {
-                final Class<?> candidate = Class.forName(PARTS_TREE_TABLE_PACKAGE + simpleName, false, hostLoader);
-                if (TreeCellRenderer.class.isAssignableFrom(candidate) && !targetClasses.contains(candidate)) {
-                    targetClasses.add(candidate);
-                }
-            } catch (final ClassNotFoundException ignored) {
-                // Renderer class name varies across Cubism releases.
+        try {
+            final Class<?> candidate =
+                    Class.forName(profile.treeCellRendererClass().replace('/', '.'), false, hostLoader);
+            if (TreeCellRenderer.class.isAssignableFrom(candidate) && !targetClasses.contains(candidate)) {
+                targetClasses.add(candidate);
             }
+        } catch (final ClassNotFoundException ignored) {
+            // The reviewed renderer can be absent when the host omits the optional tree renderer.
         }
     }
 }
