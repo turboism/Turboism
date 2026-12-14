@@ -47,6 +47,16 @@ class CubismNativeIconResolverTest {
                     final var lock = new NativeIconVariant(CubismIcon.LOCK, theme, scale, disabled);
                     assertTrue(CubismNativeIconCatalog.resources().containsKey(lock));
                     assertTrue(lock.resourcePath().contains("/Lock_16x16_"));
+
+                    final var inspector = new NativeIconVariant(CubismIcon.INSPECTOR, theme, scale, disabled);
+                    assertTrue(CubismNativeIconCatalog.resources().containsKey(inspector));
+                    assertTrue(inspector.resourcePath().contains("/Menu_24x24_"));
+                    assertTrue(inspector
+                            .resourcePath()
+                            .startsWith(
+                                    theme == NativeIconVariant.Theme.DARK
+                                            ? "res/image_dark/icons/"
+                                            : "res/image_light/icons/"));
                 }
             }
         }
