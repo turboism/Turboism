@@ -465,6 +465,56 @@ final class NativeMirrorOperations {
         final float[] canvasCenter = handles.canvasCenter(modelSource);
         final float[] canvasA = canvasBasePositions(modelSource, objA);
         final float[] canvasB = canvasBasePositions(modelSource, objB);
+        return relationBasis(definition, objA, objB, canvasCenter, canvasA, canvasB);
+    }
+
+    /** Each parent transform depends on its ancestors. One shared rest pose avoids repeated model updates. */
+    Map<String, RelationBasis> freezeRelationBases(
+            final Object modelSource, final List<MirrorRelationDefinition> relations, final Map<String, Object> objects)
+            throws Throwable {
+        final Set<String> ancestors = new HashSet<>();
+        for (final MirrorRelationDefinition relation : relations) {
+            final Object left = objects.get(relation.leftGuid());
+            final Object right = objects.get(relation.rightGuid());
+            if (left != null && right != null) {
+                ancestors.addAll(collectAncestorBoundParamGuids(modelSource, left, objects));
+                ancestors.addAll(collectAncestorBoundParamGuids(modelSource, right, objects));
+            }
+        }
+        final Map<String, Float> defaults = defaultPoseForParams(modelSource, ancestors);
+        final PoseEvaluator pose =
+                preparePoseEvaluator(modelSource, null, null, defaults, Map.of(), ancestors, Set.of());
+        final Map<String, RelationBasis> bases = new HashMap<>();
+        final float[] center = handles.canvasCenter(modelSource);
+        try {
+            if (!pose.srcOverrides.isEmpty()) {
+                pose.applyOverrides(pose.srcOverrides);
+            }
+            final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
+            for (final MirrorRelationDefinition relation : relations) {
+                final Object left = objects.get(relation.leftGuid());
+                final Object right = objects.get(relation.rightGuid());
+                if (left != null && right != null) {
+                    final float[] a =
+                            handles.toCanvasPoints(resolveParentTransform(model, left), localBasePositions(left));
+                    final float[] b =
+                            handles.toCanvasPoints(resolveParentTransform(model, right), localBasePositions(right));
+                    bases.put(relation.relationId(), relationBasis(relation, left, right, center, a, b));
+                }
+            }
+            return bases;
+        } finally {
+            pose.restore();
+        }
+    }
+
+    private RelationBasis relationBasis(
+            final MirrorRelationDefinition definition,
+            final Object objA,
+            final Object objB,
+            final float[] canvasCenter,
+            final float[] canvasA,
+            final float[] canvasB) {
         final MeshMirrorGeometry.Line axisLine = MirrorGeometryMath.resolveAxisLine(
                 definition.axis(), canvasCenter[0], canvasCenter[1], canvasA, canvasB);
         final float baseAngleA = readBaseRotationFormAngle(objA, definition.kind());
@@ -1728,6 +1778,12 @@ final class NativeMirrorOperations {
 
     private Set<String> collectAncestorBoundParamGuids(final Object modelSource, final Object controllableSource)
             throws Throwable {
+        return collectAncestorBoundParamGuids(modelSource, controllableSource, null);
+    }
+
+    private Set<String> collectAncestorBoundParamGuids(
+            final Object modelSource, final Object controllableSource, final Map<String, Object> objects)
+            throws Throwable {
         if (modelSource == null || controllableSource == null) {
             return Set.of();
         }
@@ -1742,7 +1798,8 @@ final class NativeMirrorOperations {
             if (parentGuidStr.isBlank() || !visitedDeformers.add(parentGuidStr)) {
                 break;
             }
-            final Object parentObj = handles.findObjectByGuid(modelSource, parentGuidStr);
+            final Object parentObj =
+                    objects == null ? handles.findObjectByGuid(modelSource, parentGuidStr) : objects.get(parentGuidStr);
             if (parentObj == null) {
                 break;
             }
@@ -1788,7 +1845,19 @@ final class NativeMirrorOperations {
                 (srcPose == null || srcPose.isEmpty()) ? Set.of() : collectAncestorBoundParamGuids(modelSource, srcObj);
         final Set<String> dstAncestorParams =
                 (dstPose == null || dstPose.isEmpty()) ? Set.of() : collectAncestorBoundParamGuids(modelSource, dstObj);
+        return preparePoseEvaluator(
+                modelSource, srcObj, dstObj, srcPose, dstPose, srcAncestorParams, dstAncestorParams);
+    }
 
+    private PoseEvaluator preparePoseEvaluator(
+            final Object modelSource,
+            final Object srcObj,
+            final Object dstObj,
+            final Map<String, Float> srcPose,
+            final Map<String, Float> dstPose,
+            final Set<String> srcAncestorParams,
+            final Set<String> dstAncestorParams)
+            throws Throwable {
         final Set<String> candidateGuids = new HashSet<>();
         if (srcPose != null) {
             for (final String guid : srcPose.keySet()) {
@@ -1849,22 +1918,25 @@ final class NativeMirrorOperations {
         return defaults;
     }
 
+    private float[] localBasePositions(final Object controllableSource) throws Throwable {
+        final MirrorObjectKind kind = kindOf(controllableSource);
+        return switch (kind) {
+            case ART_MESH, WARP_DEFORMER -> formPositions(resolveBaseKeyform(controllableSource), kind);
+            case ROTATION_DEFORMER -> {
+                final Object form = resolveBaseKeyform(controllableSource);
+                yield form == null
+                        ? new float[0]
+                        : new float[] {
+                            (float) handles.rotationFormGetOriginX.invokeExact(form),
+                            (float) handles.rotationFormGetOriginY.invokeExact(form)
+                        };
+            }
+        };
+    }
+
     private float[] canvasBasePositions(final Object modelSource, final Object controllableSource) {
         try {
-            final MirrorObjectKind kind = kindOf(controllableSource);
-            final float[] local =
-                    switch (kind) {
-                        case ART_MESH, WARP_DEFORMER -> formPositions(resolveBaseKeyform(controllableSource), kind);
-                        case ROTATION_DEFORMER -> {
-                            final Object form = resolveBaseKeyform(controllableSource);
-                            yield form == null
-                                    ? new float[0]
-                                    : new float[] {
-                                        (float) handles.rotationFormGetOriginX.invokeExact(form),
-                                        (float) handles.rotationFormGetOriginY.invokeExact(form)
-                                    };
-                        }
-                    };
+            final float[] local = localBasePositions(controllableSource);
             final Set<String> ancestorParams = collectAncestorBoundParamGuids(modelSource, controllableSource);
             final Map<String, Float> restPose = defaultPoseForParams(modelSource, ancestorParams);
             final PoseEvaluator poseEval =
@@ -1942,6 +2014,7 @@ final class NativeMirrorOperations {
         }
 
         private void applyOverrides(final Map<String, Float> overrides) throws Throwable {
+            poseMutated = true;
             for (final Map.Entry<String, Float> entry : savedValues.entrySet()) {
                 final Object param = runtimeParams.get(entry.getKey());
                 if (param != null) {
@@ -1949,7 +2022,6 @@ final class NativeMirrorOperations {
                     handles.runtimeParamSetValue.invokeExact(param, target);
                 }
             }
-            poseMutated = true;
             ModelInstanceCoalesceBridge.invalidateCurrentThread();
             handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
         }

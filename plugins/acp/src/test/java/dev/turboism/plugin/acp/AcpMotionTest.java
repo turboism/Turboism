@@ -86,4 +86,45 @@ final class AcpMotionTest {
             assertEquals(1.0, popup.openProgressForTest(), 1e-6);
         });
     }
+
+    @Test
+    void textFadeTrackerStaggersTypewriterWaveClampsShiftsAndExpires() {
+        final AtomicLong clock = new AtomicLong(0L);
+        final AcpTextFadeTracker tracker = new AcpTextFadeTracker(clock::get, () -> {});
+        tracker.addSpan(10, 14, 200, true);
+        clock.set(30_000_000L);
+
+        final var segments = new java.util.ArrayList<AcpTextFadeTracker.FadeSegment>();
+        tracker.collectSegments(8, 16, segments);
+        assertEquals(new AcpTextFadeTracker.FadeSegment(8, 10, 1.0F), segments.get(0));
+        // Earlier characters in the wave have higher opacity than later characters.
+        assertTrue(segments.size() >= 4);
+        assertTrue(segments.get(1).alpha() > segments.get(2).alpha());
+        assertEquals(0.0F, segments.get(segments.size() - 2).alpha(), 1e-4);
+        assertEquals(new AcpTextFadeTracker.FadeSegment(14, 16, 1.0F), segments.get(segments.size() - 1));
+
+        tracker.clampEntryEnd(10, 12);
+        tracker.shiftFrom(10, 4);
+        assertTrue(tracker.intersects(14, 16));
+        assertFalse(tracker.intersects(16, 20));
+
+        clock.set(400_000_000L);
+        tracker.step();
+        assertFalse(tracker.hasActiveFades());
+    }
+
+    @Test
+    void textFadeTrackerUniformFadeOmitsStaggerUnderReduceMotion() {
+        final AtomicLong clock = new AtomicLong(0L);
+        final AcpTextFadeTracker tracker = new AcpTextFadeTracker(clock::get, () -> {});
+        tracker.addSpan(0, 6, AcpMotion.REDUCE_MOTION_FADE_MS, false);
+        clock.set(75_000_000L);
+
+        final var segments = new java.util.ArrayList<AcpTextFadeTracker.FadeSegment>();
+        tracker.collectSegments(0, 6, segments);
+        assertEquals(1, segments.size());
+        assertEquals(0, segments.get(0).startOffset());
+        assertEquals(6, segments.get(0).endOffset());
+        assertTrue(segments.get(0).alpha() > 0.5F && segments.get(0).alpha() < 1.0F);
+    }
 }

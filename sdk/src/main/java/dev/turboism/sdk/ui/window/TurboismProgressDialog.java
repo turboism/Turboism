@@ -51,6 +51,14 @@ public final class TurboismProgressDialog implements AutoCloseable {
     }
 
     /**
+     * Opens the modeless window centered on {@code owner}, or brings an existing window to the front.
+     * @param owner parent window
+     */
+    public void show(final Window owner) {
+        open(Objects.requireNonNull(owner, "owner"), null);
+    }
+
+    /**
      * Blocks the owner until the caller closes this window. Call this method on the event thread.
      * @param owner parent window
      * @param cancel cancellation button that also controls the window close action

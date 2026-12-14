@@ -664,6 +664,11 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             showDuplicateRelationWarning(existing.definition);
             return;
         }
+        final TopologyPrecheck precheck = precheckLinkTopology(modelGuid, left, right);
+        if (!precheck.result().compatible()) {
+            showTopologyCheckFailedDialog(precheck.result());
+            return;
+        }
         final var boundParams = mirrorService.inspectBoundParameters(modelGuid, kind, left.objectGuid());
         final var allParams = mirrorService.listModelParameters(modelGuid);
         final var partOptions = collectPartOptions();
@@ -679,7 +684,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 allParams,
                 partOptions,
                 defaultPartId,
-                lastPreferredAxis,
+                precheck.axis(),
                 null,
                 axis -> mirrorService.validateTopology(modelGuid, left, right, axis));
         dialog.showModal().ifPresent(result -> {
@@ -1288,6 +1293,53 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         notifyStatus("WARNING", message);
         JOptionPane.showMessageDialog(null, message, i18n.text("duplicate.title"), JOptionPane.WARNING_MESSAGE);
     }
+
+    /** Validates topology before opening the link dialog, falling back across standard mirror axes. */
+    TopologyPrecheck precheckLinkTopology(
+            final String modelGuid, final MirrorRelationTarget left, final MirrorRelationTarget right) {
+        final MirrorAxisSpec preferred =
+                lastPreferredAxis != null ? lastPreferredAxis : MirrorAxisSpec.midpointVertical();
+        final List<MirrorAxisSpec> candidates = new ArrayList<>();
+        addUniqueAxis(candidates, preferred);
+        addUniqueAxis(candidates, MirrorAxisSpec.midpointVertical());
+        addUniqueAxis(candidates, MirrorAxisSpec.midpointHorizontal());
+        addUniqueAxis(candidates, MirrorAxisSpec.canvasVertical());
+        addUniqueAxis(candidates, MirrorAxisSpec.canvasHorizontal());
+        addUniqueAxis(candidates, preferred.withMirrorPosition(false));
+
+        dev.turboism.sdk.cubism.mirror.TopologyCheckResult firstFailure = null;
+        for (final MirrorAxisSpec candidate : candidates) {
+            final dev.turboism.sdk.cubism.mirror.TopologyCheckResult check =
+                    mirrorService.validateTopology(modelGuid, left, right, candidate);
+            if (check != null && check.compatible()) {
+                return new TopologyPrecheck(candidate, check);
+            }
+            if (firstFailure == null && check != null) {
+                firstFailure = check;
+            }
+        }
+        final dev.turboism.sdk.cubism.mirror.TopologyCheckResult failure = firstFailure != null
+                ? firstFailure
+                : dev.turboism.sdk.cubism.mirror.TopologyCheckResult.incompatible(
+                        "Topology check failed.", "", 0, 0, 0, 0, 0, 0, 0, 0);
+        return new TopologyPrecheck(preferred, failure);
+    }
+
+    private static void addUniqueAxis(final List<MirrorAxisSpec> axes, final MirrorAxisSpec candidate) {
+        if (candidate != null && !axes.contains(candidate)) {
+            axes.add(candidate);
+        }
+    }
+
+    private void showTopologyCheckFailedDialog(final dev.turboism.sdk.cubism.mirror.TopologyCheckResult result) {
+        final String summary = i18n.format("topology.failed", result.summary());
+        final String detail = result.details();
+        final String message = (detail == null || detail.isBlank()) ? summary : summary + "\n\n" + detail;
+        notifyStatus("WARNING", summary);
+        JOptionPane.showMessageDialog(null, message, i18n.text("topology.title"), JOptionPane.ERROR_MESSAGE);
+    }
+
+    record TopologyPrecheck(MirrorAxisSpec axis, dev.turboism.sdk.cubism.mirror.TopologyCheckResult result) {}
 
     private MirrorRelationListener createRelationListener(final String modelGuid) {
         return new MirrorRelationListener() {

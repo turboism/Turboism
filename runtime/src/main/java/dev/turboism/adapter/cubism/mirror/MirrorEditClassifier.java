@@ -215,7 +215,7 @@ final class MirrorEditClassifier {
                 || a.reflectY() != b.reflectY()) {
             return true;
         }
-        if (a.positions() == null && b.positions() == null) {
+        if (a.positions() == b.positions()) {
             return false;
         }
         if (a.positions() == null || b.positions() == null || a.positions().length != b.positions().length) {

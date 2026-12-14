@@ -42,6 +42,7 @@ final class AcpMotion {
     static final int DETAILS_EXPAND_MS = 240;
     static final int SCROLL_TO_BOTTOM_MS = 200;
     static final int DISCLOSURE_FADE_MS = 180;
+    static final int TYPEWRITER_FADE_MS = 220;
 
     static final double EXIT_FADE_END = 0.30;
     static final double ENTER_FADE_START = 0.45;

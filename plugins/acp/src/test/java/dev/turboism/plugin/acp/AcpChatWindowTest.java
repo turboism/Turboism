@@ -338,7 +338,7 @@ final class AcpChatWindowTest {
                     assertTrue(selected.isEmpty());
                     assertEquals(0, list.getSelectedIndex());
 
-                    // Drag left past threshold deletes s2 without switching selection to s2.
+                    // Drag left past threshold reveals delete action; dragging right cancels it.
                     dispatchMouse(
                             list,
                             java.awt.event.MouseEvent.MOUSE_PRESSED,
@@ -352,8 +352,71 @@ final class AcpChatWindowTest {
                             rowY,
                             java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
                     dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, 80, rowY, 0);
+                    assertTrue(deleted.isEmpty());
+                    assertTrue(selected.isEmpty());
+
+                    // Dragging back to the right cancels the revealed delete button.
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_PRESSED,
+                            80,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                            150,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, 150, rowY, 0);
+                    assertTrue(deleted.isEmpty());
+                    assertTrue(selected.isEmpty());
+
+                    // Drag left again to reveal delete button, then click the delete pill to confirm.
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_PRESSED,
+                            160,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                            80,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, 80, rowY, 0);
+                    assertTrue(deleted.isEmpty());
+
+                    final int deleteButtonX = list.getWidth() - 24;
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_PRESSED,
+                            deleteButtonX,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, deleteButtonX, rowY, 0);
                     assertEquals(java.util.List.of("s2"), deleted);
                     assertTrue(selected.isEmpty());
+
+                    // Full swipe all the way left directly triggers delete on release.
+                    final java.awt.Rectangle firstRow = list.getCellBounds(0, 0);
+                    assertNotNull(firstRow);
+                    final int firstRowY = firstRow.y + firstRow.height / 2;
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_PRESSED,
+                            200,
+                            firstRowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                            20,
+                            firstRowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, 20, firstRowY, 0);
+                    assertEquals(java.util.List.of("s2", "s1"), deleted);
                 } finally {
                     window.dispose();
                 }
