@@ -85,7 +85,7 @@ function Read-ReleasePluginModules {
         if ([string]::IsNullOrWhiteSpace($line) -or $line.StartsWith("#")) {
             continue
         }
-        $modules += $line.Split('/')[-1]
+        $modules += $line.Split(@(':', '/'))[-1]
     }
     Assert-Condition ($modules.Count -gt 0) "Release plugins manifest is empty: $Path"
     return $modules

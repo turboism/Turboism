@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.partstree;
 
+import dev.turboism.adapter.cubism.CubismModelIdentity;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -303,7 +304,8 @@ final class PartsTreeCustomObjectAdapter {
         if (guid == null) {
             return;
         }
-        final String modelGuid = (String) guidGetUuidString.invokeExact(guid);
+        final String rawModelGuid = (String) guidGetUuidString.invokeExact(guid);
+        final String modelGuid = CubismModelIdentity.resolveForModelSource(modelSource, rawModelGuid);
         final List<PartsTreeSyntheticEntry> entries = NativePartsTreeCustomObjectBridge.entriesForModel(modelGuid);
         if (entries.isEmpty()) {
             return;

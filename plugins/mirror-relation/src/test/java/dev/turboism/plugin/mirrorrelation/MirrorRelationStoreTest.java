@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mirrorrelation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -280,6 +281,16 @@ final class MirrorRelationStoreTest {
                 MirrorSyncChannels.all(),
                 true);
         plugin.activateAndStoreForTest(def);
+        plugin.awaitStorageIdleForTest();
+        assertFalse(
+                files.containsKey(MirrorRelationStore.storagePathForModel(persistentModelGuid)),
+                "Relations must remain in memory until the model is saved");
+
+        plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
+                ProjectDocumentLifecycleEvent.Operation.SAVE,
+                true,
+                Optional.of("model:1111"),
+                Optional.of(DocumentKind.MODEL)));
         plugin.awaitStorageIdleForTest();
         assertTrue(files.containsKey(MirrorRelationStore.storagePathForModel(persistentModelGuid)));
 
