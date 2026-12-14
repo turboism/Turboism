@@ -25,6 +25,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.12] - 2026-12-14
+
+### Changed
+
+- **Sidebar Panels** keeps all known native Cubism palettes (including Scene and Timeline) and active custom tabs accessible on the vertical strip even when their docked tabs are closed, and adds dedicated native icons for Parameter Inspector, Resource, and Library.
+
+### Fixed
+
+- Inspector uses Cubism's native dark/light themed icon without a white square background in dark mode.
+- Update checks honor OS system proxies by default and report catalog network failures clearly instead of falling back silently to stale cache.
+
 ## [0.70.11] - 2026-12-13
 
 ### Changed
