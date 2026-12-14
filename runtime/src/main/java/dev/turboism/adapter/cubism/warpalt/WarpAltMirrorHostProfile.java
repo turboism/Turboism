@@ -69,8 +69,6 @@ public record WarpAltMirrorHostProfile(
         String inputIngressDescriptor,
         String stripGroupField,
         String greenDeltaMethod) {
-
-    /** Returns the native ArtMesh point-movement hook owner. */
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_ACTION_CLAIM_DESCRIPTOR_PREFIX = hostSymbol("actionClaimDescriptorPrefix");
 
@@ -84,7 +82,7 @@ public record WarpAltMirrorHostProfile(
     private static final String HOST_STRIP_ICON_SET_OWNER = hostSymbol("stripIconSetOwner");
     private static final String HOST_STRIP_LAYOUT_DESCRIPTOR_PREFIX = hostSymbol("stripLayoutDescriptorPrefix");
     private static final String HOST_STRIP_LAYOUT_METHOD = hostSymbol("stripLayoutMethod");
-
+    /** Returns the native ArtMesh point-movement hook owner. */
     public String artMeshMoveOwner() {
         return "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx";
     }

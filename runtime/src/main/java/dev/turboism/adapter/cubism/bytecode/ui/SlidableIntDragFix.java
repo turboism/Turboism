@@ -14,7 +14,6 @@ import java.util.Objects;
  */
 public final class SlidableIntDragFix implements AutoCloseable {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String SLIDABLE_INT_INNER_CLASS = hostSymbol("slidableIntInnerClass");
 
     private static final List<String> LISTENER_CANDIDATES =

@@ -56,11 +56,9 @@ import javax.swing.SwingUtilities;
  * failure fails closed to the next tier or to an exceptional completion.</p>
  */
 public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdapter.HostOperations {
-
-    /** Longest allowed debounce window; mirrors the legacy RECENT_PREVIEW_CAPTURE_DEBOUNCE_MS. */
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_SHARED_DRAWABLE_WRAPPER = hostSymbol("sharedDrawable.wrapper");
-
+    /** Longest allowed debounce window; mirrors the legacy RECENT_PREVIEW_CAPTURE_DEBOUNCE_MS. */
     static final long CAPTURE_DEBOUNCE_MS = 2500L;
 
     /**

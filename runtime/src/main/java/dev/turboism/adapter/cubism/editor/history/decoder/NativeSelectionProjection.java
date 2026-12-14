@@ -23,7 +23,7 @@ import java.util.Set;
 
 /** Reads the stored selection copies instead of consulting the editor's current selection. */
 final class NativeSelectionProjection {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+
     private static final String SNAPSHOT = hostSymbol("snapshotClass");
 
     private static final String UNDO = "com.live2d.undo.ACUndoable";

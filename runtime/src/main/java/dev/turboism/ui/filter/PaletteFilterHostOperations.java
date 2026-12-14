@@ -59,7 +59,6 @@ import javax.swing.Timer;
 public class PaletteFilterHostOperations
         implements PaletteFilterVisibilitySink, PaletteToolbarHostOperations, AutoCloseable {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final int CONNECT_ATTEMPTS = 300;
 
     private static final int CONNECT_DELAY_MS = 250;

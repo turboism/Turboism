@@ -26,7 +26,7 @@ import java.util.Set;
 
 /** Associates native canvas move gestures with the Undo entry that owns the gesture. */
 final class CanvasMoveGesture {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+
     private static final String CANVAS = "com.jogamp.opengl.awt.GLJPanel";
 
     private static final String APP = "com.live2d.cubism.CEAppCtrl";

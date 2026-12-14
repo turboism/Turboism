@@ -9,7 +9,7 @@ import java.awt.event.MouseEvent;
 
 /** Keeps the rendered handles and their input targets in the same camera space. */
 final class NativeMeshMirrorAxisGesture {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+
     private static final String CAMERA = "getCameraManager";
 
     private static final String SCENE_GRAPH = "getSceneGraph";

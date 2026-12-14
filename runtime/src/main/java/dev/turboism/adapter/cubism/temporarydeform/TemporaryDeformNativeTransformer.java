@@ -25,7 +25,6 @@ import org.objectweb.asm.Opcodes;
  * into Cubism's temporary handler manager and Tool Details panel.
  */
 public final class TemporaryDeformNativeTransformer implements ClassFileTransformer {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_SWITCH_DESCRIPTOR_SUFFIX = hostSymbol("switchDescriptorSuffix");
 

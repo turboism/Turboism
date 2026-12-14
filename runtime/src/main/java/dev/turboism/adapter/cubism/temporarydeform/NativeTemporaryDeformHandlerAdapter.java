@@ -25,7 +25,6 @@ import java.util.Objects;
  * {@link TemporaryDeformTool} / {@link TemporaryDeformSession}.
  */
 final class NativeTemporaryDeformHandlerAdapter {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_ACTION_CONTEXT_DRAWABLES_METHOD = hostSymbol("actionContextDrawablesMethod");
 

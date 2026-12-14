@@ -34,7 +34,6 @@ import javax.swing.SwingUtilities;
  */
 final class NativeTemporaryDeformToolDetailAdapter {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     static final String OPTIONS_PANEL_MARKER = "turboism.temporaryDeform.toolDetailOptions";
 
     private static final String INSPECTOR_FIELD = hostSymbol("inspectorField");

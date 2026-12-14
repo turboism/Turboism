@@ -28,12 +28,11 @@ import java.util.List;
  * a host that does not carry it never receives a half-written mesh.</p>
  */
 final class NativeAutoMeshWrite {
-
-    /** Kotlin default-argument bridge that performs the host's {@code copyFrom} contract. */
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_SNAPSHOT_SOURCE_SNAPSHOT = hostSymbol("snapshotSource.snapshot");
 
     private static final String HOST_VERIFY_SOURCE_BRIDGE = hostSymbol("verifySource.bridge");
+    /** Kotlin default-argument bridge that performs the host's {@code copyFrom} contract. */
     static final String COPY_BRIDGE = hostSymbol("copyBridge");
 
     /** Kotlin default-argument bridge of the host's verifiable-source contract. */

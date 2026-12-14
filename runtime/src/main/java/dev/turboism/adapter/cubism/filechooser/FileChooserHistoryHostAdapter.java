@@ -19,7 +19,6 @@ import javax.swing.JFileChooser;
  * All access is fail-closed: callers wrap invocations in try/catch.
  */
 public final class FileChooserHistoryHostAdapter {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_APPLY_HISTORY_CHOOSER = hostSymbol("applyHistory.chooser");
 

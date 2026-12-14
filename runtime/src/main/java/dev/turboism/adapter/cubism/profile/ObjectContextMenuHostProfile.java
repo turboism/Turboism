@@ -25,7 +25,6 @@ import java.util.Optional;
  */
 public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings) {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String TABLE = "object-context-menu";
 
     // ---- Table value ids; the reviewed owners and cardinalities live in the table, not here ----

@@ -36,7 +36,6 @@ public record TemporaryDeformHostProfile(
         String hitRadiusMethodName,
         boolean hasHandlerTypeMethod) {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String TABLE = "temporary-deform";
 
     // ---- Table value ids; the reviewed obfuscated names live in the table, not here ----

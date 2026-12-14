@@ -17,18 +17,16 @@ import java.util.Optional;
 
 /** Mirror counterpart resolution over the live host edit. */
 public final class RuntimeMeshMirrorCounterparts {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_RESOLVE_IN_PROCESS_MESH = hostSymbol("resolveInProcess.mesh");
 
+    private static final String HOST_RESOLVE_IN_PROCESS_SCALE = hostSymbol("resolveInProcess.scale");
     /**
      * Refuses the override: a plugin replaces its rule through its own counterpart view.
      *
      * @param resolver the refused resolver, never used
      * @return never returns; this session-wide registry keeps the framework default
      */
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
-    private static final String HOST_RESOLVE_IN_PROCESS_MESH = hostSymbol("resolveInProcess.mesh");
-
-    private static final String HOST_RESOLVE_IN_PROCESS_SCALE = hostSymbol("resolveInProcess.scale");
-
     public Registration overrideResolver(final MeshMirrorCounterpartResolver resolver) {
         throw new UnsupportedOperationException("resolver overrides require a per-plugin counterpart service");
     }

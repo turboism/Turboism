@@ -33,7 +33,6 @@ import java.util.regex.Pattern;
 
 /** Project/workspace HostOperations backed only by exact verified selectors and reviewed host types. */
 public final class VerifiedProjectWorkspaceHostOperations implements ProjectWorkspaceAdapter.HostOperations {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_DOCUMENT_CONTENT_GETTER = hostSymbol("documentContentGetter");
 

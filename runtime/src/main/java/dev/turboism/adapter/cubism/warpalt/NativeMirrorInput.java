@@ -10,7 +10,7 @@ import java.util.Optional;
 
 /** Reads stored AWT events by field type, without invoking obfuscated event commands. */
 final class NativeMirrorInput {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+
     private static final ClassValue<Optional<Field>> RAW = fields(InputEvent.class.getName());
 
     private static final ClassValue<Optional<Field>> PACK = fields(hostSymbol("eventTypeClass"));

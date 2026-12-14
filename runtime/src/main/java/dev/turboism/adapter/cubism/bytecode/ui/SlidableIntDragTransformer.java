@@ -27,7 +27,6 @@ import org.objectweb.asm.Opcodes;
  */
 public final class SlidableIntDragTransformer implements ClassFileTransformer {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     static final String BASE_FIELD_OWNER = hostSymbol("baseFieldOwner");
 
     static final String BASE_FIELD_DESCRIPTOR = "L" + BASE_FIELD_OWNER + ";";

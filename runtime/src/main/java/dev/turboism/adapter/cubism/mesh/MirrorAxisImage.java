@@ -13,7 +13,7 @@ import java.lang.reflect.Method;
 
 /** Displays a textured mirror axis control in the host component layer. */
 public final class MirrorAxisImage {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+
     private static final String LAYER_ENUM_CLASS = hostSymbol("layerEnumClass");
 
     private static final String LAYER_BASE_CLASS = hostSymbol("layerBaseClass");

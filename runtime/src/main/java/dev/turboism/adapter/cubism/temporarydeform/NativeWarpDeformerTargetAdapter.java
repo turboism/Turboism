@@ -20,7 +20,6 @@ import java.util.Optional;
  * {@code CWarpDeformer} for conversion and Bezier grid edits.
  */
 final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.WarpDeformerTarget {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_CANVAS_POS_METHOD = hostSymbol("canvasPosMethod");
 

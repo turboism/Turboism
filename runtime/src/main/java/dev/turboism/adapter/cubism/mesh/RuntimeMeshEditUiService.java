@@ -31,11 +31,9 @@ import javax.swing.AbstractButton;
  * reflection failure fails closed and leaves the native UI unchanged.
  */
 public final class RuntimeMeshEditUiService {
-
-    /** Host wrapper factory the mirror-angle row prefers when the reviewed helper exists. */
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_FINALIZE_FOLDING_BODY_FINALIZE = hostSymbol("finalizeFoldingBody.finalize");
-
+    /** Host wrapper factory the mirror-angle row prefers when the reviewed helper exists. */
     private static final String MIRROR_EDIT_COMP_METHOD = "createWidgetMirrorEditForMeshEdit$createComp";
 
     /** Parameter count of {@link #MIRROR_EDIT_COMP_METHOD}: the label and the row. */

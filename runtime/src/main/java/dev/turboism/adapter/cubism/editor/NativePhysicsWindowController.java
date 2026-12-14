@@ -49,7 +49,6 @@ import javax.swing.SwingUtilities;
  */
 final class NativePhysicsWindowController {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String VIEWER_CLASS = "com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Main";
 
     private static final String VIEWER_MAIN_PANEL_CLASS = VIEWER_CLASS + "$MainPanel";

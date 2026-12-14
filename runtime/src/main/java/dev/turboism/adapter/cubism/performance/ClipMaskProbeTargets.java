@@ -28,7 +28,6 @@ import java.util.Optional;
 public final class ClipMaskProbeTargets {
 
     /** Target class table resource base name. */
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     public static final String TARGET_TABLE_NAME = "clip-mask-probe";
 
     /** Table value id naming the render system that carries the mask pass. */

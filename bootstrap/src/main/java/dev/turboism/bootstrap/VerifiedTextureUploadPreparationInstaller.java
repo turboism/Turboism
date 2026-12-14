@@ -19,7 +19,7 @@ import java.util.Optional;
  * start a user-supplied GraalVM, and this weave was never measured on one.</p>
  */
 final class VerifiedTextureUploadPreparationInstaller implements VerifiedHookInstaller {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+
     static final String HOOK_ID = "cubism.texture-upload-preparation";
 
     /** The admission row this hook froze: policy id, kill-switch semantics and JVM predicate. */

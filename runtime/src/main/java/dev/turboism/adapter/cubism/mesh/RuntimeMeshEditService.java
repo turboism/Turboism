@@ -29,7 +29,6 @@ import java.util.function.Supplier;
  * guessed.</p>
  */
 public final class RuntimeMeshEditService implements MeshEditService {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_MESHES_MESH = hostSymbol("meshes.mesh");
 

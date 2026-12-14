@@ -24,7 +24,6 @@ import java.util.Set;
  */
 public record FileChooserHistoryHostProfile(
         String hostVersion, List<SaveDialogMethod> saveDialogMethods, List<String> exportContextClassNames) {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_DIALOG_SAVE_METHOD = hostSymbol("dialogSaveMethod");
 

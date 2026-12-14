@@ -34,14 +34,13 @@ public record ProtectedExportChooserProfile(
         StaticSelector moc3Chooser,
         StaticSelector gatedContinuation,
         StaticSelector gatedChooser) {
-
-    /** Catalog slice key the chooser-redirect contract is admitted under. */
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_GATED_CHOOSER_METHOD = hostSymbol("gatedChooserMethod");
 
     private static final String HOST_GATED_CONTINUATION_METHOD = hostSymbol("gatedContinuationMethod");
     private static final String HOST_MOC3_CHOOSER_METHOD = hostSymbol("moc3ChooserMethod");
     private static final String HOST_MOC3_CONTINUATION_METHOD = hostSymbol("moc3ContinuationMethod");
+    /** Catalog slice key the chooser-redirect contract is admitted under. */
     public static final String ADAPTER_SLICE_ID = "protected-export";
 
     /** Capability id the chooser-redirect record declares for its orchestration seam. */

@@ -53,7 +53,6 @@ import javax.swing.SwingUtilities;
  * {@link RuntimeTextureAtlasEditorUi}.
  */
 public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEditorSession {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_AUTO_LAYOUT_ALLOW_ROTATION_SETTER = hostSymbol("autoLayoutAllowRotationSetter");
 

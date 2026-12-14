@@ -25,7 +25,6 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class WarpAltMirrorHookContributor implements HookContributor {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String LEGACY_STRIP_MOUNT_METHOD = hostSymbol("legacyStripMountMethod");
 
     private static final String LEGACY_STRIP_LAZY_ACCESSOR = hostSymbol("legacyStripLazyAccessor");

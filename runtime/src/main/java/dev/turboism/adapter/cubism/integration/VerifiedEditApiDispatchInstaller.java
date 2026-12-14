@@ -38,7 +38,6 @@ import java.util.function.BiFunction;
 public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
 
     /** System-property key holding the loader-neutral receiver the injected code calls. */
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     public static final String CALLBACK_KEY = EditProtocolBridge.RECEIVER_PROPERTY;
 
     /** Kill switch honored by both {@link #install} and {@link EditProtocolBridge}. */

@@ -38,7 +38,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
 
     /** System-property key holding the loader-neutral ingress the injected code calls. */
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     public static final String INGRESS_KEY = "dev.turboism.integration.edit-toggle.show-ingress";
 
     private static final String ADAPTER_SLICE_ID = EditorIntegrationSettingsDialogSelectorContract.ADAPTER_SLICE_ID;

@@ -15,7 +15,7 @@ import javax.swing.SwingUtilities;
 
 /** Invokes the non-interactive Glue Skinning core with native Undo ownership. */
 public final class NativeSkinningBridge {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
 
     private static final String MODEL = "com.live2d.cubism.doc.model.CModel";

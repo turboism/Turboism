@@ -34,7 +34,7 @@ import javax.swing.SwingUtilities;
  * non-interactive template application engine.
  */
 public final class NativeModelTemplateBridge {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
 
     private static final String MAIN_MODE = "com.live2d.cubism.doc.modeling.CModelingEditMode_Main";

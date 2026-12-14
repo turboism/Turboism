@@ -39,14 +39,13 @@ public record ExportSettingsHostProfile(
         StaticSelector dialogWindowField,
         StaticSelector windowClass,
         StaticSelector windowJDialog) {
-
-    /** Alias of the dialog owner class selector. */
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_DIALOG_CONTENT_BUILDER_METHOD = hostSymbol("dialogContentBuilderMethod");
 
     private static final String HOST_DIALOG_SHOW_METHOD = hostSymbol("dialogShowMethod");
     private static final String HOST_DIALOG_WINDOW_FIELD = hostSymbol("dialogWindowField");
     private static final String HOST_WINDOW_J_DIALOG_METHOD = hostSymbol("windowJDialogMethod");
+    /** Alias of the dialog owner class selector. */
     public static final String DIALOG_OWNER_ALIAS = "cubism.export-settings.dialog.owner";
     /** Alias of the dialog constructor selector. */
     public static final String DIALOG_CONSTRUCTOR_ALIAS = "cubism.export-settings.dialog.constructor";

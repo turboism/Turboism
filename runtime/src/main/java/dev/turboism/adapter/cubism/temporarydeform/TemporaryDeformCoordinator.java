@@ -27,7 +27,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * synchronization, and native temporary handler activation on the EDT.
  */
 public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTemporaryDeformBridge.Handler {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_REPAINT_CANVAS_REPAINT = hostSymbol("repaintCanvas.repaint");
 

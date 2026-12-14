@@ -34,7 +34,6 @@ import java.util.Optional;
  */
 final class VerifiedIncrementalUpdateInstaller implements VerifiedHookInstaller {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     static final String HOOK_ID = "cubism.model-update.incremental";
 
     /** The admission row this hook froze: policy id, kill-switch semantics and JVM predicate. */

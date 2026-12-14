@@ -29,7 +29,6 @@ import java.util.Objects;
  */
 public final class NativePhysicsSimulatorBridge {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     static final String APP_CLASS = "com.live2d.cubism.CEAppCtrl";
 
     static final String COMPANION_FIELD = "Companion";

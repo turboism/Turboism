@@ -12,7 +12,6 @@ import java.util.Objects;
  */
 final class NativeDeformerReparentBridge {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HELPER_CLASS_NAME = hostSymbol("helperClassName");
 
     private static final String MODEL_CLASS_NAME = "com.live2d.cubism.doc.model.CModel";

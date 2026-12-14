@@ -30,13 +30,13 @@ public record MeshMirrorHostProfile(
         ToolEligibility toolEligibility,
         SelectedPointMove selectedPointMove,
         LinkedDeletion linkedDeletion) {
-    /** Names the reviewed view event dispatcher that can capture axis gestures. */
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_LEGACY_AXIS_DRAW_CALL_DESCRIPTOR = hostSymbol("legacyAxisDrawCallDescriptor");
 
     private static final String HOST_LEGACY_AXIS_DRAW_CALL_METHOD = hostSymbol("legacyAxisDrawCallMethod");
     private static final String HOST_LEGACY_AXIS_DRAW_CALL_OWNER = hostSymbol("legacyAxisDrawCallOwner");
     private static final String HOST_LEGACY_AXIS_DRAW_ENCLOSING_METHOD = hostSymbol("legacyAxisDrawEnclosingMethod");
+    /** Names the reviewed view event dispatcher that can capture axis gestures. */
     public static final String INPUT_OWNER = "com/live2d/cubism/view/context/CEViewContext";
 
     static final String INPUT_METHOD = "onInputEvent";

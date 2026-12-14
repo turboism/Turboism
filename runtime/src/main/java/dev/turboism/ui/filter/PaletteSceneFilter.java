@@ -10,7 +10,6 @@ import javax.swing.JTable;
 
 /** Scene-palette keyword filtering against the scene document list. */
 final class PaletteSceneFilter {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_REVERSE_RESOLVE_PALETTE_PALETTE = hostSymbol("reverseResolvePalette.palette");
 

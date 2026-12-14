@@ -25,7 +25,6 @@ import org.objectweb.asm.Opcodes;
  * while the returned {@code java/io/File} is still on the stack (DUP + call).
  */
 public final class FileChooserHistoryNativeMethodTransformer implements ClassFileTransformer {
-
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_SWING_SHOW_SAVE_DIALOG_OWNER = hostSymbol("swingShowSaveDialogOwner");
 

@@ -42,7 +42,6 @@ import java.util.regex.Pattern;
  */
 final class NativePhysicsPresetStore {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String APP_CONTROLLER_CLASS = hostSymbol("appControllerClass");
 
     private static final String APP_CONTROLLER_SINGLETON_FIELD = hostSymbol("appControllerSingletonField");

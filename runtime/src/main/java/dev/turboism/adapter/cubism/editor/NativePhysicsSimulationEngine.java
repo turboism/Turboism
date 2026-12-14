@@ -53,7 +53,6 @@ import java.util.Objects;
  */
 final class NativePhysicsSimulationEngine {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String EVALUATOR_CLASS = hostSymbol("evaluatorClass");
 
     private static final String EVALUATOR_STEP = hostSymbol("evaluatorStep");

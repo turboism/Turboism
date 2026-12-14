@@ -37,7 +37,6 @@ import java.util.Objects;
  */
 public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegistry {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final RuntimeViewContextMenuRegistry INSTANCE = new RuntimeViewContextMenuRegistry();
 
     private static final String BUTTON_CLASS = "com.live2d.cubism.view.context.guiEntity.GToggleIconButtonEntity";

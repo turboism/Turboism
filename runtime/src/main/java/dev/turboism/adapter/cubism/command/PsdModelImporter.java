@@ -14,7 +14,6 @@ import java.util.Objects;
  */
 final class PsdModelImporter {
 
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String PSD_DOCUMENT_CLASS = "com.live2d.graphics.psd.CPsdDocument";
 
     private static final String LAYERED_IMAGE_CLASS = "com.live2d.cubism.doc.resources.CLayeredImage";
