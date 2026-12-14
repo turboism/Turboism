@@ -1,6 +1,7 @@
 package dev.turboism.plugin.frameanimation.service;
 
 import dev.turboism.plugin.frameanimation.domain.AnchorPoint;
+import dev.turboism.plugin.frameanimation.domain.AtlasFrame;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.List;
@@ -12,6 +13,27 @@ import java.util.Objects;
 public final class FrameMeshAssembler {
 
     private FrameMeshAssembler() {}
+
+    static ArtMeshGeometry atlasGeometry(final AtlasFrame frame, final boolean flipVertical) {
+        final float left = frame.x();
+        final float top = frame.y();
+        final float right = left + frame.tileWidth();
+        final float bottom = top + frame.tileHeight();
+        final float uStart = left / frame.page().width();
+        final float uEnd = right / frame.page().width();
+        final float vStart = (flipVertical ? bottom : top) / frame.page().height();
+        final float vEnd = (flipVertical ? top : bottom) / frame.page().height();
+        return new ArtMeshGeometry(
+                List.of(
+                        new Point2(left, top), new Point2(right, top),
+                        new Point2(right, bottom), new Point2(left, bottom)),
+                List.of(
+                        new Point2(uStart, vStart), new Point2(uEnd, vStart),
+                        new Point2(uEnd, vEnd), new Point2(uStart, vEnd)),
+                QUAD_INDICES);
+    }
+
+    private static final List<Integer> QUAD_INDICES = List.of(0, 1, 2, 0, 2, 3);
 
     /**
      * Builds the source geometry corresponding 1:1 to the image's raster plane [0, width] x [0, height].
@@ -41,8 +63,7 @@ public final class FrameMeshAssembler {
                     new Point2(0.0f, 1.0f), new Point2(1.0f, 1.0f), new Point2(1.0f, 0.0f), new Point2(0.0f, 0.0f));
         }
 
-        final List<Integer> triangleIndices = List.of(0, 1, 2, 0, 2, 3);
-        return new ArtMeshGeometry(positions, uvs, triangleIndices);
+        return new ArtMeshGeometry(positions, uvs, QUAD_INDICES);
     }
 
     /**

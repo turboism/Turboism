@@ -21,7 +21,6 @@ import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.id.RawImageId;
-import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
@@ -44,7 +43,6 @@ import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Parts;
-import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
@@ -392,12 +390,11 @@ class NumbersAssetEndToEndTest {
         }
 
         @Override
-        public Drawable createWithSourceGeometry(
-                final String name,
-                final Part parent,
-                final int index,
-                final ArtMeshGeometry sourceGeometry,
-                final List<Point2> defaultPositions) {
+        public List<Drawable> createManyWithSourceGeometry(List<SourceGeometryRequest> requests) {
+            return requests.stream().map(request -> createMesh(request.name())).toList();
+        }
+
+        private Drawable createMesh(final String name) {
             final HarnessDrawable d = new HarnessDrawable(new ArtMeshId("mesh_" + (counter++)), name);
             created.add(d);
             return d;

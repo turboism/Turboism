@@ -8,6 +8,7 @@ import java.awt.Window;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -17,15 +18,13 @@ import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 
 /**
- * Reusable modeless progress window, centered on the visible Cubism Editor frame.
- * All operations may be called from worker threads. Closing is terminal and idempotent;
- * the window offers no cancellation because the caller owns the operation lifecycle.
+ * Shows modeless progress by default. A modal caller supplies its own cancellation button.
+ * Closing the window ends its lifecycle.
  *
  * <p>A caller that blocks the event thread must call {@link #flush()} after every update. The
  * window is otherwise painted only when the event thread returns to its loop.</p>
  */
 public final class TurboismProgressDialog implements AutoCloseable {
-    private final Window owner;
     private final String title;
     private final AtomicBoolean closed = new AtomicBoolean();
     private volatile String message;
@@ -42,22 +41,30 @@ public final class TurboismProgressDialog implements AutoCloseable {
      * @param message localized initial message
      */
     public TurboismProgressDialog(final String title, final String message) {
-        this(null, title, message);
-    }
-
-    private TurboismProgressDialog(final Window owner, final String title, final String message) {
-        this.owner = owner;
         this.title = Objects.requireNonNull(title, "title");
         this.message = Objects.requireNonNull(message, "message");
     }
 
     /** Opens the window, or brings an existing window to the front. */
     public void show() {
+        open(null, null);
+    }
+
+    /**
+     * Blocks the owner until the caller closes this window. Call this method on the event thread.
+     * @param owner parent window
+     * @param cancel cancellation button that also controls the window close action
+     */
+    public void showModal(final Window owner, final JButton cancel) {
+        open(Objects.requireNonNull(owner), Objects.requireNonNull(cancel));
+    }
+
+    private void open(final Window owner, final JButton cancel) {
         onEdt(() -> {
             if (closed.get()) return;
             if (dialog == null) {
                 final Window parent = owner != null ? owner : editorOwner();
-                dialog = TurboismWindowFactory.dialog(parent, title, false);
+                dialog = TurboismWindowFactory.dialog(parent, title, cancel != null);
                 if (dialog == null) return;
                 dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
                 dialog.setResizable(false);
@@ -68,12 +75,23 @@ public final class TurboismProgressDialog implements AutoCloseable {
                 content.setBorder(BorderFactory.createEmptyBorder(18, 20, 18, 20));
                 content.add(label, BorderLayout.NORTH);
                 content.add(progress, BorderLayout.CENTER);
+                if (cancel != null) {
+                    progress.setStringPainted(true);
+                    content.add(cancel, BorderLayout.SOUTH);
+                    dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+                        @Override
+                        public void windowClosing(java.awt.event.WindowEvent event) {
+                            if (cancel.isEnabled()) cancel.doClick();
+                        }
+                    });
+                }
                 dialog.setContentPane(content);
                 dialog.pack();
                 dialog.setSize(new Dimension(Math.max(380, dialog.getWidth()), dialog.getHeight()));
             }
             if (!dialog.isVisible()) dialog.setLocationRelativeTo(dialog.getOwner());
             dialog.setVisible(true);
+            if (dialog == null) return;
             dialog.toFront();
             paintNow();
         });

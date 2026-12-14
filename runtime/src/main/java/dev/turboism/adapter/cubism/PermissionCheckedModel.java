@@ -17,6 +17,8 @@ import java.util.Optional;
 /** Permission-checked {@link CubismModel} view for one facade scope. */
 final class PermissionCheckedModel implements CubismModel {
     private static final String BLEND_ACCESS_OPERATION = "model.parameterBindings.blendShapes";
+    private static final String GROUP_IMAGES = "model.textures.withImageGroup";
+    private static final String BIND_PARAMETER = "model.parameterBindings.bind";
     private static final String BLEND_SNAPSHOT_OPERATION = "model.blendShapes.snapshot";
     private static final String BLEND_BIND_OPERATION = "model.blendShapes.bind";
     private static final String BLEND_WRITE_OPERATION = "model.blendShapes.write";
@@ -247,6 +249,15 @@ final class PermissionCheckedModel implements CubismModel {
                     final dev.turboism.sdk.cubism.model.AtlasPageAppendPlan plan) {
                 facade.requireModelWrite("model.textures.appendTextureAtlasPages");
                 return textures.appendTextureAtlasPages(java.util.Objects.requireNonNull(plan, "plan"));
+            }
+
+            @Override
+            public void withImageGroup(
+                    final String groupName,
+                    final List<dev.turboism.sdk.cubism.model.AuthorizedImageContent> images,
+                    final Runnable work) {
+                facade.requireModelWrite(GROUP_IMAGES);
+                textures.withImageGroup(groupName, images, work);
             }
 
             @Override
@@ -626,9 +637,11 @@ final class PermissionCheckedModel implements CubismModel {
             public void bind(
                     final dev.turboism.sdk.cubism.model.ParameterBindingTarget target,
                     final List<dev.turboism.sdk.cubism.model.ParameterBindingPoint> points) {
-                write(
+                facade.requireModelWrite(BIND_PARAMETER);
+                facade.runSemantic(
                         CubismOperation.BIND_PARAMETER,
-                        "model.parameterBindings.bind",
+                        parameterId.value(),
+                        () -> bindingSnapshot(parameterId, target),
                         () -> operations.bind(target, points));
             }
 
@@ -1083,6 +1096,22 @@ final class PermissionCheckedModel implements CubismModel {
     public void update() {
         facade.requireModelWrite("model.update");
         facade.runSemanticConfirmed(CubismOperation.UPDATE_MODEL, id().value(), delegate::update);
+    }
+
+    private List<dev.turboism.sdk.cubism.model.ParameterBinding> bindingSnapshot(
+            final dev.turboism.sdk.cubism.id.ParameterId parameterId,
+            final dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
+        if (CubismFacadeAdapters.inSourceBatch(facade)
+                && target.type() == dev.turboism.sdk.cubism.model.ParameterBindingTargetType.ART_MESH) {
+            return delegate
+                    .drawables()
+                    .find(new dev.turboism.sdk.cubism.id.ArtMeshId(target.id()))
+                    .getParameterBindings()
+                    .stream()
+                    .filter(binding -> parameterId.equals(binding.parameterId()))
+                    .toList();
+        }
+        return bindingSnapshot(parameterId);
     }
 
     private List<dev.turboism.sdk.cubism.model.ParameterBinding> bindingSnapshot(

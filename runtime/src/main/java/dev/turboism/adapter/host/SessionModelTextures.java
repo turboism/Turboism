@@ -144,6 +144,14 @@ final class SessionModelTextures
     }
 
     @Override
+    public void withImageGroup(
+            final String groupName,
+            final List<dev.turboism.sdk.cubism.model.AuthorizedImageContent> images,
+            final Runnable work) {
+        host.guardedVoid(generation, () -> delegate.withImageGroup(groupName, images, work));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.ModelImageBinding registerImageAndBind(
             final dev.turboism.sdk.cubism.model.AuthorizedImageContent image,
             final dev.turboism.sdk.cubism.id.ArtMeshId target) {

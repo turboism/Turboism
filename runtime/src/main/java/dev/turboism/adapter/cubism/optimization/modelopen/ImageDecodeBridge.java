@@ -171,6 +171,45 @@ public final class ImageDecodeBridge {
 
     private ImageDecodeBridge() {}
 
+    private static final ThreadLocal<PreparedPng> PREPARED = new ThreadLocal<>();
+
+    /** Keeps the native image request on the editor thread while workers decode private PNG data. */
+    public static final class PreparedPng {
+        private final byte[] bytes;
+        private final BufferedImage pixels;
+
+        private PreparedPng(byte[] bytes) {
+            this.bytes = bytes;
+            pixels = FastPngDecoder.tryDecodeToIntArgb(bytes);
+        }
+
+        /** Offers the pixels to one matching ARGB request during this native read. */
+        public <T> T during(java.util.function.Supplier<T> read) {
+            final var previous = PREPARED.get();
+            PREPARED.set(this);
+            try {
+                return read.get();
+            } finally {
+                if (previous == null) PREPARED.remove();
+                else PREPARED.set(previous);
+            }
+        }
+    }
+
+    /** Takes ownership of an isolated byte array for one registration. */
+    public static PreparedPng preparePng(byte[] bytes) {
+        return new PreparedPng(bytes);
+    }
+
+    private static BufferedImage decodeArgb(byte[] bytes) {
+        final var prepared = PREPARED.get();
+        if (prepared != null && Arrays.equals(bytes, prepared.bytes)) {
+            PREPARED.remove();
+            return prepared.pixels;
+        }
+        return FastPngDecoder.tryDecodeToIntArgb(bytes);
+    }
+
     /**
      * Reads a buffered image, wrapping owned in-memory streams in {@link MemoryCacheImageInputStream}
      * without changing global {@link ImageIO} cache settings.
@@ -211,7 +250,7 @@ public final class ImageDecodeBridge {
         if (originalStream instanceof ByteArrayInputStream && activeStream != null) {
             if (targetType == BufferedImage.TYPE_INT_ARGB) {
                 final byte[] rawBytes = extractRawBytes(activeStream);
-                final BufferedImage direct = FastPngDecoder.tryDecodeToIntArgb(rawBytes);
+                final BufferedImage direct = decodeArgb(rawBytes);
                 if (direct != null) {
                     return direct;
                 }

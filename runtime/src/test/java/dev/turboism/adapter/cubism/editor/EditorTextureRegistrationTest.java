@@ -26,6 +26,49 @@ class EditorTextureRegistrationTest {
 
     static final ArtMeshId MESH = new ArtMeshId("mesh");
     static final ArtMeshId MESH2 = new ArtMeshId("mesh2");
+    private static final String FOLDER = "Run";
+    private static final String SECOND_PAGE = "run_2.png";
+    private static final int FIRST = 0;
+    private static final int PAGE_COUNT = 2;
+
+    @Test
+    void groupsPagesUnderOneRawImageAndOneModelGroupAcrossUndoRedo() throws Exception {
+        onEdt(f -> {
+            final var textures = f.textures();
+            final var pages = List.of(grant(), AuthorizedImageContent.of(png(), SECOND_PAGE));
+            final var result = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of(FOLDER), () -> {
+                textures.withImageGroup(FOLDER, pages, () -> {
+                    textures.registerImageAndBind(pages.get(FIRST), MESH);
+                    textures.registerImageAndBind(pages.get(PAGE_COUNT - 1), MESH2);
+                });
+                return FOLDER;
+            });
+            assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
+            final var raw = f.manager.rawImages.get(FIRST).image;
+            final var group = f.manager.modelImageGroups.get(FIRST);
+            assertEquals(
+                    List.of(FOLDER),
+                    f.manager.rawImages.stream().map(w -> w.image.name).toList());
+            assertEquals(
+                    List.of(FOLDER),
+                    f.manager.modelImageGroups.stream().map(g -> g.name).toList());
+            assertEquals(
+                    pages.stream()
+                            .map(AuthorizedImageContent::sourceDescription)
+                            .toList(),
+                    raw.children().stream()
+                            .map(EditorTextureRegistrationFixture.Layer::name)
+                            .toList());
+            assertEquals(PAGE_COUNT, group.images.size());
+            f.history.get(FIRST).undo();
+            assertTrue(f.manager.rawImages.isEmpty());
+            assertTrue(f.manager.modelImageGroups.isEmpty());
+            f.history.get(FIRST).redo();
+            assertSame(raw, f.manager.rawImages.get(FIRST).image);
+            assertEquals(
+                    PAGE_COUNT, f.manager.modelImageGroups.get(FIRST).images.size());
+        });
+    }
 
     static byte[] png() {
         try {
@@ -64,9 +107,16 @@ class EditorTextureRegistrationTest {
         onEdt(f -> {
             final var textures = f.textures();
             final var result = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("whole import"), () -> {
-                final var image = textures.registerImageAndBind(grant(), MESH);
-                textures.bindModelImage(image.modelImageId(), MESH2);
-                return image;
+                final var page = grant();
+                final var unused = grant();
+                textures.withImageGroup(MESH.value(), List.of(page, unused), () -> {
+                    assertFalse(page.consumed());
+                    final var image = textures.registerImageAndBind(page, MESH);
+                    textures.bindModelImage(image.modelImageId(), MESH2);
+                });
+                assertTrue(page.consumed());
+                assertFalse(unused.consumed());
+                return page;
             });
             assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
             assertTrue(f.lastRefreshRequirements.contains(

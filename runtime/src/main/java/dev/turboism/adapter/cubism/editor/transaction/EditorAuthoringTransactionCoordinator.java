@@ -194,6 +194,18 @@ public final class EditorAuthoringTransactionCoordinator {
         return ambient.get() != null;
     }
 
+    /** Only explicit source batches can postpone scalar opacity evaluation. */
+    public boolean sourceBatchActive() {
+        final var scope = ambient.get();
+        return scope != null && scope.sourceBatch();
+    }
+
+    /** A stored-source batch preserves mesh membership until the next instance evaluation. */
+    public <T> T sourceBatchMeshIndex(Object source, Class<T> type, java.util.function.Supplier<T> factory) {
+        final var scope = ambient.get();
+        return scope != null && scope.sourceBatch() ? scope.meshIndex(source, type, factory) : factory.get();
+    }
+
     /**
      * Rejects one hand-written native Undo envelope while an ambient authoring transaction is
      * open on this thread: the envelope's detached {@code edit-mode} group can neither join the

@@ -11,8 +11,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Window;
+import java.awt.event.WindowEvent;
 import java.util.Arrays;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -126,6 +129,44 @@ class TurboismProgressDialogTest {
                 if (editor[0] != null) editor[0].dispose();
             });
         }
+    }
+
+    private static final String MODAL_TITLE = "Modal import";
+
+    @Test
+    void modalCloseRespectsTheCancellationButton() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final var owner = new JDialog();
+            final var cancel = new JButton();
+            final var window = new TurboismProgressDialog(MODAL_TITLE, MODAL_TITLE);
+            cancel.addActionListener(event -> window.close());
+            final var check = new FutureTask<Void>(() -> {
+                try (window) {
+                    final var dialog = visibleProgress(MODAL_TITLE);
+                    assertSame(owner, dialog.getOwner());
+                    assertTrue(dialog.isModal());
+                    assertTrue(bar(dialog).isStringPainted());
+                    cancel.setEnabled(false);
+                    dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING));
+                    assertTrue(dialog.isShowing());
+                    cancel.setEnabled(true);
+                    dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING));
+                    assertFalse(dialog.isDisplayable());
+                }
+                return null;
+            });
+            try {
+                SwingUtilities.invokeLater(check);
+                window.showModal(owner, cancel);
+                assertTrue(check.isDone());
+                check.get();
+            } catch (Exception failure) {
+                throw new AssertionError(failure);
+            } finally {
+                owner.dispose();
+            }
+        });
     }
 
     private static Rectangle displayBounds() {

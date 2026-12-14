@@ -40,6 +40,7 @@ import java.util.function.Supplier;
 
 /** Exact-version Editor write envelopes and Inspector property writes behind {@link EditorObjectReadAccess}. */
 final class EditorObjectWriteAccess {
+    private static final String OPACITY_PROPERTY = "opacity";
 
     private static final String OPERATION_ID = "cubism.object.write-envelope";
     private static final String WARP_HISTORY_TARGET_TYPE = "WARP_DEFORMER";
@@ -823,7 +824,8 @@ final class EditorObjectWriteAccess {
                 || "keyformDrawOrdersBatch".equals(property)
                 || "keyformValuesBatch".equals(property)
                 || "drawOrder".equals(property)
-                || "culling".equals(property);
+                || "culling".equals(property)
+                || (OPACITY_PROPERTY.equals(property) && authoringCoordinator.sourceBatchActive());
         final EnumSet<EditorRefreshRequirement> refreshRequirements = EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);
         if (deferPanels) {
             refreshRequirements.add(EditorRefreshRequirement.PART_PALETTE);
@@ -1205,7 +1207,7 @@ final class EditorObjectWriteAccess {
                     modelSource,
                     objectSource,
                     form,
-                    "opacity",
+                    OPACITY_PROPERTY,
                     action,
                     () -> resolver.invoke(writeAlias, form, Float.valueOf(value)),
                     () -> Float.compare(number(resolver.invoke(readAlias, form), action), value) == 0,

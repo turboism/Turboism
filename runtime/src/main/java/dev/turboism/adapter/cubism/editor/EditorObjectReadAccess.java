@@ -122,7 +122,7 @@ final class EditorObjectReadAccess {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
         this.morphTargetAccess = Objects.requireNonNull(morphTargetAccess, "morphTargetAccess");
-        this.core = new EditorObjectReadCore(resolver, currentGuard, evaluatedJoin, lazyPublish);
+        this.core = new EditorObjectReadCore(resolver, currentGuard, evaluatedJoin, lazyPublish, authoringCoordinator);
         // The read access is the composition point for the object write families: one writer over
         // the model access's coordinator is enough, and a read-only composition (no coordinator)
         // simply never writes.
@@ -375,6 +375,14 @@ final class EditorObjectReadAccess {
     List<ParameterBinding> parameterBindings(
             final String identity, final Object source, final Object model, final ParameterId parameterId) {
         return bindingReads.parameterBindings(identity, source, model, parameterId);
+    }
+
+    List<ParameterBinding> parameterBindings(
+            String identity, Object source, Object model, ParameterId parameterId, ParameterBindingTarget target) {
+        if (authoringCoordinator == null || !authoringCoordinator.sourceBatchActive()) {
+            return parameterBindings(identity, source, model, parameterId);
+        }
+        return bindingReads.targetBindings(identity, source, model, parameterId, target);
     }
 
     Object bindingTargetSource(

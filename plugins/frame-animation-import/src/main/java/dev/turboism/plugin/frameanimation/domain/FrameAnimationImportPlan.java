@@ -8,7 +8,7 @@ import java.util.Objects;
  */
 public record FrameAnimationImportPlan(
         String partName,
-        List<FrameItem> frames,
+        List<? extends FrameSource> frames,
         ParameterConfig parameterConfig,
         DisplayStrategy displayStrategy,
         KeyformBindingMode bindingMode,
@@ -20,7 +20,7 @@ public record FrameAnimationImportPlan(
 
     public FrameAnimationImportPlan(
             final String partName,
-            final List<FrameItem> frames,
+            final List<? extends FrameSource> frames,
             final ParameterConfig parameterConfig,
             final DisplayStrategy displayStrategy,
             final KeyformBindingMode bindingMode,

@@ -3,6 +3,7 @@ package dev.turboism.plugin.frameanimation;
 import dev.turboism.plugin.frameanimation.domain.FrameAnimationImportPlan;
 import dev.turboism.plugin.frameanimation.domain.FrameAnimationImportResult;
 import dev.turboism.plugin.frameanimation.service.FrameAnimationImportService;
+import dev.turboism.plugin.frameanimation.service.FrameProgress;
 import dev.turboism.plugin.frameanimation.ui.FrameAnimationDialog;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
@@ -169,14 +170,15 @@ public final class FrameAnimationImportPlugin implements CubismPlugin {
 
     private void showDialog(final CubismModel model) {
         final FrameAnimationDialog dialog = new FrameAnimationDialog(null, localization);
-        final FrameAnimationImportPlan plan = dialog.showDialog();
-        if (plan == null) {
-            return; // User cancelled
-        }
+        dialog.showDialog((plan, progress) -> executeImport(model, plan, progress));
+    }
 
+    private void executeImport(
+            final CubismModel model, final FrameAnimationImportPlan plan, final FrameProgress progress) {
         try {
             final AuthoringTransactionService tx = context.cubism().authoringTransactions();
-            final AuthoringTransactionResult<FrameAnimationImportResult> result = service.execute(model, plan, tx);
+            final AuthoringTransactionResult<FrameAnimationImportResult> result =
+                    service.execute(model, plan, tx, progress);
 
             if (result.outcome() == AuthoringTransactionOutcome.COMMITTED
                     && result.value().isPresent()) {

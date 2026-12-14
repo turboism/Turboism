@@ -16,6 +16,7 @@ import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContr
 import dev.turboism.mapping.verification.selector.EditorInspectorDrawableWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectHierarchyEditSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorObjectWriteSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -383,7 +384,8 @@ class EditorArtMeshKeyformTransactionTest {
     }
 
     @Test
-    void explicitStoredDrawOrderBatchEvaluatesOnceAndRestoresOnFailure() {
+    void explicitAppearanceBatchEvaluatesOnceAndRestoresOnFailure() {
+        final float initialOpacity = .25f;
         for (boolean abort : List.of(false, true))
             onEdt(f -> {
                 var before = f.mesh.authoringSnapshot();
@@ -391,6 +393,8 @@ class EditorArtMeshKeyformTransactionTest {
                     f.coordinator.batchStoredSourceWrites(f.binding, () -> {
                         f.mesh.setDrawOrder(600);
                         f.mesh.setDrawOrder(700);
+                        f.mesh.setOpacity(initialOpacity);
+                        assertEquals(initialOpacity, f.mesh.getOpacity());
                         assertEquals(
                                 700,
                                 f.mesh.authoringSnapshot().forms().stream()
@@ -417,6 +421,8 @@ class EditorArtMeshKeyformTransactionTest {
                         f.mesh.setDrawOrder(650);
                         assertEquals(
                                 1, f.host.updates, "Outside the explicit batch, instances stay immediately current");
+                        f.mesh.setOpacity(initialOpacity);
+                        assertEquals(2, f.host.updates);
                         return null;
                     });
             assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
@@ -1348,6 +1354,11 @@ class EditorArtMeshKeyformTransactionTest {
                 method(M + "drawable-form.opacity", StoredForm.class, "opacity"),
                 method(M + "drawable-form.set-opacity", StoredForm.class, "setOpacity", float.class),
                 method(
+                        M + "parameter-controllable-handler.create-undo-for-all-edit",
+                        NativeSource.class,
+                        "snapshotUndo",
+                        String.class),
+                method(
                         M + "parameter-controllable-handler.create-undo-for-keyform-edit",
                         NativeSource.class,
                         "snapshotUndo",
@@ -1374,9 +1385,11 @@ class EditorArtMeshKeyformTransactionTest {
         legacyAliases.addAll(EditorHistoryReadSelectorContract.REQUIRED_ALIASES);
         legacyAliases.addAll(EditorObjectHierarchyEditSelectorContract.REQUIRED_ALIASES);
         legacyAliases.addAll(EditorInspectorDrawableWriteSelectorContract.REQUIRED_ALIASES);
+        legacyAliases.addAll(EditorObjectWriteSelectorContract.ART_MESH_REQUIRED_ALIASES);
         for (final var alias : legacyAliases) selectors.putIfAbsent(alias, method(alias, Unused.class, "fail"));
         final var capabilities = new HashSet<>(EditorArtMeshAuthoringReadSelectorContract.CAPABILITY_IDS);
         capabilities.add(EditorObjectReadSelectorContract.CAPABILITY_ID);
+        capabilities.add(EditorObjectWriteSelectorContract.ART_MESH_CAPABILITY_ID);
         if (!denyParent) capabilities.add(EditorObjectHierarchyEditSelectorContract.CAPABILITY_ID);
         capabilities.add(EditorArtMeshKeyformSelectorContract.CAPABILITY_ID);
         if (!denyHistory) capabilities.add("cubism.editor-history.read");

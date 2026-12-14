@@ -44,6 +44,21 @@ final class ImageDecodeAndArchiveParityTest {
         assertArrayEquals(expected.getRGB(0, 0, 37, 29, null, 0, 37), decoded.getRGB(0, 0, 37, 29, null, 0, 37));
 
         final ByteArrayInputStream empty = new ByteArrayInputStream(new byte[] {1, 2, 3, 4});
+        final var prepared = ImageDecodeBridge.preparePng(pngBytes);
+        final var pixels = prepared.during(() -> {
+            try {
+                final var different = new ByteArrayInputStream(empty.readAllBytes());
+                assertNull(ImageDecodeBridge.readBufferedImage(different, different, BufferedImage.TYPE_INT_ARGB));
+                final var matching = new ByteArrayInputStream(pngBytes.clone());
+                return ImageDecodeBridge.readBufferedImage(matching, matching, BufferedImage.TYPE_INT_ARGB);
+            } catch (IOException failure) {
+                throw new AssertionError(failure);
+            }
+        });
+        assertArrayEquals(
+                ((java.awt.image.DataBufferInt) expected.getRaster().getDataBuffer()).getData(),
+                ((java.awt.image.DataBufferInt) pixels.getRaster().getDataBuffer()).getData());
+        empty.reset();
         assertNull(ImageDecodeBridge.readBufferedImage(empty, empty));
         assertEquals(initialUseCache, ImageIO.getUseCache());
     }

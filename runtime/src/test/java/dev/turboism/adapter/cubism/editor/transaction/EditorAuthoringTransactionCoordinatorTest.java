@@ -1311,13 +1311,20 @@ final class EditorAuthoringTransactionCoordinatorTest {
         final var callbackRan = new AtomicBoolean();
         final var evaluationRan = new AtomicBoolean();
         final var source = new Object();
+        final var initialIndex = new Object();
         final var result = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("batch normal"), () -> {
             f.coordinator.batchStoredSourceWrites(f.binding, () -> {
                 callbackRan.set(true);
+                f.coordinator.sourceBatchMeshIndex(source, Object.class, () -> initialIndex);
+                assertSame(initialIndex, f.coordinator.sourceBatchMeshIndex(source, Object.class, Object::new));
                 f.coordinator.evaluateStoredSource(f.binding, source, () -> evaluationRan.set(true));
                 assertFalse(evaluationRan.get(), "Deferred evaluation must not run before batch ends");
             });
             assertTrue(evaluationRan.get(), "Deferred evaluation must run when batch ends");
+            f.coordinator.batchStoredSourceWrites(
+                    f.binding,
+                    () -> assertNotEquals(
+                            initialIndex, f.coordinator.sourceBatchMeshIndex(source, Object.class, Object::new)));
             return "ok";
         });
         assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());

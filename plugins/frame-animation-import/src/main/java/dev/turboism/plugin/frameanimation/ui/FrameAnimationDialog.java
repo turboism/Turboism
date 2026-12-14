@@ -3,12 +3,15 @@ package dev.turboism.plugin.frameanimation.ui;
 import dev.turboism.plugin.frameanimation.domain.AnchorPoint;
 import dev.turboism.plugin.frameanimation.domain.DisplayStrategy;
 import dev.turboism.plugin.frameanimation.domain.FrameAnimationImportPlan;
-import dev.turboism.plugin.frameanimation.domain.FrameItem;
+import dev.turboism.plugin.frameanimation.domain.FrameSource;
 import dev.turboism.plugin.frameanimation.domain.KeyformBindingMode;
 import dev.turboism.plugin.frameanimation.domain.ParameterConfig;
 import dev.turboism.plugin.frameanimation.domain.SpriteSheetConfig;
+import dev.turboism.plugin.frameanimation.service.FrameProgress;
+import dev.turboism.plugin.frameanimation.slice.SequenceAtlas;
 import dev.turboism.plugin.frameanimation.slice.SpriteSheetSlicer;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismProgressDialog;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -20,9 +23,12 @@ import java.awt.Insets;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -37,6 +43,7 @@ import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingWorker;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
@@ -70,7 +77,7 @@ public final class FrameAnimationDialog extends JDialog {
     private final JCheckBox chkFlipVertical = new JCheckBox();
 
     private final JTabbedPane tabbedPane = new JTabbedPane();
-    private FrameAnimationImportPlan confirmedPlan;
+    private BiConsumer<FrameAnimationImportPlan, FrameProgress> importer;
 
     public FrameAnimationDialog(final Frame owner, final PluginLocalization localization) {
         super(owner, localization.text("dialog.title"), true);
@@ -84,12 +91,10 @@ public final class FrameAnimationDialog extends JDialog {
         setLocationRelativeTo(owner);
     }
 
-    /**
-     * Shows the modal dialog and returns the confirmed import plan, or {@code null} on cancel.
-     */
-    public FrameAnimationImportPlan showDialog() {
+    /** Keeps the wizard open until the import transaction ends. */
+    public void showDialog(final BiConsumer<FrameAnimationImportPlan, FrameProgress> importer) {
+        this.importer = importer;
         setVisible(true);
-        return confirmedPlan;
     }
 
     private void buildUi() {
@@ -212,6 +217,7 @@ public final class FrameAnimationDialog extends JDialog {
         gbc.gridx = 0;
         panel.add(new JLabel(loc.text("dialog.strategy.bindingMode")), gbc);
         gbc.gridx = 1;
+        comboBinding.setSelectedItem(KeyformBindingMode.LOCAL_NEIGHBORHOOD);
         panel.add(comboBinding, gbc);
 
         gbc.gridx = 2;
@@ -289,8 +295,6 @@ public final class FrameAnimationDialog extends JDialog {
     }
 
     private void onImportConfirmed() {
-        final List<FrameItem> frames = new ArrayList<>();
-
         if (tabbedPane.getSelectedIndex() == 0) {
             // Sprite Sheet Mode
             if (currentSpriteSheet == null) {
@@ -303,7 +307,8 @@ public final class FrameAnimationDialog extends JDialog {
             final boolean colMajor = chkColMajor.isSelected();
             final SpriteSheetConfig cfg = new SpriteSheetConfig(rows, cols, fc, colMajor);
 
-            frames.addAll(SpriteSheetSlicer.slice(currentSpriteSheet, cfg));
+            final BufferedImage sheet = currentSpriteSheet;
+            prepare(cfg.frameCount(), (cancelled, count) -> SpriteSheetSlicer.slice(sheet, cfg, cancelled, count));
         } else {
             // Image Sequence Mode
             final List<File> files = imageListPanel.getFiles();
@@ -311,25 +316,71 @@ public final class FrameAnimationDialog extends JDialog {
                 JOptionPane.showMessageDialog(this, loc.text("status.noFrames"));
                 return;
             }
-            for (int i = 0; i < files.size(); i++) {
-                final File f = files.get(i);
-                try {
-                    final BufferedImage img = ImageIO.read(f);
-                    if (img != null) {
-                        frames.add(new FrameItem(i, f.getName(), img));
-                    }
-                } catch (IOException ex) {
-                    JOptionPane.showMessageDialog(this, "Failed to read image: " + f.getName());
-                    return;
+            final String label = txtPartName.getText().strip();
+            prepare(files.size(), (cancelled, count) -> SequenceAtlas.prepare(files, label, cancelled, count));
+        }
+    }
+
+    private static final String IMPORT = "dialog.import";
+    private static final String CANCEL = "dialog.cancel";
+    private static final String FAILED = "status.failed";
+    private static final int START = 0;
+    private static final int LAST_OFFSET = 1;
+
+    @FunctionalInterface
+    private interface Preparation {
+        List<? extends FrameSource> run(BooleanSupplier cancelled, IntConsumer count) throws IOException;
+    }
+
+    private void prepare(final int total, final Preparation preparation) {
+        final var progress = new TurboismProgressDialog(loc.text(IMPORT), loc.text(IMPORT));
+        final var display = new ImportProgress(loc, progress);
+        display.update(FrameProgress.Stage.PREPARE, START, total);
+        final JButton cancel = new JButton(loc.text(CANCEL));
+        final SwingWorker<List<? extends FrameSource>, Integer> worker = new SwingWorker<>() {
+            @Override
+            protected List<? extends FrameSource> doInBackground() throws IOException {
+                return preparation.run(this::isCancelled, this::publish);
+            }
+
+            @Override
+            protected void process(List<Integer> counts) {
+                if (cancel.isEnabled() && !isCancelled()) {
+                    display.update(FrameProgress.Stage.PREPARE, counts.get(counts.size() - LAST_OFFSET), total);
                 }
             }
-        }
 
-        if (frames.isEmpty()) {
-            JOptionPane.showMessageDialog(this, loc.text("status.noFrames"));
-            return;
-        }
+            @Override
+            protected void done() {
+                try (progress) {
+                    if (isCancelled() || !FrameAnimationDialog.this.isShowing()) return;
+                    final var frames = get();
+                    cancel.setEnabled(false);
+                    importer.accept(plan(frames), display);
+                } catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (ExecutionException failure) {
+                    showFailure(failure.getCause());
+                    return;
+                } catch (IllegalArgumentException failure) {
+                    showFailure(failure);
+                    return;
+                }
+                dispose();
+            }
+        };
+        cancel.addActionListener(event -> worker.cancel(true));
+        worker.execute();
+        progress.showModal(this, cancel);
+        if (!worker.isDone()) worker.cancel(true);
+    }
 
+    private void showFailure(Throwable failure) {
+        JOptionPane.showMessageDialog(this, loc.format(FAILED, failure.getMessage()));
+    }
+
+    private FrameAnimationImportPlan plan(final List<? extends FrameSource> frames) {
         final String paramId = txtParamId.getText().trim();
         final String paramName = txtParamName.getText().trim();
         final String partName = txtPartName.getText().trim();
@@ -341,9 +392,7 @@ public final class FrameAnimationDialog extends JDialog {
         final boolean flipVertical = chkFlipVertical.isSelected();
 
         final ParameterConfig paramCfg = ParameterConfig.ofFrames(paramId, paramName, frames.size(), repeat);
-        this.confirmedPlan = new FrameAnimationImportPlan(
+        return new FrameAnimationImportPlan(
                 partName, frames, paramCfg, strategy, bindingMode, anchor, 0f, 0f, drawOrder, flipVertical);
-
-        dispose();
     }
 }

@@ -60,6 +60,15 @@ final class EditorObjectBindingReadAccess {
         return List.copyOf(result);
     }
 
+    List<ParameterBinding> targetBindings(
+            String identity, Object source, Object model, ParameterId parameterId, ParameterBindingTarget target) {
+        requireBindingReadAuthorized();
+        final Object owner = bindingTargetSource(identity, source, model, target);
+        return parameterBindings(identity, source, model, owner, target).stream()
+                .filter(binding -> binding.parameterId().equals(parameterId))
+                .toList();
+    }
+
     Object bindingTargetSource(
             final String identity, final Object source, final Object model, final ParameterBindingTarget target) {
         Objects.requireNonNull(target, "target");

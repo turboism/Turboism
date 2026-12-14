@@ -10,7 +10,7 @@ import java.util.Objects;
  * @param name display name of this frame (e.g. "Frame_0" or file name)
  * @param image raster image for this frame
  */
-public record FrameItem(int index, String name, BufferedImage image) {
+public record FrameItem(int index, String name, BufferedImage image) implements FrameSource {
 
     public FrameItem {
         if (index < 0) {

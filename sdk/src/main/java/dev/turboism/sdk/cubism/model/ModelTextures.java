@@ -196,6 +196,22 @@ public interface ModelTextures {
     }
 
     /**
+     * Groups image registrations in one authoring transaction. Hosts without grouping support register images separately.
+     * Only registration consumes a grant.
+     *
+     * @param groupName project folder name for both raw and model images
+     * @param images grants in registration order
+     * @param work synchronous registration work on the editor thread
+     */
+    @CubismEditor(from = "5.0.00")
+    default void withImageGroup(
+            final String groupName, final List<AuthorizedImageContent> images, final Runnable work) {
+        Objects.requireNonNull(groupName);
+        Objects.requireNonNull(images);
+        work.run();
+    }
+
+    /**
      * Binds an already-registered model image to an unbound ArtMesh.
      *
      * <p>Binding the same image to the same ArtMesh again is a no-change
