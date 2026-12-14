@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のネイティブパレット（プロジェクト、パーツ、デフ�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.10` |
+| バージョン | `0.68.11` |
 | プラグイン ID | `dev.turboism.plugin.paletteflyout` |
 | カテゴリ | `workflow` |
 | タグ | palette, flyout, workflow, floating-window |

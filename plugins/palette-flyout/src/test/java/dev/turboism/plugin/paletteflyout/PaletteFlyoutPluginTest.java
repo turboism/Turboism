@@ -109,7 +109,7 @@ final class PaletteFlyoutPluginTest {
     }
 
     @Test
-    void pluginContributesButtonsTogglesReusedFlyoutAndCleansUpOnDisable() {
+    void pluginContributesButtonsTogglesConcurrentFlyoutsAndCleansUpOnDisable() {
         final List<PaletteTabInfo> tabs = List.of(
                 new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER),
                 new PaletteTabInfo("native.tool", "Tool Details", false, PaletteTabInfo.Kind.TOOL_DETAILS),
@@ -162,20 +162,19 @@ final class PaletteFlyoutPluginTest {
         assertEquals(1, openCount.get());
         assertEquals(0, closeCount.get());
 
-        // Switch to Tool Details: closes previous flyout and opens the new one
+        // Open Tool Details concurrently without closing Deformer
         actions.get(toolButton.actionId()).handler().accept(null);
         assertEquals("native.tool", lastOpenedRequest.get().paletteId());
         assertEquals(2, openCount.get());
+        assertEquals(0, closeCount.get());
+
+        // Clicking Tool Details again dismisses only Tool Details
+        actions.get(toolButton.actionId()).handler().accept(null);
         assertEquals(1, closeCount.get());
 
-        // Clicking active button again dismisses the flyout
-        actions.get(toolButton.actionId()).handler().accept(null);
-        assertEquals(2, closeCount.get());
-
-        // Re-open and verify disable cleans up flyout, toolbar, and actions
-        actions.get(deformerButton.actionId()).handler().accept(null);
+        // Disable cleans up remaining open flyouts, toolbar, and actions
         plugin.disable();
-        assertEquals(3, closeCount.get());
+        assertEquals(2, closeCount.get());
         assertTrue(toolbarClosed.get());
         assertTrue(actions.isEmpty());
     }

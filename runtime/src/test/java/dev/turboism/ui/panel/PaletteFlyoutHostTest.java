@@ -3,6 +3,8 @@ package dev.turboism.ui.panel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,7 +26,7 @@ import org.junit.jupiter.api.Test;
 final class PaletteFlyoutHostTest {
 
     @Test
-    void sharedFlyoutReusesDialogAndRestoresBorrowedPalettesWithLiveFilterState() throws Exception {
+    void sharedFlyoutSupportsConcurrentFloatingWindowsAndSinglePaneExpandedDock() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires Swing windowing");
 
         final JFrame[] ownerHolder = new JFrame[1];
@@ -63,9 +65,10 @@ final class PaletteFlyoutHostTest {
                             new JPanel(),
                             VerticalToolbarFlyout.PALETTE_SIZE,
                             releasedA::incrementAndGet);
-                    final JDialog firstDialog = sharedHost.dialogForTest();
+                    final JDialog firstDialog = sharedHost.dialogForTest(tokenA);
                     assertNotNull(firstDialog);
                     assertTrue(sharedHost.isActive(tokenA));
+                    assertEquals(1, sharedHost.openFloatingCountForTest());
 
                     final Object tokenB = sharedHost.show(
                             new FlyoutAnchor(anchorB, true),
@@ -73,10 +76,22 @@ final class PaletteFlyoutHostTest {
                             new JPanel(),
                             VerticalToolbarFlyout.PALETTE_SIZE,
                             null);
-                    assertSame(firstDialog, sharedHost.dialogForTest(), "flyout dialog must be reused");
-                    assertEquals(1, releasedA.get(), "previous occupant must be released on switch");
+                    final JDialog secondDialog = sharedHost.dialogForTest(tokenB);
+                    assertNotNull(secondDialog);
+                    assertNotSame(firstDialog, secondDialog, "collapsed flyouts must open independent dialogs");
+                    assertEquals(0, releasedA.get(), "opening a second floating flyout must not close the first");
+                    assertEquals(2, sharedHost.openFloatingCountForTest());
+                    assertTrue(sharedHost.isActive(tokenA));
                     assertTrue(sharedHost.isActive(tokenB));
+
+                    sharedHost.close(tokenA);
+                    assertEquals(1, releasedA.get());
+                    assertFalse(sharedHost.isActive(tokenA));
+                    assertNull(sharedHost.dialogForTest(tokenA));
+                    assertTrue(sharedHost.isActive(tokenB));
+                    assertEquals(1, sharedHost.openFloatingCountForTest());
                     sharedHost.close(tokenB);
+                    assertEquals(0, sharedHost.openFloatingCountForTest());
                 } finally {
                     sharedHost.dispose();
                 }
@@ -90,9 +105,13 @@ final class PaletteFlyoutHostTest {
 
                 final Registration second =
                         ops.mountBorrowedPalette(new FlyoutAnchor(anchorB, true), "Parts", partsContent);
-                assertSame(dockBoxA, deformerContent.getParent(), "switching tabs must restore previous palette");
+                assertFalse(deformerContent.getParent() == dockBoxA, "first palette must stay open alongside second");
+                assertFalse(partsContent.getParent() == dockBoxB, "second palette should also be in its own flyout");
+
+                first.close();
+                assertSame(dockBoxA, deformerContent.getParent(), "closing first flyout must restore its palette");
                 assertEquals("eye", filterBox.getText(), "filter box state must stay synchronized");
-                assertFalse(partsContent.getParent() == dockBoxB, "second palette should now be in flyout");
+                assertFalse(partsContent.getParent() == dockBoxB, "second palette must remain open");
 
                 // Simulate Cubism reclaiming the palette when the user clicks its native dock tab.
                 dockBoxB.add(partsContent, BorderLayout.CENTER);
@@ -137,56 +156,89 @@ final class PaletteFlyoutHostTest {
                 final dev.turboism.ui.toolbar.RightDockPanel rightDock = new dev.turboism.ui.toolbar.RightDockPanel();
                 final JPanel dockedAnchorA = new JPanel();
                 final JPanel dockedAnchorB = new JPanel();
+                dockedAnchorA.setPreferredSize(new java.awt.Dimension(28, 28));
+                dockedAnchorA.setMaximumSize(new java.awt.Dimension(28, 28));
+                dockedAnchorB.setPreferredSize(new java.awt.Dimension(28, 28));
+                dockedAnchorB.setMaximumSize(new java.awt.Dimension(28, 28));
+                final java.awt.Dimension gapSize =
+                        new java.awt.Dimension(0, dev.turboism.ui.toolbar.RightDockPanel.DEFAULT_BUTTON_GAP);
+                final javax.swing.Box.Filler spacerA = new javax.swing.Box.Filler(gapSize, gapSize, gapSize);
+                final javax.swing.Box.Filler spacerB = new javax.swing.Box.Filler(gapSize, gapSize, gapSize);
+                dockedAnchorA.putClientProperty(dev.turboism.ui.toolbar.RightDockPanel.ANCHOR_SPACER_PROPERTY, spacerA);
+                dockedAnchorB.putClientProperty(dev.turboism.ui.toolbar.RightDockPanel.ANCHOR_SPACER_PROPERTY, spacerB);
                 rightDock.stripSlots().add(dockedAnchorA);
+                rightDock.stripSlots().add(spacerA);
                 rightDock.stripSlots().add(dockedAnchorB);
+                rightDock.stripSlots().add(spacerB);
                 rightDock.registerTab(new dev.turboism.ui.toolbar.RightDockPanel.TabEntry(
                         "tab.a", "Deformer", dockedAnchorA, () -> {}));
                 rightDock.registerTab(
                         new dev.turboism.ui.toolbar.RightDockPanel.TabEntry("tab.b", "Parts", dockedAnchorB, () -> {}));
                 assertEquals(2, rightDock.tabCount());
+                owner.setSize(600, 700);
                 root.add(rightDock, BorderLayout.EAST);
-                root.revalidate();
+                owner.validate();
+                rightDock.layoutIconStripNow();
 
                 final VerticalToolbarFlyout.SharedHost dockHost = new VerticalToolbarFlyout.SharedHost();
                 try {
                     final JPanel inlineA = new JPanel();
                     final JPanel inlineB = new JPanel();
+                    final JPanel inlineC = new JPanel();
                     final AtomicInteger dockReleasedA = new AtomicInteger();
                     final AtomicInteger dockReleasedB = new AtomicInteger();
-                    final Object floatingToken = dockHost.show(
+                    final AtomicInteger dockReleasedC = new AtomicInteger();
+                    final Object floatingTokenA = dockHost.show(
                             new FlyoutAnchor(dockedAnchorA, true),
                             "Deformer",
                             inlineA,
                             VerticalToolbarFlyout.PALETTE_SIZE,
                             dockReleasedA::incrementAndGet);
-                    assertFalse(rightDock.isExpanded());
-                    assertTrue(dockHost.dialogForTest().isVisible());
-
-                    // Expanding transfers the active floating panel into the docked multi-tab pane.
-                    rightDock.expand();
-                    assertTrue(rightDock.isExpanded());
-                    assertTrue(rightDock.hasMountedContent());
-                    assertFalse(dockHost.dialogForTest().isVisible());
-                    assertEquals(0, dockReleasedA.get(), "expanding must preserve active panel without releasing");
-                    assertTrue(dockHost.isActive(floatingToken));
-
-                    // Switching while expanded replaces docked content without opening a floating dialog.
-                    final Object expandedTokenB = dockHost.show(
+                    final Object floatingTokenB = dockHost.show(
                             new FlyoutAnchor(dockedAnchorB, true),
                             "Parts",
                             inlineB,
                             VerticalToolbarFlyout.PALETTE_SIZE,
                             dockReleasedB::incrementAndGet);
-                    assertEquals(1, dockReleasedA.get(), "switching while expanded must release previous panel");
-                    assertTrue(dockHost.isActive(expandedTokenB));
+                    assertFalse(rightDock.isExpanded());
+                    assertEquals(2, dockHost.openFloatingCountForTest());
+                    final JDialog dockDialogA = dockHost.dialogForTest(floatingTokenA);
+                    final JDialog dockDialogB = dockHost.dialogForTest(floatingTokenB);
+                    assertTrue(dockDialogA.isVisible());
+                    assertTrue(dockDialogB.isVisible());
+                    assertTrue(
+                            dockDialogB.getY() >= dockDialogA.getY() + dockDialogA.getHeight(),
+                            "stacked floating flyouts must not overlap vertically");
+                    assertTrue(
+                            dockedAnchorB.getLocationOnScreen().y >= dockDialogA.getY() + dockDialogA.getHeight(),
+                            "lower icon button must shift below the upper open flyout");
+
+                    // Expanding promotes the most recent floating panel into the dock and closes others.
+                    rightDock.expand();
+                    assertTrue(rightDock.isExpanded());
                     assertTrue(rightDock.hasMountedContent());
-                    assertFalse(dockHost.dialogForTest().isVisible());
+                    assertEquals(0, dockHost.openFloatingCountForTest());
+                    assertEquals(1, dockReleasedA.get(), "expanding must release non-promoted floating panels");
+                    assertEquals(0, dockReleasedB.get(), "expanding must preserve promoted panel without releasing");
+                    assertTrue(dockHost.isActive(floatingTokenB));
+
+                    // Switching while expanded replaces docked content without opening a floating dialog.
+                    final Object expandedTokenC = dockHost.show(
+                            new FlyoutAnchor(dockedAnchorA, true),
+                            "Deformer",
+                            inlineC,
+                            VerticalToolbarFlyout.PALETTE_SIZE,
+                            dockReleasedC::incrementAndGet);
+                    assertEquals(1, dockReleasedB.get(), "switching while expanded must release previous panel");
+                    assertTrue(dockHost.isActive(expandedTokenC));
+                    assertTrue(rightDock.hasMountedContent());
+                    assertEquals(0, dockHost.openFloatingCountForTest());
 
                     // Collapsing releases the docked panel and restores icon-strip mode.
                     rightDock.collapse();
                     assertFalse(rightDock.isExpanded());
                     assertFalse(rightDock.hasMountedContent());
-                    assertEquals(1, dockReleasedB.get(), "collapsing must release docked panel");
+                    assertEquals(1, dockReleasedC.get(), "collapsing must release docked panel");
                 } finally {
                     dockHost.dispose();
                 }

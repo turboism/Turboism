@@ -50,6 +50,12 @@ public final class RightDockPanel extends JPanel {
     private static final int TOGGLE_WIDTH = 28;
     private static final int TOGGLE_HEIGHT = 20;
     private static final int HEADER_HEIGHT = 22;
+    /** Client-property key storing the vertical spacer below each collapsed icon-strip button. */
+    public static final String ANCHOR_SPACER_PROPERTY = "turboism.rightDock.anchorSpacer";
+
+    /** Default vertical gap in pixels between adjacent collapsed icon-strip buttons. */
+    public static final int DEFAULT_BUTTON_GAP = 4;
+
     private static final int STRIP_PADDING = 2;
     private static final int TOGGLE_GAP = 2;
     private static final int RESIZE_HANDLE_WIDTH = 4;
@@ -217,6 +223,52 @@ public final class RightDockPanel extends JPanel {
         }
     }
 
+    /** Invokes the registered toggle trigger for the given anchor component if present. */
+    public boolean triggerTabForAnchor(final Component anchor) {
+        for (final TabEntry entry : tabs) {
+            if (entry.anchor() == anchor) {
+                entry.trigger().run();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Sets the vertical spacer height below an icon-strip anchor so lower buttons clear an open flyout. */
+    public void setAnchorSpacerHeight(final Component anchor, final int height) {
+        if (anchor instanceof JComponent swing
+                && swing.getClientProperty(ANCHOR_SPACER_PROPERTY) instanceof Box.Filler spacer) {
+            final int clamped = Math.max(DEFAULT_BUTTON_GAP, height);
+            final Dimension size = new Dimension(0, clamped);
+            spacer.changeShape(size, size, size);
+        }
+    }
+
+    /** Resets every icon-strip anchor spacer back to the default compact button gap. */
+    public void resetAllAnchorSpacers() {
+        for (final TabEntry entry : tabs) {
+            setAnchorSpacerHeight(entry.anchor(), DEFAULT_BUTTON_GAP);
+        }
+    }
+
+    /** Synchronously lays out the collapsed icon strip so button screen positions reflect updated spacers. */
+    public void layoutIconStripNow() {
+        iconStrip.invalidate();
+        stripSlots.invalidate();
+        for (final Component child : stripSlots.getComponents()) {
+            child.invalidate();
+        }
+        iconStrip.validate();
+        iconStrip.doLayout();
+        stripSlots.doLayout();
+        for (final Component child : stripSlots.getComponents()) {
+            if (child instanceof java.awt.Container container) {
+                container.doLayout();
+            }
+        }
+        iconStrip.repaint();
+    }
+
     /** Attaches the flyout host callback notified when switching between collapsed and expanded mode. */
     public void setModeChangeHandler(final Consumer<Boolean> handler) {
         this.modeChangeHandler = handler;
@@ -322,6 +374,10 @@ public final class RightDockPanel extends JPanel {
     private void activateTab(final TabEntry entry) {
         if (expanded && entry.id().equals(activeTabId) && hasMountedContent()) {
             return;
+        }
+        final TabEntry previous = expanded && hasMountedContent() ? findTabById(activeTabId) : null;
+        if (previous != null && !previous.equals(entry)) {
+            previous.trigger().run();
         }
         recordActiveTabId(entry.id());
         entry.trigger().run();
