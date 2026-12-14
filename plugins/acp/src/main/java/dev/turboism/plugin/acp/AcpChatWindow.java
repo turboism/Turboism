@@ -1491,7 +1491,7 @@ final class AcpChatWindow implements AcpChatController.View {
             }
         });
         send.addActionListener(ignored -> submitPrompt());
-        waitToSend.addActionListener(ignored -> submitPrompt());
+        waitToSend.addActionListener(ignored -> submitPrompt(false));
         sendNow.addActionListener(ignored -> submitPrompt(true));
         cancel.addActionListener(ignored -> {
             stopIntent = StopIntent.STOP;
@@ -2643,7 +2643,7 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void submitPrompt() {
-        submitPrompt(false);
+        submitPrompt(prompting);
     }
 
     private void submitPrompt(final boolean immediate) {
@@ -2995,6 +2995,14 @@ final class AcpChatWindow implements AcpChatController.View {
             InputEvent.CTRL_DOWN_MASK,
             InputEvent.SHIFT_DOWN_MASK | InputEvent.CTRL_DOWN_MASK
         };
+        input.getActionMap().put(DefaultEditorKit.insertBreakAction, new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent event) {
+                if (!composing.get() && input.isEditable() && input.isEnabled()) {
+                    input.replaceSelection("\n");
+                }
+            }
+        });
         for (int modifiers : newlineModifiers) {
             input.getInputMap()
                     .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, modifiers), DefaultEditorKit.insertBreakAction);

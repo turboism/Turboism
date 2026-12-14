@@ -76,6 +76,14 @@ final class AcpChatWindowTest {
                 input.getInputMap()
                         .get(KeyStroke.getKeyStroke(
                                 KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK | InputEvent.CTRL_DOWN_MASK)));
+
+        input.setText("ab");
+        input.setCaretPosition(1);
+        final Action insertBreak = input.getActionMap().get(DefaultEditorKit.insertBreakAction);
+        assertNotNull(insertBreak);
+        insertBreak.actionPerformed(new java.awt.event.ActionEvent(input, 0, "newline"));
+        assertEquals("a\nb", input.getText());
+        assertEquals(1, submissions.get());
     }
 
     @Test

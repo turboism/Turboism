@@ -963,6 +963,18 @@ final class AcpChatWindowRenderingTest {
                 assertTrue(send.isEnabled());
                 draft.setText("");
                 window.showPrompting();
+                draft.setText("enter-interrupts");
+                final javax.swing.Action submitAction =
+                        draft.getActionMap().get(draft.getInputMap().get(javax.swing.KeyStroke.getKeyStroke("ENTER")));
+                org.junit.jupiter.api.Assertions.assertNotNull(submitAction);
+                submitAction.actionPerformed(
+                        new java.awt.event.ActionEvent(draft, java.awt.event.ActionEvent.ACTION_PERFORMED, "enter"));
+                assertEquals(4, stopped.get());
+                window.showPromptComplete("cancelled");
+                assertEquals("enter-interrupts", sent.get());
+                window.showPromptComplete("end_turn");
+                draft.setText("");
+                window.showPrompting();
                 window.showFailure("status.disconnected");
                 assertTrue(send.isVisible());
                 assertFalse(stop.isVisible());
