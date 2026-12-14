@@ -19,8 +19,8 @@ import org.objectweb.asm.Opcodes;
  * synthetic custom object nodes without modifying native model sources.
  *
  * <p>Rewritten seams never conflict with {@code MemoryLeakMitigationTransformer}: it targets
- * {@code H()} and {@code a(boolean, boolean)} on {@code parts.b}, plus the optional 5.3+
- * {@code CPartsTreeTable/a.a(Object, int)} extra-column accessor.</p>
+ * the zero-arg tree-builder method ({@code F()}/{@code H()}/{@code I()}) and {@code a(boolean, boolean)}
+ * on {@code parts.b}, plus the optional 5.3+ {@code CPartsTreeTable/a.a(Object, int)} extra-column accessor.</p>
  */
 public final class PartsTreeCustomObjectTransformer implements ClassFileTransformer {
 
@@ -36,7 +36,6 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
     /** Internal name prefix covering native Parts tree-table renderer classes across Cubism releases. */
     public static final String PARTS_TREE_TABLE_PREFIX = "com/live2d/cubism/view/palette/parts/CPartsTreeTable/";
 
-    private static final String BUILD_TREE_METHOD = "H";
     private static final String BUILD_TREE_DESC_PREFIX = "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/";
     private static final String ATTACH_TABLE_METHOD = "a";
     private static final String ATTACH_TABLE_DESC = "(ZZ)V";
@@ -60,16 +59,29 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
     private static final String CONSUMER_DESC = "(Ljava/lang/Object;)V";
 
     private final ClassLoader hostLoader;
+    private final PartsTreeCustomObjectHostProfile profile;
     private final Set<String> wovenOwners = ConcurrentHashMap.newKeySet();
     private volatile int panelSites;
 
     /**
-     * Creates a transformer bound strictly to {@code hostLoader}.
+     * Creates a transformer bound strictly to {@code hostLoader} using the default profile.
      *
      * @param hostLoader admitted Cubism host class loader
      */
     public PartsTreeCustomObjectTransformer(final ClassLoader hostLoader) {
+        this(hostLoader, PartsTreeCustomObjectHostProfile.defaultProfile());
+    }
+
+    /**
+     * Creates a transformer bound strictly to {@code hostLoader} using a reviewed version profile.
+     *
+     * @param hostLoader admitted Cubism host class loader
+     * @param profile reviewed Parts tree selector profile for the running Cubism version
+     */
+    public PartsTreeCustomObjectTransformer(
+            final ClassLoader hostLoader, final PartsTreeCustomObjectHostProfile profile) {
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
+        this.profile = Objects.requireNonNull(profile, "profile");
     }
 
     /** Returns internal names of classes actually rewritten by this transformer. */
@@ -93,16 +105,16 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
         if (loader != hostLoader || bytes == null || className == null) {
             return null;
         }
-        if (PARTS_PANEL_OWNER.equals(className)) {
+        if (profile.partsPanelOwner().equals(className)) {
             return transformPartsPanel(bytes);
         }
-        if (PARTS_TABLE_MODEL_OWNER.equals(className)) {
+        if (profile.partsTableModelOwner().equals(className)) {
             return transformTableModel(bytes);
         }
-        if (INSPECTOR_CTRL_OWNER.equals(className)) {
+        if (profile.inspectorCtrlOwner().equals(className)) {
             return transformInspectorController(bytes);
         }
-        if (className.startsWith(PARTS_TREE_TABLE_PREFIX)) {
+        if (className.startsWith(profile.partsTreeTablePrefix())) {
             return transformTreeCellRenderer(className, bytes);
         }
         return null;
@@ -126,11 +138,14 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
                         if (delegate == null) {
                             return null;
                         }
-                        if (BUILD_TREE_METHOD.equals(name) && descriptor.startsWith(BUILD_TREE_DESC_PREFIX)) {
+                        if ((access & Opcodes.ACC_STATIC) == 0
+                                && descriptor.startsWith(profile.buildTreeDescPrefix())
+                                && (profile.buildTreeMethod().equals(name) || sites[0] == 0)) {
                             sites[0]++;
                             return new AfterBuildTreeVisitor(delegate);
                         }
-                        if (ATTACH_TABLE_METHOD.equals(name) && ATTACH_TABLE_DESC.equals(descriptor)) {
+                        if (profile.attachTableMethod().equals(name)
+                                && profile.attachTableDesc().equals(descriptor)) {
                             sites[0]++;
                             return new AfterAttachTableVisitor(delegate);
                         }
@@ -142,7 +157,7 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
             return null;
         }
         panelSites = sites[0];
-        wovenOwners.add(PARTS_PANEL_OWNER);
+        wovenOwners.add(profile.partsPanelOwner());
         return writer.toByteArray();
     }
 
@@ -164,7 +179,8 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
                         if (delegate == null) {
                             return null;
                         }
-                        if (TABLE_VALUE_METHOD.equals(name) && TABLE_VALUE_DESC.equals(descriptor)) {
+                        if (profile.tableValueMethod().equals(name)
+                                && profile.tableValueDesc().equals(descriptor)) {
                             matched[0] = true;
                             return new ExtraColumnGuardVisitor(delegate);
                         }
@@ -175,7 +191,7 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
         if (!matched[0]) {
             return null;
         }
-        wovenOwners.add(PARTS_TABLE_MODEL_OWNER);
+        wovenOwners.add(profile.partsTableModelOwner());
         return writer.toByteArray();
     }
 
@@ -197,8 +213,8 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
                         if (delegate == null) {
                             return null;
                         }
-                        if (INSPECTOR_SET_SELECTION_METHOD.equals(name)
-                                && INSPECTOR_SET_SELECTION_DESC.equals(descriptor)) {
+                        if (profile.inspectorSetSelectionMethod().equals(name)
+                                && profile.inspectorSetSelectionDesc().equals(descriptor)) {
                             matched[0] = true;
                             return new BeforeInspectorUpdateVisitor(delegate);
                         }
@@ -209,7 +225,7 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
         if (!matched[0]) {
             return null;
         }
-        wovenOwners.add(INSPECTOR_CTRL_OWNER);
+        wovenOwners.add(profile.inspectorCtrlOwner());
         return writer.toByteArray();
     }
 

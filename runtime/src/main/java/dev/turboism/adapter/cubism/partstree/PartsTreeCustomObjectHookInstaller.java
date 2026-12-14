@@ -22,13 +22,14 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
 
     private final Instrumentation instrumentation;
     private final ClassLoader hostLoader;
+    private final PartsTreeCustomObjectHostProfile profile;
     private final PartsTreeCustomObjectBridge bridge;
     private final PartsTreeCustomObjectTransformer transformer;
     private final List<Class<?>> targetClasses = new ArrayList<>();
     private boolean installed;
 
     /**
-     * Prepares the bridge and transformer for {@code hostLoader}.
+     * Prepares the bridge and transformer for {@code hostLoader} using the default profile.
      *
      * @param instrumentation JVM instrumentation handle
      * @param hostLoader admitted Cubism host class loader
@@ -40,10 +41,29 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
             final ClassLoader hostLoader,
             final PartsTreeCustomObjectCoordinator coordinator)
             throws ReflectiveOperationException {
+        this(instrumentation, hostLoader, coordinator, PartsTreeCustomObjectHostProfile.defaultProfile());
+    }
+
+    /**
+     * Prepares the bridge and transformer for {@code hostLoader} using a reviewed version profile.
+     *
+     * @param instrumentation JVM instrumentation handle
+     * @param hostLoader admitted Cubism host class loader
+     * @param coordinator session-owned custom object coordinator
+     * @param profile reviewed Parts tree selector profile for the running Cubism version
+     * @throws ReflectiveOperationException when mandatory Parts palette members are absent
+     */
+    public PartsTreeCustomObjectHookInstaller(
+            final Instrumentation instrumentation,
+            final ClassLoader hostLoader,
+            final PartsTreeCustomObjectCoordinator coordinator,
+            final PartsTreeCustomObjectHostProfile profile)
+            throws ReflectiveOperationException {
         this.instrumentation = Objects.requireNonNull(instrumentation, "instrumentation");
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
+        this.profile = Objects.requireNonNull(profile, "profile");
         this.bridge = new PartsTreeCustomObjectBridge(hostLoader, coordinator);
-        this.transformer = new PartsTreeCustomObjectTransformer(hostLoader);
+        this.transformer = new PartsTreeCustomObjectTransformer(hostLoader, profile);
     }
 
     /** Installs the bridge slots and retransforms the Parts palette targets. */
@@ -58,19 +78,18 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
         try {
             instrumentation.addTransformer(transformer, true);
             installed = true;
-            final Class<?> panelClass = Class.forName(
-                    PartsTreeCustomObjectTransformer.PARTS_PANEL_OWNER.replace('/', '.'), false, hostLoader);
+            final Class<?> panelClass = Class.forName(profile.partsPanelOwner().replace('/', '.'), false, hostLoader);
             targetClasses.add(panelClass);
             try {
-                final Class<?> tableModelClass = Class.forName(
-                        PartsTreeCustomObjectTransformer.PARTS_TABLE_MODEL_OWNER.replace('/', '.'), false, hostLoader);
+                final Class<?> tableModelClass =
+                        Class.forName(profile.partsTableModelOwner().replace('/', '.'), false, hostLoader);
                 targetClasses.add(tableModelClass);
             } catch (final ClassNotFoundException ignored) {
                 // Optional on host builds without the separate Parts table-model class.
             }
             try {
-                final Class<?> inspectorCtrlClass = Class.forName(
-                        PartsTreeCustomObjectTransformer.INSPECTOR_CTRL_OWNER.replace('/', '.'), false, hostLoader);
+                final Class<?> inspectorCtrlClass =
+                        Class.forName(profile.inspectorCtrlOwner().replace('/', '.'), false, hostLoader);
                 targetClasses.add(inspectorCtrlClass);
             } catch (final ClassNotFoundException ignored) {
                 // Optional on host builds without the Inspector palette controller class.
