@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
-version: 0.70.10
+version: 0.70.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Glue-inspired bidirectional Mirror Relations for ArtMeshes, Warp Deformers, and 
 
 | Detail | Value |
 |---|---|
-| Version | `0.70.10` |
+| Version | `0.70.11` |
 | Plugin ID | `dev.turboism.plugin.mirror-relation` |
 | Category | `modeling` |
 | Tags | mirror, symmetry, deformer, artmesh, parts-tree |
@@ -93,6 +93,10 @@ This plugin ships in preview as both a bundled release plugin and an official Pl
 - **Conflict dialog appears during editing:** Both mirrored endpoints were selected or mutated at the same time. Select only one endpoint before editing, pause sync via the Parts tree eye icon, or unbind the relation.
 
 ## Changelog
+
+### 0.70.11
+
+- Persist Mirror Relations only when saving the Cubism model, and isolate persisted relations per project file so template-derived projects never collide.
 
 ### 0.70.10
 

@@ -52,6 +52,38 @@ class ProjectDocumentLifecycleEventTest {
     }
 
     @Test
+    void openWithoutBeforeContentIdPublishesCompletionContentId() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ProjectFileLifecycleCoordinator coordinator = new ProjectFileLifecycleCoordinator();
+            coordinator.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("project-document-open-id");
+            final CountDownLatch completion = new CountDownLatch(3);
+            final List<String> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+            owner.registerAnnotated(
+                    new EntrypointSubscriberCatalog().inspect(List.of(new Subscriber(events, completion))));
+            owner.activate();
+
+            final ProjectFileOperation openWithoutId = new ProjectFileOperation(
+                    ProjectContentKind.MODEL,
+                    ProjectFileOperationType.OPEN,
+                    Optional.empty(),
+                    "Model A",
+                    Optional.of("model.cmo3"));
+            final ProjectFileLifecycleCoordinator.Invocation invocation = coordinator.begin(openWithoutId);
+            coordinator.complete(invocation, content(), true, null);
+
+            assertTrue(completion.await(2, TimeUnit.SECONDS));
+            assertEquals("document-before:OPEN", events.get(0));
+            assertEquals("document-on:OPEN:ModelA:MODEL", events.get(1));
+            assertEquals("document-after:OPEN:true", events.get(2));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void switchedDocumentReportsTheSwitchOperationAndTheSemanticSwitch() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {

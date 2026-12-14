@@ -94,6 +94,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private static final int RESTORE_RETRY_DELAY_MS = 200;
     private static final int RESTORE_MAX_RETRIES = 30;
     private static final long SHUTDOWN_FLUSH_TIMEOUT_SECONDS = 2L;
+    private static final char MODEL_SCOPE_SEPARATOR = '@';
 
     private static final Set<ObjectKind> SUPPORTED_MENU_KINDS =
             Set.of(ObjectKind.ART_MESH, ObjectKind.WARP_DEFORMER, ObjectKind.ROTATION_DEFORMER);
@@ -169,8 +170,91 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             }
             case SWITCH_ACTIVE -> dispatchToUi(() -> restoreSwitchedActiveModel(documentId));
             case CLOSE -> handleModelClosed(documentId);
-            case SAVE -> {}
+            case SAVE -> dispatchToUi(() -> handleModelSaved(documentId));
         }
+    }
+
+    /** Persists active mirror relations only when the owning model document is saved. */
+    private void handleModelSaved(final String documentId) {
+        if (closed.get()) {
+            return;
+        }
+        final String mappedGuid =
+                (documentId == null || documentId.isBlank()) ? null : contentIdToModelGuid.get(documentId);
+        final CubismModel activeModel = activeModelOrNull();
+        final String activeGuid = activeModel == null ? null : activeModel.id().value();
+        final String targetGuid;
+        if (mappedGuid != null && !mappedGuid.isBlank()) {
+            if (activeGuid != null
+                    && !activeGuid.isBlank()
+                    && !mappedGuid.equals(activeGuid)
+                    && sameRawModelGuid(mappedGuid, activeGuid)
+                    && !loadedModelGuids.contains(activeGuid)) {
+                // First save or Save As changed the active document's file-scoped identity.
+                migrateModelRelationsInMemory(mappedGuid, activeGuid);
+                targetGuid = activeGuid;
+            } else {
+                targetGuid = mappedGuid;
+            }
+        } else {
+            if (activeGuid == null || activeGuid.isBlank()) {
+                return;
+            }
+            if (lastKnownActiveModelGuid != null
+                    && !lastKnownActiveModelGuid.isBlank()
+                    && !lastKnownActiveModelGuid.equals(activeGuid)
+                    && sameRawModelGuid(lastKnownActiveModelGuid, activeGuid)
+                    && !loadedModelGuids.contains(activeGuid)) {
+                migrateModelRelationsInMemory(lastKnownActiveModelGuid, activeGuid);
+            }
+            targetGuid = activeGuid;
+        }
+        if (documentId != null && !documentId.isBlank()) {
+            contentIdToModelGuid.put(documentId, targetGuid);
+        }
+        loadedModelGuids.add(targetGuid);
+        if (activeGuid != null && activeGuid.equals(targetGuid)) {
+            lastKnownActiveModelGuid = targetGuid;
+        }
+        persistModelRelationsAsync(targetGuid);
+    }
+
+    private void migrateModelRelationsInMemory(final String fromModelGuid, final String toModelGuid) {
+        final List<MirrorRelationDefinition> existing = snapshotDefinitions(fromModelGuid);
+        unloadModelRelations(fromModelGuid);
+        for (final MirrorRelationDefinition def : existing) {
+            activateInMemory(rebindDefinitionModelGuid(def, toModelGuid));
+        }
+    }
+
+    private static MirrorRelationDefinition rebindDefinitionModelGuid(
+            final MirrorRelationDefinition def, final String targetModelGuid) {
+        return new MirrorRelationDefinition(
+                def.relationId(),
+                targetModelGuid,
+                def.displayName(),
+                def.kind(),
+                def.leftGuid(),
+                def.rightGuid(),
+                def.leftId(),
+                def.rightId(),
+                def.parentPartId(),
+                def.axis(),
+                def.vertexMapAtoB(),
+                def.parameterRules(),
+                def.defaultParamPolicy(),
+                def.defaultInvertNewParams(),
+                def.channels(),
+                def.enabled());
+    }
+
+    private static boolean sameRawModelGuid(final String first, final String second) {
+        return rawModelGuid(first).equals(rawModelGuid(second));
+    }
+
+    private static String rawModelGuid(final String scopedModelGuid) {
+        final int sep = scopedModelGuid.indexOf(MODEL_SCOPE_SEPARATOR);
+        return sep < 0 ? scopedModelGuid : scopedModelGuid.substring(0, sep);
     }
 
     private void restoreSwitchedActiveModel(final String documentId) {
@@ -672,7 +756,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             active.health = updated.enabled() ? MirrorRelationHealthStatus.HEALTHY : MirrorRelationHealthStatus.PAUSED;
             mirrorService.updateRelation(updated);
             upsertPartsTreeNode(active);
-            persistModelRelationsAsync(modelGuid);
             notifyStatus("INFO", i18n.format("status.updated", updated.displayName()));
         });
     }
@@ -928,7 +1011,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             mirrorService.updateRelation(updated);
         }
         upsertPartsTreeNode(active);
-        persistModelRelationsAsync(updated.modelGuid());
     }
 
     private static MirrorRelationDefinition withUpdatedFields(
@@ -1034,7 +1116,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             if (!result.updatedRules().isEmpty()) {
                 active.definition = active.definition.withParameterRules(result.updatedRules());
                 mirrorService.updateRelation(active.definition);
-                persistModelRelationsAsync(modelGuid);
             }
             notifyStatus(
                     "INFO", i18n.format("status.syncDone", active.definition.displayName(), result.syncedKeyforms()));
@@ -1054,7 +1135,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             mirrorService.updateRelation(active.definition);
         }
         upsertPartsTreeNode(active);
-        persistModelRelationsAsync(modelGuid);
         notifyStatus(
                 "INFO", i18n.format(enabled ? "status.resumed" : "status.paused", active.definition.displayName()));
     }
@@ -1067,7 +1147,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         }
         active.definition = active.definition.withParentPartId(targetPartId);
         upsertPartsTreeNode(active);
-        persistModelRelationsAsync(modelGuid);
     }
 
     private void editFromSelection(final ContextMenuSelection selection) {
@@ -1121,14 +1200,12 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         if (partsTreeRegistry.isAvailable()) {
             partsTreeRegistry.removeObject(modelGuid, relationId);
         }
-        persistModelRelationsAsync(modelGuid);
         notifyStatus("INFO", i18n.format("status.unbound", removed.definition.displayName()));
     }
 
     private void activateAndStore(final MirrorRelationDefinition def) {
         loadedModelGuids.add(def.modelGuid());
         activateInMemory(def);
-        persistModelRelationsAsync(def.modelGuid());
     }
 
     private void activateInMemory(final MirrorRelationDefinition def) {
@@ -1168,7 +1245,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 final ActiveRelation active = findActive(modelGuid, relationId);
                 if (active != null) {
                     active.definition = active.definition.withParameterRules(updatedRules);
-                    persistModelRelationsAsync(modelGuid);
                 }
             }
         };

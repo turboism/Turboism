@@ -187,10 +187,13 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
                 // Runtime cleanup listeners fail open and must not block plugin callbacks.
             }
         }
+        final java.util.Optional<String> resolvedContentId = immutableContent == null
+                ? java.util.Optional.empty()
+                : java.util.Optional.of(immutableContent.contentId());
         if (completedSuccessfully) {
-            documentEvents.on(current.operation());
+            documentEvents.on(current.operation(), resolvedContentId);
         }
-        documentEvents.after(current.operation(), completedSuccessfully);
+        documentEvents.after(current.operation(), resolvedContentId, completedSuccessfully);
         final RuntimeEventBroker broker = eventBroker;
         if (broker != null) {
             if (completedSuccessfully) {

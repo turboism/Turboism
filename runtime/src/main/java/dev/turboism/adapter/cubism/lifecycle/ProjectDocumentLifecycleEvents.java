@@ -46,8 +46,14 @@ public final class ProjectDocumentLifecycleEvents {
 
     /** Announces that the project-file operation took effect. */
     public void on(final ProjectFileOperation operation) {
+        on(operation, Optional.empty());
+    }
+
+    /** Announces that the project-file operation took effect with an optional resolved content id. */
+    public void on(final ProjectFileOperation operation, final Optional<String> resolvedContentId) {
         Objects.requireNonNull(operation, "operation");
-        publish(new ProjectDocumentLifecycleEvent.On(operationOf(operation), operation.contentId(), kindOf(operation)));
+        final Optional<String> documentId = effectiveDocumentId(operation, resolvedContentId);
+        publish(new ProjectDocumentLifecycleEvent.On(operationOf(operation), documentId, kindOf(operation)));
     }
 
     /**
@@ -55,11 +61,28 @@ public final class ProjectDocumentLifecycleEvents {
      * operation it proves.
      */
     public void after(final ProjectFileOperation operation, final boolean succeeded) {
+        after(operation, Optional.empty(), succeeded);
+    }
+
+    /**
+     * Announces that the project-file operation settled with an optional resolved content id,
+     * together with the semantic document operation it proves.
+     */
+    public void after(
+            final ProjectFileOperation operation, final Optional<String> resolvedContentId, final boolean succeeded) {
         Objects.requireNonNull(operation, "operation");
+        final Optional<String> documentId = effectiveDocumentId(operation, resolvedContentId);
         publish(new ProjectDocumentLifecycleEvent.After(
-                operationOf(operation), succeeded, operation.contentId(), kindOf(operation)));
-        semanticOperationOf(operation)
-                .ifPresent(semantic -> publishSemantic(semantic, operation.contentId(), succeeded));
+                operationOf(operation), succeeded, documentId, kindOf(operation)));
+        semanticOperationOf(operation).ifPresent(semantic -> publishSemantic(semantic, documentId, succeeded));
+    }
+
+    private static Optional<String> effectiveDocumentId(
+            final ProjectFileOperation operation, final Optional<String> resolvedContentId) {
+        if (operation.contentId().isPresent()) {
+            return operation.contentId();
+        }
+        return Objects.requireNonNull(resolvedContentId, "resolvedContentId").filter(id -> !id.isBlank());
     }
 
     /** Announces that the active document identity changed. */
