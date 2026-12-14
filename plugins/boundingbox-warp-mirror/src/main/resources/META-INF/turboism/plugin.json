@@ -43,6 +43,16 @@
       "id": "turboism.ui.overlay.contribute",
       "scope": "application",
       "reason": "Contributes the mirror entry button to the native bounding-box overlay."
+    },
+    {
+      "id": "turboism.config.plugin.read",
+      "scope": "application",
+      "reason": "Reads the remembered preserve-descendants checkbox preference for the mirror dialog."
+    },
+    {
+      "id": "turboism.config.plugin.write",
+      "scope": "application",
+      "reason": "Saves the toggled preserve-descendants checkbox preference for the mirror dialog."
     }
   ],
   "capabilities": [

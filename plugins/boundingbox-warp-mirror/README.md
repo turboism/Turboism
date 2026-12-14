@@ -36,7 +36,7 @@ mirror), which is untouched by this plugin.
 - Contributes one button to the native bounding-box overlay (`boundingbox-warp-mirror.mirror`).
 - Clicking it opens a modal direction chooser with four directions — Left → Right,
   Right → Left, Top → Bottom, Bottom → Top — plus the「不影响子物体」"do not affect
-  child objects" checkbox, checked by default.
+  child objects" checkbox (checked on first use, loaded at plugin startup, and persisted on toggle).
 - Confirming mirrors the entire control-point grid of each selected Warp Deformer.
   Cancelling performs no write.
 - With preservation enabled, every descendant (ArtMesh, nested Warp, and Rotation
@@ -82,11 +82,13 @@ management surface; the overlay button appears while the plugin is enabled.
 - `turboism.cubism.model.read`
 - `turboism.cubism.model.write`
 - `turboism.ui.overlay.contribute`
+- `turboism.config.plugin.read`
+- `turboism.config.plugin.write`
 
 ## Privacy and data
 
-The plugin reads live selection and model geometry only; it stores nothing and sends
-nothing anywhere.
+The plugin reads live selection and model geometry, stores only the
+preserve-descendants checkbox preference in plugin config, and sends nothing anywhere.
 
 ## Status and limitations
 

@@ -46,6 +46,7 @@ public final class BoundingBoxWarpMirrorPlugin implements TurboismPlugin {
 
     private final AtomicLong applySequence = new AtomicLong();
     private final MirrorOperationRunner runner = new MirrorOperationRunner();
+    private final MirrorPreferences preferences = new MirrorPreferences();
 
     private PluginContext context;
     private PluginLogger logger;
@@ -62,6 +63,7 @@ public final class BoundingBoxWarpMirrorPlugin implements TurboismPlugin {
     @Override
     public void enable() {
         enabled = true;
+        preferences.enable(context.config(), context.disposableScope(), logger);
         try {
             context.disposableScope()
                     .register(context.services()
@@ -90,6 +92,7 @@ public final class BoundingBoxWarpMirrorPlugin implements TurboismPlugin {
     public void disable() {
         // The overlay registration is bound to disposableScope; disable unregisters it.
         enabled = false;
+        preferences.disable();
     }
 
     private void onOverlayClick() {
@@ -130,8 +133,10 @@ public final class BoundingBoxWarpMirrorPlugin implements TurboismPlugin {
             showMessage(localization.text("dialog.noTarget"), JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        final MirrorDirectionDialog.Choice choice =
-                new MirrorDirectionDialog(localization).showDialog().orElse(null);
+        final MirrorDirectionDialog.Choice choice = new MirrorDirectionDialog(
+                        localization, preferences.preserveDescendants(), preferences::savePreserveDescendants)
+                .showDialog()
+                .orElse(null);
         if (choice == null) {
             return;
         }
