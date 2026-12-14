@@ -63,6 +63,7 @@ dev.turboism.adapter.cubism.optimization.extinterpsibling.ExtendedInterpolationS
 dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.
 dev.turboism.adapter.cubism.optimization.readback.AsyncReadbackArtifactTest.* # requires TURBOISM_UNIFORM_HOST_JAR (bundled JOGL) exact-host evidence.
 dev.turboism.adapter.cubism.optimization.psd.PsdPassThroughBlendTransformerTest.transformsRealReviewedCubismArtifactsCleanly() # requires TURBOISM_CUBISM_REF_ROOT with local reviewed Cubism reference JARs; offline runs skip by design.
+dev.turboism.adapter.cubism.bytecode.ui.SlidableIntDragTransformerTest.transformsEveryReviewedCubismArtifactCleanly() # requires TURBOISM_CUBISM_REF_ROOT with local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerArtifactTest.weavesAllReviewedCubismReleasesCleanly() # requires TURBOISM_CUBISM_REF_ROOT with local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerArtifactTest.realCubism5305AppLibVerifiesMembersWovenBytecodeAndBridge() # requires local Cubism 5.3.05 app/lib installation; offline runs skip by design.
 dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:warpAltMirrorArtifactTest lane owns this evidence.
