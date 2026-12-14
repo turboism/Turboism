@@ -36,5 +36,15 @@ class CubismPaletteHostProfileTest {
                 PaletteTabInfo.Kind.OTHER,
                 CubismPaletteHostProfile.classifyPaletteKind("com.live2d.ui.window.CFrameProject", false));
         assertEquals(PaletteTabInfo.Kind.OTHER, CubismPaletteHostProfile.classifyPaletteKind(null, false));
+        assertEquals(
+                java.util.List.of(
+                        "com.live2d.Project",
+                        "com.live2d.Parts",
+                        "com.live2d.Deformer",
+                        "com.live2d.Param",
+                        "com.live2d.Inspector",
+                        "com.live2d.Tool",
+                        "com.live2d.Log"),
+                CubismPaletteHostProfile.coreModelingPaletteIds());
     }
 }

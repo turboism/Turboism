@@ -60,6 +60,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     private final Map<Object, JPanel> stableContentRoots =
             java.util.Collections.synchronizedMap(new IdentityHashMap<>());
     private final Map<Object, FloatingPanel> floatingPanels = new IdentityHashMap<>();
+    private final Set<String> observedNativePaletteIds = new java.util.LinkedHashSet<>();
     // Cleared from invalidateHost() off the EDT, so unlike floatingPanels this map is
     // synchronized; every read/iteration must hold its monitor.
     private final Map<Object, Long> lastFloatMillis = java.util.Collections.synchronizedMap(new IdentityHashMap<>());
@@ -143,7 +144,10 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             stableContentRoots.clear();
             lastFloatMillis.clear();
         }
-        SwingUtilities.invokeLater(sharedFlyoutHost::dispose);
+        SwingUtilities.invokeLater(() -> {
+            observedNativePaletteIds.clear();
+            sharedFlyoutHost.dispose();
+        });
     }
 
     /** Refreshes presentation-only state in all retained embedded/floating content roots. */
@@ -264,20 +268,70 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                     if (id.isEmpty() || discovered.containsKey(id)) {
                         continue;
                     }
-                    final String title = readPaletteTitle(palette, id);
                     final boolean custom = id.startsWith(CUSTOM_PALETTE_PREFIX);
-                    discovered.put(
-                            id,
-                            new PaletteTabInfo(
-                                    id,
-                                    title,
-                                    custom,
-                                    dev.turboism.mapping.profile.CubismPaletteHostProfile.classifyPaletteKind(
-                                            id, custom)));
+                    if (!custom) {
+                        observedNativePaletteIds.add(id);
+                    }
+                    addDiscoveredPalette(discovered, id, palette, custom);
                 }
             });
+            // Keep closed native and active custom palettes discoverable via the palette manager
+            // so closing docked tabs never removes them from the vertical flyout strip.
+            for (final String candidateId :
+                    dev.turboism.mapping.profile.CubismPaletteHostProfile.coreModelingPaletteIds()) {
+                probePaletteManagerForTab(dock, discovered, candidateId, false);
+            }
+            for (final String candidateId : observedNativePaletteIds) {
+                probePaletteManagerForTab(dock, discovered, candidateId, false);
+            }
+            for (final NativePanel panel : panels.values()) {
+                if (panel == null || panel.paletteId() == null) {
+                    continue;
+                }
+                final String id = String.valueOf(panel.paletteId()).trim();
+                if (id.isEmpty() || discovered.containsKey(id)) {
+                    continue;
+                }
+                if (panel.palette() != null) {
+                    addDiscoveredPalette(discovered, id, panel.palette(), true);
+                } else {
+                    probePaletteManagerForTab(dock, discovered, id, true);
+                }
+            }
             return List.copyOf(discovered.values());
         });
+    }
+
+    private void probePaletteManagerForTab(
+            final NativeDock dock,
+            final Map<String, PaletteTabInfo> discovered,
+            final String paletteId,
+            final boolean custom) {
+        if (paletteId == null || paletteId.isEmpty() || discovered.containsKey(paletteId)) {
+            return;
+        }
+        try {
+            final Object nativeId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, paletteId);
+            final Object palette =
+                    resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_GET, dock.paletteManager(), nativeId);
+            if (palette != null) {
+                addDiscoveredPalette(discovered, paletteId, palette, custom);
+            }
+        } catch (RuntimeException ignored) {
+            // Skip unavailable palettes when probing closed entries.
+        }
+    }
+
+    private static void addDiscoveredPalette(
+            final Map<String, PaletteTabInfo> discovered, final String id, final Object palette, final boolean custom) {
+        final String title = readPaletteTitle(palette, id);
+        discovered.put(
+                id,
+                new PaletteTabInfo(
+                        id,
+                        title,
+                        custom,
+                        dev.turboism.mapping.profile.CubismPaletteHostProfile.classifyPaletteKind(id, custom)));
     }
 
     /**

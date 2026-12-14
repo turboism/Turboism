@@ -2,6 +2,7 @@ package dev.turboism.mapping.profile;
 
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.sdk.ui.PaletteTabInfo;
+import java.util.List;
 
 /**
  * Host palette anchors the palette filters and the parameter menu match at runtime.
@@ -53,6 +54,20 @@ public final class CubismPaletteHostProfile {
     public static final String DEFORMER_NODE_CLASS = ReviewedResourceTable.baselineValue(TABLE, DEFORMER_NODE_CLASS_ID);
     public static final String PARAMETER_MENU_DESCRIPTOR =
             ReviewedResourceTable.baselineValue(TABLE, PARAMETER_MENU_DESCRIPTOR_ID);
+
+    private static final List<String> CORE_MODELING_PALETTE_IDS = List.of(
+            PALETTE_ID_PREFIX + "Project",
+            PALETTE_ID_PREFIX + "Parts",
+            PALETTE_ID_PREFIX + "Deformer",
+            PALETTE_ID_PREFIX + "Param",
+            PALETTE_ID_PREFIX + "Inspector",
+            PALETTE_ID_PREFIX + "Tool",
+            PALETTE_ID_PREFIX + "Log");
+
+    /** Returns core modeling palette IDs that remain accessible even when closed from the dock. */
+    public static List<String> coreModelingPaletteIds() {
+        return CORE_MODELING_PALETTE_IDS;
+    }
 
     /** Classifies a host palette ID into an SDK-safe semantic kind without leaking host prefixes. */
     public static PaletteTabInfo.Kind classifyPaletteKind(final String paletteId, final boolean custom) {
