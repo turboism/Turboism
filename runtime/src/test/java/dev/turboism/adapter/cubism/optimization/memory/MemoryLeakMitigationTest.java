@@ -61,6 +61,27 @@ class MemoryLeakMitigationTest {
     private MemoryLeakMitigationBridge activeBridge;
     private boolean registeredAwtGuard;
 
+    @Test
+    void onlyDirectDeferredParameterUpdatesCoverTheCanvas() throws Exception {
+        final var refresh = new PartsPaletteHelper.ParameterRefresh(TestPack.class, getClass().getName());
+        assertFalse(TestPack.updatePartPalette(refresh));
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            assertTrue(TestPack.updatePartPalette(refresh));
+            assertFalse(TestPack.otherUpdate(refresh));
+            assertFalse(TestPack.updatePartPalette(new PartsPaletteHelper.ParameterRefresh(TestPack.class, null)));
+        });
+    }
+
+    private static final class TestPack {
+        static boolean updatePartPalette(final PartsPaletteHelper.ParameterRefresh refresh) {
+            return refresh.coversCanvas();
+        }
+
+        static boolean otherUpdate(final PartsPaletteHelper.ParameterRefresh refresh) {
+            return updatePartPalette(refresh);
+        }
+    }
+
     @AfterEach
     void tearDown() {
         if (activeBridge != null) {

@@ -568,6 +568,7 @@
         "staticHolder.timelineUtil": "com/live2d/cubism/view/palette/timeline/Utils/v#k#com/live2d/cubism/doc/animation/CSceneSource"
       },
       "5.3.00": {
+        "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/aD",
         "keyRegistryOwner": "com/live2d/util/f/n",
         "renderingCacheOwner": "com/live2d/graphics3d/rendering/b",
         "partsCloseMethod": "y",
@@ -600,6 +601,7 @@
         "staticHolder.timelineUtil": "com/live2d/cubism/view/palette/timeline/Utils/v#k#com/live2d/cubism/doc/animation/CSceneSource"
       },
       "5.3.02": {
+        "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/aD",
         "keyRegistryOwner": "com/live2d/util/f/n",
         "renderingCacheOwner": "com/live2d/graphics3d/rendering/b",
         "partsCloseMethod": "y",
@@ -621,6 +623,23 @@
         "partsCloseMethod": "y",
         "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/t",
         "deformerCloseMethod": "q",
+        "deformerInitFlagField": "q",
+        "partsTraversalOwner": "com/live2d/cubism/doc/model/parts/r",
+        "partsNodeOwner": "com/live2d/cubism/doc/model/parts/q",
+        "staticHolder.partsDialog": "com/live2d/cubism/view/palette/parts/a/a#d#com/live2d/cubism/doc/model/CModelSource",
+        "staticHolder.appUi": "com/live2d/cubism/appCtrlImpl/ui/a/a#d#com/live2d/cubism/doc/model/CModelSource",
+        "staticHolder.parameterDialog": "com/live2d/cubism/view/palette/parameter/dialog/G#d#com/live2d/cubism/doc/model/CModelSource",
+        "staticHolder.parameterDialogAf": "com/live2d/cubism/view/palette/parameter/dialog/af#i#com/live2d/cubism/doc/model/CModelSource",
+        "staticHolder.sceneUi": "com/live2d/cubism/doc/animation/ui/a#u#com/live2d/cubism/doc/animation/CSceneSource",
+        "staticHolder.timelineUtil": "com/live2d/cubism/view/palette/timeline/Utils/v#k#com/live2d/cubism/doc/animation/CSceneSource"
+      },
+      "5.3.04": {
+        "parameterRefreshOwner": "com/live2d/cubism/view/palette/parameter/aE",
+        "keyRegistryOwner": "com/live2d/util/f/n",
+        "renderingCacheOwner": "com/live2d/graphics3d/rendering/b",
+        "partsCloseMethod": "y",
+        "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/t",
+        "deformerCloseMethod": "r",
         "deformerInitFlagField": "q",
         "partsTraversalOwner": "com/live2d/cubism/doc/model/parts/r",
         "partsNodeOwner": "com/live2d/cubism/doc/model/parts/q",
