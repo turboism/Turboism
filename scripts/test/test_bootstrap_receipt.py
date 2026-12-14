@@ -873,7 +873,7 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         plugin_pending.write_text('{"keep":true}', encoding="utf-8")
         (home / "turboism-agent.jar").write_bytes(b"unsigned-agent")
         (home / "cubism-installations.json").write_text(
-            '{"format":"turboism.cubism-installations","schemaVersion":1,"installations":[],"managedShortcuts":[]}',
+            '{"format":"turboism.cubism.installation-state","schemaVersion":1,"installations":[],"managedShortcuts":[]}',
             encoding="utf-8",
         )
 
