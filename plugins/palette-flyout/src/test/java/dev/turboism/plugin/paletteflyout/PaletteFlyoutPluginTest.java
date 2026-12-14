@@ -56,6 +56,18 @@ final class PaletteFlyoutPluginTest {
                 PaletteIconCatalog.iconPathFor(
                         new PaletteTabInfo("native.inspector", "Inspector", false, PaletteTabInfo.Kind.INSPECTOR)));
         assertEquals(
+                PaletteIconCatalog.ICON_PARAM_INSPECTOR,
+                PaletteIconCatalog.iconPathFor(new PaletteTabInfo(
+                        "native.paramIns", "Parameter Inspector", false, PaletteTabInfo.Kind.PARAMETER_INSPECTOR)));
+        assertEquals(
+                PaletteIconCatalog.ICON_RESOURCE,
+                PaletteIconCatalog.iconPathFor(
+                        new PaletteTabInfo("native.resource", "Resource", false, PaletteTabInfo.Kind.RESOURCE)));
+        assertEquals(
+                PaletteIconCatalog.ICON_RESOURCE,
+                PaletteIconCatalog.iconPathFor(
+                        new PaletteTabInfo("native.library", "Library", false, PaletteTabInfo.Kind.LIBRARY)));
+        assertEquals(
                 PaletteIconCatalog.ICON_PERF_STATS,
                 PaletteIconCatalog.iconPathFor(new PaletteTabInfo(
                         "turboism:dev.turboism.plugin.perf-stats:perf-stats.chart",

@@ -16,7 +16,9 @@ final class PaletteIconCatalog {
     static final String ICON_PART = "native:PART";
     static final String ICON_PROJECT = "native:PROJECT";
     static final String ICON_PARAM = "native:PARAMETER";
+    static final String ICON_PARAM_INSPECTOR = "native:PARAMETER_INSPECTOR";
     static final String ICON_INSPECTOR = "native:INSPECTOR";
+    static final String ICON_RESOURCE = "native:RESOURCE";
     static final String ICON_SCENE = "native:SCENE";
     static final String ICON_TIMELINE = "native:TIMELINE";
     static final String ICON_LOG = "native:LOG";
@@ -54,9 +56,11 @@ final class PaletteIconCatalog {
         }
         return switch (tab.kind()) {
             case PROJECT -> ICON_PROJECT;
-            case PARTS, RESOURCE, LIBRARY -> ICON_PART;
+            case PARTS -> ICON_PART;
+            case RESOURCE, LIBRARY -> ICON_RESOURCE;
             case DEFORMER -> ICON_WARP_DEFORMER;
-            case PARAMETER, PARAMETER_INSPECTOR -> ICON_PARAM;
+            case PARAMETER -> ICON_PARAM;
+            case PARAMETER_INSPECTOR -> ICON_PARAM_INSPECTOR;
             case INSPECTOR -> ICON_INSPECTOR;
             case TOOL_DETAILS -> ICON_TOOL_DETAILS;
             case LOG -> ICON_LOG;

@@ -19,5 +19,7 @@ public enum CubismIcon {
     SCENE,
     TIMELINE,
     LOG,
-    TREE
+    TREE,
+    PARAMETER_INSPECTOR,
+    RESOURCE
 }

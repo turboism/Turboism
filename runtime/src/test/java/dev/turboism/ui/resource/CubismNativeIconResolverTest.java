@@ -57,6 +57,19 @@ class CubismNativeIconResolverTest {
                                     theme == NativeIconVariant.Theme.DARK
                                             ? "res/image_dark/icons/"
                                             : "res/image_light/icons/"));
+
+                    final var paramIns = new NativeIconVariant(CubismIcon.PARAMETER_INSPECTOR, theme, scale, disabled);
+                    assertTrue(CubismNativeIconCatalog.resources().containsKey(paramIns));
+                    assertTrue(paramIns.resourcePath().contains("/ParamKFmSolo_24x24_"));
+                    assertTrue(paramIns.resourcePath()
+                            .startsWith(
+                                    theme == NativeIconVariant.Theme.DARK
+                                            ? "res/image_dark/icons/"
+                                            : "res/image_light/icons/"));
+
+                    final var resource = new NativeIconVariant(CubismIcon.RESOURCE, theme, scale, disabled);
+                    assertTrue(CubismNativeIconCatalog.resources().containsKey(resource));
+                    assertEquals("res/image/icon/palette/project/icon16_part.png", resource.resourcePath());
                 }
             }
         }
