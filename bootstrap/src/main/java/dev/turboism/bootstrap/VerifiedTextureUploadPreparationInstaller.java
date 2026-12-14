@@ -1,5 +1,7 @@
 package dev.turboism.bootstrap;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationBridge;
 import dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationTarget;
@@ -17,6 +19,7 @@ import java.util.Optional;
  * start a user-supplied GraalVM, and this weave was never measured on one.</p>
  */
 final class VerifiedTextureUploadPreparationInstaller implements VerifiedHookInstaller {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     static final String HOOK_ID = "cubism.texture-upload-preparation";
 
     /** The admission row this hook froze: policy id, kill-switch semantics and JVM predicate. */
@@ -29,7 +32,7 @@ final class VerifiedTextureUploadPreparationInstaller implements VerifiedHookIns
     static final int EXPECTED_OWNERS = 1;
 
     /** The factory method name rewritten by {@link TextureUploadPreparationTransformer}. */
-    private static final String FACTORY_METHOD = "a";
+    private static final String FACTORY_METHOD = hostSymbol("factoryMethod");
 
     private static final List<ReviewedHostContract.Candidate<String>> CANDIDATES =
             ReviewedHostContract.candidatesWithMethods(

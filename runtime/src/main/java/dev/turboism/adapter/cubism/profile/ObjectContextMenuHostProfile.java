@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.profile;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -23,6 +25,7 @@ import java.util.Optional;
  */
 public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings) {
 
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String TABLE = "object-context-menu";
 
     // ---- Table value ids; the reviewed owners and cardinalities live in the table, not here ----
@@ -40,13 +43,13 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
     private static final String PARTS_INJECTION_POINT = "partsInjectionPoint";
 
     /** Menu class every append binding writes into. */
-    private static final String MENU = "com/live2d/ui/menu/k";
+    private static final String MENU = hostSymbol("objectContextMenuHostProfile.menu");
 
     /** Descriptor of the menu item an append binding adds. */
     private static final String ITEM = "Lcom/live2d/ui/menu/CMenuItem;";
 
     /** Deformer palette owner that opens the deformer-tab menu on every reviewed generation. */
-    private static final String DEFORMER_OWNER = "com/live2d/cubism/view/palette/deformer/b";
+    private static final String DEFORMER_OWNER = hostSymbol("deformerOwner");
 
     /** Mouse-event descriptor every reviewed menu-opening method declares. */
     private static final String MOUSE_DESCRIPTOR = "(Ljava/awt/event/MouseEvent;)V";
@@ -58,19 +61,19 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
     private static final String WORKSPACE_APPEND_DESCRIPTOR = "(" + ITEM + "Ljava/awt/GridBagConstraints;)V";
 
     /** Workspace menu-opening method descriptor, shared by every reviewed generation. */
-    private static final String WORKSPACE_OPERATION_DESCRIPTOR = "(Lcom/live2d/cubism/view/context/actionManager/N;)V";
+    private static final String WORKSPACE_OPERATION_DESCRIPTOR = hostSymbol("workspaceOperationDescriptor");
 
     /** Deformer-tab menu-opening method name, identical on every reviewed generation. */
-    private static final String DEFORMER_METHOD = "a";
+    private static final String DEFORMER_METHOD = hostSymbol("deformerMethod");
 
     /** Parts-tab menu-opening method name, identical on every reviewed generation. */
-    private static final String PARTS_METHOD = "a";
+    private static final String PARTS_METHOD = hostSymbol("partsMethod");
 
     /** Workspace menu-opening method name, identical on every reviewed generation. */
-    private static final String WORKSPACE_METHOD = "b";
+    private static final String WORKSPACE_METHOD = hostSymbol("workspaceMethod");
 
     /** Workspace append method name, identical on every reviewed generation. */
-    private static final String WORKSPACE_APPEND_METHOD = "a";
+    private static final String WORKSPACE_APPEND_METHOD = hostSymbol("workspaceAppendMethod");
 
     /** Append point the parameter item is injected at, identical on every reviewed generation. */
     private static final int PARAMETER_INJECTION_POINT = 3;

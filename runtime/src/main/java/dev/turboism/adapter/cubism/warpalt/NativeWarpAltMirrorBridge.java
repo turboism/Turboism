@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -41,6 +43,33 @@ import java.util.function.Consumer;
  * enabled. Lifecycle, failure and first-application markers remain independently available.</p>
  */
 public final class NativeWarpAltMirrorBridge {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_COMPANION_FIELD = hostSymbol("companionField");
+
+    private static final String HOST_COMPANION_INSTANCE_GETTER = hostSymbol("companionInstanceGetter");
+    private static final String HOST_DIAG_INPUT_EVENT_KIND = hostSymbol("diagInputEvent.kind");
+    private static final String HOST_DIAG_POINT_MOVE_INDEX = hostSymbol("diagPointMove.index");
+    private static final String HOST_ENGINE_FIELD = hostSymbol("engineField");
+    private static final String HOST_ENGINE_TYPE = hostSymbol("engineType");
+    private static final String HOST_FLAG_FIELD = hostSymbol("flagField");
+    private static final String HOST_GRID_ARRAY = hostSymbol("gridArray");
+    private static final String HOST_MIRROR_GREEN_TICK_COLUMN = hostSymbol("mirrorGreenTick.column");
+    private static final String HOST_MIRROR_GREEN_TICK_GRID = hostSymbol("mirrorGreenTick.grid");
+    private static final String HOST_MIRROR_GREEN_TICK_POINT = hostSymbol("mirrorGreenTick.point");
+    private static final String HOST_MIRROR_GREEN_TICK_REF = hostSymbol("mirrorGreenTick.ref");
+    private static final String HOST_MIRROR_GREEN_TICK_ROW = hostSymbol("mirrorGreenTick.row");
+    private static final String HOST_MIRROR_GREEN_TICK_TYPE = hostSymbol("mirrorGreenTick.type");
+    private static final String HOST_MIRROR_GREEN_TICK_WEIGHT = hostSymbol("mirrorGreenTick.weight");
+    private static final String HOST_MIRROR_POINT_MOVE_INDEX = hostSymbol("mirrorPointMove.index");
+    private static final String HOST_MIRROR_WEIGHT_WRITE_KEY_FORM = hostSymbol("mirrorWeightWriteKeyForm");
+    private static final String HOST_MIRROR_WEIGHT_WRITE_SOURCE = hostSymbol("mirrorWeightWrite.source");
+    private static final String HOST_SELECTION_FIELD = hostSymbol("selectionField");
+    private static final String HOST_SPACE_TYPE = hostSymbol("spaceType");
+    private static final String HOST_WARP_ANCHOR_MOVE_COLUMN_METHOD = hostSymbol("warpAnchorMoveColumnMethod");
+    private static final String HOST_WARP_ANCHOR_MOVE_ROW_METHOD = hostSymbol("warpAnchorMoveRowMethod");
+    private static final String HOST_WARP_ANCHOR_SMOOTH_COLUMN_METHOD = hostSymbol("warpAnchorSmoothColumnMethod");
+    private static final String HOST_WARP_ANCHOR_SMOOTH_ROW_METHOD = hostSymbol("warpAnchorSmoothRowMethod");
+    private static final String HOST_WARP_BINDER_BINDER = hostSymbol("warpBinder.binder");
     private static final String WARP_BINDER_CLASS = "com.live2d.cubism.view.context.temporaryHandler.warp.WarpBinder";
     private static final String WARP_POINT_REF_CLASS = "com.live2d.cubism.doc.model.deformer.warp.WarpPointRef";
     /**
@@ -54,10 +83,10 @@ public final class NativeWarpAltMirrorBridge {
      * {@code moveToOnLocal} over many refs per tick and must not mirror.
      */
     private static final java.util.Set<String> POINT_MOVE_DRAG_CALLERS = java.util.Set.of(
-            "com.live2d.cubism.view.context.action.af$b",
-            "com.live2d.cubism.view.context.action.U$b",
-            "com.live2d.cubism.view.context.action.O$b",
-            "com.live2d.cubism.view.context.action.L$b");
+            hostSymbol("pointMoveDragCallers"),
+            hostSymbol("pointMoveDragCallers2"),
+            hostSymbol("pointMoveDragCallers3"),
+            hostSymbol("pointMoveDragCallers4"));
 
     private static final String HOST_ADAPTER_PACKAGE = "dev.turboism.";
     private static final String MODELING_ACTION_PACKAGE = "com.live2d.cubism.view.context.action";
@@ -65,8 +94,8 @@ public final class NativeWarpAltMirrorBridge {
             "com.live2d.cubism.view.palette.tool.toolMode.deformBrush.DeformBrushSetting";
     private static final String THREAD_CLASS = "java.lang.Thread";
     private static final String POINT_WRITE_METHOD = "moveToOnLocal";
-    private static final String CANVAS_WRAPPER_CLASS = "com.live2d.cubism.doc.model.deformer.warp.r";
-    private static final String CANVAS_WRAPPER_METHOD = "a";
+    private static final String CANVAS_WRAPPER_CLASS = hostSymbol("canvasWrapperClass");
+    private static final String CANVAS_WRAPPER_METHOD = hostSymbol("canvasWrapperMethod");
     private static final StackWalker STACK_WALKER = StackWalker.getInstance();
 
     private static final ClassValue<Boolean> DEFORM_BRUSH_ACTION = new ClassValue<>() {
@@ -279,11 +308,11 @@ public final class NativeWarpAltMirrorBridge {
             // a() returns _index; h() returns the step field which is 0 in the
             // level-2 deformer-edit flow, so the row width is derived from the
             // positions array instead (square grids).
-            final int index = invokeInt(ref, "a");
+            final int index = invokeInt(ref, HOST_MIRROR_POINT_MOVE_INDEX);
             if (index < 0) {
                 return;
             }
-            final Object gridArray = invoke(ref, "g", new Class<?>[0]);
+            final Object gridArray = invoke(ref, HOST_GRID_ARRAY, new Class<?>[0]);
             if (!(gridArray instanceof float[] positions)) {
                 return;
             }
@@ -392,12 +421,12 @@ public final class NativeWarpAltMirrorBridge {
                 // ArtMesh and other weighted selections are a different mirror domain.
                 return;
             }
-            final int index = invokeInt(ref, "a");
+            final int index = invokeInt(ref, HOST_MIRROR_POINT_MOVE_INDEX);
             if (index < 0) {
                 return;
             }
-            final Object source = invoke(ref, "d", new Class<?>[0]);
-            final Object keyForm = invoke(ref, "f", new Class<?>[0]);
+            final Object source = invoke(ref, HOST_MIRROR_WEIGHT_WRITE_SOURCE, new Class<?>[0]);
+            final Object keyForm = invoke(ref, HOST_MIRROR_WEIGHT_WRITE_KEY_FORM, new Class<?>[0]);
             if (source == null || keyForm == null) {
                 weightSkip("NO_SOURCE_OR_FORM");
                 return;
@@ -408,7 +437,7 @@ public final class NativeWarpAltMirrorBridge {
                 weightSkip("BAD_DIMS");
                 return;
             }
-            final Object gridArray = invoke(ref, "g", new Class<?>[0]);
+            final Object gridArray = invoke(ref, HOST_GRID_ARRAY, new Class<?>[0]);
             if (!(gridArray instanceof float[] positions) || positions.length != 2L * width * height) {
                 weightSkip("DIM_MISMATCH");
                 return;
@@ -480,7 +509,12 @@ public final class NativeWarpAltMirrorBridge {
     static Object counterpartForGesture(Object ref, int index) throws ReflectiveOperationException {
         Class<?> type =
                 Class.forName(WARP_REF_CLASS_NAME.get(), false, ref.getClass().getClassLoader());
-        return counterpartRef(ref, type, invoke(ref, "d", new Class<?>[0]), index, invoke(ref, "f", new Class<?>[0]));
+        return counterpartRef(
+                ref,
+                type,
+                invoke(ref, HOST_MIRROR_WEIGHT_WRITE_SOURCE, new Class<?>[0]),
+                index,
+                invoke(ref, HOST_MIRROR_WEIGHT_WRITE_KEY_FORM, new Class<?>[0]));
     }
 
     private static Object counterpartRef(
@@ -689,7 +723,7 @@ public final class NativeWarpAltMirrorBridge {
 
     /** Resolves the warp binder behind a temporary handler, or null for other handlers. */
     private static Object warpBinder(final Object handler) throws ReflectiveOperationException {
-        final Object binder = invoke(handler, "a", new Class<?>[0]);
+        final Object binder = invoke(handler, HOST_WARP_BINDER_BINDER, new Class<?>[0]);
         if (binder == null || !BINDER_CLASS_NAME.get().equals(binder.getClass().getName())) {
             return null;
         }
@@ -834,7 +868,7 @@ public final class NativeWarpAltMirrorBridge {
                     viewContext == null ? "null" : viewContext.getClass().getName();
             String kindName;
             try {
-                final Object kind = invoke(event, "e", new Class<?>[0]);
+                final Object kind = invoke(event, HOST_DIAG_INPUT_EVENT_KIND, new Class<?>[0]);
                 kindName = kind instanceof Enum<?> e ? e.name() : String.valueOf(kind);
             } catch (Throwable kindFailure) {
                 FatalErrors.rethrowIfFatal(kindFailure);
@@ -923,23 +957,23 @@ public final class NativeWarpAltMirrorBridge {
                 return;
             }
             final boolean vertical = axis == 1;
-            final Field selectionField = action.getClass().getDeclaredField("b");
+            final Field selectionField = action.getClass().getDeclaredField(HOST_SELECTION_FIELD);
             ReflectAccess.open(selectionField);
             final Object selection = selectionField.get(action);
             if (selection == null) {
                 greenSkip("NO_SELECTION");
                 return;
             }
-            final Object ref = invoke(selection, "a", new Class<?>[0]);
+            final Object ref = invoke(selection, HOST_MIRROR_GREEN_TICK_REF, new Class<?>[0]);
             if (ref == null) {
                 greenSkip("NO_REF");
                 return;
             }
-            final Object point = invoke(ref, "b", new Class<?>[0]);
-            final int column = invokeInt(ref, "c");
-            final int row = invokeInt(ref, "d");
-            final String type = String.valueOf(invoke(ref, "e", new Class<?>[0]));
-            final Object grid = invoke(ref, "a", new Class<?>[0]);
+            final Object point = invoke(ref, HOST_MIRROR_GREEN_TICK_POINT, new Class<?>[0]);
+            final int column = invokeInt(ref, HOST_MIRROR_GREEN_TICK_COLUMN);
+            final int row = invokeInt(ref, HOST_MIRROR_GREEN_TICK_ROW);
+            final String type = String.valueOf(invoke(ref, HOST_MIRROR_GREEN_TICK_TYPE, new Class<?>[0]));
+            final Object grid = invoke(ref, HOST_MIRROR_GREEN_TICK_GRID, new Class<?>[0]);
             if (point == null || grid == null) {
                 greenSkip("NO_POINT_OR_GRID");
                 return;
@@ -1070,7 +1104,7 @@ public final class NativeWarpAltMirrorBridge {
             }
             final float mirroredDx = vertical ? dx : -dx;
             final float mirroredDy = vertical ? -dy : dy;
-            final float weight = invokeFloat(action, "b");
+            final float weight = invokeFloat(action, HOST_MIRROR_GREEN_TICK_WEIGHT);
             final Class<?> vectorType = pos.getClass();
             final Object target = vectorType
                     .getConstructor(float.class, float.class)
@@ -1103,14 +1137,14 @@ public final class NativeWarpAltMirrorBridge {
             final String counterType)
             throws ReflectiveOperationException {
         final Class<?> refClass = ref.getClass();
-        final Object kind = invoke(ref, "e", new Class<?>[0]);
+        final Object kind = invoke(ref, HOST_MIRROR_GREEN_TICK_TYPE, new Class<?>[0]);
         if (kind == null) {
             return null;
         }
         final Class<?> kindType = kind.getClass();
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Object kindConstant = java.lang.Enum.valueOf((Class) kindType, counterType);
-        final Field flagField = refClass.getDeclaredField("f");
+        final Field flagField = refClass.getDeclaredField(HOST_FLAG_FIELD);
         ReflectAccess.open(flagField);
         final boolean flag = flagField.getBoolean(ref);
         for (final Constructor<?> ctor : refClass.getConstructors()) {
@@ -1141,14 +1175,14 @@ public final class NativeWarpAltMirrorBridge {
      * {@code com.live2d.doc.selection.d.b} (a static {@code d$a} field) {@code .a()}.
      */
     private static Object bezierLocalSpace(final ClassLoader loader) throws ReflectiveOperationException {
-        final Class<?> spaceType = Class.forName("com.live2d.doc.selection.d", false, loader);
-        final Field companionField = spaceType.getDeclaredField("b");
+        final Class<?> spaceType = Class.forName(HOST_SPACE_TYPE, false, loader);
+        final Field companionField = spaceType.getDeclaredField(HOST_COMPANION_FIELD);
         ReflectAccess.open(companionField);
         final Object companion = companionField.get(null);
         if (companion == null) {
             return null;
         }
-        return companion.getClass().getMethod("a").invoke(companion);
+        return companion.getClass().getMethod(HOST_COMPANION_INSTANCE_GETTER).invoke(companion);
     }
 
     /**
@@ -1175,8 +1209,8 @@ public final class NativeWarpAltMirrorBridge {
             final boolean vertical)
             throws ReflectiveOperationException {
         final ClassLoader loader = grid.getClass().getClassLoader();
-        final Class<?> engineType = Class.forName("com.live2d.cubism.doc.model.deformer.warp.k", false, loader);
-        final Field engineField = engineType.getDeclaredField("a");
+        final Class<?> engineType = Class.forName(HOST_ENGINE_TYPE, false, loader);
+        final Field engineField = engineType.getDeclaredField(HOST_ENGINE_FIELD);
         ReflectAccess.open(engineField);
         final Object engine = engineField.get(null);
         if (engine == null) {
@@ -1197,10 +1231,10 @@ public final class NativeWarpAltMirrorBridge {
         }
         final String editName = editType instanceof Enum<?> e ? e.name() : String.valueOf(editType);
         if ("KEEP_RELATION".equals(editName)) {
-            warpAnchorMove(engine, "b", points, counterpartPt, col, row, fx, fy);
+            warpAnchorMove(engine, HOST_WARP_ANCHOR_MOVE_COLUMN_METHOD, points, counterpartPt, col, row, fx, fy);
             return;
         }
-        warpAnchorMove(engine, "a", points, counterpartPt, col, row, fx, fy);
+        warpAnchorMove(engine, HOST_WARP_ANCHOR_MOVE_ROW_METHOD, points, counterpartPt, col, row, fx, fy);
         if ("TYPE_CUBISM_2_1".equals(editName)) {
             return;
         }
@@ -1210,8 +1244,8 @@ public final class NativeWarpAltMirrorBridge {
             return;
         }
         final int smooth = invokeInt(editType, "getSmoothLevel");
-        warpAnchorSmooth(engine, "a", points, col, row, transform, bezierRow, smooth);
-        warpAnchorSmooth(engine, "b", points, col, row, transform, bezierCol, smooth);
+        warpAnchorSmooth(engine, HOST_WARP_ANCHOR_SMOOTH_ROW_METHOD, points, col, row, transform, bezierRow, smooth);
+        warpAnchorSmooth(engine, HOST_WARP_ANCHOR_SMOOTH_COLUMN_METHOD, points, col, row, transform, bezierCol, smooth);
     }
 
     /** Invokes the reviewed {@code warp.k.a/b(FFZ[[CBezierPt, CBezierPt, II)V} anchor move. */
@@ -1299,7 +1333,9 @@ public final class NativeWarpAltMirrorBridge {
         final Field companionField = transformType.getDeclaredField("Companion");
         ReflectAccess.open(companionField);
         final Object companion = companionField.get(null);
-        return companion == null ? null : companion.getClass().getMethod("a").invoke(companion);
+        return companion == null
+                ? null
+                : companion.getClass().getMethod(HOST_COMPANION_INSTANCE_GETTER).invoke(companion);
     }
 
     /** Maps a dragged handle type to the axis-mirrored counterpart handle type. */
@@ -1331,8 +1367,8 @@ public final class NativeWarpAltMirrorBridge {
         if (!traceEnabled()) return;
         try {
             if (ref == null) return;
-            final Object index = invoke(ref, "h", new Class<?>[0]);
-            final Object positions = invoke(ref, "g", new Class<?>[0]);
+            final Object index = invoke(ref, HOST_DIAG_POINT_MOVE_INDEX, new Class<?>[0]);
+            final Object positions = invoke(ref, HOST_GRID_ARRAY, new Class<?>[0]);
             final int idx = index instanceof Number number ? number.intValue() : -1;
             String detail = "idx=" + idx;
             if (positions instanceof float[] xy && idx >= 0 && idx * 2 + 1 < xy.length) {

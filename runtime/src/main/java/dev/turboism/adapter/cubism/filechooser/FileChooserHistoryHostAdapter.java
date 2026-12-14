@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.filechooser;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import java.io.File;
@@ -18,6 +20,12 @@ import javax.swing.JFileChooser;
  */
 public final class FileChooserHistoryHostAdapter {
 
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_APPLY_HISTORY_CHOOSER = hostSymbol("applyHistory.chooser");
+
+    private static final String HOST_CHOOSER_IMPL = hostSymbol("chooserImpl");
+    private static final String HOST_RAW_HISTORY = hostSymbol("rawHistory");
+
     private FileChooserHistoryHostAdapter() {}
 
     /**
@@ -33,8 +41,8 @@ public final class FileChooserHistoryHostAdapter {
         if (normalized.isEmpty()) {
             return;
         }
-        writeFieldDeep(chooser, "b", new ArrayList<>(normalized));
-        final Object chooserImpl = readFieldDeep(chooser, "d");
+        writeFieldDeep(chooser, HOST_APPLY_HISTORY_CHOOSER, new ArrayList<>(normalized));
+        final Object chooserImpl = readFieldDeep(chooser, HOST_CHOOSER_IMPL);
         invoke(chooserImpl, "setCurrentDirectory", new Class<?>[] {File.class}, normalized.get(0));
     }
 
@@ -48,7 +56,7 @@ public final class FileChooserHistoryHostAdapter {
             return Collections.emptyList();
         }
         final List<File> result = new ArrayList<>();
-        final Object rawHistory = readFieldDeep(chooser, "b");
+        final Object rawHistory = readFieldDeep(chooser, HOST_RAW_HISTORY);
         if (rawHistory instanceof Iterable<?> iterable) {
             for (Object item : iterable) {
                 final File dir = normalizeExistingDirectory(toFile(item));
@@ -61,7 +69,7 @@ public final class FileChooserHistoryHostAdapter {
         if (!result.isEmpty()) {
             return result;
         }
-        final Object chooserImpl = readFieldDeep(chooser, "d");
+        final Object chooserImpl = readFieldDeep(chooser, HOST_CHOOSER_IMPL);
         final File dir = normalizeExistingDirectory(toFile(invoke(chooserImpl, "getSelectedFile")));
         if (dir == null && chooser instanceof JFileChooser jfileChooser) {
             return Collections.singletonList(normalizeExistingDirectory(jfileChooser.getSelectedFile()));

@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import java.lang.reflect.Constructor;
@@ -23,6 +25,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * hierarchy or re-runs {@code Class.forName}.
  */
 final class NativeMeshMirrorReflectionOps {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_CONTEXTS_VALUE = hostSymbol("contexts.value");
+
+    private static final String HOST_POINT_ID_VALUE = hostSymbol("pointId.value");
+    private static final String HOST_POINT_MESH_MESH = hostSymbol("pointMesh.mesh");
     static final Class<?>[] NO_PARAMS = new Class<?>[0];
 
     private static final ConcurrentHashMap<Class<?>, Optional<Constructor<?>>> VECTOR_CONSTRUCTORS =
@@ -296,7 +303,7 @@ final class NativeMeshMirrorReflectionOps {
     // ------------------------------------------------------------------
 
     static List<?> contexts(final Object pack) throws ReflectiveOperationException {
-        final Object value = call(pack, "aT", NO_PARAMS);
+        final Object value = call(pack, HOST_CONTEXTS_VALUE, NO_PARAMS);
         return value instanceof List<?> list ? list : List.of();
     }
 
@@ -318,12 +325,12 @@ final class NativeMeshMirrorReflectionOps {
     }
 
     static int pointId(final Object point) throws ReflectiveOperationException {
-        final Object value = call(point, "b", NO_PARAMS);
+        final Object value = call(point, HOST_POINT_ID_VALUE, NO_PARAMS);
         return value instanceof Number number ? number.intValue() : Integer.MIN_VALUE;
     }
 
     static Object pointMesh(final Object point) throws ReflectiveOperationException {
-        final Object mesh = call(point, "a", NO_PARAMS);
+        final Object mesh = call(point, HOST_POINT_MESH_MESH, NO_PARAMS);
         return mesh == null ? call(point, "getMesh", NO_PARAMS) : mesh;
     }
 }

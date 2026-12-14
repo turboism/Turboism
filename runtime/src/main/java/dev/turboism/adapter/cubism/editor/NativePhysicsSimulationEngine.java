@@ -25,6 +25,7 @@ import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.re
 import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.type;
 import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.typeNameOf;
 import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.writeEffectiveScale;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
@@ -52,27 +53,29 @@ import java.util.Objects;
  */
 final class NativePhysicsSimulationEngine {
 
-    private static final String EVALUATOR_CLASS = "com.live2d.cubism.doc.gameData.physics.b";
-    private static final String EVALUATOR_STEP = "a";
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String EVALUATOR_CLASS = hostSymbol("evaluatorClass");
+
+    private static final String EVALUATOR_STEP = hostSymbol("evaluatorStep");
     private static final String JSON_LOADER_CLASS = "com.live2d.cubism.doc.gameData.importer.CPhysicsJsonLoader";
-    private static final String JSON_LOADER_IMPORT = "a";
-    private static final String JSON_LOADER_ERRORS = "a";
-    private static final String JSON_LOADER_WARNINGS = "b";
-    private static final String JSON_EXPORTER_CLASS = "com.live2d.cubism.doc.gameData.a.a";
-    private static final String JSON_EXPORTER_WRITE = "a";
+    private static final String JSON_LOADER_IMPORT = hostSymbol("jsonLoaderImport");
+    private static final String JSON_LOADER_ERRORS = hostSymbol("jsonLoaderErrors");
+    private static final String JSON_LOADER_WARNINGS = hostSymbol("jsonLoaderWarnings");
+    private static final String JSON_EXPORTER_CLASS = hostSymbol("jsonExporterClass");
+    private static final String JSON_EXPORTER_WRITE = hostSymbol("jsonExporterWrite");
     private static final String CREATE_VERIFIED_SETTING_SET = "createVerifiedSettingSet";
-    private static final String VERIFIED_WARNINGS = "a";
-    private static final String WARNING_GROUP = "a";
-    private static final String WARNING_MESSAGE = "b";
+    private static final String VERIFIED_WARNINGS = hostSymbol("verifiedWarnings");
+    private static final String WARNING_GROUP = hostSymbol("warningGroup");
+    private static final String WARNING_MESSAGE = hostSymbol("warningMessage");
     private static final String VECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     private static final String ARRAY_LIST_CLASS = "com.live2d.type.CArrayList";
     private static final String FUNCTION1_CLASS = "kotlin.jvm.functions.Function1";
     private static final String UNIT_CLASS = "kotlin.Unit";
     private static final String UNIT_INSTANCE_FIELD = "INSTANCE";
     private static final String CONFIG_CLASS = "com.live2d.util.UUConfig";
-    private static final String CONFIG_SINGLETON_FIELD = "a";
-    private static final String CONFIG_READ = "a";
-    private static final String CONFIG_WRITE = "b";
+    private static final String CONFIG_SINGLETON_FIELD = hostSymbol("configSingletonField");
+    private static final String CONFIG_READ = hostSymbol("configRead");
+    private static final String CONFIG_WRITE = hostSymbol("configWrite");
     private static final String PHYSICS_SETTINGS_SET_CLASS =
             "com.live2d.cubism.doc.gameData.physics.CPhysicsSettingsSourceSet";
     private static final String DEFAULT_FPS_FIELD = "DEFAULT_FPS";

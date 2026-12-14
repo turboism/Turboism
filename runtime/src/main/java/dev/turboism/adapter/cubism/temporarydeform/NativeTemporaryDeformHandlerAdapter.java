@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -24,22 +26,37 @@ import java.util.Objects;
  */
 final class NativeTemporaryDeformHandlerAdapter {
 
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_ACTION_CONTEXT_DRAWABLES_METHOD = hostSymbol("actionContextDrawablesMethod");
+
+    private static final String HOST_BEGIN_NATIVE_UNDO_GROUP_METHOD = hostSymbol("beginNativeUndoGroupMethod");
+    private static final String HOST_BEGIN_NATIVE_UNDO_STROKE_INSTANCE = hostSymbol("beginNativeUndoStroke.instance");
+    private static final String HOST_FINISH_NATIVE_UNDO_COMMIT_METHOD = hostSymbol("finishNativeUndoCommitMethod");
+    private static final String HOST_INITIALIZE_SESSION_MODEL = hostSymbol("initializeSession.model");
+    private static final String HOST_MODELING_VIEW = hostSymbol("modelingView");
+    private static final String HOST_MODIFY_TARGET_INVOKE_METHOD = hostSymbol("modifyTargetInvokeMethod");
+    private static final String HOST_POSITION_BUFFER_REFLOW_METHOD = hostSymbol("positionBufferReflowMethod");
+    private static final String HOST_PROXY_METHOD_A = hostSymbol("proxyMethodA");
+    private static final String HOST_PROXY_METHOD_B = hostSymbol("proxyMethodB");
+    private static final String HOST_PROXY_METHOD_C = hostSymbol("proxyMethodC");
+    private static final String HOST_PROXY_METHOD_D = hostSymbol("proxyMethodD");
+    private static final String HOST_SELECTED_OBJ = hostSymbol("selectedObj");
     private static final String LOG_COMPONENT = "temporary-deform";
     private static final String WARP_DEFORMER_CLASS = "com.live2d.cubism.doc.model.deformer.warp.CWarpDeformer";
-    private static final String ACTION_CONTEXT_CLASS = "com.live2d.cubism.view.context.actionManager.aG";
-    private static final String ACTION_BASE_CLASS = "com.live2d.cubism.view.context.actionManager.N";
-    private static final String DRAW_HELPER_CLASS = "com.live2d.graphics3d.a.d";
+    private static final String ACTION_CONTEXT_CLASS = hostSymbol("actionContextClass");
+    private static final String ACTION_BASE_CLASS = hostSymbol("actionBaseClass");
+    private static final String DRAW_HELPER_CLASS = hostSymbol("drawHelperClass");
     private static final String MODELING_VIEW_CLASS = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     private static final String SIMPLE_LINES_ENTITY_CLASS = "com.live2d.graphics3d.geometry.GSimpleLinesEntity";
     private static final String SIMPLE_POINTS_ENTITY_CLASS = "com.live2d.graphics3d.geometry.GSimplePointsEntity";
-    private static final String SHADER_HOLDER_CLASS = "com.live2d.graphics3d.shader.a";
+    private static final String SHADER_HOLDER_CLASS = hostSymbol("shaderHolderClass");
     private static final String GSHADER_CLASS = "com.live2d.graphics3d.shader.GShader";
     private static final String CCOLOR_CLASS = "com.live2d.type.CColor";
     private static final String GVECTOR4_CLASS = "com.live2d.graphics3d.type.GVector4";
     private static final String GMATERIAL_CLASS = "com.live2d.graphics3d.material.GMaterial";
-    private static final String SORTING_LAYER_CLASS = "com.live2d.graphics3d.component.a.c";
-    private static final String SORTING_LAYER_UI_CLASS = "com.live2d.graphics3d.component.a.c$c";
+    private static final String SORTING_LAYER_CLASS = hostSymbol("sortingLayerClass");
+    private static final String SORTING_LAYER_UI_CLASS = hostSymbol("sortingLayerUiClass");
     private static final String ENTITIES_CLASS = "com.live2d.graphics3d.entity.Entities";
     private static final String GENTITY_CLASS = "com.live2d.graphics3d.entity.GEntity";
     private static final String MODIFY_TARGET_CLASS =
@@ -50,9 +67,9 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private static final String LINE_ENTITY_NAME = "TurboismTemporaryDeformLines";
     private static final String POINT_ENTITY_NAME = "TurboismTemporaryDeformPoints";
-    private static final String LINES_SHADER_METHOD = "g";
+    private static final String LINES_SHADER_METHOD = hostSymbol("linesShaderMethod");
     private static final String WARP_HANDLER_ENUM_CONSTANT = "WARP_HANDLER";
-    private static final String DEFAULT_COLOR_NAME = "a";
+    private static final String DEFAULT_COLOR_NAME = hostSymbol("defaultColorName");
     private static final String UNIFORM_INNER_COLOR = "innerColor";
     private static final String UNIFORM_OUTER_COLOR = "outerColor";
     private static final String UNIFORM_POINT_STEPS = "pointSteps";
@@ -177,13 +194,15 @@ final class NativeTemporaryDeformHandlerAdapter {
         if ("toString".equals(name) && paramCount == 0) {
             return "TurboismTemporaryDeformHandler(" + tool.id() + ")";
         }
-        if (profile.hasHandlerTypeMethod() && "d".equals(name) && paramCount == 0) {
+        if (profile.hasHandlerTypeMethod() && HOST_PROXY_METHOD_D.equals(name) && paramCount == 0) {
             return resolveWarpHandlerType();
         }
         if (disposed) {
-            return "d".equals(name) && paramCount == 2 ? resolveNativeCursor(TemporaryDeformCursor.DEFAULT) : null;
+            return HOST_PROXY_METHOD_D.equals(name) && paramCount == 2
+                    ? resolveNativeCursor(TemporaryDeformCursor.DEFAULT)
+                    : null;
         }
-        if ("a".equals(name) && paramCount == 1) {
+        if (HOST_PROXY_METHOD_A.equals(name) && paramCount == 1) {
             final Class<?> paramType = method.getParameterTypes()[0];
             if (ACTION_CONTEXT_CLASS.equals(paramType.getName())) {
                 initializeSession(args[0]);
@@ -195,28 +214,28 @@ final class NativeTemporaryDeformHandlerAdapter {
             }
             return null;
         }
-        if ("a".equals(name) && paramCount == 5) {
+        if (HOST_PROXY_METHOD_A.equals(name) && paramCount == 5) {
             initializeSession(args[0]);
             return null;
         }
-        if ("a".equals(name) && paramCount == 3 && method.getParameterTypes()[0] == float.class) {
+        if (HOST_PROXY_METHOD_A.equals(name) && paramCount == 3 && method.getParameterTypes()[0] == float.class) {
             final float scale = ((Number) args[0]).floatValue();
             final boolean valid = Boolean.TRUE.equals(args[2]);
             renderScene(scale, valid);
             return null;
         }
-        if ("d".equals(name) && paramCount == 2) {
+        if (HOST_PROXY_METHOD_D.equals(name) && paramCount == 2) {
             return handleHover(args[0], args[1]);
         }
-        if ("a".equals(name) && paramCount == 2) {
+        if (HOST_PROXY_METHOD_A.equals(name) && paramCount == 2) {
             handlePress(args[0], args[1]);
             return null;
         }
-        if ("b".equals(name) && paramCount == 2) {
+        if (HOST_PROXY_METHOD_B.equals(name) && paramCount == 2) {
             handleDrag(args[0], args[1]);
             return null;
         }
-        if ("c".equals(name) && paramCount == 2) {
+        if (HOST_PROXY_METHOD_C.equals(name) && paramCount == 2) {
             handleRelease(args[0], args[1]);
             return null;
         }
@@ -228,11 +247,16 @@ final class NativeTemporaryDeformHandlerAdapter {
             if (actionContext == null) {
                 return;
             }
-            final Object model = actionContext.getClass().getMethod("i").invoke(actionContext);
-            final Object modelingView = actionContext.getClass().getMethod("c").invoke(actionContext);
+            final Object model = actionContext
+                    .getClass()
+                    .getMethod(HOST_INITIALIZE_SESSION_MODEL)
+                    .invoke(actionContext);
+            final Object modelingView =
+                    actionContext.getClass().getMethod(HOST_MODELING_VIEW).invoke(actionContext);
             boundModelingView = modelingView;
             final int editLevel = readEditLevel(modelingView);
-            final Object selectedObj = actionContext.getClass().getMethod("r").invoke(actionContext);
+            final Object selectedObj =
+                    actionContext.getClass().getMethod(HOST_SELECTED_OBJ).invoke(actionContext);
             final List<NativeWarpDeformerTargetAdapter> captured = new ArrayList<>();
             if (selectedObj instanceof Iterable<?> iterable) {
                 final Class<?> warpClass = Class.forName(WARP_DEFORMER_CLASS, false, hostLoader);
@@ -453,12 +477,17 @@ final class NativeTemporaryDeformHandlerAdapter {
     }
 
     private void beginNativeUndoStroke(final Object actionContext) throws ReflectiveOperationException {
-        final Object groupUndo =
-                actionContext.getClass().getMethod("a", String.class).invoke(actionContext, tool.label());
+        final Object groupUndo = actionContext
+                .getClass()
+                .getMethod(HOST_BEGIN_NATIVE_UNDO_GROUP_METHOD, String.class)
+                .invoke(actionContext, tool.label());
         if (groupUndo == null) {
             return;
         }
-        final Object model = actionContext.getClass().getMethod("i").invoke(actionContext);
+        final Object model = actionContext
+                .getClass()
+                .getMethod(HOST_INITIALIZE_SESSION_MODEL)
+                .invoke(actionContext);
         final Class<?> paramHandlerClass = Class.forName(PARAM_CONTROLLABLE_HANDLER_CLASS, false, hostLoader);
         final Method createKeyformUndo = paramHandlerClass.getMethod(
                 "createUndo_forKeyformEdit$default", paramHandlerClass, String.class, int.class, Object.class);
@@ -472,7 +501,10 @@ final class NativeTemporaryDeformHandlerAdapter {
                 plusAssign.invoke(groupUndo, undoEdit);
             }
         }
-        final Object drawables = actionContext.getClass().getMethod("C").invoke(actionContext);
+        final Object drawables = actionContext
+                .getClass()
+                .getMethod(HOST_ACTION_CONTEXT_DRAWABLES_METHOD)
+                .invoke(actionContext);
         if (drawables instanceof Iterable<?> iterable && model != null) {
             final List<Object> guids = new ArrayList<>();
             for (final Object drawable : iterable) {
@@ -482,16 +514,23 @@ final class NativeTemporaryDeformHandlerAdapter {
             }
             if (!guids.isEmpty()) {
                 final Class<?> modifyTargetClass = Class.forName(MODIFY_TARGET_CLASS, false, hostLoader);
-                final Object instance = modifyTargetClass.getField("a").get(null);
+                final Object instance = modifyTargetClass
+                        .getField(HOST_BEGIN_NATIVE_UNDO_STROKE_INSTANCE)
+                        .get(null);
                 instance.getClass()
-                        .getMethod("a", actionContext.getClass(), model.getClass(), List.class)
+                        .getMethod(
+                                HOST_MODIFY_TARGET_INVOKE_METHOD,
+                                actionContext.getClass(),
+                                model.getClass(),
+                                List.class)
                         .invoke(instance, actionContext, model, guids);
             }
         }
     }
 
     private void notifyLiveUpdate(final Object actionContext) throws ReflectiveOperationException {
-        final Object view = actionContext.getClass().getMethod("c").invoke(actionContext);
+        final Object view =
+                actionContext.getClass().getMethod(HOST_MODELING_VIEW).invoke(actionContext);
         final Object pack = view.getClass().getMethod("getCompletePack").invoke(view);
         pack.getClass().getMethod("updateParameter", boolean.class).invoke(pack, false);
         requestRepaintCallback.run();
@@ -500,8 +539,14 @@ final class NativeTemporaryDeformHandlerAdapter {
     private void finishNativeUndoStroke(final Object actionContext) throws ReflectiveOperationException {
         final Class<?> baseClass = Class.forName(ACTION_BASE_CLASS, false, hostLoader);
         final Class<?> fn1Class = Class.forName("kotlin.jvm.functions.Function1", false, hostLoader);
-        final Method commit =
-                baseClass.getMethod("a", baseClass, boolean.class, boolean.class, fn1Class, int.class, Object.class);
+        final Method commit = baseClass.getMethod(
+                HOST_FINISH_NATIVE_UNDO_COMMIT_METHOD,
+                baseClass,
+                boolean.class,
+                boolean.class,
+                fn1Class,
+                int.class,
+                Object.class);
         commit.invoke(null, actionContext, false, false, null, REFRESH_ACTION_DEFAULT_MASK, null);
     }
 
@@ -685,7 +730,10 @@ final class NativeTemporaryDeformHandlerAdapter {
             final Object posBuffer =
                     renderer.getClass().getMethod("getPositionsBuffer").invoke(renderer);
             if (posBuffer != null) {
-                posBuffer.getClass().getMethod("l").invoke(posBuffer);
+                posBuffer
+                        .getClass()
+                        .getMethod(HOST_POSITION_BUFFER_REFLOW_METHOD)
+                        .invoke(posBuffer);
             }
         } catch (NoSuchMethodException ignored) {
         }

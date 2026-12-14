@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
@@ -13,17 +15,19 @@ import org.objectweb.asm.Opcodes;
 
 /** Keeps native topology failures recoverable without opening the native warning dialog. */
 final class NonInteractiveSkinningCore {
-    static final String OWNER = "com/live2d/cubism/doc/model/affecter/glue/a/b";
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    static final String OWNER = hostSymbol("nonInteractiveSkinningCore.owner");
+
     static final String APPLY_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/CModel;"
             + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;Ljava/util/List;"
-            + "Lcom/live2d/cubism/doc/model/affecter/glue/a/a;Lcom/live2d/undo/GroupUndo;)V";
+            + hostSymbol("applyDescriptorSuffix");
     private static final String CHECK_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;)V";
     private static final String VALIDATE_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;)Z";
     private static final String STATIC_DESCRIPTOR = "(L" + OWNER + ";" + APPLY_DESCRIPTOR.substring(1);
     private static final String GENERATED_OWNER = "com/live2d/cubism/doc/model/affecter/glue/a/TurboismSkinningCore";
-    private static final String NATIVE_APPLY = "a";
-    private static final String WARNING = "b";
-    private static final String VALIDATE = "c";
+    private static final String NATIVE_APPLY = hostSymbol("nativeApply");
+    private static final String WARNING = hostSymbol("nonInteractiveSkinningCore.warning");
+    private static final String VALIDATE = hostSymbol("nonInteractiveSkinningCore.validate");
     private static final String APPLY = "apply";
     private static final String RESOURCE_SUFFIX = ".class";
     private static final String BASE_TYPE = "java/lang/Object";

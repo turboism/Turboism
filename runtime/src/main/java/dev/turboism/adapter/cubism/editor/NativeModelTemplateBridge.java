@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.json.Json;
@@ -32,12 +34,14 @@ import javax.swing.SwingUtilities;
  * non-interactive template application engine.
  */
 public final class NativeModelTemplateBridge {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
+
     private static final String MAIN_MODE = "com.live2d.cubism.doc.modeling.CModelingEditMode_Main";
     private static final String MODEL_VIEW = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
     private static final String FUNCTION1 = "kotlin.jvm.functions.Function1";
     private static final String COMPANION = "Companion";
-    private static final String INSTANCE_GETTER = "c";
+    private static final String INSTANCE_GETTER = hostSymbol("instanceGetter");
     private static final String CURRENT_VIEW = "getCurrentViewContext";
     private static final String CURRENT_MODE = "getCurrentEditMode";
     private static final String GET_DOC = "getDoc";

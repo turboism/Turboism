@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -20,7 +21,17 @@ import java.util.concurrent.atomic.AtomicReference;
  * cannot be resolved exactly returns {@code null} so the caller leaves native behaviour intact.
  */
 final class NativeMeshMirrorCounterpartOps {
-    private static final String MIRROR_OWNER = "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.g";
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_COUNTERPART_POINT_SCALE = hostSymbol("counterpartPoint.scale");
+
+    private static final String HOST_HOST_MIRROR_ENABLED_EDIT_MODE = hostSymbol("hostMirrorEnabled.editMode");
+    private static final String HOST_MIRROR_ENABLED_OVERLOAD_METHOD = hostSymbol("mirrorEnabledOverloadMethod");
+    private static final String HOST_MIRROR_NO_ARG_METHOD = hostSymbol("mirrorNoArgMethod");
+    private static final String HOST_MIRROR_POINT_CONTEXT = hostSymbol("mirrorPoint.context");
+    private static final String HOST_MIRROR_POINT_LOCAL = hostSymbol("mirrorPoint.local");
+    private static final String HOST_MIRROR_POINT_MIRRORED = hostSymbol("mirrorPoint.mirrored");
+    private static final String HOST_MIRROR_SINGLETON_FIELD = hostSymbol("mirrorSingletonField");
+    private static final String MIRROR_OWNER = hostSymbol("mirrorOwner");
 
     private static final AtomicReference<Object> MIRROR_OVERRIDE = new AtomicReference<>();
 
@@ -39,7 +50,7 @@ final class NativeMeshMirrorCounterpartOps {
         if (override != null) return override;
         try {
             return Class.forName(MIRROR_OWNER, false, pack.getClass().getClassLoader())
-                    .getField("a")
+                    .getField(HOST_MIRROR_SINGLETON_FIELD)
                     .get(null);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
@@ -55,15 +66,16 @@ final class NativeMeshMirrorCounterpartOps {
     /** Uses the host's own enable predicate; we never invent one. */
     static boolean hostMirrorEnabled(final Object mirror, final Object pack) {
         try {
-            final Object editMode = call(pack, "aP", NO_PARAMS);
+            final Object editMode = call(pack, HOST_HOST_MIRROR_ENABLED_EDIT_MODE, NO_PARAMS);
             if (editMode != null) {
-                for (Method method : MethodHandleCache.overloads(mirror.getClass(), "a", 1)) {
+                for (Method method :
+                        MethodHandleCache.overloads(mirror.getClass(), HOST_MIRROR_ENABLED_OVERLOAD_METHOD, 1)) {
                     if (method.getReturnType() != boolean.class) continue;
                     if (!method.getParameterTypes()[0].isInstance(editMode)) continue;
                     return Boolean.TRUE.equals(method.invoke(mirror, editMode));
                 }
             }
-            final Method noArg = declaredMethod(mirror.getClass(), "a");
+            final Method noArg = declaredMethod(mirror.getClass(), HOST_MIRROR_NO_ARG_METHOD);
             return noArg != null && noArg.getReturnType() == boolean.class && Boolean.TRUE.equals(noArg.invoke(mirror));
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
@@ -95,9 +107,10 @@ final class NativeMeshMirrorCounterpartOps {
             throws ReflectiveOperationException {
         if (point == null) return null;
         final Class<?> vector = point.getClass();
-        final Object local = call(context, "b", new Class<?>[] {vector}, point);
-        final Object mirrored = local == null ? null : call(mirror, "a", new Class<?>[] {vector}, local);
-        return mirrored == null ? null : call(context, "a", new Class<?>[] {vector}, mirrored);
+        final Object local = call(context, HOST_MIRROR_POINT_LOCAL, new Class<?>[] {vector}, point);
+        final Object mirrored =
+                local == null ? null : call(mirror, HOST_MIRROR_POINT_MIRRORED, new Class<?>[] {vector}, local);
+        return mirrored == null ? null : call(context, HOST_MIRROR_POINT_CONTEXT, new Class<?>[] {vector}, mirrored);
     }
 
     /**
@@ -108,7 +121,7 @@ final class NativeMeshMirrorCounterpartOps {
     static Object counterpartPoint(
             final Object mirror, final Object source, final Object mesh, final Object pack, final Object context)
             throws ReflectiveOperationException {
-        final Object scale = call(pack, "aL", NO_PARAMS);
+        final Object scale = call(pack, HOST_COUNTERPART_POINT_SCALE, NO_PARAMS);
         if (!(scale instanceof Number number)) return null;
         return counterpartPoint(mirror, source, mesh, pack, context, number.floatValue(), new MeshFrameIndex(mesh));
     }
@@ -139,7 +152,7 @@ final class NativeMeshMirrorCounterpartOps {
     static Object counterpartEdge(
             final Object mirror, final Object edge, final Object mesh, final Object pack, final Object context)
             throws ReflectiveOperationException {
-        final Object scale = call(pack, "aL", NO_PARAMS);
+        final Object scale = call(pack, HOST_COUNTERPART_POINT_SCALE, NO_PARAMS);
         if (!(scale instanceof Number number)) return null;
         return counterpartEdge(mirror, edge, mesh, pack, context, number.floatValue(), new MeshFrameIndex(mesh));
     }

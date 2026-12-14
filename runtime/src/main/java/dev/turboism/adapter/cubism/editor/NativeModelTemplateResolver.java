@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,12 +22,18 @@ import org.objectweb.asm.Opcodes;
  * non-obfuscated anchor types across Cubism 5.x releases.
  */
 final class NativeModelTemplateResolver {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_COMPANION_SUFFIX_MATCH = hostSymbol("companionSuffixMatch");
+
+    private static final String HOST_INNER_TEMPLATE_COMPANION_SUFFIX = hostSymbol("innerTemplateCompanionSuffix");
+    private static final String HOST_LOCAL_DIRECTORY_METHOD = hostSymbol("localDirectoryMethod");
+    private static final String HOST_OFFICIAL_DIRECTORY_METHOD = hostSymbol("officialDirectoryMethod");
     private static final String TEMPLATE_PKG_INTERNAL = "com/live2d/cubism/doc/modeling/ui/template/";
     private static final String TEMPLATE_PKG = "com.live2d.cubism.doc.modeling.ui.template.";
-    private static final String CHOOSER_LOADER = "com.live2d.cubism.doc.modeling.ui.template.chooser.H";
-    private static final String CHOOSER_VIEW = "com.live2d.cubism.doc.modeling.ui.template.chooser.I";
+    private static final String CHOOSER_LOADER = hostSymbol("chooserLoader");
+    private static final String CHOOSER_VIEW = hostSymbol("chooserView");
     private static final String ID_MERGE_TYPE = "com.live2d.cubism.doc.modeling.ui.template.merge.TemplateIdMergeType";
-    private static final String MERGE_CONFIG = "com.live2d.cubism.doc.modeling.ui.template.merge.c";
+    private static final String MERGE_CONFIG = hostSymbol("mergeConfig");
     private static final String MODEL_SOURCE = "com.live2d.cubism.doc.model.CModelSource";
     private static final String COMPLETE_PACK = "com.live2d.cubism.pack.CECompletePack";
     private static final String MODELING_DOC = "com.live2d.cubism.doc.modeling.CModelingDocument";
@@ -37,8 +45,8 @@ final class NativeModelTemplateResolver {
     private static final String VOID_NO_ARG = "()V";
     private static final String FILE_ARRAY_VOID = "([Ljava/io/File;)V";
     private static final String APPLY_MARKER = "apply template exe";
-    private static final String INSTANCE_FIELD = "a";
-    private static final String COMPANION_FIELD = "b";
+    private static final String INSTANCE_FIELD = hostSymbol("instanceField");
+    private static final String COMPANION_FIELD = hostSymbol("nativeModelTemplateResolver.companionField");
     private static final String LOCAL_DIR_MARKER = "template_local";
     private static final String RESOLVE_FAILED = "Native Model Template classes are unavailable on this host";
 
@@ -70,9 +78,9 @@ final class NativeModelTemplateResolver {
         Method officialDirMethod = null;
         for (Method method : companionType.getDeclaredMethods()) {
             if (method.getParameterCount() == 0 && method.getReturnType() == File.class) {
-                if ("d".equals(method.getName())) {
+                if (HOST_LOCAL_DIRECTORY_METHOD.equals(method.getName())) {
                     localDirMethod = method;
-                } else if ("e".equals(method.getName())) {
+                } else if (HOST_OFFICIAL_DIRECTORY_METHOD.equals(method.getName())) {
                     officialDirMethod = method;
                 }
             }
@@ -212,12 +220,12 @@ final class NativeModelTemplateResolver {
                                             final String mDesc,
                                             final boolean isInterface) {
                                         if (owner.startsWith(TEMPLATE_PKG_INTERNAL)
-                                                && owner.endsWith("$a")
+                                                && owner.endsWith(HOST_INNER_TEMPLATE_COMPANION_SUFFIX)
                                                 && mDesc.startsWith("(Ljava/io/File;)L" + TEMPLATE_PKG_INTERNAL)) {
                                             result.templateModelInternal = stripCompanionSuffix(owner);
                                         }
                                         if (owner.startsWith(TEMPLATE_PKG_INTERNAL)
-                                                && owner.endsWith("$a")
+                                                && owner.endsWith(HOST_INNER_TEMPLATE_COMPANION_SUFFIX)
                                                 && "()Ljava/io/File;".equals(mDesc)) {
                                             result.dialogControllerCompanionInternal = owner;
                                         }
@@ -527,7 +535,9 @@ final class NativeModelTemplateResolver {
     }
 
     private static String stripCompanionSuffix(final String internalName) {
-        return internalName.endsWith("$a") ? internalName.substring(0, internalName.length() - 2) : internalName;
+        return internalName.endsWith(HOST_COMPANION_SUFFIX_MATCH)
+                ? internalName.substring(0, internalName.length() - 2)
+                : internalName;
     }
 
     /** Constructs a merge config matching the default instance with an overridden {@code TemplateIdMergeType}. */

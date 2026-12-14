@@ -1,5 +1,7 @@
 package dev.turboism.ui.filter;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,6 +10,12 @@ import javax.swing.JTable;
 
 /** Scene-palette keyword filtering against the scene document list. */
 final class PaletteSceneFilter {
+
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_REVERSE_RESOLVE_PALETTE_PALETTE = hostSymbol("reverseResolvePalette.palette");
+
+    private static final String HOST_SCENE_DOCS_VALUE = hostSymbol("sceneDocs.value");
+    private static final String HOST_TABLE_DATA_VALUE = hostSymbol("tableData.value");
 
     private PaletteSceneFilter() {}
 
@@ -74,14 +82,14 @@ final class PaletteSceneFilter {
 
     @SuppressWarnings("unchecked")
     static List<Object> sceneDocs(final Object palette) {
-        final Object value =
-                PaletteFilterHostOperations.invoke(PaletteFilterHostOperations.invoke(palette, "e"), "getSceneDocs");
+        final Object value = PaletteFilterHostOperations.invoke(
+                PaletteFilterHostOperations.invoke(palette, HOST_SCENE_DOCS_VALUE), "getSceneDocs");
         return value instanceof List<?> list ? (List<Object>) list : List.of();
     }
 
     @SuppressWarnings("unchecked")
     static List<Object> tableData(final Object palette) {
-        final Object value = PaletteFilterHostOperations.field(palette, "h");
+        final Object value = PaletteFilterHostOperations.field(palette, HOST_TABLE_DATA_VALUE);
         return value instanceof List<?> list ? (List<Object>) list : null;
     }
 
@@ -107,7 +115,8 @@ final class PaletteSceneFilter {
         for (java.awt.event.MouseListener listener : table.getMouseListeners()) {
             if (listener != null
                     && listener.getClass().getName().equals(CubismPaletteHostProfile.SCENE_LISTENER_CLASS)) {
-                final Object palette = PaletteFilterHostOperations.field(listener, "a");
+                final Object palette =
+                        PaletteFilterHostOperations.field(listener, HOST_REVERSE_RESOLVE_PALETTE_PALETTE);
                 if (palette != null) {
                     return palette;
                 }

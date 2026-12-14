@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
@@ -11,9 +13,11 @@ import java.lang.reflect.Method;
 
 /** Displays a textured mirror axis control in the host component layer. */
 public final class MirrorAxisImage {
-    private static final String LAYER_ENUM_CLASS = "com.live2d.graphics3d.component.a.c$b";
-    private static final String LAYER_BASE_CLASS = "com.live2d.graphics3d.component.a.c";
-    private static final String OVERLAY_LAYER_FIELD = "a";
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String LAYER_ENUM_CLASS = hostSymbol("layerEnumClass");
+
+    private static final String LAYER_BASE_CLASS = hostSymbol("layerBaseClass");
+    private static final String OVERLAY_LAYER_FIELD = hostSymbol("overlayLayerField");
     private static final float LOCAL_ORIGIN = 0f;
     private static final int OVERLAY_CHILD_INDEX = 0;
     private static final MethodType OBJECT_GETTER_TYPE = MethodType.methodType(Object.class, Object.class);

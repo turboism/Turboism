@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -10,9 +12,18 @@ import java.util.List;
 
 /** Popup mesh undo selectors recovered from reviewed Cubism host artifacts. */
 final class PopupMeshUndoContract {
-    private static final String PACK = "com.live2d.cubism.view.context.actionManager.X";
-    private static final String MODELING_PACK = "com.live2d.cubism.view.context.actionManager.Z";
-    private static final String MODELING_MAIN_PACK = "com.live2d.cubism.view.context.actionManager.aG";
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_COPY_CONTEXT = hostSymbol("copyContext");
+
+    private static final String HOST_ENTRIES_ACCESSOR_METHOD = hostSymbol("entriesAccessorMethod");
+    private static final String HOST_ENTRY_MESH_ACCESSOR_METHOD = hostSymbol("entryMeshAccessorMethod");
+    private static final String HOST_ENTRY_TYPE = hostSymbol("entryType");
+    private static final String HOST_EVENT_TYPE_CLASS = hostSymbol("eventTypeClass");
+    private static final String HOST_LISTENER_TYPE = hostSymbol("listenerType");
+    private static final String HOST_MODE_ACCESSOR_METHOD = hostSymbol("modeAccessorMethod");
+    private static final String PACK = hostSymbol("popupMeshUndoContract.pack");
+    private static final String MODELING_PACK = hostSymbol("modelingPack");
+    private static final String MODELING_MAIN_PACK = hostSymbol("modelingMainPack");
 
     private static final class Access {
         final Method viewContext;
@@ -31,7 +42,7 @@ final class PopupMeshUndoContract {
                 final String ret = method.getReturnType().getName();
                 if ("com.live2d.cubism.view.context.CEViewContext".equals(ret)) {
                     vc = method;
-                } else if ("com.live2d.ui.event.h".equals(ret)) {
+                } else if (HOST_EVENT_TYPE_CLASS.equals(ret)) {
                     ev = method;
                 } else if ("com.live2d.type.CPoint".equals(ret)) {
                     pt = method;
@@ -43,11 +54,10 @@ final class PopupMeshUndoContract {
             this.viewContext = vc;
             this.event = ev;
             this.position = pt;
-            this.mode = type.getMethod("c");
-            this.entries = type.getMethod("a");
-            final Class<?> entryType =
-                    type.getClassLoader().loadClass("com.live2d.cubism.doc.modeling.CModelingEditMode_MeshEditor$b");
-            this.entryMesh = entryType.getMethod("b");
+            this.mode = type.getMethod(HOST_MODE_ACCESSOR_METHOD);
+            this.entries = type.getMethod(HOST_ENTRIES_ACCESSOR_METHOD);
+            final Class<?> entryType = type.getClassLoader().loadClass(HOST_ENTRY_TYPE);
+            this.entryMesh = entryType.getMethod(HOST_ENTRY_MESH_ACCESSOR_METHOD);
         }
     }
 
@@ -90,7 +100,7 @@ final class PopupMeshUndoContract {
                 .getClass()
                 .getMethod(
                         "createActionPack",
-                        loader.loadClass("com.live2d.ui.event.h"),
+                        loader.loadClass(HOST_EVENT_TYPE_CLASS),
                         loader.loadClass("com.live2d.type.CPoint"))
                 .invoke(viewContext, event, position);
     }
@@ -121,13 +131,13 @@ final class PopupMeshUndoContract {
             throws ReflectiveOperationException {
         if (meshes.isEmpty()) throw new IllegalStateException("popup mesh undo has no live meshes");
         final Class<?> copyable = loader.loadClass("com.live2d.core.ICopyable");
-        final Class<?> copyContext = loader.loadClass("com.live2d.core.a");
+        final Class<?> copyContext = loader.loadClass(HOST_COPY_CONTEXT);
         final Class<?> marker = loader.loadClass("kotlin.jvm.internal.DefaultConstructorMarker");
         final Class<?> meshType = loader.loadClass("com.live2d.graphics3d.editableMesh.GEditableMesh2");
         final Class<?> function = loader.loadClass("kotlin.jvm.functions.Function1");
         final Class<?> undoType = loader.loadClass("com.live2d.undo.SimpleUndo");
         final Class<?> undoBase = loader.loadClass("com.live2d.undo.ACUndoable");
-        final Class<?> listenerType = loader.loadClass("com.live2d.cubism.view.context.action.action_meshEditor.b");
+        final Class<?> listenerType = loader.loadClass(HOST_LISTENER_TYPE);
         final var constructor = undoType.getConstructor(String.class, copyable, copyContext, int.class, marker);
         final var listener = listenerType.getDeclaredConstructor(meshType);
         ReflectAccess.open(listener);

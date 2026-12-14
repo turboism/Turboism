@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -24,6 +25,10 @@ import java.util.List;
  * exist on every reviewed generation is contained instead of aborting the edit.
  */
 final class NativeMeshMirrorGeometryOps {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_OFF_STEP_ENUM_CONSTANT = hostSymbol("offStepEnumConstant");
+
+    private static final String HOST_REMOVE_EDGES_INTO_REMOVE = hostSymbol("removeEdgesInto.remove");
     private static final boolean CHECK_LAYOUT_EDGE_CROSSINGS = true;
     private static final String HOST_POSITIONS = "getGlPositions";
     private static final String HOST_TRIANGLES = "getGlIndices$default";
@@ -220,7 +225,7 @@ final class NativeMeshMirrorGeometryOps {
             final Class<?> subToolEnum = subToolField.getType();
             Object arrow = enumConstant(subToolEnum, "ARROW");
             if (arrow == null) {
-                arrow = enumConstant(subToolEnum, "a");
+                arrow = enumConstant(subToolEnum, HOST_OFF_STEP_ENUM_CONSTANT);
             }
             if (arrow != null) {
                 subToolField.set(null, arrow);
@@ -433,7 +438,7 @@ final class NativeMeshMirrorGeometryOps {
         if (live.isEmpty()) return 0;
         final Object handler = call(mesh, "getHandler", NO_PARAMS);
         if (handler == null) return 0;
-        final Method remove = declaredMethod(handler.getClass(), "a", List.class);
+        final Method remove = declaredMethod(handler.getClass(), HOST_REMOVE_EDGES_INTO_REMOVE, List.class);
         if (remove == null || !hasUndoAttachmentMethod(groupUndo)) return 0;
         final Object undo = remove.invoke(handler, live);
         if (undo == null) return 0;

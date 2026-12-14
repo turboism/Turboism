@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.sdk.cubism.mesh.MeshEdgeRef;
 import dev.turboism.sdk.cubism.mesh.MeshEditContribution;
@@ -22,6 +23,12 @@ import java.util.Set;
  * must fail closed rather than widen a plugin contribution.
  */
 final class NativeMeshMirrorDeletionOps {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_APPLY_POINT_DELETIONS_EDIT_MODE = hostSymbol("applyPointDeletions.editMode");
+
+    private static final String HOST_REMOVE_INCIDENT_EDGES_INTO_MESH = hostSymbol("removeIncidentEdgesInto.mesh");
+    private static final String HOST_REMOVE_LIVE_EDGES_INTO_REMOVE = hostSymbol("removeLiveEdgesInto.remove");
+
     static List<MeshEdgeRef> edgeRefs(final List<Object> edges) throws ReflectiveOperationException {
         final List<MeshEdgeRef> refs = new ArrayList<>();
         for (Object edge : edges) {
@@ -52,7 +59,7 @@ final class NativeMeshMirrorDeletionOps {
         if (live.isEmpty()) return new PointDeletionResult(0, 0);
 
         final int edges = removeIncidentEdges ? removeIncidentEdgesInto(pack, live, groupUndo) : 0;
-        final Object editMode = call(pack, "aP", NO_PARAMS);
+        final Object editMode = call(pack, HOST_APPLY_POINT_DELETIONS_EDIT_MODE, NO_PARAMS);
         final Method delete = declaredMethod(editMode.getClass(), "delete_exe", List.class, groupUndo.getClass());
         if (delete == null) {
             NativeMeshMirrorBridge.diagnostic("PARTICIPATION_REJECTED kind=POINTS reason=NO_DELETE_EXE");
@@ -66,7 +73,7 @@ final class NativeMeshMirrorDeletionOps {
             throws ReflectiveOperationException {
         int removed = 0;
         for (Object context : contexts(pack)) {
-            final Object mesh = call(context, "b", NO_PARAMS);
+            final Object mesh = call(context, HOST_REMOVE_INCIDENT_EDGES_INTO_MESH, NO_PARAMS);
             if (mesh == null) continue;
             final MeshFrameIndex index = new MeshFrameIndex(mesh);
             final Set<Object> livePoints = index.pointIdentity();
@@ -105,7 +112,7 @@ final class NativeMeshMirrorDeletionOps {
         final List<MeshEdgeRef> custom = NativeMeshMirrorBridge.customEdgeContributions(contribution);
         int removed = 0;
         for (Object context : contexts(pack)) {
-            final Object mesh = call(context, "b", NO_PARAMS);
+            final Object mesh = call(context, HOST_REMOVE_INCIDENT_EDGES_INTO_MESH, NO_PARAMS);
             if (mesh == null) continue;
             final List<Object> live = new ArrayList<>();
             for (Object source : sources) {
@@ -131,7 +138,7 @@ final class NativeMeshMirrorDeletionOps {
         if (live.isEmpty()) return 0;
         final Object handler = call(mesh, "getHandler", NO_PARAMS);
         if (handler == null) return 0;
-        final Method remove = declaredMethod(handler.getClass(), "a", List.class);
+        final Method remove = declaredMethod(handler.getClass(), HOST_REMOVE_LIVE_EDGES_INTO_REMOVE, List.class);
         if (remove == null || !hasUndoAttachmentMethod(groupUndo)) return 0;
         final Object undo = remove.invoke(handler, live);
         if (undo == null) return 0;
@@ -153,7 +160,7 @@ final class NativeMeshMirrorDeletionOps {
         final List<MeshEdgeRef> custom = NativeMeshMirrorBridge.customEdgeContributions(contribution);
         final List<Object> customMatches = uniqueCustomEdgeMatches(pack, custom, source);
         for (Object context : contexts(pack)) {
-            final Object mesh = call(context, "b", NO_PARAMS);
+            final Object mesh = call(context, HOST_REMOVE_INCIDENT_EDGES_INTO_MESH, NO_PARAMS);
             if (mesh == null) continue;
             final Object hostEdges = call(mesh, "getEdges", NO_PARAMS);
             if (!(hostEdges instanceof Iterable<?> iterable)) continue;
@@ -174,7 +181,7 @@ final class NativeMeshMirrorDeletionOps {
             if (live.isEmpty()) continue;
             final Object handler = call(mesh, "getHandler", NO_PARAMS);
             if (handler == null) continue;
-            final Method remove = declaredMethod(handler.getClass(), "a", List.class);
+            final Method remove = declaredMethod(handler.getClass(), HOST_REMOVE_LIVE_EDGES_INTO_REMOVE, List.class);
             if (remove == null || !hasUndoAttachmentMethod(groupUndo)) continue;
             final Object undo = remove.invoke(handler, live);
             if (undo == null) continue;
@@ -196,7 +203,7 @@ final class NativeMeshMirrorDeletionOps {
             throws ReflectiveOperationException {
         final List<MeshFrameIndex> indexes = new ArrayList<>();
         for (Object context : contexts(pack)) {
-            final Object mesh = call(context, "b", NO_PARAMS);
+            final Object mesh = call(context, HOST_REMOVE_INCIDENT_EDGES_INTO_MESH, NO_PARAMS);
             indexes.add(mesh == null ? null : new MeshFrameIndex(mesh));
         }
         final List<Object> unique = new ArrayList<>();
@@ -223,7 +230,7 @@ final class NativeMeshMirrorDeletionOps {
             final Object pack, final List<MeshEdgeRef> refs, final Object source) throws ReflectiveOperationException {
         final List<MeshFrameIndex> indexes = new ArrayList<>();
         for (Object context : contexts(pack)) {
-            final Object mesh = call(context, "b", NO_PARAMS);
+            final Object mesh = call(context, HOST_REMOVE_INCIDENT_EDGES_INTO_MESH, NO_PARAMS);
             indexes.add(mesh == null ? null : new MeshFrameIndex(mesh).excludingEdge(source));
         }
         final List<Object> unique = new ArrayList<>();

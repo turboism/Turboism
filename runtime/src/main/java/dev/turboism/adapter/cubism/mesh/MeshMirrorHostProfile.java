@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -29,10 +31,16 @@ public record MeshMirrorHostProfile(
         SelectedPointMove selectedPointMove,
         LinkedDeletion linkedDeletion) {
     /** Names the reviewed view event dispatcher that can capture axis gestures. */
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_LEGACY_AXIS_DRAW_CALL_DESCRIPTOR = hostSymbol("legacyAxisDrawCallDescriptor");
+
+    private static final String HOST_LEGACY_AXIS_DRAW_CALL_METHOD = hostSymbol("legacyAxisDrawCallMethod");
+    private static final String HOST_LEGACY_AXIS_DRAW_CALL_OWNER = hostSymbol("legacyAxisDrawCallOwner");
+    private static final String HOST_LEGACY_AXIS_DRAW_ENCLOSING_METHOD = hostSymbol("legacyAxisDrawEnclosingMethod");
     public static final String INPUT_OWNER = "com/live2d/cubism/view/context/CEViewContext";
 
     static final String INPUT_METHOD = "onInputEvent";
-    static final String INPUT_DESCRIPTOR = "(Lcom/live2d/ui/event/h;)V";
+    static final String INPUT_DESCRIPTOR = hostSymbol("inputDescriptor");
 
     /** Exact 5.2.x selector for the native mirror/subtool eligibility predicate. */
     public record ToolEligibility(String method, String descriptor) {}
@@ -226,27 +234,27 @@ public record MeshMirrorHostProfile(
     }
 
     private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load(TABLE);
-    private static final String LEGACY_51_GUIDE_CONTEXT_OWNER = "com/live2d/cubism/view/context/K";
-    private static final String LEGACY_51_GUIDE_PREDICATE_METHOD = "E";
+    private static final String LEGACY_51_GUIDE_CONTEXT_OWNER = hostSymbol("legacy51GuideContextOwner");
+    private static final String LEGACY_51_GUIDE_PREDICATE_METHOD = hostSymbol("legacy51GuidePredicateMethod");
     private static final String BOOLEAN_GETTER_DESCRIPTOR = "()Z";
     private static final String NATIVE_DEFORM_BRUSH_GETTER = "getBtn_deform_brush";
     private static final String ICON_BUTTON_GETTER_DESCRIPTOR = "()Lcom/live2d/ui/control/CIconButton;";
 
     /** Palette mirror-edit target of the reviewed mesh-editor tool mode. */
-    private static final String MIRROR_POINT_OWNER = "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g";
+    private static final String MIRROR_POINT_OWNER = hostSymbol("mirrorPointOwner");
 
     /** Mirror-point write entry point on {@link #MIRROR_POINT_OWNER}. */
-    private static final String MIRROR_POINT_METHOD = "a";
+    private static final String MIRROR_POINT_METHOD = hostSymbol("mirrorPointMethod");
 
     /** Mirror-axis point accessor on {@link #MIRROR_POINT_OWNER}. */
-    private static final String MIRROR_AXIS_POINT_METHOD = "b";
+    private static final String MIRROR_AXIS_POINT_METHOD = hostSymbol("mirrorAxisPointMethod");
 
     /** Descriptor of {@link #MIRROR_POINT_METHOD}: reflects one point across the mirror axis. */
     private static final String MIRROR_POINT_DESCRIPTOR =
             "(Lcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;";
 
     /** Mirror hit test on {@link #MIRROR_POINT_OWNER}. */
-    private static final String MIRROR_HIT_METHOD = "a";
+    private static final String MIRROR_HIT_METHOD = hostSymbol("mirrorHitMethod");
 
     /** Descriptor of {@link #MIRROR_HIT_METHOD}. */
     private static final String MIRROR_HIT_DESCRIPTOR = "(Lcom/live2d/graphics3d/type/GVector2;F)Z";
@@ -263,46 +271,46 @@ public record MeshMirrorHostProfile(
             "(Lcom/live2d/ui/control/CCheckBox;)Lcom/live2d/ui/container/CVBox;";
 
     /** Dedicated mirror-axis draw on the guide-rendering view context from 5.2.00 onward. */
-    private static final String MIRROR_AXIS_DRAW_METHOD = "a";
+    private static final String MIRROR_AXIS_DRAW_METHOD = hostSymbol("mirrorAxisDrawMethod");
 
     /** Descriptor of {@link #MIRROR_AXIS_DRAW_METHOD}. */
     private static final String MIRROR_AXIS_DRAW_DESCRIPTOR = "(FZFLcom/live2d/type/CColor;)V";
 
     /** Native mirror/subtool eligibility predicate the linked-deletion backport guards. */
     private static final ToolEligibility BACKPORT_TOOL_ELIGIBILITY = new ToolEligibility(
-            "a", "(Lcom/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a;)Z");
+            hostSymbol("backportToolEligibilityMethod"), hostSymbol("backportToolEligibilityDescriptor"));
 
     /** Selected-point movement loop the linked-deletion backport extends with counterparts. */
     private static final SelectedPointMove BACKPORT_SELECTED_POINT_MOVE = new SelectedPointMove(
-            "com/live2d/cubism/view/context/action/action_meshEditor/d",
-            "c",
-            "(Lcom/live2d/cubism/view/context/actionManager/Z;)V");
+            hostSymbol("backportSelectedPointMoveOwner"),
+            hostSymbol("backportSelectedPointMoveMethod"),
+            hostSymbol("backportSelectedPointMoveDescriptor"));
 
     /** Mirror-linked deletion selectors for hosts that do not delete counterparts natively. */
     private static final LinkedDeletion BACKPORT_LINKED_DELETION = new LinkedDeletion(
-            "com/live2d/cubism/view/context/action/action_meshEditor/d$g",
-            "b",
-            "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+            hostSymbol("backportPointActionOwner"),
+            hostSymbol("backportPointActionMethod"),
+            hostSymbol("backportPointActionDescriptor"),
             "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
             "delete_exe",
             "(Ljava/util/List;Lcom/live2d/undo/GroupUndo;)V",
-            "com/live2d/cubism/view/context/action/action_meshEditor/d$f",
-            "b",
-            "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
-            "com/live2d/cubism/view/context/actionManager/N",
-            "a",
+            hostSymbol("backportEdgeActionOwner"),
+            hostSymbol("backportEdgeActionMethod"),
+            hostSymbol("backportEdgeActionDescriptor"),
+            hostSymbol("backportEdgeUndoOwner"),
+            hostSymbol("backportEdgeUndoMethod"),
             "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
             "com/live2d/graphics3d/editableMesh/GEditableMesh2",
             "removeEdge",
             "(Lcom/live2d/graphics3d/editableMesh/MEdge;)V",
-            "com/live2d/cubism/view/context/action/p$b",
-            "a",
-            "(Lcom/live2d/cubism/view/context/actionManager/Z;Lcom/live2d/ui/event/l;Lcom/live2d/undo/GroupUndo;)V",
+            hostSymbol("backportEraserActionOwner"),
+            hostSymbol("backportEraserActionMethod"),
+            hostSymbol("backportEraserActionDescriptor"),
             "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
-            "a",
+            hostSymbol("backportEraserRemoveMethod"),
             "(Ljava/util/List;)Lcom/live2d/undo/GroupUndo;",
             "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
-            "a",
+            hostSymbol("backportEraserPointRemoveMethod"),
             "(Ljava/util/List;Z)Lcom/live2d/undo/GroupUndo;");
 
     /**
@@ -356,11 +364,11 @@ public record MeshMirrorHostProfile(
     private static LegacyAxisDraw legacyAxisDraw(final String guideContextOwner) {
         return new LegacyAxisDraw(
                 guideContextOwner,
-                "C",
+                HOST_LEGACY_AXIS_DRAW_ENCLOSING_METHOD,
                 "()V",
-                "com/live2d/graphics3d/a/d",
-                "a",
-                "(Lcom/live2d/graphics3d/a/d;"
+                HOST_LEGACY_AXIS_DRAW_CALL_OWNER,
+                HOST_LEGACY_AXIS_DRAW_CALL_METHOD,
+                HOST_LEGACY_AXIS_DRAW_CALL_DESCRIPTOR
                         + "Lcom/live2d/graphics3d/type/GVector2;"
                         + "Lcom/live2d/graphics3d/type/GVector2;"
                         + "Lcom/live2d/type/CColor;FFILjava/lang/Object;)V",

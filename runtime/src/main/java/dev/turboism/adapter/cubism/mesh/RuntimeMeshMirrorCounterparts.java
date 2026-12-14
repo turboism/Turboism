@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.mesh.MeshDeletion;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeKind;
@@ -22,6 +24,11 @@ public final class RuntimeMeshMirrorCounterparts {
      * @param resolver the refused resolver, never used
      * @return never returns; this session-wide registry keeps the framework default
      */
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_RESOLVE_IN_PROCESS_MESH = hostSymbol("resolveInProcess.mesh");
+
+    private static final String HOST_RESOLVE_IN_PROCESS_SCALE = hostSymbol("resolveInProcess.scale");
+
     public Registration overrideResolver(final MeshMirrorCounterpartResolver resolver) {
         throw new UnsupportedOperationException("resolver overrides require a per-plugin counterpart service");
     }
@@ -60,7 +67,7 @@ public final class RuntimeMeshMirrorCounterparts {
         final List<MeshEdgeRef> edges = new ArrayList<>();
         final List<Object> seenPoints = new ArrayList<>();
         for (Object context : NativeMeshMirrorBridge.contexts(live.pack())) {
-            final Object mesh = NativeMeshMirrorBridge.call(context, "b", new Class<?>[0]);
+            final Object mesh = NativeMeshMirrorBridge.call(context, HOST_RESOLVE_IN_PROCESS_MESH, new Class<?>[0]);
             if (mesh == null) continue;
             final MeshFrameIndex index = new MeshFrameIndex(mesh);
             final List<Object> compatibleSources = new ArrayList<>();
@@ -71,7 +78,8 @@ public final class RuntimeMeshMirrorCounterparts {
                 if (compatible != null && !NativeMeshMirrorBridge.containsIdentity(compatibleSources, compatible))
                     compatibleSources.add(compatible);
             }
-            final Object scale = NativeMeshMirrorBridge.call(live.pack(), "aL", new Class<?>[0]);
+            final Object scale =
+                    NativeMeshMirrorBridge.call(live.pack(), HOST_RESOLVE_IN_PROCESS_SCALE, new Class<?>[0]);
             final boolean toleranceKnown = scale instanceof Number;
             final float tolerance = toleranceKnown ? ((Number) scale).floatValue() : 0f;
             for (Object compatible : compatibleSources) {
@@ -166,7 +174,7 @@ public final class RuntimeMeshMirrorCounterparts {
         final List<MeshPointRef> points = new ArrayList<>();
         final List<MeshEdgeRef> edges = new ArrayList<>();
         for (Object context : NativeMeshMirrorBridge.contexts(live.pack())) {
-            final Object mesh = NativeMeshMirrorBridge.call(context, "b", new Class<?>[0]);
+            final Object mesh = NativeMeshMirrorBridge.call(context, HOST_RESOLVE_IN_PROCESS_MESH, new Class<?>[0]);
             if (mesh == null) continue;
             for (Object point : NativeMeshMirrorBridge.points(mesh)) {
                 final int id = NativeMeshMirrorBridge.pointId(point);

@@ -1,5 +1,7 @@
 package dev.turboism.exportsettings;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.compatibility.policy.ReviewedReleaseTable;
@@ -39,6 +41,12 @@ public record ExportSettingsHostProfile(
         StaticSelector windowJDialog) {
 
     /** Alias of the dialog owner class selector. */
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_DIALOG_CONTENT_BUILDER_METHOD = hostSymbol("dialogContentBuilderMethod");
+
+    private static final String HOST_DIALOG_SHOW_METHOD = hostSymbol("dialogShowMethod");
+    private static final String HOST_DIALOG_WINDOW_FIELD = hostSymbol("dialogWindowField");
+    private static final String HOST_WINDOW_J_DIALOG_METHOD = hostSymbol("windowJDialogMethod");
     public static final String DIALOG_OWNER_ALIAS = "cubism.export-settings.dialog.owner";
     /** Alias of the dialog constructor selector. */
     public static final String DIALOG_CONSTRUCTOR_ALIAS = "cubism.export-settings.dialog.constructor";
@@ -98,7 +106,7 @@ public record ExportSettingsHostProfile(
                         mappingIdPrefix + "dialog_show",
                         DIALOG_SHOW_ALIAS,
                         DIALOG_OWNER,
-                        "a",
+                        HOST_DIALOG_SHOW_METHOD,
                         "(" + descriptor(windowPanel) + descriptor(DIALOG_SETTING_DATA)
                                 + descriptor(DIALOG_SETTING_DATA) + ")Z",
                         ACCESS_PUBLIC),
@@ -106,7 +114,7 @@ public record ExportSettingsHostProfile(
                         mappingIdPrefix + "dialog_content_builder",
                         DIALOG_CONTENT_BUILDER_ALIAS,
                         DIALOG_OWNER,
-                        "b",
+                        HOST_DIALOG_CONTENT_BUILDER_METHOD,
                         "()V",
                         0),
                 new StaticSelector(
@@ -114,7 +122,7 @@ public record ExportSettingsHostProfile(
                         DIALOG_WINDOW_FIELD_ALIAS,
                         StaticSelector.Kind.FIELD,
                         DIALOG_OWNER,
-                        "c",
+                        HOST_DIALOG_WINDOW_FIELD,
                         descriptor(WINDOW_BASE),
                         0,
                         FORBID_STATIC),
@@ -131,7 +139,7 @@ public record ExportSettingsHostProfile(
                         mappingIdPrefix + "window_jdialog",
                         WINDOW_JDIALOG_ALIAS,
                         WINDOW_BASE,
-                        "e",
+                        HOST_WINDOW_J_DIALOG_METHOD,
                         "()Ljavax/swing/JDialog;",
                         ACCESS_PUBLIC));
     }

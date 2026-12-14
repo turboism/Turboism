@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -19,10 +21,15 @@ import java.util.Optional;
  */
 final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.WarpDeformerTarget {
 
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_CANVAS_POS_METHOD = hostSymbol("canvasPosMethod");
+
+    private static final String HOST_EDITABLE_FORM = hostSymbol("editableForm");
+    private static final String HOST_MOVE_CANVAS_METHOD = hostSymbol("moveCanvasMethod");
     private static final String WARP_BEZIER_EXTENSION_CLASS =
             "com.live2d.cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension";
     private static final String BEZIER_GRID_CLASS = "com.live2d.cubism.doc.model.deformer.warp.bezier.CBezierGrid";
-    private static final String BEZIER_CACHE_KEY_CLASS = "com.live2d.cubism.doc.model.extension.warpBezier.d";
+    private static final String BEZIER_CACHE_KEY_CLASS = hostSymbol("bezierCacheKeyClass");
     private static final String GUID_CLASS = "com.live2d.type.Guid";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     /** Host version counter that invalidates the cached Bezier controller grid after an edit. */
@@ -184,7 +191,7 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
                 final Point2 delta = entry.getValue();
                 final Object ref = refs.get(index);
                 if (moveCanvasMethod == null) {
-                    moveCanvasMethod = ref.getClass().getMethod("a", vecClass, float.class);
+                    moveCanvasMethod = ref.getClass().getMethod(HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
                 }
                 final Object targetVec = vecCtor.newInstance(base.x() + delta.x(), base.y() + delta.y());
                 moveCanvasMethod.invoke(ref, targetVec, FULL_WEIGHT);
@@ -265,7 +272,7 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
                 for (int i = 0; i < convRefs.size(); i++) {
                     final Object ref = convRefs.get(i);
                     if (moveCanvasMethod == null) {
-                        moveCanvasMethod = ref.getClass().getMethod("a", vecClass, float.class);
+                        moveCanvasMethod = ref.getClass().getMethod(HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
                     }
                     final Object canvasVec =
                             vecCtor.newInstance(projectedCanvas[i * STRIDE_2D], projectedCanvas[i * STRIDE_2D + 1]);
@@ -288,7 +295,7 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
         Method canvasPosMethod = null;
         for (final Object ref : refs) {
             if (canvasPosMethod == null) {
-                canvasPosMethod = ref.getClass().getMethod("e");
+                canvasPosMethod = ref.getClass().getMethod(HOST_CANVAS_POS_METHOD);
             }
             final Object vec = canvasPosMethod.invoke(ref);
             result.add(new Point2(readVecX(vec), readVecY(vec)));
@@ -447,7 +454,7 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
                     final Class<?> guidClass = Class.forName(GUID_CLASS, false, hostLoader);
                     final Object editableForm = actionContext
                             .getClass()
-                            .getMethod("a", guidClass, boolean.class)
+                            .getMethod(HOST_EDITABLE_FORM, guidClass, boolean.class)
                             .invoke(actionContext, guid, false);
                     if (editableForm != null) {
                         final List<?> editableRefs = (List<?>) editableForm

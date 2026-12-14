@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.ReflectAccess;
 import java.awt.event.InputEvent;
 import java.lang.reflect.Field;
@@ -8,8 +10,10 @@ import java.util.Optional;
 
 /** Reads stored AWT events by field type, without invoking obfuscated event commands. */
 final class NativeMirrorInput {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final ClassValue<Optional<Field>> RAW = fields(InputEvent.class.getName());
-    private static final ClassValue<Optional<Field>> PACK = fields("com.live2d.ui.event.h");
+
+    private static final ClassValue<Optional<Field>> PACK = fields(hostSymbol("eventTypeClass"));
 
     private NativeMirrorInput() {}
 

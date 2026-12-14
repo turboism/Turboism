@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -27,9 +29,11 @@ import java.util.Objects;
  */
 public final class NativePhysicsSimulatorBridge {
 
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     static final String APP_CLASS = "com.live2d.cubism.CEAppCtrl";
+
     static final String COMPANION_FIELD = "Companion";
-    static final String APP_INSTANCE_GETTER = "c";
+    static final String APP_INSTANCE_GETTER = hostSymbol("appInstanceGetter");
     static final String CURRENT_VIEW_GETTER = "getCurrentViewContext";
     static final String MODEL_VIEW_CLASS = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
     static final String GET_DOC = "getDoc";

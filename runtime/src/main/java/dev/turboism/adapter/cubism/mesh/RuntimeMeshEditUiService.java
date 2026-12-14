@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface.MirrorAxisAngleControl;
@@ -31,6 +33,9 @@ import javax.swing.AbstractButton;
 public final class RuntimeMeshEditUiService {
 
     /** Host wrapper factory the mirror-angle row prefers when the reviewed helper exists. */
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_FINALIZE_FOLDING_BODY_FINALIZE = hostSymbol("finalizeFoldingBody.finalize");
+
     private static final String MIRROR_EDIT_COMP_METHOD = "createWidgetMirrorEditForMeshEdit$createComp";
 
     /** Parameter count of {@link #MIRROR_EDIT_COMP_METHOD}: the label and the row. */
@@ -372,7 +377,8 @@ public final class RuntimeMeshEditUiService {
         final Class<?> widgetType = Class.forName("com.live2d.ui.CWidget", false, foldingType.getClassLoader());
         if (!widgetType.isInstance(mount)) return false;
         final Object companion = foldingType.getField("Companion").get(null);
-        final Method finalize = companion.getClass().getDeclaredMethod("a", foldingType, widgetType);
+        final Method finalize =
+                companion.getClass().getDeclaredMethod(HOST_FINALIZE_FOLDING_BODY_FINALIZE, foldingType, widgetType);
         if (!Modifier.isStatic(finalize.getModifiers()) || finalize.getReturnType() != void.class) {
             return false;
         }

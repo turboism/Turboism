@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.mesh.MeshMirrorGeometry.Line;
 import dev.turboism.adapter.cubism.mesh.MeshMirrorGeometry.Point;
@@ -8,21 +9,23 @@ import java.awt.event.MouseEvent;
 
 /** Keeps the rendered handles and their input targets in the same camera space. */
 final class NativeMeshMirrorAxisGesture {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String CAMERA = "getCameraManager";
+
     private static final String SCENE_GRAPH = "getSceneGraph";
     private static final String EDIT_MODE = "getCurrentEditMode";
     private static final String SAFE_PLANE = "isSafeEditOnPlaneXY";
     private static final String TO_COMPONENT = "documentToComponent";
     private static final String TO_DOCUMENT = "componentToDocument";
-    private static final String MOUSE_EVENT = "f";
-    private static final String COMPONENT_POINT = "K";
+    private static final String MOUSE_EVENT = hostSymbol("mouseEvent");
+    private static final String COMPONENT_POINT = hostSymbol("componentPoint");
     private static final String X = "getX";
     private static final String Y = "getY";
     private static final String AXIS_POSITION_INPUT = "getAxisSlidable";
     private static final String SET_VALUE = "setValue";
     private static final String GET_VALUE = "getValue";
-    private static final String MIRROR_METHOD = "a";
-    private static final String MIRROR_POSITION = "c";
+    private static final String MIRROR_METHOD = hostSymbol("mirrorMethod");
+    private static final String MIRROR_POSITION = hostSymbol("mirrorPosition");
     private static final Class<?>[] FLOAT_PARAMETER = {float.class};
     private static final String REPAINT = "repaintCanvas";
     private static final float ROTATION_ARM = 64.0f;

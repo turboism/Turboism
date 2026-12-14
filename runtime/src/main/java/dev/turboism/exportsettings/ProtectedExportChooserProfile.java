@@ -1,5 +1,7 @@
 package dev.turboism.exportsettings;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
@@ -34,6 +36,12 @@ public record ProtectedExportChooserProfile(
         StaticSelector gatedChooser) {
 
     /** Catalog slice key the chooser-redirect contract is admitted under. */
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_GATED_CHOOSER_METHOD = hostSymbol("gatedChooserMethod");
+
+    private static final String HOST_GATED_CONTINUATION_METHOD = hostSymbol("gatedContinuationMethod");
+    private static final String HOST_MOC3_CHOOSER_METHOD = hostSymbol("moc3ChooserMethod");
+    private static final String HOST_MOC3_CONTINUATION_METHOD = hostSymbol("moc3ContinuationMethod");
     public static final String ADAPTER_SLICE_ID = "protected-export";
 
     /** Capability id the chooser-redirect record declares for its orchestration seam. */
@@ -83,7 +91,7 @@ public record ProtectedExportChooserProfile(
                         MOC3_CONTINUATION_ALIAS,
                         StaticSelector.Kind.METHOD,
                         EXPORTER,
-                        "b",
+                        HOST_MOC3_CONTINUATION_METHOD,
                         "(" + descriptor(windowPanel) + descriptor(MODEL_SOURCE) + descriptor(FUNCTION2) + ")Z",
                         ACCESS_PRIVATE,
                         FORBID_STATIC),
@@ -92,7 +100,7 @@ public record ProtectedExportChooserProfile(
                         MOC3_CHOOSER_ALIAS,
                         StaticSelector.Kind.METHOD,
                         EXPORTER,
-                        "a",
+                        HOST_MOC3_CHOOSER_METHOD,
                         "(" + descriptor(windowPanel) + "Ljava/lang/String;)Ljava/io/File;",
                         ACCESS_PRIVATE,
                         FORBID_STATIC),
@@ -101,7 +109,7 @@ public record ProtectedExportChooserProfile(
                         GATED_CONTINUATION_ALIAS,
                         StaticSelector.Kind.METHOD,
                         EXPORTER,
-                        "c",
+                        HOST_GATED_CONTINUATION_METHOD,
                         "(" + descriptor(windowPanel) + descriptor(MODEL_SOURCE) + descriptor(FUNCTION2) + ")Z",
                         ACCESS_PRIVATE,
                         FORBID_STATIC),
@@ -110,7 +118,7 @@ public record ProtectedExportChooserProfile(
                         GATED_CHOOSER_ALIAS,
                         StaticSelector.Kind.METHOD,
                         EXPORTER,
-                        "a",
+                        HOST_GATED_CHOOSER_METHOD,
                         "(Ljava/lang/String;Z" + descriptor(windowPanel) + ")Ljava/io/File;",
                         ACCESS_PRIVATE,
                         FORBID_STATIC));

@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -24,10 +26,13 @@ import org.objectweb.asm.Opcodes;
  */
 public final class TemporaryDeformNativeTransformer implements ClassFileTransformer {
 
-    private static final String UNBIND_METHOD = "i";
-    private static final String UNBIND_DESCRIPTOR = "(Lcom/live2d/cubism/view/context/actionManager/aG;)V";
-    private static final String SWITCH_METHOD = "a";
-    private static final String TOOL_DETAIL_METHOD = "a";
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_SWITCH_DESCRIPTOR_SUFFIX = hostSymbol("switchDescriptorSuffix");
+
+    private static final String UNBIND_METHOD = hostSymbol("unbindMethod");
+    private static final String UNBIND_DESCRIPTOR = hostSymbol("unbindDescriptor");
+    private static final String SWITCH_METHOD = hostSymbol("switchMethod");
+    private static final String TOOL_DETAIL_METHOD = hostSymbol("toolDetailMethod");
     private static final String TOOL_DETAIL_INIT_DESCRIPTOR = "(Lcom/live2d/cubism/pack/CECompletePack;)V";
     private static final String TOOL_DETAIL_REFRESH_DESCRIPTOR =
             "(Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;)V";
@@ -63,8 +68,7 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
                 .toAbsolutePath()
                 .normalize();
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
-        this.switchMethodDescriptor =
-                "(L" + profile.enumInternalName() + ";Lcom/live2d/cubism/view/context/actionManager/aG;)V";
+        this.switchMethodDescriptor = "(L" + profile.enumInternalName() + HOST_SWITCH_DESCRIPTOR_SUFFIX;
         this.targets = profile.targetClassNames();
     }
 

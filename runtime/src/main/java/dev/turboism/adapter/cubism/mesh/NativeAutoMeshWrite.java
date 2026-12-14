@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.NO_
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.call;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.declaredMethod;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.invoke;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -29,10 +30,14 @@ import java.util.List;
 final class NativeAutoMeshWrite {
 
     /** Kotlin default-argument bridge that performs the host's {@code copyFrom} contract. */
-    static final String COPY_BRIDGE = "com.live2d.core.ICopyable$b";
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_SNAPSHOT_SOURCE_SNAPSHOT = hostSymbol("snapshotSource.snapshot");
+
+    private static final String HOST_VERIFY_SOURCE_BRIDGE = hostSymbol("verifySource.bridge");
+    static final String COPY_BRIDGE = hostSymbol("copyBridge");
 
     /** Kotlin default-argument bridge of the host's verifiable-source contract. */
-    static final String VERIFY_BRIDGE = "com.live2d.util.verify.IVerifiable$a";
+    static final String VERIFY_BRIDGE = hostSymbol("verifyBridge");
 
     /** Host contract of a source the Editor verifies after a topology write. */
     static final String VERIFIABLE = "com.live2d.util.verify.IVerifiable";
@@ -53,17 +58,17 @@ final class NativeAutoMeshWrite {
      * name is obfuscated per release, so each reviewed generation names its own owner.</p>
      */
     private static final List<String> SOURCE_UPDATE_ACTIONS = List.of(
-            "com.live2d.cubism.view.context.action.action_meshEditor.r",
-            "com.live2d.cubism.view.context.action.action_meshEditor.p",
-            "com.live2d.cubism.view.context.action.action_meshEditor.k",
-            "com.live2d.cubism.view.context.action.action_meshEditor.j");
+            hostSymbol("sourceUpdateActions"),
+            hostSymbol("sourceUpdateActions2"),
+            hostSymbol("sourceUpdateActions3"),
+            hostSymbol("sourceUpdateActions4"));
 
     /** Every host class this write loads by name; the reviewed-artifact contract test resolves each one. */
     static final java.util.List<String> HOST_CLASS_NAMES =
             java.util.List.of(COPY_BRIDGE, VERIFY_BRIDGE, TOPOLOGY_OBSERVER, VERIFIABLE, COPYABLE);
 
     /** Kotlin singleton field of an obfuscated host object. */
-    private static final String SINGLETON_FIELD = "a";
+    private static final String SINGLETON_FIELD = hostSymbol("singletonField");
 
     /** Parameter count of the source-update default-argument bridge. */
     private static final int SOURCE_UPDATE_BRIDGE_ARITY = 8;
@@ -219,7 +224,7 @@ final class NativeAutoMeshWrite {
         final ClassLoader loader = source.getClass().getClassLoader();
         final Class<?> bridge = Class.forName(VERIFY_BRIDGE, false, loader);
         final Class<?> verifiable = loader.loadClass(VERIFIABLE);
-        for (final Method candidate : MethodHandleCache.overloads(bridge, "a", 5)) {
+        for (final Method candidate : MethodHandleCache.overloads(bridge, HOST_VERIFY_SOURCE_BRIDGE, 5)) {
             final Class<?>[] parameters = candidate.getParameterTypes();
             if (!Modifier.isStatic(candidate.getModifiers())
                     || candidate.getReturnType() != void.class
@@ -318,7 +323,7 @@ final class NativeAutoMeshWrite {
             throws ReflectiveOperationException {
         final Object handler = call(source, "getHandler", NO_PARAMS);
         if (handler == null) throw new NoSuchMethodException("ArtMesh handler");
-        final Method snapshot = declaredMethod(handler.getClass(), "a", String.class);
+        final Method snapshot = declaredMethod(handler.getClass(), HOST_SNAPSHOT_SOURCE_SNAPSHOT, String.class);
         if (snapshot == null) throw new NoSuchMethodException("ArtMesh undo snapshot");
         final Object undo = snapshot.invoke(handler, label);
         final Method attach = declaredMethod(group.getClass(), "plusAssign", undo.getClass());
@@ -358,7 +363,7 @@ final class NativeAutoMeshWrite {
         final ClassLoader loader = target.getClass().getClassLoader();
         final Class<?> bridge = Class.forName(COPY_BRIDGE, false, loader);
         final Class<?> copyable = loader.loadClass(COPYABLE);
-        for (final Method candidate : MethodHandleCache.overloads(bridge, "a", 5)) {
+        for (final Method candidate : MethodHandleCache.overloads(bridge, HOST_VERIFY_SOURCE_BRIDGE, 5)) {
             final Class<?>[] parameters = candidate.getParameterTypes();
             if (!Modifier.isStatic(candidate.getModifiers())
                     || candidate.getReturnType() != void.class

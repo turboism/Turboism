@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
@@ -35,16 +37,17 @@ import java.util.Objects;
  */
 public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegistry {
 
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final RuntimeViewContextMenuRegistry INSTANCE = new RuntimeViewContextMenuRegistry();
 
     private static final String BUTTON_CLASS = "com.live2d.cubism.view.context.guiEntity.GToggleIconButtonEntity";
-    private static final String ICON_SET_CLASS = "com.live2d.cubism.view.context.guiEntity.q";
+    private static final String ICON_SET_CLASS = hostSymbol("iconSetClass");
     private static final String RESOURCE_CLASS = "com.live2d.graphics.CImageResource";
     private static final String FUNCTION3_CLASS = "kotlin.jvm.functions.Function3";
     private static final String GRECT_F_CLASS = "com.live2d.graphics3d.type.GRectF";
     private static final String GENTITY_CLASS = "com.live2d.graphics3d.entity.GEntity";
     private static final String GSCENE_GRAPH_CLASS = "com.live2d.graphics3d.sceneGraph.GSceneGraph";
-    private static final String FACTORY_METHOD_NAME = "a";
+    private static final String FACTORY_METHOD_NAME = hostSymbol("factoryMethodName");
     private static final int FACTORY_PARAM_COUNT = 9;
     private static final int FACTORY_ICON_SET_PARAM_INDEX = 6;
     private static final int FACTORY_DEFAULT_MASK = 30;
@@ -65,8 +68,8 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     private static final String SET_BOUNDS_ON_COMPONENT_METHOD = "setBoundsOnComponent";
     private static final String GET_WIDTH_METHOD = "getWidth";
     private static final String GET_HEIGHT_METHOD = "getHeight";
-    private static final String GROUP_FIELD_LEGACY = "E";
-    private static final String GROUP_FIELD_CURRENT = "H";
+    private static final String GROUP_FIELD_LEGACY = hostSymbol("groupFieldLegacy");
+    private static final String GROUP_FIELD_CURRENT = hostSymbol("groupFieldCurrent");
     private static final String WARP_ALT_CONTRIBUTION_ID = "warp-deformer-alt-symmetry.axis";
     private static final String WARP_ALT_ENTITY_PREFIX = "warpAltMirrorAxis";
     private static final String ARTMESH_MIRROR_CONTRIBUTION_ID = "artmesh-mirror.toggle";

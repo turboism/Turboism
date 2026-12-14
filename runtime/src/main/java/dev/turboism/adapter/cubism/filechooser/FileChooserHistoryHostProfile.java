@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.filechooser;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -23,19 +25,23 @@ import java.util.Set;
 public record FileChooserHistoryHostProfile(
         String hostVersion, List<SaveDialogMethod> saveDialogMethods, List<String> exportContextClassNames) {
 
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_DIALOG_SAVE_METHOD = hostSymbol("dialogSaveMethod");
+
     private static final String TABLE = "file-chooser-history";
     private static final String DIALOG_CLASS_VALUE = "dialogClass";
     private static final String EXPORT_CONTEXT_VALUE = "exportContextClass";
 
     private static final String FILE_CHOOSER_CLASS = singleFileChooserClass();
-    private static final String EXPORTER_CONTEXT_CLASS = "com.live2d.cubism.doc.model.exporter.b";
+    private static final String EXPORTER_CONTEXT_CLASS = hostSymbol("exporterContextClass");
 
     private static final SaveDialogMethod GENERIC_DIALOG_METHOD =
-            new SaveDialogMethod("a", "(Ljava/awt/Component;Z)Ljava/io/File;");
+            new SaveDialogMethod(hostSymbol("genericDialogMethod"), "(Ljava/awt/Component;Z)Ljava/io/File;");
 
     private static List<SaveDialogMethod> saveDialogMethods(final String dialogClass) {
         return List.of(
-                new SaveDialogMethod("c", "(Lcom/live2d/ui/window/" + dialogClass + ";)Ljava/io/File;"),
+                new SaveDialogMethod(
+                        HOST_DIALOG_SAVE_METHOD, "(Lcom/live2d/ui/window/" + dialogClass + ";)Ljava/io/File;"),
                 GENERIC_DIALOG_METHOD);
     }
 

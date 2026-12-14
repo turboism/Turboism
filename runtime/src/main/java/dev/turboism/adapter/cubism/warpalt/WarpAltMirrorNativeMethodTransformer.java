@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import java.lang.instrument.ClassFileTransformer;
@@ -38,6 +40,11 @@ import org.objectweb.asm.Opcodes;
  * </ul>
  */
 public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTransformer {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_LEGACY_AXIS_DRAW_DESCRIPTOR = hostSymbol("legacyAxisDrawDescriptor");
+
+    private static final String HOST_POINT_MOVE_METHOD_NAME = hostSymbol("pointMoveMethodName");
+    private static final String HOST_RENDER_SCENE_DESCRIPTOR = hostSymbol("renderSceneDescriptor");
     private static final String BRIDGE = "dev/turboism/adapter/cubism/warpalt/NativeWarpAltMirrorBridge";
 
     private final WarpAltMirrorHostProfile profile;
@@ -142,12 +149,11 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
                                     super.visitMethod(access, name, descriptor, signature, exceptions);
 
                             final boolean artMeshMoveHere = isArtMeshMove
-                                    && name.equals("a")
+                                    && name.equals(HOST_POINT_MOVE_METHOD_NAME)
                                     && descriptor.equals(profile.pointMoveDescriptor());
                             final boolean renderHere = isInputIngress
                                     && name.equals("renderScene_exe")
-                                    && descriptor.equals(
-                                            "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Lcom/live2d/type/CRect;)V");
+                                    && descriptor.equals(HOST_RENDER_SCENE_DESCRIPTOR);
                             final boolean pointMoveHere = isPointMove
                                     && profile.pointMoveMethod().equals(name)
                                     && profile.pointMoveDescriptor().equals(descriptor);
@@ -323,7 +329,7 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
                                     super.visitMethodInsn(opcode, owner, method, desc, isInterface);
                                     if (renderHere
                                             && method.equals("updateScene")
-                                            && desc.equals("(Lcom/live2d/graphics3d/a;)V")) {
+                                            && desc.equals(HOST_LEGACY_AXIS_DRAW_DESCRIPTOR)) {
                                         super.visitVarInsn(Opcodes.ALOAD, 0);
                                         super.visitMethodInsn(
                                                 Opcodes.INVOKESTATIC,

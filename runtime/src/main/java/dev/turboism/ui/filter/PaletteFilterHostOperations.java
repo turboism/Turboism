@@ -1,5 +1,7 @@
 package dev.turboism.ui.filter;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
@@ -57,7 +59,9 @@ import javax.swing.Timer;
 public class PaletteFilterHostOperations
         implements PaletteFilterVisibilitySink, PaletteToolbarHostOperations, AutoCloseable {
 
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final int CONNECT_ATTEMPTS = 300;
+
     private static final int CONNECT_DELAY_MS = 250;
     private static final int IDLE_CONNECT_DELAY_MS = 2_000;
 
@@ -943,10 +947,16 @@ public class PaletteFilterHostOperations
      *       retained scene-filter path ({@code cubism.scene-palette.*} selectors)</li>
      * </ul>
      */
-    private static final java.util.Set<String> EXEMPT_FIELD_NAMES = java.util.Set.of("a", "h");
+    private static final java.util.Set<String> EXEMPT_FIELD_NAMES = java.util.Set.of(
+            hostSymbol("exemptSceneListenerPaletteField"), hostSymbol("exemptSceneControllerTableDataField"));
 
-    private static final java.util.Set<String> EXEMPT_METHOD_NAMES =
-            java.util.Set.of("e", "getSceneSource", "getMovieInfo", "getSceneName", "getTag", "getDisplayDuration");
+    private static final java.util.Set<String> EXEMPT_METHOD_NAMES = java.util.Set.of(
+            hostSymbol("exemptSceneControllerContentMethod"),
+            "getSceneSource",
+            "getMovieInfo",
+            "getSceneName",
+            "getTag",
+            "getDisplayDuration");
 
     static Object invoke(final Object target, final String methodName) {
         if (target == null || !EXEMPT_METHOD_NAMES.contains(methodName)) {
