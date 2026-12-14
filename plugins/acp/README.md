@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.23
+version: 0.68.24
 kind: feature
 status: preview
 delivery: store-candidate
 category: integration
 tags: automation, acp, agent
-turboismApi: "[0.70.7,)"
+turboismApi: "[0.70.13,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.23` |
+| Version | `0.68.24` |
 | Plugin ID | `dev.turboism.plugin.acp` |
 | Category | `integration` |
 | Tags | automation, acp, agent |
@@ -51,7 +51,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 ## Requirements and compatibility
 
-- Turboism SDK API range `[0.70.7,)`.
+- Turboism SDK API range `[0.70.13,)`.
 - A user-installed ACP v1 compatible agent executable, reachable from PATH or configured as a custom command in **Manage agents…**.
 - The bundled `dev.turboism.plugin.mcp` plugin provides the Turboism MCP server when MCP tool access is wanted.
 - Requires an installed Cubism Editor host; the plugin does not run inside the standalone preview.
@@ -140,6 +140,10 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 - **Session could not be loaded**: the stored durable session may be stale; the plugin automatically falls back to a new session.
 
 ## Changelog
+
+### 0.68.24
+
+- Fade in streamed replies and show session creation progress. Require Turboism 0.70.13 for the progress dialog API.
 
 ### 0.68.23
 

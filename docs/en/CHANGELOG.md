@@ -25,6 +25,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.13] - 2026-12-15
+
+### Changed
+
+- Frame Animation Import prepares PNGs in parallel and keeps each frame as a separate image in the project group.
+- Mirror Relation remembers the axis preference and uses the midpoint between objects when the preferred axis is unavailable.
+- You can open multiple sidebar panels side by side. ACP fades in replies as they arrive.
+
+### Fixed
+
+- Prevented a parts tree repaint loop that could slow down other windows, including the physics editor.
+- Fixed duplicate mirror relations and reduced drag delays in models with many mirror relations.
+- Fixed plugin update and removal conflicts. Disabled plugins now stay disabled after updates.
+- Fixed Windows configuration access failures after switching between administrator and standard launches.
+
 ## [0.70.12] - 2026-12-14
 
 ### Changed

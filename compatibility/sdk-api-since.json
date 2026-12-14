@@ -288,7 +288,8 @@
     "dev.turboism.sdk.ui.window.TurboismCardWindow$IconButton$Kind": "0.70.7",
     "dev.turboism.sdk.ui.window.TurboismCardWindow$NavigationLabels": "0.70.7",
     "dev.turboism.sdk.ui.window.TurboismCardWindow$PageDots": "0.70.7",
-    "dev.turboism.sdk.ui.window.TurboismProgressDialog": "0.67.4"
+    "dev.turboism.sdk.ui.window.TurboismProgressDialog": "0.67.4",
+    "dev.turboism.sdk.ui.window.TurboismProgressDialog$1": "0.70.13"
   },
   "members": {
     "dev.turboism.sdk.appearance.AppearanceRequest#<init>:(Ljava/lang/String;Ldev/turboism/sdk/appearance/AppearanceBase;Ldev/turboism/sdk/appearance/AppearancePalette;JLjava/util/Map;)V": "0.70.10",
@@ -323,6 +324,7 @@
     "dev.turboism.sdk.cubism.model.Drawable#texturePixels:()Ljava/util/Optional;": "0.70.0",
     "dev.turboism.sdk.cubism.model.Drawable#textureThumbnail:()Ljava/util/Optional;": "0.70.10",
     "dev.turboism.sdk.cubism.model.ModelTextures#atlasPixels:(Ldev/turboism/sdk/cubism/id/TextureAtlasId;)Ljava/util/Optional;": "0.70.8",
+    "dev.turboism.sdk.cubism.model.ModelTextures#withImageGroup:(Ljava/lang/String;Ljava/util/List;Ljava/lang/Runnable;)V": "0.70.13",
     "dev.turboism.sdk.cubism.model.Parameter#guid:()Ljava/lang/String;": "0.68.0",
     "dev.turboism.sdk.cubism.model.ParameterBindingOperations#bindValues:(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;Ljava/util/List;)V": "0.68.0",
     "dev.turboism.sdk.cubism.model.ParameterBindingOperations#blendShapes:(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;)Ldev/turboism/sdk/cubism/model/BlendShapeOperations;": "0.70.4",
@@ -424,6 +426,8 @@
     "dev.turboism.sdk.ui.resource.CubismIcon#TIMELINE": "0.70.11",
     "dev.turboism.sdk.ui.resource.CubismIcon#TREE": "0.70.11",
     "dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry#contributeStateButtons:(Ldev/turboism/sdk/ui/viewcontext/ViewContextMenuRegistry$StateButtonContribution;I)Ldev/turboism/sdk/plugin/Registration;": "0.70.0",
-    "dev.turboism.sdk.ui.window.TurboismProgressDialog#flush:()V": "0.70.0"
+    "dev.turboism.sdk.ui.window.TurboismProgressDialog#flush:()V": "0.70.0",
+    "dev.turboism.sdk.ui.window.TurboismProgressDialog#show:(Ljava/awt/Window;)V": "0.70.13",
+    "dev.turboism.sdk.ui.window.TurboismProgressDialog#showModal:(Ljava/awt/Window;Ljavax/swing/JButton;)V": "0.70.13"
   }
 }
