@@ -378,6 +378,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
         this.shutdown = resources.shutdown();
         this.pluginManagement = resources.pluginManagement();
         this.pluginManagement.bindLoadFailures(this::loadFailuresById);
+        this.pluginManagement.bindLoadFailureCodes(this::loadFailureCodesById);
         this.contextFactory = resources.contextFactory();
         this.runtimeSettings = resources.runtimeSettings();
         this.cubismJvmSettings = resources.cubismJvmSettings();
@@ -545,6 +546,20 @@ public final class LocalPluginRuntime implements AutoCloseable {
             failures.put(failure.pluginId(), describeFailure(failure));
         }
         return failures;
+    }
+
+    private Map<String, String> loadFailureCodesById() {
+        final LoadReport report = lastLoadReport;
+        if (report == null) {
+            return Map.of();
+        }
+        final Map<String, String> codes = new LinkedHashMap<>();
+        for (final PluginFailure failure : report.failures()) {
+            if (failure.code() != null && !failure.code().isBlank()) {
+                codes.put(failure.pluginId(), failure.code().strip());
+            }
+        }
+        return codes;
     }
 
     private static String describeFailure(final PluginFailure failure) {

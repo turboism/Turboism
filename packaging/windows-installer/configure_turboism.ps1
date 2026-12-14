@@ -1705,6 +1705,14 @@ if ($InitializeSelection) {
                 }
             }
         }
+        $allowConfigAclElevation = [Environment]::UserInteractive -and ($env:TURBOISM_NO_UAC_REPAIR -ne '1')
+        $configRepair = Repair-TurboismConfigDirectoryPermissions -TurboismHome $turboismHome -AllowElevation:$allowConfigAclElevation
+        if ($configRepair.Repaired) {
+            Write-InstallerLog "CONFIG_ACL_REPAIRED" ("path={0}" -f $configRepair.LockedPath)
+        }
+        elseif ($configRepair.Locked) {
+            Write-InstallerLog "CONFIG_ACL_LOCKED" ("path={0} needsElevation={1}" -f $configRepair.LockedPath, $configRepair.NeedsElevation)
+        }
         exit 0
     }
     catch {

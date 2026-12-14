@@ -3509,7 +3509,11 @@ function Invoke-CubismOfficialBat {
 function Test-TurboismPathPermissionDenied {
     param([System.Management.Automation.ErrorRecord]$ErrorRecord)
     if ($null -eq $ErrorRecord) { return $false }
-    if ($ErrorRecord.Exception -is [System.UnauthorizedAccessException]) { return $true }
+    $current = $ErrorRecord.Exception
+    while ($null -ne $current) {
+        if ($current -is [System.UnauthorizedAccessException]) { return $true }
+        $current = $current.InnerException
+    }
     if ($ErrorRecord.CategoryInfo -and $ErrorRecord.CategoryInfo.Category -eq [System.Management.Automation.ErrorCategory]::PermissionDenied) {
         return $true
     }
@@ -3548,6 +3552,145 @@ function Assert-TurboismStateDirectoryAccessible {
             throw
         }
     }
+}
+
+function Test-TurboismProcessElevated {
+    try {
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        if ($null -eq $identity) { return $false }
+        $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+        return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    }
+    catch {
+        return $false
+    }
+}
+
+function Find-TurboismLockedConfigPath {
+    param([string]$ConfigDir)
+    if ([string]::IsNullOrWhiteSpace($ConfigDir)) { return "" }
+    if (!(Test-Path -LiteralPath $ConfigDir)) { return "" }
+    try {
+        $rootItem = Get-Item -LiteralPath $ConfigDir -Force -ErrorAction Stop
+        if ($rootItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return "" }
+    }
+    catch {
+        if (Test-TurboismPathPermissionDenied $_) { return $ConfigDir }
+        return ""
+    }
+    $queue = New-Object System.Collections.Generic.Queue[string]
+    $queue.Enqueue($ConfigDir)
+    while ($queue.Count -gt 0) {
+        $dir = $queue.Dequeue()
+        try {
+            [void](Get-Acl -LiteralPath $dir -ErrorAction Stop)
+            $entries = [System.IO.Directory]::GetFileSystemEntries($dir)
+        }
+        catch {
+            if (Test-TurboismPathPermissionDenied $_) { return $dir }
+            continue
+        }
+        foreach ($entry in $entries) {
+            try {
+                $attr = [System.IO.File]::GetAttributes($entry)
+                if ($attr -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+                if ($attr -band [System.IO.FileAttributes]::Directory) {
+                    $queue.Enqueue($entry)
+                }
+                else {
+                    [void](Get-Acl -LiteralPath $entry -ErrorAction Stop)
+                    $stream = [System.IO.File]::OpenRead($entry)
+                    $stream.Dispose()
+                }
+            }
+            catch {
+                if (Test-TurboismPathPermissionDenied $_) { return $entry }
+            }
+        }
+    }
+    return ""
+}
+
+function Repair-TurboismConfigDirectoryPermissions {
+    param(
+        [string]$TurboismHome,
+        [switch]$AllowElevation,
+        [scriptblock]$ElevatedRunner = $null
+    )
+    $result = [PSCustomObject]@{
+        Locked = $false
+        Repaired = $false
+        NeedsElevation = $false
+        LockedPath = ""
+    }
+    if ([string]::IsNullOrWhiteSpace($TurboismHome)) { return $result }
+    $configDir = Join-Path $TurboismHome 'config'
+    $lockedPath = Find-TurboismLockedConfigPath -ConfigDir $configDir
+    if ([string]::IsNullOrWhiteSpace($lockedPath)) { return $result }
+
+    $result.Locked = $true
+    $result.LockedPath = $lockedPath
+
+    $userSid = ""
+    try {
+        $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    }
+    catch {
+        $userSid = ""
+    }
+    if ($userSid -notmatch '^S-1-\d+(-\d+)+$') { return $result }
+    if ($configDir.IndexOf('"') -ge 0 -or $configDir.IndexOf("`r") -ge 0 -or $configDir.IndexOf("`n") -ge 0) {
+        return $result
+    }
+
+    $grantArg = "*${userSid}:(OI)(CI)F"
+    if (Test-TurboismProcessElevated) {
+        & takeown.exe /F $configDir /R /D Y 2>&1 | Out-Null
+        & icacls.exe $configDir /reset /T /C 2>&1 | Out-Null
+        & icacls.exe $configDir /grant $grantArg /T /C 2>&1 | Out-Null
+    }
+    else {
+        # Owner-owned files with stripped DACLs can be repaired without UAC.
+        & icacls.exe $configDir /reset /T /C 2>&1 | Out-Null
+        & icacls.exe $configDir /grant $grantArg /T /C 2>&1 | Out-Null
+    }
+
+    $remaining = Find-TurboismLockedConfigPath -ConfigDir $configDir
+    if ([string]::IsNullOrWhiteSpace($remaining)) {
+        $result.Locked = $false
+        $result.Repaired = $true
+        return $result
+    }
+
+    $result.LockedPath = $remaining
+    $result.NeedsElevation = $true
+    if (-not $AllowElevation) { return $result }
+
+    $repairCmd = 'takeown /F "{0}" /R /D Y & icacls "{0}" /reset /T /C & icacls "{0}" /grant "{1}" /T /C' -f $configDir, $grantArg
+    try {
+        if ($null -ne $ElevatedRunner) {
+            & $ElevatedRunner $configDir $userSid $repairCmd
+        }
+        else {
+            $cmdExe = Join-Path $env:SystemRoot 'System32\cmd.exe'
+            Start-Process -FilePath $cmdExe -ArgumentList @('/d', '/c', $repairCmd) -Verb RunAs -WindowStyle Hidden -Wait | Out-Null
+        }
+    }
+    catch {
+        # User cancelled UAC or elevation is unavailable; keep non-fatal.
+        return $result
+    }
+
+    $afterElevation = Find-TurboismLockedConfigPath -ConfigDir $configDir
+    if ([string]::IsNullOrWhiteSpace($afterElevation)) {
+        $result.Locked = $false
+        $result.Repaired = $true
+        $result.NeedsElevation = $false
+    }
+    else {
+        $result.LockedPath = $afterElevation
+    }
+    return $result
 }
 
 function Invoke-TurboismBootstrapReceiptInitialization {

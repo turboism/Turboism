@@ -22,8 +22,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.AclEntry;
-import java.nio.file.attribute.AclEntryPermission;
-import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
@@ -32,7 +30,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -485,24 +482,7 @@ final class TypedConfigDocumentStore {
     }
 
     static AclEntry ownerOnlyEntry(final java.nio.file.attribute.UserPrincipal owner, final boolean directory) {
-        final Set<AclEntryPermission> permissions = EnumSet.noneOf(AclEntryPermission.class);
-        permissions.add(AclEntryPermission.READ_DATA);
-        permissions.add(AclEntryPermission.WRITE_DATA);
-        permissions.add(AclEntryPermission.APPEND_DATA);
-        permissions.add(AclEntryPermission.READ_ATTRIBUTES);
-        permissions.add(AclEntryPermission.WRITE_ATTRIBUTES);
-        permissions.add(AclEntryPermission.READ_NAMED_ATTRS);
-        permissions.add(AclEntryPermission.WRITE_NAMED_ATTRS);
-        permissions.add(AclEntryPermission.SYNCHRONIZE);
-        if (directory) {
-            permissions.add(AclEntryPermission.EXECUTE);
-            permissions.add(AclEntryPermission.DELETE_CHILD);
-        }
-        return AclEntry.newBuilder()
-                .setType(AclEntryType.ALLOW)
-                .setPrincipal(owner)
-                .setPermissions(permissions)
-                .build();
+        return PrivateAclSupport.ownerOnlyEntry(owner, directory);
     }
 
     private static final Set<PosixFilePermission> FILE_OWNER_ONLY = PosixFilePermissions.fromString("rw-------");

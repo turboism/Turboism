@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
 import java.nio.file.attribute.GroupPrincipal;
 import java.nio.file.attribute.UserPrincipal;
 import java.nio.file.attribute.UserPrincipalLookupService;
@@ -75,6 +77,24 @@ final class PrivateAclSupportTest {
         assertFalse(PrivateAclSupport.isCompatibleChildOwner(false, OTHER_USER, ACTIVE_USER, Optional.empty()));
         assertFalse(PrivateAclSupport.isCompatibleChildOwner(true, ACTIVE_USER, BUILTIN_ADMINS, active));
         assertTrue(PrivateAclSupport.isCompatibleChildOwner(true, ACTIVE_USER, ACTIVE_USER, Optional.empty()));
+    }
+
+    @Test
+    void ownerOnlyEntryIncludesAclAndDeletePermissionsForSplitTokenAccess() {
+        final AclEntry fileEntry = PrivateAclSupport.ownerOnlyEntry(ACTIVE_USER, false);
+        assertTrue(fileEntry.permissions().contains(AclEntryPermission.READ_ACL));
+        assertTrue(fileEntry.permissions().contains(AclEntryPermission.WRITE_ACL));
+        assertTrue(fileEntry.permissions().contains(AclEntryPermission.DELETE));
+        assertTrue(fileEntry.permissions().contains(AclEntryPermission.SYNCHRONIZE));
+        assertFalse(fileEntry.permissions().contains(AclEntryPermission.EXECUTE));
+        assertFalse(fileEntry.permissions().contains(AclEntryPermission.DELETE_CHILD));
+
+        final AclEntry dirEntry = PrivateAclSupport.ownerOnlyEntry(ACTIVE_USER, true);
+        assertTrue(dirEntry.permissions().contains(AclEntryPermission.READ_ACL));
+        assertTrue(dirEntry.permissions().contains(AclEntryPermission.WRITE_ACL));
+        assertTrue(dirEntry.permissions().contains(AclEntryPermission.DELETE));
+        assertTrue(dirEntry.permissions().contains(AclEntryPermission.EXECUTE));
+        assertTrue(dirEntry.permissions().contains(AclEntryPermission.DELETE_CHILD));
     }
 
     @Test

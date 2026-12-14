@@ -71,6 +71,16 @@ class RuntimeTypedPluginConfigRegistryTest {
     }
 
     @Test
+    void constructionPreservesIoExceptionCauseWhenTypedConfigRootIsInvalid() throws Exception {
+        final Path root = temporary.resolve("typed-config");
+        Files.writeString(root, "occupied-by-file");
+
+        final IllegalStateException failure =
+                assertThrows(IllegalStateException.class, () -> registry(allPermissions()));
+        assertTrue(failure.getCause() instanceof java.io.IOException);
+    }
+
+    @Test
     void constructionLeavesTypedConfigRootAbsentUntilSchemaRegistrationWrites() throws Exception {
         final RuntimeTypedPluginConfigRegistry registry = registry(allPermissions());
         final Path root = temporary.resolve("typed-config");

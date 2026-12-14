@@ -146,7 +146,7 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
         try {
             this.store = new TypedConfigDocumentStore(Objects.requireNonNull(configRoot, "configRoot"));
         } catch (IOException exception) {
-            throw new IllegalStateException("Typed config storage is unavailable.");
+            throw new IllegalStateException("Typed config storage is unavailable.", exception);
         }
         this.io = new TypedConfigIoExecutor(this.pluginId, tasks);
         if ((pluginName == null) != (settingsContributions == null)) {
@@ -535,8 +535,23 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
             return Materialization.DONE;
         } catch (IOException | RuntimeException failure) {
             rollbackPublication(schema);
+            dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                    pluginId,
+                    "Typed config default materialization failed for "
+                            + schema.schema().relativePath()
+                            + ": "
+                            + describeFailureCause(failure));
             return Materialization.FAILED;
         }
+    }
+
+    private static String describeFailureCause(final Throwable failure) {
+        final String primary = failure.getClass().getSimpleName();
+        final Throwable cause = failure.getCause();
+        if (cause == null || cause == failure) {
+            return primary;
+        }
+        return primary + " (caused by " + cause.getClass().getSimpleName() + ")";
     }
 
     private void rollbackPublication(final RegisteredSchema schema) {
