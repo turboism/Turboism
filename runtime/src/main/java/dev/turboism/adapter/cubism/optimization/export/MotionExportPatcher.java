@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,7 +24,7 @@ import org.objectweb.asm.Type;
 final class MotionExportPatcher {
 
     private static final String ANIMATION_IO_PREFIX = "com/live2d/cubism/doc/animation/io/";
-    private static final String PHYSICS_IO_PREFIX = "com/live2d/cubism/doc/gameData/a/";
+    private static final String PHYSICS_IO_PREFIX = OptimizationHostNames.PHYSICS_IO_PREFIX;
     private static final String HELPER_INTERNAL = Type.getInternalName(MotionExportFastSupport.class);
     private static final String DECIMAL_FORMAT_OWNER = "java/text/DecimalFormat";
     private static final String FORMAT_METHOD = "format";

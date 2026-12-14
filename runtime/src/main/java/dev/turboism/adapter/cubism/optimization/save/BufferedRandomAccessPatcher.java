@@ -18,6 +18,7 @@ import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.HashSet;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -32,29 +33,29 @@ import org.objectweb.asm.MethodVisitor;
  */
 public final class BufferedRandomAccessPatcher {
 
-    public static final String TARGET = "com/live2d/serialize/archiver/RandomAccess$d";
+    public static final String TARGET = OptimizationHostNames.BUFFERED_RANDOM_ACCESS_TARGET;
 
     private static final String WRITER_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/save/BufferedRandomAccessWriter";
     private static final String WRITER_DESC = "L" + WRITER_INTERNAL + ";";
     private static final String BUFFERED_FIELD = "turboism$buffered";
-    private static final String RAF_FIELD = "b";
+    private static final String RAF_FIELD = OptimizationHostNames.RAF_FIELD2;
     private static final String RAF_DESC = "Ljava/io/RandomAccessFile;";
     private static final String INIT_NAME = "<init>";
     private static final String INIT_FILE_DESC = "(Ljava/io/File;)V";
     private static final String WRITER_INIT_DESC = "(Ljava/io/RandomAccessFile;)V";
 
-    private static final String METHOD_GET_RAF = "a";
+    private static final String METHOD_GET_RAF = OptimizationHostNames.METHOD_GET_RAF2;
     private static final String DESC_GET_RAF = "()Ljava/io/RandomAccessFile;";
-    private static final String METHOD_CLOSE = "b";
+    private static final String METHOD_CLOSE = OptimizationHostNames.METHOD_CLOSE2;
     private static final String DESC_VOID = "()V";
-    private static final String METHOD_SEEK = "a";
+    private static final String METHOD_SEEK = OptimizationHostNames.METHOD_SEEK2;
     private static final String DESC_SEEK = "(J)V";
-    private static final String METHOD_FILE_POINTER = "c";
+    private static final String METHOD_FILE_POINTER = OptimizationHostNames.METHOD_FILE_POINTER;
     private static final String DESC_LONG = "()J";
-    private static final String METHOD_ZEROS = "a";
+    private static final String METHOD_ZEROS = OptimizationHostNames.METHOD_ZEROS;
     private static final String DESC_ZEROS = "(I)V";
-    private static final String METHOD_WRITE = "a";
+    private static final String METHOD_WRITE = OptimizationHostNames.METHOD_WRITE;
     private static final String DESC_BYTE = "(BI)V";
     private static final String DESC_SHORT = "(SI)V";
     private static final String DESC_INT = "(II)V";

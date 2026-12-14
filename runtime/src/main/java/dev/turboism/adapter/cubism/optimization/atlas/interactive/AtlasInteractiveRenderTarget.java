@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -49,37 +50,39 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String EDIT_LAYER_OWNER = ATLAS_IMPL_PREFIX + "TAE__EditLayer_ModelImage";
 
     /** Shared inspector panel class across every reviewed Cubism build. */
-    public static final String INSPECTOR_OWNER = ATLAS_IMPL_PREFIX + "v";
+    public static final String INSPECTOR_OWNER = ATLAS_IMPL_PREFIX + OptimizationHostNames.INSPECTOR_OWNER;
 
     /** Shared layer edit controller class across every reviewed Cubism build. */
-    public static final String EDIT_CONTROLLER_OWNER = ATLAS_IMPL_PREFIX + "b/a";
+    public static final String EDIT_CONTROLLER_OWNER = ATLAS_IMPL_PREFIX + OptimizationHostNames.EDIT_CONTROLLER_OWNER;
 
     /** Shared layer update event class delivered to the unit panel listener. */
-    public static final String LAYER_UPDATE_EVENT_OWNER = ATLAS_IMPL_PREFIX + "b/a/a";
+    public static final String LAYER_UPDATE_EVENT_OWNER =
+            ATLAS_IMPL_PREFIX + OptimizationHostNames.LAYER_UPDATE_EVENT_OWNER;
 
     /** Shared atlas data-model owner holding overlay fill and stroke colors. */
     public static final String DATA_MODEL_OWNER = ATLAS_IMPL_PREFIX + "TAE_DataModel";
 
     /** Companion owner for default overlay fill and stroke colors. */
-    public static final String DATA_MODEL_COMPANION_OWNER = ATLAS_IMPL_PREFIX + "TAE_DataModel$a";
+    public static final String DATA_MODEL_COMPANION_OWNER =
+            ATLAS_IMPL_PREFIX + OptimizationHostNames.DATA_MODEL_COMPANION_OWNER;
 
     /** Render-mode enum owner separating interactive display passes from final atlas bakes. */
-    public static final String RENDER_MODE_OWNER = "com/live2d/cubism/doc/modeling/ui/atlasEditor/f$c";
+    public static final String RENDER_MODE_OWNER = OptimizationHostNames.RENDER_MODE_OWNER;
 
     /** Viewport zoom panel owner shared across reviewed builds. */
-    public static final String VIEWPORT_CANVAS_OWNER = "jp/noids/graphics/f/w";
+    public static final String VIEWPORT_CANVAS_OWNER = OptimizationHostNames.VIEWPORT_CANVAS_OWNER;
 
     /** Color wrapper owner storing Java AWT colors. */
     public static final String COLOR_OWNER = "com/live2d/type/CColor";
 
     /** Cursor-warp Robot helper owner. */
-    public static final String ROBOT_OWNER = "com/live2d/ui/h";
+    public static final String ROBOT_OWNER = OptimizationHostNames.ROBOT_OWNER;
 
     /** Method name of the model-image layer draw routine. */
     public static final String DRAW_EXE_METHOD = "draw_exe";
 
     /** Method descriptor of {@link #DRAW_EXE_METHOD}. */
-    public static final String DRAW_EXE_DESCRIPTOR = "(Ljp/noids/design/layer/core/a;)V";
+    public static final String DRAW_EXE_DESCRIPTOR = OptimizationHostNames.DRAW_EXE_DESCRIPTOR;
 
     /** Canvas Swing paint override name. */
     public static final String CANVAS_PAINT_METHOD = "paint";
@@ -88,17 +91,16 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String CANVAS_PAINT_DESCRIPTOR = "(Ljava/awt/Graphics;)V";
 
     /** Canvas internal render helper name. */
-    public static final String CANVAS_RENDER_METHOD = "a";
+    public static final String CANVAS_RENDER_METHOD = OptimizationHostNames.CANVAS_RENDER_METHOD;
 
     /** Method descriptor of {@link #CANVAS_RENDER_METHOD}. */
     public static final String CANVAS_RENDER_DESCRIPTOR = "(Ljava/awt/Graphics;Z)V";
 
     /** Unit-panel layer-update listener method name. */
-    public static final String UNIT_LAYER_UPDATED_METHOD = "a";
+    public static final String UNIT_LAYER_UPDATED_METHOD = OptimizationHostNames.UNIT_LAYER_UPDATED_METHOD;
 
     /** Method descriptor of {@link #UNIT_LAYER_UPDATED_METHOD}. */
-    public static final String UNIT_LAYER_UPDATED_DESCRIPTOR =
-            "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a/a;)V";
+    public static final String UNIT_LAYER_UPDATED_DESCRIPTOR = OptimizationHostNames.UNIT_LAYER_UPDATED_DESCRIPTOR;
 
     /** Mouse-dragged handler on the atlas scroll-pan listener. */
     public static final String MOUSE_DRAGGED_METHOD = "mouseDragged";
@@ -110,25 +112,26 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String VOID_METHOD_DESCRIPTOR = "()V";
 
     /** Linked camera list accessor method name. */
-    public static final String LINKED_CAMERAS_METHOD = "i";
+    public static final String LINKED_CAMERAS_METHOD = OptimizationHostNames.LINKED_CAMERAS_METHOD;
 
     /** Method descriptor returning linked camera panels. */
     public static final String ARRAY_LIST_GETTER_DESCRIPTOR = "()Ljava/util/ArrayList;";
 
     /** Viewport zoom-application method name on {@link #VIEWPORT_CANVAS_OWNER}. */
-    public static final String VIEWPORT_SET_ZOOM_METHOD = "a";
+    public static final String VIEWPORT_SET_ZOOM_METHOD = OptimizationHostNames.VIEWPORT_SET_ZOOM_METHOD;
 
     /** Method descriptor of {@link #VIEWPORT_SET_ZOOM_METHOD}. */
     public static final String VIEWPORT_SET_ZOOM_DESCRIPTOR = "(Ljava/awt/Point;D)D";
 
     /** Layer transform setter whose round-trip overwrite runs in inspector sync. */
-    public static final String LAYER_REF_OWNER = "jp/noids/design/layer/core/LayerRef";
+    public static final String LAYER_REF_OWNER = OptimizationHostNames.LAYER_REF_OWNER;
 
     /** Method name on {@link #LAYER_REF_OWNER}. */
     public static final String SET_TRANSFORM_TO_PARENT_METHOD = "setTransformToParent";
 
     /** Method descriptor of {@link #SET_TRANSFORM_TO_PARENT_METHOD}. */
-    public static final String SET_TRANSFORM_TO_PARENT_DESCRIPTOR = "(Ljp/live2d/type_editor/a;)V";
+    public static final String SET_TRANSFORM_TO_PARENT_DESCRIPTOR =
+            OptimizationHostNames.SET_TRANSFORM_TO_PARENT_DESCRIPTOR;
 
     /** Shape list field on {@link #EDIT_LAYER_OWNER}. */
     public static final String DRAW_DATA_SHAPES_FIELD = "drawDataShapes";
@@ -143,7 +146,7 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String TEX_RELOC_MODEL_DESCRIPTOR = "L" + DATA_MODEL_OWNER + ";";
 
     /** Legacy boolean field holding active drag state on {@link #LAYER_UPDATE_EVENT_OWNER}. */
-    public static final String EVENT_DRAGGING_FIELD = "a";
+    public static final String EVENT_DRAGGING_FIELD = OptimizationHostNames.EVENT_DRAGGING_FIELD;
 
     /** Field descriptor of {@link #EVENT_DRAGGING_FIELD}. */
     public static final String BOOLEAN_DESCRIPTOR = "Z";
@@ -155,16 +158,17 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String ICON_UPDATE_TIMER_KEY = "TEX_RELOC_UPDATE_ICON";
 
     /** Viewport scroll-pane accessor name on modern/mid camera panels. */
-    public static final String SCROLL_PANE_GETTER_METHOD = "d";
+    public static final String SCROLL_PANE_GETTER_METHOD = OptimizationHostNames.SCROLL_PANE_GETTER_METHOD;
 
     /** Scroll pane descriptor. */
     public static final String SCROLL_PANE_GETTER_DESCRIPTOR = "()Ljavax/swing/JScrollPane;";
 
     /** Viewport canvas getter on camera panels. */
-    public static final String VIEWPORT_CANVAS_GETTER_METHOD = "c";
+    public static final String VIEWPORT_CANVAS_GETTER_METHOD = OptimizationHostNames.VIEWPORT_CANVAS_GETTER_METHOD;
 
     /** Viewport canvas getter descriptor. */
-    public static final String VIEWPORT_CANVAS_GETTER_DESCRIPTOR = "()Ljp/noids/graphics/f/w;";
+    public static final String VIEWPORT_CANVAS_GETTER_DESCRIPTOR =
+            OptimizationHostNames.VIEWPORT_CANVAS_GETTER_DESCRIPTOR;
 
     /** Total number of rewritten host classes required across all reviewed builds. */
     public static final int EXPECTED_MATCHES = 6;
@@ -347,10 +351,18 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
                         generation.cameraOwner(), VIEWPORT_CANVAS_GETTER_METHOD, VIEWPORT_CANVAS_GETTER_DESCRIPTOR),
                 new MethodDep(VIEWPORT_CANVAS_OWNER, VIEWPORT_SET_ZOOM_METHOD, VIEWPORT_SET_ZOOM_DESCRIPTOR)));
         if (!generation.staticOverlayColors()) {
-            deps.add(new MethodDep(DATA_MODEL_OWNER, "i", "()L" + COLOR_OWNER + ";"));
-            deps.add(new MethodDep(DATA_MODEL_OWNER, "j", "()L" + COLOR_OWNER + ";"));
-            deps.add(new MethodDep(DATA_MODEL_COMPANION_OWNER, "b", "()L" + COLOR_OWNER + ";"));
-            deps.add(new MethodDep(DATA_MODEL_COMPANION_OWNER, "c", "()L" + COLOR_OWNER + ";"));
+            deps.add(new MethodDep(
+                    DATA_MODEL_OWNER, OptimizationHostNames.DATA_MODEL_MEMBER_I, "()L" + COLOR_OWNER + ";"));
+            deps.add(new MethodDep(
+                    DATA_MODEL_OWNER, OptimizationHostNames.DATA_MODEL_MEMBER_J, "()L" + COLOR_OWNER + ";"));
+            deps.add(new MethodDep(
+                    DATA_MODEL_COMPANION_OWNER,
+                    OptimizationHostNames.DATA_MODEL_COMPANION_MEMBER_B,
+                    "()L" + COLOR_OWNER + ";"));
+            deps.add(new MethodDep(
+                    DATA_MODEL_COMPANION_OWNER,
+                    OptimizationHostNames.DATA_MODEL_COMPANION_MEMBER_C,
+                    "()L" + COLOR_OWNER + ";"));
             deps.add(new MethodDep(COLOR_OWNER, "getJColor", "()Ljava/awt/Color;"));
         }
         return List.copyOf(deps);
@@ -370,7 +382,10 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
                         generation.cameraOwner(), generation.cameraCanvasField(), "L" + VIEWPORT_CANVAS_OWNER + ";")));
         if (!generation.staticOverlayColors()) {
             deps.add(new FieldDep(EDIT_LAYER_OWNER, TEX_RELOC_MODEL_FIELD, TEX_RELOC_MODEL_DESCRIPTOR));
-            deps.add(new FieldDep(DATA_MODEL_OWNER, "a", "L" + DATA_MODEL_COMPANION_OWNER + ";"));
+            deps.add(new FieldDep(
+                    DATA_MODEL_OWNER,
+                    OptimizationHostNames.DATA_MODEL_MEMBER_A,
+                    "L" + DATA_MODEL_COMPANION_OWNER + ";"));
         }
         return List.copyOf(deps);
     }

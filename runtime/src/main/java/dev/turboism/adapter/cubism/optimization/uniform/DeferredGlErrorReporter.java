@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.uniform;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -11,7 +12,7 @@ import java.util.Objects;
  */
 public final class DeferredGlErrorReporter {
 
-    private static final String FRAME_OWNER = "com/live2d/graphics3d/a";
+    private static final String FRAME_OWNER = OptimizationHostNames.FRAME_OWNER3;
     private static final String GL_OWNER = "com/jogamp/opengl/GL";
     private static final String GL_CONTEXT_OWNER = "com/jogamp/opengl/GLContext";
     private static final String GL_CONTEXT_DESCRIPTOR = "()Lcom/jogamp/opengl/GLContext;";
@@ -84,7 +85,10 @@ public final class DeferredGlErrorReporter {
         final Class<?> context = HostHandles.load(loader, GL_CONTEXT_OWNER);
         return new FrameContextAccessors(
                 HostHandles.virtual(
-                        frame, "a", GL3_RETURN_DESCRIPTOR, MethodType.methodType(Object.class, Object.class)),
+                        frame,
+                        OptimizationHostNames.FRAME_METHOD_A,
+                        GL3_RETURN_DESCRIPTOR,
+                        MethodType.methodType(Object.class, Object.class)),
                 HostHandles.virtual(
                         gl, "getContext", GL_CONTEXT_DESCRIPTOR, MethodType.methodType(Object.class, Object.class)),
                 HostHandles.staticCall(

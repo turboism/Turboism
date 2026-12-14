@@ -5,6 +5,7 @@ import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.POP;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -19,8 +20,8 @@ import org.objectweb.asm.MethodVisitor;
  */
 public final class PrimitiveArraySerializerPatcher {
 
-    static final String FLOAT_SERIALIZER = "com/live2d/serialize/impl/G";
-    static final String INT_SERIALIZER = "com/live2d/serialize/impl/H";
+    static final String FLOAT_SERIALIZER = OptimizationHostNames.FLOAT_SERIALIZER;
+    static final String INT_SERIALIZER = OptimizationHostNames.INT_SERIALIZER;
 
     private static final String BRIDGE_OWNER =
             "dev/turboism/adapter/cubism/optimization/save/PrimitiveArraySerializerBridge";

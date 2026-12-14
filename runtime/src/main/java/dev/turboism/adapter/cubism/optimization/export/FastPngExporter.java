@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.image.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.save.ImageSaveFastPngSupport;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -553,8 +554,8 @@ public final class FastPngExporter {
         ExportHandles(final Class<?> bundleClass) throws NoSuchMethodException, ClassNotFoundException {
             this.bundleClass = bundleClass;
             final ClassLoader loader = bundleClass.getClassLoader();
-            this.getTextureResources = bundleClass.getMethod("b");
-            this.getSetting = bundleClass.getMethod("c");
+            this.getTextureResources = bundleClass.getMethod(OptimizationHostNames.GET_TEXTURE_RESOURCES);
+            this.getSetting = bundleClass.getMethod(OptimizationHostNames.GET_SETTING);
             this.getEnableExtendEdgeColor = this.getSetting.getReturnType().getMethod(EXTEND_EDGE_METHOD);
 
             final Class<?> resClass = Class.forName("com.live2d.graphics.CImageResource", false, loader);

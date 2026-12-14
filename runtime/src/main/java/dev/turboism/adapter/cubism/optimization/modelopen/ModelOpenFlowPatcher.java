@@ -9,6 +9,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.POP;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -23,15 +24,15 @@ import org.objectweb.asm.MethodVisitor;
 final class ModelOpenFlowPatcher {
 
     static final String MODEL_SOURCE = "com/live2d/cubism/doc/model/CModelSource";
-    static final String MODEL_SOURCE_COMPANION = "com/live2d/cubism/doc/model/CModelSource$a";
-    static final String DOCUMENT_LOADER = "com/live2d/cubism/doc/a/b/b";
+    static final String MODEL_SOURCE_COMPANION = OptimizationHostNames.MODEL_SOURCE_COMPANION;
+    static final String DOCUMENT_LOADER = OptimizationHostNames.DOCUMENT_LOADER;
 
     private static final String SETUP_METHOD_NAME = "setup";
     private static final String SETUP_METHOD_DESC = "()V";
 
-    private static final String COMPANION_LOAD_NAME = "a";
+    private static final String COMPANION_LOAD_NAME = OptimizationHostNames.COMPANION_LOAD_NAME;
     private static final String COMPANION_LOAD_DESC = "(Ljava/io/File;Z)Lcom/live2d/cubism/doc/model/CModelSource;";
-    private static final String DOC_LOAD_NAME = "b";
+    private static final String DOC_LOAD_NAME = OptimizationHostNames.DOC_LOAD_NAME;
     private static final String DOC_LOAD_DESC = "(Ljava/io/File;)V";
 
     private static final String OBJECT_VOID_DESC = "(Ljava/lang/Object;)V";

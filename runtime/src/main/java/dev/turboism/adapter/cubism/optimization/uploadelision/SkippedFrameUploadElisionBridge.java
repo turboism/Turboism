@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.uploadelision;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.ClearKind;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Compare;
@@ -128,7 +129,8 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                 "()Ljava/nio/IntBuffer;",
                 MethodType.methodType(IntBuffer.class, Object.class));
         final Class<?> helper = HostHandles.load(loader, sizeOwner);
-        final Object singleton = helper.getField("a").get(null);
+        final Object singleton =
+                helper.getField(OptimizationHostNames.SINGLETON).get(null);
         // The reviewed size entry is pinned by its Buffer parameter; the helper declares it with a
         // primitive return, so it is discovered by name and parameter type, opened on the discovered
         // descriptor and bound to the shader singleton.

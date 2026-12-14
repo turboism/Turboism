@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
@@ -22,9 +23,9 @@ public final class TextureAtlasUiListTransformer implements ClassFileTransformer
             "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage";
     public static final String MODEL_IMAGE_LIST =
             "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList";
-    public static final String PATH_WRAPPER = "com/live2d/graphics3d/type/d";
-    public static final String CONFIRM_TASK = "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/g";
-    public static final String CONFIRM_BRIDGE = "com/live2d/cubism/doc/model/texture/r";
+    public static final String PATH_WRAPPER = OptimizationHostNames.PATH_WRAPPER;
+    public static final String CONFIRM_TASK = OptimizationHostNames.CONFIRM_TASK;
+    public static final String CONFIRM_BRIDGE = OptimizationHostNames.CONFIRM_BRIDGE;
 
     private static final String MODEL_SOURCE_INTERNAL = "com/live2d/cubism/doc/model/CModelSource";
     private static final String IMAGE_RESOURCE_INTERNAL = "com/live2d/graphics/CImageResource";
@@ -40,7 +41,7 @@ public final class TextureAtlasUiListTransformer implements ClassFileTransformer
     private static final String CONSTRUCTOR = "<init>";
     private static final String UPDATE_LIST = "updateList";
     private static final String VOID_DESC = "()V";
-    private static final String METHOD_A = "a";
+    private static final String METHOD_A = OptimizationHostNames.METHOD_A;
     private static final String GET_IMAGE = "getImage";
     private static final String CREATE_SCALED = "createScaled";
     private static final String SCHEDULE_PREVIEW = "acquireOrSchedule";

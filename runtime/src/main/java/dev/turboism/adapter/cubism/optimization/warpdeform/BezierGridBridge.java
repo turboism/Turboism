@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -178,8 +179,11 @@ public final class BezierGridBridge implements AutoCloseable {
                 "get01",
                 "(DD[D)[D",
                 MethodType.methodType(Object.class, Object.class, double.class, double.class, double[].class));
-        final MethodHandle debugFlagGetter =
-                HostHandles.staticCall(debugFlagClass, "b", BOOLEAN_DESCRIPTOR, MethodType.methodType(boolean.class));
+        final MethodHandle debugFlagGetter = HostHandles.staticCall(
+                debugFlagClass,
+                OptimizationHostNames.DEBUG_FLAG_GETTER,
+                BOOLEAN_DESCRIPTOR,
+                MethodType.methodType(boolean.class));
         final MethodHandle warpDeformerGetSource = HostHandles.virtual(
                 warpDeformerClass, "getSource", "()L" + WarpDeformEditTarget.WARP_SOURCE_OWNER + ";", objUnary);
         final MethodHandle warpDeformerGetCalculatedForm = HostHandles.virtual(

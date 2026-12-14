@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -111,7 +112,7 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
     private static final int ARG_SKIP_SEL = 1;
     private static final int ARG_EXPAND_SEL = 2;
 
-    private static final String GRAPHICS_CTX_CLASS = "com/live2d/graphics3d/a";
+    private static final String GRAPHICS_CTX_CLASS = OptimizationHostNames.GRAPHICS_CTX_CLASS;
     private static final String INSTALLED_TWICE_MESSAGE = "memory leak mitigation bridge already installed";
     private static final String SLOTS_OCCUPIED_MESSAGE = "memory leak mitigation bridge slots occupied";
 
@@ -294,7 +295,10 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
 
         final Class<?> graphicsCtxClass = HostHandles.load(loader, GRAPHICS_CTX_CLASS);
         graphicsCtxGetGl3 = HostHandles.virtual(
-                graphicsCtxClass, "a", "()Lcom/jogamp/opengl/GL3;", MethodType.methodType(Object.class, Object.class));
+                graphicsCtxClass,
+                OptimizationHostNames.GRAPHICS_CTX_GET_GL3,
+                "()Lcom/jogamp/opengl/GL3;",
+                MethodType.methodType(Object.class, Object.class));
         final Class<?> modelDocClass = HostHandles.load(loader, MemoryLeakMitigationTarget.MODELING_DOC_OWNER);
         modelDocGetViewContexts = HostHandles.virtual(
                 modelDocClass,

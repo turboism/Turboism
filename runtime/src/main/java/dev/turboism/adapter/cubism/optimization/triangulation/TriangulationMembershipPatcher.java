@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -18,10 +19,11 @@ import org.objectweb.asm.TypePath;
 /** Guarded fusion of two reviewed contains/add sites using only the admitted core ASM module. */
 final class TriangulationMembershipPatcher implements Opcodes {
     private static final String P = "com/live2d/graphics3d/editableMesh/triangulation/";
-    private static final String OWNER = P + "h";
+    private static final String OWNER = P + OptimizationHostNames.TRIANGULATION_MEMBERSHIP_OWNER;
     private static final String LIST = P + "TriangleList";
     private static final String ARG = "(L" + P + "l;)Z";
-    private static final String METHOD = "(L" + P + "l;L" + P + "l;L" + P + "j;)Ljava/util/List;";
+    private static final String METHOD = "(L" + P + OptimizationHostNames.TRIANGULATION_MEMBERSHIP_METHOD + P
+            + OptimizationHostNames.TRIANGULATION_MEMBERSHIP_METHOD + P + "j;)Ljava/util/List;";
 
     private TriangulationMembershipPatcher() {}
 
@@ -40,7 +42,8 @@ final class TriangulationMembershipPatcher implements Opcodes {
                             final String signature,
                             final String[] exceptions) {
                         final MethodVisitor output = super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (!name.equals("a") || !descriptor.equals(METHOD)) return output;
+                        if (!name.equals(OptimizationHostNames.TRIANGULATION_MEMBERSHIP_METHOD_A)
+                                || !descriptor.equals(METHOD)) return output;
                         require(access == (ACC_PUBLIC | ACC_FINAL), "method access");
                         methods[0]++;
                         return new RecordingMethod(output);
@@ -218,12 +221,16 @@ final class TriangulationMembershipPatcher implements Opcodes {
             final List<Event> ops = events.stream().filter(e -> e.opcode >= 0).toList();
             final Map<Event, Event[]> sites = new IdentityHashMap<>();
             for (int i = 2; i + 6 < ops.size(); i++) {
-                if (!call(ops.get(i), "c") || ops.get(i + 1).opcode != IFNE) continue;
+                if (!call(ops.get(i), OptimizationHostNames.TRIANGULATION_MEMBERSHIP_METHOD_C)
+                        || ops.get(i + 1).opcode != IFNE) continue;
                 final Event[] block = ops.subList(i - 2, i + 6).toArray(Event[]::new);
                 require(load(block[0], 4) && load(block[4], 4), "receiver local");
                 final int argument = sites.isEmpty() ? 7 : 8;
                 require(load(block[1], argument) && load(block[5], argument), "argument local");
-                require(call(block[6], "a") && block[7].opcode == POP, "conditional add");
+                require(
+                        call(block[6], OptimizationHostNames.TRIANGULATION_MEMBERSHIP_METHOD_A2)
+                                && block[7].opcode == POP,
+                        "conditional add");
                 require(nextAt(block[3].label) == ops.get(i + 6), "branch skips more than add");
                 final Event frame = frameBefore(block[0]);
                 require(frame.variable == 0, "nonempty join stack");
@@ -236,12 +243,21 @@ final class TriangulationMembershipPatcher implements Opcodes {
                 if (block != null) {
                     final Event frame = frameBefore(event);
                     final Label original = new Label();
-                    mv.visitFieldInsn(GETSTATIC, P + "c", "a", "L" + P + "c$a;");
-                    mv.visitMethodInsn(INVOKEVIRTUAL, P + "c$a", "b", "()Z", false);
+                    mv.visitFieldInsn(
+                            GETSTATIC,
+                            P + OptimizationHostNames.P_CLASS_SUFFIX,
+                            OptimizationHostNames.P_FIELD_A,
+                            "L" + P + OptimizationHostNames.P_MEMBER_FRAGMENT);
+                    mv.visitMethodInsn(
+                            INVOKEVIRTUAL,
+                            P + OptimizationHostNames.P_BOOL_CLASS_SUFFIX,
+                            OptimizationHostNames.P_BOOL_METHOD_B,
+                            "()Z",
+                            false);
                     mv.visitJumpInsn(IFNE, original);
                     mv.visitVarInsn(ALOAD, 4);
                     mv.visitVarInsn(ALOAD, block[1].variable);
-                    mv.visitMethodInsn(INVOKEVIRTUAL, LIST, "a", ARG, false);
+                    mv.visitMethodInsn(INVOKEVIRTUAL, LIST, OptimizationHostNames.LIST_ARG_METHOD_A, ARG, false);
                     mv.visitInsn(POP);
                     mv.visitJumpInsn(GOTO, block[3].label);
                     mv.visitLabel(original);

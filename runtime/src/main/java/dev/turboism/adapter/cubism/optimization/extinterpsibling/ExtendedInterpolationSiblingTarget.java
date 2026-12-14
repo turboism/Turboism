@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.extinterpsibling;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -29,10 +30,10 @@ public record ExtendedInterpolationSiblingTarget(HostArtifactDigest digest, Stri
     public static final Set<String> SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
 
     /** Internal name of the extended-interpolation coordinator class. */
-    public static final String OWNER = "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/l";
+    public static final String OWNER = OptimizationHostNames.EXTENDED_INTERPOLATION_SIBLING_OWNER;
 
     /** Private sibling-update method name on {@code extendedInterpolation.l}. */
-    public static final String TARGET_METHOD = "a";
+    public static final String TARGET_METHOD = OptimizationHostNames.TARGET_METHOD;
 
     /** Descriptor of {@code extendedInterpolation.l.a(ACParameterControllableSource)}. */
     public static final String TARGET_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)V";

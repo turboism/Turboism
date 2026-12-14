@@ -204,37 +204,46 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                 failure = "edit drag responsiveness code source mismatch: " + name;
                 return null;
             }
-            return switch (name) {
-                case EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER -> transformMouseListener(bytes);
-                case EditDragResponsivenessTarget.WIDGET_OWNER -> transformWidget(bytes);
-                case EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER ->
-                    transformSinglePredicateOwner(
-                            bytes,
-                            EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER,
-                            EditDragResponsivenessTarget.UPDATE_METHOD,
-                            EditDragResponsivenessTarget.UPDATE_DELAY_DESCRIPTOR,
-                            inspectorCtrlShape,
-                            EditDragResponsivenessBridge.DEFER_INSPECTOR_PROPERTY);
-                case EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER ->
-                    transformSinglePredicateOwner(
-                            bytes,
-                            EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER,
-                            EditDragResponsivenessTarget.INSPECTOR_INTERNAL_METHOD,
-                            EditDragResponsivenessTarget.INSPECTOR_APPLY_DESCRIPTOR,
-                            inspectorPanelShape,
-                            EditDragResponsivenessBridge.DEFER_INSPECTOR_APPLY_PROPERTY);
-                case EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER ->
-                    transformSinglePredicateOwner(
-                            bytes,
-                            EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER,
-                            EditDragResponsivenessTarget.UPDATE_WIDGET_METHOD,
-                            EditDragResponsivenessTarget.VOID_DESCRIPTOR,
-                            deformerSelectorShape,
-                            EditDragResponsivenessBridge.DEFER_DEFORMER_SELECTOR_PROPERTY);
-                case EditDragResponsivenessTarget.DEFORMER_VIEW_CTRL_OWNER -> transformDeformerCtrl(bytes);
-                case EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER -> transformCanvasDisplay(bytes);
-                default -> null;
-            };
+            if (EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER.equals(name)) {
+                return transformMouseListener(bytes);
+            }
+            if (EditDragResponsivenessTarget.WIDGET_OWNER.equals(name)) {
+                return transformWidget(bytes);
+            }
+            if (EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER.equals(name)) {
+                return transformSinglePredicateOwner(
+                        bytes,
+                        EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER,
+                        EditDragResponsivenessTarget.UPDATE_METHOD,
+                        EditDragResponsivenessTarget.UPDATE_DELAY_DESCRIPTOR,
+                        inspectorCtrlShape,
+                        EditDragResponsivenessBridge.DEFER_INSPECTOR_PROPERTY);
+            }
+            if (EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER.equals(name)) {
+                return transformSinglePredicateOwner(
+                        bytes,
+                        EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER,
+                        EditDragResponsivenessTarget.INSPECTOR_INTERNAL_METHOD,
+                        EditDragResponsivenessTarget.INSPECTOR_APPLY_DESCRIPTOR,
+                        inspectorPanelShape,
+                        EditDragResponsivenessBridge.DEFER_INSPECTOR_APPLY_PROPERTY);
+            }
+            if (EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER.equals(name)) {
+                return transformSinglePredicateOwner(
+                        bytes,
+                        EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER,
+                        EditDragResponsivenessTarget.UPDATE_WIDGET_METHOD,
+                        EditDragResponsivenessTarget.VOID_DESCRIPTOR,
+                        deformerSelectorShape,
+                        EditDragResponsivenessBridge.DEFER_DEFORMER_SELECTOR_PROPERTY);
+            }
+            if (EditDragResponsivenessTarget.DEFORMER_VIEW_CTRL_OWNER.equals(name)) {
+                return transformDeformerCtrl(bytes);
+            }
+            if (EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER.equals(name)) {
+                return transformCanvasDisplay(bytes);
+            }
+            return null;
         } catch (final Throwable rejected) {
             FatalErrors.rethrowIfFatal(rejected);
             final StackTraceElement[] trace = rejected.getStackTrace();

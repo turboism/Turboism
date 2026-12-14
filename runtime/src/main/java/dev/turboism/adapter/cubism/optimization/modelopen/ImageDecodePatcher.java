@@ -39,6 +39,7 @@ import static org.objectweb.asm.Opcodes.PUTSTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayDeque;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -54,7 +55,7 @@ import org.objectweb.asm.MethodVisitor;
  */
 final class ImageDecodePatcher {
 
-    static final String UT_IMAGE = "jp/noids/graphics/UtImage";
+    static final String UT_IMAGE = OptimizationHostNames.UT_IMAGE;
     static final String IMAGE_RESOURCE = "com/live2d/graphics/CImageResource";
 
     private static final String BRIDGE_OWNER = "dev/turboism/adapter/cubism/optimization/modelopen/ImageDecodeBridge";
@@ -67,8 +68,7 @@ final class ImageDecodePatcher {
     private static final String WRAP_IMMUTABLE_BYTES_DESC = "([B)Ljava/io/ByteArrayInputStream;";
 
     private static final String GET_BUFFERED_IMAGE_NAME = "getBufferedImage";
-    private static final String GET_BUFFERED_IMAGE_DESC =
-            "(Ljava/io/InputStream;ILjp/noids/framework/e/c;)Ljava/awt/image/BufferedImage;";
+    private static final String GET_BUFFERED_IMAGE_DESC = OptimizationHostNames.GET_BUFFERED_IMAGE_DESC;
     private static final String CREATE_SAME_TYPE_NAME = "createSameTypeImage";
     private static final String CREATE_SAME_TYPE_DESC =
             "(Ljava/awt/image/BufferedImage;I)Ljava/awt/image/BufferedImage;";
@@ -95,9 +95,9 @@ final class ImageDecodePatcher {
     private static final String FIELD_CACHE_SLOT_PLUS_ONE = "turboism$cacheSlotPlusOne";
     private static final String CACHE_LIST_DESC = "Lcom/live2d/type/CArrayList;";
     private static final String CARRAY_LIST_OWNER = "com/live2d/type/CArrayList";
-    private static final String CACHE_ENTRY_OWNER = "com/live2d/graphics/CImageResource$b";
+    private static final String CACHE_ENTRY_OWNER = OptimizationHostNames.CACHE_ENTRY_OWNER;
     private static final String CACHE_ENTRY_CTOR_DESC = "(Lcom/live2d/graphics/CImageResource;)V";
-    private static final String CACHE_ENTRY_REF_METHOD = "a";
+    private static final String CACHE_ENTRY_REF_METHOD = OptimizationHostNames.CACHE_ENTRY_REF_METHOD;
     private static final String CACHE_ENTRY_REF_DESC = "()Ljava/lang/ref/SoftReference;";
     private static final String SOFT_REFERENCE_OWNER = "java/lang/ref/SoftReference";
     private static final String SOFT_REFERENCE_GET_NAME = "get";

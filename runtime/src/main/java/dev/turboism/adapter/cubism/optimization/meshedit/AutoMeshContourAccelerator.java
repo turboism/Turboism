@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
@@ -27,14 +28,14 @@ public final class AutoMeshContourAccelerator {
     private static final int UNIT_PIXEL_STRIDE = 1;
     private static final int ZERO_OFFSET = 0;
 
-    private static final String INT_POINT_CLASS = "jp.live2d.type_editor.f";
-    private static final String REGION_WIDTH_METHOD = "j";
-    private static final String REGION_HEIGHT_METHOD = "k";
-    private static final String REGION_PIXEL_METHOD = "a";
-    private static final String REGION_MAKER_FIELD = "b";
-    private static final String MAKER_LABEL_MAP_FIELD = "j";
-    private static final String LABEL_DATA_FIELD = "a";
-    private static final String LABEL_WIDTH_FIELD = "b";
+    private static final String INT_POINT_CLASS = OptimizationHostNames.INT_POINT_CLASS;
+    private static final String REGION_WIDTH_METHOD = OptimizationHostNames.REGION_WIDTH_METHOD;
+    private static final String REGION_HEIGHT_METHOD = OptimizationHostNames.REGION_HEIGHT_METHOD;
+    private static final String REGION_PIXEL_METHOD = OptimizationHostNames.REGION_PIXEL_METHOD;
+    private static final String REGION_MAKER_FIELD = OptimizationHostNames.REGION_MAKER_FIELD;
+    private static final String MAKER_LABEL_MAP_FIELD = OptimizationHostNames.MAKER_LABEL_MAP_FIELD;
+    private static final String LABEL_DATA_FIELD = OptimizationHostNames.LABEL_DATA_FIELD;
+    private static final String LABEL_WIDTH_FIELD = OptimizationHostNames.LABEL_WIDTH_FIELD;
     private static final int MAX_UNSIGNED_SHORT = 0xFFFF;
 
     private static final ClassValue<PointBindings> POINT_BINDINGS = new ClassValue<>() {

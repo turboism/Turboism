@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -43,8 +44,8 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
     private final List<String> shape;
     private final List<String> directShape;
     private final List<HintPass> hints;
-    private static final String CANVAS_HINTS = "a";
-    private static final String CONFLICT_HINTS = "b";
+    private static final String CANVAS_HINTS = OptimizationHostNames.CANVAS_HINTS;
+    private static final String CONFLICT_HINTS = OptimizationHostNames.CONFLICT_HINTS;
     private static final int RECEIVER_SLOT = 0;
     private static final int VIEW_SLOT = 1;
     private static final int MODEL_SLOT = 2;

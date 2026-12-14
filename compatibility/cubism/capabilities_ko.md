@@ -338,6 +338,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`off-canvas-background.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`palette-host.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`parameter-point-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`parameter-row-repaint.json` | `TargetClassTable` | 5.0.00–5.3.05 |

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.warpgrid;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -297,13 +298,16 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
         final ClassReader reader = new ClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false};
-        final ClassVisitor visitor =
-                switch (owner) {
-                    case WarpGridInterpolationTarget.OWNER -> new WarpGridClassVisitor(writer, applied);
-                    case WarpGridInterpolationTarget.SIMPLE_GRID_OWNER -> new SimpleGridClassVisitor(writer, applied);
-                    case WarpGridInterpolationTarget.BORDER_GRID_OWNER -> new BorderGridClassVisitor(writer, applied);
-                    default -> throw new IllegalStateException(FAILURE_NOT_APPLIED);
-                };
+        final ClassVisitor visitor;
+        if (WarpGridInterpolationTarget.OWNER.equals(owner)) {
+            visitor = new WarpGridClassVisitor(writer, applied);
+        } else if (WarpGridInterpolationTarget.SIMPLE_GRID_OWNER.equals(owner)) {
+            visitor = new SimpleGridClassVisitor(writer, applied);
+        } else if (WarpGridInterpolationTarget.BORDER_GRID_OWNER.equals(owner)) {
+            visitor = new BorderGridClassVisitor(writer, applied);
+        } else {
+            throw new IllegalStateException(FAILURE_NOT_APPLIED);
+        }
         reader.accept(visitor, ClassReader.EXPAND_FRAMES);
         if (!applied[0]) {
             failure = FAILURE_NOT_APPLIED;
@@ -1263,7 +1267,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
     private static final class BorderGridMethodAdapter extends MethodVisitor {
         private static final String INTRINSICS_OWNER = "kotlin/jvm/internal/Intrinsics";
         private static final String CHECK_NOT_NULL_METHOD = "checkNotNullParameter";
-        private static final String BORDER_ITEMS_FIELD = "i";
+        private static final String BORDER_ITEMS_FIELD = OptimizationHostNames.BORDER_ITEMS_FIELD;
         private static final String ARRAY_LIST_INTERNAL = "java/util/ArrayList";
         private static final String ARRAY_LIST_DESCRIPTOR = "Ljava/util/ArrayList;";
         private static final String IS_EMPTY_METHOD = "isEmpty";

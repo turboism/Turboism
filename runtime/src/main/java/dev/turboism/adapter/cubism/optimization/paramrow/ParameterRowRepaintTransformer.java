@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.paramrow;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -45,7 +46,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
     private static final String ACCEPT_METHOD = "accept";
     private static final String ACCEPT_DESCRIPTOR = "(Ljava/lang/Object;)V";
     private static final String OBJECT_OWNER = "java/lang/Object";
-    private static final String LOGGER_METHOD_NAME = "a";
+    private static final String LOGGER_METHOD_NAME = OptimizationHostNames.LOGGER_METHOD_NAME;
     private static final String LOGGER_METHOD_DESCRIPTOR = "(Ljava/lang/String;)V";
     private static final String METHOD_HANDLE_OWNER = "java/lang/invoke/MethodHandle";
     private static final String INVOKE_EXACT_METHOD = "invokeExact";
@@ -59,11 +60,11 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
             "remove(Ljava/lang/Iterable;)V",
             "clear()V",
             "replaceParameter(Lcom/live2d/type/CParameterGuid;Lcom/live2d/type/CParameterGuid;)V",
-            "reinit(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;)V");
+            OptimizationHostNames.MORPH_SET_MUTATORS);
 
     private static final Set<String> MORPH_TARGET_LEGACY_MUTATORS = Set.of(
             "bind(Lcom/live2d/type/CParameterGuid;Ljava/lang/Float;Lcom/live2d/cubism/doc/model/ACForm;)V",
-            "reinit(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;)V",
+            OptimizationHostNames.MORPH_TARGET_LEGACY_MUTATORS,
             "deserialize(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V",
             "access$setParameterGuid$p(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;"
                     + "Lcom/live2d/type/CParameterGuid;)V");
@@ -71,7 +72,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
     private static final Set<String> MORPH_TARGET_MODERN_MUTATORS = Set.of(
             "setParameterAndKeyValue(Lcom/live2d/type/CParameterGuid;Ljava/lang/Float;)V",
             "setParameter(Lcom/live2d/type/CParameterGuid;)V",
-            "reinit(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;)V",
+            OptimizationHostNames.MORPH_TARGET_MODERN_MUTATORS,
             "deserialize(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V",
             "access$setParameterGuid$p(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;"
                     + "Lcom/live2d/type/CParameterGuid;)V");
@@ -124,7 +125,8 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
                 ParameterRowRepaintTarget.UPDATE_METHOD,
                 ParameterRowRepaintTarget.UPDATE_DESCRIPTOR);
         if (updateShape == null) {
-            throw new IllegalArgumentException(target.controllerOwner() + ".a(Z)V absent from reference");
+            throw new IllegalArgumentException(
+                    target.controllerOwner() + OptimizationHostNames.PARAMETER_ROW_REPAINT_MEMBER_FRAGMENT);
         }
     }
 
@@ -175,7 +177,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
                         target.controllerOwner(),
                         ParameterRowRepaintTarget.UPDATE_METHOD,
                         ParameterRowRepaintTarget.UPDATE_DESCRIPTOR))) {
-            failure = target.controllerOwner() + ".a(Z)V method shape mismatch";
+            failure = target.controllerOwner() + OptimizationHostNames.PARAMETER_ROW_REPAINT_MEMBER_FRAGMENT2;
             return null;
         }
         try {

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -787,7 +788,11 @@ public final class EditableMeshRenderOptimizer {
                         "com.live2d.doc.selection.IPointRef",
                         false,
                         weightEntry.getClass().getClassLoader());
-                mh = MethodHandles.publicLookup().findVirtual(weightEntry.getClass(), "a", MethodType.methodType(ipr));
+                mh = MethodHandles.publicLookup()
+                        .findVirtual(
+                                weightEntry.getClass(),
+                                OptimizationHostNames.WEIGHT_ENTRY_METHOD_A,
+                                MethodType.methodType(ipr));
                 entryGetRef = mh;
             }
             return mh.invoke(weightEntry);
@@ -797,7 +802,10 @@ public final class EditableMeshRenderOptimizer {
             MethodHandle mh = entryGetWeight;
             if (mh == null) {
                 mh = MethodHandles.publicLookup()
-                        .findVirtual(weightEntry.getClass(), "b", MethodType.methodType(float.class));
+                        .findVirtual(
+                                weightEntry.getClass(),
+                                OptimizationHostNames.WEIGHT_ENTRY_METHOD_B,
+                                MethodType.methodType(float.class));
                 entryGetWeight = mh;
             }
             return (float) mh.invoke(weightEntry);
@@ -808,20 +816,26 @@ public final class EditableMeshRenderOptimizer {
                 return -1;
             }
             final String name = ref.getClass().getName();
-            if ("com.live2d.graphics3d.editableMesh.a".equals(name)) {
+            if (OptimizationHostNames.RESOLVE_HOST_CLASS.equals(name)) {
                 MethodHandle mh = refGetIndexEditable;
                 if (mh == null) {
                     mh = MethodHandles.publicLookup()
-                            .findVirtual(ref.getClass(), "b", MethodType.methodType(int.class));
+                            .findVirtual(
+                                    ref.getClass(),
+                                    OptimizationHostNames.EDITABLE_REF_INDEX_METHOD_B,
+                                    MethodType.methodType(int.class));
                     refGetIndexEditable = mh;
                 }
                 return (int) mh.invoke(ref);
             }
-            if ("com.live2d.cubism.view.context.actionManager.Z$b".equals(name)) {
+            if (OptimizationHostNames.RESOLVE_CLASS_SUFFIX.equals(name)) {
                 MethodHandle mh = refGetIndexAction;
                 if (mh == null) {
                     mh = MethodHandles.publicLookup()
-                            .findVirtual(ref.getClass(), "b", MethodType.methodType(int.class));
+                            .findVirtual(
+                                    ref.getClass(),
+                                    OptimizationHostNames.ACTION_REF_INDEX_METHOD_B,
+                                    MethodType.methodType(int.class));
                     refGetIndexAction = mh;
                 }
                 return (int) mh.invoke(ref);

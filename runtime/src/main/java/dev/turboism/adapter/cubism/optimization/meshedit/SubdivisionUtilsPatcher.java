@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -19,12 +20,12 @@ final class SubdivisionUtilsPatcher {
 
     private static final String ACCELERATOR_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/meshedit/SubdivisionUtilsAccelerator";
-    private static final String BUILD_METHOD_NAME = "a";
+    private static final String BUILD_METHOD_NAME = OptimizationHostNames.BUILD_METHOD_NAME;
     private static final String BUILD_METHOD_DESC = "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;"
             + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;"
             + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;"
-            + "Lcom/live2d/graphics3d/mesh/a;I)V";
-    private static final String INDEX_METHOD_NAME = "a";
+            + OptimizationHostNames.BUILD_METHOD_DESC;
+    private static final String INDEX_METHOD_NAME = OptimizationHostNames.INDEX_METHOD_NAME;
     private static final String INDEX_METHOD_DESC = "(III)I";
     private static final String BRIDGE_BUILD_NAME = "tryBuildSubdividedMesh";
     private static final String BRIDGE_BUILD_DESC =

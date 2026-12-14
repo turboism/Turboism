@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.atlas.AtlasDirectCompositingPatcher;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -15,7 +16,7 @@ import org.objectweb.asm.Type;
  */
 final class AtlasParallelPatcher {
 
-    static final String TARGET = "com/live2d/cubism/doc/model/texture/G";
+    static final String TARGET = OptimizationHostNames.ATLAS_PARALLEL_TARGET;
     static final String TEXTURE_MANAGER_TARGET = "com/live2d/cubism/doc/model/texture/CTextureManager";
 
     private static final String SWITCH_TO_ATLAS_METHOD = "changeModelTextureInput_toAtlas";

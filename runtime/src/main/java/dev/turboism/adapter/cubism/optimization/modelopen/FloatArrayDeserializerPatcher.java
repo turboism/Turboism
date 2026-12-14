@@ -9,6 +9,7 @@ import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -20,7 +21,7 @@ import org.objectweb.asm.MethodVisitor;
  */
 final class FloatArrayDeserializerPatcher {
 
-    static final String TARGET_INTERNAL_NAME = "com/live2d/serialize/impl/G";
+    static final String TARGET_INTERNAL_NAME = OptimizationHostNames.TARGET_INTERNAL_NAME;
     private static final String CREATE_INSTANCE_NAME = "createInstance";
     private static final String CREATE_INSTANCE_DESC =
             "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)Ljava/lang/Object;";

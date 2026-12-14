@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.uniform;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
@@ -42,9 +43,12 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
     /** The fixed, individually attested class and method families. */
     public enum Role {
         /** Render scope with cleanup on both normal and exceptional exit. */
-        FRAME(FRAME_OWNER_ID, null, Map.of("render3d", "(Lcom/live2d/graphics3d/a;)V")),
+        FRAME(FRAME_OWNER_ID, null, Map.of("render3d", OptimizationHostNames.FRAME_HOST_DESCRIPTOR)),
         /** Existing native shader error observation, not an additional query. */
-        ERROR(ERROR_OWNER_ID, null, Map.of("a", "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I")),
+        ERROR(
+                ERROR_OWNER_ID,
+                null,
+                Map.of(OptimizationHostNames.ERROR_MEMBER_A, "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I")),
         /** Concrete core and ARB program lifecycle operations used by this host. */
         MUTATIONS(
                 null,

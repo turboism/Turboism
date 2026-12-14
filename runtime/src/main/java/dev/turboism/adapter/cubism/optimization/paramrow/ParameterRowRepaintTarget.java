@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -19,15 +20,14 @@ public record ParameterRowRepaintTarget(
         String highlightField,
         String showKeyformsMethod) {
 
-    public static final String ROW_INFO_BASE_OWNER =
-            "com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget$a$a";
-    public static final String GET_KEYS_LIST_METHOD = "b";
+    public static final String ROW_INFO_BASE_OWNER = OptimizationHostNames.ROW_INFO_BASE_OWNER;
+    public static final String GET_KEYS_LIST_METHOD = OptimizationHostNames.GET_KEYS_LIST_METHOD2;
     public static final String CARRAY_LIST_GETTER_DESCRIPTOR = "()Lcom/live2d/type/CArrayList;";
 
     public static final String MORPH_TARGET_SET_IMPL_OWNER =
             "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet";
     public static final String MORPH_TARGET_IMPL_OWNER = "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget";
-    public static final String MORPH_ROW_INFO_METHOD = "a";
+    public static final String MORPH_ROW_INFO_METHOD = OptimizationHostNames.MORPH_ROW_INFO_METHOD;
     public static final String MORPH_ROW_INFO_DESCRIPTOR =
             "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/type/CParameterGuid;)V";
 
@@ -63,7 +63,7 @@ public record ParameterRowRepaintTarget(
             TargetClassTable.load(TABLE).keySet();
 
     /** Controller palette refresh entry point. */
-    public static final String UPDATE_METHOD = "a";
+    public static final String UPDATE_METHOD = OptimizationHostNames.UPDATE_METHOD;
 
     /** Descriptor of the controller palette refresh entry point. */
     public static final String UPDATE_DESCRIPTOR = "(Z)V";
@@ -75,38 +75,38 @@ public record ParameterRowRepaintTarget(
     public static final String STRUCTURE_LOG_MARKER = "Update Parameter Structure";
 
     /** Controller per-parameter value update helper method name. */
-    public static final String VALUE_SYNC_METHOD = "a";
+    public static final String VALUE_SYNC_METHOD = OptimizationHostNames.VALUE_SYNC_METHOD;
 
     /** Descriptor of the controller per-parameter value update helper. */
     public static final String VALUE_SYNC_DESCRIPTOR =
             "(Lcom/live2d/cubism/doc/modeling/CModelingDocument;Lcom/live2d/cubism/doc/model/CModel;)V";
 
     /** Controller field storing the root {@code RowLayoutVBox}. */
-    public static final String CHILDREN_BOX_FIELD = "d";
+    public static final String CHILDREN_BOX_FIELD = OptimizationHostNames.CHILDREN_BOX_FIELD;
 
     /** Field descriptor of {@link #CHILDREN_BOX_FIELD}. */
     public static final String CHILDREN_BOX_DESCRIPTOR = "Lcom/live2d/cubism/view/palette/parameter/ui/RowLayoutVBox;";
 
     /** Controller field storing the flat {@code CArrayList} of active parameter rows. */
-    public static final String ROW_LIST_FIELD = "h";
+    public static final String ROW_LIST_FIELD = OptimizationHostNames.ROW_LIST_FIELD;
 
     /** Field descriptor of {@link #ROW_LIST_FIELD}. */
     public static final String ROW_LIST_DESCRIPTOR = "Lcom/live2d/type/CArrayList;";
 
     /** Controller field storing the currently selected model controllable sources. */
-    public static final String SELECTED_OBJECTS_FIELD = "n";
+    public static final String SELECTED_OBJECTS_FIELD = OptimizationHostNames.SELECTED_OBJECTS_FIELD;
 
     /** Field descriptor of {@link #SELECTED_OBJECTS_FIELD}. */
     public static final String SELECTED_OBJECTS_DESCRIPTOR = "Ljava/util/List;";
 
     /** Highlight record suffix on the controller owner. */
-    public static final String HIGHLIGHT_INNER_SUFFIX = "$b";
+    public static final String HIGHLIGHT_INNER_SUFFIX = OptimizationHostNames.HIGHLIGHT_INNER_SUFFIX;
 
     /** Parameter GUID accessor on the highlight record. */
-    public static final String HIGHLIGHT_GUID_METHOD = "a";
+    public static final String HIGHLIGHT_GUID_METHOD = OptimizationHostNames.HIGHLIGHT_GUID_METHOD;
 
     /** Selected palette rows accessor on the controller. */
-    public static final String GET_SELECTED_ROWS_METHOD = "g";
+    public static final String GET_SELECTED_ROWS_METHOD = OptimizationHostNames.GET_SELECTED_ROWS_METHOD;
 
     /** List getter descriptor. */
     public static final String LIST_GETTER_DESCRIPTOR = "()Ljava/util/List;";
@@ -133,7 +133,7 @@ public record ParameterRowRepaintTarget(
     public static final String GET_CHILDREN_METHOD = "getChildren";
 
     /** Parameter row value interface owner. */
-    public static final String PARAM_ROW_INTERFACE = "com/live2d/cubism/view/palette/parameter/ui/B";
+    public static final String PARAM_ROW_INTERFACE = OptimizationHostNames.PARAM_ROW_INTERFACE;
 
     /** Primary parameter ID accessor on {@code B}. */
     public static final String GET_PARAM1_ID_METHOD = "getParameter1_id";

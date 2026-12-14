@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -29,9 +30,9 @@ import org.objectweb.asm.Opcodes;
  */
 public final class PsdPassThroughBlendTransformer implements ClassFileTransformer {
     /** Exact host class carrying the PSD blend lookup companion method. */
-    public static final String OWNER = "com/live2d/graphics/psd/blend/ACBlend$a";
+    public static final String OWNER = OptimizationHostNames.PSD_PASS_THROUGH_BLEND_OWNER;
     /** Exact reviewed lookup method name. */
-    public static final String METHOD = "a";
+    public static final String METHOD = OptimizationHostNames.PSD_PASS_THROUGH_BLEND_METHOD;
     /** Exact descriptor of {@link #METHOD}. */
     public static final String DESCRIPTOR = "(Ljava/lang/String;)Lcom/live2d/graphics/psd/blend/ACBlend;";
 

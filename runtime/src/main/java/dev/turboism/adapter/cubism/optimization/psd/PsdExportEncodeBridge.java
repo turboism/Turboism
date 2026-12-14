@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
@@ -60,16 +61,16 @@ public final class PsdExportEncodeBridge {
     private static final int BGR_BAND_G = 1;
     private static final int BGR_BAND_B = 0;
 
-    private static final String LAYER_CLASS = "com.live2d.graphics.psd.layer.b";
-    private static final String RESULT_CLASS = "com.live2d.graphics.psd.d.c$a";
-    private static final String WRITER_CLASS = "com.live2d.graphics.psd.d.b";
-    private static final String LAYER_CHANNELS_FIELD = "b";
-    private static final String LAYER_COMPRESSION_FIELD = "c";
-    private static final String LAYER_RLE_INFO_FIELD = "d";
-    private static final String RLE_HEADERS_FIELD = "a";
-    private static final String RLE_SCANLINE_LENGTHS_FIELD = "b";
-    private static final String WRITER_POS_FIELD = "a";
-    private static final String WRITER_BUF_FIELD = "c";
+    private static final String LAYER_CLASS = OptimizationHostNames.LAYER_CLASS;
+    private static final String RESULT_CLASS = OptimizationHostNames.RESULT_CLASS;
+    private static final String WRITER_CLASS = OptimizationHostNames.WRITER_CLASS;
+    private static final String LAYER_CHANNELS_FIELD = OptimizationHostNames.LAYER_CHANNELS_FIELD;
+    private static final String LAYER_COMPRESSION_FIELD = OptimizationHostNames.LAYER_COMPRESSION_FIELD;
+    private static final String LAYER_RLE_INFO_FIELD = OptimizationHostNames.LAYER_RLE_INFO_FIELD;
+    private static final String RLE_HEADERS_FIELD = OptimizationHostNames.RLE_HEADERS_FIELD;
+    private static final String RLE_SCANLINE_LENGTHS_FIELD = OptimizationHostNames.RLE_SCANLINE_LENGTHS_FIELD;
+    private static final String WRITER_POS_FIELD = OptimizationHostNames.WRITER_POS_FIELD;
+    private static final String WRITER_BUF_FIELD = OptimizationHostNames.WRITER_BUF_FIELD;
     private static final int UINT16_BYTES = 2;
     private static final int HIGH_BYTE_SHIFT = 8;
 

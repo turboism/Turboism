@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -70,9 +71,9 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
     private List<Site> sites() {
         final String up = target.updater();
         return List.of(
-                new Site(up, "a", target.coreDescriptor()),
-                new Site(up, "a", target.deformerUpdateDescriptor()),
-                new Site(up, "a", target.artMeshUpdateDescriptor()),
+                new Site(up, OptimizationHostNames.UP_METHOD_A, target.coreDescriptor()),
+                new Site(up, OptimizationHostNames.UP_METHOD_A2, target.deformerUpdateDescriptor()),
+                new Site(up, OptimizationHostNames.UP_METHOD_A3, target.artMeshUpdateDescriptor()),
                 new Site(
                         IncrementalUpdateTarget.ROTATION_FORM.replace('.', '/'),
                         "interpolate__testImpl",
@@ -607,7 +608,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                             && x.opcode == Opcodes.INVOKEVIRTUAL
                             && x.owner.equals(target.deformerBinary())
                             && x.name.equals("getCreateLocalToCanvasTransform")
-                            && x.descriptor.equals("()Lcom/live2d/doc/selection/d;");
+                            && x.descriptor.equals(OptimizationHostNames.CLASS_VISITOR_HOST_DESCRIPTOR);
                 case 4 ->
                     x.kind == 3
                             && x.opcode == Opcodes.CHECKCAST
@@ -617,7 +618,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                             && x.opcode == Opcodes.INVOKEVIRTUAL
                             && x.owner.equals(target.meshFormBinary())
                             && x.name.equals("transform")
-                            && x.descriptor.equals("(Lcom/live2d/doc/selection/d;Lcom/live2d/cubism/doc/model/ACForm;)"
+                            && x.descriptor.equals(OptimizationHostNames.CLASS_VISITOR_HOST_DESCRIPTOR2
                                     + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;");
             };
         }
@@ -779,7 +780,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                     Opcodes.INVOKEVIRTUAL,
                     target.deformerBinary(),
                     "getCreateLocalToCanvasTransform",
-                    "()Lcom/live2d/doc/selection/d;",
+                    OptimizationHostNames.DEFORMER_BINARY_HOST_DESCRIPTOR,
                     false);
             super.visitVarInsn(Opcodes.ALOAD, outSlot);
             super.visitTypeInsn(Opcodes.CHECKCAST, "com/live2d/cubism/doc/model/ACForm");
@@ -787,7 +788,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                     Opcodes.INVOKEVIRTUAL,
                     target.meshFormBinary(),
                     "transform",
-                    "(Lcom/live2d/doc/selection/d;Lcom/live2d/cubism/doc/model/ACForm;)"
+                    OptimizationHostNames.MESH_FORM_BINARY_HOST_DESCRIPTOR
                             + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;",
                     false);
             super.visitLabel(done);

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmaskpicker;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -37,7 +38,7 @@ public record ClipMaskPickerTarget(
     public static final String POPUP_CTOR_DESCRIPTOR_PREFIX = "(Lcom/live2d/cubism/doc/model/CModelSource;";
 
     /** Popup field holding the tree widget. */
-    public static final String POPUP_TREE_FIELD = "c";
+    public static final String POPUP_TREE_FIELD = OptimizationHostNames.POPUP_TREE_FIELD;
 
     /** Field descriptor for {@link #POPUP_TREE_FIELD}. */
     public static final String CTREE_DESCRIPTOR = "Lcom/live2d/ui/tree/CTree;";
@@ -55,10 +56,10 @@ public record ClipMaskPickerTarget(
     public static final String CTREE_SET_EXPANDED_METHOD = "setExpanded";
 
     /** Descriptor of {@code CTree.setExpanded(a, boolean)}. */
-    public static final String CTREE_SET_EXPANDED_DESCRIPTOR = "(Lcom/live2d/ui/tree/a;Z)V";
+    public static final String CTREE_SET_EXPANDED_DESCRIPTOR = OptimizationHostNames.CTREE_SET_EXPANDED_DESCRIPTOR;
 
     /** Cubism tree node wrapper owner. */
-    public static final String TREE_NODE_OWNER = "com/live2d/ui/tree/a";
+    public static final String TREE_NODE_OWNER = OptimizationHostNames.TREE_NODE_OWNER;
 
     /** List getter descriptor. */
     public static final String LIST_GETTER_DESCRIPTOR = "()Ljava/util/List;";
@@ -127,13 +128,13 @@ public record ClipMaskPickerTarget(
     public static final String GET_JIMAGE_DESCRIPTOR = "()Ljava/awt/Image;";
 
     /** Native ArtMesh thumbnail helper owner. */
-    public static final String THUMBNAIL_HELPER_OWNER = "com/live2d/cubism/doc/model/drawable/artMesh/e";
+    public static final String THUMBNAIL_HELPER_OWNER = OptimizationHostNames.THUMBNAIL_HELPER_OWNER;
 
     /** Singleton field name on the thumbnail helper. */
-    public static final String THUMBNAIL_HELPER_INSTANCE_FIELD = "a";
+    public static final String THUMBNAIL_HELPER_INSTANCE_FIELD = OptimizationHostNames.THUMBNAIL_HELPER_INSTANCE_FIELD;
 
     /** Thumbnail generation method name on the thumbnail helper. */
-    public static final String THUMBNAIL_HELPER_METHOD = "a";
+    public static final String THUMBNAIL_HELPER_METHOD = OptimizationHostNames.THUMBNAIL_HELPER_METHOD;
 
     /** Descriptor of the native thumbnail generation method. */
     public static final String THUMBNAIL_HELPER_DESCRIPTOR =
@@ -155,7 +156,7 @@ public record ClipMaskPickerTarget(
     public static final String GET_JFILLED_BG_ICON_METHOD = "getJFilledBGIcon";
 
     /** Descriptor of {@code CImageIcon.getJFilledBGIcon()}. */
-    public static final String GET_JFILLED_BG_ICON_DESCRIPTOR = "()Lcom/live2d/type/ah;";
+    public static final String GET_JFILLED_BG_ICON_DESCRIPTOR = OptimizationHostNames.GET_JFILLED_BG_ICON_DESCRIPTOR;
 
     /** Total expected weave sites across all three rewritten classes. */
     public static final int EXPECTED_SITES = 4;

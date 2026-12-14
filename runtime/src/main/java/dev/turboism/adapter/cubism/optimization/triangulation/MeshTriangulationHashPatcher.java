@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -28,7 +29,11 @@ import org.objectweb.asm.Type;
  * Everything else is refused and the caller keeps the original bytes.</p>
  */
 public final class MeshTriangulationHashPatcher {
-    private static final String[] CORNER_FIELDS = {"a", "b", "c"};
+    private static final String[] CORNER_FIELDS = {
+        OptimizationHostNames.CORNER_FIELDS_A,
+        OptimizationHostNames.CORNER_FIELDS_B,
+        OptimizationHostNames.CORNER_FIELDS_C
+    };
 
     private final String expectedInternalName;
     private final String expectedFieldDescriptor;

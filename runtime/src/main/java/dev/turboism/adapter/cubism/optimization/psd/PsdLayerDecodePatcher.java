@@ -14,6 +14,7 @@ import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -27,34 +28,34 @@ import org.objectweb.asm.MethodVisitor;
  */
 final class PsdLayerDecodePatcher {
 
-    static final String LAYER_INFO_READER = "com/live2d/graphics/psd/layer/k$a";
-    static final String LAYER_MODERN = "com/live2d/graphics/psd/layer/o";
-    static final String LAYER_LEGACY = "com/live2d/graphics/psd/layer/n";
+    static final String LAYER_INFO_READER = OptimizationHostNames.LAYER_INFO_READER;
+    static final String LAYER_MODERN = OptimizationHostNames.LAYER_MODERN;
+    static final String LAYER_LEGACY = OptimizationHostNames.LAYER_LEGACY;
     static final String LAYERED_IMAGE = "com/live2d/cubism/doc/resources/CLayeredImage";
     static final String LAYER_ENTRY = "com/live2d/cubism/doc/resources/CLayer";
 
     private static final String LAYER_BRIDGE = "dev/turboism/adapter/cubism/optimization/psd/PsdLayerDecodeBridge";
     private static final String IMAGE_OPS = "dev/turboism/adapter/cubism/optimization/psd/PsdImageOps";
-    private static final String PSD_READER = "com/live2d/graphics/psd/b";
+    private static final String PSD_READER = OptimizationHostNames.PSD_READER;
     private static final String PSD_DOC = "com/live2d/graphics/psd/CPsdDocument";
-    private static final String LDIMAGE = "jp/live2d/type_editor/image/LDImage";
-    private static final String EDGE_CLEAN_HOST = "jp/noids/graphics/h";
+    private static final String LDIMAGE = OptimizationHostNames.LDIMAGE;
+    private static final String EDGE_CLEAN_HOST = OptimizationHostNames.EDGE_CLEAN_HOST;
     private static final String WRITABLE_IMAGE = "com/live2d/graphics/CWritableImage";
 
     private static final Set<String> TARGETS =
             Set.of(LAYER_INFO_READER, LAYER_MODERN, LAYER_LEGACY, LAYERED_IMAGE, LAYER_ENTRY);
 
-    private static final String K_A_METHOD = "a";
-    private static final String K_A_DESC = "(Lcom/live2d/graphics/psd/b;)Lcom/live2d/graphics/psd/layer/k;";
+    private static final String K_A_METHOD = OptimizationHostNames.K_A_METHOD;
+    private static final String K_A_DESC = OptimizationHostNames.K_A_DESC;
     private static final String LAYER_RECORDS_LOG = "--- layer records of layer[%d] ---\n";
-    private static final String LAYER_ASSEMBLE_METHOD = "b";
+    private static final String LAYER_ASSEMBLE_METHOD = OptimizationHostNames.LAYER_ASSEMBLE_METHOD;
     private static final String LAYER_ASSEMBLE_DESC = "(Z)V";
     private static final String LAYERED_IMAGE_CTOR_DESC =
             "(Lcom/live2d/graphics/psd/CPsdDocument;Ljava/io/File;Ljava/lang/String;)V";
     private static final String SETUP_ICON_METHOD = "setupIcon";
     private static final String SETUP_ICON_DESC = "()V";
     private static final String CREATE_FIT_METHOD = "createFit";
-    private static final String CREATE_FIT_DESC = "(IILcom/live2d/graphics/n;)Lcom/live2d/graphics/CWritableImage;";
+    private static final String CREATE_FIT_DESC = OptimizationHostNames.CREATE_FIT_DESC;
 
     private PsdLayerDecodePatcher() {}
 
@@ -124,7 +125,7 @@ final class PsdLayerDecodePatcher {
                                         && !sawPreLoopIndent
                                         && opcode == INVOKEVIRTUAL
                                         && PSD_READER.equals(owner)
-                                        && "e".equals(mName)
+                                        && OptimizationHostNames.PSD_LAYER_DECODE_METHOD_E.equals(mName)
                                         && "(I)V".equals(mDesc)) {
                                     sawPreLoopIndent = true;
                                 }
@@ -203,7 +204,7 @@ final class PsdLayerDecodePatcher {
                                     final boolean isInterface) {
                                 if (opcode == INVOKESTATIC
                                         && EDGE_CLEAN_HOST.equals(owner)
-                                        && "a".equals(mName)
+                                        && OptimizationHostNames.PSD_LAYER_DECODE_METHOD_A.equals(mName)
                                         && "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;"
                                                 .equals(mDesc)) {
                                     patched[0] = true;
@@ -326,7 +327,7 @@ final class PsdLayerDecodePatcher {
                                 super.visitMethodInsn(opcode, owner, mName, mDesc, isInterface);
                                 if (opcode == INVOKEVIRTUAL
                                         && PSD_DOC.equals(owner)
-                                        && "h".equals(mName)
+                                        && OptimizationHostNames.PSD_LAYER_DECODE_METHOD_H.equals(mName)
                                         && mDesc != null
                                         && mDesc.startsWith("()[L")) {
                                     patched[0] = true;

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -1997,8 +1998,7 @@ public final class EditableMeshTopologyOptimizer {
                 final Class<?> gVec2 = Class.forName("com.live2d.graphics3d.type.GVector2", false, loader);
                 final Class<?> triPoint =
                         Class.forName("com.live2d.graphics3d.editableMesh.triangulation.TriPoint", false, loader);
-                final Class<?> triClass =
-                        Class.forName("com.live2d.graphics3d.editableMesh.triangulation.l", false, loader);
+                final Class<?> triClass = Class.forName(OptimizationHostNames.TRI_CLASS, false, loader);
                 return new TriangleHandles(
                         true,
                         lookup.findConstructor(triPoint, MethodType.methodType(void.class, gVec2, int.class))

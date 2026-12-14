@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -32,16 +33,16 @@ final class DeformerPaletteHelper {
             "com/live2d/cubism/view/context/CEViewContext_ModelingView";
     private static final String COMPLETE_PACK_CLASS = "com/live2d/cubism/pack/CECompletePack";
     private static final String UPDATE_MANAGER_CLASS = "com/live2d/cubism/CEUpdateManager";
-    private static final String REPAINT_TYPE_CLASS = "com/live2d/cubism/CEUpdateManager$b";
-    private static final String DEFORMER_HANDLER_FIELD = "c";
+    private static final String REPAINT_TYPE_CLASS = OptimizationHostNames.REPAINT_TYPE_CLASS;
+    private static final String DEFORMER_HANDLER_FIELD = OptimizationHostNames.DEFORMER_HANDLER_FIELD;
     private static final String GET_SOURCE_METHOD = "get_source";
     private static final String GET_SOURCE_FALLBACK_METHOD = "getSource";
     private static final String EXPAND_DEFORMER_METHOD = "expandByObjectGuidDeformerPalette";
-    private static final String HANDLER_FULL_SYNC_METHOD = "h";
-    private static final String HANDLER_TREE_SYNC_METHOD = "g";
-    private static final String DEFORMER_NODE_CLASS = "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/a";
-    private static final String REPAINT_FLAG_DEFAULT_FIELD = "a";
-    private static final String REPAINT_FLAG_ERROR = "Cannot read CEUpdateManager$b.a";
+    private static final String HANDLER_FULL_SYNC_METHOD = OptimizationHostNames.HANDLER_FULL_SYNC_METHOD;
+    private static final String HANDLER_TREE_SYNC_METHOD = OptimizationHostNames.HANDLER_TREE_SYNC_METHOD;
+    private static final String DEFORMER_NODE_CLASS = OptimizationHostNames.DEFORMER_NODE_CLASS;
+    private static final String REPAINT_FLAG_DEFAULT_FIELD = OptimizationHostNames.REPAINT_FLAG_DEFAULT_FIELD;
+    private static final String REPAINT_FLAG_ERROR = OptimizationHostNames.REPAINT_FLAG_ERROR;
 
     private final WeakIdentityMap<Object, TreeTableSupport.CachedPanelState> cachedStates = new WeakIdentityMap<>();
     private final Listener statsListener;

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.List;
 
 /**
@@ -22,7 +23,7 @@ public final class WarpPositionProjectionTarget {
     public static final String REFS_OWNER = "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef";
 
     /** Geometry helper whose interpolation the projection replaces. */
-    public static final String HELPER_OWNER = "com/live2d/graphics3d/type/f";
+    public static final String HELPER_OWNER = OptimizationHostNames.HELPER_OWNER;
 
     /** Form accessor returning the reviewed positions array. */
     public static final String GET_POSITIONS = "getPositions";
@@ -52,7 +53,7 @@ public final class WarpPositionProjectionTarget {
     public static final String SET_DESCRIPTOR = "(F)V";
 
     /** Geometry helper interpolation method name. */
-    public static final String INTERPOLATE = "a";
+    public static final String INTERPOLATE = OptimizationHostNames.INTERPOLATE;
 
     /** {@code a(float[],int,int,GVector2,int,Object) GVector2}. */
     public static final String INTERPOLATE_DESCRIPTOR =
@@ -72,7 +73,7 @@ public final class WarpPositionProjectionTarget {
     public static final String VECTOR_INIT_EMPTY_DESCRIPTOR = "()V";
 
     /** Point-reference index accessor name. */
-    public static final String REF_READ = "a";
+    public static final String REF_READ = OptimizationHostNames.REF_READ;
 
     /** {@code a() int}. */
     public static final String REF_READ_INDEX_DESCRIPTOR = "()I";

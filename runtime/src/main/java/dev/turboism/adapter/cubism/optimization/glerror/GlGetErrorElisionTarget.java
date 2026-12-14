@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.glerror;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -30,7 +31,7 @@ public record GlGetErrorElisionTarget(
     private static final String ERROR_OWNER = "errorOwner";
 
     /** Obfuscated marker method name, identical on the supported artifacts. */
-    public static final String METHOD = "a";
+    public static final String METHOD = OptimizationHostNames.GL_GET_ERROR_ELISION_METHOD;
 
     /** {@code a(GL, String, boolean) int} — returns the checked error code. */
     public static final String DESCRIPTOR = "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I";
