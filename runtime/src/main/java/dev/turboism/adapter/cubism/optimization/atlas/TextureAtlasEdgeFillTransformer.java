@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
@@ -19,14 +20,14 @@ import org.objectweb.asm.Type;
  */
 public final class TextureAtlasEdgeFillTransformer implements ClassFileTransformer {
 
-    public static final String TARGET = "jp/noids/graphics/h";
-    private static final String EDGE_FILL_METHOD = "a";
+    public static final String TARGET = OptimizationHostNames.TEXTURE_ATLAS_EDGE_FILL_TARGET;
+    private static final String EDGE_FILL_METHOD = OptimizationHostNames.EDGE_FILL_METHOD;
     private static final String EDGE_FILL_DESC = "(Ljava/awt/image/BufferedImage;I)V";
     private static final String HELPER_INTERNAL = Type.getInternalName(TextureAtlasEdgeFillDelegate.class);
     private static final String HELPER_METHOD = "tryEdgeFill";
     private static final String HELPER_DESC = "(Ljava/awt/image/BufferedImage;I)Z";
-    private static final String BUFFER_HELPER = "jp/noids/graphics/f";
-    private static final String BUFFER_EXTRACT = "c";
+    private static final String BUFFER_HELPER = OptimizationHostNames.BUFFER_HELPER;
+    private static final String BUFFER_EXTRACT = OptimizationHostNames.BUFFER_EXTRACT;
     private static final int FALLBACK_GREY_PIXEL = 0x0080_8080;
 
     @Override

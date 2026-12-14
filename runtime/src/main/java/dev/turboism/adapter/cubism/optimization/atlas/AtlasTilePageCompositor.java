@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AlphaComposite;
 import java.awt.Graphics;
@@ -38,12 +39,12 @@ public final class AtlasTilePageCompositor {
     private static final int MATRIX_SIZE = 6;
     private static final double MATRIX_EPSILON = 1e-6;
     private static final String CLASS_WRITABLE_IMAGE = "com.live2d.graphics.CWritableImage";
-    private static final String CLASS_COLOR_TYPE = "com.live2d.graphics.n";
-    private static final String FIELD_ARGB_TYPE = "c";
-    private static final String CLASS_PROGRESS = "com.live2d.util.a.a";
-    private static final String CLASS_EDGE_HELPER_50 = "com.live2d.util.C";
-    private static final String CLASS_EDGE_HELPER_52 = "com.live2d.util.D";
-    private static final String CLASS_GRAPHICS_HINTS = "jp.noids.graphics.i";
+    private static final String CLASS_COLOR_TYPE = OptimizationHostNames.CLASS_COLOR_TYPE;
+    private static final String FIELD_ARGB_TYPE = OptimizationHostNames.FIELD_ARGB_TYPE;
+    private static final String CLASS_PROGRESS = OptimizationHostNames.CLASS_PROGRESS2;
+    private static final String CLASS_EDGE_HELPER_50 = OptimizationHostNames.CLASS_EDGE_HELPER50;
+    private static final String CLASS_EDGE_HELPER_52 = OptimizationHostNames.CLASS_EDGE_HELPER52;
+    private static final String CLASS_GRAPHICS_HINTS = OptimizationHostNames.CLASS_GRAPHICS_HINTS;
 
     private static final ThreadLocal<IdentityHashMap<Object, Object>> PREBAKED_IMAGES = new ThreadLocal<>();
     private static final ThreadLocal<Integer> MULTI_PAGE_WORKER_DEPTH = ThreadLocal.withInitial(() -> 0);
@@ -561,7 +562,7 @@ public final class AtlasTilePageCompositor {
     private static MethodHandle resolveBicubicHintHandle(final ClassLoader loader) {
         try {
             final Class<?> hintsClass = Class.forName(CLASS_GRAPHICS_HINTS, false, loader);
-            final Method m = hintsClass.getMethod("a", Graphics.class);
+            final Method m = hintsClass.getMethod(OptimizationHostNames.HINTS_METHOD_A, Graphics.class);
             return MethodHandles.lookup().unreflect(m);
         } catch (final ReflectiveOperationException | LinkageError ignored) {
             return null;
@@ -723,29 +724,49 @@ public final class AtlasTilePageCompositor {
                 final Class<?> cImageClass = writableClass.getSuperclass();
 
                 final Class<?> progressClass = Class.forName(CLASS_PROGRESS, false, loader);
-                final Object progressCompanion = progressClass.getField("a").get(null);
-                final Method unwrapM = progressCompanion.getClass().getMethod("a", progressClass);
+                final Object progressCompanion = progressClass
+                        .getField(OptimizationHostNames.PROGRESS_COMPANION)
+                        .get(null);
+                final Method unwrapM =
+                        progressCompanion.getClass().getMethod(OptimizationHostNames.UNWRAP_M, progressClass);
 
                 Class<?> edgeHelperClass;
                 try {
                     edgeHelperClass = Class.forName(CLASS_EDGE_HELPER_52, false, loader);
                     edgeHelperClass.getMethod(
-                            "a", writableClass, uiGClass, writableClass, int.class, int.class, boolean.class);
+                            OptimizationHostNames.EDGE_HELPER_METHOD_A,
+                            writableClass,
+                            uiGClass,
+                            writableClass,
+                            int.class,
+                            int.class,
+                            boolean.class);
                 } catch (final ClassNotFoundException | NoSuchMethodException fallback50) {
                     edgeHelperClass = Class.forName(CLASS_EDGE_HELPER_50, false, loader);
                 }
-                final Object helperInstance = edgeHelperClass.getField("a").get(null);
+                final Object helperInstance = edgeHelperClass
+                        .getField(OptimizationHostNames.HELPER_INSTANCE)
+                        .get(null);
                 final Method helperDrawM = edgeHelperClass.getMethod(
-                        "a", writableClass, uiGClass, writableClass, int.class, int.class, boolean.class);
-                final Method helperEdgeM = edgeHelperClass.getMethod("a", BufferedImage.class, int.class);
+                        OptimizationHostNames.EDGE_HELPER_METHOD_A,
+                        writableClass,
+                        uiGClass,
+                        writableClass,
+                        int.class,
+                        int.class,
+                        boolean.class);
+                final Method helperEdgeM =
+                        edgeHelperClass.getMethod(OptimizationHostNames.HELPER_EDGE_M, BufferedImage.class, int.class);
 
                 Class<?> gClass = null;
-                for (final String candidate :
-                        List.of("com.live2d.util.f.g", "com.live2d.util.e.g", "com.live2d.util.d.g")) {
+                for (final String candidate : List.of(
+                        OptimizationHostNames.RECURSIVE_ACTION_HOST_CLASS,
+                        OptimizationHostNames.RECURSIVE_ACTION_HOST_CLASS2,
+                        OptimizationHostNames.RECURSIVE_ACTION_HOST_CLASS3)) {
                     try {
                         final Class<?> c = Class.forName(candidate, false, loader);
                         c.getMethod(
-                                "a",
+                                OptimizationHostNames.C_METHOD_A,
                                 BufferedImage.class,
                                 Graphics.class,
                                 BufferedImage.class,
@@ -759,10 +780,12 @@ public final class AtlasTilePageCompositor {
                         // Try next version candidate.
                     }
                 }
-                final Object gInstance = gClass != null ? gClass.getField("a").get(null) : null;
+                final Object gInstance = gClass != null
+                        ? gClass.getField(OptimizationHostNames.G_INSTANCE).get(null)
+                        : null;
                 final Method gDrawM = gClass != null
                         ? gClass.getMethod(
-                                "a",
+                                OptimizationHostNames.G_DRAW_M,
                                 BufferedImage.class,
                                 Graphics.class,
                                 BufferedImage.class,
@@ -790,16 +813,20 @@ public final class AtlasTilePageCompositor {
                         argbType,
                         lookup.unreflect(writableClass.getMethod("fill", int.class)),
                         lookup.unreflect(getGraphicsM),
-                        lookup.unreflect(uiGClass.getMethod("a")),
-                        lookup.unreflect(uiGClass.getMethod("e")),
-                        lookup.unreflect(uiGClass.getMethod("a", calcTransformM.getReturnType())),
-                        lookup.unreflect(uiGClass.getMethod("a", cImageClass, int.class, int.class)),
-                        lookup.unreflect(uiGClass.getMethod("d")),
+                        lookup.unreflect(uiGClass.getMethod(OptimizationHostNames.UI_G_METHOD_A)),
+                        lookup.unreflect(uiGClass.getMethod(OptimizationHostNames.UI_G_METHOD_E)),
+                        lookup.unreflect(uiGClass.getMethod(
+                                OptimizationHostNames.UI_G_METHOD_A2, calcTransformM.getReturnType())),
+                        lookup.unreflect(uiGClass.getMethod(
+                                OptimizationHostNames.UI_G_METHOD_A3, cImageClass, int.class, int.class)),
+                        lookup.unreflect(uiGClass.getMethod(OptimizationHostNames.UI_G_METHOD_D)),
                         lookup.unreflect(writableClass.getMethod("flush")),
                         lookup.unreflect(unwrapM).bindTo(progressCompanion),
-                        lookup.unreflect(progressClass.getMethod("a", int.class, String.class, boolean.class)),
-                        lookup.unreflect(progressClass.getMethod("a", String.class)),
-                        lookup.unreflect(progressClass.getMethod("b", int.class)),
+                        lookup.unreflect(progressClass.getMethod(
+                                OptimizationHostNames.PROGRESS_METHOD_A, int.class, String.class, boolean.class)),
+                        lookup.unreflect(
+                                progressClass.getMethod(OptimizationHostNames.PROGRESS_METHOD_A2, String.class)),
+                        lookup.unreflect(progressClass.getMethod(OptimizationHostNames.PROGRESS_METHOD_B2, int.class)),
                         helperInstance,
                         lookup.unreflect(helperDrawM),
                         lookup.unreflect(helperEdgeM),

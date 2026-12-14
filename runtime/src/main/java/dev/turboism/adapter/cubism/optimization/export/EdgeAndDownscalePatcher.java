@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -14,22 +15,22 @@ import org.objectweb.asm.Type;
  */
 final class EdgeAndDownscalePatcher {
 
-    static final String EDGE_EXTEND_TARGET = "com/live2d/util/d/a";
-    static final String EDGE_CLEAN_TARGET = "jp/noids/graphics/h";
-    private static final String EDGE_CLEAN_UTIL_C = "com/live2d/util/C";
-    private static final String EDGE_CLEAN_UTIL_D = "com/live2d/util/D";
+    static final String EDGE_EXTEND_TARGET = OptimizationHostNames.EDGE_EXTEND_TARGET;
+    static final String EDGE_CLEAN_TARGET = OptimizationHostNames.EDGE_CLEAN_TARGET;
+    private static final String EDGE_CLEAN_UTIL_C = OptimizationHostNames.EDGE_CLEAN_UTIL_C;
+    private static final String EDGE_CLEAN_UTIL_D = OptimizationHostNames.EDGE_CLEAN_UTIL_D;
 
-    private static final String EXTEND_PUBLIC_METHOD = "a";
+    private static final String EXTEND_PUBLIC_METHOD = OptimizationHostNames.EXTEND_PUBLIC_METHOD;
     private static final String EXTEND_PUBLIC_DESC =
             "(Ljava/awt/image/BufferedImage;ILkotlin/jvm/functions/Function2;)V";
-    private static final String EXTEND_IMPL_METHOD = "b";
+    private static final String EXTEND_IMPL_METHOD = OptimizationHostNames.EXTEND_IMPL_METHOD;
     private static final String EXTEND_IMPL_DESC = "(Ljava/awt/image/BufferedImage;ILkotlin/jvm/functions/Function2;)V";
 
-    private static final String CLEAN_METHOD = "a";
+    private static final String CLEAN_METHOD = OptimizationHostNames.CLEAN_METHOD;
     private static final String CLEAN_DESC = "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;";
     private static final String UTIL_CLEAN_DESC = "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;";
 
-    private static final String DOWNSCALE_METHOD = "a";
+    private static final String DOWNSCALE_METHOD = OptimizationHostNames.DOWNSCALE_METHOD;
     private static final String DOWNSCALE_DESC = "(I[III[IIII)V";
 
     private static final String EXTEND_HELPER = Type.getInternalName(EdgeExtendFastOp.class);
@@ -75,7 +76,7 @@ final class EdgeAndDownscalePatcher {
 
     private static boolean isDownscaleCandidate(final String internalName) {
         return internalName != null
-                && internalName.length() == "com/live2d/util/d/g".length()
+                && internalName.length() == OptimizationHostNames.IS_DOWNSCALE_CANDIDATE_HOST_CLASS.length()
                 && internalName.startsWith("com/live2d/util/")
                 && internalName.endsWith("/g");
     }
@@ -385,7 +386,7 @@ final class EdgeAndDownscalePatcher {
                         final boolean itf) {
                     if (opcode == INVOKESTATIC
                             && EDGE_CLEAN_TARGET.equals(owner)
-                            && "b".equals(mName)
+                            && OptimizationHostNames.EDGE_AND_DOWNSCALE_METHOD_B.equals(mName)
                             && "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;".equals(mDesc)) {
                         callsSpiralHelper = true;
                     }
@@ -426,7 +427,7 @@ final class EdgeAndDownscalePatcher {
                         final String mDesc,
                         final boolean itf) {
                     if (opcode == INVOKESTATIC
-                            && "jp/live2d/l/a/a".equals(owner)
+                            && OptimizationHostNames.EDGE_AND_DOWNSCALE_HOST_CLASS.equals(owner)
                             && CLEAN_METHOD.equals(mName)
                             && CLEAN_DESC.equals(mDesc)) {
                         callsEdgeCleanDelegate = true;

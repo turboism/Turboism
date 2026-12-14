@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -70,9 +71,9 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     private static final String SET_ENABLED_METHOD = "setEnabled";
     private static final String SET_ENABLED_DESCRIPTOR = "(Z)V";
     private static final String GET_SELECTION_METHOD = "getSelection";
-    private static final String BUFFER_UPLOAD_METHOD = "l";
+    private static final String BUFFER_UPLOAD_METHOD = OptimizationHostNames.BUFFER_UPLOAD_METHOD2;
     private static final String BUFFER_UPLOAD_DESCRIPTOR = "()V";
-    private static final String ACTION_PACK_OWNER = "com/live2d/cubism/view/context/actionManager/aG";
+    private static final String ACTION_PACK_OWNER = OptimizationHostNames.ACTION_PACK_OWNER;
     private static final String ACTION_PACK_DEFORMERS_METHOD = "V";
     private static final String ACTION_PACK_DEFORMERS_DESC = "()Ljava/util/List;";
     private static final String CANVAS_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$CanvasSetting";
@@ -102,7 +103,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;FF)"
                     + "Ljava/lang/Object;";
     private static final String MH_EXT_BICUBIC_EVAL_DESC = "([FIIFF)Ljava/lang/Object;";
-    private static final String EXT_RESULT_J_OWNER = "com/live2d/cubism/doc/model/extension/a/j";
+    private static final String EXT_RESULT_J_OWNER = OptimizationHostNames.EXT_RESULT_J_OWNER;
 
     private final ClassLoader loader;
     private final Path artifact;
@@ -292,7 +293,8 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                             WarpDeformEditTarget.ROT_HELPER_METHOD,
                             WarpDeformEditTarget.ROT_HELPER_DESCRIPTOR);
                     if (scan[0] != EXPECTED_ROT_HELPER_SCRATCH_SITES) {
-                        throw new IllegalArgumentException("CRotationDeformer$a.a float[2] count mismatch: " + scan[0]);
+                        throw new IllegalArgumentException(
+                                OptimizationHostNames.WARP_DEFORM_EDIT_MEMBER_FRAGMENT + scan[0]);
                     }
                     rotHelperFreeLocal = scan[1];
                 }
@@ -669,6 +671,27 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     }
 
     private static List<MethodSpec> fixedMethodsFor(final String owner) {
+        if (WarpDeformEditTarget.ROT_HELPER_OWNER.equals(owner)) {
+            return List.of(
+                    new MethodSpec(WarpDeformEditTarget.ROT_HELPER_METHOD, WarpDeformEditTarget.ROT_HELPER_DESCRIPTOR));
+        }
+        if (WarpDeformEditTarget.EXTENSION_BEZIER_EVAL_OWNER.equals(owner)) {
+            return List.of(new MethodSpec(
+                    WarpDeformEditTarget.EXTENSION_METHOD_A,
+                    WarpDeformEditTarget.EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR));
+        }
+        if (WarpDeformEditTarget.EXTENSION_BEZIER_MATH_OWNER.equals(owner)) {
+            return List.of(
+                    new MethodSpec(
+                            WarpDeformEditTarget.EXTENSION_METHOD_A,
+                            WarpDeformEditTarget.EXTENSION_COONS_EVAL_DESCRIPTOR),
+                    new MethodSpec(
+                            WarpDeformEditTarget.EXTENSION_METHOD_A,
+                            WarpDeformEditTarget.EXTENSION_COONS_INVERT_DESCRIPTOR),
+                    new MethodSpec(
+                            WarpDeformEditTarget.EXTENSION_METHOD_A,
+                            WarpDeformEditTarget.EXTENSION_BICUBIC_EVAL_DESCRIPTOR));
+        }
         return switch (owner) {
             case WarpDeformEditTarget.ACFORM_OWNER ->
                 List.of(
@@ -776,9 +799,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 List.of(new MethodSpec(
                         WarpDeformEditTarget.ROT_TRANSFORM_EXE_METHOD,
                         WarpDeformEditTarget.ROT_TRANSFORM_EXE_DESCRIPTOR));
-            case WarpDeformEditTarget.ROT_HELPER_OWNER ->
-                List.of(new MethodSpec(
-                        WarpDeformEditTarget.ROT_HELPER_METHOD, WarpDeformEditTarget.ROT_HELPER_DESCRIPTOR));
             case WarpDeformEditTarget.SIMPLE_GRID_OWNER ->
                 List.of(new MethodSpec(
                         WarpDeformEditTarget.GET01_EX_QUAD_METHOD, WarpDeformEditTarget.GET01_EX_QUAD_DESCRIPTOR));
@@ -794,21 +814,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 List.of(new MethodSpec(
                         WarpDeformEditTarget.CREATE_POINTS_ON_BEZIER_METHOD,
                         WarpDeformEditTarget.CREATE_POINTS_ON_BEZIER_DESCRIPTOR));
-            case WarpDeformEditTarget.EXTENSION_BEZIER_EVAL_OWNER ->
-                List.of(new MethodSpec(
-                        WarpDeformEditTarget.EXTENSION_METHOD_A,
-                        WarpDeformEditTarget.EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR));
-            case WarpDeformEditTarget.EXTENSION_BEZIER_MATH_OWNER ->
-                List.of(
-                        new MethodSpec(
-                                WarpDeformEditTarget.EXTENSION_METHOD_A,
-                                WarpDeformEditTarget.EXTENSION_COONS_EVAL_DESCRIPTOR),
-                        new MethodSpec(
-                                WarpDeformEditTarget.EXTENSION_METHOD_A,
-                                WarpDeformEditTarget.EXTENSION_COONS_INVERT_DESCRIPTOR),
-                        new MethodSpec(
-                                WarpDeformEditTarget.EXTENSION_METHOD_A,
-                                WarpDeformEditTarget.EXTENSION_BICUBIC_EVAL_DESCRIPTOR));
             default -> throw new IllegalArgumentException("unsupported fixed owner: " + owner);
         };
     }

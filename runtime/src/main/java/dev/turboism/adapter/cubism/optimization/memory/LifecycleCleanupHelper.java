@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Component;
@@ -153,14 +154,14 @@ final class LifecycleCleanupHelper {
         staticHolders = List.copyOf(resolvedHolders);
 
         final Class<?> inspectorCtrlClass = HostHandles.load(loader, MemoryLeakMitigationTarget.INSPECTOR_CTRL_OWNER);
-        inspectorClassField = HostHandles.field(inspectorCtrlClass, "h");
-        inspectorListField = HostHandles.field(inspectorCtrlClass, "i");
-        inspectorMapField = HostHandles.field(inspectorCtrlClass, "j");
+        inspectorClassField = HostHandles.field(inspectorCtrlClass, OptimizationHostNames.INSPECTOR_CLASS_FIELD);
+        inspectorListField = HostHandles.field(inspectorCtrlClass, OptimizationHostNames.INSPECTOR_LIST_FIELD);
+        inspectorMapField = HostHandles.field(inspectorCtrlClass, OptimizationHostNames.INSPECTOR_MAP_FIELD);
         final Class<?> icInspectorClass = HostHandles.load(loader, INSPECTOR_INTERFACE);
         inspectorSetValues = HostHandles.virtual(
                 icInspectorClass,
                 "setValueList",
-                "(Ljava/util/List;Lcom/live2d/core/a;ZZ)V",
+                OptimizationHostNames.INSPECTOR_SET_VALUES,
                 MethodType.methodType(
                         void.class, Object.class, List.class, Object.class, boolean.class, boolean.class));
         editModeInterface = HostHandles.load(loader, EDIT_MODE_INTERFACE);

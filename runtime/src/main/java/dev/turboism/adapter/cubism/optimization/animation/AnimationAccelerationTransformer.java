@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.animation;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -50,12 +51,12 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     private static final String FIELD_BEZIER_HANDLE_COLOR = "color_BezierHandle";
     private static final String FMT_PAD5 = "%05d";
     private static final String FMT_TIMECODE_NEG = "-%02d:%02d:";
-    private static final String METHOD_TIMELINE_FRAME_B = "b";
-    private static final String METHOD_TIMELINE_FRAME_C = "c";
-    private static final String CORE_TIMELINE_OWNER = "com/live2d/cubism/doc/animation/movie/core/b";
+    private static final String METHOD_TIMELINE_FRAME_B = OptimizationHostNames.METHOD_TIMELINE_FRAME_B;
+    private static final String METHOD_TIMELINE_FRAME_C = OptimizationHostNames.METHOD_TIMELINE_FRAME_C;
+    private static final String CORE_TIMELINE_OWNER = OptimizationHostNames.CORE_TIMELINE_OWNER;
     private static final String GRAPH_POINT_COLOR_PREFIX = "drawCurve$getPointColor";
     private static final String GRAPH_TEXT_COLOR_PREFIX = "drawCurve$getPointTextColor";
-    private static final String LOG_INVOKE_METHOD = "c";
+    private static final String LOG_INVOKE_METHOD = OptimizationHostNames.LOG_INVOKE_METHOD;
     private static final int DOUBLE_SLOT_PAD = 2;
     private static final int DRAW_CURVE_FALLBACK_DF_OFFSET = 42;
     private static final int DRAW_CURVE_MAX_TEMP_NEEDED = 45;

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.image.FastPngEncoder;
 import org.objectweb.asm.ClassReader;
@@ -63,16 +64,16 @@ final class ExportCloneBypassPatcher {
 
     private static final String EXPORTER_PKG_PREFIX = "com/live2d/cubism/doc/model/exporter/";
     private static final String MODEL_SOURCE_NAME = "com/live2d/cubism/doc/model/CModelSource";
-    private static final String CLONER_METHOD = "a";
+    private static final String CLONER_METHOD = OptimizationHostNames.CLONER_METHOD;
     private static final String PROGRESS_INTERNAL = owner(PROGRESS_OWNER_ID);
     private static final String CLONER_DESC = "(" + typeDescriptor(MODEL_SOURCE_NAME)
             + typeDescriptor(PROGRESS_INTERNAL) + ")" + typeDescriptor(MODEL_SOURCE_NAME);
-    private static final String PROGRESS_SETTER_NAME = "b";
+    private static final String PROGRESS_SETTER_NAME = OptimizationHostNames.PROGRESS_SETTER_NAME;
     private static final String PROGRESS_SETTER_DESC = "(Z)V";
-    private static final String ORIGIN_REPARENT_METHOD = "a";
+    private static final String ORIGIN_REPARENT_METHOD = OptimizationHostNames.ORIGIN_REPARENT_METHOD;
     private static final String ORIGIN_REPARENT_DESC =
             "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/exporter/CMocExportSetting;)V";
-    private static final String DEFORMER_REPARENT_METHOD = "a";
+    private static final String DEFORMER_REPARENT_METHOD = OptimizationHostNames.DEFORMER_REPARENT_METHOD;
     private static final String DEFORMER_REPARENT_DESC =
             "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
                     + "Lcom/live2d/type/CDeformerGuid;Lcom/live2d/undo/GroupUndo;ZZ)V";
@@ -97,7 +98,7 @@ final class ExportCloneBypassPatcher {
     private static final String OBJECT_INTERNAL = "java/lang/Object";
     private static final String LIST_INTERNAL = "java/util/List";
     private static final String STORE_ARRAY_DESC = "(Ljava/lang/Object;)Ljava/lang/String;";
-    private static final String CREATE_ELEMENT_HELPER_NAME = "a";
+    private static final String CREATE_ELEMENT_HELPER_NAME = OptimizationHostNames.CREATE_ELEMENT_HELPER_NAME;
     private static final String MODEL_SOURCE_INTERNAL = "com/live2d/cubism/doc/model/CModelSource";
     private static final String SERIALIZE_DESC = "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlWriter;)V";
     private static final String DESERIALIZE_DESC = "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V";
@@ -129,7 +130,7 @@ final class ExportCloneBypassPatcher {
             "(Ljava/lang/String;Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;";
     private static final String CREATE_ELEMENT_HELPER_DESC =
             "(Ljava/lang/String;Ljava/lang/Object;ILjava/lang/String;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;";
-    private static final String FLOAT_LIST_DECODE_NAME = "a";
+    private static final String FLOAT_LIST_DECODE_NAME = OptimizationHostNames.FLOAT_LIST_DECODE_NAME;
     private static final String FLOAT_LIST_DECODE_DESC = "(ILjava/util/List;)Ljava/lang/Object;";
 
     private static final String SCOPE_HELPER = Type.getInternalName(RuntimeExportScope.class);
@@ -192,7 +193,7 @@ final class ExportCloneBypassPatcher {
     private static boolean isClonerCandidate(final String internalName) {
         return internalName != null
                 && internalName.startsWith(EXPORTER_PKG_PREFIX)
-                && internalName.endsWith("$a")
+                && internalName.endsWith(OptimizationHostNames.IS_CLONER_CANDIDATE_CLASS_SUFFIX)
                 && internalName.length() == EXPORTER_PKG_PREFIX.length() + 3;
     }
 

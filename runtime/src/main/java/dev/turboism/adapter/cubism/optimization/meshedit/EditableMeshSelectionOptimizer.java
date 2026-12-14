@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -119,7 +120,10 @@ public final class EditableMeshSelectionOptimizer {
                         lookup.findVirtual(
                                 selectorClass, "getWeight", MethodType.methodType(float.class, iPointRef, float.class)),
                         meshPointRef,
-                        lookup.findVirtual(meshPointRef, "a", MethodType.methodType(int.class)));
+                        lookup.findVirtual(
+                                meshPointRef,
+                                OptimizationHostNames.MESH_POINT_METHOD_A,
+                                MethodType.methodType(int.class)));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException(
                         "Failed to bind soft-selection accessors for " + artMeshSelectionClass, failure);

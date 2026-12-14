@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -57,35 +58,35 @@ public record RenderPassTraversalTarget(
     private static final String EXPECTED_SITES_VALUE = "expectedSites";
 
     /** Render system internal class name on Cubism 5.0.x–5.2.x. */
-    public static final String RENDER_SYSTEM_50 = "com/live2d/graphics3d/rendering/d";
+    public static final String RENDER_SYSTEM_50 = OptimizationHostNames.RENDER_SYSTEM50;
 
     /** Render system internal class name on Cubism 5.3.x. */
-    public static final String RENDER_SYSTEM_53 = "com/live2d/graphics3d/rendering/e";
+    public static final String RENDER_SYSTEM_53 = OptimizationHostNames.RENDER_SYSTEM53;
 
     /** Private render-pass implementation method name across all reviewed versions. */
-    public static final String RENDER_IMPL_METHOD = "b";
+    public static final String RENDER_IMPL_METHOD = OptimizationHostNames.RENDER_IMPL_METHOD;
 
     /** Descriptor of {@code rendering/d.b} on Cubism 5.0.x–5.2.x. */
-    public static final String RENDER_IMPL_DESCRIPTOR_50 = "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V";
+    public static final String RENDER_IMPL_DESCRIPTOR_50 = OptimizationHostNames.RENDER_IMPL_DESCRIPTOR50;
 
     /** Descriptor of {@code rendering/e.b} on Cubism 5.3.x. */
-    public static final String RENDER_IMPL_DESCRIPTOR_53 = "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V";
+    public static final String RENDER_IMPL_DESCRIPTOR_53 = OptimizationHostNames.RENDER_IMPL_DESCRIPTOR53;
 
     /** Recursive entity traversal method name on Cubism 5.3.x. */
-    public static final String TRAVERSE_METHOD = "a";
+    public static final String TRAVERSE_METHOD = OptimizationHostNames.TRAVERSE_METHOD;
 
     /** Descriptor of {@code rendering/e.a(GEntity, Z, Z, Z, ArrayList)}. */
     public static final String TRAVERSE_DESCRIPTOR =
             "(Lcom/live2d/graphics3d/entity/GEntity;ZZZLjava/util/ArrayList;)V";
 
     /** Shader error helper owner on Cubism 5.0.x–5.1.x. */
-    public static final String SHADER_HELPER_50 = "com/live2d/graphics3d/shader/w";
+    public static final String SHADER_HELPER_50 = OptimizationHostNames.SHADER_HELPER50;
 
     /** Shader error helper owner on Cubism 5.2.x. */
-    public static final String SHADER_HELPER_52 = "com/live2d/graphics3d/shader/y";
+    public static final String SHADER_HELPER_52 = OptimizationHostNames.SHADER_HELPER52;
 
     /** Shader error helper owner on Cubism 5.3.x. */
-    public static final String SHADER_HELPER_53 = "com/live2d/graphics3d/shader/A";
+    public static final String SHADER_HELPER_53 = OptimizationHostNames.SHADER_HELPER53;
 
     /** Entity owner exposing child collections, enabled flag, and renderer cache. */
     public static final String ENTITY_OWNER = "com/live2d/graphics3d/entity/GEntity";
@@ -103,10 +104,10 @@ public record RenderPassTraversalTarget(
     public static final String CARRAY_LIST_OWNER = "com/live2d/type/CArrayList";
 
     /** Sorting-info component owner. */
-    public static final String SORTING_INFO_OWNER = "com/live2d/graphics3d/component/a/b";
+    public static final String SORTING_INFO_OWNER = OptimizationHostNames.SORTING_INFO_OWNER;
 
     /** Shader error helper method the rewritten traversal calls. */
-    public static final String SHADER_DEFAULT_METHOD = "a";
+    public static final String SHADER_DEFAULT_METHOD = OptimizationHostNames.SHADER_DEFAULT_METHOD;
 
     /**
      * Tail of the shader error helper descriptor every reviewed generation declares; the leading
@@ -145,8 +146,7 @@ public record RenderPassTraversalTarget(
     private static final String GET_LIST_METHOD = "getList";
     private static final String GET_LIST_DESCRIPTOR = "()Ljava/util/List;";
     private static final String GET_SORTING_INFO_METHOD = "getSortingInfo";
-    private static final String GET_SORTING_INFO_DESCRIPTOR =
-            "(Lcom/live2d/graphics3d/GCamera;)Lcom/live2d/graphics3d/component/a/b;";
+    private static final String GET_SORTING_INFO_DESCRIPTOR = OptimizationHostNames.GET_SORTING_INFO_DESCRIPTOR;
 
     /** Validates non-null metadata fields. */
     public RenderPassTraversalTarget {

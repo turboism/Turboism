@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -12,7 +13,11 @@ import org.objectweb.asm.*;
 /** Reviewed lazy-edge stencil with an operation lease and unchanged native fallback. */
 final class LazyTriangulationEdgePatcher implements Opcodes {
     private static final String P = "com/live2d/graphics3d/editableMesh/triangulation/";
-    private static final String H = P + "h", J = P + "j", T = P + "TriPoint", L = P + "l", R = P + "r";
+    private static final String H = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_H,
+            J = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_J,
+            T = P + "TriPoint",
+            L = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_L,
+            R = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_R;
     private static final String V = "com/live2d/graphics3d/type/GVector2";
     private static final String POINT = "L" + T + ";", CTOR = "(" + POINT + POINT + ")V";
     private static final String PAIR = "(L" + J + ";L" + J + ";)L" + V + ";";
@@ -96,14 +101,14 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
     }
 
     private static void endpointFlag(MethodVisitor output, int first, int second, int flag) {
-        output.visitFieldInsn(GETSTATIC, R, "a", "L" + R + ";");
+        output.visitFieldInsn(GETSTATIC, R, OptimizationHostNames.R_FIELD_A, "L" + R + ";");
         a(output, 9);
-        get(output, J, "a", "()" + POINT);
+        get(output, J, OptimizationHostNames.POINT_ENDPOINT_FLAG_METHOD_A, "()" + POINT);
         a(output, 9);
-        get(output, J, "b", "()" + POINT);
+        get(output, J, OptimizationHostNames.POINT_ENDPOINT_FLAG_METHOD_B, "()" + POINT);
         a(output, first);
         a(output, second);
-        get(output, R, "a", ENDPOINT);
+        get(output, R, OptimizationHostNames.ENDPOINT_ENDPOINT_FLAG_METHOD_A, ENDPOINT);
         Label none = new Label(), done = new Label();
         output.visitJumpInsn(IFNULL, none);
         output.visitInsn(ICONST_1);
@@ -131,7 +136,8 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                     public MethodVisitor visitMethod(
                             int access, String name, String descriptor, String signature, String[] exceptions) {
                         MethodVisitor output = super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (!name.equals("c") || !descriptor.equals("()V")) return output;
+                        if (!name.equals(OptimizationHostNames.LAZY_TRIANGULATION_EDGE_METHOD_C)
+                                || !descriptor.equals("()V")) return output;
                         require(access == (ACC_PUBLIC | ACC_FINAL), "c access");
                         methods[0]++;
                         return new RecordingMethod(output, bridge);
@@ -302,7 +308,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                     .filter(e -> call(e, INVOKESPECIAL, J, "<init>", CTOR))
                     .toList();
             List<Event> intersections = original.stream()
-                    .filter(e -> call(e, INVOKEVIRTUAL, R, "a", PAIR))
+                    .filter(e -> call(e, INVOKEVIRTUAL, R, OptimizationHostNames.INTERSECTIONS, PAIR))
                     .toList();
             require(constructors.size() == 4 && intersections.size() == 4, "four original native sites");
             require(
@@ -312,7 +318,11 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                     original.indexOf(intersections.get(2)) < original.indexOf(constructors.get(3)),
                     "separate fourth path");
             Event[] starts = new Event[3];
-            String[][] getters = {{"a", "b"}, {"b", "c"}, {"c", "a"}};
+            String[][] getters = {
+                {OptimizationHostNames.GETTERS_MEMBER_A, OptimizationHostNames.GETTERS_MEMBER_B},
+                {OptimizationHostNames.GETTERS_MEMBER_B2, OptimizationHostNames.GETTERS_MEMBER_C},
+                {OptimizationHostNames.GETTERS_MEMBER_C2, OptimizationHostNames.GETTERS_MEMBER_A2}
+            };
             for (int s = 0; s < 3; s++) {
                 int pos = original.indexOf(constructors.get(s));
                 require(pos >= 6 && pos + 1 < original.size(), "constructor range");
@@ -335,7 +345,12 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                 int pos = original.indexOf(intersections.get(s));
                 require(pos >= 3 && pos + 6 < original.size(), "intersection range");
                 require(
-                        call(original.get(pos - 3), GETSTATIC, R, "a", "L" + R + ";")
+                        call(
+                                        original.get(pos - 3),
+                                        GETSTATIC,
+                                        R,
+                                        OptimizationHostNames.LAZY_TRIANGULATION_EDGE_METHOD_A,
+                                        "L" + R + ";")
                                 && load(original.get(pos - 2), 9)
                                 && load(original.get(pos - 1), 12 + s)
                                 && original.get(pos + 1).opcode == IFNULL

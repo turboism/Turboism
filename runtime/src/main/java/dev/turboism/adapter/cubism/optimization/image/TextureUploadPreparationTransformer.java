@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.image;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
@@ -22,12 +23,11 @@ import org.objectweb.asm.Opcodes;
 /** Substitutes only the image argument of one reviewed native texture-creation call. */
 public final class TextureUploadPreparationTransformer implements ClassFileTransformer {
     /** Exact 5.3.x native texture factory. */
-    public static final String TARGET = "com/live2d/graphics3d/shader/A";
+    public static final String TARGET = OptimizationHostNames.TEXTURE_UPLOAD_PREPARATION_TARGET;
     /** Same factory owner on Cubism 5.2.x, where the class kept its earlier name. */
-    public static final String TARGET_52 = "com/live2d/graphics3d/shader/y";
+    public static final String TARGET_52 = OptimizationHostNames.TARGET52;
     /** The profiled factory overload; the other overload remains untouched. */
-    public static final String METHOD_DESCRIPTOR =
-            "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics/CWritableImage;ILjava/lang/String;)Lkotlin/Pair;";
+    public static final String METHOD_DESCRIPTOR = OptimizationHostNames.METHOD_DESCRIPTOR;
 
     private static final String CALLEE = "com/jogamp/opengl/util/texture/awt/AWTTextureIO";
     private static final String CALL_DESCRIPTOR =
@@ -53,7 +53,8 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
         expectedLoader = loader;
         this.artifact = artifact == null ? null : artifact.toAbsolutePath().normalize();
         this.owner = Objects.requireNonNull(owner, "owner");
-        reviewedShape = ReviewedMethodShape.read(reference, owner, "a", METHOD_DESCRIPTOR);
+        reviewedShape =
+                ReviewedMethodShape.read(reference, owner, OptimizationHostNames.REVIEWED_SHAPE, METHOD_DESCRIPTOR);
         if (reviewedShape == null) throw new IllegalArgumentException("reviewed texture factory absent");
     }
 
@@ -76,7 +77,8 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
         if (loader != expectedLoader || !owner.equals(name) || bytes == null) return null;
         try {
             if (artifact != null && !HostCodeSource.matchesArtifact(domain, artifact)) return null;
-            if (!reviewedShape.equals(ReviewedMethodShape.read(bytes, owner, "a", METHOD_DESCRIPTOR))) {
+            if (!reviewedShape.equals(
+                    ReviewedMethodShape.read(bytes, owner, OptimizationHostNames.METHOD_A2, METHOD_DESCRIPTOR))) {
                 failure = "native texture factory body differs from reviewed artifact";
                 return null;
             }
@@ -87,7 +89,8 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
                         @Override
                         public MethodVisitor visitMethod(
                                 int access, String name, String desc, String signature, String[] exceptions) {
-                            if (!name.equals("a") || !desc.equals(METHOD_DESCRIPTOR)) return null;
+                            if (!name.equals(OptimizationHostNames.METHOD_A3) || !desc.equals(METHOD_DESCRIPTOR))
+                                return null;
                             return new MethodVisitor(Opcodes.ASM9) {
                                 @Override
                                 public void visitMethodInsn(
@@ -114,7 +117,7 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
                         public MethodVisitor visitMethod(
                                 int access, String name, String desc, String signature, String[] exceptions) {
                             MethodVisitor original = super.visitMethod(access, name, desc, signature, exceptions);
-                            return name.equals("a") && desc.equals(METHOD_DESCRIPTOR)
+                            return name.equals(OptimizationHostNames.METHOD_A4) && desc.equals(METHOD_DESCRIPTOR)
                                     ? new Preparation(original, locals[0])
                                     : original;
                         }

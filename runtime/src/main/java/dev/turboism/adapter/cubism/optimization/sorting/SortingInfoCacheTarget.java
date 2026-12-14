@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.sorting;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -28,9 +29,9 @@ import java.util.Optional;
 public record SortingInfoCacheTarget(HostArtifactDigest digest, String version) {
 
     /** Reviewed sorting-info cache owner: {@code com.live2d.graphics3d.component.a.b}. */
-    public static final String SORTING_OWNER = "com/live2d/graphics3d/component/a/b";
+    public static final String SORTING_OWNER = OptimizationHostNames.SORTING_OWNER;
     /** Reviewed sorting-info refresh method name. */
-    public static final String SORTING_METHOD = "a";
+    public static final String SORTING_METHOD = OptimizationHostNames.SORTING_METHOD;
     /** {@code a(GCamera) void}. */
     public static final String SORTING_DESCRIPTOR = "(Lcom/live2d/graphics3d/GCamera;)V";
 
@@ -46,7 +47,7 @@ public record SortingInfoCacheTarget(HostArtifactDigest digest, String version) 
     /** Component collection owner. */
     public static final String COMPONENTS_OWNER = "com/live2d/graphics3d/entity/Components";
     /** {@code Components.a() List} — the indexed backing list used by the rewrite. */
-    public static final String COMPONENTS_LIST_METHOD = "a";
+    public static final String COMPONENTS_LIST_METHOD = OptimizationHostNames.COMPONENTS_LIST_METHOD2;
     /** {@code a() List}. */
     public static final String COMPONENTS_LIST_DESCRIPTOR = "()Ljava/util/List;";
     /** Mesh container component owner. */

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Color;
@@ -96,18 +97,31 @@ final class AtlasInteractiveRenderHostAccess {
                     AtlasInteractiveRenderTarget.TEX_RELOC_MODEL_DESCRIPTOR,
                     MethodType.methodType(Object.class, Object.class));
             this.dataModelFillColorGetter = HostHandles.virtual(
-                    dataModelClass, "i", colorGetterDescriptor, MethodType.methodType(Object.class, Object.class));
+                    dataModelClass,
+                    OptimizationHostNames.DATA_MODEL_FILL_COLOR_GETTER,
+                    colorGetterDescriptor,
+                    MethodType.methodType(Object.class, Object.class));
             this.dataModelStrokeColorGetter = HostHandles.virtual(
-                    dataModelClass, "j", colorGetterDescriptor, MethodType.methodType(Object.class, Object.class));
+                    dataModelClass,
+                    OptimizationHostNames.DATA_MODEL_STROKE_COLOR_GETTER,
+                    colorGetterDescriptor,
+                    MethodType.methodType(Object.class, Object.class));
             this.colorJColorGetter = HostHandles.virtual(
                     colorClass, "getJColor", "()Ljava/awt/Color;", MethodType.methodType(Color.class, Object.class));
 
             try {
-                final Object companion = HostHandles.field(dataModelClass, "a").get(null);
+                final Object companion = HostHandles.field(dataModelClass, OptimizationHostNames.COMPANION)
+                        .get(null);
                 final MethodHandle companionFill = HostHandles.virtual(
-                        companionClass, "b", colorGetterDescriptor, MethodType.methodType(Object.class, Object.class));
+                        companionClass,
+                        OptimizationHostNames.COMPANION_FILL,
+                        colorGetterDescriptor,
+                        MethodType.methodType(Object.class, Object.class));
                 final MethodHandle companionStroke = HostHandles.virtual(
-                        companionClass, "c", colorGetterDescriptor, MethodType.methodType(Object.class, Object.class));
+                        companionClass,
+                        OptimizationHostNames.COMPANION_STROKE,
+                        colorGetterDescriptor,
+                        MethodType.methodType(Object.class, Object.class));
                 this.defaultFillColor = toJColor(companionFill.invoke(companion));
                 this.defaultStrokeColor = toJColor(companionStroke.invoke(companion));
             } catch (final Throwable t) {

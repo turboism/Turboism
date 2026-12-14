@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -23,11 +24,16 @@ import java.util.zip.ZipFile;
 /** Complete-JAR admission and immutable dependency plans for the lazy-edge weave. */
 final class LazyTriangulationEdgePreparation {
     private static final String P = "com.live2d.graphics3d.editableMesh.triangulation.";
-    private static final String H = P + "h", J = P + "j", T = P + "TriPoint", L = P + "l", R = P + "r";
-    private static final String K = P + "k", TL = P + "TriangleList";
+    private static final String H = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_H,
+            J = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_J,
+            T = P + "TriPoint",
+            L = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_L,
+            R = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_R;
+    private static final String K = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_K,
+            TL = P + "TriangleList";
     private static final String V = "com.live2d.graphics3d.type.GVector2";
-    private static final String MATH_52 = "com.live2d.util.L";
-    private static final String MATH_5051 = "com.live2d.util.K";
+    private static final String MATH_52 = OptimizationHostNames.MATH52;
+    private static final String MATH_5051 = OptimizationHostNames.MATH5051;
     private static final String ASSERTIONS = "kotlin._Assertions", INTRINSICS = "kotlin.jvm.internal.Intrinsics";
     private static final String KOTLIN_JAR = "kotlin-stdlib-1.7.21.jar";
     /** Reviewed version labels are exactly {@code major.minor.patch}. */
@@ -238,17 +244,31 @@ final class LazyTriangulationEdgePreparation {
                 Modifier.isFinal(face.getModifiers()) && Modifier.isFinal(geometry.getModifiers()),
                 "dependency finality");
         edge.getDeclaredConstructor(point, point);
-        for (String name : new String[] {"a", "b"})
+        for (String name :
+                new String[] {OptimizationHostNames.CAPTURE_MEMBER_A, OptimizationHostNames.CAPTURE_MEMBER_B})
             require(edge.getDeclaredMethod(name).getReturnType() == point, "edge endpoint link");
-        for (String name : new String[] {"a", "b", "c"})
-            require(face.getDeclaredMethod(name).getReturnType() == point, "face endpoint link");
+        for (String name : new String[] {
+            OptimizationHostNames.CAPTURE_MEMBER_A2,
+            OptimizationHostNames.CAPTURE_MEMBER_B2,
+            OptimizationHostNames.CAPTURE_MEMBER_C
+        }) require(face.getDeclaredMethod(name).getReturnType() == point, "face endpoint link");
         require(point.getDeclaredMethod("getIndex").getReturnType() == int.class, "point index link");
-        require(geometry.getDeclaredField("a").getType() == geometry, "geometry singleton link");
-        require(geometry.getDeclaredMethod("a", edge, edge).getReturnType() == vector, "edge intersection link");
         require(
-                geometry.getDeclaredMethod("a", vector, vector, vector, vector).getReturnType() == vector,
+                geometry.getDeclaredField(OptimizationHostNames.GEOMETRY_FIELD_A)
+                                .getType()
+                        == geometry,
+                "geometry singleton link");
+        require(
+                geometry.getDeclaredMethod(OptimizationHostNames.GEOMETRY_METHOD_A, edge, edge)
+                                .getReturnType()
+                        == vector,
+                "edge intersection link");
+        require(
+                geometry.getDeclaredMethod(OptimizationHostNames.GEOMETRY_METHOD_A2, vector, vector, vector, vector)
+                                .getReturnType()
+                        == vector,
                 "endpoint intersection link");
-        var angle = geometry.getDeclaredMethod("a", vector, vector);
+        var angle = geometry.getDeclaredMethod(OptimizationHostNames.ANGLE, vector, vector);
         require(angle.getReturnType() == float.class && Modifier.isFinal(angle.getModifiers()), "native angle link");
         for (String name : new String[] {"getX", "getY"}) {
             var getter = vector.getDeclaredMethod(name);
@@ -259,36 +279,52 @@ final class LazyTriangulationEdgePreparation {
         require(
                 Modifier.isFinal(math.getModifiers()) && math.getSuperclass() == Object.class,
                 "angle threshold hierarchy");
-        var threshold = math.getDeclaredMethod("f");
+        var threshold = math.getDeclaredMethod(OptimizationHostNames.THRESHOLD);
         require(
                 threshold.getReturnType() == float.class && Modifier.isFinal(threshold.getModifiers()),
                 "angle threshold method link");
-        var epsilon = math.getDeclaredField("i");
+        var epsilon = math.getDeclaredField(OptimizationHostNames.EPSILON);
         require(
                 epsilon.getType() == float.class
                         && Modifier.isPrivate(epsilon.getModifiers())
                         && Modifier.isStatic(epsilon.getModifiers())
                         && Modifier.isFinal(epsilon.getModifiers()),
                 "immutable angle threshold field");
-        var mathSingleton = math.getDeclaredField("a");
+        var mathSingleton = math.getDeclaredField(OptimizationHostNames.MATH_SINGLETON);
         require(
                 mathSingleton.getType() == math
                         && Modifier.isStatic(mathSingleton.getModifiers())
                         && Modifier.isFinal(mathSingleton.getModifiers()),
                 "angle threshold singleton link");
-        require(host.getDeclaredMethod("d").getReturnType() == void.class, "native angle operation link");
-        require(host.getDeclaredMethod("c").getReturnType() == void.class, "host operation link");
+        require(
+                host.getDeclaredMethod(OptimizationHostNames.HOST_METHOD_D).getReturnType() == void.class,
+                "native angle operation link");
+        require(
+                host.getDeclaredMethod(OptimizationHostNames.HOST_METHOD_C).getReturnType() == void.class,
+                "host operation link");
         Class<?> collection = types.get(K), list = types.get(TL);
         require(
                 Modifier.isFinal(collection.getModifiers()) && Modifier.isFinal(list.getModifiers()),
                 "builder finality");
-        require(list.getDeclaredMethod("b").getReturnType() == collection, "builder return link");
         require(
-                collection.getDeclaredMethod("a", edge, boolean.class).getReturnType() == boolean.class,
+                list.getDeclaredMethod(OptimizationHostNames.LIST_METHOD_B).getReturnType() == collection,
+                "builder return link");
+        require(
+                collection
+                                .getDeclaredMethod(OptimizationHostNames.COLLECTION_METHOD_A, edge, boolean.class)
+                                .getReturnType()
+                        == boolean.class,
                 "builder membership link");
-        require(collection.getDeclaredMethod("a", edge).getReturnType() == boolean.class, "builder append link");
         require(
-                host.getDeclaredMethod("a", face, face, edge).getReturnType() == java.util.List.class,
+                collection
+                                .getDeclaredMethod(OptimizationHostNames.COLLECTION_METHOD_A2, edge)
+                                .getReturnType()
+                        == boolean.class,
+                "builder append link");
+        require(
+                host.getDeclaredMethod(OptimizationHostNames.HOST_METHOD_A, face, face, edge)
+                                .getReturnType()
+                        == java.util.List.class,
                 "host membership link");
         require(types.get(ASSERTIONS).getDeclaredField("ENABLED").getType() == boolean.class, "assertion link");
         require(

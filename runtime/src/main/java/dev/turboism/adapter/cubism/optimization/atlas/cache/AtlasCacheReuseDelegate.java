@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
@@ -745,7 +746,7 @@ public final class AtlasCacheReuseDelegate {
                     Class.forName("com.live2d.cubism.doc.model.texture.modelImage.CModelImage", false, loader);
             final Class<?> resource = Class.forName("com.live2d.graphics.CImageResource", false, loader);
             final Class<?> writable = Class.forName("com.live2d.graphics.CWritableImage", false, loader);
-            final Class<?> colorType = Class.forName("com.live2d.graphics.n", false, loader);
+            final Class<?> colorType = Class.forName(OptimizationHostNames.COLOR_TYPE, false, loader);
             final Field defaultColorType = resource.getDeclaredField("DEFAULT_COLOR_TYPE");
             ReflectAccess.open(defaultColorType);
             return new SideHandles(

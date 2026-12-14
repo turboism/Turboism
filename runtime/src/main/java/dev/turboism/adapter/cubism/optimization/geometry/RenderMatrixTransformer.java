@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -37,7 +38,7 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
     public static final String MESH_CONTAINER_OWNER = "com/live2d/graphics3d/component/GMeshContainer";
 
     /** Internal name of abstract mesh base class. */
-    public static final String MESH_OWNER = "com/live2d/graphics3d/mesh/a";
+    public static final String MESH_OWNER = OptimizationHostNames.MESH_OWNER2;
 
     /** Internal name of {@code GCamera}. */
     public static final String CAMERA_OWNER = "com/live2d/graphics3d/GCamera";
@@ -55,7 +56,7 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
     public static final String SORTING_Z_DESCRIPTOR = "(L" + CAMERA_OWNER + ";)F";
 
     /** Internal name of {@code com.live2d.graphics3d.a} render context. */
-    public static final String RENDER_CONTEXT_OWNER = "com/live2d/graphics3d/a";
+    public static final String RENDER_CONTEXT_OWNER = OptimizationHostNames.RENDER_CONTEXT_OWNER;
 
     /** Reviewed render method name on {@code GMeshRenderer} and {@code GLineRenderer}. */
     public static final String RENDER_METHOD = "render";

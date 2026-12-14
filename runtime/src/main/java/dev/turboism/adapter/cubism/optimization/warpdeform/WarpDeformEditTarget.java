@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
@@ -37,7 +38,7 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String ROT_FORM_OWNER = "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm";
 
     /** Internal name of {@code CRotationDeformer$a} vector transform helper. */
-    public static final String ROT_HELPER_OWNER = "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer$a";
+    public static final String ROT_HELPER_OWNER = OptimizationHostNames.ROT_HELPER_OWNER;
 
     /** Internal name of {@code CSimpleGrid}. */
     public static final String SIMPLE_GRID_OWNER = "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid";
@@ -107,22 +108,22 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String RENDERER_OWNER = "com/live2d/graphics3d/component/AGRenderer";
 
     /** Internal name of sorting-layer enum {@code c}. */
-    public static final String SORTING_LAYER_OWNER = "com/live2d/graphics3d/component/a/c";
+    public static final String SORTING_LAYER_OWNER = OptimizationHostNames.SORTING_LAYER_OWNER;
 
     /** Internal name of sorting-layer enum subclass {@code c$c}. */
-    public static final String SORTING_LAYER_VALUE_OWNER = "com/live2d/graphics3d/component/a/c$c";
+    public static final String SORTING_LAYER_VALUE_OWNER = OptimizationHostNames.SORTING_LAYER_VALUE_OWNER;
 
     /** Internal name of base mesh class {@code com.live2d.graphics3d.mesh.a}. */
-    public static final String MESH_BASE_OWNER = "com/live2d/graphics3d/mesh/a";
+    public static final String MESH_BASE_OWNER = OptimizationHostNames.MESH_BASE_OWNER;
 
     /** Internal name of {@code GMesh2}. */
     public static final String GMESH2_OWNER = "com/live2d/graphics3d/mesh/GMesh2";
 
     /** Internal name of float GPU buffer wrapper. */
-    public static final String FLOAT_BUFFER_OWNER = "com/live2d/graphics3d/mesh/a/b";
+    public static final String FLOAT_BUFFER_OWNER = OptimizationHostNames.FLOAT_BUFFER_OWNER3;
 
     /** Internal name of int GPU buffer wrapper. */
-    public static final String INT_BUFFER_OWNER = "com/live2d/graphics3d/mesh/a/c";
+    public static final String INT_BUFFER_OWNER = OptimizationHostNames.INT_BUFFER_OWNER2;
 
     /** Internal name of {@code GMaterial}. */
     public static final String GMATERIAL_OWNER = "com/live2d/graphics3d/material/GMaterial";
@@ -131,31 +132,31 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String CCOLOR_OWNER = "com/live2d/type/CColor";
 
     /** Internal name of {@code CColor$a}. */
-    public static final String CCOLOR_COMPANION_OWNER = "com/live2d/type/CColor$a";
+    public static final String CCOLOR_COMPANION_OWNER = OptimizationHostNames.CCOLOR_COMPANION_OWNER;
 
     /** Internal name of {@code CArrayList}. */
     public static final String CARRAY_LIST_OWNER = "com/live2d/type/CArrayList";
 
     /** Internal name of coordinate transform interface {@code com.live2d.doc.selection.d}. */
-    public static final String TRANSFORM_INTERFACE_OWNER = "com/live2d/doc/selection/d";
+    public static final String TRANSFORM_INTERFACE_OWNER = OptimizationHostNames.TRANSFORM_INTERFACE_OWNER;
 
     /** Internal name of copy information holder {@code com.live2d.core.a}. */
-    public static final String COPY_INFO_OWNER = "com/live2d/core/a";
+    public static final String COPY_INFO_OWNER = OptimizationHostNames.COPY_INFO_OWNER;
 
     /** Internal name of copy mode enum {@code com.live2d.core.a$c}. */
-    public static final String COPY_MODE_OWNER = "com/live2d/core/a$c";
+    public static final String COPY_MODE_OWNER = OptimizationHostNames.COPY_MODE_OWNER;
 
     /** Internal name of {@code SimpleGrid}. */
-    public static final String LEGACY_SIMPLE_GRID_OWNER = "jp/noids/grid/bezierGrid/SimpleGrid";
+    public static final String LEGACY_SIMPLE_GRID_OWNER = OptimizationHostNames.LEGACY_SIMPLE_GRID_OWNER;
 
     /** Internal name of host debug gate class {@code jp.live2d.cubism.aE}. */
-    public static final String DEBUG_FLAG_OWNER = "jp/live2d/cubism/aE";
+    public static final String DEBUG_FLAG_OWNER = OptimizationHostNames.DEBUG_FLAG_OWNER;
 
     /** Internal name prefix of context action classes. */
     public static final String ACTION_PACKAGE_PREFIX = "com/live2d/cubism/view/context/action/";
 
     public static final String REINIT_METHOD = "reinit";
-    public static final String REINIT_DESCRIPTOR = "(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;)V";
+    public static final String REINIT_DESCRIPTOR = OptimizationHostNames.REINIT_DESCRIPTOR;
     public static final String FORM_IS_INSIDE_METHOD = "isInside";
     public static final String FORM_IS_INSIDE_DESCRIPTOR = "(Lcom/live2d/graphics3d/type/GVector2;Z)Z";
 
@@ -186,12 +187,14 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String DRAW_SOFT_SELECTION_DESCRIPTOR_PREFIX =
             "([FIILcom/live2d/cubism/view/context/actionManager/";
 
-    public static final String ACTION_DEFORM_LIST_TO_FLOATS_METHOD = "a";
+    public static final String ACTION_DEFORM_LIST_TO_FLOATS_METHOD =
+            OptimizationHostNames.ACTION_DEFORM_LIST_TO_FLOATS_METHOD;
     public static final String ACTION_DEFORM_LIST_TO_FLOATS_DESCRIPTOR = "(Ljava/util/List;)[F";
-    public static final String ACTION_LEGACY_TRANSFORM_FLOATS_METHOD = "e";
+    public static final String ACTION_LEGACY_TRANSFORM_FLOATS_METHOD =
+            OptimizationHostNames.ACTION_LEGACY_TRANSFORM_FLOATS_METHOD;
     public static final String ACTION_LEGACY_TRANSFORM_FLOATS_DESCRIPTOR =
-            "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F";
-    public static final String ACTION_OFFSET_FLOATS_METHOD = "b";
+            OptimizationHostNames.ACTION_LEGACY_TRANSFORM_FLOATS_DESCRIPTOR;
+    public static final String ACTION_OFFSET_FLOATS_METHOD = OptimizationHostNames.ACTION_OFFSET_FLOATS_METHOD;
     public static final String ACTION_OFFSET_FLOATS_DESCRIPTOR = "(Lcom/live2d/graphics3d/type/GVector2;)[F";
 
     /** Method name of {@code CWarpDeformerSource.reinitInstance}. */
@@ -205,24 +208,23 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String ROT_TRANSFORM_EXE_METHOD = "transform_exe";
 
     /** JVM descriptor of {@code CRotationDeformerForm.transform_exe}. */
-    public static final String ROT_TRANSFORM_EXE_DESCRIPTOR =
-            "(Lcom/live2d/doc/selection/d;Lcom/live2d/doc/selection/d;Lcom/live2d/cubism/doc/model/ACForm;)"
-                    + "Lcom/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm;";
+    public static final String ROT_TRANSFORM_EXE_DESCRIPTOR = OptimizationHostNames.ROT_TRANSFORM_EXE_DESCRIPTOR
+            + "Lcom/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm;";
 
     /** Method name of {@code CRotationDeformer$a.a} directional vector transform helper. */
-    public static final String ROT_HELPER_METHOD = "a";
+    public static final String ROT_HELPER_METHOD = OptimizationHostNames.ROT_HELPER_METHOD;
 
     /** JVM descriptor of {@code CRotationDeformer$a.a}. */
-    public static final String ROT_HELPER_DESCRIPTOR = "(Lcom/live2d/doc/selection/d;[F[F[F)V";
+    public static final String ROT_HELPER_DESCRIPTOR = OptimizationHostNames.ROT_HELPER_DESCRIPTOR;
 
     /** Internal name of overlay loop host in Cubism 5.0.x builds. */
-    public static final String LEGACY_OVERLAY_VIEW_OWNER = "com/live2d/cubism/view/context/J";
+    public static final String LEGACY_OVERLAY_VIEW_OWNER = OptimizationHostNames.LEGACY_OVERLAY_VIEW_OWNER;
 
     /** Internal name of selection-draw holder in Cubism 5.1+ builds. */
-    public static final String OVERLAY_VIEW_OWNER = "com/live2d/cubism/view/context/K";
+    public static final String OVERLAY_VIEW_OWNER = OptimizationHostNames.OVERLAY_VIEW_OWNER;
 
     /** Internal name of overlay loop helper in Cubism 5.1+ builds. */
-    public static final String OVERLAY_HELPER_OWNER = "com/live2d/cubism/view/context/K$b";
+    public static final String OVERLAY_HELPER_OWNER = OptimizationHostNames.OVERLAY_HELPER_OWNER;
 
     /** Constant-pool key identifying {@code updateSelectionDraw} across Cubism 5.0–5.3. */
     public static final String SELECTION_DRAW_KEY = "selectionDraw@updateSelectionDraw";
@@ -248,7 +250,7 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
 
     /** JVM descriptor of {@code DrawEntity_ArtMesh_Selection.update}. */
     public static final String DRAW_ENTITY_ARTMESH_UPDATE_DESCRIPTOR =
-            "(Lcom/live2d/cubism/view/context/actionManager/b;ZZ)V";
+            OptimizationHostNames.DRAW_ENTITY_ARTMESH_UPDATE_DESCRIPTOR;
 
     /** Method name of {@code GSceneGraph.setVolatile}. */
     public static final String SCENE_GRAPH_SET_VOLATILE_METHOD = "setVolatile";
@@ -369,34 +371,36 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String SET_MESH_DESCRIPTOR = "(L" + MESH_BASE_OWNER + ";)V";
 
     /** Host internal name for Cubism 5.3+ Bezier drag helper {@code extension/a/d}. */
-    public static final String EXTENSION_BEZIER_EVAL_OWNER = "com/live2d/cubism/doc/model/extension/a/d";
+    public static final String EXTENSION_BEZIER_EVAL_OWNER = OptimizationHostNames.EXTENSION_BEZIER_EVAL_OWNER;
 
     /** Host internal name for Cubism 5.3+ Bezier surface math {@code extension/a/f}. */
-    public static final String EXTENSION_BEZIER_MATH_OWNER = "com/live2d/cubism/doc/model/extension/a/f";
+    public static final String EXTENSION_BEZIER_MATH_OWNER = OptimizationHostNames.EXTENSION_BEZIER_MATH_OWNER;
 
     /** Method name of {@code extension.a.d} control-point drag batch evaluator and {@code extension.a.f} solvers. */
-    public static final String EXTENSION_METHOD_A = "a";
+    public static final String EXTENSION_METHOD_A = OptimizationHostNames.EXTENSION_METHOD_A;
 
     /** Method descriptor of {@code extension.a.d.a(d, i, i, int, int, float[])}. */
-    public static final String EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/extension/a/d;"
-            + "Lcom/live2d/cubism/doc/model/extension/a/i;"
-            + "Lcom/live2d/cubism/doc/model/extension/a/i;"
-            + "II[F)Ljava/util/List;";
+    public static final String EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR =
+            OptimizationHostNames.EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR1
+                    + OptimizationHostNames.EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR2
+                    + OptimizationHostNames.EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR2
+                    + "II[F)Ljava/util/List;";
 
     /** Method descriptor of {@code extension.a.f.a(c, c, c, c, float, float)}. */
-    public static final String EXTENSION_COONS_EVAL_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/extension/a/c;"
-            + "Lcom/live2d/cubism/doc/model/extension/a/c;"
-            + "Lcom/live2d/cubism/doc/model/extension/a/c;"
-            + "Lcom/live2d/cubism/doc/model/extension/a/c;"
+    public static final String EXTENSION_COONS_EVAL_DESCRIPTOR = OptimizationHostNames.EXTENSION_COONS_EVAL_DESCRIPTOR1
+            + OptimizationHostNames.EXTENSION_COONS_EVAL_DESCRIPTOR2
+            + OptimizationHostNames.EXTENSION_COONS_EVAL_DESCRIPTOR2
+            + OptimizationHostNames.EXTENSION_COONS_EVAL_DESCRIPTOR2
             + "FF)Lcom/live2d/graphics3d/type/GVector2;";
 
     /** Method descriptor of {@code extension.a.f.a(c, c, c, c, GVector2, float, float)}. */
-    public static final String EXTENSION_COONS_INVERT_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/extension/a/c;"
-            + "Lcom/live2d/cubism/doc/model/extension/a/c;"
-            + "Lcom/live2d/cubism/doc/model/extension/a/c;"
-            + "Lcom/live2d/cubism/doc/model/extension/a/c;"
-            + "Lcom/live2d/graphics3d/type/GVector2;"
-            + "FF)Lcom/live2d/cubism/doc/model/extension/a/j;";
+    public static final String EXTENSION_COONS_INVERT_DESCRIPTOR =
+            OptimizationHostNames.EXTENSION_COONS_INVERT_DESCRIPTOR1
+                    + OptimizationHostNames.EXTENSION_COONS_INVERT_DESCRIPTOR2
+                    + OptimizationHostNames.EXTENSION_COONS_INVERT_DESCRIPTOR2
+                    + OptimizationHostNames.EXTENSION_COONS_INVERT_DESCRIPTOR2
+                    + "Lcom/live2d/graphics3d/type/GVector2;"
+                    + OptimizationHostNames.EXTENSION_COONS_INVERT_DESCRIPTOR3;
 
     /** Method descriptor of {@code extension.a.f.a(float[], int, int, float, float)}. */
     public static final String EXTENSION_BICUBIC_EVAL_DESCRIPTOR = "([FIIFF)Lcom/live2d/graphics3d/type/GVector2;";
@@ -411,7 +415,7 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String SET_UPDATED_DESCRIPTOR = "()V";
 
     /** JVM descriptor of {@code ACForm/Keyform reinit(ICopyable, a)}. */
-    public static final String KEYFORM_REINIT_DESCRIPTOR = "(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;)V";
+    public static final String KEYFORM_REINIT_DESCRIPTOR = OptimizationHostNames.KEYFORM_REINIT_DESCRIPTOR;
 
     /** Host internal name for {@code KeyformBindingSource}. */
     public static final String KEYFORM_BINDING_SOURCE_OWNER =
@@ -466,15 +470,13 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
                     "addKey_internal",
                     "(FLcom/live2d/type/CParameterGuid;Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension;)V"),
             Map.entry("removeKey", "(FLcom/live2d/type/CParameterGuid;)V"),
-            Map.entry(
-                    "importCubism21",
-                    "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/util/List;Ljava/util/List;Lcom/live2d/cubism/doc/model/io/b/c;)V"),
+            Map.entry("importCubism21", OptimizationHostNames.KEYFORM_GRID_MUTATOR_DESCRIPTORS),
             Map.entry("import", "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/util/List;Ljava/util/List;)V"),
             Map.entry("addKeyformBinding", "(L" + KEYFORM_BINDING_SOURCE_OWNER + ";)V"),
             Map.entry("deserialize", "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"));
 
     /** Reviewed overlay method name on {@code J} in 5.0.00–5.0.05 builds. */
-    public static final String LEGACY_OVERLAY_METHOD_V500 = "E";
+    public static final String LEGACY_OVERLAY_METHOD_V500 = OptimizationHostNames.LEGACY_OVERLAY_METHOD_V500;
 
     /** Reviewed overlay method name on {@code J} in 5.0.06 builds. */
     public static final String LEGACY_OVERLAY_METHOD_V506 = "F";
@@ -483,18 +485,18 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String LEGACY_OVERLAY_DESCRIPTOR = "()V";
 
     /** Reviewed overlay method name on {@code K$b} in 5.1+ builds. */
-    public static final String OVERLAY_HELPER_METHOD = "a";
+    public static final String OVERLAY_HELPER_METHOD = OptimizationHostNames.OVERLAY_HELPER_METHOD;
 
     /** Reviewed overlay descriptor on {@code K$b} in 5.1+ builds. */
     public static final String OVERLAY_HELPER_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/deformer/ACDeformer;"
             + "Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;"
             + "ZZ"
             + "Lcom/live2d/cubism/setting/AppSetting$RotationDeformer$Mode;"
-            + "Lcom/live2d/cubism/view/context/actionManager/aG;"
+            + OptimizationHostNames.OVERLAY_HELPER_DESCRIPTOR
             + "Lkotlin/jvm/functions/Function1;)V";
 
     /** Reviewed {@code updateModel} method name on {@code aj..ay} updater classes. */
-    public static final String UPDATE_MODEL_METHOD = "a";
+    public static final String UPDATE_MODEL_METHOD = OptimizationHostNames.UPDATE_MODEL_METHOD;
 
     /** Table value id naming the overlay loop owner. */
     static final String OVERLAY_OWNER_VALUE = "overlayOwner";

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Method;
 import java.util.List;
@@ -203,8 +204,8 @@ public final class EditSubtreeCompiledAccessors {
             {GLINE_RENDERER, "updateMeshData"},
             {GMESH_CONTAINER, "getMesh"},
             {GMESH_BASE, "getIndices"},
-            {FLOAT_BUFFER, "l"},
-            {INT_BUFFER, "l"},
+            {FLOAT_BUFFER, OptimizationHostNames.FLOAT_BUFFER_MEMBER_L},
+            {INT_BUFFER, OptimizationHostNames.INT_BUFFER_MEMBER_L},
             {CCOLOR, "getRed"}
         };
         for (final String[] check : checks) {
@@ -301,8 +302,18 @@ public final class EditSubtreeCompiledAccessors {
                 "()L" + FLOAT_BUFFER + ";");
         emitUnaryVirtual(
                 cw, "meshGetIndicesBuffer", DESC_OBJ_TO_OBJ, GMESH_BASE, "getIndicesBuffer", "()L" + INT_BUFFER + ";");
-        emitVoidVirtual(cw, "floatBufferUpload", FLOAT_BUFFER, "l", "()V");
-        emitVoidVirtual(cw, "intBufferUpload", INT_BUFFER, "l", "()V");
+        emitVoidVirtual(
+                cw,
+                "floatBufferUpload",
+                FLOAT_BUFFER,
+                OptimizationHostNames.FLOAT_BUFFER_GENERATE_OVERLAY_BYTECODE_MEMBER_L,
+                "()V");
+        emitVoidVirtual(
+                cw,
+                "intBufferUpload",
+                INT_BUFFER,
+                OptimizationHostNames.INT_BUFFER_GENERATE_OVERLAY_BYTECODE_MEMBER_L,
+                "()V");
         emitUnaryVirtual(cw, "colorGetRed", DESC_OBJ_TO_FLOAT, CCOLOR, "getRed", "()F", Opcodes.FRETURN);
         emitUnaryVirtual(cw, "colorGetGreen", DESC_OBJ_TO_FLOAT, CCOLOR, "getGreen", "()F", Opcodes.FRETURN);
         emitUnaryVirtual(cw, "colorGetBlue", DESC_OBJ_TO_FLOAT, CCOLOR, "getBlue", "()F", Opcodes.FRETURN);

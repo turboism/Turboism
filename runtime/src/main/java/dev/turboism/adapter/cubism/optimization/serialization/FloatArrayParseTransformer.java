@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.serialization;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -21,7 +22,7 @@ import org.objectweb.asm.Opcodes;
 /** Exact native float-array method substitution; unsupported callbacks fall through unchanged. */
 public final class FloatArrayParseTransformer implements ClassFileTransformer {
     /** Reviewed 5.3.02 float-array serializer owner. */
-    public static final String TARGET = "com/live2d/serialize/impl/G";
+    public static final String TARGET = OptimizationHostNames.FLOAT_ARRAY_PARSE_TARGET;
 
     private static final String DESCRIPTOR = "(ILjava/util/List;)Ljava/lang/Object;";
     private final ClassLoader expectedLoader;
@@ -62,7 +63,8 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
                         public MethodVisitor visitMethod(
                                 int access, String method, String desc, String signature, String[] exceptions) {
                             MethodVisitor delegate = super.visitMethod(access, method, desc, signature, exceptions);
-                            if (!method.equals("a") || !desc.equals(DESCRIPTOR)) return delegate;
+                            if (!method.equals(OptimizationHostNames.FLOAT_ARRAY_PARSE_MEMBER_A)
+                                    || !desc.equals(DESCRIPTOR)) return delegate;
                             return new MethodVisitor(Opcodes.ASM9, delegate) {
                                 @Override
                                 public void visitCode() {
@@ -142,7 +144,8 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
                     @Override
                     public MethodVisitor visitMethod(
                             int access, String name, String desc, String sig, String[] exceptions) {
-                        if (!name.equals("a") || !desc.equals(DESCRIPTOR)) return null;
+                        if (!name.equals(OptimizationHostNames.FLOAT_ARRAY_PARSE_METHOD_A) || !desc.equals(DESCRIPTOR))
+                            return null;
                         count[0]++;
                         if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0)
                             return null;

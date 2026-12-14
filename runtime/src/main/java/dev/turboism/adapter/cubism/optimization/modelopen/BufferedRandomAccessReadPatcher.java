@@ -19,6 +19,7 @@ import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.HashSet;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -33,36 +34,36 @@ import org.objectweb.asm.MethodVisitor;
  */
 final class BufferedRandomAccessReadPatcher {
 
-    static final String TARGET = "com/live2d/serialize/archiver/RandomAccess$c";
+    static final String TARGET = OptimizationHostNames.BUFFERED_RANDOM_ACCESS_READ_TARGET;
 
-    private static final String SUPER_NAME = "com/live2d/serialize/archiver/RandomAccess$e";
+    private static final String SUPER_NAME = OptimizationHostNames.SUPER_NAME;
     private static final String READER_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/modelopen/BufferedRandomAccessReader";
     private static final String READER_DESC = "L" + READER_INTERNAL + ";";
     private static final String BUFFERED_FIELD = "turboism$buffered";
-    private static final String RAF_FIELD = "b";
+    private static final String RAF_FIELD = OptimizationHostNames.RAF_FIELD;
     private static final String RAF_DESC = "Ljava/io/RandomAccessFile;";
     private static final String INIT_NAME = "<init>";
     private static final String INIT_FILE_DESC = "(Ljava/io/File;)V";
     private static final String READER_INIT_DESC = "(Ljava/io/RandomAccessFile;)V";
 
-    private static final String METHOD_GET_RAF = "b";
+    private static final String METHOD_GET_RAF = OptimizationHostNames.METHOD_GET_RAF;
     private static final String DESC_GET_RAF = "()Ljava/io/RandomAccessFile;";
-    private static final String METHOD_CLOSE = "a";
+    private static final String METHOD_CLOSE = OptimizationHostNames.METHOD_CLOSE;
     private static final String DESC_VOID = "()V";
-    private static final String METHOD_SEEK = "a";
+    private static final String METHOD_SEEK = OptimizationHostNames.METHOD_SEEK;
     private static final String DESC_SEEK = "(J)V";
-    private static final String METHOD_SKIP = "a";
+    private static final String METHOD_SKIP = OptimizationHostNames.METHOD_SKIP;
     private static final String DESC_SKIP = "(I)V";
-    private static final String METHOD_READ_BYTE = "b";
+    private static final String METHOD_READ_BYTE = OptimizationHostNames.METHOD_READ_BYTE;
     private static final String DESC_READ_BYTE = "(I)B";
-    private static final String METHOD_READ_SHORT = "c";
+    private static final String METHOD_READ_SHORT = OptimizationHostNames.METHOD_READ_SHORT;
     private static final String DESC_READ_SHORT = "(I)S";
-    private static final String METHOD_READ_INT = "d";
+    private static final String METHOD_READ_INT = OptimizationHostNames.METHOD_READ_INT;
     private static final String DESC_READ_INT = "(I)I";
-    private static final String METHOD_READ_LONG = "e";
+    private static final String METHOD_READ_LONG = OptimizationHostNames.METHOD_READ_LONG;
     private static final String DESC_READ_LONG = "(I)J";
-    private static final String METHOD_READ_BYTES = "a";
+    private static final String METHOD_READ_BYTES = OptimizationHostNames.METHOD_READ_BYTES;
     private static final String DESC_READ_BYTES = "(I[BI)[B";
 
     private static final String DELEGATE_SYNC_GET_FILE = "syncAndGetFile";

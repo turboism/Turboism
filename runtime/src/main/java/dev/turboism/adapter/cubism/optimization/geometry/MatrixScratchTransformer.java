@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -37,8 +38,8 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
     /** Exact parent-chain method descriptor. */
     public static final String DESCRIPTOR = "()L" + MATRIX + ";";
 
-    private static final String PRODUCT_OWNER = "com/live2d/graphics3d/type/a";
-    private static final String PRODUCT_METHOD = "a";
+    private static final String PRODUCT_OWNER = OptimizationHostNames.PRODUCT_OWNER2;
+    private static final String PRODUCT_METHOD = OptimizationHostNames.PRODUCT_METHOD2;
     private static final String PRODUCT_DESCRIPTOR = "(L" + MATRIX + ";L" + MATRIX + ";)L" + MATRIX + ";";
     private static final String THROWABLE = "java/lang/Throwable";
     private static final String BOOLEAN = "java/lang/Boolean";
@@ -58,9 +59,9 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
     private static final String FUNCTION_APPLY_DESC = "(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String INIT_METHOD = "<init>";
     private static final String VOID_DESC = "()V";
-    private static final String MATRIX_ARRAY_METHOD = "a";
+    private static final String MATRIX_ARRAY_METHOD = OptimizationHostNames.MATRIX_ARRAY_METHOD;
     private static final String MATRIX_ARRAY_DESC = "()[F";
-    private static final String MATRIX_MUL_METHOD = "b";
+    private static final String MATRIX_MUL_METHOD = OptimizationHostNames.MATRIX_MUL_METHOD;
     private static final String MATRIX_MUL_DESC = "([F[F[FZ)V";
     private static final String REJECT_ABSENT_MESSAGE = "native matrix method absent";
     private static final String REJECT_PRODUCT_MESSAGE = "expected one native product site";

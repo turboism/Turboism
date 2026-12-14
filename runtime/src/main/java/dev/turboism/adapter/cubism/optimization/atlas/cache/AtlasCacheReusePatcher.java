@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -42,10 +43,10 @@ import org.objectweb.asm.Type;
 public final class AtlasCacheReusePatcher {
 
     static final String METHOD_NAME = "updateTexture";
-    static final String METHOD_DESC = "(ZZLcom/live2d/util/a/a;)V";
+    static final String METHOD_DESC = OptimizationHostNames.METHOD_DESC;
     static final String OWNER = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
     static final String SETUP_NAME = "setupCacheImage$cubism";
-    static final String SETUP_DESC = "(ZLcom/live2d/util/a/a;)V";
+    static final String SETUP_DESC = OptimizationHostNames.SETUP_DESC;
     static final String MANAGER = "com/live2d/graphics/cachedImage/CCachedImageManager";
     static final String DELEGATE = "dev/turboism/adapter/cubism/optimization/atlas/cache/AtlasCacheReuseDelegate";
 
@@ -134,7 +135,8 @@ public final class AtlasCacheReusePatcher {
                                             final boolean isInterface) {
                                         if (owner.equals(OWNER) && nm.equals(SETUP_NAME) && desc.equals(SETUP_DESC)) {
                                             anchors.merge("setup", 1, Integer::sum);
-                                        } else if (owner.equals(MANAGER) && nm.equals("a")) {
+                                        } else if (owner.equals(MANAGER)
+                                                && nm.equals(OptimizationHostNames.MANAGER_MEMBER_A)) {
                                             anchors.merge("managerRegister", 1, Integer::sum);
                                         }
                                     }
@@ -239,7 +241,7 @@ public final class AtlasCacheReusePatcher {
                                         delegate.visitMethodInsn(
                                                 Opcodes.INVOKEVIRTUAL,
                                                 MANAGER,
-                                                "a",
+                                                OptimizationHostNames.MANAGER_METHOD_A,
                                                 "(Lcom/live2d/graphics/CImageResource;)V",
                                                 false);
                                         delegate.visitInsn(Opcodes.RETURN);

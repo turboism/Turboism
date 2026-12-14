@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.uniform;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+
 /**
  * Reviewed JOGL members the uniform-location cache's lifecycle weave depends on.
  *
@@ -11,10 +13,10 @@ package dev.turboism.adapter.cubism.optimization.uniform;
 public final class UniformLocationTarget {
 
     /** Shader helper exposing the GL handle the uniform cache keys its entries by. */
-    public static final String GL_OWNER = "com.live2d.graphics3d.a";
+    public static final String GL_OWNER = OptimizationHostNames.GL_OWNER;
 
     /** Shader helper accessor returning the current GL handle. */
-    public static final String GL_ACCESSOR = "a";
+    public static final String GL_ACCESSOR = OptimizationHostNames.GL_ACCESSOR;
 
     /** {@code a() GL3}. */
     public static final String GL_ACCESSOR_DESCRIPTOR = "()Lcom/jogamp/opengl/GL3;";

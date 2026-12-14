@@ -33,6 +33,7 @@ class TargetClassTableTest {
             "mesh-interpolation",
             "mesh-mirror",
             "mesh-triangulation-hash",
+            "optimization-host-names",
             "model-update-skip",
             "parts-tree-custom-object",
             "physics-editor",

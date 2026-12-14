@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -28,13 +29,12 @@ final class MorphTargetKeyCache {
 
     private static final String CMODEL_CLASS = "com.live2d.cubism.doc.model.CModel";
     private static final String CMODEL_SOURCE_CLASS = "com.live2d.cubism.doc.model.CModelSource";
-    private static final String ROW_INFO_BASE_CLASS =
-            "com.live2d.cubism.view.palette.parameter.ui.SingleParameterRowWidget$a$a";
+    private static final String ROW_INFO_BASE_CLASS = OptimizationHostNames.ROW_INFO_BASE_CLASS;
     private static final String CARRAY_LIST_CLASS = "com.live2d.type.CArrayList";
 
     private static final String GET_SOURCE_METHOD = "getSource";
     private static final String GET_SOURCES_METHOD = "getSources";
-    private static final String GET_KEYS_LIST_METHOD = "b";
+    private static final String GET_KEYS_LIST_METHOD = OptimizationHostNames.GET_KEYS_LIST_METHOD;
 
     private static final String DRAWABLE_SET_CLASS = "com.live2d.cubism.doc.model.drawable.CDrawableSourceSet";
     private static final String DEFORMER_SET_CLASS = "com.live2d.cubism.doc.model.deformer.CDeformerSourceSet";

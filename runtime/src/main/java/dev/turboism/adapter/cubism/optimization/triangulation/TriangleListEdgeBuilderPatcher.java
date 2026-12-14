@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
 import java.util.List;
 import org.objectweb.asm.ClassReader;
@@ -16,7 +17,7 @@ final class TriangleListEdgeBuilderPatcher implements Opcodes {
     private static final String OWNER = TriangulationEdgeIndexPatcher.OWNER;
     private static final String EDGE = TriangulationEdgeIndexPatcher.EDGE;
     private static final String POINT = TriangulationEdgeIndexPatcher.POINT;
-    private static final String COLLECTION = "com/live2d/graphics3d/editableMesh/triangulation/k";
+    private static final String COLLECTION = OptimizationHostNames.COLLECTION;
     private static final String DESC = "()L" + COLLECTION + ";";
     private static final String QUERY = "(L" + EDGE + ";Z)Z";
     private static final String HELPER =
@@ -26,9 +27,9 @@ final class TriangleListEdgeBuilderPatcher implements Opcodes {
     /** The reviewed builder body queries the fresh local collection once per triangle edge. */
     private static final int BUILDER_QUERY_SITES = 3;
     /** Tokens the weave reads back from the builder body; each names one reviewed instruction. */
-    private static final String QUERY_CALL = COLLECTION + ".a" + QUERY;
+    private static final String QUERY_CALL = COLLECTION + OptimizationHostNames.QUERY_CALL + QUERY;
 
-    private static final String APPEND_CALL = COLLECTION + ".a(L" + EDGE + ";)Z";
+    private static final String APPEND_CALL = COLLECTION + OptimizationHostNames.APPEND_CALL + EDGE + ";)Z";
     private static final String NEW_COLLECTION = "type " + NEW + ' ' + COLLECTION;
     private static final String FALSE_CONSTANT = "insn " + ICONST_0;
     private static final String LOAD_PREFIX = "var " + ALOAD + ' ', STORE_PREFIX = "var " + ASTORE + ' ';
@@ -71,7 +72,8 @@ final class TriangleListEdgeBuilderPatcher implements Opcodes {
                                     final String descriptor,
                                     final String signature,
                                     final String[] exceptions) {
-                                if (!name.equals("b") || !descriptor.equals(DESC)) return null;
+                                if (!name.equals(OptimizationHostNames.TRIANGLE_LIST_EDGE_BUILDER_METHOD_B)
+                                        || !descriptor.equals(DESC)) return null;
                                 final List<String> tokens = new ArrayList<>();
                                 bodies.add(tokens);
                                 return new MethodVisitor(ASM9) {
@@ -137,7 +139,8 @@ final class TriangleListEdgeBuilderPatcher implements Opcodes {
                                     final String[] exceptions) {
                                 final MethodVisitor method =
                                         super.visitMethod(access, name, descriptor, signature, exceptions);
-                                if (!name.equals("b") || !descriptor.equals(DESC)) return method;
+                                if (!name.equals(OptimizationHostNames.TRIANGLE_LIST_EDGE_BUILDER_METHOD_B2)
+                                        || !descriptor.equals(DESC)) return method;
                                 return new Builder(method);
                             }
                         },
@@ -184,7 +187,7 @@ final class TriangleListEdgeBuilderPatcher implements Opcodes {
                 final int opcode, final String owner, final String name, final String descriptor, final boolean itf) {
             if (opcode != INVOKEVIRTUAL
                     || !owner.equals(COLLECTION)
-                    || !name.equals("a")
+                    || !name.equals(OptimizationHostNames.TRIANGLE_LIST_EDGE_BUILDER_METHOD_A)
                     || !descriptor.equals(QUERY)) {
                 super.visitMethodInsn(opcode, owner, name, descriptor, itf);
                 return;
@@ -198,8 +201,8 @@ final class TriangleListEdgeBuilderPatcher implements Opcodes {
             super.visitVarInsn(ALOAD, STATE_LOCAL);
             super.visitJumpInsn(IFNULL, nativeQuery);
             super.visitVarInsn(ALOAD, STATE_LOCAL);
-            endpoint("a");
-            endpoint("b");
+            endpoint(OptimizationHostNames.TRIANGLE_LIST_EDGE_BUILDER_METHOD_A2);
+            endpoint(OptimizationHostNames.TRIANGLE_LIST_EDGE_BUILDER_METHOD_B3);
             super.visitMethodInsn(INVOKESTATIC, HELPER, "seen", "(L" + HELPER + ";II)I", false);
             super.visitVarInsn(ISTORE, SEEN_LOCAL);
             super.visitVarInsn(ILOAD, SEEN_LOCAL);

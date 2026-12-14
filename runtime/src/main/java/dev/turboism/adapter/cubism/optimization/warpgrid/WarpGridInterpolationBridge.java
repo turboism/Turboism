@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpgrid;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostHandles.HostField;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -1154,20 +1155,21 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             return new BorderGridHandles(
                     HostHandles.virtual(vecCls, "getX", "()F", OBJ_TO_FLOAT),
                     HostHandles.virtual(vecCls, "getY", "()F", OBJ_TO_FLOAT),
-                    HostHandles.getter(borderCls, "i", "Ljava/util/ArrayList;", OBJ_TO_OBJ),
-                    HostHandles.getter(borderCls, "g", "J", OBJ_TO_LONG),
-                    HostHandles.getter(borderCls, "c", "I", OBJ_TO_INT),
-                    HostHandles.getter(borderCls, "d", GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(borderCls, "e", GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(borderCls, "f", GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(itemCls, "b", GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(itemCls, "c", GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(itemCls, "d", GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(itemCls, "e", GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(itemCls, "f", "F", OBJ_TO_FLOAT),
-                    HostHandles.getter(itemCls, "g", "F", OBJ_TO_FLOAT),
-                    HostHandles.getter(itemCls, "h", "F", OBJ_TO_FLOAT),
-                    HostHandles.getter(itemCls, "i", "F", OBJ_TO_FLOAT));
+                    HostHandles.getter(
+                            borderCls, OptimizationHostNames.BORDER_FIELD_I, "Ljava/util/ArrayList;", OBJ_TO_OBJ),
+                    HostHandles.getter(borderCls, OptimizationHostNames.BORDER_FIELD_G, "J", OBJ_TO_LONG),
+                    HostHandles.getter(borderCls, OptimizationHostNames.BORDER_FIELD_C, "I", OBJ_TO_INT),
+                    HostHandles.getter(borderCls, OptimizationHostNames.BORDER_FIELD_D, GVEC_DESC, OBJ_TO_OBJ),
+                    HostHandles.getter(borderCls, OptimizationHostNames.BORDER_FIELD_E, GVEC_DESC, OBJ_TO_OBJ),
+                    HostHandles.getter(borderCls, OptimizationHostNames.BORDER_FIELD_F, GVEC_DESC, OBJ_TO_OBJ),
+                    HostHandles.getter(itemCls, OptimizationHostNames.ITEM_FIELD_B, GVEC_DESC, OBJ_TO_OBJ),
+                    HostHandles.getter(itemCls, OptimizationHostNames.ITEM_FIELD_C, GVEC_DESC, OBJ_TO_OBJ),
+                    HostHandles.getter(itemCls, OptimizationHostNames.ITEM_FIELD_D, GVEC_DESC, OBJ_TO_OBJ),
+                    HostHandles.getter(itemCls, OptimizationHostNames.ITEM_FIELD_E, GVEC_DESC, OBJ_TO_OBJ),
+                    HostHandles.getter(itemCls, OptimizationHostNames.ITEM_FIELD_F, "F", OBJ_TO_FLOAT),
+                    HostHandles.getter(itemCls, OptimizationHostNames.ITEM_FIELD_G, "F", OBJ_TO_FLOAT),
+                    HostHandles.getter(itemCls, OptimizationHostNames.ITEM_FIELD_H, "F", OBJ_TO_FLOAT),
+                    HostHandles.getter(itemCls, OptimizationHostNames.ITEM_FIELD_I, "F", OBJ_TO_FLOAT));
         }
     }
 

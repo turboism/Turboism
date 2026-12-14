@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.invoke.LambdaMetafactory;
@@ -327,22 +328,30 @@ public final class NativeMeshInterpolationBridge {
             MethodHandle morphExtended = MethodHandles.publicLookup()
                     .unreflect(extension.getMethod("getMorphTargetExtendedKeyforms"))
                     .asType(MethodType.methodType(List.class, Object.class));
-            keyClass = host(EXTENSION + "$b", loader, artifact);
+            keyClass = host(EXTENSION + OptimizationHostNames.KEY_CLASS, loader, artifact);
             Class<?> typeClass = host(
                     "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.ExtendedInterpolationType",
                     loader,
                     artifact);
             Class<?> vectorClass = host("com.live2d.graphics3d.type.GVector2", loader, artifact);
-            Class<?> calculatorClass =
-                    host("com.live2d.cubism.doc.model.interpolator.extendedInterpolation.a", loader, artifact);
-            Class<?> constants = host("jp.noids.util.ap", loader, artifact);
-            MethodHandle radians = MethodHandles.publicLookup().findStaticGetter(constants, "c", double.class);
+            Class<?> calculatorClass = host(OptimizationHostNames.CALCULATOR_CLASS, loader, artifact);
+            Class<?> constants = host(OptimizationHostNames.CONSTANTS, loader, artifact);
+            MethodHandle radians = MethodHandles.publicLookup()
+                    .findStaticGetter(constants, OptimizationHostNames.RADIANS, double.class);
             ellipse = typeClass.getField("ELLIPSE").get(null);
             sns = typeClass.getField("SNS_CURVE").get(null);
-            MethodHandle inserted = method(keyClass, "b", boolean.class, new Class<?>[0], Object.class);
-            MethodHandle value = method(keyClass, "a", float.class, new Class<?>[0], Object.class);
-            MethodHandle interval = method(keyClass, "c", int.class, new Class<?>[0], Object.class);
-            MethodHandle fraction = method(keyClass, "d", float.class, new Class<?>[0], Object.class);
+            MethodHandle inserted =
+                    method(keyClass, OptimizationHostNames.INSERTED, boolean.class, new Class<?>[0], Object.class);
+            MethodHandle value = method(
+                    keyClass,
+                    OptimizationHostNames.CLEAR_REFERENCES_METHOD_A,
+                    float.class,
+                    new Class<?>[0],
+                    Object.class);
+            MethodHandle interval =
+                    method(keyClass, OptimizationHostNames.INTERVAL, int.class, new Class<?>[0], Object.class);
+            MethodHandle fraction =
+                    method(keyClass, OptimizationHostNames.FRACTION, float.class, new Class<?>[0], Object.class);
             MethodHandle vector = MethodHandles.publicLookup()
                     .findConstructor(vectorClass, MethodType.methodType(void.class))
                     .asType(MethodType.methodType(Object.class));
@@ -356,10 +365,11 @@ public final class NativeMeshInterpolationBridge {
                     float.class);
             MethodHandle vectorX = method(vectorClass, "getX", float.class, new Class<?>[0], Object.class);
             MethodHandle vectorY = method(vectorClass, "getY", float.class, new Class<?>[0], Object.class);
-            MethodHandle calculator = method(typeClass, "b", Object.class, new Class<?>[0], Object.class);
+            MethodHandle calculator =
+                    method(typeClass, OptimizationHostNames.CALCULATOR, Object.class, new Class<?>[0], Object.class);
             MethodHandle initialize = method(
                     calculatorClass,
-                    "a",
+                    OptimizationHostNames.INITIALIZE,
                     void.class,
                     new Class<?>[] {List.class, boolean.class, List.class, List.class},
                     Object.class,
@@ -369,7 +379,7 @@ public final class NativeMeshInterpolationBridge {
                     List.class);
             MethodHandle evaluate = method(
                     calculatorClass,
-                    "a",
+                    OptimizationHostNames.EVALUATE,
                     Object.class,
                     new Class<?>[] {int.class, float.class, vectorClass},
                     Object.class,

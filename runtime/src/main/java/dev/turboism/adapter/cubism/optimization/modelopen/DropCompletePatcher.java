@@ -7,6 +7,7 @@ import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -19,7 +20,7 @@ import org.objectweb.asm.MethodVisitor;
 public final class DropCompletePatcher {
 
     /** Internal JVM name of Cubism's shared drop-payload helper class. */
-    public static final String EVENT_DROP_HELPER = "com/live2d/ui/event/a/a";
+    public static final String EVENT_DROP_HELPER = OptimizationHostNames.EVENT_DROP_HELPER;
 
     private static final String DROP_EVENT_PARAM_PREFIX = "(Ljava/awt/dnd/DropTargetDropEvent;)";
     private static final String DROP_EVENT_OWNER = "java/awt/dnd/DropTargetDropEvent";

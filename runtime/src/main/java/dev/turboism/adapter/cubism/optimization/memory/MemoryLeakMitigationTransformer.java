@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -47,15 +48,15 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
     private static final String BIPREDICATE_TEST_METHOD = "test";
     private static final String BIPREDICATE_TEST_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
 
-    private static final String INT_BUFFER_GETTER_METHOD = "i";
+    private static final String INT_BUFFER_GETTER_METHOD = OptimizationHostNames.INT_BUFFER_GETTER_METHOD;
     private static final String INT_BUFFER_GETTER_DESCRIPTOR = "()Ljava/nio/IntBuffer;";
     private static final String ARRAY_LIST_OWNER = "java/util/ArrayList";
     private static final String ARRAY_LIST_ADD_METHOD = "add";
     private static final String ARRAY_LIST_ADD_DESCRIPTOR = "(Ljava/lang/Object;)Z";
     private static final String ARRAY_LIST_COLLECTION_CTOR_DESCRIPTOR = "(Ljava/util/Collection;)V";
     private static final String CTOR_METHOD = "<init>";
-    private static final String C_IMAGE_COMPANION_OWNER = "com/live2d/graphics/CImage$a";
-    private static final String SENTINEL_IMAGE_METHOD = "a";
+    private static final String C_IMAGE_COMPANION_OWNER = OptimizationHostNames.C_IMAGE_COMPANION_OWNER;
+    private static final String SENTINEL_IMAGE_METHOD = OptimizationHostNames.SENTINEL_IMAGE_METHOD;
     private static final String SENTINEL_IMAGE_DESCRIPTOR = "()Ljava/awt/image/BufferedImage;";
     private static final String LIST_OWNER = "java/util/List";
     private static final String LIST_IS_EMPTY_METHOD = "isEmpty";
@@ -175,14 +176,16 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         if (partsTraversalOwner.equals(owner)) {
             return 1;
         }
-        return switch (owner) {
-            case MemoryLeakMitigationTarget.PARTS_PANEL_OWNER -> 3;
-            case MemoryLeakMitigationTarget.GL_BUFFER_FLOAT_OWNER,
-                    MemoryLeakMitigationTarget.GL_BUFFER_INT_OWNER,
-                    MemoryLeakMitigationTarget.G_TEXTURE_OWNER,
-                    MemoryLeakMitigationTarget.G_TEXTURE_2D_OWNER -> 2;
-            default -> 1;
-        };
+        if (MemoryLeakMitigationTarget.PARTS_PANEL_OWNER.equals(owner)) {
+            return 3;
+        }
+        if (MemoryLeakMitigationTarget.GL_BUFFER_FLOAT_OWNER.equals(owner)
+                || MemoryLeakMitigationTarget.GL_BUFFER_INT_OWNER.equals(owner)
+                || MemoryLeakMitigationTarget.G_TEXTURE_OWNER.equals(owner)
+                || MemoryLeakMitigationTarget.G_TEXTURE_2D_OWNER.equals(owner)) {
+            return 2;
+        }
+        return 1;
     }
 
     private static final class ClassRewriteTracker {
@@ -296,153 +299,144 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
             }
             return delegate;
         }
-        switch (owner) {
-            case MemoryLeakMitigationTarget.PARTS_PANEL_OWNER -> {
-                if (MemoryLeakMitigationTarget.PARTS_SET_TREE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.PARTS_SET_TREE_DESCRIPTOR.equals(descriptor)) {
-                    return entryBiConsumer(
-                            delegate, tracker, MemoryLeakMitigationBridge.ON_BEFORE_SET_TREE_SLOT, SLOT_ARG1);
-                }
-                if (MemoryLeakMitigationTarget.PARTS_UPDATE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.PARTS_BOOLEAN_PAIR_DESCRIPTOR.equals(descriptor)) {
-                    return new PartsUpdateMethodVisitor(delegate, tracker);
-                }
-                if (partsCloseMethod.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return new PanelCloseMethodVisitor(
-                            delegate, tracker, MemoryLeakMitigationBridge.ON_PARTS_CLOSE_SLOT);
-                }
+        if (owner.equals(MemoryLeakMitigationTarget.PARTS_PANEL_OWNER)) {
+            if (MemoryLeakMitigationTarget.PARTS_SET_TREE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.PARTS_SET_TREE_DESCRIPTOR.equals(descriptor)) {
+                return entryBiConsumer(
+                        delegate, tracker, MemoryLeakMitigationBridge.ON_BEFORE_SET_TREE_SLOT, SLOT_ARG1);
             }
-            case MemoryLeakMitigationTarget.GL_BUFFER_FLOAT_OWNER, MemoryLeakMitigationTarget.GL_BUFFER_INT_OWNER -> {
-                if (MemoryLeakMitigationTarget.GL_BUFFER_UPLOAD_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.GL_BUFFER_UPLOAD_DESCRIPTOR.equals(descriptor)) {
-                    return new VboPrepareMethodVisitor(delegate, tracker, owner);
-                }
+            if (MemoryLeakMitigationTarget.PARTS_UPDATE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.PARTS_BOOLEAN_PAIR_DESCRIPTOR.equals(descriptor)) {
+                return new PartsUpdateMethodVisitor(delegate, tracker);
             }
-            case MemoryLeakMitigationTarget.G_ENTITY_OWNER -> {
-                if (MemoryLeakMitigationTarget.ENTITY_DISPOSE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    // Wait until dispose() detaches from parent and sets enabled=false before queueing VBO release.
-                    return returnConsumer(delegate, tracker, MemoryLeakMitigationBridge.DISPOSE_ENTITY_SLOT, SLOT_THIS);
-                }
+            if (partsCloseMethod.equals(name) && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return new PanelCloseMethodVisitor(delegate, tracker, MemoryLeakMitigationBridge.ON_PARTS_CLOSE_SLOT);
             }
-            case MemoryLeakMitigationTarget.EDITABLE_MESH_SEL_OWNER -> {
-                if (MemoryLeakMitigationTarget.SELECTION_RESET_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return entryConsumer(
-                            delegate, tracker, MemoryLeakMitigationBridge.RESET_SELECTION_ENTITY_SLOT, SLOT_THIS);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.GL_BUFFER_FLOAT_OWNER)
+                || owner.equals(MemoryLeakMitigationTarget.GL_BUFFER_INT_OWNER)) {
+            if (MemoryLeakMitigationTarget.GL_BUFFER_UPLOAD_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.GL_BUFFER_UPLOAD_DESCRIPTOR.equals(descriptor)) {
+                return new VboPrepareMethodVisitor(delegate, tracker, owner);
             }
-            case MemoryLeakMitigationTarget.MESH_EDITOR_VC_OWNER -> {
-                if (MemoryLeakMitigationTarget.MESH_EDITOR_DEACTIVATE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return entryConsumer(
-                            delegate, tracker, MemoryLeakMitigationBridge.MESH_EDITOR_DEACTIVATE_SLOT, SLOT_THIS);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.G_ENTITY_OWNER)) {
+            if (MemoryLeakMitigationTarget.ENTITY_DISPOSE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                // Wait until dispose() detaches from parent and sets enabled=false before queueing VBO release.
+                return returnConsumer(delegate, tracker, MemoryLeakMitigationBridge.DISPOSE_ENTITY_SLOT, SLOT_THIS);
             }
-            case MemoryLeakMitigationTarget.MESH_EDITOR_EM_OWNER -> {
-                if (MemoryLeakMitigationTarget.MESH_EDITOR_END_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.MESH_EDITOR_END_SLOT, SLOT_THIS);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.EDITABLE_MESH_SEL_OWNER)) {
+            if (MemoryLeakMitigationTarget.SELECTION_RESET_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(
+                        delegate, tracker, MemoryLeakMitigationBridge.RESET_SELECTION_ENTITY_SLOT, SLOT_THIS);
             }
-            case MemoryLeakMitigationTarget.G_TEXTURE_OWNER -> {
-                if (MemoryLeakMitigationTarget.TEXTURE_RELEASE_GL_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.TEXTURE_RELEASE_GL_DESCRIPTOR.equals(descriptor)) {
-                    return entryConsumer(
-                            delegate, tracker, MemoryLeakMitigationBridge.CLEAR_TEXTURE_TRACKING_SLOT, SLOT_THIS);
-                }
-                if (MemoryLeakMitigationTarget.ENTITY_DISPOSE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.DISPOSE_TEXTURE_SLOT, SLOT_THIS);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.MESH_EDITOR_VC_OWNER)) {
+            if (MemoryLeakMitigationTarget.MESH_EDITOR_DEACTIVATE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(
+                        delegate, tracker, MemoryLeakMitigationBridge.MESH_EDITOR_DEACTIVATE_SLOT, SLOT_THIS);
             }
-            case MemoryLeakMitigationTarget.G_TEXTURE_2D_OWNER -> {
-                if (MemoryLeakMitigationTarget.TEXTURE_SETUP_EXE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.TEXTURE_SETUP_EXE_DESCRIPTOR.equals(descriptor)) {
-                    return returnBiConsumer(
-                            delegate, tracker, MemoryLeakMitigationBridge.OBSERVE_TEXTURE_SLOT, SLOT_ARG1);
-                }
-                if (MemoryLeakMitigationTarget.ENTITY_DISPOSE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return returnConsumer(
-                            delegate, tracker, MemoryLeakMitigationBridge.DISPOSE_TEXTURE_SLOT, SLOT_THIS);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.MESH_EDITOR_EM_OWNER)) {
+            if (MemoryLeakMitigationTarget.MESH_EDITOR_END_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.MESH_EDITOR_END_SLOT, SLOT_THIS);
             }
-            case MemoryLeakMitigationTarget.GL_WRAPPER_OWNER -> {
-                if (MemoryLeakMitigationTarget.GL_WRAPPER_DESTROY_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return returnConsumer(
-                            delegate, tracker, MemoryLeakMitigationBridge.GL_WRAPPER_DESTROY_SLOT, SLOT_THIS);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.G_TEXTURE_OWNER)) {
+            if (MemoryLeakMitigationTarget.TEXTURE_RELEASE_GL_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.TEXTURE_RELEASE_GL_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(
+                        delegate, tracker, MemoryLeakMitigationBridge.CLEAR_TEXTURE_TRACKING_SLOT, SLOT_THIS);
             }
-            case MemoryLeakMitigationTarget.GL_WRAPPER_LISTENER_OWNER,
-                    MemoryLeakMitigationTarget.GL_JPANEL_WRAPPER_LISTENER_OWNER -> {
-                if (MemoryLeakMitigationTarget.GL_EVENT_DISPOSE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.GL_EVENT_DISPOSE_DESCRIPTOR.equals(descriptor)) {
-                    return entryConsumer(
-                            delegate, tracker, MemoryLeakMitigationBridge.DISPOSE_GL_CONTEXT_SLOT, SLOT_ARG1);
-                }
+            if (MemoryLeakMitigationTarget.ENTITY_DISPOSE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.DISPOSE_TEXTURE_SLOT, SLOT_THIS);
             }
-            case MemoryLeakMitigationTarget.UNDO_MANAGER_OWNER -> {
-                if (MemoryLeakMitigationTarget.UNDO_CLEANUP_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return returnConsumer(delegate, tracker, MemoryLeakMitigationBridge.UNDO_CLEANUP_SLOT, SLOT_THIS);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.G_TEXTURE_2D_OWNER)) {
+            if (MemoryLeakMitigationTarget.TEXTURE_SETUP_EXE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.TEXTURE_SETUP_EXE_DESCRIPTOR.equals(descriptor)) {
+                return returnBiConsumer(delegate, tracker, MemoryLeakMitigationBridge.OBSERVE_TEXTURE_SLOT, SLOT_ARG1);
             }
-            case MemoryLeakMitigationTarget.MODELING_DOC_OWNER -> {
-                if (MemoryLeakMitigationTarget.CLOSE_FILE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.CLOSE_FILE_DESCRIPTOR.equals(descriptor)) {
-                    return new ModelingDocCloseMethodVisitor(delegate, tracker);
-                }
+            if (MemoryLeakMitigationTarget.ENTITY_DISPOSE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return returnConsumer(delegate, tracker, MemoryLeakMitigationBridge.DISPOSE_TEXTURE_SLOT, SLOT_THIS);
             }
-            case MemoryLeakMitigationTarget.SCENE_DOC_OWNER -> {
-                if (MemoryLeakMitigationTarget.CLOSE_DOCUMENT_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return returnConsumer(
-                            delegate, tracker, MemoryLeakMitigationBridge.SCENE_DOC_CLOSE_SLOT, SLOT_THIS);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.GL_WRAPPER_OWNER)) {
+            if (MemoryLeakMitigationTarget.GL_WRAPPER_DESTROY_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return returnConsumer(delegate, tracker, MemoryLeakMitigationBridge.GL_WRAPPER_DESTROY_SLOT, SLOT_THIS);
             }
-            case MemoryLeakMitigationTarget.IMAGE_RESOURCE_OWNER -> {
-                if (MemoryLeakMitigationTarget.RELEASE_RESOURCE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.RELEASE_RESOURCE_DESCRIPTOR.equals(descriptor)) {
-                    return new ImageReleaseMethodVisitor(delegate, tracker);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.GL_WRAPPER_LISTENER_OWNER)
+                || owner.equals(MemoryLeakMitigationTarget.GL_JPANEL_WRAPPER_LISTENER_OWNER)) {
+            if (MemoryLeakMitigationTarget.GL_EVENT_DISPOSE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.GL_EVENT_DISPOSE_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.DISPOSE_GL_CONTEXT_SLOT, SLOT_ARG1);
             }
-            case MemoryLeakMitigationTarget.IMAGE_RESOURCE_COMPANION_OWNER -> {
-                if (MemoryLeakMitigationTarget.IMAGE_CLEANUP_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return new ImageArchiveCleanupVisitor(delegate, tracker);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.UNDO_MANAGER_OWNER)) {
+            if (MemoryLeakMitigationTarget.UNDO_CLEANUP_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return returnConsumer(delegate, tracker, MemoryLeakMitigationBridge.UNDO_CLEANUP_SLOT, SLOT_THIS);
             }
-            case MemoryLeakMitigationTarget.WRITABLE_IMAGE_OWNER -> {
-                if (MemoryLeakMitigationTarget.FLUSH_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return new WritableImageFlushVisitor(delegate, tracker);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.MODELING_DOC_OWNER)) {
+            if (MemoryLeakMitigationTarget.CLOSE_FILE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.CLOSE_FILE_DESCRIPTOR.equals(descriptor)) {
+                return new ModelingDocCloseMethodVisitor(delegate, tracker);
             }
-            case MemoryLeakMitigationTarget.INSPECTOR_CTRL_OWNER -> {
-                if (MemoryLeakMitigationTarget.INSPECTOR_UPDATE_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.INSPECTOR_UPDATE_DESCRIPTOR.equals(descriptor)) {
-                    return new InspectorUpdateVisitor(delegate, tracker);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.SCENE_DOC_OWNER)) {
+            if (MemoryLeakMitigationTarget.CLOSE_DOCUMENT_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return returnConsumer(delegate, tracker, MemoryLeakMitigationBridge.SCENE_DOC_CLOSE_SLOT, SLOT_THIS);
             }
-            case MemoryLeakMitigationTarget.VIEW_CONTEXT_OWNER -> {
-                if (MemoryLeakMitigationTarget.CLOSE_VIEW_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.VIEW_CLOSE_SLOT, SLOT_THIS);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.IMAGE_RESOURCE_OWNER)) {
+            if (MemoryLeakMitigationTarget.RELEASE_RESOURCE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.RELEASE_RESOURCE_DESCRIPTOR.equals(descriptor)) {
+                return new ImageReleaseMethodVisitor(delegate, tracker);
             }
-            case MemoryLeakMitigationTarget.PARAM_GROUP_ROW_WIDGET_OWNER -> {
-                if (MemoryLeakMitigationTarget.RENAME_FOLDER_METHOD.equals(name)
-                        && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return returnConsumer(delegate, tracker, MemoryLeakMitigationBridge.PARAM_RENAME_SLOT, SLOT_THIS);
-                }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.IMAGE_RESOURCE_COMPANION_OWNER)) {
+            if (MemoryLeakMitigationTarget.IMAGE_CLEANUP_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return new ImageArchiveCleanupVisitor(delegate, tracker);
             }
-            default -> {
-                // Handled exclusively for declared owners.
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.WRITABLE_IMAGE_OWNER)) {
+            if (MemoryLeakMitigationTarget.FLUSH_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return new WritableImageFlushVisitor(delegate, tracker);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.INSPECTOR_CTRL_OWNER)) {
+            if (MemoryLeakMitigationTarget.INSPECTOR_UPDATE_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.INSPECTOR_UPDATE_DESCRIPTOR.equals(descriptor)) {
+                return new InspectorUpdateVisitor(delegate, tracker);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.VIEW_CONTEXT_OWNER)) {
+            if (MemoryLeakMitigationTarget.CLOSE_VIEW_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return entryConsumer(delegate, tracker, MemoryLeakMitigationBridge.VIEW_CLOSE_SLOT, SLOT_THIS);
+            }
+
+        } else if (owner.equals(MemoryLeakMitigationTarget.PARAM_GROUP_ROW_WIDGET_OWNER)) {
+            if (MemoryLeakMitigationTarget.RENAME_FOLDER_METHOD.equals(name)
+                    && MemoryLeakMitigationTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
+                return returnConsumer(delegate, tracker, MemoryLeakMitigationBridge.PARAM_RENAME_SLOT, SLOT_THIS);
             }
         }
+        // Handled exclusively for declared owners.
+
         return delegate;
     }
 

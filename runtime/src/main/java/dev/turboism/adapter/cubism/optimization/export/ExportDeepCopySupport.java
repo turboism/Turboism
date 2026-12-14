@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Constructor;
@@ -31,27 +32,27 @@ import java.util.List;
  */
 public final class ExportDeepCopySupport {
 
-    private static final String COPY_PARAM_CLASS = "com.live2d.core.a";
-    private static final String COPY_PARAM_KIND_CLASS = "com.live2d.core.a$c";
+    private static final String COPY_PARAM_CLASS = OptimizationHostNames.COPY_PARAM_CLASS;
+    private static final String COPY_PARAM_KIND_CLASS = OptimizationHostNames.COPY_PARAM_KIND_CLASS;
     private static final String FUNCTION0_CLASS = "kotlin.jvm.functions.Function0";
-    private static final String VERIFY_CONTEXT_CLASS = "com.live2d.util.verify.a";
-    private static final String EXTENDED_INTERPOLATION_CLASS =
-            "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.l";
+    private static final String VERIFY_CONTEXT_CLASS = OptimizationHostNames.VERIFY_CONTEXT_CLASS;
+    private static final String EXTENDED_INTERPOLATION_CLASS = OptimizationHostNames.EXTENDED_INTERPOLATION_CLASS;
 
     /** Copy-context kind whose copy result must carry freshly generated guids. */
-    private static final String COPY_KIND_NEW_IDENTITIES = "a";
+    private static final String COPY_KIND_NEW_IDENTITIES = OptimizationHostNames.COPY_KIND_NEW_IDENTITIES;
 
     /** Copy-context entry point that drives one copy and finishes its post-processing. */
-    private static final String COPY_DRIVER = "a";
+    private static final String COPY_DRIVER = OptimizationHostNames.COPY_DRIVER;
 
     private static final String DEEP_COPY = "deepCopy";
     private static final String VERIFY = "verify";
     private static final String SETUP = "setup";
     private static final String GET_TEXTURE_MANAGER = "getTextureManager";
     private static final String GET_TEXTURE_ATLASES = "getTextureAtlases";
-    private static final String PROGRESS_SETTER = "b";
-    private static final String EXTENDED_INTERPOLATION_ENABLED = "a";
-    private static final String EXTENDED_INTERPOLATION_SINGLETON = "a";
+    private static final String PROGRESS_SETTER = OptimizationHostNames.PROGRESS_SETTER;
+    private static final String EXTENDED_INTERPOLATION_ENABLED = OptimizationHostNames.EXTENDED_INTERPOLATION_ENABLED;
+    private static final String EXTENDED_INTERPOLATION_SINGLETON =
+            OptimizationHostNames.EXTENDED_INTERPOLATION_SINGLETON;
     private static final String FUNCTION0_INVOKE = "invoke";
     private static final String FUNCTION0_ARITY = "getArity";
     private static final String OBJECT_HASH_CODE = "hashCode";

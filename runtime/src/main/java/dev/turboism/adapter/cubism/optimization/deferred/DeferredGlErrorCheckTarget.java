@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -26,21 +27,21 @@ public record DeferredGlErrorCheckTarget(
         HostArtifactDigest digest, String version, String errorOwner, String frameOwner) {
 
     /** Obfuscated shader helper owning the per-draw error-check site (5.3.x). */
-    public static final String ERROR_OWNER = "com/live2d/graphics3d/shader/A";
+    public static final String ERROR_OWNER = OptimizationHostNames.ERROR_OWNER;
     /** Same helper on Cubism 5.2.x, where the class kept its earlier name. */
-    public static final String ERROR_OWNER_5203 = "com/live2d/graphics3d/shader/y";
+    public static final String ERROR_OWNER_5203 = OptimizationHostNames.ERROR_OWNER5203;
     /** Same helper on Cubism 5.0.x and 5.1.x. */
-    public static final String ERROR_OWNER_5051 = "com/live2d/graphics3d/shader/w";
+    public static final String ERROR_OWNER_5051 = OptimizationHostNames.ERROR_OWNER5051;
     /** Render-scope owner whose {@code render3d} exit is the frame boundary. */
-    public static final String FRAME_OWNER = "com/live2d/cubism/view/gl/SGFramework/g";
+    public static final String FRAME_OWNER = OptimizationHostNames.FRAME_OWNER;
     /** Obfuscated error-check method name, identical on all supported artifacts. */
-    public static final String ERROR_METHOD = "a";
+    public static final String ERROR_METHOD = OptimizationHostNames.ERROR_METHOD;
     /** {@code a(GL, String, boolean) int} — returns the checked error code. */
     public static final String ERROR_DESCRIPTOR = "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I";
     /** Frame-boundary method name on the render-scope owner. */
     public static final String FRAME_METHOD = "render3d";
     /** {@code render3d(graphics3d/a) void}. */
-    public static final String FRAME_DESCRIPTOR = "(Lcom/live2d/graphics3d/a;)V";
+    public static final String FRAME_DESCRIPTOR = OptimizationHostNames.FRAME_DESCRIPTOR;
 
     public DeferredGlErrorCheckTarget {
         Objects.requireNonNull(digest, "digest");

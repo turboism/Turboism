@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.invoke.MethodHandle;
@@ -28,19 +29,19 @@ public final class TextureAtlasMeshFastOps {
     private static final String POINT_CLASS = MESH_PACKAGE + "MPoint2";
     private static final String EDGE_CLASS = MESH_PACKAGE + "MEdge";
     private static final String EDGE_TYPE_CLASS = EDGE_CLASS + "$EdgeType";
-    private static final String COMPANION_CLASS = MESH_CLASS + "$a";
+    private static final String COMPANION_CLASS = MESH_CLASS + OptimizationHostNames.COMPANION_CLASS;
     private static final String AUTO_TRIANGULATION_NAME = "AUTO_TRIANGULATION";
     private static final String COMPANION_FIELD = "Companion";
     private static final String EDGES_FIELD = "_edges";
     private static final String EDGE_VERSION_FIELD = "_edge_edit_version";
-    private static final String CW_PATCH_METHOD = "a";
+    private static final String CW_PATCH_METHOD = OptimizationHostNames.CW_PATCH_METHOD;
     private static final String CLEAR_AUTO_METHOD = "clearAutoTriangulation";
     private static final String POINTS_METHOD = "getPoints";
     private static final String EDGES_METHOD = "getEdges";
     private static final String EDGE_INDEX1_METHOD = "getIndex1";
     private static final String EDGE_INDEX2_METHOD = "getIndex2";
     private static final String EDGE_TYPE_METHOD = "getType";
-    private static final String EDGE_PRIORITY_METHOD = "a";
+    private static final String EDGE_PRIORITY_METHOD = OptimizationHostNames.EDGE_PRIORITY_METHOD;
     private static final String POINT_X_METHOD = "getX";
     private static final String POINT_Y_METHOD = "getY";
     private static final String SET_CACHED_INDICES_METHOD = "setCached_indices$core";

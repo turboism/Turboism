@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -17,22 +18,21 @@ import org.objectweb.asm.Type;
  */
 final class AutoMeshContourPatcher {
 
-    static final String CONTOUR_TARGET_INTERNAL = "com/live2d/graphics/image/polygonMaker2/o";
+    static final String CONTOUR_TARGET_INTERNAL = OptimizationHostNames.CONTOUR_TARGET_INTERNAL;
 
     private static final String ACCELERATOR_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/meshedit/AutoMeshContourAccelerator";
-    private static final String BUILD_MASK_NAME = "c";
-    private static final String BUILD_MASK_DESC =
-            "(Lcom/live2d/graphics/image/polygonMaker2/q;I)Ljava/awt/image/BufferedImage;";
+    private static final String BUILD_MASK_NAME = OptimizationHostNames.BUILD_MASK_NAME;
+    private static final String BUILD_MASK_DESC = OptimizationHostNames.BUILD_MASK_DESC;
     private static final String BRIDGE_BUILD_MASK_NAME = "tryBuildRegionMask";
     private static final String BRIDGE_BUILD_MASK_DESC = "(Ljava/lang/Object;I)Ljava/awt/image/BufferedImage;";
 
-    private static final String FIND_WHITE_NAME = "a";
-    private static final String FIND_WHITE_DESC = "(Ljava/awt/image/BufferedImage;)Ljp/live2d/type_editor/f;";
+    private static final String FIND_WHITE_NAME = OptimizationHostNames.FIND_WHITE_NAME;
+    private static final String FIND_WHITE_DESC = OptimizationHostNames.FIND_WHITE_DESC;
     private static final String BRIDGE_FIND_WHITE_NAME = "findFirstWhitePixel";
     private static final String BRIDGE_FIND_WHITE_DESC =
             "(Ljava/awt/image/BufferedImage;Ljava/lang/Class;)Ljava/lang/Object;";
-    private static final String INT_POINT_INTERNAL = "jp/live2d/type_editor/f";
+    private static final String INT_POINT_INTERNAL = OptimizationHostNames.INT_POINT_INTERNAL;
 
     private static final int ARG_SLOT_1 = 1;
     private static final int ARG_SLOT_2 = 2;

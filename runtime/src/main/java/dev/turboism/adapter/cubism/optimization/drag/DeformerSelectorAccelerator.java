@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -47,14 +48,14 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
     private static final String CONTROLLABLE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllable";
     private static final String CONTROLLABLE_SOURCE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllableSource";
     private static final String PART_SOURCE_OWNER = "com/live2d/cubism/doc/model/parts/CPartSource";
-    private static final String ID_OWNER = "com/live2d/core/id/Id";
+    private static final String ID_OWNER = OptimizationHostNames.ID_OWNER;
     private static final String DEFORMER_GUID_OWNER = "com/live2d/type/CDeformerGuid";
-    private static final String DEFORMER_GUID_COMPANION_OWNER = "com/live2d/type/CDeformerGuid$a";
+    private static final String DEFORMER_GUID_COMPANION_OWNER = OptimizationHostNames.DEFORMER_GUID_COMPANION_OWNER;
     private static final String COMBO_OWNER = "com/live2d/ui/control/CComboBox";
-    private static final String COMBO_MODEL_OWNER = "com/live2d/ui/control/CComboBox$a";
-    private static final String SWING_COMBO_OWNER = "com/live2d/ui/swingImpl/l";
+    private static final String COMBO_MODEL_OWNER = OptimizationHostNames.COMBO_MODEL_OWNER;
+    private static final String SWING_COMBO_OWNER = OptimizationHostNames.SWING_COMBO_OWNER;
     private static final String INSPECTOR_OWNER = "com/live2d/inspector/simpleInspectors/CInspector_CInspectableObject";
-    private static final String INSPECTOR_LOCK_OWNER = "com/live2d/inspector/i";
+    private static final String INSPECTOR_LOCK_OWNER = OptimizationHostNames.INSPECTOR_LOCK_OWNER;
     private static final String APP_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting";
     private static final String DEFORMER_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$Deformer";
 
@@ -610,8 +611,11 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                     comboItemCls, "(L" + DEFORMER_SOURCE_OWNER + ";Ljava/lang/String;)V", OBJ_STR_TO_OBJ);
             final MethodHandle guidCompanionField =
                     HostHandles.getter(guidCls, "Companion", "L" + DEFORMER_GUID_COMPANION_OWNER + ";", STATIC_TO_OBJ);
-            final MethodHandle guidRootAccessor =
-                    HostHandles.virtual(guidCompCls, "a", "()L" + DEFORMER_GUID_OWNER + ";", OBJ_TO_OBJ);
+            final MethodHandle guidRootAccessor = HostHandles.virtual(
+                    guidCompCls,
+                    OptimizationHostNames.GUID_ROOT_ACCESSOR,
+                    "()L" + DEFORMER_GUID_OWNER + ";",
+                    OBJ_TO_OBJ);
             final MethodHandle inspectorIsEnabled = HostHandles.virtual(inspectorCls, "isEnabled", "()Z", OBJ_TO_BOOL);
             final MethodHandle inspectorIsEditable =
                     HostHandles.virtual(inspectorCls, "isEditable", "()Z", OBJ_TO_BOOL);
@@ -642,9 +646,13 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                 final Class<?> lockCls = HostHandles.load(loader, INSPECTOR_LOCK_OWNER);
                 inspectorGetFormAnimationLock =
                         HostHandles.virtual(inspectorCls, "getFormAnimationLock", "()Z", OBJ_TO_BOOL);
-                inspectorLockInstanceGetter =
-                        HostHandles.getter(lockCls, "a", "L" + INSPECTOR_LOCK_OWNER + ";", STATIC_TO_OBJ);
-                inspectorLockActiveAccessor = HostHandles.virtual(lockCls, "b", "()Z", OBJ_TO_BOOL);
+                inspectorLockInstanceGetter = HostHandles.getter(
+                        lockCls,
+                        OptimizationHostNames.INSPECTOR_LOCK_INSTANCE_GETTER,
+                        "L" + INSPECTOR_LOCK_OWNER + ";",
+                        STATIC_TO_OBJ);
+                inspectorLockActiveAccessor = HostHandles.virtual(
+                        lockCls, OptimizationHostNames.INSPECTOR_LOCK_ACTIVE_ACCESSOR, "()Z", OBJ_TO_BOOL);
             } catch (final ReflectiveOperationException | LinkageError failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 inspectorGetFormAnimationLock = null;

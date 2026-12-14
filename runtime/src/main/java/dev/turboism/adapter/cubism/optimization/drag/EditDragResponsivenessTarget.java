@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -34,16 +35,16 @@ public record EditDragResponsivenessTarget(HostArtifactDigest digest, String ver
     public static final int EXPECTED_OWNERS = 7;
 
     /** Swing mouse listener adapter dispatching drag sessions on Cubism widgets. */
-    public static final String MOUSE_LISTENER_OWNER = "com/live2d/ui/m$b";
+    public static final String MOUSE_LISTENER_OWNER = OptimizationHostNames.MOUSE_LISTENER_OWNER;
 
     /** Swing mouse event delegate holding the target widget reference. */
-    public static final String MOUSE_DELEGATE_OWNER = "com/live2d/ui/m";
+    public static final String MOUSE_DELEGATE_OWNER = OptimizationHostNames.MOUSE_DELEGATE_OWNER;
 
     /** Canvas OpenGL widget wrapper class distinguishing canvas drags from control drags. */
     public static final String CANVAS_WIDGET_OWNER = "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper";
 
     /** OpenGL event listener inner class driving canvas display frames. */
-    public static final String CANVAS_DISPLAY_OWNER = "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c";
+    public static final String CANVAS_DISPLAY_OWNER = OptimizationHostNames.CANVAS_DISPLAY_OWNER;
 
     /** Method name on {@link #CANVAS_DISPLAY_OWNER} rendering a canvas GL frame. */
     public static final String DISPLAY_METHOD = "display";
@@ -52,7 +53,7 @@ public record EditDragResponsivenessTarget(HostArtifactDigest digest, String ver
     public static final String DISPLAY_DESCRIPTOR = "(Lcom/jogamp/opengl/GLAutoDrawable;)V";
 
     /** Field name storing the enclosing wrapper on {@link #CANVAS_DISPLAY_OWNER}. */
-    public static final String DISPLAY_CANVAS_FIELD = "a";
+    public static final String DISPLAY_CANVAS_FIELD = OptimizationHostNames.DISPLAY_CANVAS_FIELD;
 
     /** Field descriptor of {@link #DISPLAY_CANVAS_FIELD}. */
     public static final String DISPLAY_CANVAS_FIELD_DESCRIPTOR =
@@ -72,7 +73,7 @@ public record EditDragResponsivenessTarget(HostArtifactDigest digest, String ver
             "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector$ViewCtrlInspector";
 
     /** Internal inspector palette coordinator scheduling and applying inspector rebuilds. */
-    public static final String INSPECTOR_INTERNAL_OWNER = "com/live2d/cubism/view/palette/inspector/d";
+    public static final String INSPECTOR_INTERNAL_OWNER = OptimizationHostNames.INSPECTOR_INTERNAL_OWNER;
 
     /** Inspector deformer-selector dropdown factory rebuilding the deformer hierarchy tree. */
     public static final String DEFORMER_SELECTOR_OWNER =
@@ -95,22 +96,22 @@ public record EditDragResponsivenessTarget(HostArtifactDigest digest, String ver
     public static final String MOUSE_EVENT_DESCRIPTOR = "(Ljava/awt/event/MouseEvent;)V";
 
     /** Field name storing the enclosing mouse delegate on {@link #MOUSE_LISTENER_OWNER}. */
-    public static final String LISTENER_DELEGATE_FIELD = "a";
+    public static final String LISTENER_DELEGATE_FIELD = OptimizationHostNames.LISTENER_DELEGATE_FIELD;
 
     /** Field descriptor of {@link #LISTENER_DELEGATE_FIELD}. */
-    public static final String LISTENER_DELEGATE_DESCRIPTOR = "Lcom/live2d/ui/m;";
+    public static final String LISTENER_DELEGATE_DESCRIPTOR = OptimizationHostNames.LISTENER_DELEGATE_DESCRIPTOR;
 
     /** Field name storing active drag session state on {@link #MOUSE_LISTENER_OWNER}. */
-    public static final String LISTENER_SESSION_FIELD = "b";
+    public static final String LISTENER_SESSION_FIELD = OptimizationHostNames.LISTENER_SESSION_FIELD;
 
     /** Field descriptor of {@link #LISTENER_SESSION_FIELD}. */
-    public static final String LISTENER_SESSION_DESCRIPTOR = "Lcom/live2d/ui/event/l;";
+    public static final String LISTENER_SESSION_DESCRIPTOR = OptimizationHostNames.LISTENER_SESSION_DESCRIPTOR;
 
     /** Method name on {@link #MOUSE_DELEGATE_OWNER} returning the owning UI node. */
-    public static final String DELEGATE_WIDGET_METHOD = "a";
+    public static final String DELEGATE_WIDGET_METHOD = OptimizationHostNames.DELEGATE_WIDGET_METHOD;
 
     /** Method descriptor of {@link #DELEGATE_WIDGET_METHOD}. */
-    public static final String DELEGATE_WIDGET_DESCRIPTOR = "()Lcom/live2d/ui/a;";
+    public static final String DELEGATE_WIDGET_DESCRIPTOR = OptimizationHostNames.DELEGATE_WIDGET_DESCRIPTOR;
 
     /** Method name on {@link #WIDGET_OWNER} assigning a Cubism cursor. */
     public static final String SET_CURSOR_METHOD = "setCursor";
@@ -137,7 +138,7 @@ public record EditDragResponsivenessTarget(HostArtifactDigest digest, String ver
     public static final String UPDATE_DELAY_DESCRIPTOR = "(I)V";
 
     /** Internal inspector schedule/apply method name on {@link #INSPECTOR_INTERNAL_OWNER}. */
-    public static final String INSPECTOR_INTERNAL_METHOD = "a";
+    public static final String INSPECTOR_INTERNAL_METHOD = OptimizationHostNames.INSPECTOR_INTERNAL_METHOD;
 
     /** Method descriptor of {@link #INSPECTOR_INTERNAL_OWNER} immediate list application. */
     public static final String INSPECTOR_APPLY_DESCRIPTOR = "(Ljava/util/List;)V";

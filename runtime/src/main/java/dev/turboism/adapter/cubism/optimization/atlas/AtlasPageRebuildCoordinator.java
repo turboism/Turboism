@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReusePatcher;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasPageScheduler;
@@ -25,7 +26,7 @@ public final class AtlasPageRebuildCoordinator {
     private static final String CLASS_TEXTURE_ATLAS = "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas";
     private static final String CLASS_TAE_DATA_MODEL =
             "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel";
-    private static final String CLASS_PROGRESS = "com.live2d.util.a.a";
+    private static final String CLASS_PROGRESS = OptimizationHostNames.CLASS_PROGRESS;
     private static final String CLASS_FUNCTION1 = "kotlin.jvm.functions.Function1";
     private static final String CLASS_UNIT = "kotlin.Unit";
 
@@ -320,7 +321,7 @@ public final class AtlasPageRebuildCoordinator {
                 if (foundAtlas == null || foundModel == null) {
                     return null;
                 }
-                final Method gMethod = taeClass.getMethod("g");
+                final Method gMethod = taeClass.getMethod(OptimizationHostNames.G_METHOD);
                 return new ConfirmTaskHandles(
                         foundAtlas, foundModel, MethodHandles.lookup().unreflect(gMethod));
             } catch (final ReflectiveOperationException | LinkageError failure) {
@@ -389,8 +390,9 @@ public final class AtlasPageRebuildCoordinator {
 
                 final Method updateTexM =
                         atlasClass.getMethod("updateTexture", boolean.class, boolean.class, progressClass);
-                final Method cancelM = progressClass.getMethod("c");
-                final Method subTaskM = progressClass.getMethod("a", int.class, function1Class);
+                final Method cancelM = progressClass.getMethod(OptimizationHostNames.CANCEL_M);
+                final Method subTaskM =
+                        progressClass.getMethod(OptimizationHostNames.SUB_TASK_M, int.class, function1Class);
 
                 return new HostCommitHandles(
                         loader,

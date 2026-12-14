@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.geom.Point2D;
 import java.lang.reflect.Field;
@@ -26,18 +27,18 @@ public final class AutoMeshPolygonMakerAccelerator {
     private static final int DEFAULT_MAX_DISTANCE = 250;
     private static final int ZERO_DISTANCE = 0;
 
-    private static final String DIST_FLAG_FIELD = "b";
-    private static final String DIST_LABELS_FIELD = "c";
-    private static final String DIST_VALUES_FIELD = "d";
-    private static final String DIST_WIDTH_FIELD = "e";
-    private static final String DIST_HEIGHT_FIELD = "f";
-    private static final String DIST_MAX_FIELD = "i";
+    private static final String DIST_FLAG_FIELD = OptimizationHostNames.DIST_FLAG_FIELD;
+    private static final String DIST_LABELS_FIELD = OptimizationHostNames.DIST_LABELS_FIELD;
+    private static final String DIST_VALUES_FIELD = OptimizationHostNames.DIST_VALUES_FIELD;
+    private static final String DIST_WIDTH_FIELD = OptimizationHostNames.DIST_WIDTH_FIELD;
+    private static final String DIST_HEIGHT_FIELD = OptimizationHostNames.DIST_HEIGHT_FIELD;
+    private static final String DIST_MAX_FIELD = OptimizationHostNames.DIST_MAX_FIELD;
 
-    private static final String MAKER_LABEL_MAP_FIELD = "j";
-    private static final String LABEL_MAP_DATA_FIELD = "a";
-    private static final String LABEL_MAP_WIDTH_FIELD = "b";
-    private static final String LABEL_MAP_HEIGHT_FIELD = "c";
-    private static final String LABEL_MAP_DIRTY_FIELD = "h";
+    private static final String MAKER_LABEL_MAP_FIELD = OptimizationHostNames.MAKER_LABEL_MAP_FIELD2;
+    private static final String LABEL_MAP_DATA_FIELD = OptimizationHostNames.LABEL_MAP_DATA_FIELD;
+    private static final String LABEL_MAP_WIDTH_FIELD = OptimizationHostNames.LABEL_MAP_WIDTH_FIELD;
+    private static final String LABEL_MAP_HEIGHT_FIELD = OptimizationHostNames.LABEL_MAP_HEIGHT_FIELD;
+    private static final String LABEL_MAP_DIRTY_FIELD = OptimizationHostNames.LABEL_MAP_DIRTY_FIELD;
 
     private static final ClassValue<DistanceMapBindings> DISTANCE_MAP_BINDINGS = new ClassValue<>() {
         @Override

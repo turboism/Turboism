@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -33,7 +34,7 @@ public final class MeshSubdivideAccelerator {
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     private static final String COORD_TYPE_CLASS = "com.live2d.doc.CoordType";
     private static final String COORD_TYPE_COMPANION_FIELD = "Companion";
-    private static final String COORD_TYPE_MODEL_METHOD = "c";
+    private static final String COORD_TYPE_MODEL_METHOD = OptimizationHostNames.COORD_TYPE_MODEL_METHOD;
     private static final String GET_GL_POSITIONS = "getGlPositions";
     private static final String GET_GL_INDICES_DEFAULT = "getGlIndices$default";
     private static final String REMOVE_ALL_POINTS = "removeAllPoints";

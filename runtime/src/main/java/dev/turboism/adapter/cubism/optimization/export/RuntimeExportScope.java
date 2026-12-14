@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
@@ -31,7 +32,7 @@ public final class RuntimeExportScope {
     private static final String IMAGE_RESOURCE_CLASS = "com.live2d.graphics.CImageResource";
     private static final String WRITABLE_IMAGE_CLASS = "com.live2d.graphics.CWritableImage";
     private static final String CIMAGE_CLASS = "com.live2d.graphics.CImage";
-    private static final String COLOR_TYPE_CLASS = "com.live2d.graphics.n";
+    private static final String COLOR_TYPE_CLASS = OptimizationHostNames.COLOR_TYPE_CLASS2;
     private static final String EXTENDED_INTERP_EXT_SIMPLE = "CExtendedInterpolationExtension";
     private static final String ATTR_WIDTH = "width";
     private static final String ATTR_HEIGHT = "height";

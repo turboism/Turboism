@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.startup;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -20,7 +21,7 @@ record StartupSuppressionProfile(
     private static final String TARGET_OWNER = "com/live2d/cubism/CECubismEditorApp";
     private static final String APP_CONTROLLER_OWNER = "com/live2d/cubism/CEAppCtrl";
     private static final String STARTUP_DESCRIPTOR = "([Ljava/lang/String;)V";
-    private static final String STARTUP_METHOD = "a";
+    private static final String STARTUP_METHOD = OptimizationHostNames.STARTUP_METHOD;
     private static final String UPDATE_CHECK_CALL_DESCRIPTOR = "()V";
 
     /** Target-class table stating the reviewed suppression shape of every release. */

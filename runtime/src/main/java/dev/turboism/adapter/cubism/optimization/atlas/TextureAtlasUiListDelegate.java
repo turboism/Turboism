@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
@@ -33,18 +34,18 @@ public final class TextureAtlasUiListDelegate {
     private static final String EDIT_LAYER_CLASS =
             "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage";
     private static final String MODEL_SOURCE_CLASS = "com.live2d.cubism.doc.model.CModelSource";
-    private static final String CONTAINER_LAYER_INTERNAL = "jp/noids/design/layer/core/ContainerLayer";
+    private static final String CONTAINER_LAYER_INTERNAL = OptimizationHostNames.CONTAINER_LAYER_INTERNAL;
     private static final String DATA_MODEL_INTERNAL =
             "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel";
-    private static final String LAYER_SEL_HOLDER_INTERNAL = "jp/noids/design/layer/c/b";
-    private static final String LAYER_REF_CLASS = "jp.noids.design.layer.core.LayerRef";
-    private static final String LIST_MODEL_CLASS = "com.live2d.ui.control.CList$b";
+    private static final String LAYER_SEL_HOLDER_INTERNAL = OptimizationHostNames.LAYER_SEL_HOLDER_INTERNAL;
+    private static final String LAYER_REF_CLASS = OptimizationHostNames.LAYER_REF_CLASS;
+    private static final String LIST_MODEL_CLASS = OptimizationHostNames.LIST_MODEL_CLASS;
     private static final String FIELD_DATA_MODEL = "taeDataModel";
     private static final String FIELD_COMBO = "comboSelector";
     private static final String FIELD_ALL_IMAGES = "allUsingModelImages";
     private static final String FIELD_LIST_WIDGET = "listModelImage";
     private static final String FIELD_FILTER_PARTS = "filterByParts";
-    private static final String FIELD_SWITCH_MAP = "a";
+    private static final String FIELD_SWITCH_MAP = OptimizationHostNames.FIELD_SWITCH_MAP;
     private static final String METHOD_IS_USED = "isUsed";
     private static final String METHOD_IS_VISIBLE = "isVisible";
     private static final String METHOD_IS_SELECTED = "isSelected";
@@ -52,12 +53,12 @@ public final class TextureAtlasUiListDelegate {
     private static final String METHOD_GET_SELECTED_ITEM = "getSelectedItem";
     private static final String METHOD_SET_MODEL = "setModel";
     private static final String METHOD_REPAINT = "repaint";
-    private static final String METHOD_ITEM_IMAGE = "a";
+    private static final String METHOD_ITEM_IMAGE = OptimizationHostNames.METHOD_ITEM_IMAGE;
     private static final String METHOD_MODEL_IMAGE_GUID = "getGuid";
     private static final String METHOD_LAYER_MODEL_IMAGE = "getModelImage";
     private static final String METHOD_CHILDREN = "getChildren";
     private static final String METHOD_REF_LAYER = "getLayer";
-    private static final String METHOD_SELECTED_LAYERS = "a";
+    private static final String METHOD_SELECTED_LAYERS = OptimizationHostNames.METHOD_SELECTED_LAYERS;
     private static final String METHOD_GET_TEXTURE_MANAGER = "getTextureManager";
     private static final String METHOD_GET_ATLASES = "getTextureAtlases";
     private static final String METHOD_GET_ATLAS_IMAGES = "getModelImages";
@@ -220,12 +221,12 @@ public final class TextureAtlasUiListDelegate {
                 final Field listWidgetField = accessibleField(listClass, FIELD_LIST_WIDGET);
                 final Field filterPartsField = optionalField(listClass, FIELD_FILTER_PARTS);
 
-                final Class<?> switchClass = loader.loadClass(UI_LIST_CLASS + "$e");
+                final Class<?> switchClass = loader.loadClass(UI_LIST_CLASS + OptimizationHostNames.SWITCH_CLASS);
                 final Field switchField = switchClass.getDeclaredField(FIELD_SWITCH_MAP);
                 switchField.setAccessible(true);
                 final int[] switchMap = (int[]) switchField.get(null);
 
-                final Class<?> itemClass = loader.loadClass(UI_LIST_CLASS + "$d");
+                final Class<?> itemClass = loader.loadClass(UI_LIST_CLASS + OptimizationHostNames.ITEM_CLASS);
                 final Method itemImage = itemClass.getMethod(METHOD_ITEM_IMAGE);
                 final Class<?> modelImageClass = itemImage.getReturnType();
                 final Method imageGuid = modelImageClass.getMethod(METHOD_MODEL_IMAGE_GUID);

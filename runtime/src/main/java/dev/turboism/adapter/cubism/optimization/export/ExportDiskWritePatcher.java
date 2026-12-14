@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -33,9 +34,9 @@ import org.objectweb.asm.Type;
 public final class ExportDiskWritePatcher {
 
     private static final String EXPORTER_PKG_PREFIX = "com/live2d/cubism/doc/model/exporter/";
-    private static final String EXPORT_METHOD_NAME = "a";
-    private static final String EXPORT_METHOD_DESC = "(Lcom/live2d/util/a/a;)V";
-    private static final String BYTE_SINK_NAME = "a";
+    private static final String EXPORT_METHOD_NAME = OptimizationHostNames.EXPORT_METHOD_NAME;
+    private static final String EXPORT_METHOD_DESC = OptimizationHostNames.EXPORT_METHOD_DESC;
+    private static final String BYTE_SINK_NAME = OptimizationHostNames.BYTE_SINK_NAME;
     private static final String BYTE_SINK_DESC = "(Ljava/io/File;[B)V";
     private static final String LIST_DESCRIPTOR = "Ljava/util/List;";
     private static final String HELPER_INTERNAL = Type.getInternalName(ExportDiskWriterSupport.class);

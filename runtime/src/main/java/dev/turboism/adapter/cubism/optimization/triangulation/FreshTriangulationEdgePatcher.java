@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
 import java.util.List;
 import org.objectweb.asm.*;
@@ -7,7 +8,7 @@ import org.objectweb.asm.*;
 /** Three reviewed fresh-edge sites; runtime equality guard preserves unknown edge semantics. */
 final class FreshTriangulationEdgePatcher implements Opcodes {
     private static final String P = "com/live2d/graphics3d/editableMesh/triangulation/";
-    private static final String INIT = P + "j.<init>(L" + P + "TriPoint;L" + P + "TriPoint;)V";
+    private static final String INIT = P + OptimizationHostNames.INIT + P + "TriPoint;L" + P + "TriPoint;)V";
     private static final String LIST = "java/util/ArrayList";
     private static final String CONTAINS = LIST + ".contains(Ljava/lang/Object;)Z";
 
@@ -23,7 +24,7 @@ final class FreshTriangulationEdgePatcher implements Opcodes {
     // intentionally not advertised as a general escape/control-flow proof.
     static byte[] patchShape(final byte[] bytes) {
         final ClassReader reader = new ClassReader(bytes);
-        require((P + "h").equals(reader.getClassName()), "caller owner");
+        require((P + OptimizationHostNames.PATCH_SHAPE_CLASS).equals(reader.getClassName()), "caller owner");
         final List<Op> ops = new ArrayList<>();
         final int[] methods = {0};
         reader.accept(
@@ -31,7 +32,8 @@ final class FreshTriangulationEdgePatcher implements Opcodes {
                     @Override
                     public MethodVisitor visitMethod(
                             int access, String name, String descriptor, String signature, String[] exceptions) {
-                        if (!name.equals("c") || !descriptor.equals("()V")) return null;
+                        if (!name.equals(OptimizationHostNames.FRESH_TRIANGULATION_EDGE_METHOD_C)
+                                || !descriptor.equals("()V")) return null;
                         require(access == (ACC_PUBLIC | ACC_FINAL), "c access");
                         methods[0]++;
                         return new MethodVisitor(ASM9) {
@@ -151,7 +153,8 @@ final class FreshTriangulationEdgePatcher implements Opcodes {
                     public MethodVisitor visitMethod(
                             int access, String name, String descriptor, String signature, String[] exceptions) {
                         MethodVisitor output = super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (!name.equals("c") || !descriptor.equals("()V")) return output;
+                        if (!name.equals(OptimizationHostNames.FRESH_TRIANGULATION_EDGE_METHOD_C2)
+                                || !descriptor.equals("()V")) return output;
                         return new MethodVisitor(ASM9, output) {
                             @Override
                             public void visitMethodInsn(int code, String owner, String name, String desc, boolean itf) {

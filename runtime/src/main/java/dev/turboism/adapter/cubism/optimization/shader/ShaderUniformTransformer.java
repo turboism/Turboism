@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.shader;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -47,13 +48,12 @@ public final class ShaderUniformTransformer implements ClassFileTransformer {
     public static final String BRIDGE_LOOKUP_DESCRIPTOR = "(Ljava/lang/Object;ILjava/lang/String;Ljava/lang/Object;)I";
 
     static final String DRAW_METHOD = "preDraw_exe";
-    static final String DRAW_DESC =
-            "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics3d/material/GMaterial;Lcom/live2d/graphics3d/type/GMatrix44;)V";
+    static final String DRAW_DESC = OptimizationHostNames.DRAW_DESC;
     static final String GL_OWNER = "com/jogamp/opengl/GL3";
     static final String QUERY_METHOD = "glGetUniformLocation";
     static final String QUERY_DESC = "(ILjava/lang/String;)I";
     static final String[] LIFECYCLE_METHODS = {"init_exe", "setGlProgramID"};
-    static final String[] LIFECYCLE_DESCS = {"(Lcom/live2d/graphics3d/a;)V", "(I)V"};
+    static final String[] LIFECYCLE_DESCS = {OptimizationHostNames.LIFECYCLE_DESCS, "(I)V"};
 
     private static final String BRIDGE_BORROW_METHOD = "borrowMapEntries";
     private static final String BRIDGE_BORROW_DESC = "(Ljava/util/HashMap;)[Ljava/util/Map$Entry;";
@@ -85,7 +85,7 @@ public final class ShaderUniformTransformer implements ClassFileTransformer {
     private static final String GET_WORLD_TO_CAMERA_MATRIX_METHOD = "getWorldToCameraMatrix";
     private static final String GET_MATRIX_DESC = "()Lcom/live2d/graphics3d/type/GMatrix44;";
     private static final String GMATRIX44_OWNER = "com/live2d/graphics3d/type/GMatrix44";
-    private static final String MATRIX_FLOATS_METHOD = "a";
+    private static final String MATRIX_FLOATS_METHOD = OptimizationHostNames.MATRIX_FLOATS_METHOD;
     private static final String MATRIX_FLOATS_DESC = "()[F";
     private static final String UNIFORM_MATRIX_4FV_METHOD = "glUniformMatrix4fv";
     private static final String UNIFORM_MATRIX_4FV_DESC = "(IIZ[FI)V";
@@ -119,8 +119,7 @@ public final class ShaderUniformTransformer implements ClassFileTransformer {
     private static final String MAP_ENTRY_GET_VALUE_METHOD = "getValue";
     private static final String CONSTRUCTOR_NAME = "<init>";
     private static final String SHADER_PACKAGE_PREFIX = "com/live2d/graphics3d/shader/";
-    private static final String TEXTURE_LAMBDA_INIT_DESC =
-            "(Lcom/live2d/graphics3d/shader/GShader;Lcom/live2d/graphics3d/a;Lcom/jogamp/opengl/GL3;)V";
+    private static final String TEXTURE_LAMBDA_INIT_DESC = OptimizationHostNames.TEXTURE_LAMBDA_INIT_DESC;
     private static final String FUNCTION2_OWNER = "kotlin/jvm/functions/Function2";
     private static final String BI_CONSUMER_ACCEPT = "accept";
     private static final String BI_CONSUMER_INDY_DESC =
@@ -128,8 +127,7 @@ public final class ShaderUniformTransformer implements ClassFileTransformer {
     private static final String GTEXTURE_OWNER = "com/live2d/graphics3d/texture/GTexture";
     private static final String STRING_OWNER = "java/lang/String";
     private static final String BIND_TEXTURE_METHOD = "bindTexture";
-    private static final String BIND_TEXTURE_DESC =
-            "(Lcom/live2d/graphics3d/a;Lcom/jogamp/opengl/GL3;Lcom/live2d/graphics3d/texture/GTexture;Ljava/lang/String;)V";
+    private static final String BIND_TEXTURE_DESC = OptimizationHostNames.BIND_TEXTURE_DESC;
 
     /**
      * Reviewed GShader target class per admitted Cubism version. Admission is per
@@ -1002,7 +1000,7 @@ public final class ShaderUniformTransformer implements ClassFileTransformer {
                 } else if (opcode == Opcodes.INVOKESTATIC
                         && !itf
                         && owner.startsWith(SHADER_PACKAGE_PREFIX)
-                        && "a".equals(name)
+                        && OptimizationHostNames.ON_METHOD_INSN_METHOD_A.equals(name)
                         && checkTailLabelOpIdx >= 0
                         && sawBindString) {
                     sawBindHelperCall = true;

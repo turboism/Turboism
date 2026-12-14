@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
@@ -33,7 +34,7 @@ public final class TextureAtlasLoadingTransformer implements ClassFileTransforme
     private static final String RESOLVE_DRAWABLES_DESC =
             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/invoke/MethodHandle;)Ljava/lang/Object;";
     private static final String HASH_MAP_INTERNAL = "java/util/HashMap";
-    private static final String DRAWABLE_GROUPS_METHOD = "a";
+    private static final String DRAWABLE_GROUPS_METHOD = OptimizationHostNames.DRAWABLE_GROUPS_METHOD;
     private static final String DRAWABLE_GROUPS_DESC =
             "(Lcom/live2d/cubism/doc/model/CModelSource;)Ljava/util/HashMap;";
 

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.uniform;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionBridge;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -96,16 +97,17 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         public static DeferredAccessors resolve(final ClassLoader loader) {
             try {
                 final Class<?> gl = Class.forName("com.jogamp.opengl.GL", false, loader);
-                final Class<?> logClass = Class.forName("com.live2d.util.log.a", false, loader);
+                final Class<?> logClass = Class.forName(OptimizationHostNames.LOG_CLASS, false, loader);
                 final Class<?> exception = Class.forName("com.jogamp.opengl.GLException", false, loader);
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
                 return new DeferredAccessors(
                         lookup.findVirtual(gl, "glGetError", MethodType.methodType(int.class))
                                 .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findStaticGetter(logClass, "a", logClass).invoke(),
+                        lookup.findStaticGetter(logClass, OptimizationHostNames.LOG_FIELD_A2, logClass)
+                                .invoke(),
                         lookup.findStatic(
                                         logClass,
-                                        "b",
+                                        OptimizationHostNames.LOOKUP_MEMBER_B,
                                         MethodType.methodType(
                                                 void.class,
                                                 logClass,

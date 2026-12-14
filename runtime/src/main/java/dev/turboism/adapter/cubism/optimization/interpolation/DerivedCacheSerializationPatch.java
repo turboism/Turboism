@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.*;
 
 /** Used only after exact artifact admission and target-class scoping by MeshInterpolationTransformer. */
@@ -102,8 +103,8 @@ final class DerivedCacheSerializationPatch {
             @Override
             public void visitFieldInsn(int opcode, String owner, String name, String desc) {
                 if (opcode == Opcodes.GETSTATIC
-                        && owner.equals("com/live2d/util/aL")
-                        && name.equals("a")
+                        && owner.equals(OptimizationHostNames.DERIVED_CACHE_SERIALIZATION_PATCH_HOST_CLASS)
+                        && name.equals(OptimizationHostNames.DERIVED_CACHE_SERIALIZATION_PATCH_METHOD_A)
                         && ++xmlCalls == 2) {
                     Label official = new Label();
                     super.visitVarInsn(Opcodes.ALOAD, 8);

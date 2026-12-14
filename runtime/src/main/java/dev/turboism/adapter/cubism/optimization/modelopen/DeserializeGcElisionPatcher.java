@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -17,10 +18,10 @@ final class DeserializeGcElisionPatcher {
 
     static final String TARGET_INTERNAL_NAME = "com/live2d/serialize/UUSerialize";
     static final String APP_CTRL_IMPL_PREFIX = "com/live2d/cubism/appCtrlImpl/";
-    static final String MODELING_DOC_OPEN_METHOD_NAME = "a";
+    static final String MODELING_DOC_OPEN_METHOD_NAME = OptimizationHostNames.MODELING_DOC_OPEN_METHOD_NAME;
     static final String MODELING_DOC_OPEN_METHOD_DESC =
             "(Lcom/live2d/cubism/CEAppCtrl;Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;"
-                    + "Ljava/io/File;ZLcom/live2d/util/a/a;Z)Lcom/live2d/cubism/doc/modeling/CModelingDocument;";
+                    + OptimizationHostNames.MODELING_DOC_OPEN_METHOD_DESC;
 
     private static final String DESERIALIZE_FROM_FILE = "deserializeFromFile";
     private static final String DESERIALIZE_FROM_BYTES = "deserializeFromBytes";

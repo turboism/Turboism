@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -21,7 +22,7 @@ final class ArchiveWriterPatcher {
     private static final String FILE_NAME_SET_FIELD = "fileNameSet";
     private static final String FILE_NAME_SET_DESC = "Ljava/util/HashSet;";
     private static final String HEADER_FIELD = "header";
-    private static final String HEADER_DESC = "Lcom/live2d/serialize/archiver/ArchiveFormat$c;";
+    private static final String HEADER_DESC = OptimizationHostNames.HEADER_DESC;
     private static final String FILE_MAP_FIELD = "filePathToFileInfoMap";
     private static final String FILE_MAP_DESC = "Ljava/util/LinkedHashMap;";
 
@@ -47,13 +48,13 @@ final class ArchiveWriterPatcher {
     private static final String BAOS_INTERNAL = "java/io/ByteArrayOutputStream";
     private static final String INIT_NAME = "<init>";
     private static final String VOID_DESC = "()V";
-    private static final String ARCHIVE_INFO_INTERNAL = "com/live2d/serialize/archiver/ArchiveFormat$b";
+    private static final String ARCHIVE_INFO_INTERNAL = OptimizationHostNames.ARCHIVE_INFO_INTERNAL;
     private static final String ARCHIVE_INFO_INIT_DESC =
             "(Ljava/lang/String;Ljava/lang/String;JIZLcom/live2d/serialize/CompressOption;)V";
-    private static final String ARCHIVE_HEADER_INTERNAL = "com/live2d/serialize/archiver/ArchiveFormat$c";
-    private static final String HEADER_OBFUSCATE_METHOD = "e";
+    private static final String ARCHIVE_HEADER_INTERNAL = OptimizationHostNames.ARCHIVE_HEADER_INTERNAL;
+    private static final String HEADER_OBFUSCATE_METHOD = OptimizationHostNames.HEADER_OBFUSCATE_METHOD;
     private static final String HEADER_OBFUSCATE_DESC = "()I";
-    private static final String ARCHIVE_INFO_SET_BYTES_METHOD = "a";
+    private static final String ARCHIVE_INFO_SET_BYTES_METHOD = OptimizationHostNames.ARCHIVE_INFO_SET_BYTES_METHOD;
     private static final String ARCHIVE_INFO_SET_BYTES_DESC = "([B)V";
     private static final String LINKED_HASH_MAP_INTERNAL = "java/util/LinkedHashMap";
     private static final String MAP_PUT_METHOD = "put";

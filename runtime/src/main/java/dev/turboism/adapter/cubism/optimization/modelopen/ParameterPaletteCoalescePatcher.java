@@ -14,6 +14,7 @@ import static org.objectweb.asm.Opcodes.POP2;
 import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -29,24 +30,22 @@ import org.objectweb.asm.MethodVisitor;
 final class ParameterPaletteCoalescePatcher {
 
     static final String UPDATE_MANAGER = "com/live2d/cubism/CEUpdateManager";
-    static final String DOC_LOAD_CONTROLLER = "com/live2d/cubism/appCtrlImpl/O";
+    static final String DOC_LOAD_CONTROLLER = OptimizationHostNames.DOC_LOAD_CONTROLLER;
     static final String PARAM_PALETTE_PREFIX = "com/live2d/cubism/view/palette/parameter/";
 
     private static final Set<String> CONTROLLER_OWNERS = Set.of(
-            "com/live2d/cubism/view/palette/parameter/k",
-            "com/live2d/cubism/view/palette/parameter/m",
-            "com/live2d/cubism/view/palette/parameter/s");
+            OptimizationHostNames.CONTROLLER_OWNERS1,
+            OptimizationHostNames.CONTROLLER_OWNERS2,
+            OptimizationHostNames.CONTROLLER_OWNERS3);
 
     private static final String BRIDGE_OWNER =
             "dev/turboism/adapter/cubism/optimization/modelopen/ParameterPaletteCoalesceBridge";
     private static final String UPDATE_PARAM_NAME = "updateParameter";
     private static final String UPDATE_PARAM_DESC = "(Z)V";
-    private static final String DOC_LOAD_NAME = "a";
-    private static final String DOC_LOAD_DESC_500 =
-            "(Lcom/live2d/cubism/CEAppCtrl;Ljava/io/File;ZLcom/live2d/util/a/a;)V";
-    private static final String DOC_LOAD_DESC_MODERN =
-            "(Lcom/live2d/cubism/CEAppCtrl;Ljava/io/File;ZLcom/live2d/util/a/a;Z)V";
-    private static final String CONTROLLER_UPDATE_NAME = "a";
+    private static final String DOC_LOAD_NAME = OptimizationHostNames.DOC_LOAD_NAME2;
+    private static final String DOC_LOAD_DESC_500 = OptimizationHostNames.DOC_LOAD_DESC500;
+    private static final String DOC_LOAD_DESC_MODERN = OptimizationHostNames.DOC_LOAD_DESC_MODERN;
+    private static final String CONTROLLER_UPDATE_NAME = OptimizationHostNames.CONTROLLER_UPDATE_NAME;
     private static final String CONTROLLER_UPDATE_DESC = "(Z)V";
 
     private ParameterPaletteCoalescePatcher() {}
@@ -288,6 +287,7 @@ final class ParameterPaletteCoalescePatcher {
 
     private static boolean isSafeControllerDeferMethod(final String methodName) {
         // Leave a(Z)V untouched for ParameterRowRepaintTransformer; synchronous row actions R/S/b stay immediate.
-        return "ae".equals(methodName) || "c".equals(methodName);
+        return OptimizationHostNames.IS_SAFE_CONTROLLER_DEFER_METHOD_AE.equals(methodName)
+                || OptimizationHostNames.IS_SAFE_CONTROLLER_DEFER_METHOD_C.equals(methodName);
     }
 }
