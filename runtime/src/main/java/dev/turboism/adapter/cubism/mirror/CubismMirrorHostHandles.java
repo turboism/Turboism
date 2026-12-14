@@ -774,7 +774,8 @@ final class CubismMirrorHostHandles {
         paramSourceCtor = paramSource.getConstructor();
         morphTargetCtor = morphTarget.getConstructor(formBase, paramGuid, float.class);
         copyParamCtor = copyParam.getConstructor(copyMode, boolean.class);
-        duplicateCopyMode = copyMode.getField(MirrorHostNames.COPY_MODE_DEFAULT_FIELD).get(null);
+        duplicateCopyMode =
+                copyMode.getField(MirrorHostNames.COPY_MODE_DEFAULT_FIELD).get(null);
         copyParamDoCopy = HostHandles.virtual(
                 copyParam,
                 MirrorHostNames.COPY_PARAM_DO_COPY_METHOD,
