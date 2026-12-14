@@ -578,6 +578,11 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         if (left == null) {
             return;
         }
+        final ActiveRelation existing = findConflictingRelation(modelGuid, left.objectGuid(), null);
+        if (existing != null) {
+            showDuplicateRelationWarning(existing.definition);
+            return;
+        }
         final var boundParams = mirrorService.inspectBoundParameters(modelGuid, kind, left.objectGuid());
         final var allParams = mirrorService.listModelParameters(modelGuid);
         final var partOptions = collectPartOptions();
@@ -652,6 +657,11 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         final MirrorRelationTarget right = mirrorService.resolveTarget(
                 modelGuid, kind, selection.items().get(1).id());
         if (left == null || right == null) {
+            return;
+        }
+        final ActiveRelation existing = findConflictingRelation(modelGuid, left.objectGuid(), right.objectGuid());
+        if (existing != null) {
+            showDuplicateRelationWarning(existing.definition);
             return;
         }
         final var boundParams = mirrorService.inspectBoundParameters(modelGuid, kind, left.objectGuid());
@@ -1215,12 +1225,68 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         if (previous != null && previous.liveRegistration != null) {
             previous.liveRegistration.close();
         }
+        final List<String> duplicateIds = new ArrayList<>();
+        for (final ActiveRelation candidate : perModel.values()) {
+            if (sameEndpointPair(candidate.definition, def)) {
+                duplicateIds.add(candidate.definition.relationId());
+            }
+        }
+        for (final String duplicateId : duplicateIds) {
+            final ActiveRelation duplicate = perModel.remove(duplicateId);
+            if (duplicate != null && duplicate.liveRegistration != null) {
+                duplicate.liveRegistration.close();
+            }
+            if (partsTreeRegistry != null && partsTreeRegistry.isAvailable()) {
+                partsTreeRegistry.removeObject(def.modelGuid(), duplicateId);
+            }
+        }
         final Registration liveReg = mirrorService.isAvailable()
                 ? mirrorService.activateRelation(def, createRelationListener(def.modelGuid()))
                 : null;
         final ActiveRelation active = new ActiveRelation(def, liveReg);
         perModel.put(def.relationId(), active);
         upsertPartsTreeNode(active);
+    }
+
+    private ActiveRelation findConflictingRelation(
+            final String modelGuid, final String firstGuid, final String secondGuid) {
+        final Map<String, ActiveRelation> perModel = activeByModel.get(modelGuid);
+        if (perModel == null || perModel.isEmpty()) {
+            return null;
+        }
+        for (final ActiveRelation active : perModel.values()) {
+            if (linksEndpoint(active.definition, firstGuid)
+                    || (secondGuid != null && linksEndpoint(active.definition, secondGuid))) {
+                return active;
+            }
+        }
+        return null;
+    }
+
+    /** Returns an existing relation that already binds either endpoint in the given model, if any. */
+    Optional<MirrorRelationDefinition> findConflictingRelationForTest(
+            final String modelGuid, final String firstGuid, final String secondGuid) {
+        final ActiveRelation found = findConflictingRelation(modelGuid, firstGuid, secondGuid);
+        return found == null ? Optional.empty() : Optional.of(found.definition);
+    }
+
+    private static boolean linksEndpoint(final MirrorRelationDefinition def, final String objectGuid) {
+        return objectGuid != null && (objectGuid.equals(def.leftGuid()) || objectGuid.equals(def.rightGuid()));
+    }
+
+    private static boolean sameEndpointPair(
+            final MirrorRelationDefinition first, final MirrorRelationDefinition second) {
+        final String a1 = first.leftGuid();
+        final String b1 = first.rightGuid();
+        final String a2 = second.leftGuid();
+        final String b2 = second.rightGuid();
+        return (a1.equals(a2) && b1.equals(b2)) || (a1.equals(b2) && b1.equals(a2));
+    }
+
+    private void showDuplicateRelationWarning(final MirrorRelationDefinition existing) {
+        final String message = i18n.format("duplicate.message", existing.displayName());
+        notifyStatus("WARNING", message);
+        JOptionPane.showMessageDialog(null, message, i18n.text("duplicate.title"), JOptionPane.WARNING_MESSAGE);
     }
 
     private MirrorRelationListener createRelationListener(final String modelGuid) {

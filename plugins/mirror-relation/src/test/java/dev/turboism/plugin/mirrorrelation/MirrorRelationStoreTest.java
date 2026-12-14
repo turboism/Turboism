@@ -177,6 +177,7 @@ final class MirrorRelationStoreTest {
                         }
                         yield (Registration) () -> {};
                     }
+                    case "removeObject" -> true;
                     case "removeAllForModel" -> {
                         removedModels.add((String) args[0]);
                         yield null;
@@ -285,6 +286,37 @@ final class MirrorRelationStoreTest {
         assertFalse(
                 files.containsKey(MirrorRelationStore.storagePathForModel(persistentModelGuid)),
                 "Relations must remain in memory until the model is saved");
+
+        assertTrue(plugin.findConflictingRelationForTest(persistentModelGuid, "guid-right", "guid-left")
+                .isPresent());
+        assertTrue(plugin.findConflictingRelationForTest(persistentModelGuid, "guid-left", "guid-other")
+                .isPresent());
+        assertTrue(plugin.findConflictingRelationForTest(persistentModelGuid, "guid-other-a", "guid-other-b")
+                .isEmpty());
+
+        // Activating a duplicate relation for the same reversed pair replaces the previous duplicate cleanly.
+        final MirrorRelationDefinition duplicateReversed = new MirrorRelationDefinition(
+                "rel-dup",
+                persistentModelGuid,
+                "Eye R <-> Eye L",
+                MirrorObjectKind.ART_MESH,
+                "guid-right",
+                "guid-left",
+                "ArtMesh_EyeR",
+                "ArtMesh_EyeL",
+                Optional.of(new PartId("Part_Eye")),
+                MirrorAxisSpec.canvasVertical(),
+                List.of(1, 0),
+                List.of(),
+                MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                false,
+                MirrorSyncChannels.all(),
+                true);
+        plugin.activateAndStoreForTest(duplicateReversed);
+        assertEquals(1, closedRegistrations.get());
+        plugin.activateAndStoreForTest(def);
+        assertEquals(2, closedRegistrations.get());
+        closedRegistrations.set(0);
 
         plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
                 ProjectDocumentLifecycleEvent.Operation.SAVE,

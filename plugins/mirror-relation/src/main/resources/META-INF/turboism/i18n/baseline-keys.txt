@@ -39,6 +39,8 @@ dialog.targetPart.root
 dialog.title.duplicate
 dialog.title.edit
 dialog.title.link
+duplicate.message
+duplicate.title
 inspector.action.openDialog
 inspector.action.selectA
 inspector.action.selectB
